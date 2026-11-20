@@ -7,8 +7,8 @@ namespace LantanaGroup.Link.DMRP.Data.Repository.Mappings
     public class FacilityReportingPlanConfigMap : IEntityTypeConfiguration<FacilityReportingPlan>
     {
         /// <summary>
-        /// Bounded so the column can take part in an index; an
-        /// unbounded string maps to nvarchar(max), which SQL Server refuses to index.
+        /// Bounded so the column can take part in an index; an unbounded string maps to
+        /// nvarchar(max), which SQL Server refuses to index.
         /// </summary>
         public const int FacilityIdMaxLength = 100;
 

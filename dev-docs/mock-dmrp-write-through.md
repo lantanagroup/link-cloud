@@ -81,9 +81,8 @@ The write is a diff, so an unchanged selection writes nothing:
   returns no entries, and it withdraws only within the components that answered. Next month's rows,
   once recorded, would otherwise survive into next month's schedule.
 - **Hard delete.** The facility's org id is read first, and after the facility is deleted, its mock
-  entries under that key are removed. A failure there is
-  logged, not returned: the facility is already gone, and nothing reads mock entries for a facility Link
-  does not have.
+  entries under that key are removed. A failure there is logged, not returned: the facility is already
+  gone, and nothing reads mock entries for a facility Link does not have.
 - **Soft delete and restore** leave the mock alone, as they leave the reporting plans alone.
 
 A failed mock call is a `DmrpApiException`, so both the create and the update endpoint answer 502

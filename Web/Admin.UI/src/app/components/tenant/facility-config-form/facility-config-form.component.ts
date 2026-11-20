@@ -368,8 +368,14 @@ export class FacilityConfigFormComponent implements OnInit, OnChanges {
       let scheduledReports: { daily: string[], monthly: string[], weekly: string[] } = {"daily": dailyReports, "monthly": monthlyReports, "weekly": weeklyReports};
 
       if(this.formMode == FormMode.Create) {
-        this.tenantService.createFacility(this.facilityIdControl.value, this.facilityNameControl.value, this.timeZoneControl.value, scheduledReports, this.vendorControl.value,
-          this.nhsnOrgIdControl.value).subscribe({
+        this.tenantService.createFacility(
+          this.facilityIdControl.value,
+          this.facilityNameControl.value,
+          this.timeZoneControl.value,
+          scheduledReports,
+          this.vendorControl.value,
+          this.nhsnOrgIdControl.value
+        ).subscribe({
           next: (response) => {
             if (response) {
               this.submittedConfiguration.emit({id: response.id, message: "Facility Created"});
@@ -381,8 +387,15 @@ export class FacilityConfigFormComponent implements OnInit, OnChanges {
         });
       }
       else if(this.formMode == FormMode.Edit) {
-        this.tenantService.updateFacility(this.item.id ?? '', this.facilityIdControl.value, this.facilityNameControl.value, this.timeZoneControl.value, scheduledReports, this.vendorControl.value,
-          this.nhsnOrgIdControl.value).subscribe( {
+        this.tenantService.updateFacility(
+          this.item.id ?? '',
+          this.facilityIdControl.value,
+          this.facilityNameControl.value,
+          this.timeZoneControl.value,
+          scheduledReports,
+          this.vendorControl.value,
+          this.nhsnOrgIdControl.value
+        ).subscribe( {
           next: (response) => {
             this.submittedConfiguration.emit({id:  this.item.id ?? '', message: "Facility Updated"});
           },

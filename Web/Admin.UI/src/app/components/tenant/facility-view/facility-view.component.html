@@ -5,7 +5,9 @@
             <div class="left-pane">
                <p class="title" data-testid="facility-view-title">{{ facilityConfig?.facilityName }}</p>
                @if (facilityConfig?.nhsnOrgId) {
-                 <p class="nhsn-org-id" data-testid="facility-view-nhsn-org-id">NHSN Org ID {{ facilityConfig?.nhsnOrgId }}</p>
+                 <p class="nhsn-org-id" data-testid="facility-view-nhsn-org-id">
+                   NHSN Org ID {{ facilityConfig?.nhsnOrgId }}
+                 </p>
                }
             </div>
             <div class="right-pane">

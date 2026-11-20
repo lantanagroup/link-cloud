@@ -119,8 +119,8 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
   }
 
   // Asks Tenant about each facility on the page it hasn't seen yet. The list search is used rather than a
-  // get by id because it includes deleted facilities and answers an unknown one with an empty page, not a
-  // 404 and its error toast.
+  // get by id because it includes deleted facilities and answers an unknown one with no content (204),
+  // not a 404 and its error toast.
   private labelUnknownFacilities(records: IReportSchedule[]): void {
     const unknown = [...new Set(records.map(r => r.facilityId))]
       .filter(id => !!id && !this.facilityLabels.has(id));

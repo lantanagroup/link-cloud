@@ -4,7 +4,13 @@ namespace LantanaGroup.Link.Shared.Application.Utilities
 {
     public static class FhirHelperMethods
     {
-        public static Organization CreateOrganization(string facilityName, string nhsnOrgId, string submittingOrganizationProfile, string organizationTypeSystem, string codeIdSystem, string dataAbsentReasonExtensionUrl, string dataAbsentReasonUnknownCode)
+        public static Organization CreateOrganization(string facilityName,
+                                                      string nhsnOrgId,
+                                                      string submittingOrganizationProfile,
+                                                      string organizationTypeSystem,
+                                                      string codeIdSystem,
+                                                      string dataAbsentReasonExtensionUrl,
+                                                      string dataAbsentReasonUnknownCode)
         {
             Organization org = new Organization
             {

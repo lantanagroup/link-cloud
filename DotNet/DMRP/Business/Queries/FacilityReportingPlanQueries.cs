@@ -21,9 +21,9 @@ namespace LantanaGroup.Link.DMRP.Business.Queries
         /// </summary>
         /// <param name="facilityId">
         /// The reporting facility as the Tenant service knows it, by its facility id (not its NHSN Org
-        /// Id). A facility with no
-        /// plans, and one that does not exist, both return an empty list - absence of enrollment is an
-        /// answer, so the caller decides whether the facility itself is missing.
+        /// Id). A facility with no plans, and one that does not exist, both return an empty list -
+        /// absence of enrollment is an answer, so the caller decides whether the facility itself is
+        /// missing.
         /// </param>
         /// <param name="reportingMonth">Exact reporting month, 1-12. Null returns every month.</param>
         /// <param name="reportingYear">Exact reporting year. Null returns every year.</param>

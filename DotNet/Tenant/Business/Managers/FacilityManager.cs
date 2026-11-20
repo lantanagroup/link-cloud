@@ -28,7 +28,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
         Task MeasureDefinitionExists(string reportType);
     }
 
-    public class FacilityManager : IFacilityManager
+    public partial class FacilityManager : IFacilityManager
     {
         private readonly ILogger<FacilityManager> _logger;
         private readonly HttpClient _httpClient;
@@ -423,9 +423,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 validationErrors.AppendLine("FacilityName must be entered.");
             }
 
-            // [0-9] rather than \d, which also matches non-ASCII digits.
-            if (facility.NhsnOrgId is not null &&
-                !System.Text.RegularExpressions.Regex.IsMatch(facility.NhsnOrgId, "^[0-9]{5}$"))
+            if (facility.NhsnOrgId is not null && !FiveDigitNhsnOrgId().IsMatch(facility.NhsnOrgId))
             {
                 validationErrors.AppendLine("NHSN Org ID must be exactly 5 digits.");
             }
@@ -493,6 +491,10 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 await MeasureDefinitionExists(reportType);
             }
         }
+
+        // [0-9] rather than \d, which also matches non-ASCII digits.
+        [System.Text.RegularExpressions.GeneratedRegex("^[0-9]{5}$")]
+        private static partial System.Text.RegularExpressions.Regex FiveDigitNhsnOrgId();
 
         private static string? NormalizeNhsnOrgId(string? nhsnOrgId)
         {
