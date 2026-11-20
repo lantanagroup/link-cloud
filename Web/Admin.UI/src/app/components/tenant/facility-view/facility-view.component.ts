@@ -74,6 +74,16 @@ export class FacilityViewComponent extends ReportScheduleGridBase implements OnI
     return this.facilityId;
   }
 
+  // The facility as people know it: its NHSN Org ID and name when the org id is set, otherwise the id.
+  facilityLabel(facilityId: string): string {
+    const config = this.facilityConfig;
+    if (!config?.nhsnOrgId || config.facilityId !== facilityId) {
+      return facilityId;
+    }
+
+    return config.facilityName ? `${config.nhsnOrgId} / ${config.facilityName}` : config.nhsnOrgId;
+  }
+
   constructor(
     private location: Location,
     private route: ActivatedRoute,
