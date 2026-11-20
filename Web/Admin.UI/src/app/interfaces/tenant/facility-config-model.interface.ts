@@ -5,6 +5,7 @@ export interface IFacilityConfigModel {
   id?: string;
   facilityId: string;
   facilityName: string;
+  nhsnOrgId?: string | null;
   timeZone: string;
   vendor?: IVendor;
   vendorVersionId?: string;
