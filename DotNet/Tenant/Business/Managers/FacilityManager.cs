@@ -77,6 +77,8 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
 
             using (ServiceActivitySource.Instance.StartActivity("Validate the Facility Configuration"))
             {
+                newFacility.NhsnOrgId = NormalizeNhsnOrgId(newFacility.NhsnOrgId);
+
                 ValidateFacility(newFacility);
 
                 var facility =
@@ -137,6 +139,8 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             {
                 existingFacility = await _repository.GetAsync(id, cancellationToken);
 
+                newFacility.NhsnOrgId = NormalizeNhsnOrgId(newFacility.NhsnOrgId);
+
                 ValidateFacility(newFacility);
 
                 var foundFacility =
@@ -168,6 +172,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                         }
 
                         existingFacility.FacilityName = newFacility.FacilityName;
+                        existingFacility.NhsnOrgId = newFacility.NhsnOrgId;
                         existingFacility.TimeZone = newFacility.TimeZone;
                         existingFacility.VendorVersionId = newFacility.VendorVersionId;
                         existingFacility.ScheduledReports.Daily = newFacility.ScheduledReports.Daily;
@@ -418,6 +423,13 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 validationErrors.AppendLine("FacilityName must be entered.");
             }
 
+            // [0-9] rather than \d, which also matches non-ASCII digits.
+            if (facility.NhsnOrgId is not null &&
+                !System.Text.RegularExpressions.Regex.IsMatch(facility.NhsnOrgId, "^[0-9]{5}$"))
+            {
+                validationErrors.AppendLine("NHSN Org ID must be exactly 5 digits.");
+            }
+
             // Checked here rather than left to the lookup below. An absent timezone reaches
             // FindSystemTimeZoneById as "" or null, which answers with "Timezone Not Found: " or an
             // ArgumentNullException the caller sees as a 500 - neither of which names the field.
@@ -480,6 +492,16 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             {
                 await MeasureDefinitionExists(reportType);
             }
+        }
+
+        private static string? NormalizeNhsnOrgId(string? nhsnOrgId)
+        {
+            if (string.IsNullOrWhiteSpace(nhsnOrgId))
+            {
+                return null;
+            }
+
+            return nhsnOrgId.Trim();
         }
 
         private static HashSet<string> FindDuplicates(List<string> list)

@@ -192,6 +192,55 @@ public class FacilityControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task StoreAndPutFacility_NhsnOrgId_RoundTripsThroughTheDatabase()
+    {
+        var facilityId = Guid.NewGuid().ToString();
+        var facilityConfig = new FacilityModel
+        {
+            FacilityId = facilityId,
+            FacilityName = $"Org Id Test {facilityId}",
+            NhsnOrgId = "01234",
+            TimeZone = "America/Chicago",
+            ScheduledReports = new TenantScheduledReportConfig { Daily = [], Weekly = [], Monthly = [] }
+        };
+
+        var created = Assert.IsType<CreatedResult>(await _controller.StoreFacility(facilityConfig, CancellationToken.None));
+
+        Assert.Equal("01234", Assert.IsType<FacilityModel>(created.Value).NhsnOrgId);
+        Assert.Equal("01234", (await _dbContext.Facilities.AsNoTracking()
+            .SingleAsync(facility => facility.FacilityId == facilityId)).NhsnOrgId);
+
+        facilityConfig.NhsnOrgId = "";
+
+        var putResult = await _controller.PutFacility(facilityId, facilityConfig, CancellationToken.None);
+
+        var updated = Assert.IsType<FacilityModel>(Assert.IsType<OkObjectResult>(putResult.Result).Value);
+        Assert.Null(updated.NhsnOrgId);
+        Assert.Null((await _dbContext.Facilities.AsNoTracking()
+            .SingleAsync(facility => facility.FacilityId == facilityId)).NhsnOrgId);
+    }
+
+    [Fact]
+    public async Task StoreFacility_InvalidNhsnOrgId_ReturnsBadRequest()
+    {
+        var facilityId = Guid.NewGuid().ToString();
+        var facilityConfig = new FacilityModel
+        {
+            FacilityId = facilityId,
+            FacilityName = $"Bad Org Id Test {facilityId}",
+            NhsnOrgId = "17150-hfhs",
+            TimeZone = "America/Chicago",
+            ScheduledReports = new TenantScheduledReportConfig { Daily = [], Weekly = [], Monthly = [] }
+        };
+
+        var result = await _controller.StoreFacility(facilityConfig, CancellationToken.None);
+
+        var problem = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(400, problem.StatusCode);
+        Assert.False(await _dbContext.Facilities.AnyAsync(facility => facility.FacilityId == facilityId));
+    }
+
+    [Fact]
     public async Task PutFacility_Success()
     {
         var facilityId = Guid.NewGuid().ToString();

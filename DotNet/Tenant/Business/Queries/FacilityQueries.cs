@@ -78,13 +78,14 @@ namespace LantanaGroup.Link.Tenant.Business.Queries
             {
                 if (model.PartialMatch == true)
                 {
-                    // A free-text term matches either identifying field, so a partial name and a
-                    // partial id both find the facility. Null-guarded because both columns are
+                    // A free-text term matches any identifying field, so a partial name, id or
+                    // NHSN org id all find the facility. Null-guarded because the columns are
                     // nullable in the database.
                     var term = model.FacilityName;
                     query = query.Where(f =>
                         (f.FacilityName != null && f.FacilityName.Contains(term)) ||
-                        (f.FacilityId != null && f.FacilityId.Contains(term)));
+                        (f.FacilityId != null && f.FacilityId.Contains(term)) ||
+                        (f.NhsnOrgId != null && f.NhsnOrgId.Contains(term)));
                 }
                 else
                     query = query.Where(f => f.FacilityName == model.FacilityName);
@@ -125,6 +126,7 @@ namespace LantanaGroup.Link.Tenant.Business.Queries
                     Id = f.Id,
                     FacilityId = f.FacilityId,
                     FacilityName = f.FacilityName,
+                    NhsnOrgId = f.NhsnOrgId,
                     TimeZone = f.TimeZone,
                     IsDeleted = f.IsDeleted,
                     VendorVersionId = f.VendorVersion!.Id,
