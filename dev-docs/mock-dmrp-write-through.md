@@ -64,6 +64,10 @@ The write is a diff, so an unchanged selection writes nothing:
 - **Writes:** a selected measure with no reporting entry gets one (`MSC`, `isReporting = "Y"`); an entry
   the selection dropped is deleted, and so is an `N` entry, which the mock does not serve. A measure
   already reporting under `PS` stays as it is. A 409 on create means a concurrent save got there first.
+- **Key:** entries are written under the facility's NHSN org id, the value DMRP is queried by, or its
+  facility id when the facility has none. It is the org id in the request being saved, not the one on
+  record, because the sync that follows runs before Tenant stores the facility. Setting or changing the
+  org id later leaves the entries under the old key in the mock; nothing reads them.
 
 ### Create, update, delete
 
@@ -76,7 +80,8 @@ The write is a diff, so an unchanged selection writes nothing:
   reporting in **both** periods. The sync cannot do that part itself: it writes nothing when DMRP
   returns no entries, and it withdraws only within the components that answered. Next month's rows,
   once recorded, would otherwise survive into next month's schedule.
-- **Hard delete.** After the facility is deleted, its mock entries are removed. A failure there is
+- **Hard delete.** The facility's org id is read first, and after the facility is deleted, its mock
+  entries under that key are removed. A failure there is
   logged, not returned: the facility is already gone, and nothing reads mock entries for a facility Link
   does not have.
 - **Soft delete and restore** leave the mock alone, as they leave the reporting plans alone.

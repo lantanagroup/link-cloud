@@ -434,7 +434,7 @@ namespace UnitTests.DMRP
         {
             var facility = new FacilityModel { FacilityId = "100", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
             var order = new List<string>();
-            _sync.Setup(s => s.SyncAsync("100", FixedNow.Month, FixedNow.Year, It.IsAny<CancellationToken>()))
+            _sync.Setup(s => s.SyncAsync(It.Is<FacilityModel>(f => f.FacilityId == "100"), FixedNow.Month, FixedNow.Year, It.IsAny<CancellationToken>()))
                 .Callback(() => order.Add("sync")).ReturnsAsync(DmrpSyncResult.Nothing);
             _plans.Setup(p => p.GetForPeriodAsync("100", FixedNow.Month, FixedNow.Year, It.IsAny<CancellationToken>()))
                 .Callback(() => order.Add("read")).ReturnsAsync(Array.Empty<ReportingPlanEntry>());
@@ -445,10 +445,34 @@ namespace UnitTests.DMRP
         }
 
         [Fact]
+        public async Task Create_syncs_with_the_org_id_being_created()
+        {
+            var facility = new FacilityModel
+            {
+                FacilityId = "17150-hfhs",
+                NhsnOrgId = "17150",
+                TimeZone = "UTC",
+                ScheduledReports = EmptySchedule()
+            };
+            _sync.Setup(s => s.SyncAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(DmrpSyncResult.Nothing);
+            _plans.Setup(p => p.GetForPeriodAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<ReportingPlanEntry>());
+
+            await CreateOperations().CreateAsync(facility);
+
+            // The facility isn't stored yet, so only the model being created can say what its org id is.
+            _sync.Verify(s => s.SyncAsync(It.Is<FacilityModel>(f => f.NhsnOrgId == "17150"), It.IsAny<int>(),
+                It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Once);
+            _sync.Verify(s => s.SyncAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(),
+                It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
         public async Task Create_fails_closed_when_dmrp_cannot_be_read()
         {
             var facility = new FacilityModel { FacilityId = "100", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
-            _sync.Setup(s => s.SyncAsync("100", It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            _sync.Setup(s => s.SyncAsync(It.Is<FacilityModel>(f => f.FacilityId == "100"), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new DmrpApiException("down"));
 
             var operations = CreateOperations();
@@ -462,7 +486,7 @@ namespace UnitTests.DMRP
         public async Task Create_update_and_restore_ensure_the_zone_job_after_the_host_write()
         {
             var facility = new FacilityModel { FacilityId = "100", TimeZone = "America/Chicago", ScheduledReports = EmptySchedule() };
-            _sync.Setup(s => s.SyncAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            _sync.Setup(s => s.SyncAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(DmrpSyncResult.Nothing);
             _plans.Setup(p => p.GetForPeriodAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<ReportingPlanEntry>());
@@ -483,7 +507,7 @@ namespace UnitTests.DMRP
         public async Task A_facility_with_no_timezone_never_asks_for_a_zone_job()
         {
             var facility = new FacilityModel { FacilityId = "100", TimeZone = "", ScheduledReports = EmptySchedule() };
-            _sync.Setup(s => s.SyncAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            _sync.Setup(s => s.SyncAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(DmrpSyncResult.Nothing);
             _plans.Setup(p => p.GetForPeriodAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<ReportingPlanEntry>());
@@ -505,7 +529,7 @@ namespace UnitTests.DMRP
         public async Task A_reconciler_failure_after_the_facility_is_saved_does_not_fail_the_save()
         {
             var facility = new FacilityModel { FacilityId = "100", TimeZone = "America/Chicago", ScheduledReports = EmptySchedule() };
-            _sync.Setup(s => s.SyncAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            _sync.Setup(s => s.SyncAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(DmrpSyncResult.Nothing);
             _plans.Setup(p => p.GetForPeriodAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<ReportingPlanEntry>());
@@ -535,7 +559,7 @@ namespace UnitTests.DMRP
 
             _planRepository.Setup(r => r.StartTransactionAsync(It.IsAny<CancellationToken>()))
                 .Callback(() => sequence.Add("begin")).Returns(Task.CompletedTask);
-            _sync.Setup(s => s.SyncAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            _sync.Setup(s => s.SyncAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .Callback(() => sequence.Add("sync")).ReturnsAsync(DmrpSyncResult.Nothing);
             _plans.Setup(p => p.GetForPeriodAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<ReportingPlanEntry>());
@@ -562,7 +586,7 @@ namespace UnitTests.DMRP
 
             _planRepository.Setup(r => r.CommitTransactionAsync(It.IsAny<CancellationToken>()))
                 .Callback(() => sequence.Add("commit")).Returns(Task.CompletedTask);
-            _sync.Setup(s => s.SyncAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            _sync.Setup(s => s.SyncAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(DmrpSyncResult.Nothing);
             _plans.Setup(p => p.GetForPeriodAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<ReportingPlanEntry>());

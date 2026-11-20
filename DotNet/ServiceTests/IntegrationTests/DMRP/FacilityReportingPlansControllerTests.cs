@@ -5,6 +5,7 @@ using LantanaGroup.Link.DMRP.Business.Queries;
 using LantanaGroup.Link.DMRP.Controllers;
 using LantanaGroup.Link.DMRP.Data.Entities;
 using LantanaGroup.Link.DMRP.Models;
+using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DMRP;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
@@ -59,6 +60,10 @@ public class FacilityReportingPlansControllerTests : IDisposable
                 ? throw new DmrpApiException("The DMRP API operation /msc answered 503.")
                 : Task.FromResult(DmrpSyncResult.Nothing);
         }
+
+        public Task<DmrpSyncResult> SyncAsync(FacilityModel facility, int month, int year,
+            CancellationToken cancellationToken = default) =>
+            SyncAsync(facility.FacilityId!, month, year, cancellationToken);
     }
 
     public FacilityReportingPlansControllerTests(DmrpIntegrationTestFixture fixture)

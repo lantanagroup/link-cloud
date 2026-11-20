@@ -7,6 +7,7 @@ using LantanaGroup.Link.DMRP.Api;
 using LantanaGroup.Link.DMRP.Business;
 using LantanaGroup.Link.DMRP.Data.Entities;
 using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using LantanaGroup.Link.Shared.Domain.Repositories.Implementations;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interceptors;
 using LantanaGroup.Link.Tenant.Repository.Context;
@@ -332,6 +333,33 @@ namespace UnitTests.DMRP
 
             Assert.Equal(expectedQueryId, Assert.Single(client.RequestedIds));
             Assert.Equal(FacilityId, (await context.FacilityReportingPlans.SingleAsync()).FacilityId);
+        }
+
+        [Theory]
+        [InlineData("54321", "54321")]
+        [InlineData(null, FacilityId)]
+        [InlineData("", FacilityId)]
+        public async Task Sync_FacilityBeingSaved_QueriesByItsOrgIdNotTheStoredOne(string? savedOrgId, string expectedQueryId)
+        {
+            using var context = CreateContext();
+            AddMapping(context, "HOB");
+            await context.SaveChangesAsync();
+
+            var client = new RecordingClient(Entry("HOB"));
+            var orgIds = new Mock<IFacilityNhsnOrgIdSource>();
+            orgIds.Setup(s => s.GetNhsnOrgIdAsync(FacilityId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync("17150");
+            var sync = new DmrpReportingPlanSync(client,
+                new EntityRepository<FacilityReportingPlan, TenantDbContext>(context),
+                new EntityRepository<MeasureMapping, TenantDbContext>(context),
+                orgIds.Object,
+                NullLogger<DmrpReportingPlanSync>.Instance);
+
+            await sync.SyncAsync(new FacilityModel { FacilityId = FacilityId, NhsnOrgId = savedOrgId }, Month, Year);
+
+            Assert.Equal(expectedQueryId, Assert.Single(client.RequestedIds));
+            Assert.Equal(FacilityId, (await context.FacilityReportingPlans.SingleAsync()).FacilityId);
+            orgIds.VerifyNoOtherCalls();
         }
 
         [Fact]

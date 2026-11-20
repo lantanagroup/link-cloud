@@ -88,7 +88,7 @@ namespace LantanaGroup.Link.DMRP.Business
                 if (!string.IsNullOrWhiteSpace(facility.FacilityId))
                 {
                     var period = _facilityReportingPeriodResolver.Resolve(facility.FacilityId, facility.TimeZone);
-                    await _sync.SyncAsync(facility.FacilityId, period.Month, period.Year, cancellationToken);
+                    await _sync.SyncAsync(facility, period.Month, period.Year, cancellationToken);
                 }
 
                 facility.ScheduledReports = await BuildScheduleAsync(facility, cancellationToken);

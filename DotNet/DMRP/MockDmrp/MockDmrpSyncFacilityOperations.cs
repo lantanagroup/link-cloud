@@ -10,6 +10,7 @@ using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Integration.MockDmrp;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using LantanaGroup.Link.Shared.Application.Services.Security;
+using LantanaGroup.Link.Shared.Application.Utilities;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
 
 namespace LantanaGroup.Link.DMRP.MockDmrp;
@@ -42,6 +43,7 @@ public sealed class MockDmrpSyncFacilityOperations : IFacilityOperations
     private readonly IFacilityExistence _facilityExistence;
     private readonly IDmrpReportingPlanSync _sync;
     private readonly IFacilityReportingPlanManager _reportingPlans;
+    private readonly IFacilityNhsnOrgIdSource _nhsnOrgIds;
 
     /// <summary>
     /// Creates the write-through around <paramref name="dmrpOperations"/>, the DMRP module's own operations.
@@ -53,7 +55,8 @@ public sealed class MockDmrpSyncFacilityOperations : IFacilityOperations
                                           IFacilityReportingPeriodResolver periodResolver,
                                           IFacilityExistence facilityExistence,
                                           IDmrpReportingPlanSync sync,
-                                          IFacilityReportingPlanManager reportingPlans)
+                                          IFacilityReportingPlanManager reportingPlans,
+                                          IFacilityNhsnOrgIdSource nhsnOrgIds)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _dmrpOperations = dmrpOperations ?? throw new ArgumentNullException(nameof(dmrpOperations));
@@ -63,6 +66,7 @@ public sealed class MockDmrpSyncFacilityOperations : IFacilityOperations
         _facilityExistence = facilityExistence ?? throw new ArgumentNullException(nameof(facilityExistence));
         _sync = sync ?? throw new ArgumentNullException(nameof(sync));
         _reportingPlans = reportingPlans ?? throw new ArgumentNullException(nameof(reportingPlans));
+        _nhsnOrgIds = nhsnOrgIds ?? throw new ArgumentNullException(nameof(nhsnOrgIds));
     }
 
     /// <inheritdoc />
@@ -83,7 +87,8 @@ public sealed class MockDmrpSyncFacilityOperations : IFacilityOperations
             var enrollment = await ResolveEnrollmentAsync(facility.ScheduledReports, cancellationToken);
             var periods = Periods(facilityId, facility.TimeZone);
 
-            var written = await WriteMockAsync(facilityId, enrollment, periods, cancellationToken);
+            var written = await WriteMockAsync(NhsnOrgIdResolver.Resolve(facility.NhsnOrgId, facilityId),
+                enrollment, periods, cancellationToken);
 
             LogSave("create", facilityId, written, withdrawn: 0);
         }
@@ -114,9 +119,10 @@ public sealed class MockDmrpSyncFacilityOperations : IFacilityOperations
             // The timezone being saved, as DmrpFacilityOperations reads it, so both use the same period.
             var periods = Periods(facilityId, updatedFacility.TimeZone);
 
-            var written = await WriteMockAsync(facilityId, enrollment, periods, cancellationToken);
+            var written = await WriteMockAsync(NhsnOrgIdResolver.Resolve(updatedFacility.NhsnOrgId, facilityId),
+                enrollment, periods, cancellationToken);
 
-            await _sync.SyncAsync(facilityId, periods[0].Month, periods[0].Year, cancellationToken);
+            await _sync.SyncAsync(updatedFacility, periods[0].Month, periods[0].Year, cancellationToken);
 
             var withdrawn = await _reportingPlans.WithdrawUnselectedAsync(facilityId, periods,
                 enrollment.Selected, cancellationToken);
@@ -137,14 +143,19 @@ public sealed class MockDmrpSyncFacilityOperations : IFacilityOperations
     /// </remarks>
     public async Task DeleteAsync(string facilityId, CancellationToken cancellationToken = default)
     {
+        // Read before the delete: afterward the facility, and with it its org id, is gone.
+        var nhsnOrgId = string.IsNullOrWhiteSpace(facilityId)
+            ? null
+            : NhsnOrgIdResolver.Resolve(await _nhsnOrgIds.GetNhsnOrgIdAsync(facilityId, cancellationToken), facilityId);
+
         await _dmrpOperations.DeleteAsync(facilityId, cancellationToken);
 
-        if (string.IsNullOrWhiteSpace(facilityId))
+        if (nhsnOrgId is null)
         {
             return;
         }
 
-        var deleted = await _mock.DeleteEntriesForFacilityAsync(facilityId, cancellationToken);
+        var deleted = await _mock.DeleteEntriesForFacilityAsync(nhsnOrgId, cancellationToken);
 
         if (!deleted.IsSuccessStatusCode)
         {
@@ -253,7 +264,7 @@ public sealed class MockDmrpSyncFacilityOperations : IFacilityOperations
     /// difference, so an unchanged selection writes nothing.
     /// </summary>
     /// <returns>The number of entries created and deleted.</returns>
-    private async Task<(int Created, int Deleted)> WriteMockAsync(string facilityId, Enrollment enrollment,
+    private async Task<(int Created, int Deleted)> WriteMockAsync(string nhsnOrgId, Enrollment enrollment,
         IReadOnlyList<ReportingPeriod> periods, CancellationToken cancellationToken)
     {
         var created = 0;
@@ -261,7 +272,7 @@ public sealed class MockDmrpSyncFacilityOperations : IFacilityOperations
 
         foreach (var period in periods)
         {
-            var entries = (await ReadEntriesAsync(facilityId, period, cancellationToken))
+            var entries = (await ReadEntriesAsync(nhsnOrgId, period, cancellationToken))
                 .Where(e => enrollment.Managed.Contains(e.Measure))
                 .ToList();
 
@@ -287,7 +298,7 @@ public sealed class MockDmrpSyncFacilityOperations : IFacilityOperations
             {
                 var response = await _mock.CreateEntryAsync(new MockDmrpEntryRequest
                 {
-                    FacilityId = facilityId,
+                    FacilityId = nhsnOrgId,
                     Component = ReportingComponents.Msc,
                     Measure = measure,
                     ReportingMonth = period.Month,
@@ -307,14 +318,14 @@ public sealed class MockDmrpSyncFacilityOperations : IFacilityOperations
         return (created, deleted);
     }
 
-    private async Task<List<MockDmrpEntryResponse>> ReadEntriesAsync(string facilityId, ReportingPeriod period,
+    private async Task<List<MockDmrpEntryResponse>> ReadEntriesAsync(string nhsnOrgId, ReportingPeriod period,
         CancellationToken cancellationToken)
     {
         var entries = new List<MockDmrpEntryResponse>();
 
         for (var pageNumber = 1; ; pageNumber++)
         {
-            var page = await _mock.SearchEntriesAsync(facilityId: facilityId,
+            var page = await _mock.SearchEntriesAsync(facilityId: nhsnOrgId,
                                                       reportingMonth: period.Month,
                                                       reportingYear: period.Year,
                                                       pageSize: PageSize,
