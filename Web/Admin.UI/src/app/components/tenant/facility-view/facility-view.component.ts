@@ -74,16 +74,6 @@ export class FacilityViewComponent extends ReportScheduleGridBase implements OnI
     return this.facilityId;
   }
 
-  // The facility as people know it: its NHSN Org ID and name when the org id is set, otherwise the id.
-  facilityLabel(facilityId: string): string {
-    const config = this.facilityConfig;
-    if (!config?.nhsnOrgId || config.facilityId !== facilityId) {
-      return facilityId;
-    }
-
-    return config.facilityName ? `${config.nhsnOrgId} / ${config.facilityName}` : config.nhsnOrgId;
-  }
-
   constructor(
     private location: Location,
     private route: ActivatedRoute,
@@ -114,6 +104,7 @@ export class FacilityViewComponent extends ReportScheduleGridBase implements OnI
       ]).subscribe({
         next: (response) => {
           this.facilityConfig = response[0];
+          this.rememberFacility(response[0]);
           this.scheduledReports = this.buildScheduledReports();
           this.loadReportSchedules();
           this.loadingService.hide();
@@ -130,6 +121,7 @@ export class FacilityViewComponent extends ReportScheduleGridBase implements OnI
     this.tenantService.getFacilityConfiguration(this.facilityId).subscribe({
       next: (response: IFacilityConfigModel) => {
         this.facilityConfig = response;
+        this.rememberFacility(response);
         this.scheduledReports = this.buildScheduledReports();
       },
       error: (error) => {
