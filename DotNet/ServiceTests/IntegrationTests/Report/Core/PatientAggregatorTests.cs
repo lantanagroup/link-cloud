@@ -277,6 +277,47 @@ namespace IntegrationTests.Report.Core
             Assert.Equal(facilityId, org.Identifier.First().Value);
         }
 
+        [Fact]
+        public async Task AggregateToABS_FacilityHasNhsnOrgId_OrganizationCarriesTheOrgId()
+        {
+            _fixture.TenantApiServiceMock.Reset();
+
+            var facilityId = "pat-agg-facility-org-id";
+            var patientId = "patient-org-id";
+
+            _fixture.TenantApiServiceMock
+                .Setup(x => x.GetFacilityConfig(facilityId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new FacilityModel { FacilityName = "Org Id Hospital", FacilityId = facilityId, NhsnOrgId = "17150" });
+
+            using var scope = _fixture.ScopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+            var blobService = scope.ServiceProvider.GetRequiredService<BlobStorageService>();
+
+            var schedule = BuildSchedule(facilityId);
+            await SeedScheduleAsync(context, schedule);
+
+            var measureReport = BuildMeasureReport();
+            var mrJson = new FhirJsonSerializer().SerializeToString(measureReport);
+            var reportName = blobService.GetReportName(schedule);
+            var entryBlobName = blobService.GetBlobName(reportName, $"patient-{patientId}-DE-111.mr");
+            await UploadPatientBlobAsync(entryBlobName, ($"MeasureReport/{measureReport.Id}", mrJson));
+            await SeedReportEntryAsync(context, schedule.Id, facilityId, patientId,
+                ("DE-111", MeasureReportStatus.ReadyForValidation, measureReport.Id, entryBlobName));
+
+            var aggregator = BuildAggregator(scope, includeOrganization: true);
+            var result = await aggregator.AggregateToABS(patientId, schedule);
+
+            var parser = LinkFhirSerializerOptions.FhirJsonDeserializerPermissive;
+            var lines = await ReadOutputBlobLinesAsync(result.BlobName);
+            var orgLine = lines.Single(line =>
+            {
+                try { return parser.Parse<Resource>(line) is Organization; }
+                catch { return false; }
+            });
+            var org = parser.Parse<Organization>(orgLine);
+            Assert.Equal("17150", Assert.Single(org.Identifier).Value);
+        }
+
         // ------------------------------------------------------------------ //
         //  IncludeOrganizationResource = true, null facility config → no Organization
         // ------------------------------------------------------------------ //

@@ -80,7 +80,9 @@ namespace LantanaGroup.Link.Report.KafkaProducers
 
             var facilityConfig = await GetFacilityConfig(schedule, cancellationToken);
 
-            var organization = FhirHelperMethods.CreateOrganization(facilityConfig.FacilityName, schedule.FacilityId, ReportConstants.BundleSettings.SubmittingOrganizationProfile, ReportConstants.BundleSettings.OrganizationTypeSystem, ReportConstants.BundleSettings.CdcOrgIdSystem, ReportConstants.BundleSettings.DataAbsentReasonExtensionUrl, ReportConstants.BundleSettings.DataAbsentReasonUnknownCode);
+            var nhsnOrgId = NhsnOrgIdResolver.Resolve(facilityConfig.NhsnOrgId, schedule.FacilityId);
+
+            var organization = FhirHelperMethods.CreateOrganization(facilityConfig.FacilityName, nhsnOrgId, ReportConstants.BundleSettings.SubmittingOrganizationProfile, ReportConstants.BundleSettings.OrganizationTypeSystem, ReportConstants.BundleSettings.CdcOrgIdSystem, ReportConstants.BundleSettings.DataAbsentReasonExtensionUrl, ReportConstants.BundleSettings.DataAbsentReasonUnknownCode);
 
             List<Resource> manifestResources =
             [

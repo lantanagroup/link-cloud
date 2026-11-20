@@ -4,7 +4,7 @@ namespace LantanaGroup.Link.Shared.Application.Utilities
 {
     public static class FhirHelperMethods
     {
-        public static Organization CreateOrganization(string facilityName, string facilityId, string submittingOrganizationProfile, string organizationTypeSystem, string codeIdSystem, string dataAbsentReasonExtensionUrl, string dataAbsentReasonUnknownCode)
+        public static Organization CreateOrganization(string facilityName, string nhsnOrgId, string submittingOrganizationProfile, string organizationTypeSystem, string codeIdSystem, string dataAbsentReasonExtensionUrl, string dataAbsentReasonUnknownCode)
         {
             Organization org = new Organization
             {
@@ -26,7 +26,7 @@ namespace LantanaGroup.Link.Shared.Application.Utilities
             org.Identifier.Add(new Identifier
             {
                 System = codeIdSystem,
-                Value = facilityId // CDC org ID from config
+                Value = nhsnOrgId
             });
 
             // TODO: should phone and email be in config?

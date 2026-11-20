@@ -90,6 +90,27 @@ public class ReportManifestProducerTests
         Assert.Equal(4, resources.Count);
     }
 
+    [Theory]
+    [InlineData("17150", "17150")]
+    [InlineData(null, FacilityId)]
+    [InlineData("", FacilityId)]
+    public async Task Generate_FacilityNhsnOrgId_OrganizationIdentifierCarriesOrgIdElseFacilityId(string? nhsnOrgId,
+                                                                                                 string expected)
+    {
+        var harness = new Harness();
+        harness.TenantApiService
+            .Setup(t => t.GetFacilityConfig(FacilityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FacilityModel { FacilityId = FacilityId, FacilityName = FacilityName, NhsnOrgId = nhsnOrgId });
+
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
+
+        var organization = Assert.Single(resources.OfType<Organization>());
+        var identifier = Assert.Single(organization.Identifier);
+        Assert.Equal(ReportConstants.BundleSettings.CdcOrgIdSystem, identifier.System);
+        Assert.Equal(expected, identifier.Value);
+        Assert.Equal(FacilityName, organization.Name);
+    }
+
     [Fact]
     public async Task Generate_ProfileUrlsComeFromBundleSettingsConstants()
     {
