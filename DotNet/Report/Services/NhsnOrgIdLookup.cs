@@ -1,3 +1,4 @@
+using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Services;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Application.Utilities;
@@ -31,11 +32,12 @@ public static class NhsnOrgIdLookup
 
             return NhsnOrgIdResolver.Resolve(facility?.NhsnOrgId, facilityId);
         }
-        catch (InvalidOperationException)
+        catch (TenantFacilityNotFoundException)
         {
-            // The Tenant client's signal for a 404. Before the org id existed, report creation did not
-            // depend on Tenant at all, so a missing facility keeps today's facility id naming.
-            logger.LogWarning("Tenant has no config for facility {FacilityId}; naming the report folder after the facility id.",
+            // Before the org id existed, report creation did not depend on Tenant at all, so a missing
+            // facility keeps today's facility id naming.
+            logger.LogWarning("Tenant has no config for facility {FacilityId}; " +
+                              "naming the report folder after the facility id.",
                 facilityId.SanitizeForLog());
 
             return facilityId;

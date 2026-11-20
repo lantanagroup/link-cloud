@@ -1,4 +1,5 @@
 using LantanaGroup.Link.Report.Services;
+using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using LantanaGroup.Link.Shared.Application.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -43,11 +44,25 @@ public class NhsnOrgIdLookupTests
     public async Task ResolveAsync_TenantSaysNotFound_ReturnsFacilityId()
     {
         _tenant.Setup(t => t.GetFacilityConfig(FacilityId, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("Facility not found"));
+            .ThrowsAsync(new TenantFacilityNotFoundException("Facility not found"));
 
         var result = await NhsnOrgIdLookup.ResolveAsync(_tenant.Object, FacilityId, NullLogger.Instance, CancellationToken.None);
 
         Assert.Equal(FacilityId, result);
+    }
+
+    /// <summary>
+    /// Only Tenant's 404 means "no such facility". Any other InvalidOperationException could hide an org id,
+    /// and the folder name it would produce is stored, so it has to propagate and be retried.
+    /// </summary>
+    [Fact]
+    public async Task ResolveAsync_OtherInvalidOperation_Throws()
+    {
+        _tenant.Setup(t => t.GetFacilityConfig(FacilityId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Something else went wrong"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            NhsnOrgIdLookup.ResolveAsync(_tenant.Object, FacilityId, NullLogger.Instance, CancellationToken.None));
     }
 
     [Fact]
