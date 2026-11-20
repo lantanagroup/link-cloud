@@ -13,6 +13,7 @@ using LantanaGroup.Link.Tenant.Repository.Context;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 using Task = System.Threading.Tasks.Task;
 
 namespace UnitTests.DMRP
@@ -58,6 +59,23 @@ namespace UnitTests.DMRP
 
             public Task<IReadOnlyList<DmrpReportingPlanEntry>> GetReportingPlanAsync(string facilityId, int month,
                 int year, CancellationToken cancellationToken = default) => Task.FromResult(_entries);
+        }
+
+        /// <summary>Like <see cref="StubClient"/>, and also records the id each call asked DMRP about.</summary>
+        private sealed class RecordingClient : IDmrpApiClient
+        {
+            private readonly IReadOnlyList<DmrpReportingPlanEntry> _entries;
+
+            public RecordingClient(params DmrpReportingPlanEntry[] entries) => _entries = entries;
+
+            public List<string> RequestedIds { get; } = [];
+
+            public Task<IReadOnlyList<DmrpReportingPlanEntry>> GetReportingPlanAsync(string facilityId, int month,
+                int year, CancellationToken cancellationToken = default)
+            {
+                RequestedIds.Add(facilityId);
+                return Task.FromResult(_entries);
+            }
         }
 
         /// <summary>
@@ -140,6 +158,7 @@ namespace UnitTests.DMRP
             new(new StubClient(entries),
                 new EntityRepository<FacilityReportingPlan, TenantDbContext>(context),
                 new EntityRepository<MeasureMapping, TenantDbContext>(context),
+                new NoFacilityNhsnOrgIds(),
                 NullLogger<DmrpReportingPlanSync>.Instance);
 
         private static DmrpReportingPlanEntry Entry(string measure, string component = ReportingComponents.Msc) =>
@@ -187,6 +206,7 @@ namespace UnitTests.DMRP
                 new StubClient([Entry("HOB")]),
                 plans,
                 new EntityRepository<MeasureMapping, TenantDbContext>(loserContext),
+                new NoFacilityNhsnOrgIds(),
                 NullLogger<DmrpReportingPlanSync>.Instance);
 
             var result = await loser.SyncAsync(FacilityId, Month, Year);
@@ -287,6 +307,33 @@ namespace UnitTests.DMRP
                 IsReporting = isReporting
             }).Entity;
 
+        [Theory]
+        [InlineData("17150", "17150")]
+        [InlineData(null, FacilityId)]
+        public async Task Sync_FacilityNhsnOrgId_QueriesDmrpByOrgIdElseFacilityIdAndKeysRowsByFacilityId(
+            string? nhsnOrgId,
+            string expectedQueryId)
+        {
+            using var context = CreateContext();
+            AddMapping(context, "HOB");
+            await context.SaveChangesAsync();
+
+            var client = new RecordingClient(Entry("HOB"));
+            var orgIds = new Mock<IFacilityNhsnOrgIdSource>();
+            orgIds.Setup(s => s.GetNhsnOrgIdAsync(FacilityId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(nhsnOrgId);
+            var sync = new DmrpReportingPlanSync(client,
+                new EntityRepository<FacilityReportingPlan, TenantDbContext>(context),
+                new EntityRepository<MeasureMapping, TenantDbContext>(context),
+                orgIds.Object,
+                NullLogger<DmrpReportingPlanSync>.Instance);
+
+            await sync.SyncAsync(FacilityId, Month, Year);
+
+            Assert.Equal(expectedQueryId, Assert.Single(client.RequestedIds));
+            Assert.Equal(FacilityId, (await context.FacilityReportingPlans.SingleAsync()).FacilityId);
+        }
+
         [Fact]
         public async Task Sync_RecordsAnEnrollmentLinkHadNotSeen()
         {
@@ -385,6 +432,7 @@ namespace UnitTests.DMRP
                 new StubClient([Entry("A"), Entry("B")]),
                 new EntityRepository<FacilityReportingPlan, TenantDbContext>(loserContext),
                 mappings,
+                new NoFacilityNhsnOrgIds(),
                 NullLogger<DmrpReportingPlanSync>.Instance);
 
             var result = await loser.SyncAsync(FacilityId, Month, Year);

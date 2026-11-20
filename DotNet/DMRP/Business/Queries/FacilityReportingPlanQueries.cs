@@ -20,7 +20,8 @@ namespace LantanaGroup.Link.DMRP.Business.Queries
         /// arguments) and callers asking about a specific reporting period.
         /// </summary>
         /// <param name="facilityId">
-        /// The reporting facility as the Tenant service knows it (the NHSN Org Id). A facility with no
+        /// The reporting facility as the Tenant service knows it, by its facility id (not its NHSN Org
+        /// Id). A facility with no
         /// plans, and one that does not exist, both return an empty list - absence of enrollment is an
         /// answer, so the caller decides whether the facility itself is missing.
         /// </param>

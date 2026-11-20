@@ -2,6 +2,7 @@ using LantanaGroup.Link.DMRP.Api;
 using LantanaGroup.Link.DMRP.Data.Entities;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Services.Security;
+using LantanaGroup.Link.Shared.Application.Utilities;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
 
 namespace LantanaGroup.Link.DMRP.Business
@@ -64,16 +65,19 @@ namespace LantanaGroup.Link.DMRP.Business
         private readonly IDmrpApiClient _client;
         private readonly IEntityRepository<FacilityReportingPlan> _plans;
         private readonly IEntityRepository<MeasureMapping> _measureMappings;
+        private readonly IFacilityNhsnOrgIdSource _nhsnOrgIds;
         private readonly ILogger<DmrpReportingPlanSync> _logger;
 
         public DmrpReportingPlanSync(IDmrpApiClient client,
             IEntityRepository<FacilityReportingPlan> plans,
             IEntityRepository<MeasureMapping> measureMappings,
+            IFacilityNhsnOrgIdSource nhsnOrgIds,
             ILogger<DmrpReportingPlanSync> logger)
         {
             _client = client ?? throw new ArgumentNullException(nameof(client));
             _plans = plans ?? throw new ArgumentNullException(nameof(plans));
             _measureMappings = measureMappings ?? throw new ArgumentNullException(nameof(measureMappings));
+            _nhsnOrgIds = nhsnOrgIds ?? throw new ArgumentNullException(nameof(nhsnOrgIds));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
@@ -82,7 +86,12 @@ namespace LantanaGroup.Link.DMRP.Business
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(facilityId);
 
-            var entries = await _client.GetReportingPlanAsync(facilityId, month, year, cancellationToken);
+            // DMRP knows the facility by its NHSN org id. The rows below stay keyed by the facility id.
+            var nhsnOrgId = NhsnOrgIdResolver.Resolve(
+                await _nhsnOrgIds.GetNhsnOrgIdAsync(facilityId, cancellationToken),
+                facilityId);
+
+            var entries = await _client.GetReportingPlanAsync(nhsnOrgId, month, year, cancellationToken);
 
             if (entries.Count == 0)
             {

@@ -566,7 +566,7 @@ public class DmrpAuditTests : IDisposable
     }
 
     private DmrpReportingPlanSync TheRealSync() =>
-        new(_dmrpApi.Object, _plans, _mappings,
+        new(_dmrpApi.Object, _plans, _mappings, new NoFacilityNhsnOrgIds(),
             _services.GetRequiredService<ILogger<DmrpReportingPlanSync>>());
 
     private void ClearRows()
