@@ -8,6 +8,7 @@ using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Quartz;
@@ -127,6 +128,86 @@ public class ReportScheduledListenerTests
             It.IsAny<string>(),
             It.IsAny<string>(),
             It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("17150", "17150_")]
+    [InlineData(null, null)]
+    public async Task ProcessMessageAsync_NewReport_NamesTheFolderAfterTheOrgIdElseTheFacilityId(string? nhsnOrgId,
+                                                                                                string? expectedPrefix)
+    {
+        _fixture.SchedulerFactoryMock.Reset();
+        _fixture.TenantApiServiceMock.Reset();
+
+        using var scope = _fixture.ScopeFactory.CreateScope();
+        var listener = scope.ServiceProvider.GetRequiredService<ReportScheduledListener>();
+        var reportScheduledManager = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = $"org-id-folder-{Guid.NewGuid():N}";
+        var reportId = Guid.NewGuid();
+        expectedPrefix ??= $"{facilityId}_";
+
+        _fixture.TenantApiServiceMock
+            .Setup(t => t.GetFacilityConfig(facilityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FacilityModel { FacilityId = facilityId, NhsnOrgId = nhsnOrgId });
+        _fixture.SchedulerFactoryMock.Setup(f => f.GetScheduler(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Mock<IScheduler>().Object);
+
+        await listener.ProcessMessageAsync(BuildScheduledMessage(facilityId, reportId), CancellationToken.None);
+
+        var created = await reportScheduledManager.SingleOrDefaultAsync(x => x.Id == reportId);
+        Assert.NotNull(created);
+        Assert.Equal(facilityId, created.FacilityId);
+        Assert.NotNull(created.PayloadRootUri);
+        var folder = new Uri(created.PayloadRootUri).Segments.Last();
+        Assert.StartsWith(expectedPrefix, folder);
+        Assert.EndsWith(reportId.ToString(), folder);
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_TenantUnavailable_RetriesAndCreatesNoSchedule()
+    {
+        _fixture.ReportScheduledTransientHandlerMock.Reset();
+        _fixture.TenantApiServiceMock.Reset();
+
+        using var scope = _fixture.ScopeFactory.CreateScope();
+        var listener = scope.ServiceProvider.GetRequiredService<ReportScheduledListener>();
+        var reportScheduledManager = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = $"org-id-down-{Guid.NewGuid():N}";
+        var reportId = Guid.NewGuid();
+
+        _fixture.TenantApiServiceMock
+            .Setup(t => t.GetFacilityConfig(facilityId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Tenant is down"));
+
+        var message = BuildScheduledMessage(facilityId, reportId);
+        await listener.ProcessMessageAsync(message, CancellationToken.None);
+
+        Assert.Null(await reportScheduledManager.SingleOrDefaultAsync(x => x.Id == reportId));
+        _fixture.ReportScheduledTransientHandlerMock.Verify(h => h.HandleException(
+            message,
+            It.IsAny<Exception>(),
+            facilityId), Times.Once);
+    }
+
+    private static ConsumeResult<string, ReportScheduledValue> BuildScheduledMessage(string facilityId, Guid reportId)
+    {
+        return new ConsumeResult<string, ReportScheduledValue>
+        {
+            Message = new Message<string, ReportScheduledValue>
+            {
+                Key = facilityId,
+                Value = new ReportScheduledValue
+                {
+                    ReportTrackingId = reportId,
+                    StartDate = DateTimeOffset.UtcNow.AddDays(-1),
+                    EndDate = DateTimeOffset.UtcNow.AddDays(30),
+                    Frequency = Frequency.Monthly,
+                    ReportTypes = ["DE-111"]
+                }
+            }
+        };
     }
 
     [Fact]

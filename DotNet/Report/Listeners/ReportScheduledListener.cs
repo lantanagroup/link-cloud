@@ -15,6 +15,7 @@ using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using LantanaGroup.Link.Shared.Application.Services;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using LantanaGroup.Link.Shared.Settings;
 using System.Text;
@@ -184,7 +185,12 @@ namespace LantanaGroup.Link.Report.Listeners
                     CreateDate = DateTime.UtcNow
                 };
 
-                var reportName = _blobStorageService.GetReportName(reportSchedule);
+                var nhsnOrgId = await NhsnOrgIdLookup.ResolveAsync(
+                    scope.ServiceProvider.GetRequiredService<ITenantApiService>(),
+                    facilityId,
+                    _logger,
+                    cancellationToken);
+                var reportName = _blobStorageService.CreateReportName(reportSchedule, nhsnOrgId);
                 reportSchedule.PayloadRootUri = _blobStorageService.GetUri(reportName)?.ToString();
 
                 reportSchedule = await reportScheduleManager.AddAsync(reportSchedule, cancellationToken);
