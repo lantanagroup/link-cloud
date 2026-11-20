@@ -157,7 +157,8 @@ namespace LantanaGroup.Link.Report.Application.Core
                     {
                         var organization = FhirHelperMethods.CreateOrganization(
                             facilityConfig.FacilityName,
-                            NhsnOrgIdResolver.Resolve(facilityConfig.NhsnOrgId, reportSchedule.FacilityId),
+                            reportSchedule.NhsnOrgId ??
+                                NhsnOrgIdResolver.Resolve(facilityConfig.NhsnOrgId, reportSchedule.FacilityId),
                             ReportConstants.BundleSettings.SubmittingOrganizationProfile,
                             ReportConstants.BundleSettings.OrganizationTypeSystem,
                             ReportConstants.BundleSettings.CdcOrgIdSystem,

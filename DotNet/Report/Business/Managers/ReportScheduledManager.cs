@@ -89,6 +89,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     AdHocType = r.AdHocType,
                     Frequency = r.Frequency,
                     PayloadRootUri = r.PayloadRootUri,
+                    NhsnOrgId = r.NhsnOrgId,
                     Status = r.Status,
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
@@ -116,6 +117,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     AdHocType = r.AdHocType,
                     Frequency = r.Frequency,
                     PayloadRootUri = r.PayloadRootUri,
+                    NhsnOrgId = r.NhsnOrgId,
                     Status = r.Status,
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
@@ -149,6 +151,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     AdHocType = r.AdHocType,
                     Frequency = r.Frequency,
                     PayloadRootUri = r.PayloadRootUri,
+                    NhsnOrgId = r.NhsnOrgId,
                     Status = r.Status,
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
@@ -179,6 +182,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             entity.AdHocType = model.AdHocType;
             entity.Frequency = model.Frequency;
             entity.PayloadRootUri = model.PayloadRootUri;
+            entity.NhsnOrgId = model.NhsnOrgId;
             entity.Status = model.Status;
             // Only delete/restore operations change deletion state; this model may be stale.
             StampCompletedDate(entity, now);
@@ -222,6 +226,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     AdHocType = model.AdHocType,
                     Frequency = model.Frequency,
                     PayloadRootUri = model.PayloadRootUri,
+                    NhsnOrgId = model.NhsnOrgId,
                     Status = model.Status,
                     IsDeleted = model.IsDeleted
                 };
@@ -308,6 +313,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     AdHocType = r.AdHocType,
                     Frequency = r.Frequency,
                     PayloadRootUri = r.PayloadRootUri,
+                    NhsnOrgId = r.NhsnOrgId,
                     Status = r.Status,
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,

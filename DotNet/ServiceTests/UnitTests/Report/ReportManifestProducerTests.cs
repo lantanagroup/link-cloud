@@ -111,6 +111,25 @@ public class ReportManifestProducerTests
         Assert.Equal(FacilityName, organization.Name);
     }
 
+    /// <summary>
+    /// The org id fixed when the schedule was created wins over the facility's current one, so a change
+    /// mid-report can't make the manifest disagree with the patient files and the folder.
+    /// </summary>
+    [Fact]
+    public async Task Generate_ScheduleHasStoredOrgId_OrganizationUsesItOverTheFacilitysCurrentOne()
+    {
+        var harness = new Harness();
+        harness.Schedule.NhsnOrgId = FacilityId;
+        harness.TenantApiService
+            .Setup(t => t.GetFacilityConfig(FacilityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FacilityModel { FacilityId = FacilityId, FacilityName = FacilityName, NhsnOrgId = "17150" });
+
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
+
+        var organization = Assert.Single(resources.OfType<Organization>());
+        Assert.Equal(FacilityId, Assert.Single(organization.Identifier).Value);
+    }
+
     [Fact]
     public async Task Generate_ProfileUrlsComeFromBundleSettingsConstants()
     {

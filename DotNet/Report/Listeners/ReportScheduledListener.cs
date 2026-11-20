@@ -190,6 +190,7 @@ namespace LantanaGroup.Link.Report.Listeners
                     facilityId,
                     _logger,
                     cancellationToken);
+                reportSchedule.NhsnOrgId = nhsnOrgId;
                 var reportName = _blobStorageService.CreateReportName(reportSchedule, nhsnOrgId);
                 reportSchedule.PayloadRootUri = _blobStorageService.GetUri(reportName)?.ToString();
 

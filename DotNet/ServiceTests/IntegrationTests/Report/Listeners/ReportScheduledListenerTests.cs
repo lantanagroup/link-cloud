@@ -162,6 +162,7 @@ public class ReportScheduledListenerTests
         var folder = new Uri(created.PayloadRootUri).Segments.Last();
         Assert.StartsWith(expectedPrefix, folder);
         Assert.EndsWith(reportId.ToString(), folder);
+        Assert.Equal(nhsnOrgId ?? facilityId, created.NhsnOrgId);
     }
 
     [Fact]

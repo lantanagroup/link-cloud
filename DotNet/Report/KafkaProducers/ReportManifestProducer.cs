@@ -80,7 +80,10 @@ namespace LantanaGroup.Link.Report.KafkaProducers
 
             var facilityConfig = await GetFacilityConfig(schedule, cancellationToken);
 
-            var nhsnOrgId = NhsnOrgIdResolver.Resolve(facilityConfig.NhsnOrgId, schedule.FacilityId);
+            // The value fixed at creation, so every file in the report agrees with its folder. Schedules from
+            // before it was stored resolve it from the facility.
+            var nhsnOrgId = schedule.NhsnOrgId ??
+                NhsnOrgIdResolver.Resolve(facilityConfig.NhsnOrgId, schedule.FacilityId);
 
             var organization = FhirHelperMethods.CreateOrganization(facilityConfig.FacilityName, nhsnOrgId, ReportConstants.BundleSettings.SubmittingOrganizationProfile, ReportConstants.BundleSettings.OrganizationTypeSystem, ReportConstants.BundleSettings.CdcOrgIdSystem, ReportConstants.BundleSettings.DataAbsentReasonExtensionUrl, ReportConstants.BundleSettings.DataAbsentReasonUnknownCode);
 

@@ -277,13 +277,17 @@ namespace IntegrationTests.Report.Core
             Assert.Equal(facilityId, org.Identifier.First().Value);
         }
 
-        [Fact]
-        public async Task AggregateToABS_FacilityHasNhsnOrgId_OrganizationCarriesTheOrgId()
+        [Theory]
+        [InlineData(null, "17150")]
+        [InlineData("54321", "54321")]
+        public async Task AggregateToABS_FacilityHasNhsnOrgId_OrganizationCarriesTheStoredElseCurrentOrgId(
+            string? storedOrgId,
+            string expected)
         {
             _fixture.TenantApiServiceMock.Reset();
 
-            var facilityId = "pat-agg-facility-org-id";
-            var patientId = "patient-org-id";
+            var facilityId = $"pat-agg-facility-org-id-{storedOrgId ?? "none"}";
+            var patientId = $"patient-org-id-{storedOrgId ?? "none"}";
 
             _fixture.TenantApiServiceMock
                 .Setup(x => x.GetFacilityConfig(facilityId, It.IsAny<CancellationToken>()))
@@ -294,6 +298,7 @@ namespace IntegrationTests.Report.Core
             var blobService = scope.ServiceProvider.GetRequiredService<BlobStorageService>();
 
             var schedule = BuildSchedule(facilityId);
+            schedule.NhsnOrgId = storedOrgId;
             await SeedScheduleAsync(context, schedule);
 
             var measureReport = BuildMeasureReport();
@@ -315,7 +320,7 @@ namespace IntegrationTests.Report.Core
                 catch { return false; }
             });
             var org = parser.Parse<Organization>(orgLine);
-            Assert.Equal("17150", Assert.Single(org.Identifier).Value);
+            Assert.Equal(expected, Assert.Single(org.Identifier).Value);
         }
 
         // ------------------------------------------------------------------ //
