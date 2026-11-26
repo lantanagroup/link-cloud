@@ -10,9 +10,11 @@ import java.lang.annotation.Target;
  * addition to the names and patterns every service shares.
  * <p>
  * On a field it masks the property of the same name, whatever the case. Where the getter has another name
- * (field {@code socialSecurityNumber}, getter {@code getSsn}) put it on the getter: a marked field that names no
- * property cannot be matched to its getter, so every property of the class that has no field of its own name
- * is masked until it is.
+ * (field {@code socialSecurityNumber}, getter {@code getSsn}) put it on the getter: a marked field with no
+ * getter of its own name cannot be matched to the getter that shows it, so every property of the class is
+ * masked until the mark is on that getter or the field has a getter of its own name.
+ * <p>
+ * The mark covers one property. Where a second getter returns the same value, mark that getter too.
  */
 @Target({ElementType.FIELD, ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)

@@ -66,9 +66,11 @@ public void delete(@PathVariable String type, @PathVariable String name) {
 `propertyChanges = false`.
 
 Put `@AuditMask` on a field or on its getter. On a field it masks the property of the same name, whatever the case. A
-marked field whose getter has another name (field `socialSecurityNumber`, getter `getSsn()`) cannot be matched to
-that getter, so every property of the class that has no field of its own name is masked, and a WARN names them, until
-the annotation is moved to the getter.
+marked field with no getter of its own name (field `socialSecurityNumber`, getter `getSsn()`; or a field with no
+getter at all) cannot be matched to the getter that shows it, and a getter's name is no evidence of what it
+returns. So every property of that class is masked, and a WARN says so, until the annotation is put on the getter
+that shows the field or the field is given a getter of its own name. What the mark does not follow is a second
+getter: where a marked field has its own getter and another getter returns the same value, mark that one too.
 
 *A service on JPA gets them without asking.* Where the service has a Hibernate persistence unit, the mechanism
 attaches a listener to it (`HibernateAuditChangeListener`, the counterpart of the .NET

@@ -295,7 +295,66 @@ public class AuditDiffTest {
         }
     }
 
-    /** A marked field that no getter can be showing: the only getter has a field of its own name. */
+    /**
+     * A marked field shown by a getter that is named after another, unmarked field: the getter's name says
+     * nothing about what it returns.
+     */
+    public static class Shadowed {
+        @AuditMask
+        private final String socialSecurityNumber;
+        private final String ssn;
+
+        public Shadowed(String socialSecurityNumber) {
+            this.socialSecurityNumber = socialSecurityNumber;
+            this.ssn = "unused";
+        }
+
+        public String getSsn() {
+            return socialSecurityNumber;
+        }
+    }
+
+    /** A marked field with a getter of its own name beside an unmarked one: the mark is placed. */
+    public static class Placed {
+        @AuditMask
+        private final String pin;
+        private final String label;
+
+        public Placed(String pin, String label) {
+            this.pin = pin;
+            this.label = label;
+        }
+
+        public String getPin() {
+            return pin;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+    }
+
+    /** A marked field with a setter and no getter: nothing readable is named after it. */
+    public static class WriteOnly {
+        @AuditMask
+        private String pin;
+        private final String label;
+
+        public WriteOnly(String pin, String label) {
+            this.pin = pin;
+            this.label = label;
+        }
+
+        public void setPin(String pin) {
+            this.pin = pin;
+        }
+
+        public String getLabel() {
+            return label + pin.length();
+        }
+    }
+
+    /** A marked field with no getter at all, beside a property with a field and a getter of its own. */
     public static class Sealed {
         @AuditMask
         private final String pin;
@@ -375,11 +434,11 @@ public class AuditDiffTest {
     }
 
     /**
-     * The mark cannot be matched to the getter, so the getter that may be showing the value is masked: the
-     * value must not get out because of how a getter is named.
+     * The mark cannot be matched to the getter, so the class's properties are masked: the value must not get
+     * out because of how a getter is named.
      */
     @Test
-    public void auditMaskOnFieldWithNoMatchingProperty_masksTheGetterThatMayShowIt_andWarnsOncePerClass() {
+    public void auditMaskOnFieldWithNoMatchingProperty_masksTheGetterThatShowsIt_andWarnsOncePerClass() {
         List<PropertyChange> first = diff.diff(new Renamed("111-11-1111"), new Renamed("222-22-2222"));
         List<PropertyChange> second = diff.diff(new Renamed("333-33-3333"), new Renamed("444-44-4444"));
 
@@ -392,32 +451,66 @@ public class AuditDiffTest {
         String message = warnings.get(0).getFormattedMessage();
         Assertions.assertTrue(message.contains(Renamed.class.getName()), message);
         Assertions.assertTrue(message.contains("socialSecurityNumber"), message);
-        Assertions.assertTrue(message.contains("getter"), message);
-        Assertions.assertTrue(message.contains("[Ssn]"), message);
+        Assertions.assertTrue(message.contains("put on the getter"), message);
+        Assertions.assertTrue(message.contains("a getter of its own name"), message);
         Assertions.assertFalse(message.contains("masks nothing"), message);
         for (String value : List.of("111-11-1111", "222-22-2222", "333-33-3333", "444-44-4444")) {
             Assertions.assertFalse(message.contains(value), message);
         }
     }
 
-    /** Only a property that could be the unmatched field's getter is masked: one with no field of its own name. */
+    /**
+     * A getter named after another field can still return the marked one, so a field of the getter's own name
+     * does not spare it.
+     */
     @Test
-    public void auditMaskOnFieldWithNoMatchingProperty_leavesAPropertyWithItsOwnFieldAsItIs() {
+    public void auditMaskOnFieldShownByAGetterNamedAfterAnotherField_masksIt() {
+        Assertions.assertEquals(
+                List.of(new PropertyChange("Ssn", AuditMasking.REDACTED, AuditMasking.REDACTED)),
+                diff.diff(new Shadowed("111-11-1111"), new Shadowed("222-22-2222")));
+        Assertions.assertEquals(1, logged(Level.WARN).size());
+    }
+
+    /** Nothing says which getter shows the field, so every property of the class is masked, whatever backs it. */
+    @Test
+    public void auditMaskOnFieldWithNoMatchingProperty_masksEveryPropertyOfTheClass() {
         List<PropertyChange> changes =
                 diff.diff(new Mixed("111-11-1111", "Ada"), new Mixed("222-22-2222", "Grace"));
 
         Assertions.assertEquals(Set.of(
-                new PropertyChange("Name", "Ada", "Grace"),
+                new PropertyChange("Name", AuditMasking.REDACTED, AuditMasking.REDACTED),
                 new PropertyChange("Ssn", AuditMasking.REDACTED, AuditMasking.REDACTED),
                 new PropertyChange("Initial", AuditMasking.REDACTED, AuditMasking.REDACTED)), Set.copyOf(changes));
         Assertions.assertEquals(3, changes.size());
     }
 
-    /** A marked field that no getter can be showing masks nothing else, and there is nothing to warn about. */
+    /** The same holds when the marked field has no getter at all: another getter may be returning it. */
     @Test
-    public void auditMaskOnFieldWithNoGetterThatCouldShowIt_masksNothingElse_andDoesNotWarn() {
-        Assertions.assertEquals(List.of(new PropertyChange("Label", "Main", "Spare")),
+    public void auditMaskOnFieldWithNoGetterAtAll_masksEveryPropertyOfTheClass_andWarns() {
+        Assertions.assertEquals(
+                List.of(new PropertyChange("Label", AuditMasking.REDACTED, AuditMasking.REDACTED)),
                 diff.diff(new Sealed("1111", "Main"), new Sealed("2222", "Spare")));
+        Assertions.assertEquals(1, logged(Level.WARN).size());
+    }
+
+    /** A setter shows nothing, so a marked field with only a setter is as unplaced as one with no accessor. */
+    @Test
+    public void auditMaskOnFieldWithOnlyASetter_masksEveryPropertyOfTheClass() {
+        Assertions.assertEquals(
+                List.of(new PropertyChange("Label", AuditMasking.REDACTED, AuditMasking.REDACTED)),
+                diff.diff(new WriteOnly("1111", "Main"), new WriteOnly("22222", "Main")));
+        Assertions.assertEquals(1, logged(Level.WARN).size());
+    }
+
+    /** The way out the warning names: a getter of the field's own name places the mark, and the rest is shown. */
+    @Test
+    public void auditMaskOnFieldGivenAGetterOfItsOwnName_masksThatPropertyOnly_andDoesNotWarn() {
+        List<PropertyChange> changes = diff.diff(new Placed("1111", "Main"), new Placed("2222", "Spare"));
+
+        Assertions.assertEquals(Set.of(
+                new PropertyChange("Pin", AuditMasking.REDACTED, AuditMasking.REDACTED),
+                new PropertyChange("Label", "Main", "Spare")), Set.copyOf(changes));
+        Assertions.assertEquals(2, changes.size());
         Assertions.assertTrue(logged(Level.WARN).isEmpty());
     }
 

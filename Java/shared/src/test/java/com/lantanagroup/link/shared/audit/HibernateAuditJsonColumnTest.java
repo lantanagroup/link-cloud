@@ -945,12 +945,16 @@ public class HibernateAuditJsonColumnTest {
                 captured());
     }
 
-    /** A masked field with no getter does not mask the fields beside it that have getters of their own. */
+    /**
+     * A masked field with no getter cannot be matched to the getter that may show it, so the fields beside it
+     * are masked too: the change is reported, its values are not.
+     */
     @Test
-    public void fieldBesideAMaskedFieldWithNoGetter_isStillShown() {
+    public void fieldBesideAMaskedFieldWithNoGetter_isReportedAsChangedButNotShown() {
         inTransaction(session -> session.find(Plan.class, 1L).getVault().setLabel("Spare"));
 
-        Assertions.assertEquals(List.of(new PropertyChange("Label", "Main", "Spare", "Vault", "1")), captured());
+        Assertions.assertEquals(List.of(
+                new PropertyChange("Label", AuditMasking.REDACTED, AuditMasking.REDACTED, "Vault", "1")), captured());
     }
 
     /** The one value an unseen change falls back to would show the masked field, getter or no getter. */

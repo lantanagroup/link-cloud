@@ -211,7 +211,7 @@ final class AuditDiff {
             Method getter = descriptor == null ? null : descriptor.getReadMethod();
             boolean masked = isMaskedByAnnotation(field) || isMaskedByAnnotation(getter)
                     || masking.isMasked(wireName) || masking.isMasked(propertyName)
-                    || mayShowMaskedField(type, javaName);
+                    || masksEveryProperty(type);
             return new Compared(javaName, wireName, masked);
         });
     }
@@ -570,26 +570,21 @@ final class AuditDiff {
     /**
      * The properties of the class that are compared, scanned once per class. {@code @AuditMask} on a field
      * masks the property whose name equals the field's ignoring case (field {@code eMail}, property
-     * {@code EMail}). An annotated field that names no property of the class cannot be matched to the getter
-     * that shows it, so every property that might be that getter is masked instead, and the class is reported
-     * once, here: see {@link #mayShowMaskedField}.
+     * {@code EMail}). An annotated field that names no readable property of the class cannot be matched to the
+     * getter that shows it, so every property of the class is masked instead: see {@link #masksEveryProperty}.
      */
     private List<Compared> compare(Class<?> type) {
-        MaskedFields fields = maskedFields.computeIfAbsent(type, AuditDiff::scanMaskedFields);
+        MaskedFields fields = maskedFields(type);
+        boolean guarded = masksEveryProperty(type);
 
         List<Compared> result = new ArrayList<>();
         List<String> maskedByAnnotation = new ArrayList<>();
-        List<String> maskedForAnUnmatchedField = new ArrayList<>();
         for (PropertyDescriptor descriptor : BeanUtils.getPropertyDescriptors(type)) {
             String javaName = descriptor.getName();
             boolean fieldMasked = fields.masked().contains(javaName.toLowerCase(Locale.ROOT));
             Method getter = descriptor.getReadMethod();
             if (getter == null || "class".equals(javaName)) {
                 continue;
-            }
-            boolean guarded = mayShowMaskedField(type, javaName);
-            if (guarded) {
-                maskedForAnUnmatchedField.add(AuditValues.propertyName(javaName));
             }
             if (!BeanUtils.isSimpleValueType(descriptor.getPropertyType())) {
                 continue;
@@ -612,55 +607,64 @@ final class AuditDiff {
         if (!maskedByAnnotation.isEmpty()) {
             logger.info("Audit masks properties of {} through @AuditMask: {}", type.getName(), maskedByAnnotation);
         }
-        if (!maskedForAnUnmatchedField.isEmpty()) {
-            logger.warn("@AuditMask on field(s) {} of {} matches no property of that class, so it cannot be told "
-                            + "which getter shows the value. Every property with no field of its own name is "
-                            + "masked until @AuditMask is put on the getter instead: {}",
-                    fields.unmatched(), type.getName(), maskedForAnUnmatchedField);
-        }
         return List.copyOf(result);
     }
 
     /**
-     * Whether a property might be showing a field that is marked {@code @AuditMask} under another name. A field
-     * that is marked and names no property of its class (field {@code socialSecurityNumber}, getter
-     * {@code getSsn}) cannot be matched to its getter, so the mark cannot be put where it belongs. Rather than
-     * let the value through, every property that could be that getter is masked: one with no field of its own
-     * name. A property that has such a field shows that field and is left as it is, which is what keeps a
-     * marked field with no getter at all from masking the rest of its class.
+     * Whether every property of the class is masked, because one of its fields is marked {@code @AuditMask} and
+     * has no getter of its own name (field {@code socialSecurityNumber}, getter {@code getSsn}). Such a mark
+     * cannot be put where it belongs: nothing says which getter returns the field, and a getter's name is no
+     * evidence, since one named after another field can return this one. Rather than let the value through on
+     * a guess, every property of the class is masked, until the mark is put on the getter that shows the field
+     * or the field is given a getter of its own name.
      */
-    private boolean mayShowMaskedField(Class<?> type, String javaName) {
-        MaskedFields fields = maskedFields.computeIfAbsent(type, AuditDiff::scanMaskedFields);
-        return !fields.unmatched().isEmpty() && !fields.all().contains(javaName.toLowerCase(Locale.ROOT));
+    private boolean masksEveryProperty(Class<?> type) {
+        return !maskedFields(type).unmatched().isEmpty();
     }
 
-    /** The fields of a class, read once: all of them, and those marked {@code @AuditMask}. */
+    /** The marked fields of a class, read once, which is also when a mark that matches no getter is reported. */
+    private MaskedFields maskedFields(Class<?> type) {
+        return maskedFields.computeIfAbsent(type, key -> {
+            MaskedFields fields = scanMaskedFields(key);
+            if (!fields.unmatched().isEmpty()) {
+                logger.warn("@AuditMask on field(s) {} of {} has no getter of the same name, so it cannot be told "
+                                + "which getter shows the value. Every property of that class is masked until "
+                                + "@AuditMask is put on the getter that shows the field, or the field is given a "
+                                + "getter of its own name",
+                        fields.unmatched(), key.getName());
+            }
+            return fields;
+        });
+    }
+
+    /** The fields of a class marked {@code @AuditMask}, and those of them no getter is named after. */
     private static MaskedFields scanMaskedFields(Class<?> type) {
-        Set<String> all = new HashSet<>();
         Set<String> masked = new HashSet<>();
         List<Field> marked = new ArrayList<>();
         ReflectionUtils.doWithFields(type, field -> {
-            all.add(field.getName().toLowerCase(Locale.ROOT));
             if (AnnotatedElementUtils.hasAnnotation(field, AuditMask.class)) {
                 masked.add(field.getName().toLowerCase(Locale.ROOT));
                 marked.add(field);
             }
         }, field -> !Modifier.isStatic(field.getModifiers()));
-        Set<String> properties = new HashSet<>();
+        // Only a property that can be read counts: a setter alone shows nothing, so the mark on a field with
+        // one is as unplaced as on a field with no accessor at all.
+        Set<String> readable = new HashSet<>();
         for (PropertyDescriptor descriptor : BeanUtils.getPropertyDescriptors(type)) {
-            properties.add(descriptor.getName().toLowerCase(Locale.ROOT));
+            if (descriptor.getReadMethod() != null) {
+                readable.add(descriptor.getName().toLowerCase(Locale.ROOT));
+            }
         }
         List<String> unmatched = marked.stream().map(Field::getName)
-                .filter(name -> !properties.contains(name.toLowerCase(Locale.ROOT))).toList();
-        return new MaskedFields(Set.copyOf(all), Set.copyOf(masked), unmatched);
+                .filter(name -> !readable.contains(name.toLowerCase(Locale.ROOT))).toList();
+        return new MaskedFields(Set.copyOf(masked), unmatched);
     }
 
     /**
-     * @param all       the names of the class's fields, lower-cased
-     * @param masked    those marked {@code @AuditMask}, lower-cased
-     * @param unmatched the marked ones that name no property of the class, as written
+     * @param masked    the names of the fields marked {@code @AuditMask}, lower-cased
+     * @param unmatched the marked ones no getter of the class is named after, as written
      */
-    private record MaskedFields(Set<String> all, Set<String> masked, List<String> unmatched) {
+    private record MaskedFields(Set<String> masked, List<String> unmatched) {
     }
 
     private static boolean isBookkeeping(AnnotatedElement element) {
