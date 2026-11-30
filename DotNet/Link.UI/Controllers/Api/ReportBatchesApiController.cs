@@ -1,3 +1,4 @@
+using Link.UI.Auth;
 using Link.UI.Services.ReportBatches;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -7,6 +8,10 @@ namespace Link.UI.Controllers.Api;
 /// <summary>
 /// Starts a batch of report runs, then reports and cancels that batch.
 /// Callers poll <see cref="Get"/> until the batch is completed or cancelled.
+/// Start and cancel require the antiforgery token unless the caller is
+/// authenticated by the ApiBearer scheme. A browser or anonymous caller
+/// sends the token from the /Runs page. When ApiBearer is disabled, the
+/// token is required.
 /// </summary>
 [ApiController]
 [Route("api/report-batches")]
@@ -14,6 +19,7 @@ namespace Link.UI.Controllers.Api;
 public sealed class ReportBatchesApiController(IServiceProvider services) : ControllerBase
 {
     [HttpPost]
+    [ValidateAntiForgeryUnlessApiBearer] // CodeQL cs/web/missing-token-validation
     [ProducesResponseType(typeof(ReportBatchResponse), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
@@ -61,6 +67,7 @@ public sealed class ReportBatchesApiController(IServiceProvider services) : Cont
     }
 
     [HttpPost("{batchId:guid}/cancel")]
+    [ValidateAntiForgeryUnlessApiBearer] // CodeQL cs/web/missing-token-validation
     [ProducesResponseType(typeof(ReportBatchResponse), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]

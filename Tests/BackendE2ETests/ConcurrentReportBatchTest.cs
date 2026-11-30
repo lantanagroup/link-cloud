@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -41,10 +42,17 @@ public sealed class ConcurrentReportBatchTest : IClassFixture<BackendE2ETestFixt
         using var timeoutCts = new CancellationTokenSource(Timeout);
         var cancellationToken = timeoutCts.Token;
         var output = _sp.GetRequiredService<ConsoleAutomationOutput>();
-        using var link = new HttpClient
+        var cookies = new CookieContainer();
+        using var handler = new HttpClientHandler
+        {
+            UseCookies = true,
+            CookieContainer = cookies
+        };
+        using var link = new HttpClient(handler)
         {
             BaseAddress = new Uri(TestConfig.AutomationUiBase.TrimEnd('/') + "/")
         };
+        await AddAntiforgeryAsync(link, cancellationToken);
 
         var originalCap = await GetCapAsync(link, cancellationToken);
         var capChanged = false;
@@ -285,6 +293,20 @@ public sealed class ConcurrentReportBatchTest : IClassFixture<BackendE2ETestFixt
         }
 
         return patients;
+    }
+
+    private static async Task AddAntiforgeryAsync(HttpClient link, CancellationToken cancellationToken)
+    {
+        using var runsPage = await link.GetAsync("Runs", cancellationToken);
+        var html = await runsPage.Content.ReadAsStringAsync(cancellationToken);
+        Assert.True(runsPage.IsSuccessStatusCode, $"GET /Runs returned {(int)runsPage.StatusCode}: {html}");
+        var match = Regex.Match(
+            html,
+            "name=\"__RequestVerificationToken\"[^>]*value=\"(?<token>[^\"]+)\"",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        Assert.True(match.Success, "Could not extract __RequestVerificationToken from /Runs page.");
+        link.DefaultRequestHeaders.Remove("RequestVerificationToken");
+        link.DefaultRequestHeaders.Add("RequestVerificationToken", WebUtility.HtmlDecode(match.Groups["token"].Value));
     }
 
     private static async Task<int> GetCapAsync(HttpClient link, CancellationToken cancellationToken)
