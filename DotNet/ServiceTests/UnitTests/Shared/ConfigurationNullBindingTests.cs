@@ -12,7 +12,7 @@ namespace UnitTests.Shared;
 /// </summary>
 /// <remarks>
 /// Every reader of these keys treats <c>null</c> and an empty string alike, apart from Submission's blob
-/// connection strings, which are now checked at startup instead.
+/// connection strings and container names, which are now checked at startup instead.
 /// The files are linked into the test output by ServiceTests.csproj under Resources/&lt;service&gt;.
 /// </remarks>
 [Trait("Category", "UnitTests")]

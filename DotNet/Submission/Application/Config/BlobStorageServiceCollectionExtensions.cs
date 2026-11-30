@@ -9,25 +9,31 @@ namespace LantanaGroup.Link.Submission.Application.Config;
 public static class BlobStorageServiceCollectionExtensions
 {
     /// <summary>
-    /// Binds both blob storage sections and stops the host from starting without either connection string.
+    /// Binds both blob storage sections and stops the host from starting without a connection string or
+    /// container name in either.
     /// </summary>
     public static IServiceCollection AddBlobStorageSettings(this IServiceCollection services,
                                                             IConfiguration configuration)
     {
-        // Without a connection string the service starts and only fails on its first submission, which for a
-        // monthly report can be weeks after the deploy. Fail at startup instead.
-        services.AddOptions<InternalBlobStorageSettings>()
-            .Bind(configuration.GetSection(InternalBlobStorageSettings.Key))
-            .Validate(settings => !string.IsNullOrWhiteSpace(settings.ConnectionString),
-                      $"{InternalBlobStorageSettings.Key}:ConnectionString is required.")
-            .ValidateOnStart();
-
-        services.AddOptions<ExternalBlobStorageSettings>()
-            .Bind(configuration.GetSection(ExternalBlobStorageSettings.Key))
-            .Validate(settings => !string.IsNullOrWhiteSpace(settings.ConnectionString),
-                      $"{ExternalBlobStorageSettings.Key}:ConnectionString is required.")
-            .ValidateOnStart();
+        AddRequiredBlobSettings<InternalBlobStorageSettings>(services, configuration, InternalBlobStorageSettings.Key);
+        AddRequiredBlobSettings<ExternalBlobStorageSettings>(services, configuration, ExternalBlobStorageSettings.Key);
 
         return services;
+    }
+
+    private static void AddRequiredBlobSettings<TSettings>(IServiceCollection services,
+                                                           IConfiguration configuration,
+                                                           string key)
+        where TSettings : BlobStorageSettings
+    {
+        // Without these the service starts and only fails on its first submission, which for a monthly report
+        // can be weeks after the deploy. Fail at startup instead.
+        services.AddOptions<TSettings>()
+            .Bind(configuration.GetSection(key))
+            .Validate(settings => !string.IsNullOrWhiteSpace(settings.ConnectionString),
+                      $"{key}:ConnectionString is required.")
+            .Validate(settings => !string.IsNullOrWhiteSpace(settings.BlobContainerName),
+                      $"{key}:BlobContainerName is required.")
+            .ValidateOnStart();
     }
 }

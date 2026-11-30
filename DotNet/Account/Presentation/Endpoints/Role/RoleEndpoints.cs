@@ -73,8 +73,8 @@ namespace LantanaGroup.Link.Account.Presentation.Endpoints.Role
                 .Produces(StatusCodes.Status401Unauthorized)
                 .Produces(StatusCodes.Status403Forbidden)
                 .ProducesProblem(StatusCodes.Status500InternalServerError)
-                .WithSummary("Create user")
-                .WithDescription("Creates a new user");
+                .WithSummary("Create role")
+                .WithDescription("Creates a new role");
 
             roleEndpoints.MapPut("/role/{id}", UpdateExistingRole.Handle)
                 //.RequireAuthorization([nameof(LinkSystemPermissions.CanAdministerAccounts)])

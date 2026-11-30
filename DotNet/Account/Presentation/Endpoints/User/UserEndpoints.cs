@@ -47,7 +47,7 @@ namespace LantanaGroup.Link.Account.Presentation.Endpoints.User
                 .Produces(StatusCodes.Status403Forbidden)
                 .ProducesProblem(StatusCodes.Status404NotFound)
                 .ProducesProblem(StatusCodes.Status500InternalServerError)
-                .WithSummary("Get user by id")
+                .WithSummary("Get user by email address")
                 .WithDescription("Retrieves information about a user with the email address provided");
 
             userEndpoints.MapGet("/user/facility/{id}", GetUsersByFacility.Handle)

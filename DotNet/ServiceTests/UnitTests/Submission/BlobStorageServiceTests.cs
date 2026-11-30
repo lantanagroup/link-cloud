@@ -44,33 +44,59 @@ namespace UnitTests.Submission
         }
 
         [Fact]
-        public void AddBlobStorageSettings_ShippedAppSettingsWithoutConnectionStrings_FailsStartupValidation()
+        public void AddBlobStorageSettings_ShippedAppSettings_FailsStartupValidation()
         {
-            // The shipped appsettings leave both connection strings null for each environment to supply.
+            // The shipped appsettings leave the connection strings and container names null for each environment
+            // to supply.
             using var provider = BuildProvider(new Dictionary<string, string?>());
 
-            var exception = Assert.Throws<AggregateException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
+            var exception = Assert.Throws<AggregateException>(
+                () => provider.GetRequiredService<IStartupValidator>().Validate());
 
             var failures = exception.InnerExceptions
                 .Cast<OptionsValidationException>()
                 .SelectMany(failure => failure.Failures)
                 .ToList();
-            Assert.Equal(2, failures.Count);
+            Assert.Equal(4, failures.Count);
             Assert.Contains("InternalBlobStorage:ConnectionString is required.", failures);
+            Assert.Contains("InternalBlobStorage:BlobContainerName is required.", failures);
             Assert.Contains("ExternalBlobStorage:ConnectionString is required.", failures);
+            Assert.Contains("ExternalBlobStorage:BlobContainerName is required.", failures);
         }
 
         [Fact]
-        public void AddBlobStorageSettings_ConnectionStringsSupplied_PassesStartupValidation()
+        public void AddBlobStorageSettings_RequiredSettingsSupplied_PassesStartupValidation()
         {
-            using var provider = BuildProvider(new Dictionary<string, string?>
-            {
-                ["InternalBlobStorage:ConnectionString"] = "UseDevelopmentStorage=true",
-                ["ExternalBlobStorage:ConnectionString"] = "UseDevelopmentStorage=true"
-            });
+            using var provider = BuildProvider(RequiredSettings());
 
             provider.GetRequiredService<IStartupValidator>().Validate();
         }
+
+        [Theory]
+        [InlineData("InternalBlobStorage:ConnectionString", "")]
+        [InlineData("InternalBlobStorage:BlobContainerName", "")]
+        [InlineData("ExternalBlobStorage:ConnectionString", " ")]
+        [InlineData("ExternalBlobStorage:BlobContainerName", " ")]
+        public void AddBlobStorageSettings_OneRequiredSettingBlank_FailsStartupValidationNamingIt(string key,
+                                                                                                  string value)
+        {
+            var settings = RequiredSettings();
+            settings[key] = value;
+            using var provider = BuildProvider(settings);
+
+            var exception = Assert.Throws<OptionsValidationException>(
+                () => provider.GetRequiredService<IStartupValidator>().Validate());
+
+            Assert.Equal([$"{key} is required."], exception.Failures);
+        }
+
+        private static Dictionary<string, string?> RequiredSettings() => new()
+        {
+            ["InternalBlobStorage:ConnectionString"] = "UseDevelopmentStorage=true",
+            ["InternalBlobStorage:BlobContainerName"] = "internal",
+            ["ExternalBlobStorage:ConnectionString"] = "UseDevelopmentStorage=true",
+            ["ExternalBlobStorage:BlobContainerName"] = "external"
+        };
 
         private static ServiceProvider BuildProvider(Dictionary<string, string?> overrides)
         {

@@ -37,9 +37,14 @@ steps:
       root='$(Build.SourcesDirectory)'
 
       # Prints the first version given for the package in the files named, or nothing.
+      # Each file is joined onto one line first, so a reference split across lines still
+      # matches, and Version/VersionOverride is read wherever it sits in the element.
       find_version() {
-        sed -n -E "s/.*Include=\"$design\" (Version|VersionOverride)=\"([^\"]+)\".*/\2/p" "$@" 2>/dev/null \
-          | sed -n 1p || true
+        for f in "$@"; do [ -f "$f" ] && tr '\r\n\t' '   ' < "$f"; echo; done \
+          | grep -oE '<Package(Reference|Version)[[:space:]][^>]*>' \
+          | grep -F "Include=\"$design\"" \
+          | grep -oE '(VersionOverride|Version)="[^"]+"' \
+          | sed -n -E '1s/.*="([^"]+)"/\1/p' || true
       }
 
       version=$(find_version ./*.csproj)
