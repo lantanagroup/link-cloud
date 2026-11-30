@@ -162,7 +162,7 @@ full pipeline internals in test code.
 
 ## 9. Notes
 
-- Targets `.NET 8`.
+- Targets `.NET 10`.
 - Tests are `[Fact]` classes with `IClassFixture<BackendE2ETestFixture>`.
 - Scenario ids are deterministic and seeded by Link.UI `ScenarioSeedService`.
 - If a scenario fails, inspect the Link.UI run at `/Automation/Runs/{id}` first, since that host performs
