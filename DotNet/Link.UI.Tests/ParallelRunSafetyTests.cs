@@ -362,25 +362,87 @@ public class ParallelRunSafetyTests
     }
 
     [Fact]
-    public void Ehr_identity_is_the_base_url_and_auth_without_the_secret()
+    public void Ehr_identity_is_the_normalized_base_url()
     {
-        var first = EhrEndpointIdentity.From(
+        var first = Key(
             "HTTP://EHR.Example/fhir/",
-            new OAuthConfig { ShouldAuthenticate = true, TokenEndpoint = "http://auth/token", ClientId = "client", ClientSecret = "secret-one" },
-            new BasicAuthConfig());
-        var rotatedSecret = EhrEndpointIdentity.From(
+            new OAuthConfig { ShouldAuthenticate = true, TokenEndpoint = "http://auth/token", ClientId = "client-a", ClientSecret = "secret-one" },
+            new BasicAuthConfig { ShouldAuthenticate = true, Username = "user-a", Password = "pw-a" });
+        var otherCredentials = Key(
             "http://ehr.example/fhir",
-            new OAuthConfig { ShouldAuthenticate = true, TokenEndpoint = "http://auth/token", ClientId = "client", ClientSecret = "secret-two" },
+            new OAuthConfig { ShouldAuthenticate = true, TokenEndpoint = "http://other/token", ClientId = "client-b", ClientSecret = "secret-two" },
+            new BasicAuthConfig { ShouldAuthenticate = true, Username = "user-b", Password = "pw-b" });
+        var otherUrl = Key(
+            "https://ehr-b.example/fhir",
+            new OAuthConfig { ShouldAuthenticate = true, TokenEndpoint = "http://auth/token", ClientId = "client-a", ClientSecret = "secret-one" },
+            new BasicAuthConfig { ShouldAuthenticate = true, Username = "user-a", Password = "pw-a" });
+
+        first.Should().Be(otherCredentials);
+        otherUrl.Should().NotBe(first);
+        first.Should().NotContain("client");
+        first.Should().NotContain("user");
+        first.Should().NotContain("secret");
+        first.Should().NotContain("token");
+    }
+
+    [Fact]
+    public void The_same_url_with_different_credentials_protects_the_other_run()
+    {
+        var registry = new SharedEhrWorkRegistry();
+        var sameUrl = Key(
+            "https://ehr.example/fhir/",
+            new OAuthConfig { ShouldAuthenticate = true, ClientId = "client-a", ClientSecret = "secret-one" },
             new BasicAuthConfig());
-        var otherClient = EhrEndpointIdentity.From(
-            "http://ehr.example/fhir",
-            new OAuthConfig { ShouldAuthenticate = true, TokenEndpoint = "http://auth/token", ClientId = "other", ClientSecret = "secret-one" },
+        var sameUrlOtherUser = Key(
+            "https://ehr.example/fhir",
+            new OAuthConfig(),
+            new BasicAuthConfig { ShouldAuthenticate = true, Username = "user-b", Password = "pw-b" });
+        var otherUrl = Key(
+            "https://other.example/fhir",
+            new OAuthConfig { ShouldAuthenticate = true, ClientId = "client-a", ClientSecret = "secret-one" },
             new BasicAuthConfig());
 
-        first.Should().Be(rotatedSecret);
-        otherClient.Should().NotBe(first);
-        first.Should().NotContain("secret");
+        sameUrl.Should().Be(sameUrlOtherUser);
+        otherUrl.Should().NotBe(sameUrl);
+
+        var runA = Guid.NewGuid();
+        var sameServer = Guid.NewGuid();
+        var elsewhere = Guid.NewGuid();
+        registry.Begin(runA, sameUrl, "10001");
+        registry.Begin(sameServer, sameUrlOtherUser, "10002");
+        registry.Begin(elsewhere, otherUrl, "10003");
+        registry.Claim(runA, ["Patient/only-a"]);
+        registry.Claim(sameServer, ["Patient/shared", "Patient/only-b"]);
+        registry.Claim(elsewhere, ["Patient/shared"]);
+
+        var reserved = registry.ReserveCleanup(
+            runA,
+            ["Patient/shared", "Patient/only-a"],
+            "10001",
+            cleaningPaths: true,
+            cleaningFacility: true);
+
+        reserved.SafePaths.Should().Equal("Patient/only-a");
+        reserved.FacilityHeldByAnotherRun.Should().BeFalse();
+        registry.FacilitiesHeldByOthers(runA).Should().Contain("10002");
+        var claimOwned = () => registry.Claim(sameServer, ["Patient/only-a"]);
+        claimOwned.Should().Throw<InvalidOperationException>()
+            .WithMessage("*removing Patient/only-a*Retry after that run finishes*");
+        var beginOwnedFacility = () => registry.Begin(sameServer, sameUrlOtherUser, "10001");
+        beginOwnedFacility.Should().Throw<InvalidOperationException>()
+            .WithMessage("*removing facility 10001*Retry after that run finishes*");
+        registry.FacilitiesHeldByOthers(runA).Should().Equal("10002");
+        registry.Claim(elsewhere, ["Patient/only-a"]);
+        registry.Begin(Guid.NewGuid(), otherUrl, "10001");
     }
+
+    private static string Key(string url, OAuthConfig oauth, BasicAuthConfig basic) =>
+        EhrEndpointIdentity.From(new AutomationConfig
+        {
+            FhirServerBase = url,
+            FhirServerOAuth = oauth,
+            FhirServerBasicAuth = basic
+        });
 
     [Fact]
     public void The_live_pool_uses_the_scoped_bundle_id_and_not_the_original()

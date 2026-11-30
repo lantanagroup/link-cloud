@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
-using LantanaGroup.Automation.Configuration;
 using LantanaGroup.Automation.Generation;
 using LantanaGroup.Link.Automation.Link.Configuration;
 
@@ -9,8 +8,8 @@ namespace Automation.UI.Services;
 
 /// <summary>
 /// Keeps concurrent report runs on one EHR from destroying each other's work.
-/// An EHR is the FHIR base URL plus the non-secret auth identity. Each run still
-/// gets its own facility from <see cref="RunOrganizationIdAllocator"/>.
+/// An EHR is the normalized FHIR base URL. Each run still gets its own facility
+/// from <see cref="RunOrganizationIdAllocator"/>.
 /// </summary>
 internal static class ParallelRunSafety
 {
@@ -77,23 +76,19 @@ internal static class ParallelRunSafety
 }
 
 /// <summary>
-/// Identity of one EHR endpoint. The client secret and password are not part of
-/// the key: rotating a secret does not make the same endpoint look like a second EHR.
+/// Identity of one EHR endpoint: the normalized FHIR base URL. Credentials are
+/// not part of the key. The same URL is one EHR even when two runs authenticate
+/// as different clients, so one run's cleanup cannot remove the other's resources.
 /// </summary>
 internal static class EhrEndpointIdentity
 {
     public static string From(AutomationConfig config)
     {
         ArgumentNullException.ThrowIfNull(config);
-        return From(config.FhirServerBase, config.FhirServerOAuth, config.FhirServerBasicAuth);
+        return From(config.FhirServerBase);
     }
 
-    public static string From(string? fhirServerBase, OAuthConfig? oauth, BasicAuthConfig? basic)
-    {
-        var url = Normalize(fhirServerBase);
-        var auth = AuthMark(oauth, basic);
-        return auth.Length == 0 ? url : url + "\n" + auth;
-    }
+    public static string From(string? fhirServerBase) => Normalize(fhirServerBase);
 
     private static string Normalize(string? fhirServerBase)
     {
@@ -103,25 +98,6 @@ internal static class EhrEndpointIdentity
 
         return uri.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.Unescaped)
             .TrimEnd('/');
-    }
-
-    private static string AuthMark(OAuthConfig? oauth, BasicAuthConfig? basic)
-    {
-        var parts = new List<string>();
-        if (oauth?.ShouldAuthenticate == true)
-        {
-            parts.Add("oauth");
-            parts.Add(oauth.TokenEndpoint?.Trim() ?? string.Empty);
-            parts.Add(oauth.ClientId?.Trim() ?? string.Empty);
-        }
-
-        if (basic?.ShouldAuthenticate == true)
-        {
-            parts.Add("basic");
-            parts.Add(basic.Username?.Trim() ?? string.Empty);
-        }
-
-        return string.Join("|", parts);
     }
 }
 
