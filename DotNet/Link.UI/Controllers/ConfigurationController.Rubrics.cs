@@ -38,7 +38,7 @@ public sealed partial class ConfigurationController
         if (result.Redirect is not null)
         {
             Temp(result.Action ?? ConfigurationAction.Ok("Draft imported."));
-            return Redirect(result.Redirect);
+            return RedirectLocal(result.Redirect);
         }
 
         return View("RubricImport", result.Page);
@@ -163,10 +163,19 @@ public sealed partial class ConfigurationController
         if (result.Redirect is not null)
         {
             Temp(result.Action ?? ConfigurationAction.Ok("Draft saved."));
-            return Redirect(result.Redirect);
+            return RedirectLocal(result.Redirect);
         }
 
         return View("RubricEditor", result.Page);
+    }
+
+    // IsLocalUrl rejects absolute and protocol-relative targets. ReturnUrlRules also rejects
+    // encoded slashes and backslashes, which IsLocalUrl still treats as local.
+    internal IActionResult RedirectLocal(string? target)
+    {
+        if (!string.IsNullOrEmpty(target) && Url.IsLocalUrl(target) && ReturnUrlRules.Sanitize(target) is not null)
+            return LocalRedirect(target);
+        return RedirectToAction(nameof(Rubrics));
     }
 
     private async Task<IActionResult> RunCommandAsync(Func<Task<RubricCommand>> command)

@@ -146,7 +146,7 @@ public sealed class RubricService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Rubric detail failed for {RubricId}", rubricId);
+            _logger.LogError(ex, "Rubric detail failed for {RubricId}", ForLog(rubricId));
             return new RubricDetailPage { Configured = true, LoadError = "Validation service call failed." };
         }
     }
@@ -180,7 +180,7 @@ public sealed class RubricService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Rubric version failed for {RubricId} {Semver}", rubricId, semver);
+            _logger.LogError(ex, "Rubric version failed for {RubricId} {Semver}", ForLog(rubricId), ForLog(semver));
             return new RubricVersionPage { Configured = true, RubricId = rubricId, LoadError = "Validation service call failed." };
         }
     }
@@ -219,7 +219,7 @@ public sealed class RubricService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "New rubric version failed for {RubricId}", rubricId);
+            _logger.LogError(ex, "New rubric version failed for {RubricId}", ForLog(rubricId));
             return EditorPage(RubricDraft.NewDefinition(), RubricDraft.NewDefinition(), "new-version", null, null, [], null, "Validation service call failed.", true, rubricId);
         }
     }
@@ -253,7 +253,7 @@ public sealed class RubricService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Rubric editor failed for {RubricId} {Semver}", rubricId, semver);
+            _logger.LogError(ex, "Rubric editor failed for {RubricId} {Semver}", ForLog(rubricId), ForLog(semver));
             return EditorPage(RubricDraft.NewDefinition(), RubricDraft.NewDefinition(), "edit", null, null, [], null, "Validation service call failed.", true, rubricId, semver);
         }
     }
@@ -353,7 +353,7 @@ public sealed class RubricService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Rubric compare failed for {RubricId}", rubricId);
+            _logger.LogError(ex, "Rubric compare failed for {RubricId}", ForLog(rubricId));
             return new RubricComparePage { Configured = true, RubricId = rubricId, LoadError = "Validation service call failed." };
         }
     }
@@ -393,7 +393,7 @@ public sealed class RubricService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Rubric dry run failed for {RubricId} {Semver}", rubricId, semver);
+            _logger.LogError(ex, "Rubric dry run failed for {RubricId} {Semver}", ForLog(rubricId), ForLog(semver));
             return page with { Failure = "Validation service call failed." };
         }
     }
@@ -434,7 +434,7 @@ public sealed class RubricService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Rubric delete failed for {RubricId} {Semver}", rubricId, semver);
+            _logger.LogError(ex, "Rubric delete failed for {RubricId} {Semver}", ForLog(rubricId), ForLog(semver));
             return new RubricCommand { Action = ConfigurationAction.Fail("Validation service call failed."), Redirect = "version", RubricId = rubricId, Semver = semver };
         }
     }
@@ -481,7 +481,7 @@ public sealed class RubricService
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogError(ex, "Rubric {Action} failed for {RubricId} {Semver}", action, rubricId, semver);
+            _logger.LogError(ex, "Rubric {Action} failed for {RubricId} {Semver}", ForLog(action), ForLog(rubricId), ForLog(semver));
             return new RubricCommand { Action = ConfigurationAction.Fail("Validation service call failed."), Redirect = "version", RubricId = rubricId, Semver = semver };
         }
     }
@@ -757,6 +757,13 @@ public sealed class RubricService
 
     private static string RubricPath(string id) => "validation/rubrics/" + Uri.EscapeDataString(id);
     private static string VersionPath(string id, string semver) => RubricPath(id) + "/versions/" + Uri.EscapeDataString(semver);
+    // cs/log-forging treats string.Replace as a barrier. SanitizeForLog alone is not recognized.
+    internal static string ForLog(string? value) =>
+        (value ?? string.Empty)
+            .Replace("\r", string.Empty)
+            .Replace("\n", string.Empty)
+            .SanitizeForLog() ?? string.Empty;
+
     private static bool IdOk(string? id) => !string.IsNullOrEmpty(id) && RubricDraft.RubricIdPattern.IsMatch(id);
     private static bool VersionOk(string? id, string? semver) => IdOk(id) && !string.IsNullOrEmpty(semver) && RubricDraft.SemverPattern.IsMatch(semver);
 
