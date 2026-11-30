@@ -1,5 +1,6 @@
 package com.lantanagroup.link.shared.audit;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -106,6 +108,11 @@ final class AuditDiff {
                     if (property.javaName().equals(idProperty) && property.masked()) {
                         return AuditMasking.REDACTED;
                     }
+                }
+                // The compared properties are those with a getter. An id kept in a field with none is not
+                // among them, and is masked all the same, so its mask is read from the field itself.
+                if (isMasked(type, idProperty)) {
+                    return AuditMasking.REDACTED;
                 }
             }
             return AuditValues.text(id);
@@ -200,7 +207,8 @@ final class AuditDiff {
     /**
      * How a property the class scan passed over is reported once a persistence provider has supplied a value
      * for it that can be compared: under its own name plus the suffix, masked by {@code @AuditMask} on its
-     * field or getter or by name. Worked out once per property.
+     * field or getter or by name. The field is matched as the class scan matches it, ignoring case (field
+     * {@code eMail}, property {@code EMail}). Worked out once per property.
      */
     private Compared described(Class<?> type, String javaName, String suffix) {
         return described.computeIfAbsent(type.getName() + "#" + javaName + "#" + suffix, key -> {
@@ -210,6 +218,7 @@ final class AuditDiff {
             PropertyDescriptor descriptor = BeanUtils.getPropertyDescriptor(type, javaName);
             Method getter = descriptor == null ? null : descriptor.getReadMethod();
             boolean masked = isMaskedByAnnotation(field) || isMaskedByAnnotation(getter)
+                    || maskedFields(type).masked().contains(javaName.toLowerCase(Locale.ROOT))
                     || masking.isMasked(wireName) || masking.isMasked(propertyName)
                     || masksEveryProperty(type);
             return new Compared(javaName, wireName, masked);
@@ -380,9 +389,9 @@ final class AuditDiff {
     /**
      * Whether a value kept in one column holds anything that must not be shown: a property or a field of its
      * class, or of a class anywhere inside it, that is masked by {@code @AuditMask} or by name, or a map key
-     * that is masked by name. Such a column must not be shown as one value. Fields are looked at as well as
-     * getters, because what is shown as one value is everything stored, with or without a getter. True when it
-     * cannot be told. Never throws.
+     * or a name in a JSON tree that is masked by name. Such a column must not be shown as one value. Fields are
+     * looked at as well as getters, because what is shown as one value is everything stored, with or without a
+     * getter. True when it cannot be told. Never throws.
      */
     boolean hidesValues(Object value) {
         try {
@@ -403,6 +412,17 @@ final class AuditDiff {
             for (Map.Entry<?, ?> entry : map.entrySet()) {
                 if ((entry.getKey() instanceof String key && masking.isMasked(AuditValues.propertyName(key)))
                         || hidesValues(entry.getValue(), depth + 1)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        // A JSON tree is iterable, and iterating an object in one gives its values alone, so its names are
+        // looked at here first, as a map's keys are. An array in one is left to the branch below.
+        if (value instanceof JsonNode node && node.isObject()) {
+            for (Iterator<String> names = node.fieldNames(); names.hasNext(); ) {
+                String name = names.next();
+                if (masking.isMasked(AuditValues.propertyName(name)) || hidesValues(node.get(name), depth + 1)) {
                     return true;
                 }
             }
@@ -432,8 +452,15 @@ final class AuditDiff {
         }
         for (PropertyDescriptor descriptor : BeanUtils.getPropertyDescriptors(type)) {
             Method getter = descriptor.getReadMethod();
-            if (getter == null || "class".equals(descriptor.getName())
-                    || BeanUtils.isSimpleValueType(descriptor.getPropertyType())) {
+            if (getter == null || "class".equals(descriptor.getName())) {
+                continue;
+            }
+            // A mark on the getter counts whatever else the property is. One the class scan passes over as
+            // bookkeeping is not among the properties looked at above, and is stored and shown all the same.
+            if (isMaskedByAnnotation(getter)) {
+                return true;
+            }
+            if (BeanUtils.isSimpleValueType(descriptor.getPropertyType())) {
                 continue;
             }
             if (described(type, descriptor.getName(), "").masked()

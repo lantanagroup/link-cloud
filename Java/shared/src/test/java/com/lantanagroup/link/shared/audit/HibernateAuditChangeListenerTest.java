@@ -504,11 +504,37 @@ public class HibernateAuditChangeListenerTest {
         }
     }
 
+    /** An entity whose id is a secret kept in a field with no getter. */
+    @Entity(name = "Passkey")
+    public static class Passkey {
+        @Id
+        @AuditMask
+        private String code;
+        private String label;
+
+        public Passkey() {
+        }
+
+        Passkey(String code, String label) {
+            this.code = code;
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+
+        public void setLabel(String label) {
+            this.label = label;
+        }
+    }
+
     @BeforeAll
     public static void startHibernate() {
         sessionFactory = new Configuration()
                 .addAnnotatedClass(Widget.class)
                 .addAnnotatedClass(Credential.class)
+                .addAnnotatedClass(Passkey.class)
                 .addAnnotatedClass(Owner.class)
                 .addAnnotatedClass(Gadget.class)
                 .addAnnotatedClass(Badge.class)
@@ -541,6 +567,8 @@ public class HibernateAuditChangeListenerTest {
             session.createMutationQuery("delete from Panel").executeUpdate();
             session.persist(new Panel(9L));
             session.createMutationQuery("delete from Credential").executeUpdate();
+            session.createMutationQuery("delete from Passkey").executeUpdate();
+            session.persist(new Passkey("pk-8f3a91", "Primary"));
             session.createMutationQuery("delete from Owner").executeUpdate();
             Owner ten = new Owner(10L, "Ten");
             session.persist(ten);
@@ -687,6 +715,20 @@ public class HibernateAuditChangeListenerTest {
         Assertions.assertEquals(
                 List.of("1:One", "2:Two"),
                 captured().stream().map(change -> change.rowKey() + ":" + change.newPropertyValue()).sorted().toList());
+    }
+
+    /**
+     * The id has no getter, so it is not among the properties that are compared; it is masked all the same.
+     * The label is masked with it: a marked field with no getter of its name masks its whole class.
+     */
+    @Test
+    public void maskedIdWithNoGetter_isNotShownAsTheRowKey() {
+        serveRequest(true);
+
+        inTransaction(session -> session.find(Passkey.class, "pk-8f3a91").setLabel("Rotated"));
+
+        Assertions.assertEquals(List.of(new PropertyChange(
+                "Label", AuditMasking.REDACTED, AuditMasking.REDACTED, "Passkey", AuditMasking.REDACTED)), captured());
     }
 
     @Test

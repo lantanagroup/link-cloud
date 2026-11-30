@@ -12,9 +12,13 @@ import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import org.springframework.core.NestedExceptionUtils;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
 
@@ -55,9 +59,9 @@ final class AuditJson {
     static Set<String> differingPaths(String before, String after) {
         try {
             Set<String> paths = new HashSet<>();
-            collectDifferences(before == null ? null : TREE_READER.readTree(before),
+            boolean told = collectDifferences(before == null ? null : TREE_READER.readTree(before),
                     after == null ? null : TREE_READER.readTree(after), "", paths);
-            return paths;
+            return told ? paths : null;
         } catch (Exception | StackOverflowError e) {
             return null;
         }
@@ -72,11 +76,16 @@ final class AuditJson {
         return name.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{Nd}]", "");
     }
 
-    private static void collectDifferences(JsonNode before, JsonNode after, String path, Set<String> paths) {
+    /**
+     * Adds the paths at which the two differ. False when they cannot be told: two names stored in one object
+     * read as the same path ({@code label} and {@code label_}) and what is under them differs, so a getter
+     * that read one of them would pass for having read the other.
+     */
+    private static boolean collectDifferences(JsonNode before, JsonNode after, String path, Set<String> paths) {
         boolean noBefore = before == null || before.isNull() || before.isMissingNode();
         boolean noAfter = after == null || after.isNull() || after.isMissingNode();
         if (noBefore && noAfter) {
-            return;
+            return true;
         }
         if ((noBefore || before.isObject()) && (noAfter || after.isObject())) {
             Set<String> names = new LinkedHashSet<>();
@@ -86,21 +95,37 @@ final class AuditJson {
             if (!noAfter) {
                 after.fieldNames().forEachRemaining(names::add);
             }
+            Map<String, List<String>> storedAt = new LinkedHashMap<>();
             for (String name : names) {
-                collectDifferences(noBefore ? null : before.get(name), noAfter ? null : after.get(name),
-                        path + "/" + pathName(name), paths);
+                storedAt.computeIfAbsent(path + "/" + pathName(name), key -> new ArrayList<>()).add(name);
             }
-            return;
+            for (Map.Entry<String, List<String>> stored : storedAt.entrySet()) {
+                // Names that read as one path are told apart only while nothing under them differs.
+                Set<String> found = stored.getValue().size() == 1 ? paths : new HashSet<>();
+                for (String name : stored.getValue()) {
+                    if (!collectDifferences(noBefore ? null : before.get(name), noAfter ? null : after.get(name),
+                            stored.getKey(), found)) {
+                        return false;
+                    }
+                }
+                if (found != paths && !found.isEmpty()) {
+                    return false;
+                }
+            }
+            return true;
         }
         if (!noBefore && !noAfter && before.isArray() && after.isArray() && before.size() == after.size()) {
             for (int i = 0; i < before.size(); i++) {
-                collectDifferences(before.get(i), after.get(i), path, paths);
+                if (!collectDifferences(before.get(i), after.get(i), path, paths)) {
+                    return false;
+                }
             }
-            return;
+            return true;
         }
         if (noBefore || noAfter || !before.equals(after)) {
             paths.add(path);
         }
+        return true;
     }
 
     /**

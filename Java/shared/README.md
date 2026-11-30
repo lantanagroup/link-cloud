@@ -105,8 +105,9 @@ on the column it masks every field inside. Three things to know:
   not reported on its own: when one changed, alone or beside fields that have getters, the column is reported as
   one value and nothing is reported field by field beside it. A getter is matched to what is stored by name,
   whatever the case or separators (`startHour` stored as `start_hour`); a property stored under a different name
-  (`@JsonProperty("x")` on `getY()`) is reported as one value too. A getter that computes its value is reported
-  like a stored field.
+  (`@JsonProperty("x")` on `getY()`) is reported as one value too, and so is an object in which two stored names
+  differ only in case or separators (`label` and `label_`) when either changed, since the getter cannot be told
+  from the field beside it. A getter that computes its value is reported like a stored field.
 - A list of objects that gained or lost an item is reported as one value too, so the item shows. The .NET
   interceptor reads modified entries only, so there an added or removed item is not reported.
 - One value shows everything stored in it, so where anything inside is masked (`@AuditMask` on a field, getter or

@@ -438,17 +438,16 @@ class KafkaAuditPublisherTest {
         DefaultKafkaProducerFactory<String, AuditEventMessage> factory =
                 (DefaultKafkaProducerFactory<String, AuditEventMessage>) KafkaAuditPublisher.producerFactory(
                         KafkaAuditPublisher.producerConfig(service, Duration.ofSeconds(3)));
-        try {
-            // Creating the producer is where the factory would configure the serialisers.
-            Producer<String, AuditEventMessage> producer = Assertions.assertDoesNotThrow(() -> factory.createProducer());
-            producer.close(Duration.ZERO);
 
-            RecordHeaders headers = new RecordHeaders();
-            factory.getValueSerializer().serialize(Topics.AUDITABLE_EVENT_OCCURRED, headers, updateEvent());
-            Assertions.assertNull(headers.lastHeader("__TypeId__"));
-        } finally {
-            factory.destroy();
-        }
+        // Asking the factory for its serialisers is where it would configure them from the properties. No
+        // producer is created, so nothing here opens a connection.
+        Assertions.assertDoesNotThrow(factory::getKeySerializer);
+        org.apache.kafka.common.serialization.Serializer<AuditEventMessage> serializer =
+                Assertions.assertDoesNotThrow(factory::getValueSerializer);
+
+        RecordHeaders headers = new RecordHeaders();
+        serializer.serialize(Topics.AUDITABLE_EVENT_OCCURRED, headers, updateEvent());
+        Assertions.assertNull(headers.lastHeader("__TypeId__"));
     }
 
     @Test

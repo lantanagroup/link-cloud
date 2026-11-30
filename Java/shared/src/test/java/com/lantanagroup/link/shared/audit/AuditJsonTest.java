@@ -125,6 +125,23 @@ public class AuditJsonTest {
         Assertions.assertEquals("starthour", AuditJson.pathName("startHour"));
     }
 
+    /**
+     * Two stored names that read as one path cannot be told apart, so a difference under either is one that
+     * cannot be accounted for; while nothing under them differs, they do not matter.
+     */
+    @Test
+    public void differingPaths_twoNamesReadingAsOnePath_cannotBeToldWhenEitherDiffers() {
+        Assertions.assertNull(AuditJson.differingPaths(
+                "{\"label\":\"a\",\"label_\":\"x\"}", "{\"label\":\"b\",\"label_\":\"y\"}"));
+        Assertions.assertNull(AuditJson.differingPaths(
+                "{\"label\":\"a\",\"label_\":\"x\"}", "{\"label\":\"a\",\"label_\":\"y\"}"));
+        Assertions.assertNull(AuditJson.differingPaths(
+                "{\"items\":[{\"Label\":\"a\",\"label\":\"x\"}]}", "{\"items\":[{\"Label\":\"a\",\"label\":\"y\"}]}"));
+        Assertions.assertEquals(Set.of("/title"), AuditJson.differingPaths(
+                "{\"label\":\"a\",\"label_\":\"x\",\"title\":\"t\"}",
+                "{\"label\":\"a\",\"label_\":\"x\",\"title\":\"u\"}"));
+    }
+
     @Test
     public void differingPaths_leavesOutPositionsInAnArray() {
         Assertions.assertEquals(Set.of("/items/name"), AuditJson.differingPaths(

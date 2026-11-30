@@ -230,6 +230,68 @@ public class HibernateAuditJsonColumnTest {
         public boolean strict;
     }
 
+    /** A getter and a field with no getter whose stored names differ only in a separator. */
+    public static class Twin {
+        private String label;
+        public String label_;
+
+        public Twin() {
+        }
+
+        Twin(String label, String other) {
+            this.label = label;
+            this.label_ = other;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+
+        public void setLabel(String label) {
+            this.label = label;
+        }
+    }
+
+    /** An object that calls itself equal to any other with the same key, whatever else differs. */
+    public static class Keyed {
+        private int key;
+        private String label;
+
+        public Keyed() {
+        }
+
+        Keyed(int key, String label) {
+            this.key = key;
+            this.label = label;
+        }
+
+        public int getKey() {
+            return key;
+        }
+
+        public void setKey(int key) {
+            this.key = key;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+
+        public void setLabel(String label) {
+            this.label = label;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Keyed keyed && keyed.key == key;
+        }
+
+        @Override
+        public int hashCode() {
+            return Integer.hashCode(key);
+        }
+    }
+
     /** An object with one getter and one field that is written to the JSON without one. */
     public static class Half {
         private String seen;
@@ -391,6 +453,14 @@ public class HibernateAuditJsonColumnTest {
         @JdbcTypeCode(SqlTypes.JSON)
         private Alias alias;
         @JdbcTypeCode(SqlTypes.JSON)
+        private Keyed keyed;
+        @JdbcTypeCode(SqlTypes.JSON)
+        private Twin twin;
+        @JdbcTypeCode(SqlTypes.JSON)
+        private com.fasterxml.jackson.databind.JsonNode vaultTree;
+        @JdbcTypeCode(SqlTypes.JSON)
+        private com.fasterxml.jackson.databind.JsonNode remarks;
+        @JdbcTypeCode(SqlTypes.JSON)
         private Access access;
         @JdbcTypeCode(SqlTypes.JSON)
         private Vault vault;
@@ -503,6 +573,38 @@ public class HibernateAuditJsonColumnTest {
             this.tally = tally;
         }
 
+        public com.fasterxml.jackson.databind.JsonNode getVaultTree() {
+            return vaultTree;
+        }
+
+        public void setVaultTree(com.fasterxml.jackson.databind.JsonNode vaultTree) {
+            this.vaultTree = vaultTree;
+        }
+
+        public com.fasterxml.jackson.databind.JsonNode getRemarks() {
+            return remarks;
+        }
+
+        public void setRemarks(com.fasterxml.jackson.databind.JsonNode remarks) {
+            this.remarks = remarks;
+        }
+
+        public Twin getTwin() {
+            return twin;
+        }
+
+        public void setTwin(Twin twin) {
+            this.twin = twin;
+        }
+
+        public Keyed getKeyed() {
+            return keyed;
+        }
+
+        public void setKeyed(Keyed keyed) {
+            this.keyed = keyed;
+        }
+
         public Alias getAlias() {
             return alias;
         }
@@ -590,6 +692,10 @@ public class HibernateAuditJsonColumnTest {
             full.setStamped(new Stamped(new Date(1_000_000L), "u-1"));
             full.setTally(new Tally(1));
             full.setAlias(new Alias("First"));
+            full.setKeyed(new Keyed(1, "k-old"));
+            full.setTwin(new Twin("l-1", "o-1"));
+            full.setVaultTree(tree("{\"note\":\"first\",\"password\":\"hunter2\"}"));
+            full.setRemarks(tree("{\"note\":\"first\"}"));
             full.setAccess(new Access("ada", "s3cret"));
             full.setVault(new Vault("Main", "1234"));
             full.setRaw("{\"a\":1}");
@@ -919,6 +1025,74 @@ public class HibernateAuditJsonColumnTest {
         Assertions.assertEquals("Plan", change.entity());
         Assertions.assertTrue(change.initialPropertyValue().contains("First"), change.initialPropertyValue());
         Assertions.assertTrue(change.newPropertyValue().contains("Second"), change.newPropertyValue());
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode tree(String json) {
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** A JSON tree is shown as one value, so a secret-like name in it masks the column whole. */
+    @Test
+    public void jsonTreeHoldingASecretLikeName_isMaskedWhole() {
+        inTransaction(session -> session.find(Plan.class, 1L)
+                .setVaultTree(tree("{\"note\":\"first\",\"password\":\"correct-horse\"}")));
+
+        Assertions.assertEquals(List.of(
+                new PropertyChange("VaultTree", AuditMasking.REDACTED, AuditMasking.REDACTED, "Plan", "1")), captured());
+    }
+
+    @Test
+    public void jsonTreeHoldingNoSecretLikeName_isReportedAsOneValue() {
+        inTransaction(session -> session.find(Plan.class, 1L).setRemarks(tree("{\"note\":\"second\"}")));
+
+        PropertyChange change = single();
+        Assertions.assertEquals("Remarks", change.propertyName());
+        Assertions.assertTrue(change.initialPropertyValue().contains("first"), change.initialPropertyValue());
+        Assertions.assertTrue(change.newPropertyValue().contains("second"), change.newPropertyValue());
+    }
+
+    /**
+     * The field with no getter is stored under a name that reads as the getter's, so the getter's change must
+     * not pass for both: the column is reported as one value, which shows the two.
+     */
+    @Test
+    public void fieldWithNoGetterStoredUnderANameThatReadsAsAGetters_isReportedAsOneValue() {
+        inTransaction(session -> {
+            Twin twin = session.find(Plan.class, 1L).getTwin();
+            twin.setLabel("l-2");
+            twin.label_ = "o-2";
+        });
+
+        PropertyChange change = single();
+        Assertions.assertEquals("Twin", change.propertyName());
+        Assertions.assertEquals("Plan", change.entity());
+        String before = change.initialPropertyValue();
+        String after = change.newPropertyValue();
+        Assertions.assertTrue(before.contains("l-1") && before.contains("o-1"), before);
+        Assertions.assertTrue(after.contains("l-2") && after.contains("o-2"), after);
+    }
+
+    /**
+     * The object says it is equal to what it was, since its key is the same, and Hibernate believes it. Another
+     * column makes the row dirty, though, and the update writes every column, this one's new label included:
+     * the change is in the database, so it is reported.
+     */
+    @Test
+    public void jsonObjectThatCallsItselfEqualThoughAFieldChanged_isStillReported() {
+        inTransaction(session -> {
+            Plan plan = session.find(Plan.class, 1L);
+            plan.setKeyed(new Keyed(1, "k-new"));
+            plan.setTitle("Renamed");
+        });
+
+        Assertions.assertEquals(
+                List.of("Keyed.Label@1:k-old>k-new", "Plan.Title@1:Full>Renamed"), summary());
+        inTransaction(session -> Assertions.assertEquals(
+                "k-new", session.find(Plan.class, 1L).getKeyed().getLabel(), "the database stored the new label"));
     }
 
     /** A record is shown as one value, which would show the component that is masked. */

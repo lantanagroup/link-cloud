@@ -265,7 +265,9 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
             }
             skipped.add(i);
             try {
-                if (Objects.equals(before[i], after[i]) || diff.isPassedOver(type, names[i])) {
+                // Whether the objects call themselves equal is not asked: a class may compare a key alone, and
+                // an update writes the column all the same, so the JSON below is what says whether it changed.
+                if (before[i] == after[i] || diff.isPassedOver(type, names[i])) {
                     continue;
                 }
                 String oldJson = toJson(json, column, before[i], event.getSession());

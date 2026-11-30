@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class AuditDiffTest {
@@ -258,6 +259,55 @@ public class AuditDiffTest {
         }
     }
 
+    /** A marked field that is not a simple value, whose property name differs from the field's in case. */
+    public static class CaseDifferingBytes {
+        @AuditMask
+        private final byte[] vAlue;
+
+        public CaseDifferingBytes(byte[] vAlue) {
+            this.vAlue = vAlue;
+        }
+
+        public byte[] getVAlue() {
+            return vAlue;
+        }
+    }
+
+    /** A bookkeeping property whose getter, not its field, carries the mark. */
+    public static class MaskedStamp {
+        private final String modified;
+        private final String label;
+
+        public MaskedStamp(String modified, String label) {
+            this.modified = modified;
+            this.label = label;
+        }
+
+        @AuditMask
+        @org.springframework.data.annotation.LastModifiedDate
+        public String getModified() {
+            return modified;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+    }
+
+    /** The same bookkeeping property with no mark on it. */
+    public static class PlainStamp {
+        private final String modified;
+
+        public PlainStamp(String modified) {
+            this.modified = modified;
+        }
+
+        @org.springframework.data.annotation.LastModifiedDate
+        public String getModified() {
+            return modified;
+        }
+    }
+
     public static class Renamed {
         @AuditMask
         private final String socialSecurityNumber;
@@ -396,6 +446,37 @@ public class AuditDiffTest {
         }
     }
 
+    /** An id that must not be shown, kept in a field with no getter. */
+    public static class FieldOnlyMaskedKey {
+        @AuditMask
+        private final String code;
+        private final String label;
+
+        public FieldOnlyMaskedKey(String code, String label) {
+            this.code = code;
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+    }
+
+    /** An ordinary id kept in a field with no getter. */
+    public static class FieldOnlyKey {
+        private final Long id;
+        private final String label;
+
+        public FieldOnlyKey(Long id, String label) {
+            this.id = id;
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+    }
+
     private final Logger diffLogger = (Logger) LoggerFactory.getLogger(AuditDiff.class);
     private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
     private Level previousLevel;
@@ -524,6 +605,74 @@ public class AuditDiffTest {
         Assertions.assertEquals(
                 List.of(new PropertyChange("Value", AuditMasking.REDACTED, AuditMasking.REDACTED, "HeldDetail", "7")),
                 changes.changes());
+    }
+
+    /** The row key is the id as text, so a masked id must not become one, getter or no getter. */
+    @Test
+    public void rowKey_ofAMaskedIdWithNoGetter_isRedacted() {
+        Assertions.assertEquals(AuditMasking.REDACTED, diff.rowKey(FieldOnlyMaskedKey.class, "code", "c-8f3a91"));
+    }
+
+    @Test
+    public void rowKey_ofAnOrdinaryIdWithNoGetter_isTheIdAsText() {
+        Assertions.assertEquals("7", diff.rowKey(FieldOnlyKey.class, "id", 7L));
+    }
+
+    /**
+     * A property that is not a simple value is described on its own, outside the class scan, and its field is
+     * matched there as the scan matches one: ignoring case.
+     */
+    @Test
+    public void auditMaskOnFieldDifferingOnlyInCase_masksAPropertyThatIsNotASimpleValue() {
+        Assertions.assertTrue(diff.isMasked(CaseDifferingBytes.class, "VAlue"));
+
+        AuditDiff.ObjectChanges changes = diff.objectChanges(
+                new CaseDifferingBytes(new byte[] {1, 2, 3}), new CaseDifferingBytes(new byte[] {4, 5, 6}), "7", false);
+
+        Assertions.assertNotNull(changes);
+        Assertions.assertEquals(List.of(new PropertyChange(
+                "VAlue", AuditMasking.REDACTED, AuditMasking.REDACTED, "CaseDifferingBytes", "7")), changes.changes());
+        Assertions.assertTrue(logged(Level.WARN).isEmpty());
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode tree(String json) {
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** A JSON tree is shown as one value, so a secret-like name anywhere in it means it must not be shown. */
+    @Test
+    public void hidesValues_ofAJsonTree_looksAtItsNames() {
+        Assertions.assertTrue(diff.hidesValues(tree("{\"password\":\"hunter2\"}")));
+        Assertions.assertTrue(diff.hidesValues(tree("{\"outer\":{\"apiKey\":\"k-1\"}}")));
+        Assertions.assertTrue(diff.hidesValues(tree("[{\"label\":\"a\"},{\"token\":\"t-1\"}]")));
+        Assertions.assertTrue(diff.hidesValues(Map.of("settings", tree("{\"password\":\"hunter2\"}"))));
+    }
+
+    @Test
+    public void hidesValues_ofAJsonTreeWithNoSecretLikeName_isFalse() {
+        Assertions.assertFalse(diff.hidesValues(tree("{\"label\":\"a\",\"inner\":{\"count\":2},\"tags\":[\"x\"]}")));
+        Assertions.assertFalse(diff.hidesValues(tree("[1,2,3]")));
+        Assertions.assertFalse(diff.hidesValues(tree("\"password\"")));
+    }
+
+    /**
+     * A bookkeeping property is left out of the changes reported field by field, but it is stored, so one value
+     * holding the object would show it: a mark on its getter must be seen.
+     */
+    @Test
+    public void hidesValues_seesAMarkOnTheGetterOfABookkeepingProperty() {
+        Assertions.assertTrue(diff.hidesValues(new MaskedStamp("ada", "Main")));
+        Assertions.assertFalse(diff.hidesValues(new PlainStamp("ada")));
+    }
+
+    @Test
+    public void bookkeepingPropertyWithAMarkedGetter_isStillLeftOutOfTheChanges() {
+        Assertions.assertEquals(List.of(new PropertyChange("Label", "Main", "Spare")),
+                diff.diff(new MaskedStamp("ada", "Main"), new MaskedStamp("grace", "Spare")));
     }
 
     @Test
