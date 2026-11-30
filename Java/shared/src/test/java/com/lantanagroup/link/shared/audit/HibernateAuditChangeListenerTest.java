@@ -40,6 +40,7 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -55,6 +56,67 @@ public class HibernateAuditChangeListenerTest {
     private ServletRequestAttributes attributes;
 
     public enum Status { DRAFT, ACTIVE }
+
+    /** A value kept in one column through a converter, one field of which must not be shown. */
+    public static class Contact {
+        private final String name;
+        @AuditMask
+        private final String email;
+
+        public Contact(String name, String email) {
+            this.name = name;
+            this.email = email;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public String getEmail() {
+            return email;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof Contact contact && java.util.Objects.equals(contact.name, name)
+                    && java.util.Objects.equals(contact.email, email);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(name, email);
+        }
+    }
+
+    /** Writes both fields of a contact into the one column. */
+    public static class ContactConverter implements AttributeConverter<Contact, String> {
+        @Override
+        public String convertToDatabaseColumn(Contact contact) {
+            return contact == null ? null : contact.getName() + "|" + contact.getEmail();
+        }
+
+        @Override
+        public Contact convertToEntityAttribute(String column) {
+            if (column == null) {
+                return null;
+            }
+            int bar = column.indexOf('|');
+            return new Contact(column.substring(0, bar), column.substring(bar + 1));
+        }
+    }
+
+    /** Writes a plain value as JSON, under a name that must not be shown. */
+    public static class PassphraseConverter implements AttributeConverter<String, String> {
+        @Override
+        public String convertToDatabaseColumn(String value) {
+            return value == null ? null : "{\"password\":\"" + value + "\"}";
+        }
+
+        @Override
+        public String convertToEntityAttribute(String column) {
+            return column == null ? null : column.substring("{\"password\":\"".length(), column.length() - 2);
+        }
+    }
 
     /** Keeps a list as one comma-separated column, the way a JSON converter keeps one as a document. */
     public static class TagsConverter implements AttributeConverter<List<String>, String> {
@@ -141,6 +203,10 @@ public class HibernateAuditChangeListenerTest {
         private String signature;
         @Convert(converter = EpochConverter.class)
         private Instant lastUpdated;
+        @Convert(converter = ContactConverter.class)
+        private Contact contact;
+        @Convert(converter = PassphraseConverter.class)
+        private String phrase;
         // Fetched with the widget, as a to-one link is unless it says otherwise.
         @ManyToOne
         private Owner reviewer;
@@ -284,6 +350,22 @@ public class HibernateAuditChangeListenerTest {
 
         public void setLastUpdated(Instant lastUpdated) {
             this.lastUpdated = lastUpdated;
+        }
+
+        public Contact getContact() {
+            return contact;
+        }
+
+        public void setContact(Contact contact) {
+            this.contact = contact;
+        }
+
+        public String getPhrase() {
+            return phrase;
+        }
+
+        public void setPhrase(String phrase) {
+            this.phrase = phrase;
         }
 
         public Owner getReviewer() {
@@ -529,10 +611,64 @@ public class HibernateAuditChangeListenerTest {
         }
     }
 
+    /** An entity mapped by its fields, none of which has a getter. */
+    @Entity(name = "Ledger")
+    public static class Ledger {
+        @Id
+        private Long id;
+        private String title;
+        private int total;
+        private String apiKey;
+        private Instant updatedAt;
+        @Version
+        private long revision;
+        @ManyToOne(fetch = FetchType.LAZY)
+        private Owner owner;
+        @jakarta.persistence.ElementCollection
+        private List<String> notes = new ArrayList<>();
+
+        public Ledger() {
+        }
+
+        Ledger(Long id, String title, Owner owner) {
+            this.id = id;
+            this.title = title;
+            this.total = 1;
+            this.apiKey = "key-1";
+            this.updatedAt = Instant.parse("2026-01-01T00:00:00Z");
+            this.owner = owner;
+        }
+
+        void rename(String title) {
+            this.title = title;
+        }
+
+        void count(int total) {
+            this.total = total;
+        }
+
+        void rotateKey(String apiKey) {
+            this.apiKey = apiKey;
+        }
+
+        void touch(Instant updatedAt) {
+            this.updatedAt = updatedAt;
+        }
+
+        void assign(Owner owner) {
+            this.owner = owner;
+        }
+
+        void note(String note) {
+            this.notes.add(note);
+        }
+    }
+
     @BeforeAll
     public static void startHibernate() {
         sessionFactory = new Configuration()
                 .addAnnotatedClass(Widget.class)
+                .addAnnotatedClass(Ledger.class)
                 .addAnnotatedClass(Credential.class)
                 .addAnnotatedClass(Passkey.class)
                 .addAnnotatedClass(Owner.class)
@@ -569,9 +705,12 @@ public class HibernateAuditChangeListenerTest {
             session.createMutationQuery("delete from Credential").executeUpdate();
             session.createMutationQuery("delete from Passkey").executeUpdate();
             session.persist(new Passkey("pk-8f3a91", "Primary"));
+            session.createNativeMutationQuery("delete from Ledger_notes").executeUpdate();
+            session.createMutationQuery("delete from Ledger").executeUpdate();
             session.createMutationQuery("delete from Owner").executeUpdate();
             Owner ten = new Owner(10L, "Ten");
             session.persist(ten);
+            session.persist(new Ledger(1L, "Full", ten));
             session.persist(new Owner(20L, "Twenty"));
             // Only ever a reviewer, so loading it with a widget leaves the rows the other links point at unloaded.
             Owner thirty = new Owner(30L, "Thirty");
@@ -590,6 +729,8 @@ public class HibernateAuditChangeListenerTest {
             tagged.setEnabled(false);
             tagged.setSignature("sig-1");
             tagged.setLastUpdated(Instant.parse("2026-01-01T00:00:00Z"));
+            tagged.setContact(new Contact("Ada", "ada@example.com"));
+            tagged.setPhrase("hunter2");
             session.persist(tagged);
             session.persist(new Gadget(7L, 10L));
             session.persist(new Credential("tok-1", "Primary"));
@@ -729,6 +870,72 @@ public class HibernateAuditChangeListenerTest {
 
         Assertions.assertEquals(List.of(new PropertyChange(
                 "Label", AuditMasking.REDACTED, AuditMasking.REDACTED, "Passkey", AuditMasking.REDACTED)), captured());
+    }
+
+    /**
+     * The converter writes the whole object into one column, the marked field with it. That stored form is
+     * what is reported, so the mark is read from the object before it is converted.
+     */
+    @Test
+    public void convertedObjectHoldingAMaskedField_isMaskedWhole() {
+        serveRequest(true);
+
+        inTransaction(session -> session.find(Widget.class, 6L).setContact(new Contact("Ada", "grace@example.com")));
+
+        Assertions.assertEquals(List.of(new PropertyChange(
+                "Contact", AuditMasking.REDACTED, AuditMasking.REDACTED, "Widget", "6")), captured());
+    }
+
+    /** The member's name masks nothing; the name the converter writes it under does. */
+    @Test
+    public void convertedValueWrittenAsJsonUnderASecretLikeName_isMaskedWhole() {
+        serveRequest(true);
+
+        inTransaction(session -> session.find(Widget.class, 6L).setPhrase("correct-horse"));
+
+        Assertions.assertEquals(List.of(new PropertyChange(
+                "Phrase", AuditMasking.REDACTED, AuditMasking.REDACTED, "Widget", "6")), captured());
+    }
+
+    /** Hibernate maps a field with no getter like any other and supplies its values, so its change is reported. */
+    @Test
+    public void mappedFieldsWithNoGetter_areReported() {
+        serveRequest(true);
+
+        inTransaction(session -> {
+            Ledger ledger = session.find(Ledger.class, 1L);
+            ledger.rename("Renamed");
+            ledger.count(2);
+        });
+
+        Assertions.assertEquals(Set.of(
+                new PropertyChange("Title", "Full", "Renamed", "Ledger", "1"),
+                new PropertyChange("Total", "1", "2", "Ledger", "1")), Set.copyOf(captured()));
+        Assertions.assertEquals(2, captured().size());
+    }
+
+    /**
+     * What is masked or left out for a property with a getter is masked or left out for one without: a
+     * secret-like name, a timestamp, the version, a collection. A link to another row reads as that row's id.
+     */
+    @Test
+    public void mappedFieldsWithNoGetter_keepTheMaskingAndSkipRules() {
+        serveRequest(true);
+
+        inTransaction(session -> {
+            Ledger ledger = session.find(Ledger.class, 1L);
+            ledger.rename("Renamed");
+            ledger.rotateKey("key-2");
+            ledger.touch(Instant.parse("2026-02-02T00:00:00Z"));
+            ledger.assign(session.getReference(Owner.class, 30L));
+            ledger.note("first note");
+        });
+
+        Assertions.assertEquals(Set.of(
+                new PropertyChange("Title", "Full", "Renamed", "Ledger", "1"),
+                new PropertyChange("ApiKey", AuditMasking.REDACTED, AuditMasking.REDACTED, "Ledger", "1"),
+                new PropertyChange("OwnerId", "10", "30", "Ledger", "1")), Set.copyOf(captured()));
+        Assertions.assertEquals(3, captured().size());
     }
 
     @Test

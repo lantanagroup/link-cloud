@@ -292,6 +292,27 @@ public class HibernateAuditJsonColumnTest {
         }
     }
 
+    /** A property whose member has a harmless name and is stored under a secret-like one. */
+    public static class Keyring {
+        @com.fasterxml.jackson.annotation.JsonProperty("password")
+        private String value;
+
+        public Keyring() {
+        }
+
+        Keyring(String value) {
+            this.value = value;
+        }
+
+        public String getValue() {
+            return value;
+        }
+
+        public void setValue(String value) {
+            this.value = value;
+        }
+    }
+
     /** An object with one getter and one field that is written to the JSON without one. */
     public static class Half {
         private String seen;
@@ -453,6 +474,8 @@ public class HibernateAuditJsonColumnTest {
         @JdbcTypeCode(SqlTypes.JSON)
         private Alias alias;
         @JdbcTypeCode(SqlTypes.JSON)
+        private Keyring keyring;
+        @JdbcTypeCode(SqlTypes.JSON)
         private Keyed keyed;
         @JdbcTypeCode(SqlTypes.JSON)
         private Twin twin;
@@ -605,6 +628,14 @@ public class HibernateAuditJsonColumnTest {
             this.keyed = keyed;
         }
 
+        public Keyring getKeyring() {
+            return keyring;
+        }
+
+        public void setKeyring(Keyring keyring) {
+            this.keyring = keyring;
+        }
+
         public Alias getAlias() {
             return alias;
         }
@@ -692,6 +723,7 @@ public class HibernateAuditJsonColumnTest {
             full.setStamped(new Stamped(new Date(1_000_000L), "u-1"));
             full.setTally(new Tally(1));
             full.setAlias(new Alias("First"));
+            full.setKeyring(new Keyring("hunter2"));
             full.setKeyed(new Keyed(1, "k-old"));
             full.setTwin(new Twin("l-1", "o-1"));
             full.setVaultTree(tree("{\"note\":\"first\",\"password\":\"hunter2\"}"));
@@ -1093,6 +1125,18 @@ public class HibernateAuditJsonColumnTest {
                 List.of("Keyed.Label@1:k-old>k-new", "Plan.Title@1:Full>Renamed"), summary());
         inTransaction(session -> Assertions.assertEquals(
                 "k-new", session.find(Plan.class, 1L).getKeyed().getLabel(), "the database stored the new label"));
+    }
+
+    /**
+     * The member is called {@code value}, which masks nothing, and is stored as {@code password}. The column
+     * is shown as it is stored, so the stored name is what must be looked at.
+     */
+    @Test
+    public void propertyStoredUnderASecretLikeName_isMaskedWhole() {
+        inTransaction(session -> session.find(Plan.class, 1L).getKeyring().setValue("correct-horse"));
+
+        Assertions.assertEquals(List.of(
+                new PropertyChange("Keyring", AuditMasking.REDACTED, AuditMasking.REDACTED, "Plan", "1")), captured());
     }
 
     /** A record is shown as one value, which would show the component that is masked. */

@@ -67,6 +67,15 @@ final class AuditJson {
         }
     }
 
+    /** The JSON as a tree, or null when it cannot be read as JSON. A null is read as an empty tree. */
+    static JsonNode tree(String json) {
+        try {
+            return TREE_READER.readTree(json == null ? "" : json);
+        } catch (Exception | StackOverflowError e) {
+            return null;
+        }
+    }
+
     /**
      * A field or property name as it appears in a path: lower-cased, with anything but letters and digits left
      * out, so a property and the field a naming strategy stores it under ({@code startHour} as

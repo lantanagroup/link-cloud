@@ -1,6 +1,7 @@
 package com.lantanagroup.link.shared.audit;
 
 import jakarta.persistence.PersistenceUnitUtil;
+import com.fasterxml.jackson.databind.JsonNode;
 import org.hibernate.bytecode.enhance.spi.LazyPropertyInitializer;
 import org.hibernate.event.spi.PostCommitUpdateEventListener;
 import org.hibernate.event.spi.PostUpdateEvent;
@@ -147,9 +148,10 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
         Set<Integer> foreignKeys = foreignKeys(types, updatable, event.getFactory().getPersistenceUnitUtil(),
                 before, after, skipped);
         List<PropertyChange> changes = jsonColumns(event, rowKey, type, names, types, before, after, skipped, masked);
-        Set<Integer> stored = stored(types, before, after, skipped);
+        Set<Integer> hidden = new HashSet<>();
+        Set<Integer> stored = stored(types, before, after, skipped, hidden);
         changes.addAll(diff.rowChanges(type, idProperty, rowKey, names, before, after, skipped, foreignKeys, stored,
-                masked));
+                hidden, masked));
         for (int i = 0; i < types.length && i < names.length && i < before.length && i < after.length; i++) {
             if (skipped.contains(i) || !(types[i] instanceof ComponentType embedded)
                     || before[i] == after[i] || names[i] == null) {
@@ -241,6 +243,17 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
     }
 
     /**
+     * Whether the JSON, shown as it is stored, would show a value under a name that must not be shown. The
+     * names are those written to the column, which need not be the names of the class's members: a property
+     * can be stored under another ({@code @JsonProperty("password")} on {@code value}). True when the JSON
+     * cannot be read, since it is about to be shown whole.
+     */
+    private boolean hidesNames(String json) {
+        JsonNode tree = AuditJson.tree(json);
+        return tree == null || diff.hidesValues(tree);
+    }
+
+    /**
      * The changes of the row's JSON columns, each of which is then passed over by everything after.
      * <p>
      * Whether one changed is told from the JSON Hibernate writes for it, not from the values: a class kept in
@@ -250,7 +263,7 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
      * getter changed, alone or beside others), the column is reported as one value, the JSON before and after:
      * the fields that were read are not reported beside it, or their change would appear twice. One value
      * shows everything in it, so it is masked whole when anything inside it would have been masked field by
-     * field.
+     * field, or is stored under a name that is masked.
      */
     private List<PropertyChange> jsonColumns(PostUpdateEvent event, String rowKey, Class<?> type, String[] names,
                                              Type[] types, Object[] before, Object[] after, Set<Integer> skipped,
@@ -283,7 +296,8 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
                     continue;
                 }
                 PropertyChange whole = diff.valueChange(type, names[i], oldJson, newJson, rowKey,
-                        columnMasked || diff.hidesValues(before[i]) || diff.hidesValues(after[i]));
+                        columnMasked || diff.hidesValues(before[i]) || diff.hidesValues(after[i])
+                                || hidesNames(oldJson) || hidesNames(newJson));
                 if (whole != null) {
                     changes.add(whole);
                 }
@@ -314,8 +328,14 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
      * A value that did not change is left alone, so nothing is run for it, and a null stays null. A property
      * whose conversion fails here is skipped rather than reported wrongly. Only single-column properties are
      * looked at: a collection kept in its own table is Hibernate's to load, and is never touched.
+     * <p>
+     * The stored form is one value that shows everything in it, and once a value is in that form what was
+     * marked inside it can no longer be told. So each value is looked at as it was, before it is rewritten,
+     * and the position of one that holds anything masked is added to {@code hidden}: by {@code @AuditMask} or
+     * by name anywhere inside it, or by a secret-like name in the JSON a converter wrote.
      */
-    private static Set<Integer> stored(Type[] types, Object[] before, Object[] after, Set<Integer> skipped) {
+    private Set<Integer> stored(Type[] types, Object[] before, Object[] after, Set<Integer> skipped,
+                                Set<Integer> hidden) {
         Set<Integer> stored = new HashSet<>();
         for (int i = 0; i < types.length && i < before.length && i < after.length; i++) {
             if (skipped.contains(i) || !(types[i] instanceof BasicType<?> type)
@@ -323,10 +343,12 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
                 continue;
             }
             try {
+                boolean hides = diff.hidesValues(before[i]) || diff.hidesValues(after[i]);
                 if (type instanceof ConvertedBasicType<?> converted
                         && converted.getValueConverter() instanceof JpaAttributeConverter<?, ?> converter) {
                     before[i] = toStored(converter, before[i]);
                     after[i] = toStored(converter, after[i]);
+                    hides = hides || hidesNamesIfJson(before[i]) || hidesNamesIfJson(after[i]);
                 } else if (before[i] instanceof byte[] || after[i] instanceof byte[]) {
                     // Bytes already read as base64.
                 } else if (AuditValues.isList(before[i]) || AuditValues.isList(after[i])) {
@@ -336,11 +358,30 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
                     continue;
                 }
                 stored.add(i);
+                if (hides) {
+                    hidden.add(i);
+                }
             } catch (RuntimeException e) {
                 skipped.add(i);
             }
         }
         return stored;
+    }
+
+    /**
+     * Whether what a converter wrote is a JSON object or array holding a value under a name that must not be
+     * shown. Most converters write something else (a flag, a list in one string), which hides nothing here.
+     */
+    private boolean hidesNamesIfJson(Object stored) {
+        if (!(stored instanceof String text)) {
+            return false;
+        }
+        String trimmed = text.strip();
+        if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+            return false;
+        }
+        JsonNode tree = AuditJson.tree(trimmed);
+        return tree != null && diff.hidesValues(tree);
     }
 
     @SuppressWarnings("unchecked")

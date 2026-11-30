@@ -78,7 +78,8 @@ attaches a listener to it (`HibernateAuditChangeListener`, the counterpart of th
 its `Entity` and `RowKey`, so a request that updates several rows says which row each change belongs to. A change is
 reported only once its transaction has committed, and only for a request whose handler is marked; a save made by a
 Kafka listener or a job is not watched. The handler does nothing, and must not also call `changes()` for the same
-entity, or every change appears twice.
+entity, or every change appears twice. A row's simple values are reported whether or not the entity has getters for
+them: Hibernate supplies the values, so an entity it maps by its fields reads the same as one it maps by its getters.
 
 A foreign key is reported as it is in .NET. When a row is pointed at a different related row (a `@ManyToOne`, or
 the owning side of a `@OneToOne`), the change is the related row's id, under the property's name with `Id` appended:
@@ -92,6 +93,10 @@ form the database stores. That covers two kinds of column:
 - one written through an `AttributeConverter`: a list or an object kept as JSON reads as that JSON, and a simple value
   kept in another form (a boolean as `Y`/`N`) reads in that form;
 - a binary column (`byte[]`), which reads as base64.
+
+What a converter writes is one value that shows everything in it, so it is masked whole when the object it was
+written from holds anything masked (`@AuditMask` or a masked name, anywhere inside), or when the converter wrote
+JSON with a masked name in it.
 
 An object kept in a JSON column (`@JdbcTypeCode(SqlTypes.JSON)`) is reported field by field, the way .NET reports an
 object it owns and stores as JSON: each field that changed is a change of its own, with the object's class as its
@@ -111,7 +116,8 @@ on the column it masks every field inside. Three things to know:
 - A list of objects that gained or lost an item is reported as one value too, so the item shows. The .NET
   interceptor reads modified entries only, so there an added or removed item is not reported.
 - One value shows everything stored in it, so where anything inside is masked (`@AuditMask` on a field, getter or
-  record component, or a masked name) the whole column is masked.
+  record component, or a masked name) the whole column is masked. The names that count include the ones the JSON is
+  stored under, which need not be the member's: `@JsonProperty("password")` on `value` masks the column.
 
 An array or a list of simple values kept in one column (`String[]`, or a `List<String>` mapped as an array) is
 reported as a JSON array of its elements, `["A","B"]`, as .NET reports one. That is how it reads whatever the database

@@ -124,7 +124,8 @@ final class AuditDiff {
     /**
      * The changes one saved row went through, from the values a persistence provider held for it before and
      * after the save. The three arrays are parallel; a property the class does not compare (a collection, a
-     * timestamp) is passed over, exactly as {@link #diff} passes over it. Each change names
+     * timestamp) is passed over, exactly as {@link #diff} passes over it. A simple value kept in a field with
+     * no getter is compared here though {@link #diff} cannot see it: the provider supplied its values. Each change names
      * the entity and the row, which a change computed from two loose objects cannot. Never throws.
      *
      * @param type           the class the properties belong to: the entity, or a class embedded in it, whose
@@ -142,12 +143,15 @@ final class AuditDiff {
      * @param storedIndexes  positions of properties written through a converter, whose values the caller has
      *                       already turned into the form the database stores. Such a property is reported as
      *                       one value in that form, whatever its Java type, as .NET reports a converted one.
+     * @param hiddenIndexes  positions whose values are masked whatever the property is: the caller found, in
+     *                       the values as they were before it rewrote them, something that must not be shown
      * @param masked         whether every value is masked, whatever the property: true for the fields of an
      *                       embedded object that is masked as a whole
      */
     List<PropertyChange> rowChanges(Class<?> type, String idProperty, String rowKey, String[] names,
                                     Object[] before, Object[] after, Set<Integer> skippedIndexes,
-                                    Set<Integer> referenceIndexes, Set<Integer> storedIndexes, boolean masked) {
+                                    Set<Integer> referenceIndexes, Set<Integer> storedIndexes,
+                                    Set<Integer> hiddenIndexes, boolean masked) {
         if (type == null || names == null || before == null || after == null) {
             return List.of();
         }
@@ -170,9 +174,12 @@ final class AuditDiff {
                     property = reference(type, names[i], wireNames);
                 } else {
                     property = byName.get(names[i]);
-                    // A converted property of a type that is not simple (a list, an object) is compared here
-                    // only because the caller supplied its stored form.
-                    if (property == null && storedIndexes.contains(i) && !isPassedOver(type, names[i])) {
+                    // The class scan lists what has a getter and is a simple value. Two more are compared
+                    // here, because the caller holds a value for them all the same: a converted property of a
+                    // type that is not simple (a list, an object), in its stored form, and a simple value kept
+                    // in a field with no getter, which a provider that reads fields maps like any other.
+                    if (property == null && !isPassedOver(type, names[i])
+                            && (storedIndexes.contains(i) || isSimpleField(type, names[i]))) {
                         property = described(type, names[i], "");
                     }
                 }
@@ -180,7 +187,8 @@ final class AuditDiff {
                 if (property == null || property.javaName().equals(idProperty)) {
                     continue;
                 }
-                PropertyChange change = change(property, before[i], after[i], entity, rowKey, masked);
+                PropertyChange change = change(property, before[i], after[i], entity, rowKey,
+                        masked || hiddenIndexes.contains(i));
                 if (change != null) {
                     changes.add(change);
                 }
@@ -237,6 +245,12 @@ final class AuditDiff {
         PropertyDescriptor descriptor = BeanUtils.getPropertyDescriptor(type, javaName);
         return isBookkeeping(ReflectionUtils.findField(type, javaName))
                 || isBookkeeping(descriptor == null ? null : descriptor.getReadMethod());
+    }
+
+    /** Whether the class has a field of this name that holds a simple value: text, a number, a date, an enum. */
+    private static boolean isSimpleField(Class<?> type, String javaName) {
+        Field field = ReflectionUtils.findField(type, javaName);
+        return field != null && BeanUtils.isSimpleValueType(field.getType());
     }
 
     /**
