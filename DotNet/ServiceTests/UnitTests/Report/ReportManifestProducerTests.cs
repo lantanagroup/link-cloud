@@ -11,7 +11,6 @@ using LantanaGroup.Link.Report.Models;
 using LantanaGroup.Link.Report.Services;
 using LantanaGroup.Link.Report.Settings;
 using LantanaGroup.Link.Shared.Application.Enums;
-using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
@@ -45,7 +44,7 @@ public class ReportManifestProducerTests
     {
         var harness = new Harness();
 
-        var resources = await harness.Producer.Generate(harness.Schedule);
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
 
         var device = Assert.Single(resources.OfType<Device>());
         Assert.Equal(
@@ -58,7 +57,7 @@ public class ReportManifestProducerTests
     {
         var harness = new Harness();
 
-        var resources = await harness.Producer.Generate(harness.Schedule);
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
 
         var patientList = Assert.Single(resources.OfType<List>());
         Assert.Equal(
@@ -74,7 +73,7 @@ public class ReportManifestProducerTests
     {
         var harness = new Harness();
 
-        var resources = await harness.Producer.Generate(harness.Schedule);
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
 
         var organization = Assert.Single(resources.OfType<Organization>());
         Assert.Equal(
@@ -96,7 +95,7 @@ public class ReportManifestProducerTests
     {
         var harness = new Harness();
 
-        var resources = await harness.Producer.Generate(harness.Schedule);
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
 
         Assert.Equal(
             new[] { ReportConstants.BundleSettings.SubmittingDeviceProfile },
@@ -116,7 +115,7 @@ public class ReportManifestProducerTests
     {
         var harness = new Harness();
 
-        var resources = await harness.Producer.Generate(harness.Schedule);
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
 
         var deviceName = Assert.Single(Assert.Single(resources.OfType<Device>()).DeviceName);
         Assert.Equal(ReportConstants.BundleSettings.DeviceName, deviceName.Name);
@@ -137,7 +136,7 @@ public class ReportManifestProducerTests
             Commit = "abc1234"
         });
 
-        var resources = await harness.Producer.Generate(harness.Schedule);
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
 
         var versions = Assert.Single(resources.OfType<Device>()).Version;
         Assert.Collection(versions,
@@ -156,7 +155,7 @@ public class ReportManifestProducerTests
             ProductVersion = "0.9.0"
         });
 
-        var resources = await harness.Producer.Generate(harness.Schedule);
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
 
         var version = Assert.Single(Assert.Single(resources.OfType<Device>()).Version);
         AssertDeviceVersion(version, "version", null, "0.9.0");
@@ -175,7 +174,7 @@ public class ReportManifestProducerTests
             Version = "1.2.3"
         });
 
-        var resources = await harness.Producer.Generate(harness.Schedule);
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
 
         var device = Assert.Single(resources.OfType<Device>());
         var version = Assert.Single(device.Version);
@@ -210,10 +209,10 @@ public class ReportManifestProducerTests
 
         Assert.True(produced);
         harness.SubmitPayloadKafkaProducer.Verify(
-            p => p.ProduceAsync(
+            p => p.Produce(
                 It.IsAny<string>(),
-                It.IsAny<Message<string, SubmitPayloadValue>>(),
-                It.IsAny<CancellationToken>()),
+                It.IsAny<Message<SubmitPayloadKey, SubmitPayloadValue>>(),
+                It.IsAny<Action<DeliveryReport<SubmitPayloadKey, SubmitPayloadValue>>>()),
             Times.Never);
     }
 
@@ -290,14 +289,11 @@ public class ReportManifestProducerTests
 
         Assert.True(produced);
         harness.SubmitPayloadKafkaProducer.Verify(
-            p => p.ProduceAsync(
+            p => p.Produce(
                 It.IsAny<string>(),
-                It.Is<Message<string, SubmitPayloadValue>>(m =>
-                    m.Key == KafkaKeys.ForFacility(FacilityId) &&
-                    m.Value.FacilityId == FacilityId &&
-                    m.Value.ReportScheduleId == harness.Schedule.Id &&
+                It.Is<Message<SubmitPayloadKey, SubmitPayloadValue>>(m =>
                     m.Value.PayloadType == PayloadType.ReportSchedule),
-                It.IsAny<CancellationToken>()),
+                It.IsAny<Action<DeliveryReport<SubmitPayloadKey, SubmitPayloadValue>>>()),
             Times.Once);
 
         Assert.Equal(ScheduleStatus.EndOfPeriod, harness.Schedule.Status);
@@ -337,14 +333,11 @@ public class ReportManifestProducerTests
         harness.ScheduleManager.Verify(
             m => m.UpdateAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<CancellationToken>()),
             Times.Never);
-        harness.ScheduleManager.Verify(
-            m => m.TryClaimManifestAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
-            Times.Never);
     }
 
     /// <summary>
-    /// A failed manifest upload releases the claim and throws. Returning false would let the
-    /// period job delete itself, and a blob outage would leave the manifest unproduced.
+    /// A failed manifest upload returns false before either branch runs. A bypassed report
+    /// must not be marked complete when its manifest never reached internal/.
     /// </summary>
     [Fact]
     public async Task Produce_SubmissionBypassedAndUploadFails_DoesNotSetTerminalStatus()
@@ -357,192 +350,334 @@ public class ReportManifestProducerTests
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("blob storage unavailable"));
 
-        await Assert.ThrowsAsync<TransientException>(() => harness.Producer.Produce(harness.Schedule));
+        var produced = await harness.Producer.Produce(harness.Schedule);
 
+        Assert.False(produced);
         Assert.Equal(ScheduleStatus.EndOfPeriod, harness.Schedule.Status);
         harness.ScheduleManager.Verify(
             m => m.UpdateAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<CancellationToken>()),
-            Times.Never);
-        harness.ScheduleManager.Verify(
-            m => m.ReleaseManifestClaimAsync(harness.Schedule.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
-            Times.Once);
-        harness.ScheduleManager.Verify(
-            m => m.MarkManifestEmittedAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
-            Times.Never);
-    }
-
-    /// <summary>
-    /// A broker rejection of the submission produce must not mark the manifest emitted.
-    /// </summary>
-    [Fact]
-    public async Task Produce_SubmissionDeliveryFails_ReleasesClaimAndDoesNotMarkEmitted()
-    {
-        var harness = new Harness();
-        harness.SubmitPayloadKafkaProducer
-            .Setup(p => p.ProduceAsync(
-                It.IsAny<string>(),
-                It.IsAny<Message<string, SubmitPayloadValue>>(),
-                It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new ProduceException<string, SubmitPayloadValue>(
-                new Error(ErrorCode.Local_MsgTimedOut, "delivery failed"),
-                new DeliveryResult<string, SubmitPayloadValue>()));
-
-        await Assert.ThrowsAsync<TransientException>(() => harness.Producer.Produce(harness.Schedule));
-
-        harness.ScheduleManager.Verify(
-            m => m.ReleaseManifestClaimAsync(harness.Schedule.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
-            Times.Once);
-        harness.ScheduleManager.Verify(
-            m => m.MarkManifestEmittedAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
-            Times.Never);
-    }
-
-    /// <summary>
-    /// Cancelling the caller must not cancel the submission produce or the emitted mark.
-    /// A cancelled wait would release the claim while the record can still land, or leave
-    /// the claim stuck after the record was delivered.
-    /// </summary>
-    [Fact]
-    public async Task Produce_CancelledCaller_DoesNotReleaseTheClaimForTheSubmissionWait()
-    {
-        var harness = new Harness();
-        using var cancelled = new CancellationTokenSource();
-        cancelled.Cancel();
-        harness.SubmitPayloadKafkaProducer
-            .Setup(p => p.ProduceAsync(
-                It.IsAny<string>(),
-                It.IsAny<Message<string, SubmitPayloadValue>>(),
-                It.Is<CancellationToken>(token => token.IsCancellationRequested)))
-            .ThrowsAsync(new OperationCanceledException(cancelled.Token));
-        harness.ScheduleManager
-            .Setup(m => m.MarkManifestEmittedAsync(
-                harness.Schedule.Id,
-                It.IsAny<Guid>(),
-                It.Is<CancellationToken>(token => token.IsCancellationRequested)))
-            .ThrowsAsync(new OperationCanceledException(cancelled.Token));
-
-        Assert.True(await harness.Producer.Produce(harness.Schedule, cancellationToken: cancelled.Token));
-
-        harness.ScheduleManager.Verify(
-            m => m.ReleaseManifestClaimAsync(harness.Schedule.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
-            Times.Never);
-        harness.ScheduleManager.Verify(
-            m => m.MarkManifestEmittedAsync(harness.Schedule.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
-            Times.Once);
-    }
-
-    /// <summary>
-    /// Two completions of the last patient must upload and produce one manifest.
-    /// The claim returns true only for the first caller.
-    /// </summary>
-    [Fact]
-    public async Task Produce_ParallelLastPatientCompletion_EmitsOneManifest()
-    {
-        var claims = new ClaimCounter();
-        var harness = new Harness(claimCounter: claims);
-
-        var results = await Task.WhenAll(
-            harness.Producer.Produce(harness.Schedule),
-            harness.Producer.Produce(harness.Schedule));
-
-        Assert.Equal(1, results.Count(produced => produced));
-        harness.BlobStorage.Verify(
-            b => b.UploadManifestAsync(
-                It.IsAny<ReportScheduleModel>(),
-                It.IsAny<IEnumerable<Resource>>(),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
-        harness.SubmitPayloadKafkaProducer.Verify(
-            p => p.ProduceAsync(
-                It.IsAny<string>(),
-                It.IsAny<Message<string, SubmitPayloadValue>>(),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
-    }
-
-    /// <summary>
-    /// A redelivery after the manifest was emitted must not upload or produce again.
-    /// </summary>
-    [Fact]
-    public async Task Produce_RedeliveryAfterEmit_DoesNotEmitAgain()
-    {
-        var harness = new Harness(claimCounter: new ClaimCounter());
-
-        Assert.True(await harness.Producer.Produce(harness.Schedule));
-        Assert.False(await harness.Producer.Produce(harness.Schedule));
-
-        harness.BlobStorage.Verify(
-            b => b.UploadManifestAsync(
-                It.IsAny<ReportScheduleModel>(),
-                It.IsAny<IEnumerable<Resource>>(),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
-        harness.ScheduleManager.Verify(
-            m => m.MarkManifestEmittedAsync(harness.Schedule.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
-            Times.Once);
-    }
-
-    /// <summary>
-    /// A live claim belongs to another attempt. Treating it as done commits the offset
-    /// or deletes the end-of-period job, so the manifest is never retried.
-    /// </summary>
-    [Fact]
-    public async Task Produce_LiveClaim_ThrowsAndDoesNotUpload()
-    {
-        var harness = new Harness();
-        harness.ScheduleManager
-            .Setup(m => m.TryClaimManifestAsync(harness.Schedule.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ManifestClaimResult.Held);
-
-        await Assert.ThrowsAsync<TransientException>(() => harness.Producer.Produce(harness.Schedule));
-
-        harness.BlobStorage.Verify(
-            b => b.UploadManifestAsync(
-                It.IsAny<ReportScheduleModel>(),
-                It.IsAny<IEnumerable<Resource>>(),
-                It.IsAny<CancellationToken>()),
-            Times.Never);
-        harness.ScheduleManager.Verify(
-            m => m.ReleaseManifestClaimAsync(harness.Schedule.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
-            Times.Never);
-    }
-
-    /// <summary>
-    /// The lease expired and another pod owns the claim. Stop before the upload and
-    /// leave that claim in place.
-    /// </summary>
-    [Fact]
-    public async Task Produce_ClaimLostBeforeUpload_ThrowsAndDoesNotUpload()
-    {
-        var harness = new Harness();
-        harness.ScheduleManager
-            .Setup(m => m.RenewManifestClaimAsync(harness.Schedule.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
-
-        await Assert.ThrowsAsync<TransientException>(() => harness.Producer.Produce(harness.Schedule));
-
-        harness.BlobStorage.Verify(
-            b => b.UploadManifestAsync(
-                It.IsAny<ReportScheduleModel>(),
-                It.IsAny<IEnumerable<Resource>>(),
-                It.IsAny<CancellationToken>()),
-            Times.Never);
-        harness.ScheduleManager.Verify(
-            m => m.ReleaseManifestClaimAsync(harness.Schedule.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
     #endregion
 
-    private sealed class ClaimCounter
-    {
-        private int _claims;
+    #region Ad-hoc generation with patients in flight (LEGLINK-1864)
 
-        public ManifestClaimResult TryClaim() =>
-            Interlocked.Increment(ref _claims) == 1
-                ? ManifestClaimResult.Won
-                : ManifestClaimResult.AlreadyEmitted;
+    /// <summary>
+    /// Every way an entry can stall short of the terminal sets the completion gate uses. A patient
+    /// stalled before aggregation would otherwise look exactly like a NotReportable one, and one
+    /// stalled after it is already counted in the aggregates.
+    /// </summary>
+    [Theory]
+    [InlineData(ReportingStatus.PatientIdentified, null)]
+    [InlineData(ReportingStatus.PendingValidation, SubmissionStatus.PendingValidation)]
+    [InlineData(ReportingStatus.PassedValidation, SubmissionStatus.Submitting)]
+    [InlineData(ReportingStatus.PassedValidation, SubmissionStatus.FailedSubmission)]
+    [InlineData(ReportingStatus.PassedValidation, null)]
+    [InlineData(ReportingStatus.NotReportable, null)]
+    public async Task Generate_NonTerminalEntry_AddsOneIncompleteWarning(ReportingStatus reporting, SubmissionStatus? submission)
+    {
+        var harness = new Harness(entries:
+        [
+            (PatientId, ReportingStatus.PassedValidation, SubmissionStatus.Submitted),
+            ("patient-stalled", reporting, submission)
+        ]);
+
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
+
+        var issue = Assert.Single(Assert.Single(resources.OfType<OperationOutcome>()).Issue);
+        Assert.Equal(OperationOutcome.IssueSeverity.Warning, issue.Severity);
+        Assert.Equal(OperationOutcome.IssueType.Incomplete, issue.Code);
+        Assert.Contains("patient-stalled", issue.Diagnostics);
+        Assert.Contains(reporting.ToString(), issue.Diagnostics);
+        Assert.Contains(submission?.ToString() ?? "None", issue.Diagnostics);
     }
+
+    /// <summary>
+    /// What the scheduled path sees: Produce only runs once every entry is terminal, so the
+    /// stalled-patient warnings must never reach an uploaded manifest.
+    /// </summary>
+    [Fact]
+    public async Task Generate_AllEntriesTerminal_AddsNoIncompleteWarnings()
+    {
+        var harness = new Harness(entries:
+        [
+            ("p-submitted", ReportingStatus.PassedValidation, SubmissionStatus.Submitted),
+            ("p-not-reportable", ReportingStatus.NotReportable, SubmissionStatus.NotEligable),
+            ("p-bypassed", ReportingStatus.PassedValidation, SubmissionStatus.NotSubmitted),
+            ("p-failed", ReportingStatus.FailedValidation, SubmissionStatus.Submitted)
+        ]);
+
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
+
+        var issue = Assert.Single(Assert.Single(resources.OfType<OperationOutcome>()).Issue);
+        Assert.Equal(OperationOutcome.IssueSeverity.Error, issue.Severity);
+        Assert.Equal(OperationOutcome.IssueType.Invalid, issue.Code);
+        Assert.Contains("p-failed", issue.Diagnostics);
+    }
+
+    /// <summary>
+    /// A failed patient whose submission is also stuck gets both issues.
+    /// </summary>
+    [Fact]
+    public async Task Generate_FailedValidationAndStalledSubmission_GetsErrorAndWarning()
+    {
+        var harness = new Harness(entries: [(PatientId, ReportingStatus.FailedValidation, SubmissionStatus.Submitting)]);
+
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
+
+        var issues = Assert.Single(resources.OfType<OperationOutcome>()).Issue;
+        Assert.Collection(issues,
+            i => Assert.Equal(OperationOutcome.IssueType.Invalid, i.Code),
+            i => Assert.Equal(OperationOutcome.IssueType.Incomplete, i.Code));
+    }
+
+    [Fact]
+    public async Task Generate_DuplicateEntriesForOnePatient_ListsPatientOnce()
+    {
+        var harness = new Harness(entries:
+        [
+            (PatientId, ReportingStatus.PassedValidation, SubmissionStatus.Submitted),
+            (PatientId, ReportingStatus.PassedValidation, SubmissionStatus.Submitted),
+            ("patient-2", ReportingStatus.NotReportable, SubmissionStatus.NotEligable)
+        ]);
+
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
+
+        var census = Assert.Single(resources.OfType<List>());
+        Assert.Equal(
+            new[] { $"Patient/{PatientId}", "Patient/patient-2" },
+            census.Entry.Select(e => e.Item.Reference));
+    }
+
+    /// <summary>
+    /// Only a forced ad-hoc request reaches Generate before the period closes; Produce returns
+    /// first. The manifest has to say the census may still change.
+    /// </summary>
+    [Fact]
+    public async Task Generate_PeriodNotClosed_AddsPeriodWarning()
+    {
+        var harness = new Harness(endOfReportPeriodJobHasRun: false);
+
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
+
+        var issue = Assert.Single(Assert.Single(resources.OfType<OperationOutcome>()).Issue);
+        Assert.Equal(OperationOutcome.IssueSeverity.Warning, issue.Severity);
+        Assert.Equal(OperationOutcome.IssueType.Informational, issue.Code);
+        Assert.Contains("reporting period has not closed", issue.Diagnostics);
+    }
+
+    [Fact]
+    public async Task Generate_TenantReportsFacilityMissing_ThrowsFacilityConfigNotFound()
+    {
+        var harness = new Harness();
+        harness.TenantApiService
+            .Setup(t => t.GetFacilityConfig(FacilityId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("No Facility Config found"));
+
+        await Assert.ThrowsAsync<LantanaGroup.Link.Report.Application.FacilityConfigNotFoundException>(
+            () => harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc));
+    }
+
+    [Fact]
+    public async Task Generate_TenantReturnsNoConfig_ThrowsFacilityConfigNotFound()
+    {
+        var harness = new Harness();
+        harness.TenantApiService
+            .Setup(t => t.GetFacilityConfig(FacilityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((FacilityModel)null!);
+
+        await Assert.ThrowsAsync<LantanaGroup.Link.Report.Application.FacilityConfigNotFoundException>(
+            () => harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc));
+    }
+
+    [Fact]
+    public async Task Generate_TenantFails_ThrowsTenantUnavailable()
+    {
+        var harness = new Harness();
+        harness.TenantApiService
+            .Setup(t => t.GetFacilityConfig(FacilityId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("connection refused"));
+
+        await Assert.ThrowsAsync<LantanaGroup.Link.Report.Application.TenantUnavailableException>(
+            () => harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc));
+    }
+
+    /// <summary>
+    /// The ad-hoc endpoint relies on Generate and GenerateAsBundle writing nothing anywhere.
+    /// </summary>
+    [Fact]
+    public async Task GenerateAndGenerateAsBundle_WithPatientsInFlight_HaveNoSideEffects()
+    {
+        var harness = new Harness(
+            endOfReportPeriodJobHasRun: false,
+            allEntriesComplete: false,
+            entries: [(PatientId, ReportingStatus.PendingValidation, SubmissionStatus.PendingValidation)]);
+
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
+        var bundle = await harness.Producer.GenerateAsBundle(harness.Schedule, ManifestGenerationMode.AdHoc);
+
+        Assert.Equal(Bundle.BundleType.Collection, bundle.Type);
+        Assert.Equal(
+            resources.Select(r => r.TypeName),
+            bundle.Entry.Select(e => e.Resource.TypeName));
+
+        harness.BlobStorage.Verify(
+            b => b.UploadManifestAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<IEnumerable<Resource>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        harness.SubmitPayloadKafkaProducer.VerifyNoOtherCalls();
+        harness.AuditKafkaProducer.VerifyNoOtherCalls();
+        harness.ScheduleManager.Verify(
+            m => m.UpdateAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        harness.EntryManager.Verify(
+            m => m.AreAllEntriesCompleteAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.Equal(ScheduleStatus.EndOfPeriod, harness.Schedule.Status);
+    }
+
+    /// <summary>
+    /// Entries are read again after the completion gate passes, so one can change in between. The
+    /// scheduled manifest is what gets submitted, so it must not carry in-flight or open-period warnings
+    /// whatever state the entries are in.
+    /// </summary>
+    [Fact]
+    public async Task Generate_ScheduledMode_AddsNoInFlightOrPeriodWarnings()
+    {
+        var harness = new Harness(
+            endOfReportPeriodJobHasRun: false,
+            entries:
+            [
+                (PatientId, ReportingStatus.PendingValidation, SubmissionStatus.PendingValidation),
+                ("p-failed", ReportingStatus.FailedValidation, SubmissionStatus.Submitting)
+            ]);
+
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.Scheduled);
+
+        var issue = Assert.Single(Assert.Single(resources.OfType<OperationOutcome>()).Issue);
+        Assert.Equal(OperationOutcome.IssueType.Invalid, issue.Code);
+        Assert.Contains("p-failed", issue.Diagnostics);
+    }
+
+    /// <summary>
+    /// The same race, observed through Produce: the gate says complete, but by the time Generate reads
+    /// the entries one is in flight. The uploaded manifest still carries no incomplete warning.
+    /// </summary>
+    [Fact]
+    public async Task Produce_EntryChangesAfterGate_UploadsManifestWithoutIncompleteWarning()
+    {
+        var harness = new Harness(entries:
+        [
+            (PatientId, ReportingStatus.PassedValidation, SubmissionStatus.Submitted),
+            ("p-late", ReportingStatus.PatientIdentified, null)
+        ]);
+        List<Resource>? uploaded = null;
+        harness.BlobStorage
+            .Setup(b => b.UploadManifestAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<IEnumerable<Resource>>(), It.IsAny<CancellationToken>()))
+            .Callback<ReportScheduleModel, IEnumerable<Resource>, CancellationToken>((_, r, _) => uploaded = r.ToList())
+            .ReturnsAsync(new Uri("https://blob.example.com/internal/manifest.ndjson"));
+
+        Assert.True(await harness.Producer.Produce(harness.Schedule));
+
+        Assert.NotNull(uploaded);
+        Assert.Empty(uploaded!.OfType<OperationOutcome>());
+    }
+
+    #endregion
+
+    #region Cancellation
+
+    /// <summary>
+    /// Cancelled while Tenant is answering: the census loop is the next per-patient loop, and it must
+    /// stop there, before the aggregates are read at all.
+    /// </summary>
+    [Fact]
+    public async Task Generate_CancelledBeforeCensus_StopsInPatientListLoop()
+    {
+        using var cts = new CancellationTokenSource();
+        var harness = new Harness();
+        harness.TenantApiService
+            .Setup(t => t.GetFacilityConfig(FacilityId, It.IsAny<CancellationToken>()))
+            .Callback(() => cts.Cancel())
+            .ReturnsAsync(new FacilityModel { FacilityId = FacilityId, FacilityName = FacilityName });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc, cts.Token));
+
+        harness.PopulationManager.Verify(
+            m => m.FindAsync(It.IsAny<Expression<Func<ReportPopulation, bool>>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>
+    /// Cancelled once the aggregates are built: the OperationOutcome's loop over the entries checks the
+    /// token per patient instead of finishing the diagnostics.
+    /// </summary>
+    [Theory]
+    [InlineData(ManifestGenerationMode.AdHoc)]
+    [InlineData(ManifestGenerationMode.Scheduled)]
+    public async Task Generate_CancelledAfterAggregation_StopsInOperationOutcomeLoop(ManifestGenerationMode mode)
+    {
+        using var cts = new CancellationTokenSource();
+        var harness = new Harness(entries: [(PatientId, ReportingStatus.PendingValidation, SubmissionStatus.PendingValidation)]);
+        harness.PopulationManager
+            .Setup(m => m.FindAsync(It.IsAny<Expression<Func<ReportPopulation, bool>>>(), It.IsAny<CancellationToken>()))
+            .Callback(() => cts.Cancel())
+            .ReturnsAsync([]);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => harness.Producer.Generate(harness.Schedule, mode, cts.Token));
+    }
+
+    /// <summary>
+    /// A cancelled upload is a shutdown or an abandoned request, not a blob storage failure, so it must
+    /// propagate rather than be reported as one through a failure audit event.
+    /// </summary>
+    [Fact]
+    public async Task Produce_UploadCancelled_PropagatesWithoutFailureAuditEvent()
+    {
+        using var cts = new CancellationTokenSource();
+        var harness = new Harness(enableSubmission: false);
+        harness.BlobStorage
+            .Setup(b => b.UploadManifestAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<IEnumerable<Resource>>(), It.IsAny<CancellationToken>()))
+            .Returns<ReportScheduleModel, IEnumerable<Resource>, CancellationToken>((_, _, token) =>
+            {
+                cts.Cancel();
+                token.ThrowIfCancellationRequested();
+                return Task.FromResult<Uri?>(null);
+            });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => harness.Producer.Produce(harness.Schedule, cancellationToken: cts.Token));
+
+        harness.AuditKafkaProducer.VerifyNoOtherCalls();
+        harness.ScheduleManager.Verify(
+            m => m.UpdateAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.Equal(ScheduleStatus.EndOfPeriod, harness.Schedule.Status);
+    }
+
+    /// <summary>
+    /// The guard is narrow: an OperationCanceledException that is not the caller's cancellation (an
+    /// HTTP timeout inside the blob SDK, say) is still an upload failure, audited as before.
+    /// </summary>
+    [Fact]
+    public async Task Produce_UploadTimesOutWithoutCallerCancellation_StillAuditsFailure()
+    {
+        var harness = new Harness(enableSubmission: false);
+        harness.BlobStorage
+            .Setup(b => b.UploadManifestAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<IEnumerable<Resource>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TaskCanceledException("upload timed out"));
+
+        var produced = await harness.Producer.Produce(harness.Schedule);
+
+        Assert.False(produced);
+        harness.AuditKafkaProducer.Verify(
+            p => p.ProduceAsync(It.IsAny<string>(), It.IsAny<Message<string, AuditEventMessage>>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    #endregion
 
     private sealed class Harness
     {
@@ -551,7 +686,10 @@ public class ReportManifestProducerTests
         public Mock<IReportScheduledManager> ScheduleManager { get; } = new();
         public Mock<IReportEntryManager> EntryManager { get; } = new();
         public Mock<BlobStorageService> BlobStorage { get; }
-        public Mock<IProducer<string, SubmitPayloadValue>> SubmitPayloadKafkaProducer { get; } = new();
+        public Mock<IProducer<SubmitPayloadKey, SubmitPayloadValue>> SubmitPayloadKafkaProducer { get; } = new();
+        public Mock<IProducer<string, AuditEventMessage>> AuditKafkaProducer { get; } = new();
+        public Mock<ITenantApiService> TenantApiService { get; } = new();
+        public Mock<IReportPopulationManager> PopulationManager { get; } = new();
 
         /// <param name="enableSubmission">
         /// False models a report requested with bypassSubmission: true.
@@ -566,12 +704,16 @@ public class ReportManifestProducerTests
         /// What SetupServiceInformation registers at startup. Defaults to a CI-shaped one with all three
         /// version values present.
         /// </param>
+        /// <param name="entries">
+        /// The schedule's report entries, as (patient id, reporting status, submission status). Defaults
+        /// to one submitted patient.
+        /// </param>
         public Harness(
             bool enableSubmission = true,
             bool endOfReportPeriodJobHasRun = true,
             bool allEntriesComplete = true,
-            ClaimCounter? claimCounter = null,
-            ServiceInformation? serviceInformation = null)
+            ServiceInformation? serviceInformation = null,
+            IEnumerable<(string PatientId, ReportingStatus Reporting, SubmissionStatus? Submission)>? entries = null)
         {
             Schedule = new ReportScheduleModel
             {
@@ -593,44 +735,21 @@ public class ReportManifestProducerTests
                 .Setup(m => m.UpdateAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((ReportScheduleModel m, CancellationToken _) => m);
 
-            if (claimCounter == null)
-            {
-                ScheduleManager
-                    .Setup(m => m.TryClaimManifestAsync(Schedule.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-                    .ReturnsAsync(ManifestClaimResult.Won);
-            }
-            else
-            {
-                ScheduleManager
-                    .Setup(m => m.TryClaimManifestAsync(Schedule.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-                    .ReturnsAsync(claimCounter.TryClaim);
-            }
-
-            ScheduleManager
-                .Setup(m => m.ReleaseManifestClaimAsync(Schedule.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-                .Returns(Task.CompletedTask);
-            ScheduleManager
-                .Setup(m => m.RenewManifestClaimAsync(Schedule.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(true);
-            ScheduleManager
-                .Setup(m => m.MarkManifestEmittedAsync(Schedule.Id, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(true);
-
             var reportEntryRepository = new Mock<IEntityRepository<ReportEntry>>();
             reportEntryRepository
                 .Setup(r => r.FindAsync(It.IsAny<Expression<Func<ReportEntry, bool>>>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(
-                [
-                    new ReportEntry
+                    (entries ?? [(PatientId, ReportingStatus.PassedValidation, SubmissionStatus.Submitted)])
+                    .Select(e => new ReportEntry
                     {
                         Id = Guid.NewGuid(),
                         FacilityId = FacilityId,
                         ReportScheduleId = Schedule.Id,
-                        PatientId = PatientId,
-                        ReportingStatus = ReportingStatus.PassedValidation,
-                        SubmissionStatus = SubmissionStatus.Submitted
-                    }
-                ]);
+                        PatientId = e.PatientId,
+                        ReportingStatus = e.Reporting,
+                        SubmissionStatus = e.Submission
+                    })
+                    .ToList());
 
             var database = new Mock<IDatabase>();
             database.SetupGet(d => d.ReportEntryRepository).Returns(reportEntryRepository.Object);
@@ -639,13 +758,11 @@ public class ReportManifestProducerTests
             services.AddScoped(_ => database.Object);
             var scopeFactory = services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
 
-            var tenantApiService = new Mock<ITenantApiService>();
-            tenantApiService
+            TenantApiService
                 .Setup(t => t.GetFacilityConfig(FacilityId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new FacilityModel { FacilityId = FacilityId, FacilityName = FacilityName });
 
-            var reportPopulationManager = new Mock<IReportPopulationManager>();
-            reportPopulationManager
+            PopulationManager
                 .Setup(m => m.FindAsync(It.IsAny<Expression<Func<ReportPopulation, bool>>>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(
                 [
@@ -674,7 +791,7 @@ public class ReportManifestProducerTests
 
             var aggregator = new MeasureReportAggregator(
                 Mock.Of<ILogger<MeasureReportAggregator>>(),
-                reportPopulationManager.Object);
+                PopulationManager.Object);
 
             var blobSettings = Options.Create(new BlobStorageSettings
             {
@@ -691,13 +808,6 @@ public class ReportManifestProducerTests
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new Uri("https://blob.example.com/internal/manifest.ndjson"));
 
-            SubmitPayloadKafkaProducer
-                .Setup(p => p.ProduceAsync(
-                    It.IsAny<string>(),
-                    It.IsAny<Message<string, SubmitPayloadValue>>(),
-                    It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new DeliveryResult<string, SubmitPayloadValue> { Status = PersistenceStatus.Persisted });
-
             var submitPayloadProducer = new SubmitPayloadProducer(
                 scopeFactory,
                 SubmitPayloadKafkaProducer.Object,
@@ -705,14 +815,14 @@ public class ReportManifestProducerTests
 
             var auditableEventOccurredProducer = new AuditableEventOccurredProducer(
                 Mock.Of<ILogger<AuditableEventOccurredProducer>>(),
-                Mock.Of<IProducer<string, AuditEventMessage>>(),
+                AuditKafkaProducer.Object,
                 new ServiceInformation { ServiceConfigName = "Report" });
 
             Producer = new ReportManifestProducer(
                 Mock.Of<ILogger<ReportManifestProducer>>(),
                 scopeFactory,
                 aggregator,
-                tenantApiService.Object,
+                TenantApiService.Object,
                 BlobStorage.Object,
                 submitPayloadProducer,
                 auditableEventOccurredProducer,

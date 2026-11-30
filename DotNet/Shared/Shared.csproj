@@ -22,7 +22,6 @@
 		<PackageReference Include="AppAny.Quartz.EntityFrameworkCore.Migrations" />
 		<PackageReference Include="AppAny.Quartz.EntityFrameworkCore.Migrations.SqlServer" />
 		<PackageReference Include="AspNetCore.HealthChecks.Kafka" />
-		<PackageReference Include="AutoMapper" />
 		<PackageReference Include="Azure.Data.AppConfiguration" />
 		<PackageReference Include="Azure.Identity" />
 		<PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" />
@@ -86,10 +85,6 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\Link.Authorization\Link.Authorization.csproj" />
-	</ItemGroup>
-
-	<ItemGroup>
-		<InternalsVisibleTo Include="KafkaKeyProof.Tests" />
 	</ItemGroup>
 
 </Project>

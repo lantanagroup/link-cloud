@@ -57,17 +57,8 @@ spring:
     bootstrap-servers: localhost:9092
     consumer:
       group-id: validation
-      client-id: validation-${HOSTNAME:local}-c1
-      auto-offset-reset: earliest
-      properties:
-        "[partition.assignment.strategy]": org.apache.kafka.clients.consumer.CooperativeStickyAssignor
-        "[metadata.max.age.ms]": 30000
-        "[max.partition.fetch.bytes]": 10485760
     producer:
-      client-id: validation-${HOSTNAME:local}-p
-      acks: all
-      properties:
-        enable.idempotence: true
+      client-id: validation-service
     retry:
       # consumer-retry-duration is the single source of truth for retry depth and timing: each entry is
       # the delay before that retry, and the attempt count is the list size + 1 (then dead-lettered).
@@ -137,7 +128,9 @@ management:
 
 logging:
   level:
-    com.lantanagroup.link: debug
+    # info, not debug: the rubric engine logs a line per check per patient at debug. The local profile turns
+    # debug back on; elsewhere, set logging.level.com.lantanagroup.link (or a narrower package) to debug.
+    com.lantanagroup.link: info
 
 secret-management:
   key-vault-uri: ''
@@ -150,6 +143,8 @@ authentication:
 link:
   info-route: /api/validation/info
   bundle-validation-parallelism: 4
+  # Resource types the legacy validator does not validate.
+  validation-excluded-resource-types: []
   terminology-service-url: ''
   rubric:
     max-payload-bytes: 262144
@@ -217,6 +212,11 @@ vaas:
        daily-blob-path: shadow-reports/shadow-comparison-daily-report.csv
       # Cron (Spring format, evaluated in UTC) for ShadowComparisonDailyReportJob; defaults to 00:15 UTC daily.
        daily-cron: "0 15 0 * * *"
+    # Where the primary engine's findings are stored for the shadow consumer (ShadowFindingsStore), in the
+    # internal blob container. Each blob is deleted after its comparison. Only blobs under the current prefix are
+    # read or deleted, so let the ShadowCompareEvent topic drain before changing it (see app-config.yaml).
+    shadow-compare:
+      blob-prefix: shadow-compare/
 
 validation:
   categoryOverride:

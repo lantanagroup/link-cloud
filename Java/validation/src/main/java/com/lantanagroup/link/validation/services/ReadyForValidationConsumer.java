@@ -3,16 +3,11 @@ package com.lantanagroup.link.validation.services;
 import ca.uhn.fhir.context.FhirContext;
 import com.azure.core.util.BinaryData;
 import com.azure.storage.blob.BlobUrlParts;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lantanagroup.link.shared.Timer;
 import com.lantanagroup.link.shared.entities.PatientSubmissionModel;
-import com.lantanagroup.link.shared.exceptions.ValidationException;
 import com.lantanagroup.link.shared.kafka.AbstractAsyncConsumer;
 import com.lantanagroup.link.shared.kafka.Headers;
-import com.lantanagroup.link.shared.kafka.KafkaIdentity;
-import com.lantanagroup.link.shared.kafka.KafkaKeys;
 import com.lantanagroup.link.shared.kafka.Topics;
 import com.lantanagroup.link.shared.services.ReportClient;
 import com.lantanagroup.link.shared.utils.DiagnosticNames;
@@ -21,8 +16,6 @@ import com.lantanagroup.link.validation.configs.PreQualificationConfig;
 import com.lantanagroup.link.validation.entities.Category;
 import com.lantanagroup.link.validation.entities.Result;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
-import com.lantanagroup.link.validation.exceptions.PayloadParseException;
-import com.lantanagroup.link.validation.models.EvaluateRequestDto;
 import com.lantanagroup.link.validation.models.SubjectDto;
 import com.lantanagroup.link.validation.models.ValidationResultEnvelope;
 import com.lantanagroup.link.validation.records.ReadyForValidation;
@@ -52,7 +45,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
-public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, ReadyForValidation> {
+public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForValidation.Key, ReadyForValidation> {
     private final Logger _logger = LoggerFactory.getLogger(ReadyForValidationConsumer.class);
     private final FhirContext fhirContext;
     private final ReportClient reportClient;
@@ -69,15 +62,10 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, Re
     private final LegacyResultMapper legacyResultMapper;
     private final ObjectMapper objectMapper;
     private final KafkaTemplate<String, ShadowCompareEvent> shadowCompareEventTemplate;
+    private final ShadowFindingsStore shadowFindingsStore;
     private final boolean bridgeEnabled;
     private final boolean shadowEnabled;
     private final String rubricId;
-
-    private static final Set<RubricResultStatus> VALID_STATUSES = Set.of(
-            RubricResultStatus.ACCEPTABLE,
-            RubricResultStatus.ACCEPTABLE_WITH_WARNINGS,
-            RubricResultStatus.INCONCLUSIVE
-    );
 
     public ReadyForValidationConsumer(
             FhirContext fhirContext,
@@ -95,6 +83,7 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, Re
             LegacyResultMapper legacyResultMapper,
             ObjectMapper objectMapper,
             @Qualifier("defaultKafkaTemplate") KafkaTemplate<String, ShadowCompareEvent> shadowCompareEventTemplate,
+            ShadowFindingsStore shadowFindingsStore,
             @Value("${vaas.bridge.enabled:false}") boolean bridgeEnabled,
             // ADR-0003 M1: the MeasureReport submission path always evaluates this rubric; see "Rubric selection".
             @Value("${vaas.bridge.rubric-id:measure-report-submission-v1}") String rubricId,
@@ -117,6 +106,7 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, Re
         this.legacyResultMapper = legacyResultMapper;
         this.objectMapper = objectMapper;
         this.shadowCompareEventTemplate = shadowCompareEventTemplate;
+        this.shadowFindingsStore = shadowFindingsStore;
         this.bridgeEnabled = bridgeEnabled;
         this.shadowEnabled = shadowEnabled;
         this.rubricId = rubricId;
@@ -124,27 +114,23 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, Re
 
     @KafkaListener(topics = Topics.READY_FOR_VALIDATION, containerFactory = "manualAckListenerContainerFactory")
     public void consume(
-            ConsumerRecord<String, ReadyForValidation> record,
+            ConsumerRecord<ReadyForValidation.Key, ReadyForValidation> record,
             Acknowledgment acknowledgment) {
         doConsume(record, acknowledgment);
     }
 
     @Override
-    protected void process(ConsumerRecord<String, ReadyForValidation> record) {
+    protected void process(ConsumerRecord<ReadyForValidation.Key, ReadyForValidation> record) {
         String correlationId = Headers.getCorrelationId(record.headers());
-        ReadyForValidation value = record.value();
-        String facilityId = KafkaIdentity.facility(value == null ? null : value.getFacilityId(), record.key());
-        String patientId = KafkaIdentity.patient(value == null ? null : value.getPatientId(), record.key());
-        if (facilityId == null || facilityId.isBlank()) {
-            throw new ValidationException("Facility ID is null or empty.");
-        }
         _logger.info("Processing {} message for facility {}, patient {}, report {}",
                 LogUtils.sanitize(record.topic()),
-                LogUtils.sanitize(facilityId),
-                LogUtils.sanitize(patientId),
-                LogUtils.sanitize(value.getReportTrackingId()));
-        String reportId = value.getReportTrackingId();
-        String payloadUri = value.getPayloadUri();
+                LogUtils.sanitize(record.key().getFacilityId()),
+                LogUtils.sanitize(record.value().getPatientId()),
+                LogUtils.sanitize(record.value().getReportTrackingId()));
+        String facilityId = record.key().getFacilityId();
+        String patientId = record.value().getPatientId();
+        String reportId = record.value().getReportTrackingId();
+        String payloadUri = record.value().getPayloadUri();
         Bundle bundle;
         try (Timer fetchTimer = Timer.start()) {
             bundle = getBundleFromBlobStorage(payloadUri);
@@ -175,14 +161,14 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, Re
         } else {
             results = validate(correlationId, facilityId, patientId, reportId, bundle);
         }
-        appendPreQualOperationOutcome(bundle, results, payloadUri);
+        appendPreQualOperationOutcome(bundle, results, payloadUri, patientId);
         boolean isValid = checkIsValid(results, rubricStatus);
         produceValidationCompleteRecord(correlationId, facilityId, patientId, reportId, isValid, record.headers());
 
         if (shadowEnabled) {
             try {
                 publishShadowCompareEvent(requestId, correlationId, facilityId, patientId, reportId, payloadUri,
-                        bridgeEnabled, results);
+                        bridgeEnabled, isValid, results);
             } catch (Exception e) {
                 _logger.warn("Failed to publish ShadowCompareEvent for report {}; skipping shadow comparison",
                         LogUtils.sanitize(reportId), e);
@@ -197,10 +183,15 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, Re
     /**
      * Sends the already-computed result to {@code ShadowValidationConsumer}, which runs the other
      * engine and compares the results. This is asynchronous so shadow failures never affect validation.
+     * <p>
+     * The findings go to blob storage and the event carries the blob name (a claim check), because one patient's
+     * findings can exceed the Kafka message size limit. Without blob storage they go on the event as before. If
+     * {@code send()} throws, the blob is deleted, since the record never reached the producer. If the send fails
+     * later, the blob is kept, because the event may have been appended even though the send reported failure.
      */
     private void publishShadowCompareEvent(
             UUID requestId, String correlationId, String facilityId, String patientId, String reportId,
-            String payloadUri, boolean ranNewEngine, List<Result> results) {
+            String payloadUri, boolean ranNewEngine, boolean isValid, List<Result> results) {
         ShadowCompareEvent event = new ShadowCompareEvent();
         event.setRequestId(requestId);
         event.setCorrelationId(correlationId);
@@ -209,28 +200,41 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, Re
         event.setReportId(reportId);
         event.setPayloadUri(payloadUri);
         event.setRanNewEngine(ranNewEngine);
-        event.setAuthoritativeResult(results.stream().map(ShadowFindingDto::from).toList());
+        event.setAuthoritativeValid(isValid);
+        List<ShadowFindingDto> findings = results.stream().map(ShadowFindingDto::from).toList();
+        String findingsBlobName = shadowFindingsStore.store(facilityId, reportId, patientId, findings);
+        if (findingsBlobName != null) {
+            event.setAuthoritativeResultBlobName(findingsBlobName);
+        } else {
+            event.setAuthoritativeResult(findings);
+        }
 
         org.apache.kafka.common.header.Headers headers = new RecordHeaders();
         if (correlationId != null) {
             headers.add(Headers.CORRELATION_ID, Headers.getBytes(correlationId));
         }
-        shadowCompareEventTemplate
-                .send(new ProducerRecord<>(Topics.SHADOW_COMPARE_EVENT, null, facilityId, event, headers))
-                .whenComplete((result, ex) -> {
-                    if (ex != null) {
-                        _logger.warn("Failed to send ShadowCompareEvent for report {}",
-                                LogUtils.sanitize(reportId), ex);
-                    }
-                });
+        try {
+            shadowCompareEventTemplate
+                    .send(new ProducerRecord<>(ShadowCompareEvent.TOPIC, null, facilityId, event, headers))
+                    .whenComplete((result, ex) -> {
+                        if (ex != null) {
+                            // The blob is kept. A send that fails here, at delivery.timeout.ms say, may
+                            // still have been appended with only the acknowledgement lost, and that event
+                            // would point at the blob. The lifecycle rule on the prefix removes it if not.
+                            _logger.warn("Failed to send ShadowCompareEvent for report {}",
+                                    LogUtils.sanitize(reportId), ex);
+                        }
+                    });
+        } catch (RuntimeException e) {
+            // Thrown by send() itself, before the record reached the producer, so no event can point at the blob.
+            shadowFindingsStore.delete(findingsBlobName);
+            throw e;
+        }
     }
 
-    /**
-     * When enabled, builds the pre-qualification OperationOutcome for the patient's submitted-category
-     * findings and appends it to the same patient NDJSON blob in ABS. No-op when the flag is off, when
-     * there is no blob storage or payload URI (e.g. local/dev), or when there are no submitted findings.
-     */
-    private void appendPreQualOperationOutcome(Bundle bundle, List<Result> results, String payloadUri) {
+    /** Appends the pre-qualification OperationOutcome to the patient's own NDJSON blob, when enabled. */
+    private void appendPreQualOperationOutcome(
+            Bundle bundle, List<Result> results, String payloadUri, String patientId) {
         if (!preQualificationConfig.isWritePreQualOperationOutcome()) {
             return;
         }
@@ -238,26 +242,19 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, Re
             _logger.debug("Pre-qual OperationOutcome enabled but no blob storage or payload URI; skipping append");
             return;
         }
-        // Replay guard. The offset is acknowledged when recovery publishes the failed record, so a
-        // failure after this append - producing ValidationComplete, say - sends the record to the retry
-        // topic and process() runs again. The bundle is re-read from the same blob on that replay, so a
-        // pre-qual OperationOutcome already present in it means we appended one previously and must not
-        // append a second. Keyed on the oo-total extension, which only this writer emits. An unrelated
-        // OperationOutcome without that extension is ignored here.
-        //
-        // This narrows the window rather than closing it, and the remaining gaps are tracked in
-        // LEGLINK-800: the REST fallback supplies a bundle with no previously appended OperationOutcome
-        // so the check is blind, concurrent consumers can both observe it as absent, and the check and
-        // the append are not atomic. The same replay also duplicates the Result rows written by
-        // validate().
+        // Replay guard: the offset is acknowledged even when process() throws, so a later failure
+        // replays this record and would append a second outcome. Keyed on oo-total, which only this
+        // writer emits. Narrows the window rather than closing it; remaining gaps in LEGLINK-800.
         if (hasPreQualOperationOutcome(bundle)) {
             _logger.info("Pre-qual OperationOutcome already present in the patient NDJSON; skipping append (replay)");
             return;
         }
         PreQualOperationOutcomeBuilder.MeasureReportRef measureReport =
                 preQualOperationOutcomeBuilder.resolveMeasureReport(bundle);
+        // The record's patient id, which is also what the blob is named after - not a bundle lookup.
         preQualOperationOutcomeBuilder
-                .build(results, measureReport, preQualificationConfig.isWriteExpressionsInOperationOutcome())
+                .build(results, measureReport, patientId,
+                        preQualificationConfig.isWriteExpressionsInOperationOutcome())
                 .ifPresent(operationOutcome -> {
                     String line = fhirContext.newJsonParser().encodeResourceToString(operationOutcome);
                     String blobName = BlobUrlParts.parse(payloadUri).getBlobName();
@@ -375,15 +372,13 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, Re
         ValidationResultEnvelope envelope;
 
         try (Timer timer = Timer.start()) {
-            EvaluateRequestDto request = EvaluateRequestDto.builder()
-                    .subject(SubjectDto.builder()
-                            .facilityId(facilityId)
-                            .patientId(patientId)
-                            .reportId(reportId)
-                            .build())
-                    .payload(bundleToJsonNode(bundle))
+            SubjectDto subject = SubjectDto.builder()
+                    .facilityId(facilityId)
+                    .patientId(patientId)
+                    .reportId(reportId)
                     .build();
-            envelope = rubricExecutionService.evaluate(rubricId, null, request, true, correlationId);
+            // The bundle as already parsed; encoding it to JSON for the engine to parse again doubled the parsing cost.
+            envelope = rubricExecutionService.evaluate(rubricId, null, subject, bundle, true, correlationId);
             outcome = legacyResultMapper.toResults(envelope, facilityId, patientId, reportId);
             _logger.debug("Rubric evaluation completed with {} results (interpretation {}) in {} seconds",
                     outcome.results().size(), outcome.status(), String.format("%.2f", timer.getSeconds()));
@@ -398,14 +393,6 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, Re
         return new RubricEngineResult(outcome.results(), outcome.status(), envelope.getRequestId());
     }
 
-    private JsonNode bundleToJsonNode(Bundle bundle) {
-        try {
-            String json = fhirContext.newJsonParser().encodeResourceToString(bundle);
-            return objectMapper.readTree(json);
-        } catch (JsonProcessingException e) {
-            throw new PayloadParseException("Failed to convert bundle to JSON for rubric evaluation", e);
-        }
-    }
 
     private Attributes buildMetricAttributes(List<Result> results, String facilityId) {
         int[] counts = countIssuesBySeverity(results);
@@ -451,7 +438,6 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, Re
             boolean isValid,
             org.apache.kafka.common.header.Headers inboundHeaders) {
         ValidationComplete value = new ValidationComplete();
-        value.setFacilityId(facilityId);
         value.setPatientId(patientId);
         value.setReportTrackingId(reportId);
         value.setValid(isValid);
@@ -463,13 +449,12 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, Re
         Headers.copyMetricsMode(inboundHeaders, headers);
         try {
             // Use .get() to make the send synchronous and wait for broker confirmation
-            validationCompleteTemplate.send(new ProducerRecord<>(Topics.VALIDATION_COMPLETE, null,
-                    KafkaKeys.forPatient(facilityId, patientId), value, headers)).get();
+            validationCompleteTemplate.send(new ProducerRecord<>(Topics.VALIDATION_COMPLETE, null, facilityId, value, headers)).get();
         } catch (Exception e) {
             _logger.error("Failed to send ValidationComplete record for patient {} in report {}",
                     LogUtils.sanitize(patientId), LogUtils.sanitize(reportId), e);
-            // Throwing ensures the consumer recoverer handles it
-            // (sending the source record to the retry or error topic, not the shared main topic)
+            // Throwing the exception ensures AsyncListener's catch block handles it
+            // (e.g., sending the source record to the Error topic)
             throw new RuntimeException("Failed to produce ValidationComplete message", e);
         }
     }
@@ -481,11 +466,8 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, Re
      */
     boolean checkIsValid(List<Result> results, RubricResultStatus status) {
         if (bridgeEnabled && status != null) {
-            return VALID_STATUSES.contains(status);
+            return ValidationVerdict.rubricValid(status);
         }
-        return results.stream()
-                .flatMap(res -> res.getCategories() == null
-                        ? java.util.stream.Stream.empty() : res.getCategories().stream())
-                .allMatch(Category::isAcceptable);
+        return ValidationVerdict.legacyValid(results);
     }
 }

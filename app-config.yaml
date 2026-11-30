@@ -394,7 +394,7 @@ global:
     description: "Boolean flag to disable the Kafka consumer entirely for the service."
     required: true
     consumers: ["Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Report", "Submission"]
-  # SYSTEM FEATURE SWITCH â€” one decision for the whole deployment, not a Tenant setting.
+  # SYSTEM FEATURE SWITCH — one decision for the whole deployment, not a Tenant setting.
   # It is catalogued here, unlabeled, so every service sees the same answer: today only Tenant acts
   # on it, but the switch decides whether this deployment does NHSN measure-enrollment reporting at
   # all, and further services are expected to read it as the workflow lands (LEGLINK-698/701).
@@ -1075,6 +1075,8 @@ services:
       description: "The Entra tenant ID used for SMTP OAuth authentication."
       required: true
       sensitive: true
+  # No service-specific required config: this service reads only global keys. An explicit
+  # empty list keeps it paired with its serviceMeta entry.
   QueryDispatch: []
   Report:
     - key: "EnhancedQueryLoggingSettings:EnableEnhancedQueryLogging"
@@ -1222,6 +1224,10 @@ services:
       description: "Resolved-rubric cache TTL in seconds. A backstop against missed invalidation; registering, publishing and retiring rubrics explicitly evict the cache."
       required: false
       defaultValue: "3600"
+    - key: "link.validation-excluded-resource-types"
+      description: "Resource types the legacy (HAPI) validator leaves out of each patient bundle, as a comma-separated list matched ignoring case, e.g. MeasureReport or MeasureReport,Device. Empty validates every entry. Findings still name each entry's position in the submitted bundle; the rubric engine is unaffected."
+      required: false
+      defaultValue: ""
     - key: "link.rubric.max-payload-bytes"
       description: "Maximum rubric-definition upload size in bytes (256 KiB). Enforced for both Content-Length and streamed bodies; does not limit the FHIR payload sent for rubric validation."
       required: false
@@ -1272,6 +1278,10 @@ services:
       description: "Six-field Spring cron expression, evaluated in UTC, for generating the previous day's shadow-comparison report. Defaults to 00:15 UTC daily."
       required: false
       defaultValue: "0 15 0 * * *"
+    - key: "vaas.bridge.shadow-compare.blob-prefix"
+      description: "Prefix, in the internal blob container, under which Validation stores each patient's primary-engine findings for the shadow comparison (a claim check: the findings can exceed the Kafka message size limit, so ShadowCompareEvent carries only the blob name). The shadow consumer deletes each blob once it has compared; a storage lifecycle rule on this prefix removes any left behind. An empty value is ignored and the default used, so that these blobs can always be told apart from the patient payloads in the same container. Validation reads this once at startup and acts only on blobs under the current prefix. Before changing it, let the ShadowCompareEvent topic drain (consumer group validation-shadow at zero lag): an event still queued from before the change names a blob under the old prefix, so its comparison is skipped and its blob is not deleted. Point the lifecycle rule at the new prefix as well, and keep it on the old one until that prefix is empty."
+      required: false
+      defaultValue: "shadow-compare/"
     - key: "validation.categoryOverride.enabled"
       description: "Whether category overrides change findings' effective severity and acceptability before scoring. Shipped as true; the code fallback is false."
       required: false

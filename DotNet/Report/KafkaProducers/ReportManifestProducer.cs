@@ -1,7 +1,9 @@
 ﻿using Hl7.Fhir.Model;
 using Hl7.Fhir.Rest;
+using LantanaGroup.Link.Report.Application;
 using LantanaGroup.Link.Report.Application.Core;
 using LantanaGroup.Link.Report.Data;
+using LantanaGroup.Link.Report.Domain;
 using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Domain.Enums;
 using LantanaGroup.Link.Report.Domain.Managers;
@@ -9,13 +11,12 @@ using LantanaGroup.Link.Report.Models;
 using LantanaGroup.Link.Report.Services;
 using LantanaGroup.Link.Report.Settings;
 using LantanaGroup.Link.Shared.Application.Enums;
-using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using LantanaGroup.Link.Shared.Application.Services;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Application.Utilities;
-using Task = System.Threading.Tasks.Task;
 
 namespace LantanaGroup.Link.Report.KafkaProducers
 {
@@ -56,18 +57,28 @@ namespace LantanaGroup.Link.Report.KafkaProducers
             _serviceInformation = serviceInformation;
         }
 
-        public virtual async Task<List<Resource>> Generate(ReportScheduleModel schedule, CancellationToken cancellationToken = default)
+        /// <summary>
+        /// Builds the manifest resources from what is persisted now. Checks no gate and writes nothing.
+        /// </summary>
+        /// <param name="schedule">The report schedule.</param>
+        /// <param name="mode">
+        /// <see cref="ManifestGenerationMode.AdHoc"/> makes the <see cref="OperationOutcome"/> flag what
+        /// is still in flight: one <c>incomplete</c> warning per non-terminal entry, plus one warning when
+        /// the reporting period has not closed. <see cref="ManifestGenerationMode.Scheduled"/>, which
+        /// <see cref="Produce"/> passes, adds neither. Entries are read here, separately from the gate
+        /// <see cref="Produce"/> checks, so an entry can change in between; without this mode that change
+        /// would surface as a warning in the submitted manifest.
+        /// </param>
+        /// <param name="cancellationToken">Checked once per patient in every per-patient loop.</param>
+        /// <exception cref="FacilityConfigNotFoundException">Tenant has no config for the facility.</exception>
+        /// <exception cref="TenantUnavailableException">Tenant could not be asked.</exception>
+        public virtual async Task<List<Resource>> Generate(ReportScheduleModel schedule, ManifestGenerationMode mode, CancellationToken cancellationToken = default)
         {
             using var scope = _serviceScopeFactory.CreateScope();
             var database = scope.ServiceProvider.GetRequiredService<IDatabase>();
             var reportEntries = await database.ReportEntryRepository.FindAsync(x => x.ReportScheduleId == schedule.Id, cancellationToken);
 
-            var facilityConfig = await _tenantApiService.GetFacilityConfig(schedule.FacilityId, cancellationToken);
-
-            if (facilityConfig == null)
-            {
-                throw new Exception($"Facility config was not found when attempting to generate a report manifest (ReportId = {schedule.Id}, FacilityId = {schedule.FacilityId});");
-            }
+            var facilityConfig = await GetFacilityConfig(schedule, cancellationToken);
 
             var organization = FhirHelperMethods.CreateOrganization(facilityConfig.FacilityName, schedule.FacilityId, ReportConstants.BundleSettings.SubmittingOrganizationProfile, ReportConstants.BundleSettings.OrganizationTypeSystem, ReportConstants.BundleSettings.CdcOrgIdSystem, ReportConstants.BundleSettings.DataAbsentReasonExtensionUrl, ReportConstants.BundleSettings.DataAbsentReasonUnknownCode);
 
@@ -75,24 +86,20 @@ namespace LantanaGroup.Link.Report.KafkaProducers
             [
                 organization,
                 CreateDevice(),
-                CreatePatientList(reportEntries.Select(x => x.PatientId).ToList(), schedule.ReportStartDate.DateTime, schedule.ReportEndDate.DateTime),
+                CreatePatientList(reportEntries.Select(x => x.PatientId).Distinct().ToList(), schedule.ReportStartDate.DateTime, schedule.ReportEndDate.DateTime, cancellationToken),
             ];
 
-            var reportName = _blobStorageService.GetReportName(schedule);
-            var submittedPatientIds = reportEntries.Where(x => x.SubmissionStatus == SubmissionStatus.Submitted).Select(x => x.PatientId).ToList();
-            var patientFileDict = submittedPatientIds.ToDictionary(pid => pid, pid => $"{reportName}_{pid}.ndjson");
-            var aggregates = await _aggregator.CreateMeasureReportAggregate(schedule, organization.Id);
+            var aggregates = await _aggregator.CreateMeasureReportAggregate(schedule, organization.Id, cancellationToken);
 
             foreach (var aggregate in aggregates)
             {
                 manifestResources.Add(aggregate);
             }
 
-            var failedEntries = reportEntries.Where(x => x.ReportingStatus == ReportingStatus.FailedValidation).ToList();
+            var operationOutcome = CreateOperationOutcome(schedule, reportEntries, mode, cancellationToken);
 
-            if (failedEntries.Count > 0)
+            if (operationOutcome.Issue.Count > 0)
             {
-                var operationOutcome = CreateOperationOutcome(failedEntries);
                 manifestResources.Add(operationOutcome);
             }
 
@@ -104,9 +111,17 @@ namespace LantanaGroup.Link.Report.KafkaProducers
             return manifestResources;
         }
 
-        public virtual async Task<Bundle> GenerateAsBundle(ReportScheduleModel schedule, CancellationToken cancellationToken = default)
+        public virtual async Task<Bundle> GenerateAsBundle(ReportScheduleModel schedule, ManifestGenerationMode mode, CancellationToken cancellationToken = default)
         {
-            List<Resource> resources = await Generate(schedule, cancellationToken);
+            List<Resource> resources = await Generate(schedule, mode, cancellationToken);
+            return ToBundle(resources);
+        }
+
+        /// <summary>
+        /// Wraps manifest resources in the <c>collection</c> Bundle <see cref="GenerateAsBundle"/> returns.
+        /// </summary>
+        public static Bundle ToBundle(IEnumerable<Resource> resources)
+        {
             Bundle bundle = new()
             {
                 Type = Bundle.BundleType.Collection
@@ -132,109 +147,52 @@ namespace LantanaGroup.Link.Report.KafkaProducers
                 return false;
             }
 
-            // One winner across pods. A live claim is retried. An emitted row is done.
-            var claimToken = Guid.NewGuid();
-            var claim = await _reportScheduleManager.TryClaimManifestAsync(schedule.Id, claimToken, cancellationToken);
-            if (claim == ManifestClaimResult.AlreadyEmitted)
-            {
-                return false;
-            }
+            List<Resource> manifestResources = await Generate(schedule, ManifestGenerationMode.Scheduled, cancellationToken);
 
-            if (claim == ManifestClaimResult.Held)
-            {
-                throw new TransientException($"Report manifest is already claimed (ReportId = {schedule.Id}).");
-            }
-
-            var committed = false;
+            Uri? payloadUri;
             try
             {
-                List<Resource> manifestResources = await Generate(schedule, cancellationToken);
-                if (!await _reportScheduleManager.RenewManifestClaimAsync(schedule.Id, claimToken, cancellationToken))
-                {
-                    throw new TransientException($"Report manifest claim was lost before upload (ReportId = {schedule.Id}).");
-                }
-
-                Uri? payloadUri;
-                try
-                {
-                    payloadUri = await _blobStorageService.UploadManifestAsync(schedule, manifestResources);
-                }
-                catch (Exception ex)
-                {
-                    await ReleaseManifestClaimQuietly(schedule.Id, claimToken, cancellationToken);
-                    _logger.LogError(ex, "Failed to upload report manifest to blob storage (ReportId = {ReportId}, FacilityId = {FacilityId}).", schedule.Id.SanitizeForLog(), schedule.FacilityId.SanitizeForLog());
-                    AuditEventMessage auditEvent = new()
-                    {
-                        FacilityId = schedule.FacilityId,
-                        CorrelationId = correlationId,
-                        EventDate = DateTime.UtcNow,
-                        Notes = $"Failed to upload to blob storage: {ex}"
-                    };
-                    await _auditableEventOccurredProducer.ProduceAsync(auditEvent);
-                    throw new TransientException($"Failed to upload report manifest (ReportId = {schedule.Id}).", ex);
-                }
-
-                _logger.LogDebug("Manifest generated (Facility = {FacilityId}, ReportScheduleId = {ReportScheduleId})", schedule.FacilityId.SanitizeForLog(), schedule.Id.SanitizeForLog());
-
-                if (schedule.EnableSubmission)
-                {
-                    if (!await _reportScheduleManager.RenewManifestClaimAsync(schedule.Id, claimToken, cancellationToken))
-                    {
-                        throw new TransientException($"Report manifest claim was lost before submission (ReportId = {schedule.Id}).");
-                    }
-
-                    _logger.LogDebug("Producing report manifest to Kafka (Facility = {FacilityId}, ReportScheduleId = {ReportScheduleId})", schedule.FacilityId.SanitizeForLog(), schedule.Id.SanitizeForLog());
-                    try
-                    {
-                        await _payloadSubmittedProducer.Produce(schedule, PayloadType.ReportSchedule,
-                            payloadUri: payloadUri?.ToString(), cancellationToken: CancellationToken.None);
-                    }
-                    catch (Exception ex)
-                    {
-                        await ReleaseManifestClaimQuietly(schedule.Id, claimToken, cancellationToken);
-                        throw new TransientException($"Failed to produce the report manifest submission (ReportId = {schedule.Id}).", ex);
-                    }
-                }
-                else
-                {
-                    schedule.Status = ScheduleStatus.CompletedNotSubmitted;
-                    await _reportScheduleManager.UpdateAsync(schedule, cancellationToken);
-                    _logger.LogDebug("Report manifest submission is disabled (Facility = {FacilityId}, ReportScheduleId = {ReportScheduleId})", schedule.FacilityId.SanitizeForLog(), schedule.Id.SanitizeForLog());
-                }
-
-                if (!await _reportScheduleManager.MarkManifestEmittedAsync(schedule.Id, claimToken, CancellationToken.None))
-                {
-                    throw new TransientException($"Report manifest claim was lost before it was marked emitted (ReportId = {schedule.Id}).");
-                }
-
-                committed = true;
-                return true;
+                payloadUri = await _blobStorageService.UploadManifestAsync(schedule, manifestResources, cancellationToken);
             }
-            catch (TransientException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
+                // A shutdown or abandoned request is not an upload failure: no failure audit event.
                 throw;
-            }
-            catch (Exception)
-            {
-                if (!committed)
-                {
-                    await ReleaseManifestClaimQuietly(schedule.Id, claimToken, cancellationToken);
-                }
-
-                throw;
-            }
-        }
-
-        private async Task ReleaseManifestClaimQuietly(Guid reportScheduleId, Guid claimToken, CancellationToken cancellationToken)
-        {
-            try
-            {
-                await _reportScheduleManager.ReleaseManifestClaimAsync(reportScheduleId, claimToken, cancellationToken);
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Failed to release the report manifest claim (ReportId = {ReportId}).", reportScheduleId.SanitizeForLog());
+                payloadUri = null;
+                _logger.LogError(ex, "Failed to upload report manifest to blob storage (ReportId = {ReportId}, FacilityId = {FacilityId}).", schedule.Id.SanitizeForLog(), schedule.FacilityId.SanitizeForLog());
+                AuditEventMessage auditEvent = new()
+                {
+                    FacilityId = schedule.FacilityId,
+                    CorrelationId = correlationId,
+                    EventDate = DateTime.UtcNow,
+                    Notes = $"Failed to upload to blob storage: {ex}"
+                };
+                await _auditableEventOccurredProducer.ProduceAsync(auditEvent);
+
+                // Return false to indicate failure
+                return false;
             }
+
+            _logger.LogDebug("Manifest generated (Facility = {FacilityId}, ReportScheduleId = {ReportScheduleId})", schedule.FacilityId.SanitizeForLog(), schedule.Id.SanitizeForLog());
+
+            if (schedule.EnableSubmission)
+            {
+                _logger.LogDebug("Producing report manifest to Kafka (Facility = {FacilityId}, ReportScheduleId = {ReportScheduleId})", schedule.FacilityId.SanitizeForLog(), schedule.Id.SanitizeForLog());
+                await _payloadSubmittedProducer.Produce(schedule, PayloadType.ReportSchedule,
+                    payloadUri: payloadUri?.ToString());
+            }
+            else
+            {
+                schedule.Status = ScheduleStatus.CompletedNotSubmitted;
+                await _reportScheduleManager.UpdateAsync(schedule, cancellationToken);
+                _logger.LogDebug("Report manifest submission is disabled (Facility = {FacilityId}, ReportScheduleId = {ReportScheduleId})", schedule.FacilityId.SanitizeForLog(), schedule.Id.SanitizeForLog());
+            }
+
+
+            return true;
         }
 
         private Device CreateDevice()
@@ -285,7 +243,7 @@ namespace LantanaGroup.Link.Report.KafkaProducers
             });
         }
 
-        private List CreatePatientList(List<string> patientIds, DateTime startDate, DateTime endDate)
+        private static List CreatePatientList(List<string> patientIds, DateTime startDate, DateTime endDate, CancellationToken cancellationToken)
         {
             var admittedPatients = new List();
             admittedPatients.Meta = new Meta { Profile = [ReportConstants.BundleSettings.CensusProfileUrl] };
@@ -303,6 +261,8 @@ namespace LantanaGroup.Link.Report.KafkaProducers
 
             foreach (var patient in patientIds)
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
                 string reference = patient.StartsWith("Patient/") ? patient : "Patient/" + patient;
                 admittedPatients.Entry.Add(new List.EntryComponent()
                 {
@@ -313,12 +273,61 @@ namespace LantanaGroup.Link.Report.KafkaProducers
             return admittedPatients;
         }
 
-        private OperationOutcome CreateOperationOutcome(List<ReportEntry> failedEntries)
+        private async Task<FacilityModel> GetFacilityConfig(ReportScheduleModel schedule, CancellationToken cancellationToken)
+        {
+            string notFound = $"Facility config was not found when attempting to generate a report manifest (ReportId = {schedule.Id}, FacilityId = {schedule.FacilityId}).";
+
+            FacilityModel? facilityConfig;
+            try
+            {
+                facilityConfig = await _tenantApiService.GetFacilityConfig(schedule.FacilityId, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (InvalidOperationException ex)
+            {
+                // The Tenant client's signal for a 404.
+                throw new FacilityConfigNotFoundException(notFound, ex);
+            }
+            catch (Exception ex)
+            {
+                throw new TenantUnavailableException(
+                    $"Facility config could not be retrieved from Tenant when attempting to generate a report manifest (ReportId = {schedule.Id}, FacilityId = {schedule.FacilityId}).", ex);
+            }
+
+            return facilityConfig ?? throw new FacilityConfigNotFoundException(notFound);
+        }
+
+        private static OperationOutcome CreateOperationOutcome(
+            ReportScheduleModel schedule,
+            List<ReportEntry> reportEntries,
+            ManifestGenerationMode mode,
+            CancellationToken cancellationToken)
         {
             var operationOutcome = new OperationOutcome();
-            foreach (var entry in failedEntries)
+            var flagInFlight = mode == ManifestGenerationMode.AdHoc;
+
+            if (flagInFlight && !schedule.EndOfReportPeriodJobHasRun)
             {
-                // Assuming PatientSubmissionEntry has a ValidationMessage property; adjust as per actual model
+                operationOutcome.Issue.Add(new OperationOutcome.IssueComponent
+                {
+                    Severity = OperationOutcome.IssueSeverity.Warning,
+                    Code = OperationOutcome.IssueType.Informational,
+                    Diagnostics = "The reporting period has not closed; the patient census may still change."
+                });
+            }
+
+            foreach (var entry in reportEntries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (entry.ReportingStatus != ReportingStatus.FailedValidation)
+                {
+                    continue;
+                }
+
                 operationOutcome.Issue.Add(new OperationOutcome.IssueComponent
                 {
                     Severity = OperationOutcome.IssueSeverity.Error,
@@ -326,6 +335,29 @@ namespace LantanaGroup.Link.Report.KafkaProducers
                     Diagnostics = $"Validation failed for patient {entry.PatientId}"
                 });
             }
+
+            if (!flagInFlight)
+            {
+                return operationOutcome;
+            }
+
+            foreach (var entry in reportEntries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (ReportEntryTerminalStatuses.IsTerminal(entry.ReportingStatus, entry.SubmissionStatus))
+                {
+                    continue;
+                }
+
+                operationOutcome.Issue.Add(new OperationOutcome.IssueComponent
+                {
+                    Severity = OperationOutcome.IssueSeverity.Warning,
+                    Code = OperationOutcome.IssueType.Incomplete,
+                    Diagnostics = $"Processing incomplete for patient {entry.PatientId} (ReportingStatus = {entry.ReportingStatus}, SubmissionStatus = {entry.SubmissionStatus?.ToString() ?? "None"})"
+                });
+            }
+
             return operationOutcome;
         }
     }
