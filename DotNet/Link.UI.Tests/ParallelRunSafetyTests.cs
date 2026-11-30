@@ -183,6 +183,82 @@ public class ParallelRunSafetyTests
     }
 
     [Fact]
+    public void A_cleanup_reservation_rejects_a_claim_until_the_run_releases()
+    {
+        var registry = new SharedEhrWorkRegistry();
+        var runA = Guid.NewGuid();
+        var runB = Guid.NewGuid();
+        var otherEhr = Guid.NewGuid();
+        registry.Begin(runA, "http://ehr.example/fhir", "10001");
+        registry.Begin(runB, "http://ehr.example/fhir", "10002");
+        registry.Begin(otherEhr, "http://other.example/fhir", "10003");
+        registry.Claim(runA, ["Patient/run-a", "Encounter/run-a"]);
+        registry.Claim(runB, ["Patient/held-by-b"]);
+
+        var reserved = registry.ReserveCleanup(
+            runA,
+            ["Patient/run-a", "Encounter/run-a", "Patient/held-by-b"],
+            "10001",
+            cleaningPaths: true,
+            cleaningFacility: false);
+
+        reserved.SafePaths.Should().Equal("Patient/run-a", "Encounter/run-a");
+        var claimReserved = () => registry.Claim(runB, ["Patient/run-a", "Patient/not-added"]);
+        claimReserved.Should().Throw<InvalidOperationException>()
+            .WithMessage("*removing Patient/run-a*Retry after that run finishes*");
+        registry.PathsHeldByOthers(runA).Should().NotContain("Patient/not-added");
+        registry.Claim(otherEhr, ["Patient/run-a"]);
+        registry.Claim(runB, ["Patient/run-b"]);
+
+        LinkAutomationStartRules.ExplainStartFailure(
+                new InvalidOperationException(
+                    "Another run is removing Patient/run-a on this EHR right now. Retry after that run finishes."))
+            .Should().Contain("Retry after that run finishes");
+
+        registry.Release(runA);
+        registry.Claim(runB, ["Patient/run-a"]);
+    }
+
+    [Fact]
+    public void A_cleanup_reservation_rejects_begin_on_that_facility_until_the_run_releases()
+    {
+        var registry = new SharedEhrWorkRegistry();
+        var runA = Guid.NewGuid();
+        var runB = Guid.NewGuid();
+        registry.Begin(runA, "http://ehr.example/fhir", "10001");
+        registry.Begin(runB, "http://ehr.example/fhir", "10002");
+
+        var reserved = registry.ReserveCleanup(
+            runA,
+            ["Patient/run-a"],
+            "10001",
+            cleaningPaths: true,
+            cleaningFacility: true);
+
+        reserved.FacilityHeldByAnotherRun.Should().BeFalse();
+        reserved.SafePaths.Should().Equal("Patient/run-a");
+        var sameFacility = () => registry.Begin(Guid.NewGuid(), "http://ehr.example/fhir", "10001");
+        sameFacility.Should().Throw<InvalidOperationException>()
+            .WithMessage("*removing facility 10001*Retry after that run finishes*");
+        registry.Begin(Guid.NewGuid(), "http://ehr.example/fhir", "10009");
+        registry.Begin(Guid.NewGuid(), "http://other.example/fhir", "10001");
+
+        var sharedFacility = new SharedEhrWorkRegistry();
+        var holder = Guid.NewGuid();
+        var cleaner = Guid.NewGuid();
+        sharedFacility.Begin(holder, "http://ehr.example/fhir", "10001");
+        sharedFacility.Begin(cleaner, "http://ehr.example/fhir", "10001");
+        var kept = sharedFacility.ReserveCleanup(
+            cleaner, ["Patient/shared"], "10001", cleaningPaths: true, cleaningFacility: true);
+        kept.FacilityHeldByAnotherRun.Should().BeTrue();
+        kept.SafePaths.Should().Equal("Patient/shared");
+        sharedFacility.Begin(Guid.NewGuid(), "http://ehr.example/fhir", "10001");
+
+        registry.Release(runA);
+        registry.Begin(Guid.NewGuid(), "http://ehr.example/fhir", "10001");
+    }
+
+    [Fact]
     public void A_different_ehr_does_not_block_expunge_of_the_same_path()
     {
         var registry = new SharedEhrWorkRegistry();
@@ -342,10 +418,10 @@ public class ParallelRunSafetyTests
     {
         var executor = File.ReadAllText(RepoFile("DotNet/Link.UI/Engine/Services/RunExecutor.cs"));
         executor.Should().Contain("ImportedResourceRunScope.Isolate");
-        executor.Should().Contain("ParallelRunSafety.PathsSafeToExpunge");
+        executor.Should().Contain("_sharedEhrWork.ReserveCleanup(");
         executor.Should().Contain("ForgetCreatedResources");
-        executor.Should().Contain("ParallelRunSafety.FacilityIsHeldByAnotherRun");
-        executor.Should().Contain("_sharedEhrWork.Release");
+        executor.Should().Contain("reservation.FacilityHeldByAnotherRun");
+        executor.Should().Contain("_sharedEhrWork.Release(state.RunId)");
         executor.Should().Contain("ParallelRunSafety.PatientIdsAfterIsolate(importedPatients)");
         executor.Should().Contain("EhrEndpointIdentity.From(ConfigFor(state.Options.EhrSystemName))");
 

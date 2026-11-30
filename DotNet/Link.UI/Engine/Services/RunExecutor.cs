@@ -1573,13 +1573,16 @@ internal sealed class RunExecutor
                 scenarioConfig.CleanupServiceData, succeeded: true, ownsFacility);
             serviceKeptUnowned = scenarioConfig.CleanupServiceData && !ownsFacility;
             var mappingsKeptForOtherRun = false;
+            var reservation = _sharedEhrWork.ReserveCleanup(
+                state.RunId,
+                removedFhir ? fhirDataLoader.CreatedResourcePaths : [],
+                facilityId,
+                cleaningPaths: removedFhir,
+                cleaningFacility: removedService);
             if (removedFhir)
             {
-                var heldByOthers = _sharedEhrWork.PathsHeldByOthers(state.RunId);
+                var safe = new HashSet<string>(reservation.SafePaths, StringComparer.Ordinal);
                 var created = fhirDataLoader.CreatedResourcePaths.ToArray();
-                var safe = new HashSet<string>(
-                    ParallelRunSafety.PathsSafeToExpunge(created, heldByOthers),
-                    StringComparer.Ordinal);
                 var forgotten = fhirDataLoader.ForgetCreatedResources(created.Where(path => !safe.Contains(path)));
                 if (forgotten > 0)
                 {
@@ -1588,8 +1591,7 @@ internal sealed class RunExecutor
                 }
             }
 
-            if (removedService && ParallelRunSafety.FacilityIsHeldByAnotherRun(
-                    facilityId, _sharedEhrWork.FacilitiesHeldByOthers(state.RunId)))
+            if (removedService && reservation.FacilityHeldByAnotherRun)
             {
                 removedService = false;
                 mappingsKeptForOtherRun = true;

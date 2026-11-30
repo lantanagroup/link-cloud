@@ -393,6 +393,8 @@ internal static class ImportedResourceRunScope
 /// <summary>
 /// In-process record of what each ongoing run is using on an EHR. One executor
 /// serves every run, so this is the shared view success cleanup consults.
+/// A cleanup reservation is taken under the same lock as the safe-path decision
+/// and stays until <see cref="Release"/>.
 /// </summary>
 internal sealed class SharedEhrWorkRegistry
 {
@@ -403,8 +405,16 @@ internal sealed class SharedEhrWorkRegistry
     {
         lock (_gate)
         {
+            var key = ehrKey ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(facilityId)
+                && FacilityIsBeingCleanedByAnother(runId, key, facilityId))
+            {
+                throw new InvalidOperationException(
+                    $"Another run is removing facility {facilityId} on this EHR right now. Retry after that run finishes.");
+            }
+
             var work = WorkFor(runId);
-            work.EhrKey = ehrKey ?? string.Empty;
+            work.EhrKey = key;
             if (!string.IsNullOrWhiteSpace(facilityId))
                 work.FacilityId = facilityId;
         }
@@ -416,11 +426,22 @@ internal sealed class SharedEhrWorkRegistry
         lock (_gate)
         {
             var work = WorkFor(runId);
+            var pending = new List<string>();
             foreach (var path in resourcePaths)
             {
-                if (!string.IsNullOrWhiteSpace(path))
-                    work.Paths.Add(path);
+                if (string.IsNullOrWhiteSpace(path))
+                    continue;
+                if (PathIsBeingCleanedByAnother(runId, work.EhrKey, path))
+                {
+                    throw new InvalidOperationException(
+                        $"Another run is removing {path} on this EHR right now. Retry after that run finishes.");
+                }
+
+                pending.Add(path);
             }
+
+            foreach (var path in pending)
+                work.Paths.Add(path);
         }
     }
 
@@ -430,25 +451,46 @@ internal sealed class SharedEhrWorkRegistry
             _runs.Remove(runId);
     }
 
+    /// <summary>
+    /// Decides what this run may remove and reserves it before the lock is released.
+    /// A path or facility another run on the same EHR still holds is left unmarked.
+    /// </summary>
+    public CleanupReservation ReserveCleanup(
+        Guid runId,
+        IEnumerable<string> createdPaths,
+        string? facilityId,
+        bool cleaningPaths,
+        bool cleaningFacility)
+    {
+        ArgumentNullException.ThrowIfNull(createdPaths);
+        lock (_gate)
+        {
+            var work = WorkFor(runId);
+            IReadOnlyList<string> safe = cleaningPaths
+                ? ParallelRunSafety.PathsSafeToExpunge(createdPaths, PathsHeldByOthersCore(runId))
+                : [];
+            work.PathsBeingCleaned.Clear();
+            if (cleaningPaths)
+            {
+                foreach (var path in safe)
+                    work.PathsBeingCleaned.Add(path);
+            }
+
+            var facilityHeld = ParallelRunSafety.FacilityIsHeldByAnotherRun(
+                facilityId, FacilitiesHeldByOthersCore(runId));
+            work.FacilityBeingCleaned = cleaningFacility
+                && !facilityHeld
+                && !string.IsNullOrWhiteSpace(facilityId)
+                ? facilityId
+                : string.Empty;
+            return new CleanupReservation(safe, facilityHeld);
+        }
+    }
+
     public IReadOnlySet<string> PathsHeldByOthers(Guid runId)
     {
         lock (_gate)
-        {
-            var held = new HashSet<string>(StringComparer.Ordinal);
-            if (!_runs.TryGetValue(runId, out var self))
-                return held;
-
-            foreach (var (id, work) in _runs)
-            {
-                if (id == runId)
-                    continue;
-                if (!string.Equals(work.EhrKey, self.EhrKey, StringComparison.Ordinal))
-                    continue;
-                held.UnionWith(work.Paths);
-            }
-
-            return held;
-        }
+            return PathsHeldByOthersCore(runId);
     }
 
     /// <summary>
@@ -458,22 +500,69 @@ internal sealed class SharedEhrWorkRegistry
     public IReadOnlyCollection<string> FacilitiesHeldByOthers(Guid runId)
     {
         lock (_gate)
+            return FacilitiesHeldByOthersCore(runId);
+    }
+
+    private HashSet<string> PathsHeldByOthersCore(Guid runId)
+    {
+        var held = new HashSet<string>(StringComparer.Ordinal);
+        if (!_runs.TryGetValue(runId, out var self))
+            return held;
+
+        foreach (var (id, work) in _runs)
         {
-            var facilities = new HashSet<string>(StringComparer.Ordinal);
-            if (!_runs.TryGetValue(runId, out var self))
-                return facilities;
-
-            foreach (var (id, work) in _runs)
-            {
-                if (id == runId || string.IsNullOrWhiteSpace(work.FacilityId))
-                    continue;
-                if (!string.Equals(work.EhrKey, self.EhrKey, StringComparison.Ordinal))
-                    continue;
-                facilities.Add(work.FacilityId);
-            }
-
-            return facilities;
+            if (id == runId)
+                continue;
+            if (!string.Equals(work.EhrKey, self.EhrKey, StringComparison.Ordinal))
+                continue;
+            held.UnionWith(work.Paths);
         }
+
+        return held;
+    }
+
+    private HashSet<string> FacilitiesHeldByOthersCore(Guid runId)
+    {
+        var facilities = new HashSet<string>(StringComparer.Ordinal);
+        if (!_runs.TryGetValue(runId, out var self))
+            return facilities;
+
+        foreach (var (id, work) in _runs)
+        {
+            if (id == runId || string.IsNullOrWhiteSpace(work.FacilityId))
+                continue;
+            if (!string.Equals(work.EhrKey, self.EhrKey, StringComparison.Ordinal))
+                continue;
+            facilities.Add(work.FacilityId);
+        }
+
+        return facilities;
+    }
+
+    private bool PathIsBeingCleanedByAnother(Guid runId, string ehrKey, string path)
+    {
+        foreach (var (id, work) in _runs)
+        {
+            if (id == runId || !string.Equals(work.EhrKey, ehrKey, StringComparison.Ordinal))
+                continue;
+            if (work.PathsBeingCleaned.Contains(path))
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool FacilityIsBeingCleanedByAnother(Guid runId, string ehrKey, string facilityId)
+    {
+        foreach (var (id, work) in _runs)
+        {
+            if (id == runId || !string.Equals(work.EhrKey, ehrKey, StringComparison.Ordinal))
+                continue;
+            if (string.Equals(work.FacilityBeingCleaned, facilityId, StringComparison.Ordinal))
+                return true;
+        }
+
+        return false;
     }
 
     private Work WorkFor(Guid runId)
@@ -491,6 +580,12 @@ internal sealed class SharedEhrWorkRegistry
     {
         public string EhrKey { get; set; } = string.Empty;
         public string FacilityId { get; set; } = string.Empty;
+        public string FacilityBeingCleaned { get; set; } = string.Empty;
         public HashSet<string> Paths { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> PathsBeingCleaned { get; } = new(StringComparer.Ordinal);
     }
 }
+
+internal readonly record struct CleanupReservation(
+    IReadOnlyList<string> SafePaths,
+    bool FacilityHeldByAnotherRun);
