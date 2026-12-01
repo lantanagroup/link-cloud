@@ -19,7 +19,7 @@ namespace LantanaGroup.Link.Account.Presentation.Endpoints.Role
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
-        public void RegisterEndpoints(WebApplication app)
+        public void RegisterEndpoints(IEndpointRouteBuilder app)
         {
             var roleEndpoints = app.MapGroup("/api/account/")
                 .RequireAuthorization([PolicyNames.IsLinkAdmin])

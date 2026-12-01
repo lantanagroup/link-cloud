@@ -54,6 +54,7 @@ namespace Tenant
 
             RegisterServices(builder);
 
+            builder.Services.AddApiProblemDetails();
             var app = builder.Build();
 
             SetupMiddleware(app);
@@ -256,6 +257,8 @@ namespace Tenant
 
         static void SetupMiddleware(WebApplication app)
         {
+            app.UseApiProblemDetails();
+
             // Configure the HTTP request pipeline.
             app.ConfigureSwagger();
 
@@ -264,22 +267,6 @@ namespace Tenant
             app.Logger.LogInformation("DMRP module enabled: {DmrpEnabled}", dmrpSettings.Enabled);
 
             app.AutoMigrateEF<TenantDbContext>();
-
-            app.UseStatusCodePages();
-
-            // Without a handler an unhandled exception never reaches the problem-details
-            // pipeline, so it answers with an empty body instead of a traceable problem
-            // response. The developer page only outside deployment, as Terminology does: it
-            // renders the stack trace, which is what you want on a workstation and never what
-            // a caller should receive.
-            if (app.Environment.IsDevelopment())
-            {
-                app.UseDeveloperExceptionPage();
-            }
-            else
-            {
-                app.UseExceptionHandler();
-            }
 
             app.UseRouting();
             app.UseCors(CorsSettings.DefaultCorsPolicyName);

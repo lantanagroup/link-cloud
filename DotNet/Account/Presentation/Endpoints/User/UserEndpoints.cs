@@ -20,7 +20,7 @@ namespace LantanaGroup.Link.Account.Presentation.Endpoints.User
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
-        public void RegisterEndpoints(WebApplication app)
+        public void RegisterEndpoints(IEndpointRouteBuilder app)
         {
             var userEndpoints = app.MapGroup("/api/account")
                 .RequireAuthorization([PolicyNames.IsLinkAdmin])
