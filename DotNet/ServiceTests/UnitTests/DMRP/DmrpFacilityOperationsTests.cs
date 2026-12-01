@@ -445,6 +445,53 @@ namespace UnitTests.DMRP
         }
 
         [Fact]
+        public async Task Update_that_changes_the_org_id_syncs_under_the_new_one_before_deriving_the_schedule()
+        {
+            var existing = new FacilityModel { Id = Guid.NewGuid(), FacilityId = "17150-hfhs", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
+            var updated = new FacilityModel { FacilityId = "17150-hfhs", NhsnOrgId = "17150", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
+            var order = new List<string>();
+            _sync.Setup(s => s.SyncAsync(It.Is<FacilityModel>(f => f.NhsnOrgId == "17150"), FixedNow.Month, FixedNow.Year, It.IsAny<CancellationToken>()))
+                .Callback(() => order.Add("sync")).ReturnsAsync(DmrpSyncResult.Nothing);
+            _plans.Setup(p => p.GetForPeriodAsync("17150-hfhs", FixedNow.Month, FixedNow.Year, It.IsAny<CancellationToken>()))
+                .Callback(() => order.Add("read")).ReturnsAsync(Array.Empty<ReportingPlanEntry>());
+            _inner.Setup(i => i.UpdateAsync(existing, updated, It.IsAny<CancellationToken>()))
+                .Callback(() => order.Add("save")).Returns(Task.CompletedTask);
+
+            await CreateOperations().UpdateAsync(existing, updated);
+
+            order.Should().Equal("sync", "read", "save");
+        }
+
+        [Fact]
+        public async Task Update_that_keeps_the_org_id_does_not_ask_dmrp()
+        {
+            var existing = new FacilityModel { Id = Guid.NewGuid(), FacilityId = "17150-hfhs", NhsnOrgId = "17150", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
+            var updated = new FacilityModel { FacilityId = "17150-hfhs", NhsnOrgId = "17150", FacilityName = "Renamed", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
+            _plans.Setup(p => p.GetForPeriodAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Array.Empty<ReportingPlanEntry>());
+
+            await CreateOperations().UpdateAsync(existing, updated);
+
+            _sync.VerifyNoOtherCalls();
+            _inner.Verify(i => i.UpdateAsync(existing, updated, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task Update_that_changes_the_org_id_fails_closed_when_dmrp_cannot_be_read()
+        {
+            var existing = new FacilityModel { Id = Guid.NewGuid(), FacilityId = "17150-hfhs", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
+            var updated = new FacilityModel { FacilityId = "17150-hfhs", NhsnOrgId = "17150", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
+            _sync.Setup(s => s.SyncAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new DmrpApiException("down"));
+
+            var operations = CreateOperations();
+            var act = () => operations.UpdateAsync(existing, updated);
+
+            await act.Should().ThrowAsync<DmrpApiException>();
+            _inner.Verify(i => i.UpdateAsync(It.IsAny<FacilityModel>(), It.IsAny<FacilityModel>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
         public async Task Create_syncs_with_the_org_id_being_created()
         {
             var facility = new FacilityModel

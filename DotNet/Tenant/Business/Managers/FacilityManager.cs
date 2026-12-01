@@ -26,6 +26,15 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
         Task<string> SoftDeleteAsync(string facilityId, CancellationToken cancellationToken = default);
         Task<string> RestoreAsync(string facilityId, CancellationToken cancellationToken = default);
         Task MeasureDefinitionExists(string reportType);
+
+        /// <summary>
+        /// Returns why a facility's NHSN org id can't be saved, or null when it can: not five digits, or the
+        /// value the facility would submit under is already another facility's.
+        /// </summary>
+        Task<string?> FindNhsnOrgIdProblemAsync(Guid? id,
+                                                string? facilityId,
+                                                string? nhsnOrgId,
+                                                CancellationToken cancellationToken = default);
     }
 
     public partial class FacilityManager : IFacilityManager
@@ -80,6 +89,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 newFacility.NhsnOrgId = NormalizeNhsnOrgId(newFacility.NhsnOrgId);
 
                 ValidateFacility(newFacility);
+                await ThrowOnNhsnOrgIdProblemAsync(null, newFacility, cancellationToken);
 
                 var facility =
                     await _repository.FirstOrDefaultAsync(f => f.FacilityId == newFacility.FacilityId,
@@ -142,6 +152,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 newFacility.NhsnOrgId = NormalizeNhsnOrgId(newFacility.NhsnOrgId);
 
                 ValidateFacility(newFacility);
+                await ThrowOnNhsnOrgIdProblemAsync(id, newFacility, cancellationToken);
 
                 var foundFacility =
                     await _repository.FirstOrDefaultAsync(f => f.FacilityId == newFacility.FacilityId,
@@ -489,6 +500,45 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             foreach (var reportType in reportTypes)
             {
                 await MeasureDefinitionExists(reportType);
+            }
+        }
+
+        public async Task<string?> FindNhsnOrgIdProblemAsync(Guid? id,
+                                                             string? facilityId,
+                                                             string? nhsnOrgId,
+                                                             CancellationToken cancellationToken = default)
+        {
+            nhsnOrgId = NormalizeNhsnOrgId(nhsnOrgId);
+
+            if (nhsnOrgId is not null && !FiveDigitNhsnOrgId().IsMatch(nhsnOrgId))
+            {
+                return "NHSN Org ID must be exactly 5 digits.";
+            }
+
+            // What the facility submits under: its org id, or its facility id when it has none. Two
+            // facilities resolving to the same value would submit, and enroll in DMRP, as one.
+            var submitsAs = nhsnOrgId ?? facilityId;
+            if (string.IsNullOrWhiteSpace(submitsAs))
+            {
+                return null;
+            }
+
+            var taken = await _repository.AnyAsync(f => f.Id != id &&
+                                                        ((f.NhsnOrgId != null && f.NhsnOrgId == submitsAs) ||
+                                                         (f.NhsnOrgId == null && f.FacilityId == submitsAs)),
+                                                   cancellationToken);
+
+            return taken
+                ? $"Another facility already submits under NHSN Org ID {submitsAs}."
+                : null;
+        }
+
+        private async Task ThrowOnNhsnOrgIdProblemAsync(Guid? id, Facility facility, CancellationToken cancellationToken)
+        {
+            var problem = await FindNhsnOrgIdProblemAsync(id, facility.FacilityId, facility.NhsnOrgId, cancellationToken);
+            if (problem is not null)
+            {
+                throw new ApplicationException(problem);
             }
         }
 

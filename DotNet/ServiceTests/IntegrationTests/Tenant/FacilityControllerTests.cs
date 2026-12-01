@@ -221,6 +221,46 @@ public class FacilityControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task StoreFacility_OrgIdIsAnotherFacilitysFacilityId_ReturnsBadRequest()
+    {
+        // The other facility has no org id, so it submits under its facility id.
+        var orgId = Random.Shared.Next(10000, 100000).ToString();
+        var first = OrgIdFacility(orgId, null);
+        Assert.IsType<CreatedResult>(await _controller.StoreFacility(first, CancellationToken.None));
+
+        var second = OrgIdFacility($"{orgId}-hfhs-{Guid.NewGuid():N}", orgId);
+        var result = await _controller.StoreFacility(second, CancellationToken.None);
+
+        Assert.Equal(400, Assert.IsType<ObjectResult>(result).StatusCode);
+        Assert.False(await _dbContext.Facilities.AnyAsync(facility => facility.FacilityId == second.FacilityId));
+    }
+
+    [Fact]
+    public async Task StoreFacility_OrgIdIsAnotherFacilitysOrgId_ReturnsBadRequest()
+    {
+        var orgId = Random.Shared.Next(10000, 100000).ToString();
+        var first = OrgIdFacility($"first-{Guid.NewGuid():N}", orgId);
+        Assert.IsType<CreatedResult>(await _controller.StoreFacility(first, CancellationToken.None));
+
+        var second = OrgIdFacility($"second-{Guid.NewGuid():N}", orgId);
+        var result = await _controller.StoreFacility(second, CancellationToken.None);
+
+        Assert.Equal(400, Assert.IsType<ObjectResult>(result).StatusCode);
+    }
+
+    private static FacilityModel OrgIdFacility(string facilityId, string? nhsnOrgId)
+    {
+        return new FacilityModel
+        {
+            FacilityId = facilityId,
+            FacilityName = $"Org Id Uniqueness {facilityId}",
+            NhsnOrgId = nhsnOrgId,
+            TimeZone = "America/Chicago",
+            ScheduledReports = new TenantScheduledReportConfig { Daily = [], Weekly = [], Monthly = [] }
+        };
+    }
+
+    [Fact]
     public async Task StoreFacility_InvalidNhsnOrgId_ReturnsBadRequest()
     {
         var facilityId = Guid.NewGuid().ToString();

@@ -573,6 +573,38 @@ namespace UnitTests.Tenant
         }
 
         [Fact]
+        public async Task CreateAsync_OrgIdTakenByAnotherFacility_ThrowsApplicationException()
+        {
+            var facility = CreateValidFacility();
+            facility.NhsnOrgId = "17150";
+
+            _mockRepository.Setup(r => r.AnyAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Facility, bool>>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+            _mockMeasureConfig.Setup(c => c.Value).Returns(new MeasureConfig { CheckIfMeasureExists = false });
+
+            var ex = await Assert.ThrowsAsync<ApplicationException>(() => _facilityManager.CreateAsync(facility));
+
+            Assert.Contains("17150", ex.Message);
+            _mockRepository.Verify(r => r.AddAsync(It.IsAny<Facility>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Theory]
+        [InlineData("1715")]
+        [InlineData("17150-hfhs")]
+        public async Task FindNhsnOrgIdProblemAsync_NotFiveDigits_ReturnsTheFormatProblem(string nhsnOrgId)
+        {
+            var problem = await _facilityManager.FindNhsnOrgIdProblemAsync(null, "facility", nhsnOrgId);
+
+            Assert.Equal("NHSN Org ID must be exactly 5 digits.", problem);
+        }
+
+        [Fact]
+        public async Task FindNhsnOrgIdProblemAsync_FreeOrgId_ReturnsNull()
+        {
+            Assert.Null(await _facilityManager.FindNhsnOrgIdProblemAsync(Guid.NewGuid(), "facility", " 17150 "));
+        }
+
+        [Fact]
         public async Task UpdateAsync_NhsnOrgIdChanged_UpdatesExistingFacility()
         {
             var id = Guid.NewGuid();

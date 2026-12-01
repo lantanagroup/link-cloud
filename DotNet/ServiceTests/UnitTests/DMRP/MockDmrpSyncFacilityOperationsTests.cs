@@ -333,6 +333,7 @@ public class MockDmrpSyncFacilityOperationsTests
 
         await CreateOperations().DeleteAsync(FacilityId);
 
+        _dmrpOperations.Verify(o => o.DeleteAsync(FacilityId, It.IsAny<CancellationToken>()), Times.Once);
         Assert.DoesNotContain(_mock.Entries, e => e.FacilityId == OrgId);
         Assert.Contains(_mock.Entries, e => e.FacilityId == OtherFacilityId);
     }

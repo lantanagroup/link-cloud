@@ -256,6 +256,17 @@ namespace LantanaGroup.Link.Tenant.Controllers
                 return BadRequestProblem("Facility name is required.");
             }
 
+            // Checked before the facility operations run, because with DMRP enabled they act on the org id
+            // (syncing DMRP, writing the mock) before the manager's own validation.
+            var nhsnOrgIdProblem = await _facilityManager.FindNhsnOrgIdProblemAsync(null,
+                                                                                    newFacility.FacilityId,
+                                                                                    newFacility.NhsnOrgId,
+                                                                                    cancellationToken);
+            if (nhsnOrgIdProblem is not null)
+            {
+                return BadRequestProblem(nhsnOrgIdProblem);
+            }
+
             try
             {
                 await _facilityOperations.CreateAsync(newFacility, cancellationToken);
@@ -366,6 +377,16 @@ namespace LantanaGroup.Link.Tenant.Controllers
             if (existingModel == null)
             {
                 return NotFoundProblem($"Facility with Id: {facilityId} Not Found");
+            }
+
+            // Checked before the facility operations run; see StoreFacility.
+            var nhsnOrgIdProblem = await _facilityManager.FindNhsnOrgIdProblemAsync(existingModel.Id,
+                                                                                    existingModel.FacilityId,
+                                                                                    facilityConfig.NhsnOrgId,
+                                                                                    cancellationToken);
+            if (nhsnOrgIdProblem is not null)
+            {
+                return BadRequestProblem(nhsnOrgIdProblem);
             }
 
             try
