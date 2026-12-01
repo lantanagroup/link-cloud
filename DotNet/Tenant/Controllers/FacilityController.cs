@@ -358,6 +358,14 @@ namespace LantanaGroup.Link.Tenant.Controllers
         {
             facilityId = facilityId.Sanitize();
 
+            // Rejected up front: with DMRP enabled the facility operations act on the body's facility id
+            // before the manager's own "cannot change the FacilityId" check runs.
+            if (!string.IsNullOrEmpty(facilityConfig.FacilityId) &&
+                !string.Equals(facilityConfig.FacilityId, facilityId, StringComparison.Ordinal))
+            {
+                return BadRequestProblem("The facility id in the request body must match the one in the URL.");
+            }
+
             FacilityModel? existingModel;
 
             try

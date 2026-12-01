@@ -248,6 +248,22 @@ public class FacilityControllerTests : IDisposable
         Assert.Equal(400, Assert.IsType<ObjectResult>(result).StatusCode);
     }
 
+    [Fact]
+    public async Task PutFacility_BodyFacilityIdDiffersFromRoute_ReturnsBadRequestAndChangesNothing()
+    {
+        var target = OrgIdFacility($"target-{Guid.NewGuid():N}", null);
+        Assert.IsType<CreatedResult>(await _controller.StoreFacility(target, CancellationToken.None));
+
+        var body = OrgIdFacility($"other-{Guid.NewGuid():N}", null);
+        body.FacilityName = "Renamed through a mismatched body";
+
+        var result = await _controller.PutFacility(target.FacilityId!, body, CancellationToken.None);
+
+        Assert.Equal(400, Assert.IsType<ObjectResult>(result.Result).StatusCode);
+        var stored = await _dbContext.Facilities.AsNoTracking().SingleAsync(f => f.FacilityId == target.FacilityId);
+        Assert.Equal(target.FacilityName, stored.FacilityName);
+    }
+
     private static FacilityModel OrgIdFacility(string facilityId, string? nhsnOrgId)
     {
         return new FacilityModel
