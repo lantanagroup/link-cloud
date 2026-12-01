@@ -481,8 +481,10 @@ public class DockerComposeDiskCleanupTests
         private void WriteShim()
         {
             var shimDir = Path.Combine(Root, "shim");
+            // Absolute bash. PATH during a run is only this directory, so
+            // `#!/usr/bin/env bash` cannot find bash and the shim never starts.
             var bash = """
-                #!/usr/bin/env bash
+                #!/bin/bash
                 log="${DOCKER_SHIM_LOG:?}"
                 {
                   printf '%s\n' '---'
