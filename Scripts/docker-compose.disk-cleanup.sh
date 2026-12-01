@@ -92,7 +92,8 @@ valid_project_name() {
 
 normalize_directory_name() {
   local base="$1"
-  base="${base,,}"
+  # macOS /bin/bash is 3.2 and rejects ${base,,}. tr is the same ASCII lowercase.
+  base="$(printf '%s' "$base" | tr '[:upper:]' '[:lower:]')"
   local out="" i char
   for ((i = 0; i < ${#base}; i++)); do
     char="${base:i:1}"
@@ -225,6 +226,10 @@ show_sources() {
 
 join_usable() {
   local out="" name
+  # set -u on bash before 4.4 errors on an empty "${usable[@]}".
+  if [ "${#usable[@]}" -eq 0 ]; then
+    return 0
+  fi
   for name in "${usable[@]}"; do
     if [ -n "$out" ]; then
       out="$out, $name"

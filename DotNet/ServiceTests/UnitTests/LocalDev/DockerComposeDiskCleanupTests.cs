@@ -425,13 +425,12 @@ public class DockerComposeDiskCleanupTests
                 AddBashArgs(psi, request);
             }
 
-            // Only the shim is on PATH, and DOCKER_HOST does not point at a daemon.
+            // The shim directory is first on PATH, and DOCKER_HOST does not point at a daemon.
             // A missed shim cannot run the real docker client.
             // On Windows, pwsh resolves docker.exe. A .cmd recorder is not usable here:
             // cmd.exe splits arguments on "=", so the label filter would not be one argument.
-            psi.Environment["PATH"] = shell == "pwsh" && OperatingSystem.IsWindows()
-                ? CleanupShells.WindowsDockerShimDirectory
-                : Path.Combine(Root, "shim");
+            // Bash also needs tr later on PATH. tr lowercases the directory name.
+            psi.Environment["PATH"] = DockerPath(shell);
             psi.Environment["DOCKER_SHIM_LOG"] = logPath;
             psi.Environment["DOCKER_HOST"] = OperatingSystem.IsWindows()
                 ? "npipe:////./pipe/link-disk-cleanup-not-a-daemon"
@@ -477,6 +476,33 @@ public class DockerComposeDiskCleanupTests
         }
 
         private string Script(string extension) => Path.Combine(Root, "Scripts", "docker-compose.disk-cleanup." + extension);
+
+        private string DockerPath(string shell)
+        {
+            if (shell == "pwsh" && OperatingSystem.IsWindows())
+            {
+                return CleanupShells.WindowsDockerShimDirectory;
+            }
+
+            var shim = Path.Combine(Root, "shim");
+            if (shell != "bash")
+            {
+                return shim;
+            }
+
+            // tr is not a builtin. Keep the shim first so `docker` still hits the recorder.
+            if (OperatingSystem.IsWindows())
+            {
+                var gitUsrBin = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                    "Git",
+                    "usr",
+                    "bin");
+                return shim + Path.PathSeparator + gitUsrBin;
+            }
+
+            return shim + Path.PathSeparator + "/usr/bin" + Path.PathSeparator + "/bin";
+        }
 
         private void WriteShim()
         {
