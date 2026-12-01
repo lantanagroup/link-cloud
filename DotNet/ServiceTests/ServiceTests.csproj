@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
 
@@ -191,6 +191,13 @@
   <!-- The retention message fixtures are shared with the Java tests, so both runtimes check the same JSON. -->
   <ItemGroup>
     <None Include="..\..\Java\shared\src\test\resources\retention\*.json" Link="Resources\Retention\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <!-- The audit event fixtures are shared with the Java tests, so both runtimes check the same JSON. -->
+  <ItemGroup>
+    <None Include="..\..\Java\shared\src\test\resources\audit\*.json" Link="Resources\Audit\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
