@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using Hl7.Fhir.Model;
+using Task = System.Threading.Tasks.Task;
 using Automation.UI.Models;
 using Automation.UI.Services;
 using FluentAssertions;
@@ -476,11 +478,128 @@ public class ParallelRunSafetyTests
     }
 
     [Fact]
+    public async Task A_live_reference_fails_before_load_when_cleanup_already_reserved_the_patient()
+    {
+        var registry = new SharedEhrWorkRegistry();
+        var referrer = Guid.NewGuid();
+        var cleaner = Guid.NewGuid();
+        const string ehr = "http://ehr.example/fhir";
+        registry.Begin(referrer, ehr, "10001");
+        registry.Begin(cleaner, ehr, "10002");
+        registry.ReserveCleanup(
+            cleaner,
+            ["Patient/pat-1"],
+            "10002",
+            cleaningPaths: true,
+            cleaningFacility: false);
+
+        var provisioner = new LivePatientProvisioner(
+            referrer,
+            null!,
+            null!,
+            null!,
+            null!,
+            0,
+            null,
+            null,
+            null,
+            null,
+            null!,
+            scopeImportedPatient: imported =>
+            {
+                registry.Claim(
+                    referrer,
+                    ImportedResourceRunScope.Isolate(imported, ImportedResourceRunScope.RunTag(referrer)));
+            });
+
+        var act = async () => await provisioner.ReferencePatientAsync("pat-1", CancellationToken.None);
+        await act.Should().ThrowAsync<InvalidOperationException>()
+            .WithMessage("*removing Patient/pat-1*Retry after that run finishes*");
+    }
+
+    [Fact]
+    public async Task A_live_reference_claims_the_patient_before_the_load_and_the_rest_after()
+    {
+        var registry = new SharedEhrWorkRegistry();
+        var referrer = Guid.NewGuid();
+        var cleaner = Guid.NewGuid();
+        const string ehr = "http://ehr.example/fhir";
+        registry.Begin(referrer, ehr, "10001");
+        registry.Begin(cleaner, ehr, "10002");
+
+        var loadEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var imported = new ImportedPatientInput
+        {
+            Source = ImportedPatientSource.ExistingId,
+            PatientId = "pat-1",
+            AutoDetect = true
+        };
+
+        var reference = LivePatientProvisioner.ClaimBeforeAndAfterLoadAsync(
+            imported,
+            patient =>
+            {
+                registry.Claim(
+                    referrer,
+                    ImportedResourceRunScope.Isolate(patient, ImportedResourceRunScope.RunTag(referrer)));
+            },
+            async ct =>
+            {
+                loadEntered.TrySetResult();
+                await releaseLoad.Task.WaitAsync(ct);
+                imported.PreLoadedEntries =
+                [
+                    new Bundle.EntryComponent { Resource = new Patient { Id = "pat-1" } },
+                    new Bundle.EntryComponent { Resource = new Encounter { Id = "enc-1" } }
+                ];
+            },
+            CancellationToken.None);
+
+        await loadEntered.Task;
+        var duringLoad = registry.ReserveCleanup(
+            cleaner,
+            ["Patient/pat-1"],
+            "10002",
+            cleaningPaths: true,
+            cleaningFacility: false);
+        duringLoad.SafePaths.Should().BeEmpty();
+
+        releaseLoad.TrySetResult();
+        await reference;
+
+        registry.PathsHeldByOthers(cleaner).Should().BeEquivalentTo(["Patient/pat-1", "Encounter/enc-1"]);
+        var afterLoad = registry.ReserveCleanup(
+            cleaner,
+            ["Patient/pat-1", "Encounter/enc-1"],
+            "10002",
+            cleaningPaths: true,
+            cleaningFacility: false);
+        afterLoad.SafePaths.Should().BeEmpty();
+
+        var source = File.ReadAllText(RepoFile("DotNet/Link.UI/Engine/Services/LivePatientProvisioner.cs"));
+        var bodyStart = source.IndexOf("public async Task<LiveProvisionedPatient> ReferencePatientAsync", StringComparison.Ordinal);
+        var bodyEnd = source.IndexOf("internal static async Task ClaimBeforeAndAfterLoadAsync", StringComparison.Ordinal);
+        var body = source[bodyStart..bodyEnd];
+        body.Should().Contain("ClaimBeforeAndAfterLoadAsync(");
+        body.IndexOf("ClaimBeforeAndAfterLoadAsync(", StringComparison.Ordinal)
+            .Should().BeLessThan(body.IndexOf("LoadAllAsync", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void The_run_engine_uses_the_parallel_run_guards()
     {
         var executor = File.ReadAllText(RepoFile("DotNet/Link.UI/Engine/Services/RunExecutor.cs"));
         executor.Should().Contain("ImportedResourceRunScope.Isolate");
         executor.Should().Contain("_sharedEhrWork.ReserveCleanup(");
+        var drainBeforeReserve = executor.IndexOf("DrainLiveProvisioningAsync(", StringComparison.Ordinal);
+        var reserve = executor.IndexOf("_sharedEhrWork.ReserveCleanup(", StringComparison.Ordinal);
+        var drainBeforeRelease = executor.IndexOf("DrainLiveProvisioningAsync(", drainBeforeReserve + 1, StringComparison.Ordinal);
+        var release = executor.IndexOf("_sharedEhrWork.Release(state.RunId)", StringComparison.Ordinal);
+        drainBeforeReserve.Should().BeGreaterThan(-1);
+        drainBeforeReserve.Should().BeLessThan(reserve);
+        drainBeforeRelease.Should().BeGreaterThan(reserve);
+        drainBeforeRelease.Should().BeLessThan(release);
         executor.Should().Contain("ForgetCreatedResources");
         executor.Should().Contain("reservation.FacilityHeldByAnotherRun");
         executor.Should().Contain("_sharedEhrWork.Release(state.RunId)");

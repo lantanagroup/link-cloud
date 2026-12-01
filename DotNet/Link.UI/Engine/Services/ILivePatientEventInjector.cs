@@ -25,7 +25,8 @@ public interface ILivePatientEventInjector
         IEnumerable<string>? generatedPatientIds = null,
         ILiveCensusPublisher? censusPublisher = null,
         IEnumerable<LivePatientSeed>? poolSeeds = null,
-        ILivePatientProvisioner? patientProvisioner = null);
+        ILivePatientProvisioner? patientProvisioner = null,
+        CancellationToken runCancellation = default);
 
     bool TryGetSession(Guid runId, out LiveExpectedStateTracker tracker);
 
@@ -84,6 +85,12 @@ public interface ILivePatientEventInjector
     Task NotifyWindowClosingAsync(Guid runId, DateTimeOffset closeTime, CancellationToken cancellationToken = default);
 
     Task FreezeAsync(Guid runId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Refuses new generate, upload, and reference calls and waits for the ones
+    /// already running. A cancelled token cancels those calls. The wait is bounded.
+    /// </summary>
+    Task DrainProvisioningAsync(Guid runId, CancellationToken cancellationToken = default);
 
     Task RecordActualPopulationAsync(
         Guid runId,

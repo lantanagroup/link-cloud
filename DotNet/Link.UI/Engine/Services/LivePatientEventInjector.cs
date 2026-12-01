@@ -14,6 +14,9 @@ public sealed class LivePatientEventInjector(
 {
     public const string SnapshotDomain = "liveSimulation";
 
+    // Same idea as the bounded log-publish wait: do not block cleanup forever.
+    private static readonly TimeSpan ProvisioningDrainTimeout = TimeSpan.FromSeconds(15);
+
     private readonly ConcurrentDictionary<Guid, LiveSession> _sessions = new();
 
     public LiveExpectedStateTracker OpenSession(
@@ -23,7 +26,8 @@ public sealed class LivePatientEventInjector(
         IEnumerable<string>? generatedPatientIds = null,
         ILiveCensusPublisher? censusPublisher = null,
         IEnumerable<LivePatientSeed>? poolSeeds = null,
-        ILivePatientProvisioner? patientProvisioner = null)
+        ILivePatientProvisioner? patientProvisioner = null,
+        CancellationToken runCancellation = default)
     {
         var tracker = poolSeeds != null
             ? new LiveExpectedStateTracker(runId, windowStartUtc, windowEndUtc, poolSeeds)
@@ -32,6 +36,7 @@ public sealed class LivePatientEventInjector(
         {
             LastDiagnostics = tracker.ToDiagnostics()
         };
+        session.BindRunCancellation(runCancellation);
         _sessions[runId] = session;
         _ = PersistAsync(session, CancellationToken.None);
         return tracker;
@@ -133,36 +138,39 @@ public sealed class LivePatientEventInjector(
         CancellationToken cancellationToken = default)
     {
         var session = GetRequiredSession(runId);
-        LiveProvisionedPatient provisioned;
-        try
+        return await InProvisioningAsync(session, cancellationToken, async ct =>
         {
-            provisioned = session.PatientProvisioner != null
-                ? await session.PatientProvisioner.GenerateQualifyingPatientAsync(cancellationToken)
-                : new LiveProvisionedPatient($"live-gen-{Guid.NewGuid():N}", ExpectedInReport: false);
-        }
-        catch (LiveInjectionException)
-        {
-            throw;
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Failed to generate live pool patient for run {RunId}.", runId);
-            throw new LiveInjectionException(
-                $"Failed to generate patient: {ex.Message}",
-                StatusCodes.Status502BadGateway);
-        }
+            LiveProvisionedPatient provisioned;
+            try
+            {
+                provisioned = session.PatientProvisioner != null
+                    ? await session.PatientProvisioner.GenerateQualifyingPatientAsync(ct)
+                    : new LiveProvisionedPatient($"live-gen-{Guid.NewGuid():N}", ExpectedInReport: false);
+            }
+            catch (LiveInjectionException)
+            {
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Failed to generate live pool patient for run {RunId}.", runId);
+                throw new LiveInjectionException(
+                    $"Failed to generate patient: {ex.Message}",
+                    StatusCodes.Status502BadGateway);
+            }
 
-        return await AddPoolPatientAsync(
-            session,
-            provisioned.PatientId,
-            LivePatientOrigin.Generated,
-            cancellationToken,
-            expectedInReport: provisioned.ExpectedInReport,
-            source: source ?? LiveEventSources.Generated);
+            return await AddPoolPatientAsync(
+                session,
+                provisioned.PatientId,
+                LivePatientOrigin.Generated,
+                cancellationToken,
+                expectedInReport: provisioned.ExpectedInReport,
+                source: source ?? LiveEventSources.Generated);
+        });
     }
 
     public async Task<LivePatientPoolEntry> UploadPoolPatientAsync(
@@ -176,38 +184,41 @@ public sealed class LivePatientEventInjector(
             throw new LiveInjectionException("Upload content is required.", StatusCodes.Status400BadRequest);
 
         var session = GetRequiredSession(runId);
-        LiveProvisionedPatient provisioned;
-        try
+        return await InProvisioningAsync(session, cancellationToken, async ct =>
         {
-            provisioned = session.PatientProvisioner != null
-                ? await session.PatientProvisioner.UploadPatientAsync(content, fileName, cancellationToken)
-                : new LiveProvisionedPatient(
-                    ExtractPatientIdFromBundle(content) ?? $"live-upload-{Guid.NewGuid():N}",
-                    ExpectedInReport: false);
-        }
-        catch (LiveInjectionException)
-        {
-            throw;
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Failed to upload live pool patient for run {RunId}.", runId);
-            throw new LiveInjectionException(
-                $"Failed to upload patient: {ex.Message}",
-                StatusCodes.Status502BadGateway);
-        }
+            LiveProvisionedPatient provisioned;
+            try
+            {
+                provisioned = session.PatientProvisioner != null
+                    ? await session.PatientProvisioner.UploadPatientAsync(content, fileName, ct)
+                    : new LiveProvisionedPatient(
+                        ExtractPatientIdFromBundle(content) ?? $"live-upload-{Guid.NewGuid():N}",
+                        ExpectedInReport: false);
+            }
+            catch (LiveInjectionException)
+            {
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Failed to upload live pool patient for run {RunId}.", runId);
+                throw new LiveInjectionException(
+                    $"Failed to upload patient: {ex.Message}",
+                    StatusCodes.Status502BadGateway);
+            }
 
-        return await AddPoolPatientAsync(
-            session,
-            provisioned.PatientId,
-            LivePatientOrigin.Upload,
-            cancellationToken,
-            expectedInReport: provisioned.ExpectedInReport,
-            source: source ?? LiveEventSources.Upload);
+            return await AddPoolPatientAsync(
+                session,
+                provisioned.PatientId,
+                LivePatientOrigin.Upload,
+                cancellationToken,
+                expectedInReport: provisioned.ExpectedInReport,
+                source: source ?? LiveEventSources.Upload);
+        });
     }
 
     public async Task<LivePatientPoolEntry> ReferencePoolPatientAsync(
@@ -220,36 +231,39 @@ public sealed class LivePatientEventInjector(
             throw new LiveInjectionException("patientId is required.", StatusCodes.Status400BadRequest);
 
         var session = GetRequiredSession(runId);
-        LiveProvisionedPatient provisioned;
-        try
+        return await InProvisioningAsync(session, cancellationToken, async ct =>
         {
-            provisioned = session.PatientProvisioner != null
-                ? await session.PatientProvisioner.ReferencePatientAsync(patientId.Trim(), cancellationToken)
-                : new LiveProvisionedPatient(patientId.Trim(), ExpectedInReport: false);
-        }
-        catch (LiveInjectionException)
-        {
-            throw;
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Failed to reference live pool patient {PatientId} for run {RunId}.", ForLog(patientId), runId);
-            throw new LiveInjectionException(
-                $"Failed to reference patient: {ex.Message}",
-                StatusCodes.Status502BadGateway);
-        }
+            LiveProvisionedPatient provisioned;
+            try
+            {
+                provisioned = session.PatientProvisioner != null
+                    ? await session.PatientProvisioner.ReferencePatientAsync(patientId.Trim(), ct)
+                    : new LiveProvisionedPatient(patientId.Trim(), ExpectedInReport: false);
+            }
+            catch (LiveInjectionException)
+            {
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Failed to reference live pool patient {PatientId} for run {RunId}.", ForLog(patientId), runId);
+                throw new LiveInjectionException(
+                    $"Failed to reference patient: {ex.Message}",
+                    StatusCodes.Status502BadGateway);
+            }
 
-        return await AddPoolPatientAsync(
-            session,
-            provisioned.PatientId,
-            LivePatientOrigin.FhirId,
-            cancellationToken,
-            expectedInReport: provisioned.ExpectedInReport,
-            source: source ?? LiveEventSources.FhirId);
+            return await AddPoolPatientAsync(
+                session,
+                provisioned.PatientId,
+                LivePatientOrigin.FhirId,
+                cancellationToken,
+                expectedInReport: provisioned.ExpectedInReport,
+                source: source ?? LiveEventSources.FhirId);
+        });
     }
 
     public IReadOnlyList<PatientStateEvent> GetEvents(Guid runId)
@@ -322,6 +336,7 @@ public sealed class LivePatientEventInjector(
 
     public async Task FreezeAsync(Guid runId, CancellationToken cancellationToken = default)
     {
+        await DrainProvisioningAsync(runId, cancellationToken);
         if (!_sessions.TryGetValue(runId, out var session))
             return;
 
@@ -386,8 +401,75 @@ public sealed class LivePatientEventInjector(
         await PersistAsync(session, cancellationToken);
     }
 
+    public async Task DrainProvisioningAsync(Guid runId, CancellationToken cancellationToken = default)
+    {
+        if (!_sessions.TryGetValue(runId, out var session))
+            return;
+
+        var pending = session.StopAndPending(cancellationToken.IsCancellationRequested);
+        try
+        {
+            // The caller's token is often already cancelled. Waiting on it would
+            // return immediately and leave the upload running.
+            await pending.WaitAsync(ProvisioningDrainTimeout);
+        }
+        catch (TimeoutException)
+        {
+            logger.LogWarning(
+                "Live provisioning for run {RunId} was still running after {TimeoutSeconds}s.",
+                runId,
+                (int)ProvisioningDrainTimeout.TotalSeconds);
+        }
+    }
+
     public void CloseSession(Guid runId)
-        => _sessions.TryRemove(runId, out _);
+    {
+        if (!_sessions.TryGetValue(runId, out var session))
+            return;
+        if (!session.TryStopForClose())
+        {
+            logger.LogWarning(
+                "Live session for run {RunId} still has provisioning in flight. It will close when that call exits.",
+                runId);
+            return;
+        }
+
+        RemoveClosedSession(session, deferred: false);
+    }
+
+    private void RemoveClosedSession(LiveSession session, bool deferred)
+    {
+        if (!_sessions.TryRemove(new KeyValuePair<Guid, LiveSession>(session.Tracker.RunId, session)))
+            return;
+        if (!deferred)
+            return;
+
+        logger.LogInformation(
+            "Live session for run {RunId} closed after the in-flight provisioning call exited.",
+            session.Tracker.RunId);
+    }
+
+    internal bool IsProvisioningStopped(Guid runId)
+        => _sessions.TryGetValue(runId, out var session) && session.IsStopped;
+
+    private async Task<T> InProvisioningAsync<T>(
+        LiveSession session,
+        CancellationToken cancellationToken,
+        Func<CancellationToken, Task<T>> body)
+    {
+        session.EnterProvisioning();
+        try
+        {
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(
+                cancellationToken, session.ProvisioningToken);
+            return await body(linked.Token);
+        }
+        finally
+        {
+            if (session.ExitProvisioning())
+                RemoveClosedSession(session, deferred: true);
+        }
+    }
 
     private LiveSession GetRequiredSession(Guid runId)
     {
@@ -551,9 +633,111 @@ public sealed class LivePatientEventInjector(
         ILiveCensusPublisher? censusPublisher,
         ILivePatientProvisioner? patientProvisioner)
     {
+        private readonly object _gate = new();
+        private readonly CancellationTokenSource _provisioning = new();
+        private CancellationTokenRegistration _runCancel;
+        private TaskCompletionSource _idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _inFlight;
+        private bool _stopped;
+        private bool _closeRequested;
+        private bool _disposed;
+
         public LiveExpectedStateTracker Tracker { get; } = tracker;
         public ILiveCensusPublisher? CensusPublisher { get; } = censusPublisher;
         public ILivePatientProvisioner? PatientProvisioner { get; } = patientProvisioner;
         public LiveSimulationDiagnostics? LastDiagnostics { get; set; }
+        public CancellationToken ProvisioningToken => _provisioning.Token;
+        public bool IsStopped { get { lock (_gate) return _stopped; } }
+
+        public void BindRunCancellation(CancellationToken runCancellation)
+        {
+            if (runCancellation.CanBeCanceled)
+            {
+                _runCancel = runCancellation.UnsafeRegister(
+                    static state => ((CancellationTokenSource)state!).Cancel(),
+                    _provisioning);
+            }
+        }
+
+        public void EnterProvisioning()
+        {
+            lock (_gate)
+            {
+                if (_stopped || _provisioning.IsCancellationRequested)
+                    throw new LiveInjectionException("Live provisioning is closed.", StatusCodes.Status409Conflict);
+                if (_inFlight == 0)
+                    _idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                _inFlight++;
+            }
+        }
+
+        public bool ExitProvisioning()
+        {
+            TaskCompletionSource? done = null;
+            var finishClose = false;
+            lock (_gate)
+            {
+                if (_inFlight > 0)
+                    _inFlight--;
+                if (_inFlight == 0)
+                {
+                    done = _idle;
+                    if (_closeRequested)
+                    {
+                        DisposeGate();
+                        finishClose = true;
+                    }
+                }
+            }
+
+            done?.TrySetResult();
+            return finishClose;
+        }
+
+        public Task StopAndPending(bool cancelInFlight)
+        {
+            Task pending;
+            lock (_gate)
+            {
+                _stopped = true;
+                pending = _inFlight == 0 ? Task.CompletedTask : _idle.Task;
+            }
+
+            if (cancelInFlight)
+            {
+                try
+                {
+                    _provisioning.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // Close disposed it after the last operation finished.
+                }
+            }
+
+            return pending;
+        }
+
+        public bool TryStopForClose()
+        {
+            lock (_gate)
+            {
+                _stopped = true;
+                _closeRequested = true;
+                if (_inFlight > 0)
+                    return false;
+                DisposeGate();
+                return true;
+            }
+        }
+
+        private void DisposeGate()
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+            _runCancel.Dispose();
+            _provisioning.Dispose();
+        }
     }
 }

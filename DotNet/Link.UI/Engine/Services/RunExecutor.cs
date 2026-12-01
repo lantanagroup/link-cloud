@@ -1573,6 +1573,13 @@ internal sealed class RunExecutor
                 scenarioConfig.CleanupServiceData, succeeded: true, ownsFacility);
             serviceKeptUnowned = scenarioConfig.CleanupServiceData && !ownsFacility;
             var mappingsKeptForOtherRun = false;
+            await DrainLiveProvisioningAsync(state.RunId, state.RunCancellation.Token);
+            lock (state.Sync)
+            {
+                if (state.CancelRequested || state.Status == AutomationRunStatus.Cancelled)
+                    throw new OperationCanceledException("Run was cancelled.");
+            }
+
             var reservation = _sharedEhrWork.ReserveCleanup(
                 state.RunId,
                 removedFhir ? fhirDataLoader.CreatedResourcePaths : [],
@@ -1707,6 +1714,7 @@ internal sealed class RunExecutor
         }
         finally
         {
+            await DrainLiveProvisioningAsync(state.RunId, state.RunCancellation.Token);
             _sharedEhrWork.Release(state.RunId);
 
             var organizationId = AllocatedOrganizationId(state);
@@ -1746,6 +1754,13 @@ internal sealed class RunExecutor
         }
     }
 
+    private async Task DrainLiveProvisioningAsync(Guid runId, CancellationToken cancellationToken)
+    {
+        // A test double may return a null task.
+        var pending = _liveInjector.DrainProvisioningAsync(runId, cancellationToken);
+        if (pending != null)
+            await pending;
+    }
 
     private async Task ValidateRequiredServicesAsync(
         IAutomationOutput output,
@@ -2500,7 +2515,8 @@ internal sealed class RunExecutor
             generatedPatientIds: patientIds,
             censusPublisher: censusPublisher,
             poolSeeds: seeds,
-            patientProvisioner: patientProvisioner);
+            patientProvisioner: patientProvisioner,
+            runCancellation: state.RunCancellation.Token);
 
         output.WriteLine(
             $"Live pool: {seeds.Count} patient(s), {seeds.Count(s => s.Origin == LivePatientOrigin.Import)} imported, {seeds.Count(s => s.ExpectedInReport == true)} expected in report.");

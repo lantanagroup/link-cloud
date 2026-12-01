@@ -294,6 +294,194 @@ public class LivePatientEventInjectorTests
         seeds.Should().Contain(s => s.PatientId == "outside" && s.ExpectedInReport == false);
     }
 
+    [Fact]
+    public async Task An_upload_in_flight_finishes_before_cleanup_reads_its_paths()
+    {
+        var created = new List<string>();
+        var registry = new SharedEhrWorkRegistry();
+        var runId = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        const string ehr = "http://ehr.example/fhir";
+        registry.Begin(runId, ehr, "10001");
+        registry.Begin(other, ehr, "10002");
+
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provisioner = new GatedProvisioner(async ct =>
+        {
+            entered.TrySetResult();
+            await release.Task.WaitAsync(ct);
+            created.Add("Patient/live-1");
+            registry.Claim(runId, ["Patient/live-1"]);
+            return new LiveProvisionedPatient("live-1", ExpectedInReport: true);
+        });
+        var injector = CreateInjector();
+        injector.OpenSession(
+            runId,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow.AddMinutes(5),
+            patientProvisioner: provisioner);
+
+        var upload = injector.UploadPoolPatientAsync(runId, """{"resourceType":"Patient","id":"live-1"}""");
+        await entered.Task;
+
+        var drain = injector.DrainProvisioningAsync(runId);
+        using var bound = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (!injector.IsProvisioningStopped(runId))
+        {
+            bound.Token.ThrowIfCancellationRequested();
+            await Task.Yield();
+        }
+
+        drain.IsCompleted.Should().BeFalse("the drain has to wait for the upload that is still inside the provisioner");
+        created.Should().BeEmpty();
+
+        release.TrySetResult();
+        await drain;
+        await upload;
+
+        created.Should().Equal("Patient/live-1");
+        var reserved = registry.ReserveCleanup(
+            runId,
+            created,
+            "10001",
+            cleaningPaths: true,
+            cleaningFacility: false);
+        reserved.SafePaths.Should().Equal("Patient/live-1");
+        registry.ReserveCleanup(
+                other,
+                created,
+                "10002",
+                cleaningPaths: true,
+                cleaningFacility: false)
+            .SafePaths.Should().BeEmpty();
+        provisioner.UploadCalls.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Provisioning_after_the_stop_is_refused_and_adds_nothing()
+    {
+        var provisioner = new RecordingProvisioner();
+        var injector = CreateInjector();
+        var runId = Guid.NewGuid();
+        injector.OpenSession(
+            runId,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow.AddMinutes(5),
+            patientProvisioner: provisioner);
+        await injector.DrainProvisioningAsync(runId);
+
+        var generate = async () => await injector.GeneratePoolPatientAsync(runId);
+        var upload = async () => await injector.UploadPoolPatientAsync(runId, """{"resourceType":"Patient","id":"late"}""");
+        var reference = async () => await injector.ReferencePoolPatientAsync(runId, "late-ref");
+
+        (await generate.Should().ThrowAsync<LiveInjectionException>()).Which.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        (await upload.Should().ThrowAsync<LiveInjectionException>()).Which.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        (await reference.Should().ThrowAsync<LiveInjectionException>()).Which.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        provisioner.GenerateCalls.Should().Be(0);
+        provisioner.UploadCalls.Should().Be(0);
+        provisioner.ReferenceCalls.Should().Be(0);
+        injector.GetState(runId).Pool.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Cancellation_drains_the_upload_before_the_session_is_released()
+    {
+        var created = new List<string>();
+        var registry = new SharedEhrWorkRegistry();
+        var runId = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        const string ehr = "http://ehr.example/fhir";
+        registry.Begin(runId, ehr, "10001");
+        registry.Begin(other, ehr, "10002");
+        using var runCancel = new CancellationTokenSource();
+
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provisioner = new GatedProvisioner(async ct =>
+        {
+            entered.TrySetResult();
+            var canceled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var registration = ct.UnsafeRegister(
+                static state => ((TaskCompletionSource)state!).TrySetResult(),
+                canceled);
+            await canceled.Task;
+            ct.ThrowIfCancellationRequested();
+            created.Add("Patient/should-not");
+            registry.Claim(runId, ["Patient/should-not"]);
+            return new LiveProvisionedPatient("should-not", ExpectedInReport: false);
+        });
+        var injector = CreateInjector();
+        injector.OpenSession(
+            runId,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow.AddMinutes(5),
+            patientProvisioner: provisioner,
+            runCancellation: runCancel.Token);
+
+        var upload = injector.UploadPoolPatientAsync(runId, """{"resourceType":"Patient","id":"should-not"}""");
+        await entered.Task;
+
+        injector.CloseSession(runId);
+        injector.TryGetSession(runId, out _).Should().BeTrue();
+
+        runCancel.Cancel();
+        await injector.DrainProvisioningAsync(runId, runCancel.Token);
+
+        var finished = async () => await upload;
+        await finished.Should().ThrowAsync<OperationCanceledException>();
+        created.Should().BeEmpty();
+        provisioner.UploadCalls.Should().Be(1);
+        registry.PathsHeldByOthers(other).Should().BeEmpty();
+
+        var refused = async () => await injector.UploadPoolPatientAsync(runId, """{"resourceType":"Patient","id":"late"}""");
+        (await refused.Should().ThrowAsync<LiveInjectionException>()).Which.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        provisioner.UploadCalls.Should().Be(1);
+
+        registry.Release(runId);
+        injector.CloseSession(runId);
+        injector.TryGetSession(runId, out _).Should().BeFalse();
+        registry.Begin(Guid.NewGuid(), ehr, "10009");
+    }
+
+    [Fact]
+    public async Task A_close_during_an_upload_removes_the_session_when_the_upload_exits()
+    {
+        var created = new List<string>();
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var provisioner = new GatedProvisioner(async ct =>
+        {
+            entered.TrySetResult();
+            await release.Task.WaitAsync(ct);
+            created.Add("Patient/live-1");
+            return new LiveProvisionedPatient("live-1", ExpectedInReport: true);
+        });
+        var injector = CreateInjector();
+        var runId = Guid.NewGuid();
+        injector.OpenSession(
+            runId,
+            DateTimeOffset.UtcNow,
+            DateTimeOffset.UtcNow.AddMinutes(5),
+            patientProvisioner: provisioner);
+
+        var upload = injector.UploadPoolPatientAsync(runId, """{"resourceType":"Patient","id":"live-1"}""");
+        await entered.Task;
+
+        injector.CloseSession(runId);
+        injector.TryGetSession(runId, out _).Should().BeTrue();
+
+        release.TrySetResult();
+        var entry = await upload;
+
+        entry.PatientId.Should().Be("live-1");
+        created.Should().Equal("Patient/live-1");
+        injector.TryGetSession(runId, out _).Should().BeFalse();
+
+        var refused = async () => await injector.UploadPoolPatientAsync(runId, """{"resourceType":"Patient","id":"late"}""");
+        (await refused.Should().ThrowAsync<LiveInjectionException>()).Which.StatusCode.Should().Be(StatusCodes.Status409Conflict);
+        provisioner.UploadCalls.Should().Be(1);
+    }
+
     private static LivePatientSeed Seed(string id, ScheduledInpatientPattern pattern)
         => new()
         {
@@ -340,6 +528,29 @@ public class LivePatientEventInjectorTests
         {
             ReferenceCalls++;
             return Task.FromResult(new LiveProvisionedPatient("ref-appended", ExpectedInReport: false));
+        }
+    }
+
+    private sealed class GatedProvisioner(Func<CancellationToken, Task<LiveProvisionedPatient>> upload) : ILivePatientProvisioner
+    {
+        public int UploadCalls { get; private set; }
+
+        public Task<LiveProvisionedPatient> GenerateQualifyingPatientAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(new LiveProvisionedPatient("gen", ExpectedInReport: true));
+        }
+
+        public Task<LiveProvisionedPatient> UploadPatientAsync(string content, string? fileName, CancellationToken cancellationToken)
+        {
+            UploadCalls++;
+            return upload(cancellationToken);
+        }
+
+        public Task<LiveProvisionedPatient> ReferencePatientAsync(string patientId, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(new LiveProvisionedPatient(patientId, ExpectedInReport: false));
         }
     }
 
