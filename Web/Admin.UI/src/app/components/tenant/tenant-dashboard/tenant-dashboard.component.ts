@@ -151,6 +151,7 @@ export class TenantDashboardComponent implements OnInit, OnDestroy {
   getColumns(): string[] {
     const columns = [
       'facilityId',
+      'nhsnOrgId',
       'facilityName',
       'timeZone',
       'vendor',
@@ -239,6 +240,7 @@ export class TenantDashboardComponent implements OnInit, OnDestroy {
     const sortFieldMap: { [key: string]: string } = {
       'facilityId': 'FacilityId',
       'facilityName': 'FacilityName',
+      'nhsnOrgId': 'NhsnOrgId',
       'timeZone': 'TimeZone',
       'vendor': 'Vendor',
       'isDeleted': 'IsDeleted'

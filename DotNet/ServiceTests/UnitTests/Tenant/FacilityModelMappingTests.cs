@@ -19,6 +19,7 @@ public class FacilityModelMappingTests
         Assert.Equal(model.Id, entity.Id);
         Assert.Equal("facility-1", entity.FacilityId);
         Assert.Equal("Facility One", entity.FacilityName);
+        Assert.Equal("17150", entity.NhsnOrgId);
         Assert.Equal("America/Chicago", entity.TimeZone);
         Assert.True(entity.IsDeleted);
         Assert.Equal(model.VendorVersionId, entity.VendorVersionId);
@@ -131,6 +132,7 @@ public class FacilityModelMappingTests
             Id = Guid.NewGuid(),
             FacilityId = "facility-1",
             FacilityName = "Facility One",
+            NhsnOrgId = "17150",
             TimeZone = "America/Chicago",
             IsDeleted = true,
             VendorVersionId = Guid.NewGuid(),

@@ -1,7 +1,9 @@
 using LantanaGroup.Link.DMRP.Api;
 using LantanaGroup.Link.DMRP.Data.Entities;
 using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using LantanaGroup.Link.Shared.Application.Services.Security;
+using LantanaGroup.Link.Shared.Application.Utilities;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
 
 namespace LantanaGroup.Link.DMRP.Business
@@ -38,10 +40,20 @@ namespace LantanaGroup.Link.DMRP.Business
     public interface IDmrpReportingPlanSync
     {
         /// <summary>
-        /// Reads the facility's plan for a period from DMRP and writes what changed.
+        /// Reads the facility's plan for a period from DMRP and writes what changed. DMRP is asked by the
+        /// NHSN org id stored for the facility.
         /// </summary>
         /// <exception cref="DmrpApiException">The API could not be read; nothing is written.</exception>
         Task<DmrpSyncResult> SyncAsync(string facilityId, int month, int year,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Syncs a facility that is being saved. DMRP is asked by the NHSN org id on
+        /// <paramref name="facility"/>, because the stored one is either missing (a create) or about to
+        /// change (an update).
+        /// </summary>
+        /// <exception cref="DmrpApiException">The API could not be read; nothing is written.</exception>
+        Task<DmrpSyncResult> SyncAsync(FacilityModel facility, int month, int year,
             CancellationToken cancellationToken = default);
     }
 
@@ -64,16 +76,19 @@ namespace LantanaGroup.Link.DMRP.Business
         private readonly IDmrpApiClient _client;
         private readonly IEntityRepository<FacilityReportingPlan> _plans;
         private readonly IEntityRepository<MeasureMapping> _measureMappings;
+        private readonly IFacilityNhsnOrgIdSource _nhsnOrgIds;
         private readonly ILogger<DmrpReportingPlanSync> _logger;
 
         public DmrpReportingPlanSync(IDmrpApiClient client,
             IEntityRepository<FacilityReportingPlan> plans,
             IEntityRepository<MeasureMapping> measureMappings,
+            IFacilityNhsnOrgIdSource nhsnOrgIds,
             ILogger<DmrpReportingPlanSync> logger)
         {
             _client = client ?? throw new ArgumentNullException(nameof(client));
             _plans = plans ?? throw new ArgumentNullException(nameof(plans));
             _measureMappings = measureMappings ?? throw new ArgumentNullException(nameof(measureMappings));
+            _nhsnOrgIds = nhsnOrgIds ?? throw new ArgumentNullException(nameof(nhsnOrgIds));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
@@ -82,7 +97,27 @@ namespace LantanaGroup.Link.DMRP.Business
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(facilityId);
 
-            var entries = await _client.GetReportingPlanAsync(facilityId, month, year, cancellationToken);
+            var storedNhsnOrgId = await _nhsnOrgIds.GetNhsnOrgIdAsync(facilityId, cancellationToken);
+
+            return await SyncAsync(facilityId, NhsnOrgIdResolver.Resolve(storedNhsnOrgId, facilityId), month, year,
+                cancellationToken);
+        }
+
+        public Task<DmrpSyncResult> SyncAsync(FacilityModel facility, int month, int year,
+            CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(facility);
+            ArgumentException.ThrowIfNullOrWhiteSpace(facility.FacilityId);
+
+            return SyncAsync(facility.FacilityId, NhsnOrgIdResolver.Resolve(facility.NhsnOrgId, facility.FacilityId),
+                month, year, cancellationToken);
+        }
+
+        // DMRP knows the facility by its NHSN org id. The rows written stay keyed by the facility id.
+        private async Task<DmrpSyncResult> SyncAsync(string facilityId, string nhsnOrgId, int month, int year,
+            CancellationToken cancellationToken)
+        {
+            var entries = await _client.GetReportingPlanAsync(nhsnOrgId, month, year, cancellationToken);
 
             if (entries.Count == 0)
             {

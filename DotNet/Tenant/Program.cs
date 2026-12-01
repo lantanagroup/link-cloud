@@ -154,6 +154,7 @@ namespace Tenant
             // DMRP is not deployed separately; it layers NHSN measure enrollment onto this service when
             // enabled, and is inert otherwise. Its entities live in TenantDbContext.
             builder.Services.AddScoped<IFacilityExistence, TenantFacilityExistence>();
+            builder.Services.AddScoped<IFacilityNhsnOrgIdSource, TenantFacilityNhsnOrgIdSource>();
             builder.Services.AddScoped<TenantFacilityDirectory>();
             builder.Services.AddScoped<IFacilityTimeZoneSource>(sp => sp.GetRequiredService<TenantFacilityDirectory>());
             builder.Services.AddScoped<IFacilityDirectory>(sp => sp.GetRequiredService<TenantFacilityDirectory>());

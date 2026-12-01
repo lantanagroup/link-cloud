@@ -1,4 +1,5 @@
-﻿using LantanaGroup.Link.Shared.Application.Extensions.Security;
+﻿using LantanaGroup.Link.Shared.Application.Error.Exceptions;
+using LantanaGroup.Link.Shared.Application.Extensions.Security;
 using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
@@ -125,7 +126,8 @@ public class TenantApiService : ITenantApiService
 
         if (response.StatusCode == HttpStatusCode.NotFound)
         {
-            throw new InvalidOperationException($"No Facility Config found for ({sanitizedFacilityId}). Status Code: {response.StatusCode}");
+            throw new TenantFacilityNotFoundException(
+                $"No Facility Config found for ({sanitizedFacilityId}). Status Code: {response.StatusCode}");
         }
 
         _logger.LogError("Error checking if facility ({sanitizedFacilityId}) exists in Tenant Service. Status Code: {statusCode}", sanitizedFacilityId, response.StatusCode);
