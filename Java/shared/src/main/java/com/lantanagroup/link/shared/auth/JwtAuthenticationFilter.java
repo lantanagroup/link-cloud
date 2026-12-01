@@ -124,7 +124,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         logger.warn("Token Validation failed !!");
       }
     } catch (Exception e) {
-        handlerExceptionResolver.resolveException(request, response, null, e);
+        if (handlerExceptionResolver.resolveException(request, response, null, e) == null) {
+          throw new ServletException(e);
+        }
+        return;
     }
 
     filterChain.doFilter(request, response);

@@ -5,15 +5,19 @@ import com.azure.security.keyvault.secrets.models.KeyVaultSecret;
 import com.lantanagroup.link.shared.config.AuthenticationConfig;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.servlet.HandlerExceptionResolver;
+import org.springframework.web.servlet.ModelAndView;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
@@ -162,5 +166,32 @@ public class JwtAuthenticationFilterTest {
 
     Assertions.assertNotNull(chain.getRequest(), "Filter chain should proceed for anonymous access");
     Assertions.assertNull(SecurityContextHolder.getContext().getAuthentication());
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void claimsFailureDoesNotContinueTheFilterChain(boolean handled) throws Exception {
+    var config = createConfig(SIGNING_KEY);
+    var jwtService = Mockito.mock(JwtService.class);
+    var filter = new JwtAuthenticationFilter(config, jwtService, exceptionResolver, Optional.empty());
+    var request = new MockHttpServletRequest();
+    request.addHeader("Authorization", "Bearer test-token");
+    var response = new MockHttpServletResponse();
+    var chain = new MockFilterChain();
+    var failure = new IllegalStateException("Could not read claims");
+    Mockito.when(jwtService.validateToken("test-token", SIGNING_KEY)).thenReturn(true);
+    Mockito.when(jwtService.getAllClaimsFromToken("test-token", SIGNING_KEY)).thenThrow(failure);
+    Mockito.when(exceptionResolver.resolveException(request, response, null, failure))
+        .thenReturn(handled ? new ModelAndView() : null);
+
+    if (handled) {
+      filter.doFilter(request, response, chain);
+    } else {
+      var exception = Assertions.assertThrows(ServletException.class, () -> filter.doFilter(request, response, chain));
+      Assertions.assertSame(failure, exception.getCause());
+    }
+
+    Assertions.assertNull(chain.getRequest());
+    Mockito.verify(exceptionResolver).resolveException(request, response, null, failure);
   }
 }
