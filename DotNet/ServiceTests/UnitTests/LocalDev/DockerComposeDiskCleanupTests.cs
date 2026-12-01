@@ -674,13 +674,14 @@ internal static class CleanupShells
 
     private static string PublishWindowsDockerShim()
     {
-        var root = Path.Combine(Path.GetTempPath(), "link-disk-cleanup-docker-shim");
+        // A fixed temp path reused a shim from another run and let two test processes publish into the same folder.
+        var root = Path.Combine(
+            Path.GetTempPath(),
+            "link-disk-cleanup-docker-shim",
+            $"{Environment.ProcessId}-{Guid.NewGuid():N}");
         var output = Path.Combine(root, "out");
         var exe = Path.Combine(output, "docker.exe");
-        if (File.Exists(exe))
-        {
-            return output;
-        }
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => DeleteShimDirectory(root);
 
         Directory.CreateDirectory(root);
         File.WriteAllText(Path.Combine(root, "docker-shim.csproj"), """
@@ -748,6 +749,23 @@ internal static class CleanupShells
         }
 
         return output;
+    }
+
+    private static void DeleteShimDirectory(string root)
+    {
+        try
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+        }
+        catch (UnauthorizedAccessException)
+        {
+        }
     }
 
     private static string? FindPwsh() => FindOnPath(OperatingSystem.IsWindows() ? "pwsh.exe" : "pwsh");
