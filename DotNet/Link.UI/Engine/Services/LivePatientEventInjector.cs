@@ -10,14 +10,24 @@ public sealed class LivePatientEventInjector(
     ISnapshotStore snapshotStore,
     IHubContext<RunHub> hub,
     ILogger<LivePatientEventInjector> logger,
-    RunSnapshotOrchestrator? snapshotWrites = null) : ILivePatientEventInjector
+    RunSnapshotOrchestrator? snapshotWrites = null,
+    TimeSpan? provisioningDrainTimeout = null) : ILivePatientEventInjector
 {
     public const string SnapshotDomain = "liveSimulation";
 
     // Same idea as the bounded log-publish wait: do not block cleanup forever.
-    private static readonly TimeSpan ProvisioningDrainTimeout = TimeSpan.FromSeconds(15);
+    // Tests pass a shorter timeout. Production leaves this null and gets 15 seconds.
+    private readonly TimeSpan _provisioningDrainTimeout = RequireTimeout(provisioningDrainTimeout);
 
     private readonly ConcurrentDictionary<Guid, LiveSession> _sessions = new();
+
+    private static TimeSpan RequireTimeout(TimeSpan? timeout)
+    {
+        var value = timeout ?? LiveProvisioningDrain.Timeout;
+        if (value < TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(nameof(timeout), "Provisioning drain timeout cannot be negative.");
+        return value;
+    }
 
     public LiveExpectedStateTracker OpenSession(
         Guid runId,
@@ -401,25 +411,45 @@ public sealed class LivePatientEventInjector(
         await PersistAsync(session, cancellationToken);
     }
 
-    public async Task DrainProvisioningAsync(Guid runId, CancellationToken cancellationToken = default)
+    public async Task<LiveProvisioningDrainResult> DrainProvisioningAsync(Guid runId, CancellationToken cancellationToken = default)
     {
         if (!_sessions.TryGetValue(runId, out var session))
-            return;
+            return LiveProvisioningDrainResult.Completed;
 
         var pending = session.StopAndPending(cancellationToken.IsCancellationRequested);
         try
         {
             // The caller's token is often already cancelled. Waiting on it would
             // return immediately and leave the upload running.
-            await pending.WaitAsync(ProvisioningDrainTimeout);
+            await pending.WaitAsync(_provisioningDrainTimeout);
+            return LiveProvisioningDrainResult.Completed;
         }
         catch (TimeoutException)
         {
             logger.LogWarning(
                 "Live provisioning for run {RunId} was still running after {TimeoutSeconds}s.",
                 runId,
-                (int)ProvisioningDrainTimeout.TotalSeconds);
+                (int)_provisioningDrainTimeout.TotalSeconds);
+            return LiveProvisioningDrainResult.TimedOut;
         }
+    }
+
+    public async Task DeferUntilProvisioningStopsAsync(Guid runId, Func<Task> work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        if (!_sessions.TryGetValue(runId, out var session))
+        {
+            // The call exited and the session was removed in the gap. Run now
+            // so the handoff is not lost.
+            await RunDeferredAsync(runId, work);
+            return;
+        }
+
+        if (!session.TrySchedule(work, out var runNow))
+            return;
+
+        if (runNow)
+            await RunDeferredAsync(runId, work);
     }
 
     public void CloseSession(Guid runId)
@@ -466,8 +496,27 @@ public sealed class LivePatientEventInjector(
         }
         finally
         {
-            if (session.ExitProvisioning())
+            var exit = session.ExitProvisioning();
+            if (exit.FinishClose)
                 RemoveClosedSession(session, deferred: true);
+            // The gate is not held here. Deferred cleanup takes the registry lock.
+            if (exit.DeferredWork != null)
+                await RunDeferredAsync(session.Tracker.RunId, exit.DeferredWork);
+        }
+    }
+
+    private async Task RunDeferredAsync(Guid runId, Func<Task> work)
+    {
+        try
+        {
+            await work();
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(
+                ex,
+                "Deferred cleanup for run {RunId} failed after live provisioning stopped.",
+                runId);
         }
     }
 
@@ -628,6 +677,8 @@ public sealed class LivePatientEventInjector(
             .Replace("\n", string.Empty)
             .SanitizeForLog() ?? string.Empty;
 
+    private readonly record struct ProvisioningExit(bool FinishClose, Func<Task>? DeferredWork);
+
     private sealed class LiveSession(
         LiveExpectedStateTracker tracker,
         ILiveCensusPublisher? censusPublisher,
@@ -637,6 +688,8 @@ public sealed class LivePatientEventInjector(
         private readonly CancellationTokenSource _provisioning = new();
         private CancellationTokenRegistration _runCancel;
         private TaskCompletionSource _idle = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private Func<Task>? _afterIdle;
+        private int _afterIdleState;
         private int _inFlight;
         private bool _stopped;
         private bool _closeRequested;
@@ -671,9 +724,10 @@ public sealed class LivePatientEventInjector(
             }
         }
 
-        public bool ExitProvisioning()
+        public ProvisioningExit ExitProvisioning()
         {
             TaskCompletionSource? done = null;
+            Func<Task>? deferred = null;
             var finishClose = false;
             lock (_gate)
             {
@@ -682,6 +736,13 @@ public sealed class LivePatientEventInjector(
                 if (_inFlight == 0)
                 {
                     done = _idle;
+                    if (_afterIdleState == 1)
+                    {
+                        deferred = _afterIdle;
+                        _afterIdle = null;
+                        _afterIdleState = 2;
+                    }
+
                     if (_closeRequested)
                     {
                         DisposeGate();
@@ -691,7 +752,34 @@ public sealed class LivePatientEventInjector(
             }
 
             done?.TrySetResult();
-            return finishClose;
+            return new ProvisioningExit(finishClose, deferred);
+        }
+
+        /// <summary>
+        /// Schedules <paramref name="work"/> under the gate. <paramref name="runNow"/>
+        /// is set when nothing is in flight, so the caller runs the work after
+        /// releasing the gate. Returns false when work was already taken.
+        /// </summary>
+        public bool TrySchedule(Func<Task> work, out bool runNow)
+        {
+            ArgumentNullException.ThrowIfNull(work);
+            lock (_gate)
+            {
+                runNow = false;
+                if (_afterIdleState != 0)
+                    return false;
+
+                if (_inFlight == 0)
+                {
+                    _afterIdleState = 2;
+                    runNow = true;
+                    return true;
+                }
+
+                _afterIdle = work;
+                _afterIdleState = 1;
+                return true;
+            }
         }
 
         public Task StopAndPending(bool cancelInFlight)

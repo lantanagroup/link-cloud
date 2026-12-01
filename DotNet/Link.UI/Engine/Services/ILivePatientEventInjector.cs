@@ -2,6 +2,25 @@
 
 namespace Automation.UI.Services;
 
+public enum LiveProvisioningDrainResult
+{
+    Completed,
+    TimedOut
+}
+
+public static class LiveProvisioningDrain
+{
+    public const int TimeoutSeconds = 15;
+
+    public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(TimeoutSeconds);
+
+    public const string DeferredNotice =
+        "Live provisioning still running after 15s; cleanup and release will run when it finishes.";
+
+    public const string DeferredReleaseNotice =
+        "Live provisioning still running after 15s; release will run when it finishes.";
+}
+
 public interface ILiveCensusPublisher
 {
     Task PublishAsync(PatientEventType eventType, string patientId, CancellationToken cancellationToken);
@@ -89,8 +108,17 @@ public interface ILivePatientEventInjector
     /// <summary>
     /// Refuses new generate, upload, and reference calls and waits for the ones
     /// already running. A cancelled token cancels those calls. The wait is bounded.
+    /// <see cref="LiveProvisioningDrainResult.TimedOut"/> means a call was still
+    /// running when the wait ended. That call may still be using run-scoped services.
     /// </summary>
-    Task DrainProvisioningAsync(Guid runId, CancellationToken cancellationToken = default);
+    Task<LiveProvisioningDrainResult> DrainProvisioningAsync(Guid runId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs <paramref name="work"/> once, now if provisioning is already idle,
+    /// otherwise when the last in-flight call exits. A second call does nothing.
+    /// Failures are logged and do not escape to the caller.
+    /// </summary>
+    Task DeferUntilProvisioningStopsAsync(Guid runId, Func<Task> work);
 
     Task RecordActualPopulationAsync(
         Guid runId,
