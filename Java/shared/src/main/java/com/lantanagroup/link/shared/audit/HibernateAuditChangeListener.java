@@ -21,10 +21,13 @@ import org.hibernate.type.descriptor.java.JavaType;
 import org.hibernate.type.format.FormatMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.BeanUtils;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -56,8 +59,9 @@ import java.util.Set;
  * </ul>
  * What it does not see: an update made by a query (JPQL or native) rather than through a loaded entity, a row
  * whose earlier values Hibernate never loaded, and collections kept in a table of their own. A column the
- * update does not write ({@code updatable = false}), on the row or in an embedded object, is passed over: the
- * database kept its value, whatever the object was given.
+ * update does not write is passed over, since the database kept its value, whatever the object was given:
+ * one that is {@code updatable = false}, on the row or in an embedded object, and, on a row that writes only
+ * what changed ({@code @DynamicUpdate}), one Hibernate did not find changed.
  */
 final class HibernateAuditChangeListener implements PostCommitUpdateEventListener {
     private static final Logger logger = LoggerFactory.getLogger(HibernateAuditChangeListener.class);
@@ -107,12 +111,15 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
                     skipped.add(i);
                 }
             }
+            skipped.addAll(notWrittenByADynamicUpdate(event, before.length));
             state.changes().addAll(changes(event, diff.rowKey(type, idProperty, event.getId()), type, idProperty,
                     persister.getPropertyNames(), persister.getPropertyTypes(), persister.getPropertyUpdateability(),
-                    before, after, skipped, false));
+                    before, after, skipped,
+                    maskedLinkColumns(persister, type, persister.getPropertyNames(), persister.getPropertyTypes()),
+                    false));
         } catch (RuntimeException e) {
             logger.warn("Audit property capture failed; the audit event will carry no changes for this row: {}",
-                    e.getClass().getName());
+                    AuditJson.escape(e.getClass().getName()));
         }
     }
 
@@ -140,15 +147,17 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
      * @param idProperty the id property, for the entity; null for an embedded object, which has none
      * @param updatable  which properties the row writes, or null where all of them are
      * @param skipped    positions to pass over
+     * @param hiddenByLink positions whose values are masked because a masked link maps the same column
      * @param masked     whether every value is masked, because the embedded object as a whole is
      */
     private List<PropertyChange> changes(PostUpdateEvent event, String rowKey, Class<?> type, String idProperty,
                                          String[] names, Type[] types, boolean[] updatable, Object[] before,
-                                         Object[] after, Set<Integer> skipped, boolean masked) {
+                                         Object[] after, Set<Integer> skipped, Set<Integer> hiddenByLink,
+                                         boolean masked) {
         Set<Integer> foreignKeys = foreignKeys(types, updatable, event.getFactory().getPersistenceUnitUtil(),
                 before, after, skipped);
         List<PropertyChange> changes = jsonColumns(event, rowKey, type, names, types, before, after, skipped, masked);
-        Set<Integer> hidden = new HashSet<>();
+        Set<Integer> hidden = new HashSet<>(hiddenByLink);
         Set<Integer> stored = stored(types, before, after, skipped, hidden);
         changes.addAll(diff.rowChanges(type, idProperty, rowKey, names, before, after, skipped, foreignKeys, stored,
                 hidden, masked));
@@ -166,15 +175,89 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
                 Set<Integer> innerSkipped = unfetched(innerBefore, innerAfter);
                 innerSkipped.addAll(notWritten(embedded));
                 changes.addAll(changes(event, rowKey, embedded.getReturnedClass(), null, embedded.getPropertyNames(),
-                        embedded.getSubtypes(), null, innerBefore, innerAfter, innerSkipped,
+                        embedded.getSubtypes(), null, innerBefore, innerAfter, innerSkipped, Set.of(),
                         masked || diff.isMasked(type, names[i])));
             } catch (RuntimeException e) {
                 // This embedded object is left out; the rest of the row is still reported.
-                logger.debug("Audit property capture skipped {} of {}: {}", names[i], type.getName(),
-                        e.getClass().getName());
+                logger.debug("Audit property capture skipped {} of {}: {}", AuditJson.escape(names[i]),
+                        AuditJson.escape(type.getName()), AuditJson.escape(e.getClass().getName()));
             }
         }
         return changes;
+    }
+
+    /**
+     * The positions a row that writes only what changed ({@code @DynamicUpdate}) left out of this update:
+     * every one Hibernate did not find changed. Whether a value changed is otherwise told here from what is
+     * stored, which can differ where Hibernate, going by the objects' {@code equals}, found no change; on
+     * such a row that column was not written, and the database kept its value. Empty for a row that writes
+     * every column, and where it cannot be told which were written.
+     */
+    private static Set<Integer> notWrittenByADynamicUpdate(PostUpdateEvent event, int length) {
+        Set<Integer> positions = new HashSet<>();
+        try {
+            int[] changed = event.getDirtyProperties();
+            if (changed == null || !event.getPersister().getEntityMetamodel().isDynamicUpdate()) {
+                return positions;
+            }
+            for (int i = 0; i < length; i++) {
+                positions.add(i);
+            }
+            for (int position : changed) {
+                positions.remove(position);
+            }
+        } catch (RuntimeException e) {
+            positions.clear();
+        }
+        return positions;
+    }
+
+    /**
+     * The positions of the simple properties that map the column of a masked link. An entity may map a
+     * foreign key twice, as a link it only reads and as a simple property it writes ({@code vendorId} beside
+     * {@code vendor}); the change is then reported through the simple property, and a mask put on the link
+     * ({@code @AuditMask}, or its name) must still hide it. The two are matched by the column they map, and by
+     * name as the reported names are: the link's with {@code Id} appended.
+     */
+    private Set<Integer> maskedLinkColumns(EntityPersister persister, Class<?> type, String[] names, Type[] types) {
+        Set<Integer> positions = new HashSet<>();
+        for (int i = 0; i < types.length && i < names.length; i++) {
+            try {
+                if (!(types[i] instanceof ManyToOneType) || names[i] == null || !diff.isMasked(type, names[i])) {
+                    continue;
+                }
+                Set<String> linkColumns = columns(persister, names[i]);
+                for (int j = 0; j < types.length && j < names.length; j++) {
+                    if (j == i || names[j] == null || types[j] instanceof ManyToOneType) {
+                        continue;
+                    }
+                    if (names[j].equalsIgnoreCase(names[i] + "Id")
+                            || !Collections.disjoint(linkColumns, columns(persister, names[j]))) {
+                        positions.add(j);
+                    }
+                }
+            } catch (RuntimeException e) {
+                // The link's columns cannot be read, so the name is what is left to match by.
+                for (int j = 0; j < names.length; j++) {
+                    if (names[j] != null && names[j].equalsIgnoreCase(names[i] + "Id")) {
+                        positions.add(j);
+                    }
+                }
+            }
+        }
+        return positions;
+    }
+
+    /** The columns a property of the row maps, each as {@code table.column}, lower-cased. */
+    private static Set<String> columns(EntityPersister persister, String name) {
+        Set<String> columns = new HashSet<>();
+        AttributeMapping attribute = persister.findAttributeMapping(name);
+        if (attribute != null) {
+            attribute.forEachSelectable((index, selectable) -> columns.add(
+                    (selectable.getContainingTableExpression() + "." + selectable.getSelectionExpression())
+                            .toLowerCase(Locale.ROOT)));
+        }
+        return columns;
     }
 
     /** The values of an embedded object's properties. One that is absent has no value for any of them. */
@@ -303,8 +386,8 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
                 }
             } catch (RuntimeException e) {
                 // This column is left out; the rest of the row is still reported.
-                logger.debug("Audit property capture skipped {} of {}: {}", names[i], type.getName(),
-                        e.getClass().getName());
+                logger.debug("Audit property capture skipped {} of {}: {}", AuditJson.escape(names[i]),
+                        AuditJson.escape(type.getName()), AuditJson.escape(e.getClass().getName()));
             }
         }
         return changes;
@@ -325,7 +408,9 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
      * <li>an array or a list of simple values, as a JSON array of its elements. The database may keep it as an
      * array of its own or as binary; neither reads as anything, so the elements are what is reported.</li>
      * </ul>
-     * A value that did not change is left alone, so nothing is run for it, and a null stays null. A property
+     * A value that did not change is left alone, and a null stays null. Whether one changed is asked of the
+     * value itself where it is a simple one; an object written through a converter is converted and its
+     * stored forms compared, since its class may call two objects equal that are stored differently. A property
      * whose conversion fails here is skipped rather than reported wrongly. Only single-column properties are
      * looked at: a collection kept in its own table is Hibernate's to load, and is never touched.
      * <p>
@@ -338,16 +423,30 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
                                 Set<Integer> hidden) {
         Set<Integer> stored = new HashSet<>();
         for (int i = 0; i < types.length && i < before.length && i < after.length; i++) {
-            if (skipped.contains(i) || !(types[i] instanceof BasicType<?> type)
-                    || Objects.equals(before[i], after[i])) {
+            if (skipped.contains(i) || !(types[i] instanceof BasicType<?> type) || before[i] == after[i]) {
+                continue;
+            }
+            // An object written through a converter is not asked whether it equals what it was: its class
+            // may compare a key alone, and the update writes the column all the same, so what the converter
+            // stores is what says whether it changed. A simple value's own answer is taken.
+            if (Objects.equals(before[i], after[i])
+                    && !(isConverted(type) && !(isSimple(before[i]) && isSimple(after[i])))) {
                 continue;
             }
             try {
                 boolean hides = diff.hidesValues(before[i]) || diff.hidesValues(after[i]);
                 if (type instanceof ConvertedBasicType<?> converted
                         && converted.getValueConverter() instanceof JpaAttributeConverter<?, ?> converter) {
-                    before[i] = toStored(converter, before[i]);
-                    after[i] = toStored(converter, after[i]);
+                    Object storedBefore = toStored(converter, before[i]);
+                    Object storedAfter = toStored(converter, after[i]);
+                    if (Objects.deepEquals(storedBefore, storedAfter)) {
+                        // Stored as it was: nothing changed in the database, so the two values, which may
+                        // differ as the object has them, are not compared in its place.
+                        skipped.add(i);
+                        continue;
+                    }
+                    before[i] = storedBefore;
+                    after[i] = storedAfter;
                     hides = hides || hidesNamesIfJson(before[i]) || hidesNamesIfJson(after[i]);
                 } else if (before[i] instanceof byte[] || after[i] instanceof byte[]) {
                     // Bytes already read as base64.
@@ -382,6 +481,10 @@ final class HibernateAuditChangeListener implements PostCommitUpdateEventListene
         }
         JsonNode tree = AuditJson.tree(trimmed);
         return tree != null && diff.hidesValues(tree);
+    }
+
+    private static boolean isSimple(Object value) {
+        return value == null || BeanUtils.isSimpleValueType(value.getClass());
     }
 
     @SuppressWarnings("unchecked")

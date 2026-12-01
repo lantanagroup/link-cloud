@@ -21,6 +21,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TimeZone;
+import java.util.regex.Pattern;
 
 /**
  * The JSON settings of {@code AuditableEventOccurred}, independent of any service's Jackson configuration.
@@ -30,6 +31,7 @@ final class AuditJson {
             .with(JsonWriteFeature.ESCAPE_NON_ASCII)
             .with(new DeleteEscapes());
     private static final ObjectMapper TREE_READER = new ObjectMapper();
+    private static final Pattern NOT_A_LETTER_OR_DIGIT = Pattern.compile("[^\\p{L}\\p{Nd}]");
 
     private AuditJson() {
     }
@@ -50,9 +52,10 @@ final class AuditJson {
 
     /**
      * Where two JSON texts differ: the path of every value that is not the same in both. A path is the field
-     * names leading to the value, each as {@link #pathName} writes it and after a slash; positions in an array are left out, so every
-     * item of a list shares the list's path. A field that is absent and one that is null are the same. An array
-     * that changed length, or a value that changed kind, differs as a whole at its own path.
+     * names leading to the value, each as {@link #pathName} writes it and after a slash; positions in an array
+     * are left out, so every item of a list shares the list's path. A field that is absent and one that is
+     * null are the same. An array that changed length, or a value that changed kind, differs as a whole at
+     * its own path.
      * <p>
      * Null when either text cannot be read as JSON. Never throws.
      */
@@ -82,7 +85,7 @@ final class AuditJson {
      * {@code start_hour}) read the same.
      */
     static String pathName(String name) {
-        return name.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{Nd}]", "");
+        return NOT_A_LETTER_OR_DIGIT.matcher(name.toLowerCase(Locale.ROOT)).replaceAll("");
     }
 
     /**
@@ -145,7 +148,20 @@ final class AuditJson {
         try {
             return LOG_WRITER.writeValueAsString(event);
         } catch (Exception e) {
-            return String.valueOf(event).replace('\r', ' ').replace('\n', ' ');
+            return unwritten(event);
+        }
+    }
+
+    /**
+     * What is logged of an event that could not be written as JSON: its text, escaped as a value in the line
+     * is. The line is the only copy there is of an event that was not published, so its content is kept
+     * rather than replaced; only where even that text cannot be had does a fixed line stand in. Never throws.
+     */
+    static String unwritten(Object event) {
+        try {
+            return escape(String.valueOf(event));
+        } catch (RuntimeException e) {
+            return "(the audit event could not be written to the log)";
         }
     }
 

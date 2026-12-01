@@ -101,4 +101,33 @@ public class AuditMaskingTest {
         Assertions.assertEquals(TIMESTAMP_NAMES.size(), masking.timestampNames().size());
         Assertions.assertFalse(masking.isMasked("Title"));
     }
+
+    /** A masked name is the same name however its words are joined. */
+    @Test
+    public void isMasked_whateverTheSeparators() {
+        AuditMasking masking = shared();
+
+        Assertions.assertTrue(masking.isMasked("connection_string"));
+        Assertions.assertTrue(masking.isMasked("Connection-String"));
+        Assertions.assertTrue(masking.isMasked("pass_phrase"));
+        Assertions.assertTrue(masking.isMasked("ke_y"), "a pattern is matched the same way");
+        Assertions.assertFalse(masking.isMasked("connection_strings"));
+        Assertions.assertFalse(masking.isMasked("_"));
+        Assertions.assertFalse(masking.isMasked("Title"));
+    }
+
+    /** What a service adds is matched the same way, and a pattern of separators alone does not mask everything. */
+    @Test
+    public void isMasked_addedNamesAndPatterns_whateverTheSeparators() {
+        AuditMasking masking = new AuditMasking(List.of(a -> a
+                .addName("door_code")
+                .addPattern("*_pin")
+                .addPattern("*_*")));
+
+        Assertions.assertTrue(masking.isMasked("doorCode"));
+        Assertions.assertTrue(masking.isMasked("user_pin"));
+        Assertions.assertTrue(masking.isMasked("userPin"));
+        Assertions.assertTrue(masking.isMasked("start_hour"), "the pattern as it was written still matches");
+        Assertions.assertFalse(masking.isMasked("Title"));
+    }
 }

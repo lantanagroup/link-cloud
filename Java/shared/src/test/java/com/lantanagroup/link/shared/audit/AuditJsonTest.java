@@ -99,6 +99,34 @@ public class AuditJsonTest {
         Assertions.assertTrue(line.contains("a\\nb"), line);
     }
 
+    /** The line that stands in for the JSON keeps the event's text and lets no control character through. */
+    @Test
+    public void unwritten_keepsTheTextAndEscapesEveryControlCharacter() {
+        Object event = new Object() {
+            @Override
+            public String toString() {
+                return "note=a\nb\u0007c\u00e9";
+            }
+        };
+
+        String line = AuditJson.unwritten(event);
+
+        Assertions.assertEquals("note=a\\nb\\u0007c\\u00E9".toLowerCase(), line.toLowerCase());
+        Assertions.assertTrue(line.chars().allMatch(c -> c >= 0x20 && c < 0x7f), line);
+    }
+
+    @Test
+    public void unwritten_ofAnEventWhoseTextCannotBeHad_isAFixedLine() {
+        Object event = new Object() {
+            @Override
+            public String toString() {
+                throw new IllegalStateException("no text");
+            }
+        };
+
+        Assertions.assertEquals("(the audit event could not be written to the log)", AuditJson.unwritten(event));
+    }
+
     private static AuditEventMessage minimalEvent(Instant eventDate) {
         return new AuditEventMessage(null, null, null, eventDate, null, null, AuditAction.UPDATE,
                 null, null, null, null, null);

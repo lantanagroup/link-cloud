@@ -664,10 +664,51 @@ public class HibernateAuditChangeListenerTest {
         }
     }
 
+    /**
+     * A row whose foreign key is mapped twice, as Gadget's is, with the link marked: the simple property that
+     * writes the column is not named after the link, so only the column says the two are one.
+     */
+    @Entity(name = "Gizmo")
+    public static class Gizmo {
+        @Id
+        private Long id;
+        @Column(name = "maker_id")
+        private Long makerRef;
+        @AuditMask
+        @ManyToOne(fetch = FetchType.LAZY)
+        @JoinColumn(name = "maker_id", insertable = false, updatable = false)
+        private Owner maker;
+
+        public Gizmo() {
+        }
+
+        Gizmo(Long id, Long makerRef) {
+            this.id = id;
+            this.makerRef = makerRef;
+        }
+
+        public Long getId() {
+            return id;
+        }
+
+        public Long getMakerRef() {
+            return makerRef;
+        }
+
+        public void setMakerRef(Long makerRef) {
+            this.makerRef = makerRef;
+        }
+
+        public Owner getMaker() {
+            return maker;
+        }
+    }
+
     @BeforeAll
     public static void startHibernate() {
         sessionFactory = new Configuration()
                 .addAnnotatedClass(Widget.class)
+                .addAnnotatedClass(Gizmo.class)
                 .addAnnotatedClass(Ledger.class)
                 .addAnnotatedClass(Credential.class)
                 .addAnnotatedClass(Passkey.class)
@@ -699,6 +740,7 @@ public class HibernateAuditChangeListenerTest {
         inTransaction(session -> {
             session.createMutationQuery("delete from Widget").executeUpdate();
             session.createMutationQuery("delete from Gadget").executeUpdate();
+            session.createMutationQuery("delete from Gizmo").executeUpdate();
             session.createMutationQuery("delete from Badge").executeUpdate();
             session.createMutationQuery("delete from Panel").executeUpdate();
             session.persist(new Panel(9L));
@@ -733,6 +775,7 @@ public class HibernateAuditChangeListenerTest {
             tagged.setPhrase("hunter2");
             session.persist(tagged);
             session.persist(new Gadget(7L, 10L));
+            session.persist(new Gizmo(8L, 10L));
             session.persist(new Credential("tok-1", "Primary"));
         });
     }
@@ -1033,6 +1076,20 @@ public class HibernateAuditChangeListenerTest {
                 captured());
     }
 
+    /**
+     * The link is masked and is not what reports the change: the simple property that writes its column does.
+     * The mask is the column's, so that property's values are masked, and the change is still reported once.
+     */
+    @Test
+    public void maskedLinkWhoseColumnASimplePropertyWrites_masksThatProperty() {
+        serveRequest(true);
+
+        inTransaction(session -> session.find(Gizmo.class, 8L).setMakerRef(20L));
+
+        Assertions.assertEquals(List.of(new PropertyChange(
+                "MakerRef", AuditMasking.REDACTED, AuditMasking.REDACTED, "Gizmo", "8")), captured());
+    }
+
     @Test
     public void foreignKeyMappedAsASimplePropertyToo_isReportedOnce() {
         serveRequest(true);
@@ -1304,6 +1361,8 @@ public class HibernateAuditChangeListenerTest {
 
         Assertions.assertDoesNotThrow(() -> listener().onPostUpdate(event));
         Assertions.assertTrue(captured().isEmpty());
+        // The listener got as far as the read that fails, so it is the failure that was swallowed.
+        Mockito.verify(event).getOldState();
     }
 
     /** The warnings a registrar that cannot attach logs, taken while the action runs. */
@@ -1314,12 +1373,13 @@ public class HibernateAuditChangeListenerTest {
                 new ch.qos.logback.core.read.ListAppender<>();
         logs.start();
         registrarLogger.addAppender(logs);
+        boolean additive = registrarLogger.isAdditive();
         registrarLogger.setAdditive(false);
         try {
             action.run();
         } finally {
             registrarLogger.detachAppender(logs);
-            registrarLogger.setAdditive(true);
+            registrarLogger.setAdditive(additive);
         }
         return logs.list.stream().filter(e -> e.getLevel() == ch.qos.logback.classic.Level.WARN).toList();
     }

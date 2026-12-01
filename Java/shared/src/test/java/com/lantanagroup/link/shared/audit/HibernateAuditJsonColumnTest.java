@@ -292,6 +292,40 @@ public class HibernateAuditJsonColumnTest {
         }
     }
 
+    /**
+     * A property written in snake case and stored in camel case. The two read as one name, so the property is
+     * read field by field; the masked name {@code ConnectionString} is the stored one.
+     */
+    public static class Dsn {
+        private String host;
+        @com.fasterxml.jackson.annotation.JsonProperty("connectionString")
+        private String connection_string;
+
+        public Dsn() {
+        }
+
+        Dsn(String host, String connection_string) {
+            this.host = host;
+            this.connection_string = connection_string;
+        }
+
+        public String getHost() {
+            return host;
+        }
+
+        public void setHost(String host) {
+            this.host = host;
+        }
+
+        public String getConnection_string() {
+            return connection_string;
+        }
+
+        public void setConnection_string(String connection_string) {
+            this.connection_string = connection_string;
+        }
+    }
+
     /** A property whose member has a harmless name and is stored under a secret-like one. */
     public static class Keyring {
         @com.fasterxml.jackson.annotation.JsonProperty("password")
@@ -445,11 +479,96 @@ public class HibernateAuditJsonColumnTest {
         }
     }
 
+    /** Stores text in lower case, so two values that differ only in case are stored as one. */
+    public static class LowerCaseConverter implements jakarta.persistence.AttributeConverter<String, String> {
+        @Override
+        public String convertToDatabaseColumn(String text) {
+            return text == null ? null : text.toLowerCase(java.util.Locale.ROOT);
+        }
+
+        @Override
+        public String convertToEntityAttribute(String column) {
+            return column;
+        }
+    }
+
+    /** Writes a keyed object into one text column, label and all. */
+    public static class KeyedConverter implements jakarta.persistence.AttributeConverter<Keyed, String> {
+        @Override
+        public String convertToDatabaseColumn(Keyed keyed) {
+            return keyed == null ? null : keyed.getKey() + ":" + keyed.getLabel();
+        }
+
+        @Override
+        public Keyed convertToEntityAttribute(String column) {
+            if (column == null) {
+                return null;
+            }
+            int colon = column.indexOf(':');
+            return new Keyed(Integer.parseInt(column.substring(0, colon)), column.substring(colon + 1));
+        }
+    }
+
+    /** A row whose update writes only the columns Hibernate found changed. */
+    @Entity(name = "Sketch")
+    @org.hibernate.annotations.DynamicUpdate
+    public static class Sketch {
+        @Id
+        private Long id;
+        private String title;
+        @JdbcTypeCode(SqlTypes.JSON)
+        private Keyed keyed;
+        @jakarta.persistence.Convert(converter = KeyedConverter.class)
+        private Keyed pinned;
+
+        public Sketch() {
+        }
+
+        Sketch(Long id, String title) {
+            this.id = id;
+            this.title = title;
+            this.keyed = new Keyed(1, "k-old");
+            this.pinned = new Keyed(1, "p-old");
+        }
+
+        public Long getId() {
+            return id;
+        }
+
+        public String getTitle() {
+            return title;
+        }
+
+        public void setTitle(String title) {
+            this.title = title;
+        }
+
+        public Keyed getKeyed() {
+            return keyed;
+        }
+
+        public void setKeyed(Keyed keyed) {
+            this.keyed = keyed;
+        }
+
+        public Keyed getPinned() {
+            return pinned;
+        }
+
+        public void setPinned(Keyed pinned) {
+            this.pinned = pinned;
+        }
+    }
+
     @Entity(name = "Plan")
     public static class Plan {
         @Id
         private Long id;
         private String title;
+        @jakarta.persistence.Convert(converter = KeyedConverter.class)
+        private Keyed pinned;
+        @jakarta.persistence.Convert(converter = LowerCaseConverter.class)
+        private String code;
         @JdbcTypeCode(SqlTypes.JSON)
         private Schedule schedule;
         @JdbcTypeCode(SqlTypes.JSON)
@@ -475,6 +594,8 @@ public class HibernateAuditJsonColumnTest {
         private Alias alias;
         @JdbcTypeCode(SqlTypes.JSON)
         private Keyring keyring;
+        @JdbcTypeCode(SqlTypes.JSON)
+        private Dsn dsn;
         @JdbcTypeCode(SqlTypes.JSON)
         private Keyed keyed;
         @JdbcTypeCode(SqlTypes.JSON)
@@ -628,6 +749,30 @@ public class HibernateAuditJsonColumnTest {
             this.keyed = keyed;
         }
 
+        public Keyed getPinned() {
+            return pinned;
+        }
+
+        public void setPinned(Keyed pinned) {
+            this.pinned = pinned;
+        }
+
+        public String getCode() {
+            return code;
+        }
+
+        public void setCode(String code) {
+            this.code = code;
+        }
+
+        public Dsn getDsn() {
+            return dsn;
+        }
+
+        public void setDsn(Dsn dsn) {
+            this.dsn = dsn;
+        }
+
         public Keyring getKeyring() {
             return keyring;
         }
@@ -681,6 +826,7 @@ public class HibernateAuditJsonColumnTest {
     public static void startHibernate() {
         sessionFactory = new Configuration()
                 .addAnnotatedClass(Plan.class)
+                .addAnnotatedClass(Sketch.class)
                 .setProperty("hibernate.connection.driver_class", "org.h2.Driver")
                 .setProperty("hibernate.connection.url", "jdbc:h2:mem:audit-json;DB_CLOSE_DELAY=-1")
                 .setProperty("hibernate.hbm2ddl.auto", "create-drop")
@@ -704,6 +850,8 @@ public class HibernateAuditJsonColumnTest {
         RequestContextHolder.resetRequestAttributes();
         inTransaction(session -> {
             session.createMutationQuery("delete from Plan").executeUpdate();
+            session.createMutationQuery("delete from Sketch").executeUpdate();
+            session.persist(new Sketch(1L, "Rough"));
 
             Plan full = new Plan(1L, "Full");
             Schedule schedule = new Schedule("Daily", "AcuteCare");
@@ -724,7 +872,10 @@ public class HibernateAuditJsonColumnTest {
             full.setTally(new Tally(1));
             full.setAlias(new Alias("First"));
             full.setKeyring(new Keyring("hunter2"));
+            full.setDsn(new Dsn("db-1", "Server=a;Pwd=one"));
             full.setKeyed(new Keyed(1, "k-old"));
+            full.setPinned(new Keyed(1, "p-old"));
+            full.setCode("abc");
             full.setTwin(new Twin("l-1", "o-1"));
             full.setVaultTree(tree("{\"note\":\"first\",\"password\":\"hunter2\"}"));
             full.setRemarks(tree("{\"note\":\"first\"}"));
@@ -873,6 +1024,8 @@ public class HibernateAuditJsonColumnTest {
     public void timestampAloneChanging_reportsNothing() {
         inTransaction(session -> session.find(Plan.class, 1L).getSchedule().setUpdatedAt(new Date(2_000_000L)));
 
+        inTransaction(session -> Assertions.assertEquals(new Date(2_000_000L),
+                session.find(Plan.class, 1L).getSchedule().getUpdatedAt(), "the database stored the new timestamp"));
         Assertions.assertEquals(List.of(), summary());
     }
 
@@ -1000,7 +1153,10 @@ public class HibernateAuditJsonColumnTest {
         Assertions.assertTrue(after.contains("s-2") && after.contains("u-2"), after);
     }
 
-    /** A timestamp is never reported, but the field with no getter that changed beside it still is. */
+    /**
+     * A timestamp's change is not reported on its own, and the field with no getter that changed beside it
+     * still is: as the column's one value, which is everything stored in the column, the timestamp with it.
+     */
     @Test
     public void fieldWithNoGetterChangingBesideATimestamp_isReportedAsOneValue() {
         inTransaction(session -> {
@@ -1125,6 +1281,89 @@ public class HibernateAuditJsonColumnTest {
                 List.of("Keyed.Label@1:k-old>k-new", "Plan.Title@1:Full>Renamed"), summary());
         inTransaction(session -> Assertions.assertEquals(
                 "k-new", session.find(Plan.class, 1L).getKeyed().getLabel(), "the database stored the new label"));
+    }
+
+    /**
+     * A row that writes only the columns Hibernate found changed does not write this one: the object says it is
+     * equal to what it was, and Hibernate believes it. The database kept the old label, so nothing is reported
+     * for it, though the JSON of the two objects differs.
+     */
+    @Test
+    public void jsonObjectThatCallsItselfEqual_onARowThatWritesOnlyWhatChanged_isNotReported() {
+        inTransaction(session -> {
+            Sketch sketch = session.find(Sketch.class, 1L);
+            sketch.setKeyed(new Keyed(1, "k-new"));
+            sketch.setTitle("Renamed");
+        });
+
+        inTransaction(session -> Assertions.assertEquals(
+                "k-old", session.find(Sketch.class, 1L).getKeyed().getLabel(), "the database kept the old label"));
+        Assertions.assertEquals(List.of("Sketch.Title@1:Rough>Renamed"), summary());
+    }
+
+    /**
+     * The same through a converter. The object says it is equal to what it was, and the update writes the
+     * column all the same, new label included: what the converter stores is what says whether it changed.
+     * The value is one text holding the object's {@code key}, a name that is masked, so it is masked whole;
+     * that the change is reported at all is what is checked.
+     */
+    @Test
+    public void convertedObjectThatCallsItselfEqualThoughAFieldChanged_isStillReported() {
+        inTransaction(session -> {
+            Plan plan = session.find(Plan.class, 1L);
+            plan.setPinned(new Keyed(1, "p-new"));
+            plan.setTitle("Renamed");
+        });
+
+        inTransaction(session -> Assertions.assertEquals(
+                "p-new", session.find(Plan.class, 1L).getPinned().getLabel(), "the database stored the new label"));
+        Assertions.assertEquals(
+                List.of("Plan.Pinned@1:[redacted]>[redacted]", "Plan.Title@1:Full>Renamed"), summary());
+    }
+
+    /**
+     * The two values differ and the converter stores them as one, so the database holds what it held: nothing
+     * changed there, and the two values as the object has them are not reported in its place.
+     */
+    @Test
+    public void convertedValueStoredAsItWasThoughTheValueDiffers_isNotReported() {
+        inTransaction(session -> {
+            Plan plan = session.find(Plan.class, 1L);
+            plan.setCode("ABC");
+            plan.setTitle("Renamed");
+        });
+
+        Assertions.assertEquals(List.of("Plan.Title@1:Full>Renamed"), summary());
+    }
+
+    /** And on a row that writes only what changed, the converted column is not written, so it is not reported. */
+    @Test
+    public void convertedObjectThatCallsItselfEqual_onARowThatWritesOnlyWhatChanged_isNotReported() {
+        inTransaction(session -> {
+            Sketch sketch = session.find(Sketch.class, 1L);
+            sketch.setPinned(new Keyed(1, "p-new"));
+            sketch.setTitle("Renamed");
+        });
+
+        inTransaction(session -> Assertions.assertEquals(
+                "p-old", session.find(Sketch.class, 1L).getPinned().getLabel(), "the database kept the old label"));
+        Assertions.assertEquals(List.of("Sketch.Title@1:Rough>Renamed"), summary());
+    }
+
+    /**
+     * The member is {@code connection_string} and is stored as {@code connectionString}: one name, written two
+     * ways. It is read field by field, so the mask must hold for the name as the member writes it.
+     */
+    @Test
+    public void propertyWhoseNameIsMaskedUnderOtherSeparators_isMaskedFieldByField() {
+        inTransaction(session -> {
+            Dsn dsn = session.find(Plan.class, 1L).getDsn();
+            dsn.setHost("db-2");
+            dsn.setConnection_string("Server=a;Pwd=two");
+        });
+
+        Assertions.assertEquals(List.of(
+                "Dsn.Connection_string@1:[redacted]>[redacted]", "Dsn.Host@1:db-1>db-2"), summary());
     }
 
     /**

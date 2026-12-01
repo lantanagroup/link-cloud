@@ -462,6 +462,105 @@ public class AuditDiffTest {
         }
     }
 
+    /** Two kinds of item one list can hold: one shows its label through a getter, the other keeps it in a field. */
+    public static class LabelByGetter {
+        private final String label;
+
+        public LabelByGetter(String label) {
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+    }
+
+    public static class LabelByField {
+        public String label;
+
+        public LabelByField(String label) {
+            this.label = label;
+        }
+
+        public String getKind() {
+            return "field";
+        }
+    }
+
+    /** A class whose subclass marks a getter it overrides. */
+    public static class Tagged {
+        private final String label;
+
+        public Tagged(String label) {
+            this.label = label;
+        }
+
+        public String getLabel() {
+            return label;
+        }
+    }
+
+    public static class SealedTagged extends Tagged {
+        public SealedTagged(String label) {
+            super(label);
+        }
+
+        @Override
+        @AuditMask
+        public String getLabel() {
+            return super.getLabel();
+        }
+    }
+
+    /** An id made of two values, one of which must not be shown, written as one text that shows both. */
+    public static class WingAndPin {
+        private final String wing;
+        @AuditMask
+        private final String pin;
+
+        public WingAndPin(String wing, String pin) {
+            this.wing = wing;
+            this.pin = pin;
+        }
+
+        public String getWing() {
+            return wing;
+        }
+
+        public String getPin() {
+            return pin;
+        }
+
+        @Override
+        public String toString() {
+            return wing + "/" + pin;
+        }
+    }
+
+    /** An id made of two ordinary values. */
+    public static class WingAndRoom {
+        private final String wing;
+        private final int room;
+
+        public WingAndRoom(String wing, int room) {
+            this.wing = wing;
+            this.room = room;
+        }
+
+        public String getWing() {
+            return wing;
+        }
+
+        public int getRoom() {
+            return room;
+        }
+
+        @Override
+        public String toString() {
+            return wing + "/" + room;
+        }
+    }
+
     /** An ordinary id kept in a field with no getter. */
     public static class FieldOnlyKey {
         private final Long id;
@@ -611,6 +710,72 @@ public class AuditDiffTest {
     @Test
     public void rowKey_ofAMaskedIdWithNoGetter_isRedacted() {
         Assertions.assertEquals(AuditMasking.REDACTED, diff.rowKey(FieldOnlyMaskedKey.class, "code", "c-8f3a91"));
+    }
+
+    /**
+     * The items share their list's path, so the label one item shows through a getter would count as read for
+     * the item that keeps its label in a field, and that item's change would be left out. A list holding
+     * items of different classes is not read item by item, and the caller reports the column as one value.
+     */
+    @Test
+    public void objectChanges_ofAListHoldingItemsOfDifferentClasses_isNotReadItemByItem() {
+        List<Object> before = List.of(new LabelByGetter("a"), new LabelByField("x"));
+        List<Object> after = List.of(new LabelByGetter("b"), new LabelByField("y"));
+
+        Assertions.assertNull(diff.objectChanges(before, after, "1", false));
+    }
+
+    @Test
+    public void objectChanges_ofAListHoldingItemsOfOneClass_isReadItemByItem() {
+        List<Object> before = List.of(new LabelByGetter("a"), new LabelByGetter("x"));
+        List<Object> after = List.of(new LabelByGetter("b"), new LabelByGetter("y"));
+
+        Assertions.assertEquals(List.of(
+                new PropertyChange("Label", "a", "b", "LabelByGetter", "1|1"),
+                new PropertyChange("Label", "x", "y", "LabelByGetter", "1|2")),
+                diff.objectChanges(before, after, "1", false).changes());
+    }
+
+    /**
+     * The id property is not marked, and one value inside the id is. The id is written as one text that shows
+     * every value in it, so the key is masked.
+     */
+    @Test
+    public void rowKey_ofACompositeIdHoldingAMaskedValue_isRedacted() {
+        Assertions.assertEquals(AuditMasking.REDACTED,
+                diff.rowKey(FieldOnlyKey.class, "id", new WingAndPin("east", "1234")));
+    }
+
+    @Test
+    public void rowKey_ofAnOrdinaryCompositeId_isItsText() {
+        Assertions.assertEquals("east/12", diff.rowKey(FieldOnlyKey.class, "id", new WingAndRoom("east", 12)));
+    }
+
+    /**
+     * The two are compared as the parent, which does not mask the property, and each value comes from its own
+     * getter: the subclass's is marked, so the value it returns must not be shown, whichever side it is on.
+     */
+    @Test
+    public void diff_parentAgainstASubclassThatMasksAGetter_masksTheProperty() {
+        List<PropertyChange> masked = List.of(
+                new PropertyChange("Label", AuditMasking.REDACTED, AuditMasking.REDACTED));
+
+        Assertions.assertEquals(masked, diff.diff(new Tagged("plain"), new SealedTagged("sealed")));
+        Assertions.assertEquals(masked, diff.diff(new SealedTagged("sealed"), new Tagged("plain")));
+        Assertions.assertEquals(List.of(new PropertyChange("Label", "a", "b")),
+                diff.diff(new Tagged("a"), new Tagged("b")), "the parent alone is not masked");
+    }
+
+    /** The same where the two are read field by field out of one column. */
+    @Test
+    public void objectChanges_parentAgainstASubclassThatMasksAGetter_masksTheProperty() {
+        List<PropertyChange> masked = List.of(
+                new PropertyChange("Label", AuditMasking.REDACTED, AuditMasking.REDACTED, "Tagged", "1"));
+
+        Assertions.assertEquals(masked,
+                diff.objectChanges(new Tagged("plain"), new SealedTagged("sealed"), "1", false).changes());
+        Assertions.assertEquals(masked,
+                diff.objectChanges(new SealedTagged("sealed"), new Tagged("plain"), "1", false).changes());
     }
 
     @Test

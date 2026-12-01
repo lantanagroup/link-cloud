@@ -75,27 +75,28 @@ final class AuditDiff {
                 } catch (RuntimeException e) {
                     String message = "Audit diff skipped property {} of {}: its getter failed ({})";
                     if (failedGetters.add(type.getName() + "#" + property.javaName())) {
-                        logger.warn(message, property.javaName(), type.getName(), e.getClass().getName());
+                        logger.warn(message, AuditJson.escape(property.javaName()), name(type), name(e));
                     } else {
-                        logger.debug(message, property.javaName(), type.getName(), e.getClass().getName());
+                        logger.debug(message, AuditJson.escape(property.javaName()), name(type), name(e));
                     }
                     continue;
                 }
-                PropertyChange change = change(property, oldValue, newValue, null, null, false);
+                PropertyChange change = change(property, oldValue, newValue, null, null,
+                        maskedByEither(type, before, after, property.javaName()));
                 if (change != null) {
                     changes.add(change);
                 }
             }
             return changes;
         } catch (RuntimeException e) {
-            logger.warn("Audit diff failed and was ignored: {}", e.getClass().getName());
+            logger.warn("Audit diff failed and was ignored: {}", name(e));
             return List.of();
         }
     }
 
     /**
      * The key a row's changes are reported under: its id as text, or masked when the id property is one of the
-     * values that must not be shown. Never throws.
+     * values that must not be shown, or is an object (an {@code @EmbeddedId}) holding one. Never throws.
      *
      * @param type       the entity class
      * @param idProperty the Java name of the id property, or null
@@ -115,6 +116,11 @@ final class AuditDiff {
                     return AuditMasking.REDACTED;
                 }
             }
+            // An id made of several values is written as one text that shows each of them, so one masked
+            // inside it masks the key. A simple id holds nothing inside.
+            if (hidesValues(id)) {
+                return AuditMasking.REDACTED;
+            }
             return AuditValues.text(id);
         } catch (RuntimeException e) {
             return null;
@@ -125,8 +131,8 @@ final class AuditDiff {
      * The changes one saved row went through, from the values a persistence provider held for it before and
      * after the save. The three arrays are parallel; a property the class does not compare (a collection, a
      * timestamp) is passed over, exactly as {@link #diff} passes over it. A simple value kept in a field with
-     * no getter is compared here though {@link #diff} cannot see it: the provider supplied its values. Each change names
-     * the entity and the row, which a change computed from two loose objects cannot. Never throws.
+     * no getter is compared here though {@link #diff} cannot see it: the provider supplied its values. Each
+     * change names the entity and the row, which a change computed from two loose objects cannot. Never throws.
      *
      * @param type           the class the properties belong to: the entity, or a class embedded in it, whose
      *                       changes then name that class as their entity and the owning row as their row
@@ -196,7 +202,7 @@ final class AuditDiff {
             return changes;
         } catch (RuntimeException e) {
             logger.warn("Audit could not read the changes of a saved {} row and ignored them: {}",
-                    type.getName(), e.getClass().getName());
+                    name(type), name(e));
             return List.of();
         }
     }
@@ -254,6 +260,23 @@ final class AuditDiff {
     }
 
     /**
+     * Whether the class of either value masks the property, where that is not the class the two are read as.
+     * A parent and its subclass are read as the parent, and the value of each comes from its own getter: a
+     * subclass that overrides one and marks it {@code @AuditMask} must mask it here too.
+     */
+    private boolean maskedByEither(Class<?> readAs, Object before, Object after, String javaName) {
+        return maskedByItsOwnClass(readAs, before, javaName) || maskedByItsOwnClass(readAs, after, javaName);
+    }
+
+    private boolean maskedByItsOwnClass(Class<?> readAs, Object value, String javaName) {
+        if (value == null) {
+            return false;
+        }
+        Class<?> own = ClassUtils.getUserClass(value);
+        return own != readAs && isMasked(own, javaName);
+    }
+
+    /**
      * Whether a property the class scan passed over, such as an embedded object, is masked: by
      * {@code @AuditMask} on its field or getter, or by name.
      */
@@ -284,8 +307,9 @@ final class AuditDiff {
      * Null when the value cannot be read this way, and the caller reports the column as one value instead: it
      * is not an object with getters (a map, a tree of JSON nodes, a list of simple values, a record), or
      * something inside it is not, or a list of objects changed length, where reading by position would hide
-     * the item added or removed. What comes back also says which properties were read, so the caller can tell
-     * whether the read accounts for everything that differs in what is stored. Never throws.
+     * the item added or removed, or holds objects of different classes. What comes back also says which
+     * properties were read, so the caller can tell whether the read accounts for everything that differs in
+     * what is stored. Never throws.
      *
      * @param masked whether every value is masked, because the column as a whole is
      */
@@ -323,6 +347,8 @@ final class AuditDiff {
         private final List<PropertyChange> changes = new ArrayList<>();
         private boolean passedOver;
         private final Set<String> read = new HashSet<>();
+        // The class the objects at each path were read as.
+        private final Map<String, Class<?>> readAs = new HashMap<>();
     }
 
     /** Reads one object, or one list of objects, into the walk; false when it cannot be read field by field. */
@@ -355,6 +381,13 @@ final class AuditDiff {
         if (type == null) {
             return false;
         }
+        // What is read at a path counts as read for every object at it, the items of a list sharing their
+        // list's path. That holds while they are all read as one class. Where they are not, a getter of one
+        // class would pass for having read a field another class keeps without one.
+        Class<?> readAs = walk.readAs.putIfAbsent(path, type);
+        if (readAs != null && readAs != type) {
+            return false;
+        }
         Map<String, Compared> simple = new HashMap<>();
         for (Compared property : compared.computeIfAbsent(type, this::compare)) {
             simple.put(property.javaName(), property);
@@ -371,6 +404,7 @@ final class AuditDiff {
             Object oldValue = before == null ? null : ReflectionUtils.invokeMethod(getter, before);
             Object newValue = after == null ? null : ReflectionUtils.invokeMethod(getter, after);
             Compared property = simple.get(name);
+            boolean hidden = masked || maskedByEither(type, before, after, name);
             if (property == null && isPassedOver(type, name)) {
                 walk.passedOver |= !AuditValues.text(oldValue).equals(AuditValues.text(newValue));
                 continue;
@@ -385,14 +419,14 @@ final class AuditDiff {
                 } else if (isListOfSimpleValues(oldValue) && isListOfSimpleValues(newValue)) {
                     oldValue = AuditValues.jsonArray(oldValue);
                     newValue = AuditValues.jsonArray(newValue);
-                } else if (walk(oldValue, newValue, rowKey, masked || property.masked(), walk, depth + 1,
+                } else if (walk(oldValue, newValue, rowKey, hidden || property.masked(), walk, depth + 1,
                         propertyPath)) {
                     continue;
                 } else {
                     return false;
                 }
             }
-            PropertyChange change = change(property, oldValue, newValue, entity, rowKey, masked);
+            PropertyChange change = change(property, oldValue, newValue, entity, rowKey, hidden);
             if (change != null) {
                 walk.changes.add(change);
             }
@@ -604,7 +638,7 @@ final class AuditDiff {
         if (b.isAssignableFrom(a)) {
             return b;
         }
-        logger.warn("Audit diff skipped: {} and {} are unrelated classes", a.getName(), b.getName());
+        logger.warn("Audit diff skipped: {} and {} are unrelated classes", name(a), name(b));
         return null;
     }
 
@@ -646,7 +680,8 @@ final class AuditDiff {
             result.add(new Compared(javaName, wireName, masked));
         }
         if (!maskedByAnnotation.isEmpty()) {
-            logger.info("Audit masks properties of {} through @AuditMask: {}", type.getName(), maskedByAnnotation);
+            logger.info("Audit masks properties of {} through @AuditMask: {}", name(type),
+                    AuditJson.escape(String.valueOf(maskedByAnnotation)));
         }
         return List.copyOf(result);
     }
@@ -672,7 +707,7 @@ final class AuditDiff {
                                 + "which getter shows the value. Every property of that class is masked until "
                                 + "@AuditMask is put on the getter that shows the field, or the field is given a "
                                 + "getter of its own name",
-                        fields.unmatched(), key.getName());
+                        AuditJson.escape(String.valueOf(fields.unmatched())), name(key));
             }
             return fields;
         });
@@ -706,6 +741,15 @@ final class AuditDiff {
      * @param unmatched the marked ones no getter of the class is named after, as written
      */
     private record MaskedFields(Set<String> masked, List<String> unmatched) {
+    }
+
+    /** The name of a class, or of a failure's class, escaped for a log as every argument to one is. */
+    private static String name(Class<?> type) {
+        return AuditJson.escape(type.getName());
+    }
+
+    private static String name(Throwable failure) {
+        return AuditJson.escape(failure.getClass().getName());
     }
 
     private static boolean isBookkeeping(AnnotatedElement element) {

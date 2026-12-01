@@ -41,6 +41,10 @@ private final AuditContext audit;
 @PutMapping("/{id}")
 @Auditable(action = AuditAction.UPDATE, resource = "Category")
 public void saveCategory(@PathVariable String id, @RequestBody Category category) {
+    // The event names the row by the id in the route, so the row that is saved must be that one.
+    if (!id.equals(category.getId())) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The id in the body must match the id in the URL");
+    }
     // The handler says only which of the two happened; what an update changed is captured from the save.
     if (!categoryRepository.existsById(id)) {
         audit.overrideAction(AuditAction.CREATE);
@@ -72,20 +76,30 @@ returns. So every property of that class is masked, and a WARN says so, until th
 that shows the field or the field is given a getter of its own name. What the mark does not follow is a second
 getter: where a marked field has its own getter and another getter returns the same value, mark that one too.
 
+A name on the shared list, or one a service adds, masks a property however the name is written: neither case nor
+separators count, so `ConnectionString` masks `connection_string` and `connection-string` too. The .NET services
+match a name whatever its case, and not whatever its separators.
+
 *A service on JPA gets them without asking.* Where the service has a Hibernate persistence unit, the mechanism
 attaches a listener to it (`HibernateAuditChangeListener`, the counterpart of the .NET
 `AuditPropertyChangeInterceptor`) and reads the changes from the saves an audited request makes. Each change names
 its `Entity` and `RowKey`, so a request that updates several rows says which row each change belongs to. A change is
 reported only once its transaction has committed, and only for a request whose handler is marked; a save made by a
 Kafka listener or a job is not watched. The handler does nothing, and must not also call `changes()` for the same
-entity, or every change appears twice. A row's simple values are reported whether or not the entity has getters for
+entity, or every change appears twice. The save has to be made on the thread that serves the request, because that
+is how the listener finds the request, when the save is flushed and again when it commits. Where a handler hands the
+write to another thread (an executor, `@Async`, a `DeferredResult` completed elsewhere), what that write changed is
+not captured. A row's simple values are reported whether or not the entity has getters for
 them: Hibernate supplies the values, so an entity it maps by its fields reads the same as one it maps by its getters.
 
 A foreign key is reported as it is in .NET. When a row is pointed at a different related row (a `@ManyToOne`, or
 the owning side of a `@OneToOne`), the change is the related row's id, under the property's name with `Id` appended:
 `vendor` moving from row 10 to row 20 is `VendorId`, `10` to `20`. The related row is not loaded to learn its id.
 An entity that also maps the column as a simple property (`vendorId` beside a read-only `vendor`) reports it once,
-through that property. `@AuditMask` on the link masks it.
+through that property. `@AuditMask` on the link masks it, whichever of the two reports the change.
+
+The `RowKey` is the row's id as text. Where the id is an object holding a masked value (an `@EmbeddedId` with a
+marked field), the key is `[redacted]`.
 
 A column whose stored form differs from its Java value is reported as it is in .NET too: as one property, in the
 form the database stores. That covers two kinds of column:
@@ -114,7 +128,8 @@ on the column it masks every field inside. Three things to know:
   differ only in case or separators (`label` and `label_`) when either changed, since the getter cannot be told
   from the field beside it. A getter that computes its value is reported like a stored field.
 - A list of objects that gained or lost an item is reported as one value too, so the item shows. The .NET
-  interceptor reads modified entries only, so there an added or removed item is not reported.
+  interceptor reads modified entries only, so there an added or removed item is not reported. A list holding
+  objects of different classes is reported as one value as well.
 - One value shows everything stored in it, so where anything inside is masked (`@AuditMask` on a field, getter or
   record component, or a masked name) the whole column is masked. The names that count include the ones the JSON is
   stored under, which need not be the member's: `@JsonProperty("password")` on `value` masks the column.
@@ -123,11 +138,15 @@ An array or a list of simple values kept in one column (`String[]`, or a `List<S
 reported as a JSON array of its elements, `["A","B"]`, as .NET reports one. That is how it reads whatever the database
 keeps: SQL Server has no array type, so there Hibernate stores it as binary.
 
-A value replaced with an equal one is not reported. Nor is a column the update does not write
-(`updatable = false`), on the row or in an embedded object, whatever the object was given: the database kept its
-value. Where the stored value is large enough to swamp the event, or holds anything that must not leave the
-service, mask the property with `@AuditMask` or by name, or set `propertyChanges = false` on the endpoint: a masked
-column is masked whole.
+A value replaced with an equal one is not reported. Whether an object kept in a JSON column or written through a
+converter changed is told from what is stored, not from its `equals`, which may compare a key alone. Nor is a
+column the update does not write reported, whatever the object was given, since the database kept its value: one
+that is `updatable = false`, on the row or in an embedded object, and, on an entity marked `@DynamicUpdate`, one
+Hibernate did not find changed.
+
+Where the stored value is large enough to swamp the event, or holds anything that must not leave the service, mask
+the property with `@AuditMask` or by name, or set `propertyChanges = false` on the endpoint: a masked column is
+masked whole.
 
 An embedded object (`@Embedded`) is reported the way .NET reports an owned type: each field of it that changed is a
 change of its own, with the embedded class as its `Entity` and the owning row's key as its `RowKey`. A station whose
