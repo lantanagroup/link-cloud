@@ -1010,24 +1010,61 @@
             return escapeHtml(toLabel(key));
         }
 
-        async function resolveFacilityConfiguration(parsed) {
+        // One ManifestData read for this page. The probe and the facility overlay
+        // share it. A 204, a failed response, or a network error is dropped so a
+        // later probe can try again once the manifest exists.
+        let manifestDataRequest = null;
+
+        function requestManifestData() {
+            if (manifestDataRequest)
+                return manifestDataRequest;
+
+            const request = fetch(`${manifestUrl}?id=${runId}`)
+                .then(async (response) => {
+                    if (!response.ok || response.status === 204) {
+                        if (manifestDataRequest === request)
+                            manifestDataRequest = null;
+                        return { available: false, manifest: null };
+                    }
+
+                    let manifest = null;
+                    try {
+                        manifest = await response.json();
+                    } catch {
+                        manifest = null;
+                    }
+
+                    return { available: true, manifest: manifest || null };
+                })
+                .catch((error) => {
+                    if (manifestDataRequest === request)
+                        manifestDataRequest = null;
+                    throw error;
+                });
+
+            manifestDataRequest = request;
+            return request;
+        }
+
+        function isFacilityConfigurationMode(parsed) {
             const mode = String(
-                parsed.facilityConfigurationMode ??
-                parsed.FacilityConfigurationMode ??
+                parsed?.facilityConfigurationMode ??
+                parsed?.FacilityConfigurationMode ??
                 ''
             ).trim().toLowerCase();
+            return mode === 'facility';
+        }
 
-            if (mode !== 'facility')
+        async function resolveFacilityConfiguration(parsed) {
+            if (!isFacilityConfigurationMode(parsed))
                 return;
 
             try {
-                const response = await fetch(`${manifestUrl}?id=${runId}`);
-
-                if (!response.ok || response.status === 204)
+                const result = await requestManifestData();
+                if (!result?.available)
                     return;
 
-                const manifest = await response.json();
-
+                const manifest = result.manifest;
                 if (!manifest)
                     return;
 
@@ -1093,12 +1130,9 @@
             const renderVersion = ++configRenderVersion;
             const container = document.getElementById('runConfigProps');
             if (!container) return;
-            container.innerHTML = '';
 
             const cohortCard = document.getElementById('cohortSummaryCard');
             const cohortBody = document.getElementById('cohortSummaryBody');
-            if (cohortCard) cohortCard.style.display = 'none';
-            if (cohortBody) cohortBody.innerHTML = '';
 
             const errorRow = document.getElementById('errorRow');
             const errorSpan = document.getElementById('error');
@@ -1122,10 +1156,6 @@
             const organizationResourceMapTemplateId = (parsed.organizationResourceMapTemplateId ?? parsed.OrganizationResourceMapTemplateId ?? '').toString().trim();
             if (organizationResourceMapTemplateId && !parsed.organizationResourceMapTemplateName)
                 parsed.organizationResourceMapTemplateName = await resolveTemplateName(orgResourceMapGetJsonUrl, organizationResourceMapTemplateId);
-
-            // Ignore outdated renders if a newer configuration render has started.
-            if (renderVersion !== configRenderVersion)
-                return;
 
             const importedIdCount = Array.isArray(parsed.importedPatientIds) ? parsed.importedPatientIds.length : 0;
             const importedBundleCount = Array.isArray(parsed.importedPatientBundles) ? parsed.importedPatientBundles.length : 0;
@@ -1187,6 +1217,8 @@
                 cleanupFhirData: 'Cleanup FHIR Data'
             };
 
+            const fragment = document.createDocumentFragment();
+
             Object.entries(parsed).forEach(([k, v]) => {
                 if (skip.has(k)) return;
                 if (v === null || v === undefined || v === '') return;
@@ -1220,23 +1252,11 @@
                     : 'au-value';
 
                 col.innerHTML = `<div class="au-summary-item"><span class="au-label">${escapeHtml(label)}</span><span class="${valueClass}">${display}</span></div>`;
-                container.appendChild(col);
+                fragment.appendChild(col);
             });
 
-            // Show error row only if there is an actual error.
-            if (errorRow && errorSpan) {
-                const hasError = errorSpan.textContent && errorSpan.textContent !== '-';
-                errorRow.style.display = hasError ? '' : 'none';
-            }
-
-            // Show the test config card if any properties were rendered.
-            const testConfigCard = document.getElementById('testConfigCard');
-            if (testConfigCard && container.children.length > 0) {
-                testConfigCard.style.display = '';
-            }
-
-            // Render cohort summary as a compact table.
-            if (cohortCard && cohortBody && Array.isArray(parsed.patientCohorts) && parsed.patientCohorts.length > 0) {
+            let cohortMarkup = '';
+            if (Array.isArray(parsed.patientCohorts) && parsed.patientCohorts.length > 0) {
                 const allMeasures = [...new Set(parsed.patientCohorts.flatMap(c => c.measureEligibilities ? Object.keys(c.measureEligibilities) : []))];
                 const measureCols = allMeasures.map(m => `<th>${escapeHtml(measureShortNames[m] || toLabel(m))}</th>`).join('');
 
@@ -1253,9 +1273,36 @@
                     return `<tr><td class="fw-semibold">${idx + 1}</td><td>${c?.patientCount ?? '-'}</td><td>${escapeHtml(String(min))}\u2013${escapeHtml(String(max))}</td><td>${escapeHtml(configLabel)}</td><td>${inpatientPattern}</td>${eligCells}</tr>`;
                 }).join('');
 
-                cohortBody.innerHTML =
+                cohortMarkup =
                     `<table class="au-cohort-summary-table"><thead><tr><th>#</th><th>Patients</th><th>Resources</th><th>Patient config</th><th>Inpatient Pattern</th>${measureCols}</tr></thead><tbody>${rows}</tbody></table>`;
-                cohortCard.style.display = '';
+            }
+
+            // Ignore outdated renders if a newer configuration render has started.
+            if (renderVersion !== configRenderVersion)
+                return;
+
+            container.replaceChildren(fragment);
+
+            // Show error row only if there is an actual error.
+            if (errorRow && errorSpan) {
+                const hasError = errorSpan.textContent && errorSpan.textContent !== '-';
+                errorRow.style.display = hasError ? '' : 'none';
+            }
+
+            // Show the test config card if any properties were rendered.
+            const testConfigCard = document.getElementById('testConfigCard');
+            if (testConfigCard && container.children.length > 0) {
+                testConfigCard.style.display = '';
+            }
+
+            if (cohortCard && cohortBody) {
+                if (cohortMarkup) {
+                    cohortBody.innerHTML = cohortMarkup;
+                    cohortCard.style.display = '';
+                } else {
+                    cohortBody.innerHTML = '';
+                    cohortCard.style.display = 'none';
+                }
             }
         }
 
@@ -2805,12 +2852,14 @@
         let manifestButtonVisible = false;
         function probeManifest() {
             if (manifestButtonVisible) return;
-            fetch(`${manifestUrl}?id=${runId}`).then(r => {
-                if (r.ok && r.status !== 204) {
-                    manifestButtonVisible = true;
-                    tryShowManifestButton();
+            requestManifestData().then(result => {
+                if (manifestButtonVisible || !result?.available) return;
+                manifestButtonVisible = true;
+                tryShowManifestButton();
+                let parsed = null;
+                try { parsed = JSON.parse(runConfigurationJson || ''); } catch { parsed = null; }
+                if (isFacilityConfigurationMode(parsed))
                     renderConfigProperties(runConfigurationJson);
-                }
             }).catch(() => {});
         }
         probeManifest();
