@@ -1,9 +1,23 @@
 # Opt-in disk cleanup for this repository's docker compose project.
 #
-# Always, bound to this repository's compose file and project name
-# (-f and -p, so COMPOSE_FILE and COMPOSE_PROJECT_NAME cannot redirect it):
+# The project name is this directory's name, lowercased, with every
+# character outside [a-z0-9_-] removed. It must start with a letter or
+# digit. That is the name compose uses when nothing overrides it. Every
+# compose command passes it with -p and this repository's compose file
+# with -f. The script does not ask compose which name to use: compose
+# would also read COMPOSE_PROJECT_NAME from the process environment and
+# from the .env file next to docker-compose.yml. Unsetting the process
+# variable does not stop the .env value from being used.
+#
+# When the process environment or that .env file names a different
+# project, the script prints each name and where it came from. An
+# interactive run asks which one to clean and aborts if you press Enter.
+# A non-interactive run stops unless -ProjectName is one of those names.
+# A name that matches none of them is refused.
+#
+# Always, for that one project:
 #   docker compose down -v --remove-orphans
-#   docker image prune of dangling images labeled for this compose project
+#   docker image prune of dangling images labeled for the project
 #
 # Only with -PruneBuildCache, or after an interactive yes:
 #   docker builder prune --keep-storage 10GB
@@ -17,11 +31,13 @@
 #   ./Scripts/docker-compose.disk-cleanup.ps1
 #   ./Scripts/docker-compose.disk-cleanup.ps1 -PruneBuildCache
 #   ./Scripts/docker-compose.disk-cleanup.ps1 -SkipBuildCache
-
+#   ./Scripts/docker-compose.disk-cleanup.ps1 -ProjectName <name>
+#
 [CmdletBinding()]
 param(
     [switch]$PruneBuildCache,
-    [switch]$SkipBuildCache
+    [switch]$SkipBuildCache,
+    [string]$ProjectName
 )
 
 $ErrorActionPreference = 'Continue'
@@ -41,7 +57,133 @@ if (-not (Test-Path -LiteralPath $ComposeFile)) {
 Set-Location -LiteralPath $Root
 
 function Test-ComposeProjectName([string]$Name) {
-    return $Name -match '^[a-z0-9][a-z0-9_-]*$'
+    if ([string]::IsNullOrEmpty($Name)) {
+        return $false
+    }
+
+    return $Name -cmatch '^[a-z0-9][a-z0-9_-]*$'
+}
+
+function Get-DirectoryProjectName([string]$DirectoryPath) {
+    $base = [System.IO.Path]::GetFileName($DirectoryPath.TrimEnd('\', '/'))
+    if ([string]::IsNullOrEmpty($base)) {
+        return $null
+    }
+
+    # Same rule compose uses for the directory default.
+    $normalized = [regex]::Replace($base.ToLowerInvariant(), '[^a-z0-9_-]', '')
+    if (Test-ComposeProjectName $normalized) {
+        return $normalized
+    }
+
+    return $null
+}
+
+function Convert-DotEnvRawValue([string]$Raw) {
+    if ($Raw.Length -ge 1 -and $Raw[0] -eq '"') {
+        $builder = New-Object System.Text.StringBuilder
+        for ($i = 1; $i -lt $Raw.Length; $i++) {
+            $char = $Raw[$i]
+            if ($char -eq '\') {
+                if ($i + 1 -ge $Raw.Length) {
+                    break
+                }
+
+                $next = $Raw[$i + 1]
+                switch ($next) {
+                    'n' { [void]$builder.Append("`n") }
+                    'r' { [void]$builder.Append("`r") }
+                    't' { [void]$builder.Append("`t") }
+                    '"' { [void]$builder.Append('"') }
+                    '\' { [void]$builder.Append('\') }
+                    default { [void]$builder.Append($next) }
+                }
+
+                $i++
+                continue
+            }
+
+            if ($char -eq '"') {
+                return $builder.ToString()
+            }
+
+            [void]$builder.Append($char)
+        }
+
+        return $builder.ToString()
+    }
+
+    if ($Raw.Length -ge 1 -and $Raw[0] -eq "'") {
+        $end = $Raw.IndexOf("'", 1)
+        if ($end -lt 0) {
+            return $Raw.Substring(1)
+        }
+
+        return $Raw.Substring(1, $end - 1)
+    }
+
+    $unquoted = $Raw.Trim()
+    $comment = [regex]::Match($unquoted, '\s+#')
+    if ($comment.Success) {
+        $unquoted = $unquoted.Substring(0, $comment.Index).TrimEnd()
+    }
+
+    return $unquoted
+}
+
+function Read-DotEnvValue([string]$Path, [string]$Key) {
+    $found = $false
+    $value = ''
+    if (-not (Test-Path -LiteralPath $Path)) {
+        return [pscustomobject]@{ Found = $false; Value = '' }
+    }
+
+    $lines = [System.IO.File]::ReadAllLines($Path)
+    for ($index = 0; $index -lt $lines.Length; $index++) {
+        $text = $lines[$index].TrimEnd("`r")
+        if ($index -eq 0) {
+            $text = $text.TrimStart([char]0xFEFF)
+        }
+
+        $trimmed = $text.TrimStart()
+        if ($trimmed.Length -eq 0 -or $trimmed.StartsWith('#')) {
+            continue
+        }
+
+        if ($trimmed.Length -gt 6 -and $trimmed.Substring(0, 6) -ceq 'export' -and [char]::IsWhiteSpace($trimmed[6])) {
+            $trimmed = $trimmed.Substring(6).TrimStart()
+        }
+
+        $equals = $trimmed.IndexOf('=')
+        if ($equals -lt 1) {
+            continue
+        }
+
+        $name = $trimmed.Substring(0, $equals).Trim()
+        if ($name -cne $Key) {
+            continue
+        }
+
+        $raw = $trimmed.Substring($equals + 1).TrimStart()
+        $found = $true
+        $value = Convert-DotEnvRawValue $raw
+    }
+
+    return [pscustomobject]@{ Found = $found; Value = $value }
+}
+
+function Get-ProcessProjectName {
+    $raw = [Environment]::GetEnvironmentVariable('COMPOSE_PROJECT_NAME')
+    if ($null -eq $raw) {
+        return $null
+    }
+
+    $trimmed = $raw.Trim()
+    if ($trimmed.Length -eq 0) {
+        return $null
+    }
+
+    return $trimmed
 }
 
 # Plain function on purpose. An advanced function binds -v to -Verbose and drops it,
@@ -50,57 +192,154 @@ function Invoke-RepoCompose {
     & docker compose -f $ComposeFile -p $project @args
 }
 
-function Get-ComposeProjectName {
-    # -f does not override COMPOSE_PROJECT_NAME, and COMPOSE_FILE can point compose
-    # at another project. Read this repository's name with both unset, then pin it.
-    $previousFile = $env:COMPOSE_FILE
-    $previousProject = $env:COMPOSE_PROJECT_NAME
-    try {
-        Remove-Item Env:COMPOSE_FILE -ErrorAction SilentlyContinue
-        Remove-Item Env:COMPOSE_PROJECT_NAME -ErrorAction SilentlyContinue
-        $configJson = & docker compose -f $ComposeFile config --format json
+$sources = New-Object System.Collections.Generic.List[object]
+$usable = New-Object System.Collections.Generic.List[string]
+
+function Add-ProjectSource([string]$Origin, [string]$Value) {
+    $valid = Test-ComposeProjectName $Value
+    $sources.Add([pscustomobject]@{
+            Origin = $Origin
+            Value  = $Value
+            Valid  = [bool]$valid
+        })
+    if ($valid -and -not $usable.Contains($Value)) {
+        $usable.Add($Value)
     }
-    finally {
-        if ($null -eq $previousFile) {
-            Remove-Item Env:COMPOSE_FILE -ErrorAction SilentlyContinue
-        }
-        else {
-            $env:COMPOSE_FILE = $previousFile
+}
+
+function Show-ProjectSources([string]$Heading) {
+    Write-Host $Heading
+    foreach ($source in $sources) {
+        $shown = $source.Value
+        if ([string]::IsNullOrEmpty($shown)) {
+            $shown = '(empty)'
         }
 
-        if ($null -eq $previousProject) {
-            Remove-Item Env:COMPOSE_PROJECT_NAME -ErrorAction SilentlyContinue
+        $note = ''
+        if (-not $source.Valid) {
+            $note = ' (not a valid project name)'
         }
-        else {
-            $env:COMPOSE_PROJECT_NAME = $previousProject
+
+        Write-Host "  $($source.Origin): $shown$note"
+    }
+}
+
+$directoryName = Get-DirectoryProjectName $Root
+if ($null -eq $directoryName) {
+    $directoryName = ''
+}
+
+Add-ProjectSource "directory $Root" $directoryName
+
+$environmentName = Get-ProcessProjectName
+if ($null -ne $environmentName) {
+    Add-ProjectSource 'process environment COMPOSE_PROJECT_NAME' $environmentName
+}
+
+$envFile = Join-Path $Root '.env'
+$dotenv = Read-DotEnvValue $envFile 'COMPOSE_PROJECT_NAME'
+if ($dotenv.Found) {
+    Add-ProjectSource "$envFile COMPOSE_PROJECT_NAME" ([string]$dotenv.Value)
+}
+
+$disagree = -not (Test-ComposeProjectName $directoryName)
+foreach ($source in $sources) {
+    if ($source.Origin.StartsWith('directory ')) {
+        continue
+    }
+
+    if (-not $source.Valid -or $source.Value -cne $directoryName) {
+        $disagree = $true
+    }
+}
+
+$explicit = $PSBoundParameters.ContainsKey('ProjectName')
+if ($explicit) {
+    if (-not (Test-ComposeProjectName $ProjectName)) {
+        Show-ProjectSources 'Compose project names this cleanup found:'
+        Write-Error "-ProjectName '$ProjectName' is not a valid compose project name."
+        exit 2
+    }
+
+    $matched = $false
+    foreach ($source in $sources) {
+        if ($source.Valid -and $source.Value -ceq $ProjectName) {
+            $matched = $true
+            break
         }
     }
 
-    if ($LASTEXITCODE -ne 0 -or -not $configJson) {
-        return $null
+    if (-not $matched) {
+        Show-ProjectSources 'Compose project names this cleanup found:'
+        Write-Error "-ProjectName '$ProjectName' does not match a project name this cleanup found."
+        exit 2
     }
-    try {
-        $config = $configJson | ConvertFrom-Json
+
+    $project = $ProjectName
+}
+elseif (-not $disagree) {
+    if (-not (Test-ComposeProjectName $directoryName)) {
+        Write-Error 'Could not read this compose project name. Refusing to prune images without it.'
+        exit 1
     }
-    catch {
-        return $null
+
+    $project = $directoryName
+}
+else {
+    Show-ProjectSources 'Compose project names do not agree.'
+    $interactive = -not [Console]::IsInputRedirected
+    if ($usable.Count -eq 0) {
+        Write-Error 'No valid compose project name was found. Refusing to prune images.'
+        exit 1
     }
-    $name = [string]$config.name
-    if (Test-ComposeProjectName $name) {
-        return $name
+
+    if ($interactive) {
+        Write-Host ''
+        Write-Host 'Which project should be cleaned?'
+        for ($i = 0; $i -lt $usable.Count; $i++) {
+            Write-Host ("  [{0}] {1}" -f ($i + 1), $usable[$i])
+        }
+
+        Write-Host 'Press Enter to abort.'
+        $answer = Read-Host 'Project to clean'
+        if ([string]::IsNullOrWhiteSpace($answer)) {
+            Write-Error 'Aborted. No project was cleaned.'
+            exit 1
+        }
+
+        $answer = $answer.Trim()
+        $picked = $null
+        foreach ($name in $usable) {
+            if ($name -ceq $answer) {
+                $picked = $name
+                break
+            }
+        }
+
+        if (-not $picked -and $answer -cmatch '^[0-9]+$') {
+            $index = [int]$answer
+            if ($index -ge 1 -and $index -le $usable.Count) {
+                $picked = $usable[$index - 1]
+            }
+        }
+
+        if (-not $picked) {
+            Write-Error "'$answer' is not one of the project names above."
+            exit 2
+        }
+
+        $project = $picked
     }
-    return $null
+    else {
+        Write-Host ("Pass -ProjectName set to one of: " + ($usable -join ', '))
+        Write-Error 'This cleanup stopped because the compose project names do not agree.'
+        exit 1
+    }
 }
 
 & docker info --format '{{.ServerVersion}}' | Out-Null
 if ($LASTEXITCODE -ne 0) {
     Write-Error 'Docker is not running. Start Docker Desktop, then run this script again.'
-    exit 1
-}
-
-$project = Get-ComposeProjectName
-if (-not $project) {
-    Write-Error 'Could not read this compose project name. Refusing to prune images without it.'
     exit 1
 }
 
