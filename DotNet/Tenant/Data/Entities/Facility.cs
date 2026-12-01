@@ -16,6 +16,12 @@ public class Facility
 
     public string? FacilityName { get; set; }
 
+    /// <summary>
+    /// The facility's 5-digit NHSN organization id, used wherever NHSN expects the org id.
+    /// Null when not set, in which case the facility id stands in for it.
+    /// </summary>
+    public string? NhsnOrgId { get; set; }
+
     [Required]
     public string TimeZone { get; set; } = "";
 

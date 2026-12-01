@@ -527,6 +527,121 @@ namespace UnitTests.Tenant
 
         #endregion
 
+        [Theory]
+        [InlineData("1715")]
+        [InlineData("171500")]
+        [InlineData("17a50")]
+        [InlineData("17-50")]
+        [InlineData("١٧١٥٠")]
+        public async Task CreateAsync_InvalidNhsnOrgId_ThrowsApplicationException(string nhsnOrgId)
+        {
+            var facility = CreateValidFacility();
+            facility.NhsnOrgId = nhsnOrgId;
+
+            _mockRepository.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Facility, bool>>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((Facility)null);
+            _mockMeasureConfig.Setup(c => c.Value).Returns(new MeasureConfig { CheckIfMeasureExists = false });
+
+            var ex = await Assert.ThrowsAsync<ApplicationException>(() => _facilityManager.CreateAsync(facility));
+
+            Assert.Contains("NHSN Org ID", ex.Message);
+            _mockRepository.Verify(r => r.AddAsync(It.IsAny<Facility>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Theory]
+        [InlineData("17150", "17150")]
+        [InlineData(" 01234 ", "01234")]
+        [InlineData(null, null)]
+        [InlineData("", null)]
+        [InlineData("   ", null)]
+        public async Task CreateAsync_NhsnOrgId_SavesNormalizedValue(string? nhsnOrgId, string? expected)
+        {
+            var facility = CreateValidFacility();
+            facility.NhsnOrgId = nhsnOrgId;
+
+            _mockRepository.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Facility, bool>>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((Facility)null);
+            _mockRepository.Setup(r => r.AddAsync(It.IsAny<Facility>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(facility);
+            _mockRepository.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            _mockMeasureConfig.Setup(c => c.Value).Returns(new MeasureConfig { CheckIfMeasureExists = false });
+
+            await _facilityManager.CreateAsync(facility);
+
+            _mockRepository.Verify(r => r.AddAsync(It.Is<Facility>(f => f.NhsnOrgId == expected), It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task CreateAsync_OrgIdTakenByAnotherFacility_ThrowsApplicationException()
+        {
+            var facility = CreateValidFacility();
+            facility.NhsnOrgId = "17150";
+
+            _mockRepository.Setup(r => r.AnyAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Facility, bool>>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(true);
+            _mockMeasureConfig.Setup(c => c.Value).Returns(new MeasureConfig { CheckIfMeasureExists = false });
+
+            var ex = await Assert.ThrowsAsync<ApplicationException>(() => _facilityManager.CreateAsync(facility));
+
+            Assert.Contains("17150", ex.Message);
+            _mockRepository.Verify(r => r.AddAsync(It.IsAny<Facility>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Theory]
+        [InlineData("1715")]
+        [InlineData("17150-hfhs")]
+        public async Task FindNhsnOrgIdProblemAsync_NotFiveDigits_ReturnsTheFormatProblem(string nhsnOrgId)
+        {
+            var problem = await _facilityManager.FindNhsnOrgIdProblemAsync(null, "facility", nhsnOrgId);
+
+            Assert.Equal("NHSN Org ID must be exactly 5 digits.", problem);
+        }
+
+        [Fact]
+        public async Task FindNhsnOrgIdProblemAsync_FreeOrgId_ReturnsNull()
+        {
+            Assert.Null(await _facilityManager.FindNhsnOrgIdProblemAsync(Guid.NewGuid(), "facility", " 17150 "));
+        }
+
+        [Fact]
+        public async Task UpdateAsync_NhsnOrgIdChanged_UpdatesExistingFacility()
+        {
+            var id = Guid.NewGuid();
+            var existingFacility = CreateValidFacility(id);
+            var newFacility = CreateValidFacility(id);
+            newFacility.NhsnOrgId = "17150";
+
+            _mockRepository.Setup(r => r.GetAsync(id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(existingFacility);
+            _mockRepository.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Facility, bool>>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(existingFacility);
+            _mockRepository.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            _mockMeasureConfig.Setup(c => c.Value).Returns(new MeasureConfig { CheckIfMeasureExists = false });
+
+            await _facilityManager.UpdateAsync(id, newFacility);
+
+            _mockRepository.Verify(r => r.Update(It.Is<Facility>(f => f.NhsnOrgId == "17150")), Times.Once);
+        }
+
+        [Fact]
+        public async Task UpdateAsync_InvalidNhsnOrgId_ThrowsApplicationException()
+        {
+            var id = Guid.NewGuid();
+            var existingFacility = CreateValidFacility(id);
+            var newFacility = CreateValidFacility(id);
+            newFacility.NhsnOrgId = "17150-hfhs";
+
+            _mockRepository.Setup(r => r.GetAsync(id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(existingFacility);
+            _mockMeasureConfig.Setup(c => c.Value).Returns(new MeasureConfig { CheckIfMeasureExists = false });
+
+            await Assert.ThrowsAsync<ApplicationException>(() => _facilityManager.UpdateAsync(id, newFacility));
+
+            _mockRepository.Verify(r => r.Update(It.IsAny<Facility>()), Times.Never);
+        }
+
         private static Facility CreateValidFacility(Guid? id = null)
         {
             return new Facility
