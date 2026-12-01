@@ -268,8 +268,15 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
     this.loadReportSchedules();
   }
 
+  // An explicit refresh also re-asks Tenant about each facility, so a changed NHSN Org ID shows up.
   onRefresh(): void {
+    this.facilityLabels.clear();
+    this.reseedFacilityLabels();
     this.loadReportSchedules();
+  }
+
+  /** Re-records facilities the page already holds after the label cache is cleared. None by default. */
+  protected reseedFacilityLabels(): void {
   }
 
   onPageChange(event: PageEvent): void {

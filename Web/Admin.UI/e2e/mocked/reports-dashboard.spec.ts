@@ -2,7 +2,7 @@ import { test, expect } from '../support/test';
 import { ApiMock } from '../support/api-mock';
 import { ReportsDashboardPage } from '../support/pages/reports-dashboard.page';
 import { pagedReportSchedules, reportSchedules } from '../fixtures/report-summaries';
-import { facilityLookup } from '../fixtures/facilities';
+import { facilityLookup, facilitySearch, testFacilities } from '../fixtures/facilities';
 import { IPagedReportSchedule, IReportSchedule } from '../../src/app/interfaces/report/report-schedule.interface';
 
 const RESTORE_BLOCKED = 'Reports deleted mid flight cannot be restored.';
@@ -13,10 +13,16 @@ function deletedReport(id: string, facilityId: string, status: string): IReportS
 
 const SUMMARIES = '/api/aggregate/reports/summaries';
 
-/** The dashboard's own load, plus the lookup behind the facility autocomplete. */
-function mockReports(api: ApiMock, paged: IPagedReportSchedule = pagedReportSchedules()): void {
+/**
+ * The dashboard's own load, the lookup behind the facility autocomplete, and the per-facility search
+ * the grid uses to label each facility.
+ */
+function mockReports(api: ApiMock,
+                     paged: IPagedReportSchedule = pagedReportSchedules(),
+                     facilities = testFacilities): void {
   api.mock(`GET ${SUMMARIES}`, paged);
-  api.mock('GET /api/facility/list', facilityLookup());
+  api.mock('GET /api/facility/list', facilityLookup(facilities));
+  api.mock('GET /api/facility', facilitySearch(facilities));
 }
 
 /** More records than a page, so the paginator has somewhere to go. */
@@ -42,6 +48,16 @@ test('renders report schedules from the summaries API', async ({ page, api }) =>
     'NHSNdQMAcuteCareHospitalInitialPopulation',
   );
   await expect(reports.rows.filter({ hasText: 'TestFacility02' })).toContainText('Monthly');
+});
+
+test('labels a facility by its NHSN Org ID and name when it has an org id', async ({ page, api }) => {
+  mockReports(api, pagedReportSchedules(), [{ ...testFacilities[0], nhsnOrgId: '17150' }, testFacilities[1]]);
+
+  const reports = new ReportsDashboardPage(page);
+  await reports.goto();
+
+  await expect(reports.rows.filter({ hasText: '17150 / General Hospital One' })).not.toHaveCount(0);
+  await expect(reports.rows.filter({ hasText: 'TestFacility02' })).not.toHaveCount(0);
 });
 
 test('shows the empty state without errors when there are no reports', async ({ page, api }) => {
@@ -125,7 +141,8 @@ test('sorting maps the column to its API field and returns to the first page', a
   const reports = new ReportsDashboardPage(page);
   await reports.goto();
 
-  await reports.sortHeader('Facility ID').click();
+  // Headed "Facility" since it shows the NHSN Org ID and name; it still sorts by the facility id.
+  await reports.sortHeader('Facility').click();
 
   await expect.poll(() => lastQuery(api).get('sortBy')).toBe('FacilityId');
   expect(lastQuery(api).get('sortOrder')).toBe('0'); // first click is ascending

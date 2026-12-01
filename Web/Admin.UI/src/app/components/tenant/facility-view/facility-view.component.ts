@@ -74,6 +74,12 @@ export class FacilityViewComponent extends ReportScheduleGridBase implements OnI
     return this.facilityId;
   }
 
+  protected override reseedFacilityLabels(): void {
+    if (this.facilityConfig) {
+      this.rememberFacility(this.facilityConfig);
+    }
+  }
+
   constructor(
     private location: Location,
     private route: ActivatedRoute,

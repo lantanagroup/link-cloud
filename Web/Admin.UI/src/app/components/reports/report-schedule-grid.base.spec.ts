@@ -89,6 +89,20 @@ describe('ReportScheduleGridBase facility labels', () => {
     expect(grid.facilityLabel('facility-b')).toBe('facility-b');
   });
 
+  it('asks Tenant again on an explicit refresh, so a changed org id shows up', () => {
+    reports.searchReportSchedules.and.returnValue(page([{ id: 'r1', facilityId: '17150-hfhs' }]) as never);
+    let nhsnOrgId = '17150';
+    tenant.listFacilities.and.callFake(() =>
+      of({ records: [{ ...henryFord, nhsnOrgId }], metadata: {} }) as never);
+
+    grid.loadReportSchedules();
+    nhsnOrgId = '54321';
+    grid.onRefresh();
+
+    expect(tenant.listFacilities).toHaveBeenCalledTimes(2);
+    expect(grid.facilityLabel('17150-hfhs')).toBe('54321 / Henry Ford Hospital');
+  });
+
   it('falls back to the facility id when Tenant has no such facility or cannot be reached', () => {
     reports.searchReportSchedules.and.returnValue(page([
       { id: 'r1', facilityId: 'gone' },
