@@ -8,6 +8,8 @@ using System.Threading;
 using LantanaGroup.Link.Census.Application.Services;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Extensions;
+using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Census.Application.Models.Messages;
 using Confluent.Kafka.Extensions.Diagnostics;
 using LantanaGroup.Link.Shared.Application.Error.Handlers;
@@ -16,7 +18,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace LantanaGroup.Link.Census.Listeners
 {
-    public class CernerPatientsAcquiredListener : BackgroundService
+    public class CernerPatientsAcquiredListener : KafkaListenerService<string, CernerPatientsAcquired>
     {
         private readonly IKafkaConsumerFactory<string, CernerPatientsAcquired> _kafkaConsumerFactory;
         private readonly ILogger<PatientListsAcquiredListener> _logger;
@@ -28,6 +30,7 @@ namespace LantanaGroup.Link.Census.Listeners
         private string ClassName => this.GetType().Name;
 
         public CernerPatientsAcquiredListener(IKafkaConsumerFactory<string, CernerPatientsAcquired> kafkaConsumerFactory, ILogger<PatientListsAcquiredListener> logger, IDeadLetterExceptionHandler<CernerPatientsAcquiredListener, string, CernerPatientsAcquired> deadLetterExceptionHandler, ITransientExceptionHandler<CernerPatientsAcquiredListener, string, CernerPatientsAcquired> transientExceptionHandler, IServiceScopeFactory scopeFactory, IEventProducerService<PatientEvent> eventProducerService)
+            : base(logger, nameof(KafkaTopic.CernerPatientsAcquired))
         {
             _kafkaConsumerFactory = kafkaConsumerFactory;
             _logger = logger;
@@ -40,12 +43,10 @@ namespace LantanaGroup.Link.Census.Listeners
             _deadLetterExceptionHandler.Topic = nameof(KafkaTopic.CernerPatientsAcquired) + "-Error";
         }
 
-        protected override async Task ExecuteAsync(CancellationToken cancellationToken)
-        {
-            await Task.Run(() => StartConsumerLoop(cancellationToken), cancellationToken);
-        }
-
-        private async Task StartConsumerLoop(CancellationToken cancellationToken)
+        /// <summary>
+        /// Creates the Census consumer for the CernerPatientsAcquired topic.
+        /// </summary>
+        protected override IConsumer<string, CernerPatientsAcquired> CreateConsumer()
         {
             var consumerConfig = new ConsumerConfig()
             {
@@ -53,82 +54,76 @@ namespace LantanaGroup.Link.Census.Listeners
                 EnableAutoCommit = false
             };
 
-            using var consumer = _kafkaConsumerFactory.CreateConsumer(consumerConfig);
-            try
-            {
-                consumer.Subscribe(nameof(KafkaTopic.CernerPatientsAcquired));
-                _logger.LogInformation("Started {name} consumer on {date} for topic '{TopicName}'", ClassName, DateTime.UtcNow, nameof(KafkaTopic.CernerPatientsAcquired));
+            return _kafkaConsumerFactory.CreateConsumer(consumerConfig);
+        }
 
-                while (!cancellationToken.IsCancellationRequested)
+        /// <summary>
+        /// Consumes one event, routes a failure to the retry or error topic, and commits it.
+        /// </summary>
+        protected override async Task ConsumeOnceAsync(IConsumer<string, CernerPatientsAcquired> consumer,
+                                                       CancellationToken cancellationToken)
+        {
+            string facilityId = string.Empty;
+
+            await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
+            {
+                try
                 {
-                    string facilityId = string.Empty;
-
-                    try
-                    {
-                        await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
-                        {
-                            try
-                            {
-                                await ProcessMessageAsync(result, consumeCancellationToken);
-                            }
-                            catch (DeadLetterException ex)
-                            {
-                                _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
-                            }
-                            catch (TransientException ex)
-                            {
-                                _transientExceptionHandler.HandleException(result, ex, facilityId);
-                            }
-                            catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
-                            {
-                                throw;
-                            }
-                            catch (OperationCanceledException ex)
-                            {
-                                _transientExceptionHandler.HandleException(result, new TransientException("Operation canceled (non-shutdown): " + ex.Message, ex), facilityId);
-                            }
-                            catch (Exception ex)
-                            {
-                                _deadLetterExceptionHandler.HandleException(result, new DeadLetterException(ClassName + " Exception thrown: " + ex.Message), facilityId);
-                            }
-                            finally
-                            {
-                                if (!consumeCancellationToken.IsCancellationRequested)
-                                    consumer.Commit(result);
-                            }
-                        }, cancellationToken);
-                    }
-                    catch (ConsumeException ex)
-                    {
-                        _logger.LogError(ex, "Error consuming message for topics: [{Topics}] at {Timestamp}", string.Join(", ", consumer.Subscription), DateTime.UtcNow);
-
-                        if (ex.Error.Code == ErrorCode.UnknownTopicOrPart)
-                        {
-                            throw new OperationCanceledException(ex.Error.Reason, ex);
-                        }
-
-                        _deadLetterExceptionHandler.HandleConsumeException(ex, facilityId);
-
-                        var offset = ex.ConsumerRecord?.TopicPartitionOffset;
-                        consumer.Commit(offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset });
-                    }
-                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                    {
-                        throw;
-                    }
-                    catch (Exception ex)
-                    {
-                        _logger.LogError(ex, "Error encountered in CernerPatientsAcquiredListener");
-                        consumer.Commit();
-                    }
+                    await ProcessMessageAsync(result, consumeCancellationToken);
                 }
-            }
-            catch (OperationCanceledException oce)
+                catch (DeadLetterException ex)
+                {
+                    _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
+                }
+                catch (TransientException ex)
+                {
+                    _transientExceptionHandler.HandleException(result, ex, facilityId);
+                }
+                catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (OperationCanceledException ex)
+                {
+                    _transientExceptionHandler.HandleException(result, new TransientException("Operation canceled (non-shutdown): " + ex.Message, ex), facilityId);
+                }
+                catch (Exception ex)
+                {
+                    _deadLetterExceptionHandler.HandleException(result, new DeadLetterException(ClassName + " Exception thrown: " + ex.Message), facilityId);
+                }
+                finally
+                {
+                    if (!consumeCancellationToken.IsCancellationRequested)
+                        consumer.Commit(result);
+                }
+            }, cancellationToken);
+        }
+
+        /// <summary>
+        /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
+        /// </summary>
+        protected override Task HandleLoopErrorAsync(IConsumer<string, CernerPatientsAcquired> consumer,
+                                                     Exception exception,
+                                                     CancellationToken cancellationToken)
+        {
+            if (exception is not ConsumeException consumeException)
             {
-                _logger.LogError(oce, "Operation Canceled: {Message}", oce.Message);
-                consumer.Close();
-                consumer.Dispose();
+                _logger.LogError(exception, "Error encountered in CernerPatientsAcquiredListener");
+                consumer.SafeCommit(_logger);
+                return Task.CompletedTask;
             }
+
+            _logger.LogError(consumeException,
+                             "Error consuming message for topics: [{Topics}] at {Timestamp}",
+                             string.Join(", ", consumer.Subscription),
+                             DateTime.UtcNow);
+
+            _deadLetterExceptionHandler.HandleConsumeException(consumeException, string.Empty);
+
+            var offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
+            var offsets = offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset };
+            consumer.SafeCommit(offsets, _logger);
+            return Task.CompletedTask;
         }
 
         public async Task ProcessMessageAsync(ConsumeResult<string, CernerPatientsAcquired> result, CancellationToken cancellationToken)
