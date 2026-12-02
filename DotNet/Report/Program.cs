@@ -180,6 +180,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IReportResourceManager, ReportResourceManager>();
     builder.Services.AddTransient<IReportEntryMappingOutcomeManager, ReportEntryMappingOutcomeManager>();
     builder.Services.TryAddSingleton(TimeProvider.System);
+    builder.Services.TryAddSingleton(StuckReportSettings.FromConfiguration(builder.Configuration));
     builder.Services.AddTransient<IRetentionCleanupManager, RetentionCleanupManager>();
     builder.Services.AddTransient<IRetentionEligibilityQuery, RetentionEligibilityQuery>();
 
