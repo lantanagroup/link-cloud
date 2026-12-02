@@ -17,6 +17,12 @@ class TestGrid extends ReportScheduleGridBase {
     return undefined;
   }
 
+  stuckOnly = false;
+
+  protected override get stuckFilter(): boolean {
+    return this.stuckOnly;
+  }
+
   remember(facility: IFacilityConfigModel): void {
     this.rememberFacility(facility);
   }
@@ -115,5 +121,17 @@ describe('ReportScheduleGridBase facility labels', () => {
 
     expect(grid.facilityLabel('gone')).toBe('gone');
     expect(grid.facilityLabel('unreachable')).toBe('unreachable');
+  });
+
+  it('asks for every report unless the page turns the stuck filter on', () => {
+    reports.searchReportSchedules.and.returnValue(page([]) as never);
+
+    grid.loadReportSchedules();
+    grid.stuckOnly = true;
+    grid.loadReportSchedules();
+
+    const stuckArgument = (call: number) => reports.searchReportSchedules.calls.argsFor(call)[14];
+    expect(stuckArgument(0)).toBeFalse();
+    expect(stuckArgument(1)).toBeTrue();
   });
 });

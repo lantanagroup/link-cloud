@@ -95,6 +95,14 @@
         Show deleted
       </mat-checkbox>
 
+      <mat-checkbox
+        data-testid="stuck-only-filter"
+        [(ngModel)]="stuckOnly"
+        (change)="onStuckOnlyChange()"
+        matTooltip="Reports that have not finished long after their reporting period ended">
+        Stuck only
+      </mat-checkbox>
+
       <div class="filter-actions">
         <button mat-stroked-button (click)="clearFilters()" *ngIf="hasActiveFilters()">
           <mat-icon>filter_list_off</mat-icon> Clear All Filters
@@ -194,6 +202,12 @@
             <!-- Only a submitted report has this, so it stays absent for a bypassed one. -->
             <div *ngIf="element.submitReportDateTime" class="status-date">{{element.submitReportDateTime | date:'M/d/yy h:mm a'}}</div>
           </td>
+        </ng-container>
+
+        <!-- Stuck Since Column (show only if stuckOnly = true) -->
+        <ng-container *ngIf="stuckOnly" matColumnDef="stuckSince">
+          <th mat-header-cell *matHeaderCellDef>Stuck Since</th>
+          <td mat-cell *matCellDef="let element">{{ element.stuckSince | date:'short' }}</td>
         </ng-container>
 
         <!-- Action Column -->

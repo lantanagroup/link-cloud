@@ -97,6 +97,11 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
   /** The facility to scope the query to: fixed for a facility view, a filter on the dashboard. */
   protected abstract get facilityFilter(): string | undefined;
 
+  /** Whether to ask for stuck reports only. Off unless a page offers the filter. */
+  protected get stuckFilter(): boolean {
+    return false;
+  }
+
   // Facility id -> how the grid shows it. Filled as pages load, so each facility is looked up once.
   private readonly facilityLabels = new Map<string, string>();
 
@@ -216,7 +221,8 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
       Math.max(1, this.paginationMetadata.pageSize || this.defaultPageSize),
       this.paginationMetadata.pageNumber + 1, // API expects 1-based indexing
       this.createDateFilter ?? undefined,
-      this.reportIdFilter || undefined
+      this.reportIdFilter || undefined,
+      this.stuckFilter
     ).subscribe({
       next: (data) => {
         this.reportSchedules = data.records;

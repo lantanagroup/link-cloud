@@ -59,10 +59,17 @@ export class ReportsDashboardComponent extends ReportScheduleGridBase implements
   filteredFacilities: Observable<{ facilityId: string; facilityName: string }[]> = of([]);
   private showDeletedSubject = new BehaviorSubject<boolean>(false);
 
+  /** Show only stuck reports. Set from the dashboard warning's link (?stuck=true) or the checkbox. */
+  stuckOnly = false;
+
   protected override pageSizeStorageKey = 'reportsDashboardPageSize';
 
   protected get facilityFilter(): string | undefined {
     return this.selectedFacilityId || this.facilityInputControl.value || undefined;
+  }
+
+  protected override get stuckFilter(): boolean {
+    return this.stuckOnly;
   }
 
   constructor(
@@ -73,6 +80,7 @@ export class ReportsDashboardComponent extends ReportScheduleGridBase implements
 
   ngOnInit(): void {
     this.initPagination();
+    this.stuckOnly = this.route.snapshot.queryParamMap.get('stuck') === 'true';
 
     this.filteredFacilities = combineLatest([
       this.facilityInputControl.valueChanges.pipe(
@@ -100,11 +108,37 @@ export class ReportsDashboardComponent extends ReportScheduleGridBase implements
   override clearFilters(): void {
     this.facilityInputControl.setValue('', { emitEvent: false });
     this.selectedFacilityId = null;
+    this.stuckOnly = false;
+    this.syncStuckQueryParam();
     super.clearFilters();
   }
 
   override hasActiveFilters(): boolean {
-    return !!(this.selectedFacilityId || this.facilityInputControl.value) || super.hasActiveFilters();
+    return this.stuckOnly || !!(this.selectedFacilityId || this.facilityInputControl.value) || super.hasActiveFilters();
+  }
+
+  /** The stuck date is only meaningful while the list is limited to stuck reports. */
+  override getColumns(): string[] {
+    const cols = super.getColumns();
+    if (this.stuckOnly) {
+      cols.splice(cols.indexOf('status') + 1, 0, 'stuckSince');
+    }
+    return cols;
+  }
+
+  onStuckOnlyChange(): void {
+    this.syncStuckQueryParam();
+    this.applyFilters();
+  }
+
+  // Keeps the address in step with the checkbox, so a reload or a copied link shows the same list.
+  private syncStuckQueryParam(): void {
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { stuck: this.stuckOnly ? 'true' : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
   }
 
   // The autocomplete list respects the deleted toggle, so it has to be told about it too.

@@ -188,6 +188,30 @@ test('showing deleted reports refetches with includeDeleted and reveals the Dele
   await expect(reports.table.getByRole('columnheader', { name: 'Deleted' })).toBeVisible();
 });
 
+test('Stuck only refetches with the stuck filter, reveals the Stuck Since column and can be cleared', async ({ page, api }) => {
+  const stuck = { ...reportSchedules[1], status: 'EndOfPeriod', stuckSince: new Date('2026-07-07T23:59:59Z') };
+  mockReports(api, pagedReportSchedules([stuck]));
+
+  const reports = new ReportsDashboardPage(page);
+  await reports.goto();
+  await expect.poll(() => lastQuery(api).get('stuck')).toBeNull();
+  await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toHaveCount(0);
+
+  await reports.stuckOnlyCheckbox.check();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBe('true');
+  await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toBeVisible();
+  // The address carries the filter, so the list of stuck reports can be bookmarked or shared.
+  await expect(page).toHaveURL(/\/reports\?stuck=true$/);
+
+  await reports.clearFiltersButton.click();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBeNull();
+  await expect(reports.stuckOnlyCheckbox).not.toBeChecked();
+  await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/reports$/);
+});
+
 test('Clear All Filters shows only while filters are active and resets the query', async ({ page, api }) => {
   mockReports(api);
 
