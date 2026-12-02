@@ -50,6 +50,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
 
 RegisterServices(builder);
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 SetupMiddleware(app);
 
@@ -179,7 +180,6 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IReportResourceManager, ReportResourceManager>();
     builder.Services.AddTransient<IReportEntryMappingOutcomeManager, ReportEntryMappingOutcomeManager>();
     builder.Services.TryAddSingleton(TimeProvider.System);
-    builder.Services.TryAddSingleton(StuckReportSettings.FromConfiguration(builder.Configuration));
     builder.Services.AddTransient<IRetentionCleanupManager, RetentionCleanupManager>();
     builder.Services.AddTransient<IRetentionEligibilityQuery, RetentionEligibilityQuery>();
 
@@ -299,19 +299,12 @@ static void RegisterServices(WebApplicationBuilder builder)
 
 static void SetupMiddleware(WebApplication app)
 {
+    app.UseApiProblemDetails();
+
     app.AutoMigrateEF<ReportDbContext>();
 
     // Report still starts with an invalid threshold; the stuck report warning then uses the default.
     app.Services.GetRequiredService<StuckReportSettings>().LogIfInvalid(app.Logger);
-
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
-        app.UseExceptionHandler();
-    }
 
     app.ConfigureSwagger();
     app.MapHealthChecks("/health", new HealthCheckOptions

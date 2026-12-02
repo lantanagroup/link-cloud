@@ -226,6 +226,7 @@ builder.Services.AddLinkTelemetry(builder.Configuration, options =>
 
 builder.Services.AddSingleton<IQueryDispatchServiceMetrics, QueryDispatchServiceMetrics>();
 
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -236,17 +237,10 @@ app.Run();
 
 static void SetupMiddleware(WebApplication app)
 {
+    app.UseApiProblemDetails();
+
     // Configure the HTTP request pipeline.
     app.ConfigureSwagger();
-
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
-        app.UseExceptionHandler();
-    }
 
     //Run DB migrations
     app.AutoMigrateEF<QueryDispatchDbContext>();

@@ -8,6 +8,8 @@ using LantanaGroup.Link.DataAcquisition.Domain.Application.Models;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Api.Configuration;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Api.QueryLog;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Http;
+using LantanaGroup.Link.DataAcquisition.Domain.Application.Queries;
+using LantanaGroup.Link.DataAcquisition.Domain.Application.Services;
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Interfaces;
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Models;
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Models.Enums;
@@ -21,9 +23,12 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 using Moq.AutoMock;
+using System.Net;
+using System.Net.Http.Json;
 using Task = System.Threading.Tasks.Task;
 
 namespace IntegrationTests.DataAcquisition.Controllers;
@@ -82,6 +87,50 @@ public class DataAcquisitionRoutePrefixTests : IClassFixture<QueryPlanConfigApiF
 
         controllerNames.Should().NotBeEmpty();
         mappedNames.Should().BeEquivalentTo(controllerNames);
+    }
+
+    [Theory]
+    [InlineData("/api/data-acquisition/encounter-mappings/dfsdfdsfd", "application/json")]
+    [InlineData("/api/data/encounter-mappings/2147483648", "application/json")]
+    [InlineData("/unknown-route", "text/html")]
+    public async Task UnmatchedRoute_ReturnsNotFoundProblemDetails(string path, string accept)
+    {
+        using var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.Accept.ParseAdd(accept);
+
+        using var response = await client.GetAsync(path);
+
+        var problem = await ReadNotFoundProblemAsync(response);
+        problem.Extensions.Should().ContainKey("traceId");
+    }
+
+    [Fact]
+    public async Task ControllerNotFoundWithMessage_ReturnsProblemDetailsWithOriginalDetail()
+    {
+        using var factory = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton(Mock.Of<IFhirListQueryConfigurationManager>());
+            services.AddSingleton(Mock.Of<IFhirQueryListConfigurationQueries>());
+            services.AddSingleton(Mock.Of<IEhrPatientListService>());
+        }));
+        using var client = factory.CreateClient();
+
+        using var response = await client.DeleteAsync($"{CanonicalPrefix}{FacilityId}/fhirQueryList");
+
+        var problem = await ReadNotFoundProblemAsync(response);
+        problem.Detail.Should().Be($"No Fhir List Configuration Found for FacilityId: {FacilityId}");
+        problem.Extensions.Should().ContainKey("traceId");
+    }
+
+    private static async Task<ProblemDetails> ReadNotFoundProblemAsync(HttpResponseMessage response)
+    {
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+        response.Content.Headers.ContentType?.MediaType.Should().Be("application/problem+json");
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        problem.Should().NotBeNull();
+        problem!.Status.Should().Be(StatusCodes.Status404NotFound);
+        problem.Title.Should().Be("Not Found");
+        return problem;
     }
 
     [Fact]
