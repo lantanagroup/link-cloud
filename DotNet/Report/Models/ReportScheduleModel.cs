@@ -19,6 +19,12 @@ public class ReportScheduleModel
     public AdHocType? AdHocType { get; set; }
     public Frequency Frequency { get; set; }
     public string? PayloadRootUri { get; set; }
+
+    /// <summary>
+    /// The NHSN org id the report submits under, fixed at creation. Null for schedules created before it
+    /// was stored.
+    /// </summary>
+    public string? NhsnOrgId { get; set; }
     public ScheduleStatus Status { get; set; } = ScheduleStatus.New;
     public bool? IsDeleted { get; set; } = false;
     public DateTimeOffset? CompletedDate { get; set; }
@@ -41,6 +47,7 @@ public class ReportScheduleModel
             EnableSubmission = reportSchedule.EnableSubmission,
             IsDeleted = reportSchedule.IsDeleted,
             PayloadRootUri = reportSchedule.PayloadRootUri,
+            NhsnOrgId = reportSchedule.NhsnOrgId,
             Status = reportSchedule.Status,
             SubmitReportDateTime = reportSchedule.SubmitReportDateTime,
             CreateDate = reportSchedule.CreateDate,

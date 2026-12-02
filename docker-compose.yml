@@ -33,6 +33,15 @@
 ## nhsn-app-bff: 8079
 ## nhsn-app-ui: 8090
 
+# Local SQL Server, MongoDB, Redis and Azurite tags. ServiceTests and the Aspire AppHost
+# read this block (DotNet/LocalDev/DevStackImages.cs). The .NET test job's pre-pull steps
+# read the sql and azurite lines from it too. Change a tag here only.
+x-dev-images:
+  sql: &dev-sql-image mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+  mongo: &dev-mongo-image mongo:6-jammy
+  redis: &dev-redis-image redis:6.2-alpine
+  azurite: &dev-azurite-image mcr.microsoft.com/azure-storage/azurite:3.35.0
+
 services:
   
   ###########################################
@@ -93,7 +102,7 @@ services:
   ###########################################
 
   redis_cache:
-    image: redis:6.2-alpine
+    image: *dev-redis-image
     restart: always
     ports:
       - '6379:6379'
@@ -115,7 +124,7 @@ services:
   ###########################################
 
   azurite:
-    image: mcr.microsoft.com/azure-storage/azurite:3.35.0
+    image: *dev-azurite-image
     ports:
       - "10000:10000"
     container_name: azurite
@@ -170,7 +179,7 @@ services:
   ###########################################
   
   mssql:
-    image: mcr.microsoft.com/mssql/server:2022-latest
+    image: *dev-sql-image
     ports:
       - 1433:1433
     container_name: sql-server
@@ -207,7 +216,7 @@ services:
       - link-nw
 
   mongo:
-    image: mongo:6-jammy
+    image: *dev-mongo-image
     command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
     ports:
       - '17017:27017'
@@ -224,7 +233,7 @@ services:
       start_period: 10s
 
   mongo_init:
-    image: mongo:6-jammy
+    image: *dev-mongo-image
     container_name: mongo-init
     depends_on:
         mongo:
@@ -355,8 +364,8 @@ services:
       KAFKA_CLIENT_PASSWORDS: "${KAFKA_SASL_CLIENT_PASSWORD}"
       KAFKA_CFG_INTER_BROKER_LISTENER_NAME: "SASL_PLAINTEXT"
       KAFKA_CFG_SASL_MECHANISM_INTER_BROKER_PROTOCOL: "PLAIN"
-      KAFKA_INTER_BROKER_USER: "controller_user"
-      KAFKA_INTER_BROKER_PASSWORD: "controller_password"
+      KAFKA_INTER_BROKER_USER: "${KAFKA_INTER_BROKER_USER}"
+      KAFKA_INTER_BROKER_PASSWORD: "${KAFKA_INTER_BROKER_PASSWORD}"
       KAFKA_CFG_CONTROLLER_LISTENER_NAMES: "CONTROLLER"
       KAFKA_CFG_SASL_MECHANISM_CONTROLLER_PROTOCOL: "PLAIN"
       KAFKA_CONTROLLER_USER: "${KAFKA_INTER_BROKER_USER}"
@@ -569,7 +578,7 @@ services:
       PORT: 8090
       NHSN_APP_UI_DEFAULT_JWT_ISSUER: https://docker-nhsn-app.example.org
       NHSN_APP_UI_DEFAULT_JWT_KEY_ID: '399E34CBAADFE1B9EBF3484198B5B451C6FD3800'
-      NHSN_APP_UI_DEFAULT_JWT_PRIVATE_KEY_PEM: '-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg8bBAWSvX80TrIXvT\niuwm0MhA2Babh4aomKZtnoszZfihRANCAAQNoNqXozIM+J/ZIq6fa/vhsayZ+GlY\nE2kQAYPpDGfo3boxro6EDvNAj5D+EbY5650CZZhBQTin3r3Ahk6/nNk2\n-----END PRIVATE KEY-----'
+      NHSN_APP_UI_DEFAULT_JWT_PRIVATE_KEY_PEM: '-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg8bBAWSvX80TrIXvT\niuwm0MhA2Babh4aomKZtnoszZfihRANCAAQNoNqXozIM+J/ZIq6fa/vhsayZ+GlY\nE2kQAYPpDGfo3boxro6EDvNAj5D+EbY5650CZZhBQTin3r3Ahk6/nNk2\n-----END PRIVATE KEY-----' # trufflehog:ignore
     ports:
       - "8090:8090"
     build:

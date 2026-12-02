@@ -3,18 +3,15 @@ package com.lantanagroup.link.validation.services;
 import ca.uhn.fhir.context.FhirContext;
 import com.azure.core.util.BinaryData;
 import com.azure.storage.blob.BlobUrlParts;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lantanagroup.link.shared.entities.PatientSubmissionModel;
 import com.lantanagroup.link.shared.kafka.AsyncListener;
 import com.lantanagroup.link.shared.services.ReportClient;
 import com.lantanagroup.link.shared.utils.LogUtils;
 import com.lantanagroup.link.validation.entities.Result;
-import com.lantanagroup.link.validation.exceptions.PayloadParseException;
-import com.lantanagroup.link.validation.models.EvaluateRequestDto;
 import com.lantanagroup.link.validation.models.SubjectDto;
 import com.lantanagroup.link.validation.models.ValidationResultEnvelope;
+import com.lantanagroup.link.validation.records.BridgeOutcome;
 import com.lantanagroup.link.validation.records.ShadowCompareEvent;
 import com.lantanagroup.link.validation.records.ShadowFindingDto;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -49,6 +46,7 @@ public class ShadowValidationConsumer extends AsyncListener<String, ShadowCompar
     private final ObjectMapper objectMapper;
     private final LegacyShadowResultPersister legacyShadowResultPersister;
     private final ShadowComparator shadowComparator;
+    private final ShadowFindingsStore shadowFindingsStore;
     private final String rubricId;
 
     public ShadowValidationConsumer(
@@ -62,6 +60,7 @@ public class ShadowValidationConsumer extends AsyncListener<String, ShadowCompar
             ObjectMapper objectMapper,
             LegacyShadowResultPersister legacyShadowResultPersister,
             ShadowComparator shadowComparator,
+            ShadowFindingsStore shadowFindingsStore,
             @Value("${vaas.bridge.rubric-id:measure-report-submission-v1}") String rubricId,
             @Qualifier("deadLetterPublishingRecoverer")  ConsumerRecordRecoverer recoverer) {
         super(recoverer);
@@ -75,6 +74,7 @@ public class ShadowValidationConsumer extends AsyncListener<String, ShadowCompar
         this.objectMapper = objectMapper;
         this.legacyShadowResultPersister = legacyShadowResultPersister;
         this.shadowComparator = shadowComparator;
+        this.shadowFindingsStore = shadowFindingsStore;
         this.rubricId = rubricId;
     }
 
@@ -82,11 +82,15 @@ public class ShadowValidationConsumer extends AsyncListener<String, ShadowCompar
     protected void process(ConsumerRecord<String, ShadowCompareEvent> record) {
         ShadowCompareEvent event = record.value();
         try {
+            List<ShadowFindingDto> authoritativeResult = resolveAuthoritativeResult(event);
             Bundle bundle = resolveBundle(event.getPayloadUri(), event.getFacilityId(),
                     event.getPatientId(), event.getReportId());
 
             List<Result> legacyResults;
             List<Result> newResults;
+            Boolean legacyValid;
+            Boolean rubricValid;
+            long legacyUncategorized;
 
             if (event.isRanNewEngine()) {
                 // primary ran the new engine; we run the old one, purely for comparison
@@ -97,22 +101,50 @@ public class ShadowValidationConsumer extends AsyncListener<String, ShadowCompar
                 legacyShadowResultPersister.persist(event.getRequestId(), event.getCorrelationId(),
                         event.getFacilityId(), event.getPatientId(), event.getReportId(), legacyResults,
                         requestedAt, completedAt);
-                newResults = toResults(event.getAuthoritativeResult());
+                newResults = toResults(authoritativeResult);
+                legacyValid = ValidationVerdict.legacyValid(legacyResults);
+                legacyUncategorized = ValidationVerdict.uncategorizedCount(legacyResults);
+                rubricValid = event.getAuthoritativeValid();
             } else {
                 // primary ran the old engine; we run the new one -- persists to rubric_result/rubric_finding
                 // exactly as it does when the modern engine is authoritative
-                newResults = runModernValidation(event.getCorrelationId(), event.getFacilityId(), event.getPatientId(),
-                        event.getReportId(), bundle);
-                legacyResults = toResults(event.getAuthoritativeResult());
+                ValidationResultEnvelope envelope = runModernValidation(event.getCorrelationId(), event.getFacilityId(),
+                        event.getPatientId(), event.getReportId(), bundle);
+                BridgeOutcome outcome = legacyResultMapper.toResults(envelope, event.getFacilityId(),
+                        event.getPatientId(), event.getReportId());
+                newResults = outcome.results();
+                legacyResults = toResults(authoritativeResult);
+                legacyValid = event.getAuthoritativeValid();
+                // counted from the event: the results rebuilt from it carry no categories
+                legacyUncategorized = authoritativeResult == null ? 0
+                        : authoritativeResult.stream()
+                                .filter(f -> f != null && (f.getCategoryIds() == null || f.getCategoryIds().isEmpty()))
+                                .count();
+                // As the primary consumer decides it: by the rubric status, or unknown when there is none.
+                rubricValid = outcome.status() == null ? null : ValidationVerdict.rubricValid(outcome.status());
             }
 
             shadowComparator.compareAndLog(event.getCorrelationId(), event.getRequestId(), event.getFacilityId(),
-                    event.getPatientId(), event.getReportId(), rubricId, event.isRanNewEngine(), legacyResults,
-                    newResults);
+                    event.getPatientId(), event.getReportId(), rubricId, event.isRanNewEngine(), legacyValid, rubricValid,
+                    legacyUncategorized, legacyResults, newResults);
         } catch (Exception e) {
             _logger.warn("Shadow comparison failed for report {}; skipping",
                     LogUtils.sanitize(event.getReportId()), e);
+        } finally {
+            // Nothing is retried here, so the blob is never needed again, whether or not the comparison succeeded.
+            shadowFindingsStore.delete(event.getAuthoritativeResultBlobName());
         }
+    }
+
+    /**
+     * The primary engine's findings: from the claim-check blob when the event names one, otherwise from the event
+     * itself (no blob storage, or an event published before the claim check).
+     */
+    private List<ShadowFindingDto> resolveAuthoritativeResult(ShadowCompareEvent event) {
+        if (event.getAuthoritativeResultBlobName() != null) {
+            return shadowFindingsStore.load(event.getAuthoritativeResultBlobName());
+        }
+        return event.getAuthoritativeResult();
     }
 
     private Bundle resolveBundle(String payloadUri, String facilityId, String patientId, String reportId) {
@@ -148,26 +180,14 @@ public class ShadowValidationConsumer extends AsyncListener<String, ShadowCompar
         return results;
     }
 
-    private List<Result> runModernValidation(String correlationId, String facilityId, String patientId, String reportId, Bundle bundle) {
-        EvaluateRequestDto request = EvaluateRequestDto.builder()
-                .subject(SubjectDto.builder()
-                        .facilityId(facilityId)
-                        .patientId(patientId)
-                        .reportId(reportId)
-                        .build())
-                .payload(bundleToJsonNode(bundle))
+    private ValidationResultEnvelope runModernValidation(String correlationId, String facilityId, String patientId, String reportId, Bundle bundle) {
+        SubjectDto subject = SubjectDto.builder()
+                .facilityId(facilityId)
+                .patientId(patientId)
+                .reportId(reportId)
                 .build();
-        ValidationResultEnvelope envelope = rubricExecutionService.evaluate(rubricId, null, request, true, correlationId);
-        return legacyResultMapper.toResults(envelope, facilityId, patientId, reportId).results();
-    }
-
-    private JsonNode bundleToJsonNode(Bundle bundle) {
-        try {
-            String json = fhirContext.newJsonParser().encodeResourceToString(bundle);
-            return objectMapper.readTree(json);
-        } catch (JsonProcessingException e) {
-            throw new PayloadParseException("Failed to convert bundle to JSON for rubric evaluation", e);
-        }
+        // The bundle as already parsed; encoding it to JSON for the engine to parse again doubled the parsing cost.
+        return rubricExecutionService.evaluate(rubricId, null, subject, bundle, true, correlationId);
     }
 
     private List<Result> toResults(List<ShadowFindingDto> findings) {

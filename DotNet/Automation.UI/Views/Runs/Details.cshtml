@@ -89,6 +89,13 @@
                 }
             </div>
             <div id="errorRow" class="mt-3" style="@(string.IsNullOrWhiteSpace(Model.Error) ? "display:none;" : "")"><div class="alert alert-danger mb-0 py-2 small"><i class="bi bi-exclamation-triangle-fill me-1"></i><span id="error">@(Model.Error ?? "-")</span></div></div>
+            <div id="suggestedWorkaround" class="mt-2" style="display:none;">
+                <details class="au-help-panel au-workaround-panel mb-0">
+                    <summary><i class="bi bi-lightbulb"></i><span>Suggested workaround</span></summary>
+                    <div class="au-help-body" id="suggestedWorkaroundBody"></div>
+                </details>
+            </div>
+            <script type="application/json" id="suggestedWorkaroundSource">@Html.Raw((string?)ViewData["SuggestedWorkaroundJson"] ?? "null")</script>
             <div id="validationHoldBanner" class="alert alert-info mt-3 mb-0 py-2 small" style="display:none;" role="status">
                 <i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>
                 <span id="validationHoldText"></span>
@@ -747,6 +754,7 @@
             startAdvancedPerformancePolling();
 
         const normalizationResultsUrl = '@Url.Action("NormalizationResults", "Runs")';
+        const suggestedWorkaroundUrl = '@Url.Action("SuggestedWorkaround", "Runs")';
         let lastNormalizationResults = null;
         let normalizationResultsRequest = null;
         const queryPlanGetJsonUrl = '@Url.Action("GetJson", "QueryPlans")';
@@ -1002,15 +1010,129 @@
             return escapeHtml(toLabel(key));
         }
 
+        // One ManifestData read for this page. The probe and the facility overlay
+        // share it. A 204, a failed response, or a network error is dropped so a
+        // later probe can try again once the manifest exists.
+        let manifestDataRequest = null;
+
+        function requestManifestData() {
+            if (manifestDataRequest)
+                return manifestDataRequest;
+
+            const request = fetch(`${manifestUrl}?id=${runId}`)
+                .then(async (response) => {
+                    if (!response.ok || response.status === 204) {
+                        if (manifestDataRequest === request)
+                            manifestDataRequest = null;
+                        return { available: false, manifest: null };
+                    }
+
+                    let manifest = null;
+                    try {
+                        manifest = await response.json();
+                    } catch {
+                        manifest = null;
+                    }
+
+                    return { available: true, manifest: manifest || null };
+                })
+                .catch((error) => {
+                    if (manifestDataRequest === request)
+                        manifestDataRequest = null;
+                    throw error;
+                });
+
+            manifestDataRequest = request;
+            return request;
+        }
+
+        function isFacilityConfigurationMode(parsed) {
+            const mode = String(
+                parsed?.facilityConfigurationMode ??
+                parsed?.FacilityConfigurationMode ??
+                ''
+            ).trim().toLowerCase();
+            return mode === 'facility';
+        }
+
+        async function resolveFacilityConfiguration(parsed) {
+            if (!isFacilityConfigurationMode(parsed))
+                return;
+
+            try {
+                const result = await requestManifestData();
+                if (!result?.available)
+                    return;
+
+                const manifest = result.manifest;
+                if (!manifest)
+                    return;
+
+                const applyComponent = (idKey, nameKey, id, name) => {
+                    if (id) {
+                        parsed[idKey] = id;
+                    }
+
+                    if (typeof name === 'string' && name.trim()) {
+                        parsed[nameKey] = name.trim();
+                    } else if (id) {
+                        // Allow the existing name resolver to resolve the applied ID.
+                        delete parsed[nameKey];
+                    }
+                };
+
+                applyComponent(
+                    'queryPlanTemplateId',
+                    'queryPlanTemplateName',
+                    manifest.appliedQueryPlanTemplateId,
+                    manifest.appliedQueryPlanName
+                );
+
+                applyComponent(
+                    'normalizationSuiteId',
+                    'normalizationSuiteName',
+                    manifest.appliedNormalizationSuiteId,
+                    manifest.appliedNormalizationSuiteName
+                );
+
+                applyComponent(
+                    'organizationResourceMapTemplateId',
+                    'organizationResourceMapTemplateName',
+                    manifest.appliedOrganizationResourceMapTemplateId,
+                    manifest.appliedOrganizationResourceMapName
+                );
+
+                // New manifests record the Query Plan name even when built-in
+                // defaults are used. Older manifests may lack this metadata.
+                if (manifest.appliedQueryPlanName) {
+                    if (!manifest.appliedNormalizationSuiteId &&
+                        !manifest.appliedNormalizationSuiteName) {
+                        parsed.normalizationSuiteId = null;
+                        parsed.NormalizationSuiteId = null;
+                        parsed.normalizationSuiteName = 'Not configured';
+                    }
+
+                    if (!manifest.appliedOrganizationResourceMapTemplateId &&
+                        !manifest.appliedOrganizationResourceMapName) {
+                        parsed.organizationResourceMapTemplateId = null;
+                        parsed.OrganizationResourceMapTemplateId = null;
+                        parsed.organizationResourceMapTemplateName = 'Not configured';
+                    }
+                }
+            } catch (error) {
+                console.warn('Unable to resolve facility configuration.', error);
+            }
+        }
+
+        let configRenderVersion = 0;
+
         async function renderConfigProperties(rawJson) {
+            const renderVersion = ++configRenderVersion;
             const container = document.getElementById('runConfigProps');
             if (!container) return;
-            container.innerHTML = '';
 
             const cohortCard = document.getElementById('cohortSummaryCard');
             const cohortBody = document.getElementById('cohortSummaryBody');
-            if (cohortCard) cohortCard.style.display = 'none';
-            if (cohortBody) cohortBody.innerHTML = '';
 
             const errorRow = document.getElementById('errorRow');
             const errorSpan = document.getElementById('error');
@@ -1020,6 +1142,8 @@
             let parsed;
             try { parsed = JSON.parse(rawJson); } catch { return; }
             if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
+
+            await resolveFacilityConfiguration(parsed);
 
             const queryPlanTemplateId = (parsed.queryPlanTemplateId ?? parsed.QueryPlanTemplateId ?? '').toString().trim();
             if (queryPlanTemplateId && !parsed.queryPlanTemplateName)
@@ -1093,6 +1217,8 @@
                 cleanupFhirData: 'Cleanup FHIR Data'
             };
 
+            const fragment = document.createDocumentFragment();
+
             Object.entries(parsed).forEach(([k, v]) => {
                 if (skip.has(k)) return;
                 if (v === null || v === undefined || v === '') return;
@@ -1126,23 +1252,11 @@
                     : 'au-value';
 
                 col.innerHTML = `<div class="au-summary-item"><span class="au-label">${escapeHtml(label)}</span><span class="${valueClass}">${display}</span></div>`;
-                container.appendChild(col);
+                fragment.appendChild(col);
             });
 
-            // Show error row only if there is an actual error.
-            if (errorRow && errorSpan) {
-                const hasError = errorSpan.textContent && errorSpan.textContent !== '-';
-                errorRow.style.display = hasError ? '' : 'none';
-            }
-
-            // Show the test config card if any properties were rendered.
-            const testConfigCard = document.getElementById('testConfigCard');
-            if (testConfigCard && container.children.length > 0) {
-                testConfigCard.style.display = '';
-            }
-
-            // Render cohort summary as a compact table.
-            if (cohortCard && cohortBody && Array.isArray(parsed.patientCohorts) && parsed.patientCohorts.length > 0) {
+            let cohortMarkup = '';
+            if (Array.isArray(parsed.patientCohorts) && parsed.patientCohorts.length > 0) {
                 const allMeasures = [...new Set(parsed.patientCohorts.flatMap(c => c.measureEligibilities ? Object.keys(c.measureEligibilities) : []))];
                 const measureCols = allMeasures.map(m => `<th>${escapeHtml(measureShortNames[m] || toLabel(m))}</th>`).join('');
 
@@ -1159,9 +1273,36 @@
                     return `<tr><td class="fw-semibold">${idx + 1}</td><td>${c?.patientCount ?? '-'}</td><td>${escapeHtml(String(min))}\u2013${escapeHtml(String(max))}</td><td>${escapeHtml(configLabel)}</td><td>${inpatientPattern}</td>${eligCells}</tr>`;
                 }).join('');
 
-                cohortBody.innerHTML =
+                cohortMarkup =
                     `<table class="au-cohort-summary-table"><thead><tr><th>#</th><th>Patients</th><th>Resources</th><th>Patient config</th><th>Inpatient Pattern</th>${measureCols}</tr></thead><tbody>${rows}</tbody></table>`;
-                cohortCard.style.display = '';
+            }
+
+            // Ignore outdated renders if a newer configuration render has started.
+            if (renderVersion !== configRenderVersion)
+                return;
+
+            container.replaceChildren(fragment);
+
+            // Show error row only if there is an actual error.
+            if (errorRow && errorSpan) {
+                const hasError = errorSpan.textContent && errorSpan.textContent !== '-';
+                errorRow.style.display = hasError ? '' : 'none';
+            }
+
+            // Show the test config card if any properties were rendered.
+            const testConfigCard = document.getElementById('testConfigCard');
+            if (testConfigCard && container.children.length > 0) {
+                testConfigCard.style.display = '';
+            }
+
+            if (cohortCard && cohortBody) {
+                if (cohortMarkup) {
+                    cohortBody.innerHTML = cohortMarkup;
+                    cohortCard.style.display = '';
+                } else {
+                    cohortBody.innerHTML = '';
+                    cohortCard.style.display = 'none';
+                }
             }
         }
 
@@ -1926,6 +2067,146 @@
             });
         }
 
+        var suggestedWorkaroundResolved = false;
+        var suggestedWorkaroundFetch = 0;
+
+        function revalidateSuggestedWorkaroundOnce() {
+            var fetchId = ++suggestedWorkaroundFetch;
+            fetch(suggestedWorkaroundUrl + '?id=' + encodeURIComponent(runId), { headers: { 'Accept': 'application/json' } })
+                .then(function (response) {
+                    if (fetchId !== suggestedWorkaroundFetch) return { stale: true };
+                    if (response.status === 204) return { model: null };
+                    if (!response.ok) return { failed: true };
+                    return response.json().then(function (model) { return { model: model }; });
+                })
+                .then(function (result) {
+                    if (!result || result.stale || result.failed || fetchId !== suggestedWorkaroundFetch) return;
+                    if (!result.model || !result.model.cause) {
+                        suggestedWorkaroundResolved = false;
+                        renderSuggestedWorkaround(null);
+                        return;
+                    }
+                    suggestedWorkaroundResolved = true;
+                    renderSuggestedWorkaround(result.model);
+                })
+                .catch(function () { /* one try; leave the panel already on the page */ });
+        }
+
+        function renderSuggestedWorkaround(model) {
+            var host = document.getElementById('suggestedWorkaround');
+            var body = document.getElementById('suggestedWorkaroundBody');
+            if (!host || !body) return;
+            if (!model || !model.cause) {
+                host.style.display = 'none';
+                body.replaceChildren();
+                return;
+            }
+
+            var details = host.querySelector('details');
+            var wasOpen = details ? details.open : false;
+            body.replaceChildren();
+
+            var cause = document.createElement('p');
+            cause.textContent = model.cause;
+            body.appendChild(cause);
+
+            var counts = document.createElement('dl');
+            counts.className = 'au-workaround-counts';
+            (model.counts || []).forEach(function (count) {
+                var row = document.createElement('div');
+                var label = document.createElement('dt');
+                label.textContent = count.label || '';
+                var value = document.createElement('dd');
+                value.textContent = String(count.value != null ? count.value : 0);
+                row.appendChild(label);
+                row.appendChild(value);
+                counts.appendChild(row);
+            });
+            body.appendChild(counts);
+
+            if (model.organizationMapName) {
+                var mapLine = document.createElement('p');
+                mapLine.appendChild(document.createTextNode('Organization resource map: '));
+                var mapName = document.createElement('strong');
+                mapName.textContent = model.organizationMapName;
+                mapLine.appendChild(mapName);
+                body.appendChild(mapLine);
+            }
+
+            var conditions = model.conditions || [];
+            if (conditions.length) {
+                var heading = document.createElement('div');
+                heading.className = 'small text-muted mb-1';
+                heading.textContent = 'Mapping conditions';
+                body.appendChild(heading);
+                var list = document.createElement('ul');
+                var lines = [];
+                conditions.forEach(function (condition) {
+                    var item = document.createElement('li');
+                    var priority = document.createElement('span');
+                    priority.className = 'text-muted';
+                    priority.textContent = '#' + (Number(condition.priority) || 0) + ' ';
+                    var code = document.createElement('code');
+                    code.textContent = condition.fhirPath || '';
+                    item.appendChild(priority);
+                    item.appendChild(code);
+                    list.appendChild(item);
+                    if (condition.fhirPath) lines.push(condition.fhirPath);
+                });
+                body.appendChild(list);
+                if (lines.length) {
+                    var copy = document.createElement('button');
+                    copy.type = 'button';
+                    copy.className = 'btn btn-sm btn-outline-secondary mb-2';
+                    copy.textContent = 'Copy conditions';
+                    copy.addEventListener('click', function () { copyFailureText(lines.join('\n')); });
+                    body.appendChild(copy);
+                }
+            }
+
+            if (model.conditionsNote) {
+                var note = document.createElement('p');
+                note.className = 'text-muted';
+                note.textContent = model.conditionsNote;
+                body.appendChild(note);
+            }
+
+            var steps = document.createElement('ol');
+            (model.steps || []).forEach(function (step) {
+                var item = document.createElement('li');
+                item.textContent = step;
+                steps.appendChild(item);
+            });
+            body.appendChild(steps);
+
+            if (model.organizationMapsUrl) {
+                var link = document.createElement('a');
+                link.href = model.organizationMapsUrl;
+                link.className = 'btn btn-sm btn-au-action';
+                link.textContent = 'Open Organization Resource Maps';
+                body.appendChild(link);
+            }
+
+            if (details) details.open = wasOpen;
+            host.style.display = '';
+        }
+
+        function loadSuggestedWorkaroundFromPage() {
+            var source = document.getElementById('suggestedWorkaroundSource');
+            if (!source || !source.textContent) {
+                renderSuggestedWorkaround(null);
+                return;
+            }
+            try {
+                var model = JSON.parse(source.textContent);
+                if (model && model.cause)
+                    suggestedWorkaroundResolved = true;
+                renderSuggestedWorkaround(model);
+            } catch (e) {
+                renderSuggestedWorkaround(null);
+            }
+        }
+
         function applyRunStatus(run) {
             if (!run) return;
             currentRunStatus = run.status || currentRunStatus;
@@ -1945,6 +2226,8 @@
                 errorRowLive.style.display = errorText && errorText !== '-' ? '' : 'none';
             }
             renderFailureDetails(run);
+            if (isRunComplete(run.status))
+                revalidateSuggestedWorkaroundOnce();
             document.getElementById('started').textContent = run.startedAt || '-';
             document.getElementById('finished').textContent = run.finishedAt || '-';
             document.getElementById('pipelineDuration').textContent = run.duration || '-';
@@ -2543,9 +2826,18 @@
 
         connection.start()
             .then(() => connection.invoke('SubscribeRun', runId))
-            .catch(err => appendLog('[signalr] ' + err));
+            .then(() => {
+                if (isRunComplete(currentRunStatus))
+                    revalidateSuggestedWorkaroundOnce();
+            })
+            .catch(err => {
+                appendLog('[signalr] ' + err);
+                if (isRunComplete(currentRunStatus))
+                    revalidateSuggestedWorkaroundOnce();
+            });
 
         renderConfigProperties(runConfigurationJson);
+        loadSuggestedWorkaroundFromPage();
         loadNormalizationResults();
         refreshSnapshot();
         refreshLiveSimulation();
@@ -2560,11 +2852,14 @@
         let manifestButtonVisible = false;
         function probeManifest() {
             if (manifestButtonVisible) return;
-            fetch(`${manifestUrl}?id=${runId}`).then(r => {
-                if (r.ok && r.status !== 204) {
-                    manifestButtonVisible = true;
-                    tryShowManifestButton();
-                }
+            requestManifestData().then(result => {
+                if (manifestButtonVisible || !result?.available) return;
+                manifestButtonVisible = true;
+                tryShowManifestButton();
+                let parsed = null;
+                try { parsed = JSON.parse(runConfigurationJson || ''); } catch { parsed = null; }
+                if (isFacilityConfigurationMode(parsed))
+                    renderConfigProperties(runConfigurationJson);
             }).catch(() => {});
         }
         probeManifest();

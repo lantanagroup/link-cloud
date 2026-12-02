@@ -114,6 +114,10 @@ namespace LantanaGroup.Link.DMRP.DependencyInjection
             builder.Services.AddScoped<IDmrpApiClient, DmrpApiClient>();
             builder.Services.AddScoped<IDmrpReportingPlanSync, DmrpReportingPlanSync>();
 
+            // A host that knows its facilities' NHSN org ids registers its own first; without one,
+            // DMRP is queried by the facility id.
+            builder.Services.TryAddScoped<IFacilityNhsnOrgIdSource, NoFacilityNhsnOrgIds>();
+
             // One derivation of "what does this enrollment schedule", shared by the facility's stored
             // schedule and by the facility-facing look-ahead.
             builder.Services.AddScoped<IReportingPlanScheduleProjector, ReportingPlanScheduleProjector>();

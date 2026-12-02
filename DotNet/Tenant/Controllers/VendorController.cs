@@ -1,4 +1,3 @@
-using AutoMapper;
 using Confluent.Kafka;
 using LantanaGroup.Link.Shared.Application.Auditing;
 using LantanaGroup.Link.Shared.Application.Enums;
@@ -172,7 +171,7 @@ namespace LantanaGroup.Link.Tenant.Controllers
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<IActionResult> Delete(string id)
+        public async Task<IActionResult> Delete(string id, CancellationToken cancellationToken = default)
         {
             try
             {
@@ -190,16 +189,21 @@ namespace LantanaGroup.Link.Tenant.Controllers
                 {
                     return BadRequest();
                 }
-                await _vendorManager.DeleteVendorAsync(parsedId);
+                await _vendorManager.DeleteVendorAsync(parsedId, cancellationToken);
 
                 return NoContent();
             }
             catch (VendorVersionInUseException ex)
             {
-                return Conflict(ex.Message);
+                //a refused delete is a conflict. Problem Details, as the other services answer a
+                //409 with, so the reason reaches a client on `detail` alongside a traceId.
+                return Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
             }
             catch (Exception ex)
             {
+                //a 500 here is the database refusing something; record what it was, because the
+                //response carries only the message and the logs are where it gets diagnosed.
+                _logger.LogError(ex, "Exception encountered in VendorController.Delete");
                 return Problem(detail: ex.Message, statusCode: StatusCodes.Status500InternalServerError);
             }
         }

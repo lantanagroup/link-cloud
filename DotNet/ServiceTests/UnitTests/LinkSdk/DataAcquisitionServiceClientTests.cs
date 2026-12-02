@@ -446,6 +446,29 @@ public class DataAcquisitionServiceClientTests
     }
 
     [Fact]
+    public async System.Threading.Tasks.Task AuthenticationConfigurationWrites_DoNotCaptureTheRequestBody()
+    {
+        const string secret = "auth-secret-must-not-leak";
+        var body = new { authType = "Basic", userName = "svc", password = secret, clientSecret = secret, key = secret };
+
+        using (var createHttp = new FakeHttpBoundary("{}", 201))
+        using (var createClient = CreateClient(createHttp.BaseUrl))
+        {
+            var created = await createClient.CreateAuthenticationConfigurationAsync("f1", body);
+            Assert.Contains(secret, createHttp.SingleRequest().Body);
+            Assert.Null(created.RequestBody);
+        }
+
+        using (var updateHttp = new FakeHttpBoundary("{}", 202))
+        using (var updateClient = CreateClient(updateHttp.BaseUrl))
+        {
+            var updated = await updateClient.UpdateAuthenticationConfigurationAsync("f1", body);
+            Assert.Contains(secret, updateHttp.SingleRequest().Body);
+            Assert.Null(updated.RequestBody);
+        }
+    }
+
+    [Fact]
     public async System.Threading.Tasks.Task UpdateFhirAuthenticationConfigurationAsync_DoesNotCaptureTheRequestBody()
     {
         const string oauthTestSecret = "cl13nt-secret-must-not-leak";
@@ -460,6 +483,39 @@ public class DataAcquisitionServiceClientTests
         // The secret did go to the service, but it must not be kept on the response, which callers display
         Assert.Contains(oauthTestSecret, request.Body);
         Assert.Null(result.RequestBody);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task GetAntiforgeryTokenAsync_GetsTheTokenRouteAndOmitsTheTokenFromRawBody()
+    {
+        const string probeToken = "api-health-probe-token";
+        using var http = new FakeHttpBoundary($"{{\"token\":\"{probeToken}\",\"headerName\":\"X-Link-AntiForgery\"}}");
+        using var client = CreateClient(http.BaseUrl);
+
+        var result = await client.GetAntiforgeryTokenAsync();
+        var request = http.SingleRequest();
+
+        Assert.Equal("GET", request.Method);
+        Assert.Equal("/api/data-acquisition/antiforgery-token", request.Path);
+        Assert.Equal(probeToken, result.Body?.Token);
+        Assert.Equal("X-Link-AntiForgery", result.Body?.HeaderName);
+        Assert.DoesNotContain(probeToken, result.RawBody);
+        Assert.Contains("[redacted]", result.RawBody);
+        Assert.Contains("X-Link-AntiForgery", result.RawBody);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task GetAntiforgeryTokenAsync_DropsABodyThatCannotBeReadWithoutKeepingTheToken()
+    {
+        const string probeToken = "api-health-probe-token";
+        using var http = new FakeHttpBoundary($"not-json {probeToken}");
+        using var client = CreateClient(http.BaseUrl);
+
+        var result = await client.GetAntiforgeryTokenAsync();
+
+        Assert.Null(result.Body);
+        Assert.DoesNotContain(probeToken, result.RawBody ?? string.Empty);
+        Assert.Contains("omitted", result.RawBody ?? string.Empty);
     }
 
     [Fact]

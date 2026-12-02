@@ -186,7 +186,8 @@ public class DmrpNightlyJobEndToEndTests : IAsyncLifetime
         var services = new ServiceCollection();
         services.AddScoped<IFacilityDirectory>(_ => new FixedDirectory(FacilityId));
         services.AddScoped<IDmrpReportingPlanSync>(_ =>
-            new DmrpReportingPlanSync(client, plans, mappings, NullLogger<DmrpReportingPlanSync>.Instance));
+            new DmrpReportingPlanSync(client, plans, mappings, new NoFacilityNhsnOrgIds(),
+                NullLogger<DmrpReportingPlanSync>.Instance));
         services.AddScoped<IReportingPlanSource>(_ =>
             new DbBackedReportingPlanSource(NullLogger<DbBackedReportingPlanSource>.Instance, plans, mappings));
         services.AddScoped<IEntityRepository<FacilityReportingPlan>>(_ => plans);

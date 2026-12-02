@@ -39,7 +39,9 @@ jobs:
           echo "Changed files:"
           echo "$CHANGED_FILES"
 
-          if echo "$CHANGED_FILES" | grep -Eq '^(DotNet/|Tests/|Java/|nhsn/NHSN-App-UI/|docker-compose\.yml|\.github/workflows/tests\.yaml)'; then
+          # Admin UI image and package changes are included because this job is the only one
+          # that builds the image: the mocked tier runs ng serve on the runner instead.
+          if echo "$CHANGED_FILES" | grep -Eq '^(DotNet/|Tests/|Java/|nhsn/NHSN-App-UI/|Web/Admin\.UI/(Dockerfile|(server/)?package(-lock)?\.json)|docker-compose\.yml|\.github/workflows/tests\.yaml)'; then
             echo "run_job=true" >> "$GITHUB_OUTPUT"
           else
             echo "run_job=false" >> "$GITHUB_OUTPUT"
@@ -113,6 +115,21 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+
+      # The self-hosted runner's own SDK is not guaranteed to build net10.0 test projects.
+      - name: Setup .NET
+        id: setup-dotnet
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      # setup-dotnet installs the SDK but does not select it: without a global.json the runner's newest SDK
+      # is used. Write one for this job only, so it builds with the SDK the Dockerfiles use.
+      - name: Select the .NET 10 SDK
+        run: |
+          dotnet new globaljson --force --roll-forward latestFeature \
+            --sdk-version "${{ steps.setup-dotnet.outputs.dotnet-version }}"
+          dotnet --version
 
       - name: Download NHSN React Core package from Azure Repos
         shell: bash
@@ -235,7 +252,7 @@ jobs:
         if: ${{ env.RUN_LIVE_UI == 'true' }}
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: Web/Admin.UI/package-lock.json
 
@@ -501,7 +518,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: Web/Admin.UI/package-lock.json
 
@@ -572,6 +589,78 @@ jobs:
             Web/Admin.UI/test-results/
           if-no-files-found: ignore
 
+  nhsn-ui-tests:
+    # No other pipeline runs these suites: the NHSN App UI Azure pipeline only builds and pushes
+    # the image, and the Backend E2E job only starts it.
+    name: NHSN App UI Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    needs: changes
+    if: ${{ needs.changes.outputs.run_nhsn_app_ui == 'true' }}
+
+    # npm ci and the test runs execute third-party code, so the token stays read-only and is not
+    # left in .git/config.
+    permissions:
+      contents: read
+
+    defaults:
+      run:
+        working-directory: nhsn/NHSN-App-UI
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Download NHSN React Core package from Azure Repos
+        shell: bash
+        env:
+          AZDO_PAT: ${{ secrets.AZDO_PAT }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${AZDO_PAT}" ]]; then
+            echo "AZDO_PAT repository secret is required to download the NHSN React Core package." >&2
+            exit 1
+          fi
+
+          mkdir -p packages
+          curl --fail --show-error --silent --location \
+            --user ":${AZDO_PAT}" \
+            --output packages/nhsn-react-core-2.4.1.tgz \
+            "https://dev.azure.com/lantanagroup/nhsnlink/_apis/git/repositories/nhsnlink/items?path=/nhsn-app-ui/nhsn-react-core-2.4.1.tgz&download=true&api-version=7.1"
+
+          test -s packages/nhsn-react-core-2.4.1.tgz
+
+      # Keep in step with the major version in nhsn/NHSN-App-UI/Dockerfile.
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: |
+            nhsn/NHSN-App-UI/package-lock.json
+            nhsn/NHSN-App-UI/server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Bundle boundary tests
+        run: npm run test:boundary
+
+      - name: Install server dependencies
+        working-directory: nhsn/NHSN-App-UI/server
+        run: npm ci
+
+      - name: Server tests
+        working-directory: nhsn/NHSN-App-UI/server
+        run: npm test
+
   nhsn-app-ui-mocked-tests:
     # Mirrors admin-ui-mocked-tests, and needs a backend even less than that tier does:
     # MockApiClient implements the whole ApiClient port in-process, so these specs issue no
@@ -621,10 +710,11 @@ jobs:
 
           test -s "${package_path}"
 
+      # Keep in step with the major version in nhsn/NHSN-App-UI/Dockerfile.
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: npm
           cache-dependency-path: nhsn/NHSN-App-UI/package-lock.json
 
@@ -694,9 +784,18 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Setup .NET
+        id: setup-dotnet
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
+
+      # setup-dotnet installs the SDK but does not select it: without a global.json the runner's newest SDK
+      # is used. Write one for this job only, so it builds with the SDK the Dockerfiles use.
+      - name: Select the .NET 10 SDK
+        run: |
+          dotnet new globaljson --force --roll-forward latestFeature \
+            --sdk-version "${{ steps.setup-dotnet.outputs.dotnet-version }}"
+          dotnet --version
 
       - name: Cache NuGet packages
         uses: actions/cache@v4
@@ -711,19 +810,81 @@ jobs:
       # to handle transient MCR network timeouts.
       - name: Pull Azurite Docker image
         run: |
+          image=$(python3 -c "
+          import sys
+          from pathlib import Path
+          key = sys.argv[1]
+          in_block = False
+          for raw in Path('docker-compose.yml').read_text(encoding='utf-8').splitlines():
+              if not in_block:
+                  if raw.strip() == 'x-dev-images:':
+                      in_block = True
+                  continue
+              stripped = raw.strip()
+              if stripped == '' or stripped.startswith('#'):
+                  continue
+              if raw and not raw[0].isspace():
+                  break
+              name, _, value = stripped.partition(':')
+              if name != key:
+                  continue
+              value = value.strip()
+              if value.startswith('&'):
+                  value = value.split(None, 1)[1].strip()
+              if len(value) >= 2 and value[0] == '\"' and value[-1] == '\"':
+                  value = value[1:-1]
+              if not value or ' ' in value or '@' in value or ':' not in value:
+                  raise SystemExit(f'x-dev-images.{key} is not a name:tag')
+              print(value)
+              raise SystemExit(0)
+          raise SystemExit(f'x-dev-images.{key} is missing')
+          " azurite)
+          echo "Azurite image: $image"
           for i in 1 2 3; do
-            docker pull mcr.microsoft.com/azure-storage/azurite:latest && break
+            docker pull "$image" && break
             echo "Pull attempt $i failed, retrying in 15s..."
             sleep 15
           done
+          docker image inspect "$image" >/dev/null
 
       - name: Pull SQL Server Docker image
         run: |
+          image=$(python3 -c "
+          import sys
+          from pathlib import Path
+          key = sys.argv[1]
+          in_block = False
+          for raw in Path('docker-compose.yml').read_text(encoding='utf-8').splitlines():
+              if not in_block:
+                  if raw.strip() == 'x-dev-images:':
+                      in_block = True
+                  continue
+              stripped = raw.strip()
+              if stripped == '' or stripped.startswith('#'):
+                  continue
+              if raw and not raw[0].isspace():
+                  break
+              name, _, value = stripped.partition(':')
+              if name != key:
+                  continue
+              value = value.strip()
+              if value.startswith('&'):
+                  value = value.split(None, 1)[1].strip()
+              if len(value) >= 2 and value[0] == '\"' and value[-1] == '\"':
+                  value = value[1:-1]
+              if not value or ' ' in value or '@' in value or ':' not in value:
+                  raise SystemExit(f'x-dev-images.{key} is not a name:tag')
+              print(value)
+              raise SystemExit(0)
+          raise SystemExit(f'x-dev-images.{key} is missing')
+          " sql)
+          echo "SQL Server image: $image"
           for i in 1 2 3; do
-            docker pull mcr.microsoft.com/mssql/server:2022-CU13-ubuntu-22.04 && break
+            docker pull "$image" && break
             echo "Pull attempt $i failed, retrying in 15s..."
             sleep 15
           done
+          docker image inspect "$image" >/dev/null
 
       - name: Restore dependencies
         run: dotnet restore DotNet/ServiceTests/ServiceTests.csproj
