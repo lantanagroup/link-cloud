@@ -126,6 +126,8 @@ Two separate Azure Blob containers (Azurite locally; different storage accounts 
 
 Both topics carry a `PayloadType` enum: `MeasureReportSubmissionEntry` (per patient, source = `patient-{id}.ndjson`) and `ReportSchedule` (per report, source = `manifest.ndjson`). `Submission` handles both uniformly. `Report.PayloadSubmittedListener` branches: per-patient flips `ReportEntry.SubmissionStatus`; per-report sets `ReportSchedule.Status = Submitted` (terminal).
 
+`ExternalBlobStorage:SuppressManifest` skips that external copy of manifest.ndjson only. The internal manifest is still written, patient files are still copied, and the schedule still reaches Submitted.
+
 #### Three listener styles coexist
 
 - **.NET `BaseListener<T,K1,V1,K2,V2>` derived** (`DotNet/Shared/Application/BaseListener.cs`) — subclasses override `ExecuteListenerAsync`. Used by `DataAcquisition`.

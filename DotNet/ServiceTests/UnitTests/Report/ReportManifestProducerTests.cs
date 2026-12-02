@@ -1,5 +1,6 @@
 using Confluent.Kafka;
 using Hl7.Fhir.Model;
+using LantanaGroup.Link.Report.Application;
 using LantanaGroup.Link.Report.Application.Core;
 using LantanaGroup.Link.Report.Application.Options;
 using LantanaGroup.Link.Report.Data;
@@ -13,6 +14,7 @@ using LantanaGroup.Link.Report.Settings;
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using LantanaGroup.Link.Shared.Application.Services;
@@ -105,9 +107,7 @@ public class ReportManifestProducerTests
         var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
 
         var organization = Assert.Single(resources.OfType<Organization>());
-        var identifier = Assert.Single(organization.Identifier);
-        Assert.Equal(ReportConstants.BundleSettings.CdcOrgIdSystem, identifier.System);
-        Assert.Equal(expected, identifier.Value);
+        AssertOrganizationIdentifiers(organization, harness.Schedule, expected);
         Assert.Equal(FacilityName, organization.Name);
     }
 
@@ -119,7 +119,7 @@ public class ReportManifestProducerTests
     public async Task Generate_ScheduleHasStoredOrgId_OrganizationUsesItOverTheFacilitysCurrentOne()
     {
         var harness = new Harness();
-        harness.Schedule.NhsnOrgId = FacilityId;
+        harness.Schedule.NhsnOrgId = "stored-org";
         harness.TenantApiService
             .Setup(t => t.GetFacilityConfig(FacilityId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new FacilityModel { FacilityId = FacilityId, FacilityName = FacilityName, NhsnOrgId = "17150" });
@@ -127,7 +127,24 @@ public class ReportManifestProducerTests
         var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
 
         var organization = Assert.Single(resources.OfType<Organization>());
-        Assert.Equal(FacilityId, Assert.Single(organization.Identifier).Value);
+        AssertOrganizationIdentifiers(organization, harness.Schedule, "stored-org");
+    }
+
+    private static void AssertOrganizationIdentifiers(Organization organization, ReportScheduleModel schedule, string orgId)
+    {
+        Assert.Equal(3, organization.Identifier.Count);
+
+        var cdcOrgId = Assert.Single(organization.Identifier, identifier => identifier.System == ReportConstants.BundleSettings.CdcOrgIdSystem);
+        Assert.Equal(orgId, cdcOrgId.Value);
+        Assert.Null(cdcOrgId.Use);
+
+        var facilityId = Assert.Single(organization.Identifier, identifier => identifier.System == ReportConstants.BundleSettings.FacilityIdSystem);
+        Assert.Equal(schedule.FacilityId, facilityId.Value);
+        Assert.Equal(Identifier.IdentifierUse.Secondary, facilityId.Use);
+
+        var scheduleId = Assert.Single(organization.Identifier, identifier => identifier.System == ReportConstants.BundleSettings.ReportScheduleIdSystem);
+        Assert.Equal(schedule.Id.ToString("D"), scheduleId.Value);
+        Assert.Equal(Identifier.IdentifierUse.Secondary, scheduleId.Use);
     }
 
     [Fact]
@@ -719,6 +736,203 @@ public class ReportManifestProducerTests
 
     #endregion
 
+    #region Submission provenance
+
+    [Fact]
+    public async Task Generate_Provenance_OmitsNullDatesAndEmptyRepeatingGroups()
+    {
+        var harness = new Harness();
+        harness.Schedule.CreateDate = new DateTime(2025, 3, 4, 5, 6, 7, DateTimeKind.Unspecified);
+        harness.Schedule.Frequency = Frequency.Weekly;
+        harness.Schedule.Status = ScheduleStatus.EndOfPeriod;
+
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.Scheduled);
+
+        Assert.Equal(4, resources.Count);
+        var provenance = Provenance(Assert.Single(resources.OfType<List>()));
+        Assert.DoesNotContain(provenance.Extension, child => child.Url == "submitReportDateTime");
+        AssertInstant(Child(provenance, "createDate"), new DateTimeOffset(2025, 3, 4, 5, 6, 7, TimeSpan.Zero));
+        Assert.Equal("EndOfPeriod", Assert.IsType<Code>(Child(provenance, "status").Value).Value);
+        Assert.Equal("Weekly", Assert.IsType<Code>(Child(provenance, "frequency").Value).Value);
+        AssertPeriod(Child(provenance, "period"), harness.Schedule);
+
+        var acquisition = Child(provenance, "dataAcquisition");
+        Assert.DoesNotContain(acquisition.Extension, child => child.Url is "earliestExecutionDate" or "latestExecutionDate");
+        Assert.Equal(0, Assert.IsType<Integer>(Child(acquisition, "resourceAcquiredCount").Value).Value);
+        Assert.DoesNotContain(provenance.Extension, child => child.Url is "resourceCount" or "fileLength");
+    }
+
+    [Fact]
+    public async Task Generate_Provenance_EmitsScheduleAcquisitionCountsAndFileLengths()
+    {
+        var harness = new Harness();
+        harness.Schedule.CreateDate = new DateTime(2025, 3, 4, 5, 6, 7, DateTimeKind.Utc);
+        harness.Schedule.SubmitReportDateTime = new DateTime(2025, 4, 1, 8, 9, 10, DateTimeKind.Utc);
+        harness.Schedule.Frequency = Frequency.Monthly;
+        harness.Schedule.Status = ScheduleStatus.Submitted;
+        harness.EntryManager
+            .Setup(m => m.GetSubmittedResourceCountsAsync(harness.Schedule.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new ResourceTypeCount("Patient", 2),
+                new ResourceTypeCount("Encounter", 1)
+            ]);
+        harness.BlobStorage
+            .Setup(b => b.GetPatientFileLengthsAsync(harness.Schedule, It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                new PatientFileLength("patient-b.ndjson", 20),
+                new PatientFileLength("patient-a.ndjson", 10)
+            ]);
+        harness.DataAcquisition
+            .Setup(c => c.GetReportSummaryAsync(harness.Schedule.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DataAcquisitionReportSummaryApiModel
+            {
+                TotalResourcesAcquired = 12,
+                EarliestExecutionDate = new DateTime(2025, 1, 2, 3, 4, 5, DateTimeKind.Utc),
+                LatestExecutionDate = new DateTime(2025, 1, 9, 10, 11, 12, DateTimeKind.Utc)
+            });
+
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.AdHoc);
+
+        var provenance = Provenance(Assert.Single(resources.OfType<List>()));
+        AssertInstant(Child(provenance, "createDate"), new DateTimeOffset(2025, 3, 4, 5, 6, 7, TimeSpan.Zero));
+        AssertInstant(Child(provenance, "submitReportDateTime"), new DateTimeOffset(2025, 4, 1, 8, 9, 10, TimeSpan.Zero));
+        Assert.Equal("Submitted", Assert.IsType<Code>(Child(provenance, "status").Value).Value);
+        Assert.Equal("Monthly", Assert.IsType<Code>(Child(provenance, "frequency").Value).Value);
+        AssertPeriod(Child(provenance, "period"), harness.Schedule);
+
+        var acquisition = Child(provenance, "dataAcquisition");
+        AssertInstant(Child(acquisition, "earliestExecutionDate"), new DateTimeOffset(2025, 1, 2, 3, 4, 5, TimeSpan.Zero));
+        AssertInstant(Child(acquisition, "latestExecutionDate"), new DateTimeOffset(2025, 1, 9, 10, 11, 12, TimeSpan.Zero));
+        Assert.Equal(12, Assert.IsType<Integer>(Child(acquisition, "resourceAcquiredCount").Value).Value);
+
+        var counts = provenance.Extension.Where(child => child.Url == "resourceCount").ToList();
+        Assert.Equal(["Encounter", "Patient"], counts.Select(count => Assert.IsType<FhirString>(Child(count, "resourceType").Value).Value).ToArray());
+        Assert.Equal([1, 2], counts.Select(count => Assert.IsType<Integer>(Child(count, "count").Value).Value).ToArray());
+
+        var files = provenance.Extension.Where(child => child.Url == "fileLength").ToList();
+        Assert.Equal(["patient-a.ndjson", "patient-b.ndjson"], files.Select(file => Assert.IsType<FhirString>(Child(file, "name").Value).Value).ToArray());
+        Assert.Equal([10, 20], files.Select(file => Assert.IsType<Integer>(Child(file, "contentLength").Value).Value).ToArray());
+    }
+
+    [Fact]
+    public async Task Generate_CreateDateLocal_IsConvertedToUtc()
+    {
+        var harness = new Harness();
+        var local = new DateTime(2025, 6, 1, 12, 0, 0, DateTimeKind.Local);
+        harness.Schedule.CreateDate = local;
+
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.Scheduled);
+
+        AssertInstant(Child(Provenance(Assert.Single(resources.OfType<List>())), "createDate"), new DateTimeOffset(local.ToUniversalTime()));
+    }
+
+    [Fact]
+    public async Task Generate_FileLengthAboveInt32_Throws()
+    {
+        var harness = new Harness();
+        harness.BlobStorage
+            .Setup(b => b.GetPatientFileLengthsAsync(harness.Schedule, It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new PatientFileLength("patient-1.ndjson", int.MaxValue + 1L)]);
+
+        await Assert.ThrowsAsync<OverflowException>(
+            () => harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.Scheduled));
+    }
+
+    [Fact]
+    public async Task Generate_DataAcquisitionUnavailable_FailsGenerate()
+    {
+        var harness = new Harness();
+        harness.DataAcquisition
+            .Setup(c => c.GetReportSummaryAsync(harness.Schedule.Id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DataAcquisitionUnavailableException("down"));
+
+        await Assert.ThrowsAsync<DataAcquisitionUnavailableException>(
+            () => harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.Scheduled));
+    }
+
+    [Fact]
+    public async Task Generate_TwoMeasures_OneProvenanceExtension()
+    {
+        var harness = new Harness();
+        harness.PopulationManager
+            .Setup(m => m.FindAsync(It.IsAny<Expression<Func<ReportPopulation, bool>>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(
+            [
+                Population(harness, "measure-a"),
+                Population(harness, "measure-b")
+            ]);
+
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.Scheduled);
+
+        Assert.Equal(5, resources.Count);
+        Assert.Equal(2, resources.OfType<MeasureReport>().Count());
+        var patientList = Assert.Single(resources.OfType<List>());
+        Assert.Single(patientList.Extension, extension => extension.Url == ReportConstants.BundleSettings.SubmissionProvenanceExtensionUrl);
+        Assert.Contains(patientList.Extension, extension => extension.Url == "http://www.cdc.gov/nhsn/fhirportal/dqm/ig/StructureDefinition/link-patient-list-applicable-period-extension");
+    }
+
+    [Fact]
+    public async Task Generate_FailedValidationPatient_StaysOnTheListWithProvenance()
+    {
+        var harness = new Harness(entries: [("p-failed", ReportingStatus.FailedValidation, SubmissionStatus.Submitted)]);
+        harness.EntryManager
+            .Setup(m => m.GetSubmittedResourceCountsAsync(harness.Schedule.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new ResourceTypeCount("Patient", 1)]);
+
+        var resources = await harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.Scheduled);
+
+        var patientList = Assert.Single(resources.OfType<List>());
+        Assert.Equal(["Patient/p-failed"], patientList.Entry.Select(entry => entry.Item.Reference).ToArray());
+        var issue = Assert.Single(Assert.Single(resources.OfType<OperationOutcome>()).Issue);
+        Assert.Equal(OperationOutcome.IssueType.Invalid, issue.Code);
+        Assert.Equal(OperationOutcome.IssueSeverity.Error, issue.Severity);
+        Assert.Contains("p-failed", issue.Diagnostics);
+        Assert.Equal("Patient", Assert.IsType<FhirString>(Child(Child(Provenance(patientList), "resourceCount"), "resourceType").Value).Value);
+    }
+
+    private static Extension Provenance(List patientList) =>
+        Assert.Single(patientList.Extension, extension => extension.Url == ReportConstants.BundleSettings.SubmissionProvenanceExtensionUrl);
+
+    private static Extension Child(Extension parent, string url) =>
+        Assert.Single(parent.Extension, extension => extension.Url == url);
+
+    private static void AssertInstant(Extension extension, DateTimeOffset expected) =>
+        Assert.Equal(expected, Assert.IsType<Instant>(extension.Value).Value);
+
+    private static void AssertPeriod(Extension extension, ReportScheduleModel schedule)
+    {
+        var period = Assert.IsType<Period>(extension.Value);
+        Assert.Equal(new FhirDateTime(schedule.ReportStartDate).Value, period.StartElement.Value);
+        Assert.Equal(new FhirDateTime(schedule.ReportEndDate).Value, period.EndElement.Value);
+    }
+
+    private static ReportPopulationModel Population(Harness harness, string measure) =>
+        new()
+        {
+            Id = Guid.NewGuid(),
+            FacilityId = FacilityId,
+            ReportScheduleId = harness.Schedule.Id,
+            Measure = measure,
+            ReportType = measure,
+            GroupPopulations =
+            [
+                new GroupPopulationModel
+                {
+                    PopulationId = "initial-population",
+                    PopulationCodeJson = """{"coding":[{"code":"initial-population"}]}""",
+                    TotalPopulationCount = 1,
+                    MeasureReportPopulations =
+                    [
+                        new MeasureReportPopulationModel { MeasureReportId = "mr-1", PopulationCount = 1 }
+                    ]
+                }
+            ]
+        };
+
+    #endregion
+
     private sealed class Harness
     {
         public ReportScheduleModel Schedule { get; }
@@ -729,6 +943,7 @@ public class ReportManifestProducerTests
         public Mock<IProducer<SubmitPayloadKey, SubmitPayloadValue>> SubmitPayloadKafkaProducer { get; } = new();
         public Mock<IProducer<string, AuditEventMessage>> AuditKafkaProducer { get; } = new();
         public Mock<ITenantApiService> TenantApiService { get; } = new();
+        public Mock<IDataAcquisitionSummaryClient> DataAcquisition { get; } = new();
         public Mock<IReportPopulationManager> PopulationManager { get; } = new();
 
         /// <param name="enableSubmission">
@@ -770,6 +985,9 @@ public class ReportManifestProducerTests
             EntryManager
                 .Setup(m => m.AreAllEntriesCompleteAsync(FacilityId, Schedule.Id, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(allEntriesComplete);
+            EntryManager
+                .Setup(m => m.GetSubmittedResourceCountsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync([]);
 
             ScheduleManager
                 .Setup(m => m.UpdateAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<CancellationToken>()))
@@ -847,6 +1065,16 @@ public class ReportManifestProducerTests
                     It.IsAny<IEnumerable<Resource>>(),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new Uri("https://blob.example.com/internal/manifest.ndjson"));
+            BlobStorage
+                .Setup(b => b.GetPatientFileLengthsAsync(
+                    It.IsAny<ReportScheduleModel>(),
+                    It.IsAny<IEnumerable<string>>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync([]);
+
+            DataAcquisition
+                .Setup(c => c.GetReportSummaryAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new DataAcquisitionReportSummaryApiModel());
 
             var submitPayloadProducer = new SubmitPayloadProducer(
                 scopeFactory,
@@ -863,6 +1091,7 @@ public class ReportManifestProducerTests
                 scopeFactory,
                 aggregator,
                 TenantApiService.Object,
+                DataAcquisition.Object,
                 BlobStorage.Object,
                 submitPayloadProducer,
                 auditableEventOccurredProducer,

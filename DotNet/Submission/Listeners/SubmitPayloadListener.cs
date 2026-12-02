@@ -149,6 +149,9 @@ namespace LantanaGroup.Link.Submission.Listeners
                     throw new DeadLetterException("Measure IDs not specified.");
                 }
 
+                // SuppressManifest skips only the external copy of manifest.ndjson. Report has already written
+                // the internal manifest, patient files are still copied, and PayloadSubmitted is still produced
+                // so the schedule can reach Submitted.
                 if (_externalBlobStorageSettings.SuppressManifest && value.PayloadType == PayloadType.ReportSchedule)
                 {
                     _logger.LogInformation(
