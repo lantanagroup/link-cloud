@@ -2,9 +2,9 @@ name: Trivy Dependency Scan (.NET + Java)
 
 on:
   push:
-    branches: [ main ]
+    branches: [ dev ]
   pull_request:
-    branches: [ main ]
+    branches: [ dev ]
   workflow_dispatch:
   schedule:
     - cron: '0 5 * * 1'
