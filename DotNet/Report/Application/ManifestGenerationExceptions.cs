@@ -20,4 +20,14 @@ namespace LantanaGroup.Link.Report.Application
         public TenantUnavailableException(string message, Exception? innerException = null)
             : base(message, innerException) { }
     }
+
+    /// <summary>
+    /// The data-acquisition summary could not be fetched: the service failed, could not be reached,
+    /// or the client is misconfigured.
+    /// </summary>
+    public class DataAcquisitionUnavailableException : Exception
+    {
+        public DataAcquisitionUnavailableException(string message, Exception? innerException = null)
+            : base(message, innerException) { }
+    }
 }

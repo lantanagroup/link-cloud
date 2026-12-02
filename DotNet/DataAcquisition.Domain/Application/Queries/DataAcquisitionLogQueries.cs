@@ -843,6 +843,21 @@ public class DataAcquisitionLogQueries : IDataAcquisitionLogQueries
 
         statistics.TotalResourcesAcquired = statistics.ResourceTypeCounts.Values.Sum();
 
+        // Same completed, non-deleted logs as the resource total. A pending log can carry a future
+        // ExecutionDate; it must not widen the window. Min/Max over no rows is null, not a throw.
+        var executionWindow = await baseQuery
+            .Where(l => l.Status == RequestStatus.Completed && l.ExecutionDate != null)
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Earliest = g.Min(l => l.ExecutionDate),
+                Latest = g.Max(l => l.ExecutionDate)
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        statistics.EarliestExecutionDate = executionWindow?.Earliest;
+        statistics.LatestExecutionDate = executionWindow?.Latest;
+
         // Distinct patients where ALL logs are terminal (Completed, MaxRetriesReached, Skipped, Cancelled)
         var terminalStatuses = RequestStatusExtensions.TerminalStatuses;
         statistics.TotalCompletedPatients = await baseQuery

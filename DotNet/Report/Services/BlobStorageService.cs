@@ -1,4 +1,5 @@
-﻿using Azure.Storage.Blobs;
+﻿using Azure;
+using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Azure.Storage.Blobs.Specialized;
 using Hl7.Fhir.Model;
@@ -137,6 +138,46 @@ namespace LantanaGroup.Link.Report.Services
             return blobClient.Uri;
         }
 
+        /// <summary>
+        /// Content-Length of each existing <c>patient-{id}.ndjson</c> in the report folder.
+        /// A missing blob is omitted. Any other storage failure, including a missing container, is thrown
+        /// so the manifest is not written with those lengths silently dropped.
+        /// </summary>
+        public virtual async Task<IReadOnlyList<PatientFileLength>> GetPatientFileLengthsAsync(
+            ReportScheduleModel reportSchedule,
+            IEnumerable<string> patientIds,
+            CancellationToken cancellationToken = default)
+        {
+            if (_containerClient == null)
+            {
+                throw new InvalidOperationException("ABS Container Client is null when attempting to read patient file lengths");
+            }
+
+            var reportName = GetReportName(reportSchedule);
+            var lengths = new List<PatientFileLength>();
+            foreach (var patientId in patientIds
+                         .Where(id => !string.IsNullOrWhiteSpace(id))
+                         .Distinct(StringComparer.Ordinal)
+                         .OrderBy(id => id, StringComparer.Ordinal))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var name = $"patient-{patientId}.ndjson";
+                var blobClient = _containerClient.GetBlobClient(GetBlobName(reportName, name));
+                try
+                {
+                    var properties = await blobClient.GetPropertiesAsync(cancellationToken: cancellationToken);
+                    lengths.Add(new PatientFileLength(name, properties.Value.ContentLength));
+                }
+                catch (RequestFailedException ex) when (ex.Status == 404 && ex.ErrorCode == BlobErrorCode.BlobNotFound)
+                {
+                    // The patient has no file yet (not reportable, or an ad-hoc manifest before aggregation).
+                }
+            }
+
+            return lengths;
+        }
+
         private static bool TryGetReportNameFromUri(string? payloadRootUri, out string reportName)
         {
             reportName = string.Empty;
@@ -154,4 +195,10 @@ namespace LantanaGroup.Link.Report.Services
             return reportName.Length > 0;
         }
     }
+
+    /// <summary>
+    /// File name as it appears in the manifest (<c>patient-{id}.ndjson</c>, not the folder path)
+    /// and the blob's Content-Length.
+    /// </summary>
+    public readonly record struct PatientFileLength(string Name, long ContentLength);
 }

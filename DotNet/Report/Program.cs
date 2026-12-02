@@ -280,6 +280,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<ReadyForValidationProducer>();
     builder.Services.AddTransient<DataAcquisitionRequestedProducer>();
     builder.Services.AddTransient<ITenantApiService, TenantApiService>();
+    builder.Services.AddTransient<IDataAcquisitionSummaryClient, DataAcquisitionSummaryClient>();
     builder.Services.AddSingleton<BlobStorageService>();
 
     builder.Services.AddTransient<AuditableEventOccurredProducer>();

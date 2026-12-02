@@ -16,6 +16,19 @@ public class DataAcquisitionLogStatistics
     public int TotalPatients { get; set; }
     public int TotalCompletedPatients { get; set; }
     public int TotalResourcesAcquired { get; set; }
+
+    /// <summary>
+    /// Earliest <c>ExecutionDate</c> among completed, non-deleted logs for the report.
+    /// Null when none of those logs have an execution date.
+    /// </summary>
+    public DateTime? EarliestExecutionDate { get; set; }
+
+    /// <summary>
+    /// Latest <c>ExecutionDate</c> among completed, non-deleted logs for the report.
+    /// Null when none of those logs have an execution date.
+    /// </summary>
+    public DateTime? LatestExecutionDate { get; set; }
+
     public int TotalRetryAttempts { get; set; }
     public ResourceCompletionTime FastestCompletionTimeMilliseconds { get; set; } = null!;
     public ResourceCompletionTime SlowestCompletionTimeMilliseconds { get; set; } = null!;

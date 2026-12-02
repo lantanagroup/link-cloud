@@ -965,6 +965,8 @@ public class LogController : Controller
                 TotalPatients = summary.TotalPatients,
                 TotalCompletedPatients = summary.TotalCompletedPatients,
                 TotalResourcesAcquired = summary.TotalResourcesAcquired,
+                EarliestExecutionDate = summary.EarliestExecutionDate,
+                LatestExecutionDate = summary.LatestExecutionDate,
                 TotalRetryAttempts = summary.TotalRetryAttempts,
                 TotalCompletionTimeMs = summary.TotalCompletionTimeMilliseconds,
                 StatusCounts = summary.RequestStatusCounts.Select(s => new DataAcquisitionReportSummaryApiModel.StatusCountEntry
