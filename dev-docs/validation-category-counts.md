@@ -145,16 +145,78 @@ uses it as the independent count.
 
 ## Retention
 
-LEGLINK-1215 deletes a report's findings. It must delete the report's `patient_category_count` rows
-in the same step: they are only needed while a patient can still be validated again, which ends
-with its findings. It must keep `report_category_count` and `report_category_count_status`. Those
-are what the screen shows after the findings are gone.
+`ReportResultsDeletionService` (LEGLINK-1215) deletes what validation stores for a report. A scrub
+deletes the report's `patient_category_count` rows along with its findings: they are only needed
+while a patient can still be validated again, which ends with its findings. It keeps
+`report_category_count` and `report_category_count_status`. Those are what the screen shows after
+the findings are gone. A purge deletes those two as well, the status row last.
+
+The same call deletes every other row keyed to the report: `result` and `result_category`, the
+rubric engine's `rubric_result` and `rubric_finding`, and the shadow run's `legacy_shadow_result`,
+`legacy_shadow_finding` and `shadow_comparison_result`. Child rows go before their parents, because
+no foreign key cascades. It does not delete `rubric_result` rows that have no report id (requests
+made without a subject) or anything in blob storage.
+
+Rows are matched on facility id and report id, which is how every table is indexed. The rubric
+tables are the exception: they are matched on the report id alone, because the
+`$rubric-validate` endpoint can save a result that has a report id and no facility id. A report id
+is a report schedule's GUID, so it names one report by itself.
+
+Rows go in batches of 1,000 that each commit on their own. The size keeps one statement under the
+roughly 5,000 locks per index at which SQL Server takes a table lock, which would block other
+reports' validation: a batch of results also deletes their category links, and that holds for a
+report with up to 5 links per result. A failure therefore leaves the earlier batches
+deleted; the exception carries that count, and running the delete again removes the rest. The
+returned count is every row deleted, across all the tables. `rubric_result` is found through
+`ix_rubric_result_report_id`, added by `V20261201__Add_rubric_result_report_index.sql`.
+
+### Answering a cleanup request
+
+`RetentionCheckRequestedConsumer` reads `RetentionCheckRequested`, runs the delete for each report
+in it, and `RetentionCompletionProducer` replies with one `RetentionCheckComplete`, keyed by the
+cleanup id, with `ServiceName` `Validation`. The messages and the rules are in
+[retention-events.md](retention-events.md) and the contract it links. How validation meets them:
+
+- **Participants.** A request whose non-empty `Participants` list does not name `Validation` is
+  ignored, with no reply.
+- **No skipping.** A cleanup id seen before is processed again. Re-sends and retries reuse the id,
+  and a report already finished deletes nothing and answers `Completed` with 0.
+- **One report failing** does not stop the others. It answers `Failed` with the rows deleted before
+  the failure, and the request is not retried. `ErrorMessage` is a description written by the
+  service and the exception's type, never the exception's own message. The full exception is in
+  validation's log, on a line that names the cleanup id.
+- **The database being unreachable** fails the whole request. The consumer throws, the request goes
+  through `RetentionCheckRequested-Retry` on the delays in `spring.kafka.retry`, the same ones
+  `ReadyForValidation` uses, and nothing is sent while retries remain. So does a reply that cannot
+  be sent.
+- **Dead-lettered requests are still answered.** When retries run out, or the request can never
+  succeed (no mode, no reports, a cleanup id that is not a UUID), it goes to
+  `RetentionCheckRequested-Error` and the recoverer's dead-letter hook replies with every report
+  `Failed`, with the same message and a count of 0.
+- **The offset is committed after the reply.** The reply is sent, and waited for, before the
+  request is acknowledged. A service killed part way through gets the request again and processes
+  it from the start. A service stopped gracefully while a request is failing can get it twice, from
+  the request topic and from `-Retry`, and then replies twice. Both replies are correct, because a
+  repeat deletes nothing and answers `Completed` with 0.
+- **Timestamps** in the reply are UTC, to the millisecond.
+- **Long requests.** Processing runs off the listener thread, as it does for `ReadyForValidation`,
+  so a large delete cannot outlast the consumer's poll interval.
+
+Two cases get no reply, and Report's re-send rule (LEGLINK-1217) is what covers them. A request
+that cannot be deserialized is dead-lettered on the listener thread before the consumer sees it, so
+the hook never runs. And if the hook's own send fails, the recoverer logs the error and moves on:
+the request is already on `-Error` and is not processed again.
 
 ## Testing
 
 - `CategoryCountJpaTest` and `CategoryCountServiceJpaTest` run against H2 in MSSQL mode. The service
   test runs with real transactions, including 16 patients of one report written concurrently, so
   the status-row lock and the first-insert race behave as they do in the consumer.
+- `ReportResultsDeletionServiceJpaTest` covers the retention delete the same way: real transactions,
+  and a schema with its foreign keys, so a wrong delete order or a batch that fails part way shows.
+- `RetentionCheckRequestedConsumerTest` and `RetentionCompletionProducerTest` cover the rules under
+  *Answering a cleanup request*. `KafkaConfigTest` reads the request fixtures shared with the .NET
+  contract test on each of the three request topics, and writes the reply.
 - `GetReportValidationCategoryCountsTests` covers the BFF handler.
 - `ValidationResultsValidator` checks every Automation run's counts against its saved findings. A
   submitted category's stored total must equal its live count, since all its findings are saved. A
