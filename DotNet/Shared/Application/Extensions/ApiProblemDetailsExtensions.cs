@@ -124,7 +124,10 @@ public static class ApiProblemDetailsExtensions
 
     private static void ApplyDefaults(HttpContext context, ProblemDetails problem, bool userFacing = false)
     {
-        problem.Extensions.TryAdd("traceId", Activity.Current?.Id ?? context.TraceIdentifier);
+        if (Activity.Current is { IdFormat: ActivityIdFormat.W3C } activity)
+            problem.Extensions["traceId"] = activity.TraceId.ToHexString();
+        else
+            problem.Extensions.TryAdd("traceId", context.TraceIdentifier);
         problem.Extensions.Remove(UserFacingErrorKey);
         if (problem.Status == StatusCodes.Status500InternalServerError
             || context.Response.StatusCode == StatusCodes.Status500InternalServerError)

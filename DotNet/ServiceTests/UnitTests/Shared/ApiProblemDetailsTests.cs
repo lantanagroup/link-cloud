@@ -1,6 +1,6 @@
 using FluentValidation;
-using LantanaGroup.Link.LinkAdmin.BFF.Application.Filters;
 using LantanaGroup.Link.Shared.Application.Extensions;
+using LantanaGroup.Link.Shared.Application.Filters;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -11,10 +11,13 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Reflection;
 using System.Text.Json;
 using Task = System.Threading.Tasks.Task;
+using BffFilters = LantanaGroup.Link.LinkAdmin.BFF.Application.Filters;
 using BffProblemDetails = LantanaGroup.Link.LinkAdmin.BFF.Infrastructure.Extensions.ProblemDetailsExtension;
 
 namespace UnitTests.Shared;
@@ -72,23 +75,45 @@ public class ApiProblemDetailsTests
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
     }
 
-    [Fact]
-    public async Task LegacyValidationErrors_RemainAtTheTopLevelOfProblemDetails()
+    [Theory]
+    [InlineData("/api/bff-validation")]
+    [InlineData("/api/account-validation")]
+    public async Task LegacyValidationErrors_RemainAtTheTopLevelOfProblemDetails(string path)
     {
         await using var app = await StartApiAsync();
         using var client = app.GetTestClient();
 
-        using var invalidResponse = await client.PostAsJsonAsync("/api/validation", new ValidationRequest(""));
-        using var validResponse = await client.PostAsJsonAsync("/api/validation", new ValidationRequest("valid"));
+        using var invalidResponse = await client.PostAsJsonAsync(path, new ValidationRequest(""));
+        using var validResponse = await client.PostAsJsonAsync(path, new ValidationRequest("valid"));
 
         Assert.Equal(StatusCodes.Status400BadRequest, (int)invalidResponse.StatusCode);
         Assert.Equal("application/problem+json", invalidResponse.Content.Headers.ContentType?.MediaType);
         var problem = await invalidResponse.Content.ReadFromJsonAsync<ProblemDetails>();
         Assert.NotNull(problem);
         Assert.Equal(StatusCodes.Status400BadRequest, problem.Status);
+        Assert.False(problem.Extensions.ContainsKey("error"));
         var errors = Assert.IsType<JsonElement>(problem.Extensions["errors"]);
         Assert.Equal("Name is required.", Assert.Single(errors.EnumerateArray()).GetString());
         Assert.Equal(StatusCodes.Status204NoContent, (int)validResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task ProblemDetails_UsesBareTraceIdWithLegacyOptions()
+    {
+        await using var app = await StartApiAsync(useBffOptions: true);
+        var options = app.Services.GetRequiredService<IOptions<Microsoft.AspNetCore.Http.ProblemDetailsOptions>>();
+        const string traceId = "0123456789abcdef0123456789abcdef";
+        using var activity = new Activity("API request").SetIdFormat(ActivityIdFormat.W3C)
+            .SetParentId($"00-{traceId}-0123456789abcdef-01").Start();
+        var problem = new ProblemDetails { Status = StatusCodes.Status400BadRequest };
+
+        options.Value.CustomizeProblemDetails!(new ProblemDetailsContext
+        {
+            HttpContext = new DefaultHttpContext(),
+            ProblemDetails = problem
+        });
+
+        Assert.Equal(traceId, problem.Extensions["traceId"]);
     }
 
     [Theory]
@@ -245,7 +270,9 @@ public class ApiProblemDetailsTests
         api.MapGet("/unavailable", () => Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
         api.MapGet("/structured-error/{statusCode:int}", (int statusCode) =>
             Results.Json(new { code = "failure" }, statusCode: statusCode));
-        api.MapPost("/validation", (ValidationRequest _) => Results.NoContent())
+        api.MapPost("/bff-validation", (ValidationRequest _) => Results.NoContent())
+            .AddEndpointFilter<BffFilters.ValidationFilter<ValidationRequest>>();
+        api.MapPost("/account-validation", (ValidationRequest _) => Results.NoContent())
             .AddEndpointFilter<ValidationFilter<ValidationRequest>>();
         api.MapGet("/protocol-error", () => Results.BadRequest(new { error = "invalid_request" }))
             .WithMetadata(new SkipStatusCodePagesAttribute());

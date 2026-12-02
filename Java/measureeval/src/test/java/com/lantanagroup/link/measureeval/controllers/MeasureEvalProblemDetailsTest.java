@@ -1,6 +1,9 @@
 package com.lantanagroup.link.measureeval.controllers;
 
 import ca.uhn.fhir.context.FhirContext;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.azure.security.keyvault.secrets.SecretClient;
 import com.jayway.jsonpath.JsonPath;
 import com.lantanagroup.link.measureeval.configs.JacksonConfig;
@@ -17,15 +20,14 @@ import com.lantanagroup.link.shared.auth.JwtAuthenticationFilter;
 import com.lantanagroup.link.shared.auth.JwtService;
 import com.lantanagroup.link.shared.config.AuthenticationConfig;
 import com.lantanagroup.link.shared.exceptions.ValidationException;
+import com.lantanagroup.link.shared.http.ApiExceptionHandler;
 import com.lantanagroup.link.shared.http.ApiProblems;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.boot.test.system.CapturedOutput;
-import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.slf4j.LoggerFactory;
 import org.springframework.format.support.DefaultFormattingConversionService;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -58,7 +60,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@ExtendWith(OutputCaptureExtension.class)
 class MeasureEvalProblemDetailsTest {
     private static final String MEASURES = "/api/measureeval/measure-definition";
     private static final String BUNDLE = "{\"resourceType\":\"Bundle\",\"id\":\"example\",\"type\":\"collection\"}";
@@ -132,7 +133,7 @@ class MeasureEvalProblemDetailsTest {
     }
 
     @Test
-    void keyVaultFailureReturnsRedactedProblemDetailsAndLogsItsCause(CapturedOutput output) throws Exception {
+    void keyVaultFailureReturnsRedactedProblemDetailsAndLogsItsCause() throws Exception {
         var vault = mock(SecretClient.class);
         var cause = new IllegalStateException("Vault unavailable\nConnection refused");
         when(vault.getSecret(JwtService.Link_Bearer_Key))
@@ -144,18 +145,36 @@ class MeasureEvalProblemDetailsTest {
                         .resolveException(request, response, handler, exception), Optional.of(vault));
         mvc = mvcBuilder().addFilters(filter).build();
 
-        var response = mvc.perform(get(MEASURES + "/missing").header(HttpHeaders.AUTHORIZATION, "Bearer test-token"))
-                .andExpect(status().isInternalServerError())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.detail").value(ApiProblems.SERVER_ERROR_DETAIL))
-                .andExpect(jsonPath("$.traceId").isNotEmpty())
-                .andReturn().getResponse().getContentAsString();
+        var logger = (Logger) LoggerFactory.getLogger(ApiExceptionHandler.class);
+        var logs = new ListAppender<ILoggingEvent>();
+        logs.start();
+        logger.addAppender(logs);
+        try {
+            var response = mvc.perform(get(MEASURES + "/missing").header(HttpHeaders.AUTHORIZATION, "Bearer test-token"))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.detail").value(ApiProblems.SERVER_ERROR_DETAIL))
+                    .andExpect(jsonPath("$.traceId").isNotEmpty())
+                    .andReturn().getResponse().getContentAsString();
 
-        String traceId = JsonPath.read(response, "$.traceId");
-        assertThat(response).doesNotContain("Signing-key lookup failed", "Vault unavailable");
-        assertThat(output.getOut()).contains("traceId=" + traceId,
-                "Caused by: java.lang.IllegalStateException: Vault unavailable Connection refused",
-                "at " + JwtAuthenticationFilter.class.getName() + ".authenticate(");
+            String traceId = JsonPath.read(response, "$.traceId");
+            assertThat(response).doesNotContain("Signing-key lookup failed", "Vault unavailable");
+            assertThat(logs.list).singleElement().satisfies(event -> {
+                assertThat(event.getFormattedMessage()).isEqualTo("Unhandled API exception (traceId=" + traceId + ")");
+                var throwable = event.getThrowableProxy();
+                assertThat(throwable).isNotNull();
+                assertThat(throwable.getMessage()).isEqualTo("Signing-key lookup failed");
+                assertThat(throwable.getCause().getClassName()).isEqualTo(IllegalStateException.class.getName());
+                assertThat(throwable.getCause().getMessage()).isEqualTo(cause.getMessage());
+                assertThat(throwable.getStackTraceElementProxyArray()).anySatisfy(frame -> {
+                    assertThat(frame.getStackTraceElement().getClassName()).isEqualTo(JwtAuthenticationFilter.class.getName());
+                    assertThat(frame.getStackTraceElement().getMethodName()).isEqualTo("authenticate");
+                });
+            });
+        } finally {
+            logger.detachAppender(logs);
+            logs.stop();
+        }
     }
 
     @Test

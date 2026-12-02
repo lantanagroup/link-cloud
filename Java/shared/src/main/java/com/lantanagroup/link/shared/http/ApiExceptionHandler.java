@@ -16,9 +16,6 @@ import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-import java.io.PrintWriter;
-import java.io.StringWriter;
-
 public abstract class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
@@ -26,10 +23,8 @@ public abstract class ApiExceptionHandler extends ResponseEntityExceptionHandler
     protected ResponseEntity<Object> handleExceptionInternal(Exception exception, Object body, HttpHeaders headers,
                                                               HttpStatusCode status, WebRequest request) {
         if (status.value() == HttpStatus.INTERNAL_SERVER_ERROR.value()) {
-            var stackTrace = new StringWriter();
-            exception.printStackTrace(new PrintWriter(stackTrace));
-            log.error("Unhandled API exception (traceId={}): {}",
-                    LogUtils.sanitize(ApiProblems.traceId(servletRequest(request))), LogUtils.sanitize(stackTrace));
+            log.error("Unhandled API exception (traceId={})",
+                    LogUtils.sanitize(ApiProblems.traceId(servletRequest(request))), exception);
         }
         return super.handleExceptionInternal(exception, body, headers, status, request);
     }

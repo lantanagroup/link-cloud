@@ -4,7 +4,6 @@ using LantanaGroup.Link.Account.Application.Models.User;
 using LantanaGroup.Link.Account.Infrastructure.Logging;
 using LantanaGroup.Link.Account.Presentation.Endpoints.User.Handlers;
 using LantanaGroup.Link.Shared.Application.Filters;
-using LantanaGroup.Link.Shared.Application.Models.Responses;
 using Link.Authorization.Permissions;
 using Link.Authorization.Policies;
 using Microsoft.OpenApi;
@@ -31,7 +30,7 @@ namespace LantanaGroup.Link.Account.Presentation.Endpoints.User
             userEndpoints.MapGet("/user/{id}", GetUser.Handle)
                 //.RequireAuthorization([nameof(LinkSystemPermissions.CanViewAccounts)])
                 .Produces<LinkUserModel>(StatusCodes.Status200OK)
-                .Produces<ValidationFailureResponse>(StatusCodes.Status400BadRequest)
+                .ProducesProblem(StatusCodes.Status400BadRequest)
                 .Produces(StatusCodes.Status401Unauthorized)
                 .Produces(StatusCodes.Status403Forbidden)
                 .ProducesProblem(StatusCodes.Status404NotFound)
@@ -99,7 +98,7 @@ namespace LantanaGroup.Link.Account.Presentation.Endpoints.User
                 //.RequireAuthorization([nameof(LinkSystemPermissions.CanAdministerAccounts)])
                 .AddEndpointFilter<ValidationFilter<LinkUserModel>>()
                 .Produces<LinkUserModel>(StatusCodes.Status201Created)
-                .Produces<ValidationFailureResponse>(StatusCodes.Status400BadRequest)
+                .ProducesProblem(StatusCodes.Status400BadRequest)
                 .Produces(StatusCodes.Status401Unauthorized)
                 .Produces(StatusCodes.Status403Forbidden)
                 .ProducesProblem(StatusCodes.Status500InternalServerError)
@@ -110,7 +109,7 @@ namespace LantanaGroup.Link.Account.Presentation.Endpoints.User
                 //.RequireAuthorization([nameof(LinkSystemPermissions.CanAdministerAccounts)])
                 .AddEndpointFilter<ValidationFilter<LinkUserModel>>()
                 .Produces(StatusCodes.Status204NoContent)
-                .Produces<ValidationFailureResponse>(StatusCodes.Status400BadRequest)
+                .ProducesProblem(StatusCodes.Status400BadRequest)
                 .Produces(StatusCodes.Status401Unauthorized)
                 .Produces(StatusCodes.Status403Forbidden)
                 .ProducesProblem(StatusCodes.Status500InternalServerError)
@@ -165,7 +164,7 @@ namespace LantanaGroup.Link.Account.Presentation.Endpoints.User
                 //.RequireAuthorization([nameof(LinkSystemPermissions.CanAdministerAccounts)])
                 .AddEndpointFilter<ValidationFilter<LinkClaimsModel>>()
                 .Produces<LinkUserModel>(StatusCodes.Status200OK)
-                .Produces<ValidationFailureResponse>(StatusCodes.Status400BadRequest)
+                .ProducesProblem(StatusCodes.Status400BadRequest)
                 .Produces(StatusCodes.Status401Unauthorized)
                 .Produces(StatusCodes.Status403Forbidden)
                 .Produces(StatusCodes.Status404NotFound)
