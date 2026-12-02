@@ -35,10 +35,11 @@ public final class ApiProblems {
         if (status.is4xxClientError() && errors != null && !errors.isEmpty()) {
             body.setProperty("errors", errors);
         }
-        return response(body, status, headers);
+        return response(body, status, headers, currentRequest());
     }
 
-    static ResponseEntity<Object> response(ProblemDetail body, HttpStatusCode status, HttpHeaders headers) {
+    static ResponseEntity<Object> response(ProblemDetail body, HttpStatusCode status, HttpHeaders headers,
+                                           HttpServletRequest request) {
         HttpHeaders responseHeaders = new HttpHeaders();
         responseHeaders.putAll(headers);
         responseHeaders.remove(HttpHeaders.CONTENT_LENGTH);
@@ -46,7 +47,7 @@ public final class ApiProblems {
         if (status.value() == HttpStatus.UNAUTHORIZED.value() && !responseHeaders.containsKey(HttpHeaders.WWW_AUTHENTICATE)) {
             responseHeaders.set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         }
-        return new ResponseEntity<>(normalize(body, status, currentRequest()), responseHeaders, status);
+        return new ResponseEntity<>(normalize(body, status, request), responseHeaders, status);
     }
 
     public static void write(HttpServletRequest request, HttpServletResponse response, ObjectMapper mapper,

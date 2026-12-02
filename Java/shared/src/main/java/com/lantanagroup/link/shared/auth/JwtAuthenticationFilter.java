@@ -60,6 +60,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
       return;
     }
 
+    try {
+      authenticate(request);
+    } catch (Exception e) {
+      if (handlerExceptionResolver.resolveException(request, response, null, e) == null) {
+        throw new ServletException(e);
+      }
+      return;
+    }
+
+    filterChain.doFilter(request, response);
+  }
+
+  private void authenticate(HttpServletRequest request) {
     // Key Vault is the source of truth when configured; otherwise fall back to the
     // authentication.signing-key config property (local development without a vault).
     String secret = this.secretClient != null
@@ -71,65 +84,44 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     String authHeader = request.getHeader("Authorization");
-
     if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-     // logger.warn("JWT Token does not begin with Bearer String");
-      filterChain.doFilter(request, response);
       return;
     }
 
+    String token = authHeader.substring(7);
+    boolean validToken = false;
     try {
-      final String token = authHeader.substring(7);
-
-      boolean validToken = false;
-      try {
-        validToken = jwtService.validateToken(token, secret);
-      } catch (IllegalArgumentException e) {
-        logger.warn("Illegal Argument while fetching the username." + e.getMessage());
-      } catch (SignatureException e) {
-        logger.warn("Given jwt token is not valid." + e.getMessage());
-      } catch (Exception e) {
-        logger.warn(e.getMessage());
-      }
-
-      if (validToken && SecurityContextHolder.getContext().getAuthentication() == null) {
-
-        List<GrantedAuthority> authorities = new ArrayList<>();
-        // get Claims from token
-        Claims claims = jwtService.getAllClaimsFromToken(token, secret);
-
-        // set roles in Granted Authority
-        List<String> role = jwtService.getRolesFromToken(token, secret);
-        GrantedAuthority grantedAuthority;
-        for (String r : role) {
-          grantedAuthority = new SimpleGrantedAuthority(JwtService.RolePrefix + r);
-          authorities.add(grantedAuthority);
-        }
-
-        // set permissions in Granted Authority
-        List<String> permissions = jwtService.getPermissionsFromToken(token, secret);
-        for (String p : permissions) {
-          grantedAuthority = new SimpleGrantedAuthority(p);
-          authorities.add(grantedAuthority);
-        }
-
-        // set the authentication user with subject as username and authorities from token
-        String email = jwtService.getEmailFromToken(token, secret);
-        PrincipalUser user = new PrincipalUser(claims.getSubject(), email, authorities);
-
-        UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
-        authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-      } else {
-        logger.warn("Token Validation failed !!");
-      }
+      validToken = jwtService.validateToken(token, secret);
+    } catch (IllegalArgumentException e) {
+      logger.warn("Illegal Argument while fetching the username." + e.getMessage());
+    } catch (SignatureException e) {
+      logger.warn("Given jwt token is not valid." + e.getMessage());
     } catch (Exception e) {
-        if (handlerExceptionResolver.resolveException(request, response, null, e) == null) {
-          throw new ServletException(e);
-        }
-        return;
+      logger.warn(e.getMessage());
     }
 
-    filterChain.doFilter(request, response);
+    if (validToken && SecurityContextHolder.getContext().getAuthentication() == null) {
+      List<GrantedAuthority> authorities = new ArrayList<>();
+      Claims claims = jwtService.getAllClaimsFromToken(token, secret);
+
+      List<String> roles = jwtService.getRolesFromToken(token, secret);
+      for (String role : roles) {
+        authorities.add(new SimpleGrantedAuthority(JwtService.RolePrefix + role));
+      }
+
+      List<String> permissions = jwtService.getPermissionsFromToken(token, secret);
+      for (String permission : permissions) {
+        authorities.add(new SimpleGrantedAuthority(permission));
+      }
+
+      String email = jwtService.getEmailFromToken(token, secret);
+      PrincipalUser user = new PrincipalUser(claims.getSubject(), email, authorities);
+
+      UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities());
+      authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+      SecurityContextHolder.getContext().setAuthentication(authentication);
+    } else {
+      logger.warn("Token Validation failed !!");
+    }
   }
 }

@@ -101,15 +101,22 @@ public class JwtAuthenticationFilterTest {
   }
 
   @Test
-  public void noVaultAndNoSigningKey_throwsSecurityException() {
+  public void noVaultAndNoSigningKey_passesSecurityExceptionToResolver() throws Exception {
     AuthenticationConfig config = createConfig(null);
     JwtService jwtService = new JwtService(config);
     JwtAuthenticationFilter filter = new JwtAuthenticationFilter(config, jwtService, exceptionResolver, Optional.empty());
 
     MockHttpServletRequest request = new MockHttpServletRequest();
+    MockHttpServletResponse response = new MockHttpServletResponse();
+    MockFilterChain chain = new MockFilterChain();
+    Mockito.when(exceptionResolver.resolveException(Mockito.eq(request), Mockito.eq(response), Mockito.isNull(),
+        Mockito.isA(SecurityException.class))).thenReturn(new ModelAndView());
 
-    Assertions.assertThrows(SecurityException.class,
-        () -> filter.doFilter(request, new MockHttpServletResponse(), new MockFilterChain()));
+    filter.doFilter(request, response, chain);
+
+    Assertions.assertNull(chain.getRequest());
+    Mockito.verify(exceptionResolver).resolveException(Mockito.eq(request), Mockito.eq(response), Mockito.isNull(),
+        Mockito.isA(SecurityException.class));
   }
 
   @Test
