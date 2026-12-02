@@ -89,6 +89,7 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
   protected reportIdSubject = new Subject<string>();
   protected reportIdSubscription: Subscription | undefined;
   protected subscription: Subscription | undefined;
+  private searchSubscription: Subscription | undefined;
   protected refreshTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
   /** localStorage key for the remembered page size, or null to not remember it. */
@@ -207,7 +208,10 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
         this.reportEndDateFilter.getDate(), 23, 59, 59, 999)
       : undefined;
 
-    this.reportService.searchReportSchedules(
+    // Only the latest search may fill the grid. Without this, a slower earlier search that answers last
+    // would show its rows under filters that have since changed.
+    this.searchSubscription?.unsubscribe();
+    this.searchSubscription = this.reportService.searchReportSchedules(
       this.facilityFilter,
       this.frequencyFilter || undefined,
       undefined,

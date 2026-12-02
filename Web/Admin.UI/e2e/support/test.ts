@@ -86,11 +86,13 @@ export const test = base.extend<E2eFixtures>({
       api.mock('GET /api/vendor', vendors);
       api.mock('GET /api/VendorVersion', vendorVersions);
       // The landing page asks how many reports are stuck, and any unknown route ends up there. Only
-      // that request is answered here: a report list requested without a fixture is still unmatched.
+      // that request (one record, first page) is answered here: a report list requested without a
+      // fixture is still unmatched, the stuck list included.
       api.mock('GET /api/aggregate/reports/summaries', async (route) => {
         const request = route.request();
         const url = new URL(request.url());
-        if (url.searchParams.get('stuck') === 'true') {
+        const query = url.searchParams;
+        if (query.get('stuck') === 'true' && query.get('pageSize') === '1' && query.get('pageNumber') === '1') {
           await route.fulfill({ status: 200, json: stuckReportCount(0) });
           return;
         }

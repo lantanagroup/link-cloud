@@ -103,6 +103,17 @@ export class ReportsDashboardComponent extends ReportScheduleGridBase implements
 
     this.watchReportIdFilter();
     this.loadReportSchedules();
+
+    // Angular keeps this component when only the query string changes, for example when "Reports" in the
+    // nav bar is clicked while ?stuck=true is showing. The first value and the one the checkbox writes
+    // back both equal stuckOnly, so neither loads the list a second time.
+    this.subscription = this.route.queryParamMap.subscribe(params => {
+      const stuck = params.get('stuck') === 'true';
+      if (stuck !== this.stuckOnly) {
+        this.stuckOnly = stuck;
+        this.applyFilters();
+      }
+    });
   }
 
   override clearFilters(): void {

@@ -1,6 +1,7 @@
 import { test, expect } from '../support/test';
 import { ApiMock } from '../support/api-mock';
 import { ReportsDashboardPage } from '../support/pages/reports-dashboard.page';
+import { NavPage } from '../support/pages/nav.page';
 import { pagedReportSchedules, reportSchedules } from '../fixtures/report-summaries';
 import { facilityLookup, facilitySearch, testFacilities } from '../fixtures/facilities';
 import { IPagedReportSchedule, IReportSchedule } from '../../src/app/interfaces/report/report-schedule.interface';
@@ -189,7 +190,7 @@ test('showing deleted reports refetches with includeDeleted and reveals the Dele
 });
 
 test('Stuck only refetches with the stuck filter, reveals the Stuck Since column and can be cleared', async ({ page, api }) => {
-  const stuck = { ...reportSchedules[1], status: 'EndOfPeriod', stuckSince: new Date('2026-07-07T23:59:59Z') };
+  const stuck = { ...reportSchedules[1], status: 'EndOfPeriod', stuckSince: '2026-07-07T23:59:59Z' };
   mockReports(api, pagedReportSchedules([stuck]));
 
   const reports = new ReportsDashboardPage(page);
@@ -210,6 +211,52 @@ test('Stuck only refetches with the stuck filter, reveals the Stuck Since column
   await expect(reports.stuckOnlyCheckbox).not.toBeChecked();
   await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toHaveCount(0);
   await expect(page).toHaveURL(/\/reports$/);
+});
+
+test('opening the stuck list by its address loads it once, already filtered', async ({ page, api }) => {
+  mockReports(api);
+
+  await page.goto('/reports?stuck=true');
+  const reports = new ReportsDashboardPage(page);
+  await reports.header.waitFor();
+
+  await expect(reports.stuckOnlyCheckbox).toBeChecked();
+  await expect(reports.rows).toHaveCount(reportSchedules.length);
+  const calls = api.callsTo('GET', SUMMARIES);
+  expect(calls).toHaveLength(1);
+  expect(new URL(calls[0].url).searchParams.get('stuck')).toBe('true');
+});
+
+// Angular keeps the screen when only the query string changes, so the filter has to follow the address.
+test('going to Reports from the stuck list shows every report again', async ({ page, api }) => {
+  mockReports(api);
+
+  await page.goto('/reports?stuck=true');
+  const reports = new ReportsDashboardPage(page);
+  await reports.header.waitFor();
+  await expect(reports.stuckOnlyCheckbox).toBeChecked();
+
+  await new NavPage(page).clickNav('Reports');
+
+  await expect(page).toHaveURL(/\/reports$/);
+  await expect(reports.stuckOnlyCheckbox).not.toBeChecked();
+  await expect.poll(() => lastQuery(api).get('stuck')).toBeNull();
+  await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toHaveCount(0);
+});
+
+test('ticking Stuck only loads the list once', async ({ page, api }) => {
+  mockReports(api);
+
+  const reports = new ReportsDashboardPage(page);
+  await reports.goto();
+  await expect(reports.rows).toHaveCount(reportSchedules.length);
+  const before = api.callsTo('GET', SUMMARIES).length;
+
+  await reports.stuckOnlyCheckbox.check();
+
+  await expect(page).toHaveURL(/\/reports\?stuck=true$/);
+  await expect.poll(() => lastQuery(api).get('stuck')).toBe('true');
+  expect(api.callsTo('GET', SUMMARIES).length - before).toBe(1);
 });
 
 test('Clear All Filters shows only while filters are active and resets the query', async ({ page, api }) => {

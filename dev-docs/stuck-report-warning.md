@@ -46,6 +46,7 @@ No new endpoint. The existing report search gained one parameter and one field:
 | Report `GET api/schedules/search` | `stuck=true` returns stuck reports only. It combines with every other filter, and it leaves soft-deleted reports out even with `includeDeleted=true`. |
 | Same endpoint, every record | `stuckSince`: the date the report became stuck, or null. Returned whether or not `stuck` was asked for. |
 | Admin BFF `GET api/aggregate/reports/summaries` | Passes `stuck` through and returns `stuckSince`. |
+| LinkSdk `IReportServiceClient.SearchSchedulesAsync` | Optional `stuck` argument; the model it returns carries `StuckSince`. |
 
 The dashboard reads the count from the paging metadata: it asks for `stuck=true&pageSize=1` and
 uses `metadata.totalCount`.
@@ -70,6 +71,7 @@ uses `metadata.totalCount`.
 | Endpoint: cutoff from the clock and threshold, `stuckSince` | `UnitTests/Report/ReportScheduleControllerStuckSearchTests.cs` |
 | The SQL filter | `IntegrationTests/Report/Managers/ReportScheduledManagerStuckSearchTests.cs` |
 | BFF pass-through | `UnitTests/Admin.BFF/Aggregation/GetReportSummariesStuckTests.cs` |
+| SDK search | `UnitTests/LinkSdk/ReportServiceClientSearchTests.cs` |
 | Dashboard warning, Reports filter | `Web/Admin.UI/e2e/mocked/dashboard.spec.ts`, `reports-dashboard.spec.ts`, and the two component specs |
 
 The SQL filter is tested on the SQL Server fixture, not the SQLite one the other report search

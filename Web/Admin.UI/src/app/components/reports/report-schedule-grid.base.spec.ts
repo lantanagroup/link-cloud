@@ -2,7 +2,7 @@ import { Injector, runInInjectionContext } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 
 import { ReportScheduleGridBase } from './report-schedule-grid.base';
 import { IFacilityConfigModel } from '../../interfaces/tenant/facility-config-model.interface';
@@ -133,5 +133,33 @@ describe('ReportScheduleGridBase facility labels', () => {
     const stuckArgument = (call: number) => reports.searchReportSchedules.calls.argsFor(call)[14];
     expect(stuckArgument(0)).toBeFalse();
     expect(stuckArgument(1)).toBeTrue();
+  });
+
+  // The first search is still on its way when a filter changes and a second one starts.
+  it('shows the latest search even when an earlier one answers after it', () => {
+    const first = new Subject<unknown>();
+    const second = new Subject<unknown>();
+    reports.searchReportSchedules.and.returnValues(first as never, second as never);
+    tenant.listFacilities.and.returnValue(of({ records: [], metadata: {} }) as never);
+    const answer = (id: string) =>
+      ({ records: [{ id, facilityId: 'facility-b' }], metadata: { pageNumber: 1, pageSize: 10, totalCount: 1, totalPages: 1 } });
+
+    grid.loadReportSchedules();
+    grid.stuckOnly = true;
+    grid.loadReportSchedules();
+    second.next(answer('stuck-report'));
+    first.next(answer('any-report'));
+
+    expect(grid.reportSchedules.map(r => r.id)).toEqual(['stuck-report']);
+    expect(first.observed).toBeFalse();
+  });
+
+  it('still shows a search that is the only one', () => {
+    reports.searchReportSchedules.and.returnValue(page([{ id: 'r1', facilityId: 'facility-b' }]) as never);
+    tenant.listFacilities.and.returnValue(of({ records: [], metadata: {} }) as never);
+
+    grid.loadReportSchedules();
+
+    expect(grid.reportSchedules.map(r => r.id)).toEqual(['r1']);
   });
 });

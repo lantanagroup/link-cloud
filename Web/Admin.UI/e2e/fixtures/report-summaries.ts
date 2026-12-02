@@ -41,7 +41,7 @@ export function pagedReportSchedules(records: IReportSchedule[] = reportSchedule
 /** What the landing page gets back when it asks how many reports are stuck: one record at most, and the total. */
 export function stuckReportCount(totalCount: number): IPagedReportSchedule {
   return {
-    records: totalCount > 0 ? [{ ...reportSchedules[1], status: 'EndOfPeriod', stuckSince: new Date('2026-07-07T23:59:59Z') }] : [],
+    records: totalCount > 0 ? [{ ...reportSchedules[1], status: 'EndOfPeriod', stuckSince: '2026-07-07T23:59:59Z' }] : [],
     metadata: { pageSize: 1, pageNumber: 1, totalCount, totalPages: totalCount },
   };
 }

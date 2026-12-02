@@ -27,7 +27,7 @@ test('dashboard renders the shell and asks only for the stuck report count', asy
 });
 
 test('warns how many reports are stuck and links to the list of them', async ({ page, api }) => {
-  const stuck = { ...reportSchedules[1], status: 'EndOfPeriod', stuckSince: new Date('2026-07-07T23:59:59Z') };
+  const stuck = { ...reportSchedules[1], status: 'EndOfPeriod', stuckSince: '2026-07-07T23:59:59Z' };
   api.mock(`GET ${SUMMARIES}`, async (route) => {
     const onDashboard = new URL(route.request().url()).searchParams.get('pageSize') === '1';
     await route.fulfill({ status: 200, json: onDashboard ? stuckReportCount(3) : pagedReportSchedules([stuck]) });
@@ -87,4 +87,23 @@ test('top-level nav links route to their screens', async ({ page, api }) => {
   await page.waitForURL('**/tenant');
   await nav.clickNav('Home');
   await page.waitForURL('**/dashboard');
+});
+
+test.describe('the built-in stuck count answer', () => {
+  // The stuck list is left without a fixture on purpose, which fails its load and logs the error.
+  test.use({ allowUnmatchedApi: true, allowConsoleErrors: true });
+
+  test('does not answer the stuck list, so a test that forgets its fixture still fails', async ({ page, api }) => {
+    await page.goto('/reports?stuck=true');
+    await new ReportsDashboardPage(page).header.waitFor();
+
+    await expect
+      .poll(() => api.unmatched.map((c) => new URL(c.url)).filter((u) => u.pathname === SUMMARIES).length)
+      .toBeGreaterThan(0);
+    const unanswered = api.unmatched.map((c) => new URL(c.url)).filter((u) => u.pathname === SUMMARIES);
+    for (const url of unanswered) {
+      expect(url.searchParams.get('stuck')).toBe('true');
+      expect(url.searchParams.get('pageSize')).not.toBe('1');
+    }
+  });
 });
