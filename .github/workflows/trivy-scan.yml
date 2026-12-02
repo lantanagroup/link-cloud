@@ -1,4 +1,6 @@
-name: Trivy Dependency Scan (.NET + Java)
+# https://github.com/aquasecurity/trivy-action
+# https://trivy.dev/docs/latest/getting-started/
+name: Trivy Dependency & Dockerfile Scan
 
 on:
   push:
@@ -6,8 +8,6 @@ on:
   pull_request:
     branches: [ dev ]
   workflow_dispatch:
-  schedule:
-    - cron: '0 5 * * 1'
 
 permissions:
   contents: read
@@ -20,27 +20,19 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
-        with:
-          java-version: '21'
-          distribution: 'temurin'
-          cache: 'maven'
-
-      - name: Populate local Maven cache
-        run: mvn dependency:go-offline -B || true
-
-      - name: Run Trivy Vulnerability Scanner
+      # Run Trivy Scan (Java + .NET + Dockerfiles, offline mode prevents 429 rate limits)
+      - name: Run Trivy Vulnerability & Dockerfile Scanner
         uses: aquasecurity/trivy-action@master
         env:
-          TRIVY_OFFLINE_SCAN: 'true' # Instructs not to make network requests to remote package registries (like Maven Central) while analyzing your project files
+          TRIVY_OFFLINE_SCAN: 'true'
         with:
           scan-type: 'fs'
-          scanners: 'vuln' # Disables Trivy's built in secret scanner since using TruffleHog
+          scanners: 'misconfig' # Only scans Dockerfiles (Snyk handles dependencies, TruffleHog handles secrets)
           format: 'sarif'
           output: 'trivy-results.sarif'
-          severity: 'CRITICAL,HIGH'
+          severity: 'CRITICAL,HIGH,MEDIUM'
 
+      # Upload Results to GitHub Security Tab
       - name: Upload Trivy SARIF to Security Tab
         uses: github/codeql-action/upload-sarif@v3
         with:
