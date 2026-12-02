@@ -1,0 +1,40 @@
+name: Trivy Dependency Scan (.NET + Java)
+
+on:
+  # 1. Runs when code is pushed/merged to dev
+  push:
+    branches: [ dev ]
+
+  # 2. Runs against every PR opened or updated targeting main
+  pull_request:
+    branches: [ dev ]
+
+  # Gives a manual "Run workflow" button in the Actions tab for instant testing
+  workflow_dispatch:
+
+  schedule:
+    - cron: '*/30 * * * *'
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  trivy-sca:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Trivy Vulnerability Scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Upload Trivy SARIF to Security Tab
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: 'trivy-results.sarif'
