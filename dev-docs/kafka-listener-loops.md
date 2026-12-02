@@ -1,0 +1,117 @@
+# Kafka listener loops
+
+Every .NET Kafka listener is a `BackgroundService` whose `ExecuteAsync` runs one consume loop. If that loop
+returns while the service keeps running, nothing consumes the topic any more, nothing says so, and the pod
+stays Ready. This page sets out the rule every loop follows so that this can't happen, and the shared
+types that implement it:
+
+- `KafkaListenerService<TKey, TValue>` (`DotNet/Shared/Application/Listeners/KafkaListenerService.cs`), the
+  base class every listener derives from. It owns the consume loop. `BaseListener` derives from it too, and
+  keeps its own per-message template inside it.
+- `MissingTopicWaiter` (`DotNet/Shared/Application/Listeners/MissingTopicWaiter.cs`), which the loop uses
+  when the topic does not exist.
+
+## The rule
+
+A listener loop ends only when the host asks it to. Every other way out is one of two things:
+
+| Situation | What the loop does | Why |
+|-----------|--------------------|-----|
+| The topic does not exist (`ErrorCode.UnknownTopicOrPart`) | Logs one Error naming the topic, waits, and consumes again on the same consumer | Restarting the service would not create the topic. It would also take down the service's API and every other listener with it, and keep doing so until someone creates the topic. |
+| A failure the loop can't recover from | Logs at Critical and lets the exception leave `ExecuteAsync` | .NET's default `BackgroundServiceExceptionBehavior.StopHost` then stops the service, and Kubernetes restarts the pod. A stopped service is visible; a quiet loop is not. |
+
+Everything else (a message that can't be deserialized, a handler failure, a failed commit) stays inside the
+loop, as before: the message goes to its `-Retry` or `-Error` topic and the loop moves on. A consume error
+that arrives before the loop's first message is handled the same way. It is not a reason to stop.
+
+## Using the base class 
+
+The base class owns the loop. A listener supplies three things:
+
+| Member | What the listener puts there |
+|--------|------------------------------|
+| `CreateConsumer()` | Build a new consumer (config, deserializers). The base class subscribes it to the topic and closes and disposes it when the loop ends. |
+| `ConsumeOnceAsync(consumer, token)` | One consume call and the handling of that message: its per-message catch blocks, its commit, and its routing to `-Retry` or `-Error`. |
+| `HandleLoopErrorAsync(consumer, exception, token)` (optional) | What to do with an exception that escaped `ConsumeOnceAsync`, such as dead-lettering a record that couldn't be deserialized and committing its offset. The default logs it at Error. |
+
+```csharp
+public class MyListener : KafkaListenerService<string, MyValue>
+{
+    public MyListener(ILogger<MyListener> logger /* , ... */)
+        : base(logger, nameof(KafkaTopic.MyTopic))
+    {
+    }
+
+    protected override IConsumer<string, MyValue> CreateConsumer()
+    {
+        return _consumerFactory.CreateConsumer(new ConsumerConfig
+        {
+            GroupId = ...,
+            EnableAutoCommit = false
+        });
+    }
+
+    protected override Task ConsumeOnceAsync(IConsumer<string, MyValue> consumer, CancellationToken token)
+    {
+        return consumer.ConsumeWithInstrumentation(async (result, consumeToken) =>
+        {
+            // handle one message, route failures, commit
+        }, token);
+    }
+
+    protected override Task HandleLoopErrorAsync(IConsumer<string, MyValue> consumer,
+                                                 Exception exception,
+                                                 CancellationToken token)
+    {
+        // for example, dead-letter a ConsumeException's record and commit its offset
+    }
+}
+```
+
+What the loop does with each exception that leaves `ConsumeOnceAsync`:
+
+| Exception | Loop |
+|-----------|------|
+| `OperationCanceledException` while the host is stopping | Ends. Logged at Information. |
+| `ConsumeException` with `UnknownTopicOrPart` | Logs one Error naming the topic (Debug after that), waits `MissingTopicRetryDelay`, consumes again on the same consumer. |
+| `KafkaException` with `Error.IsFatal`, or `ObjectDisposedException` | Ends. The consumer can't be used again, so retrying in place would only spin. |
+| Anything else | Passed to `HandleLoopErrorAsync`, then the loop consumes again. |
+
+When the loop ends for any reason other than the host stopping, including an exception thrown from
+`HandleLoopErrorAsync`, the base class logs at Critical and throws from `ExecuteAsync`, which it seals. The
+host then logs its own line about the failed `BackgroundService` and stops, and Kubernetes restarts the pod.
+A failure to close the consumer is logged at Warning and doesn't hide why the loop ended.
+
+`MissingTopicRetryDelay` is an `init` property, so a test can set it to `TimeSpan.Zero`. The default is
+`MissingTopicWaiter.DefaultRetryDelay`, 30 seconds.
+
+To run a listener in a test, call `StartAsync` and await `ExecuteTask`; no reflection is needed.
+
+## How a waiting loop picks up a new topic
+
+Measured on 12-02-2026 against a local Kafka 3.4 broker with topic auto-creation off, using Confluent.Kafka
+2.14.2:
+
+- **A consumer whose only topic is missing starts consuming about 6 seconds after the topic is created.**
+  That holds whether the topic appeared after 30 seconds or after 4 minutes. Calling `Subscribe` again
+  changed nothing. Disposing the consumer and creating a new one each time was slower (about 19 seconds),
+  because it only looks again once per wait.
+- **A consumer that also holds a topic that exists waits for the metadata refresh.** librdkafka only
+  rechecks the missing topic every `topic.metadata.refresh.interval.ms`, 5 minutes by default (272 seconds
+  in the test). Setting `TopicMetadataRefreshIntervalMs = 30000` brought that down to 33 seconds. The shared
+  `RetryListener` subscribes to several topics, so this applies to it. The listener loops covered here each
+  subscribe to one topic.
+- **The missing-topic error is raised once per consumer**, not on every `Consume` call. "Log once at Error"
+  matches what the client does; the wait guards against the error recurring.
+- **The consumer does not take part in its group while it waits.** Keep the delay well under
+  `max.poll.interval.ms` (5 minutes by default), or the broker drops the consumer from the group.
+
+## Messages produced before the listener picks the topic up
+
+The listeners set no `AutoOffsetReset`, so a consumer group that has no committed offset on a topic starts
+at the latest offset. A newly created topic has no committed offset, so anything produced between the
+topic's creation and the listener's pickup is never consumed. For a single-topic loop that window is the 3
+to 6 seconds above.
+
+Create a new topic before deploying the service that consumes it, and before anything produces to it.
+Topics come from `topics.txt`.

@@ -1,0 +1,165 @@
+using Confluent.Kafka;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace LantanaGroup.Link.Shared.Application.Listeners;
+
+/// <summary>
+/// Base for a Kafka listener. Owns the consume loop, so the loop waits on a missing topic, stops the service on
+/// anything it can't recover from, and never ends quietly while the service keeps running.
+/// See dev-docs/kafka-listener-loops.md.
+/// </summary>
+public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
+{
+    private readonly ILogger _logger;
+
+    /// <summary>
+    /// Sets the logger the loop reports to, and the one topic the listener consumes.
+    /// </summary>
+    protected KafkaListenerService(ILogger logger, string topicName)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(topicName);
+
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        TopicName = topicName;
+    }
+
+    /// <summary>
+    /// How long the loop waits before consuming again while its topic does not exist. Tests set it to zero.
+    /// </summary>
+    public TimeSpan MissingTopicRetryDelay { get; init; } = MissingTopicWaiter.DefaultRetryDelay;
+
+    /// <summary>
+    /// The topic this listener consumes.
+    /// </summary>
+    protected string TopicName { get; }
+
+    private string ListenerName => GetType().Name;
+
+    /// <summary>
+    /// Creates a new consumer for the loop. The base class subscribes it to <see cref="TopicName"/>, and closes
+    /// and disposes it when the loop ends.
+    /// </summary>
+    protected abstract IConsumer<TKey, TValue> CreateConsumer();
+
+    /// <summary>
+    /// Consumes and handles one message, including its commit and its routing to the retry or error topic.
+    /// Called repeatedly until the service stops.
+    /// </summary>
+    protected abstract Task ConsumeOnceAsync(IConsumer<TKey, TValue> consumer, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Handles an exception that escaped <see cref="ConsumeOnceAsync"/>, other than a missing topic, a shutdown or
+    /// an unrecoverable failure, and the loop then consumes again. The default logs it at Error. An exception
+    /// thrown from here ends the loop and stops the service.
+    /// </summary>
+    protected virtual Task HandleLoopErrorAsync(IConsumer<TKey, TValue> consumer,
+                                                Exception exception,
+                                                CancellationToken cancellationToken)
+    {
+        _logger.LogError(exception,
+                         "Kafka listener {Listener} on topic {Topic} hit an error outside message handling; " +
+                         "consuming again.",
+                         ListenerName,
+                         TopicName);
+
+        return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Runs the loop on a thread-pool thread. A cancellation is a normal stop only when the host is stopping;
+    /// anything else is logged at Critical and thrown, so .NET's default <c>StopHost</c> behavior stops the
+    /// service and it is restarted.
+    /// </summary>
+    protected sealed override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            await Task.Run(() => RunConsumerLoopAsync(stoppingToken), stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            LogStopped();
+            return;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogCritical(ex,
+                                "Kafka listener {Listener} on topic {Topic} failed and stopped consuming; " +
+                                "stopping the service so that it is restarted.",
+                                ListenerName,
+                                TopicName);
+            throw;
+        }
+
+        // The loop only returns once the host is stopping; every other exit throws.
+        LogStopped();
+    }
+
+    private static bool IsUnrecoverable(Exception exception)
+    {
+        return exception is KafkaException { Error.IsFatal: true } or ObjectDisposedException;
+    }
+
+    private async Task RunConsumerLoopAsync(CancellationToken stoppingToken)
+    {
+        using var consumer = CreateConsumer();
+        var missingTopic = new MissingTopicWaiter(_logger, ListenerName, TopicName, MissingTopicRetryDelay);
+
+        try
+        {
+            consumer.Subscribe(TopicName);
+
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                try
+                {
+                    await ConsumeOnceAsync(consumer, stoppingToken);
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (ConsumeException ex) when (MissingTopicWaiter.IsMissingTopic(ex))
+                {
+                    await missingTopic.WaitAsync(stoppingToken);
+                }
+                catch (Exception ex) when (IsUnrecoverable(ex))
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    await HandleLoopErrorAsync(consumer, ex, stoppingToken);
+                }
+            }
+        }
+        finally
+        {
+            CloseConsumer(consumer);
+        }
+    }
+
+    private void CloseConsumer(IConsumer<TKey, TValue> consumer)
+    {
+        try
+        {
+            consumer.Close();
+        }
+        catch (Exception ex)
+        {
+            // A failure here must not hide why the loop ended.
+            _logger.LogWarning(ex,
+                               "Kafka listener {Listener} could not close its consumer on topic {Topic} cleanly.",
+                               ListenerName,
+                               TopicName);
+        }
+    }
+
+    private void LogStopped()
+    {
+        _logger.LogInformation("Kafka listener {Listener} on topic {Topic} stopped because the service is stopping.",
+                               ListenerName,
+                               TopicName);
+    }
+}
