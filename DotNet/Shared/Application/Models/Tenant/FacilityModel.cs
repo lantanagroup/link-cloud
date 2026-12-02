@@ -18,6 +18,13 @@ namespace LantanaGroup.Link.Shared.Application.Models.Tenant
         [JsonPropertyName("facilityName")]
         public string? FacilityName { get; set; }
 
+        /// <summary>
+        /// The facility's 5-digit NHSN organization id. Null when not set, in which case the
+        /// facility id stands in for it.
+        /// </summary>
+        [JsonPropertyName("nhsnOrgId")]
+        public string? NhsnOrgId { get; set; }
+
         [JsonPropertyName("timeZone")]
         public string TimeZone { get; set; } = string.Empty;
 

@@ -85,6 +85,9 @@ namespace IntegrationTests.DMRP
         {
             public Task<DmrpSyncResult> SyncAsync(string facilityId, int month, int year,
                 CancellationToken cancellationToken = default) => Task.FromResult(DmrpSyncResult.Nothing);
+
+            public Task<DmrpSyncResult> SyncAsync(FacilityModel facility, int month, int year,
+                CancellationToken cancellationToken = default) => Task.FromResult(DmrpSyncResult.Nothing);
         }
 
         private readonly WebApplication _host;
