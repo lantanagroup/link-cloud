@@ -340,6 +340,7 @@ public class MockController : ControllerBase
     /// </remarks>
     [AllowAnonymous]
     [HttpPost("oauth2/token")]
+    [SkipStatusCodePages] // OAuth clients expect the standardized error and error_description fields.
     [ProducesResponseType(typeof(MockTokenResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(MockTokenErrorResponse), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(MockTokenErrorResponse), StatusCodes.Status401Unauthorized)]
