@@ -109,6 +109,9 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
         try
         {
             consumer.Subscribe(TopicName);
+            _logger.LogInformation("Kafka listener {Listener} started consuming topic {Topic}.",
+                                   ListenerName,
+                                   TopicName);
 
             while (!stoppingToken.IsCancellationRequested)
             {

@@ -113,8 +113,10 @@ public class KafkaListenerServiceTests
 
         Assert.Equal(1, _consumeCalls);
         Assert.DoesNotContain(_logger.Entries, entry => entry.Level >= LogLevel.Error);
-        var stopped = Assert.Single(_logger.Entries, entry => entry.Level == LogLevel.Information);
-        Assert.Contains("service is stopping", stopped.Message);
+        Assert.Collection(_logger.Entries,
+                          started => Assert.Contains("started consuming topic", started.Message),
+                          stopped => Assert.Contains("service is stopping", stopped.Message));
+        Assert.All(_logger.Entries, entry => Assert.Equal(LogLevel.Information, entry.Level));
         _consumer.Verify(consumer => consumer.Close(), Times.Once);
         _consumer.Verify(consumer => consumer.Dispose(), Times.Once);
     }
