@@ -10,6 +10,7 @@ using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using System.Diagnostics;
@@ -18,7 +19,7 @@ using Task = System.Threading.Tasks.Task;
 
 namespace LantanaGroup.Link.Report.Listeners
 {
-    public class MeasureReportGeneratedListener : BackgroundService
+    public class MeasureReportGeneratedListener : KafkaListenerService<Null, MeasureReportGeneratedValue>
     {
         private readonly ILogger<MeasureReportGeneratedListener> _logger;
         private readonly IKafkaConsumerFactory<Null, MeasureReportGeneratedValue> _kafkaConsumerFactory;
@@ -44,6 +45,7 @@ namespace LantanaGroup.Link.Report.Listeners
             ServiceInformation serviceInformation,
             ReadyForValidationProducer readyForValidationProducer,
             IExceptionLogger<MeasureReportGeneratedListener> exceptionLogger)
+            : base(logger, nameof(KafkaTopic.MeasureReportGenerated))
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _kafkaConsumerFactory = kafkaConsumerFactory ?? throw new ArgumentException(nameof(kafkaConsumerFactory));
@@ -61,12 +63,10 @@ namespace LantanaGroup.Link.Report.Listeners
             _exceptionLogger = exceptionLogger ?? throw new ArgumentNullException(nameof(exceptionLogger));
         }
 
-        protected override Task ExecuteAsync(CancellationToken stoppingToken)
-        {
-            return Task.Run(() => StartConsumerLoop(stoppingToken), stoppingToken);
-        }
-
-        private async Task StartConsumerLoop(CancellationToken cancellationToken)
+        /// <summary>
+        /// Creates the Report consumer for the MeasureReportGenerated topic.
+        /// </summary>
+        protected override IConsumer<Null, MeasureReportGeneratedValue> CreateConsumer()
         {
             var consumerConfig = new ConsumerConfig()
             {
@@ -74,74 +74,75 @@ namespace LantanaGroup.Link.Report.Listeners
                 EnableAutoCommit = false
             };
 
-            using var consumer = _kafkaConsumerFactory.CreateConsumer(consumerConfig);
-            try
-            {
-                consumer.Subscribe(nameof(KafkaTopic.MeasureReportGenerated));
-                _logger.LogInformation("{Name}: Started MeasureReportGenerated consumer on {date} for topic '{MeasureReportGeneratedName}'", Name, DateTime.UtcNow, nameof(KafkaTopic.MeasureReportGenerated));
+            return _kafkaConsumerFactory.CreateConsumer(consumerConfig);
+        }
 
-                while (!cancellationToken.IsCancellationRequested)
+        /// <summary>
+        /// Consumes one message and hands it to the listener's message handling.
+        /// </summary>
+        protected override async Task ConsumeOnceAsync(IConsumer<Null, MeasureReportGeneratedValue> consumer,
+                                                       CancellationToken cancellationToken)
+        {
+            string facilityId = string.Empty;
+
+            await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
+            {
+                try
                 {
-                    string facilityId = string.Empty;
-
-                    try
-                    {
-                        await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
-                        {
-                            try
-                            {
-                                facilityId = result.Message.Value.FacilityId;
-                                await ProcessMessageAsync(result, facilityId, consumeCancellationToken);
-                            }
-                            catch (DeadLetterException ex)
-                            {
-                                _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
-                            }
-                            catch (TransientException ex)
-                            {
-                                _transientExceptionHandler.HandleException(result, ex, facilityId);
-                            }
-                            catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
-                            {
-                                throw;
-                            }
-                            catch (Exception ex)
-                            {
-                                _deadLetterExceptionHandler.HandleException(result, new DeadLetterException("Report - MeasureReportGenerated Exception thrown", ex), facilityId);
-                            }
-                            finally
-                            {
-                                if (!consumeCancellationToken.IsCancellationRequested)
-                                    consumer.SafeCommit(result, _logger);
-                            }
-                        }, cancellationToken);
-                    }
-                    catch (ConsumeException ex)
-                    {
-                        _exceptionLogger.Handle(ex, "Error consuming message for topics", LogLevel.Error, facilityId, new { Topics = string.Join(", ", consumer.Subscription) });
-
-                        if (ex.Error.Code == ErrorCode.UnknownTopicOrPart)
-                        {
-                            throw new OperationCanceledException(ex.Error.Reason, ex);
-                        }
-
-                        _deadLetterExceptionHandler.HandleConsumeException(ex, facilityId);
-
-                        var offset = ex.ConsumerRecord?.TopicPartitionOffset;
-                        consumer.SafeCommit(offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset }, _logger);
-                    }
-                    catch (Exception ex)
-                    {
-                        _exceptionLogger.Handle(ex, "Error encountered in MeasureReportGeneratedListener", LogLevel.Error);
-                    }
+                    facilityId = result.Message.Value.FacilityId;
+                    await ProcessMessageAsync(result, facilityId, consumeCancellationToken);
                 }
-            }
-            catch (OperationCanceledException oce)
+                catch (DeadLetterException ex)
+                {
+                    _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
+                }
+                catch (TransientException ex)
+                {
+                    _transientExceptionHandler.HandleException(result, ex, facilityId);
+                }
+                catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    _deadLetterExceptionHandler.HandleException(result, new DeadLetterException("Report - MeasureReportGenerated Exception thrown", ex), facilityId);
+                }
+                finally
+                {
+                    if (!consumeCancellationToken.IsCancellationRequested)
+                        consumer.SafeCommit(result, _logger);
+                }
+            }, cancellationToken);
+        }
+
+        /// <summary>
+        /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
+        /// </summary>
+        protected override Task HandleLoopErrorAsync(IConsumer<Null, MeasureReportGeneratedValue> consumer,
+                                                     Exception exception,
+                                                     CancellationToken cancellationToken)
+        {
+            if (exception is not ConsumeException consumeException)
             {
-                _exceptionLogger.Handle(oce, "Operation Canceled", LogLevel.Error);
-                consumer.Close();
-                consumer.Dispose();
+                _exceptionLogger.Handle(exception,
+                                        "Error encountered in MeasureReportGeneratedListener",
+                                        LogLevel.Error);
+                return Task.CompletedTask;
             }
+
+            _exceptionLogger.Handle(consumeException,
+                                    "Error consuming message for topics",
+                                    LogLevel.Error,
+                                    string.Empty,
+                                    new { Topics = string.Join(", ", consumer.Subscription) });
+
+            _deadLetterExceptionHandler.HandleConsumeException(consumeException, string.Empty);
+
+            var offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
+            var offsets = offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset };
+            consumer.SafeCommit(offsets, _logger);
+            return Task.CompletedTask;
         }
 
         public async Task ProcessMessageAsync(ConsumeResult<Null, MeasureReportGeneratedValue> result, string facilityId, CancellationToken cancellationToken)

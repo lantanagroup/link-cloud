@@ -10,6 +10,7 @@ using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using ReportingStatus = LantanaGroup.Link.Report.Domain.Enums.ReportingStatus;
@@ -28,16 +29,14 @@ public class PayloadSubmittedListener(
     IServiceScopeFactory serviceScopeFactory,
     ServiceInformation serviceInformation,
     IExceptionLogger<PayloadSubmittedListener> exceptionLogger)
-    : BackgroundService
+    : KafkaListenerService<PayloadSubmittedKey, PayloadSubmittedValue>(logger, nameof(KafkaTopic.PayloadSubmitted))
 {
     private string Name => this.GetType().Name;
 
-    protected override Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        return Task.Run(() => StartConsumerLoop(stoppingToken), stoppingToken);
-    }
-
-    private async Task StartConsumerLoop(CancellationToken cancellationToken)
+    /// <summary>
+    /// Sets the retry and error topics and creates the Report consumer for the PayloadSubmitted topic.
+    /// </summary>
+    protected override IConsumer<PayloadSubmittedKey, PayloadSubmittedValue> CreateConsumer()
     {
         deadLetterExceptionHandler.Topic = KafkaTopic.PayloadSubmitted.GetStringValue() + "-Error";
         transientExceptionHandler.Topic = KafkaTopic.PayloadSubmittedRetry.GetStringValue();
@@ -48,51 +47,52 @@ public class PayloadSubmittedListener(
             EnableAutoCommit = false
         };
 
-        using var consumer = kafkaConsumerFactory.CreateConsumer(config);
-        try
+        return kafkaConsumerFactory.CreateConsumer(config);
+    }
+
+    /// <summary>
+    /// Consumes one message and hands it to the listener's message handling.
+    /// </summary>
+    protected override async Task ConsumeOnceAsync(IConsumer<PayloadSubmittedKey, PayloadSubmittedValue> consumer,
+                                                   CancellationToken cancellationToken)
+    {
+        await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
         {
-            consumer.Subscribe(nameof(KafkaTopic.PayloadSubmitted));
-            logger.LogInformation("{Name}: Started report submitted consumer for topic '{Topic}' at {StartTime}", Name, nameof(KafkaTopic.PayloadSubmitted), DateTime.UtcNow);
+            await ProcessMessageAsync(result, consumeCancellationToken);
+            consumer.SafeCommit(result, logger);
+        }, cancellationToken);
+    }
 
-            while (!cancellationToken.IsCancellationRequested)
-            {
-                try
-                {
-                    await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
-                    {
-                        await ProcessMessageAsync(result, consumeCancellationToken);
-                        consumer.SafeCommit(result, logger);
-                    }, cancellationToken);
-                }
-                catch (ConsumeException ex)
-                {
-                    exceptionLogger.Handle(ex, "Error consuming message for topics", LogLevel.Error, null, new { Topics = string.Join(", ", consumer.Subscription) });
-
-                    if (ex.Error.Code == ErrorCode.UnknownTopicOrPart)
-                    {
-                        throw new OperationCanceledException(ex.Error.Reason, ex);
-                    }
-
-                    if (ex.ConsumerRecord != null)
-                    {
-                        string facilityId = KafkaHeaderHelper.GetExceptionFacilityId(ex.ConsumerRecord.Message.Headers);
-                        deadLetterExceptionHandler.HandleConsumeException(ex, facilityId);
-                    }
-
-                    var offset = ex.ConsumerRecord?.TopicPartitionOffset;
-                    consumer.SafeCommit(offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset }, logger);
-                }
-                catch (Exception ex)
-                {
-                    exceptionLogger.Handle(ex, "Error encountered in PayloadSubmittedListener", LogLevel.Error);
-                }
-            }
-        }
-        catch (OperationCanceledException oce)
+    /// <summary>
+    /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
+    /// </summary>
+    protected override Task HandleLoopErrorAsync(IConsumer<PayloadSubmittedKey, PayloadSubmittedValue> consumer,
+                                                 Exception exception,
+                                                 CancellationToken cancellationToken)
+    {
+        if (exception is not ConsumeException consumeException)
         {
-            exceptionLogger.Handle(oce, "Operation Canceled", LogLevel.Error);
-            consumer.Close();
+            exceptionLogger.Handle(exception, "Error encountered in PayloadSubmittedListener", LogLevel.Error);
+            return Task.CompletedTask;
         }
+
+        exceptionLogger.Handle(consumeException,
+                               "Error consuming message for topics",
+                               LogLevel.Error,
+                               null,
+                               new { Topics = string.Join(", ", consumer.Subscription) });
+
+        if (consumeException.ConsumerRecord != null)
+        {
+            var headers = consumeException.ConsumerRecord.Message.Headers;
+            string facilityId = KafkaHeaderHelper.GetExceptionFacilityId(headers);
+            deadLetterExceptionHandler.HandleConsumeException(consumeException, facilityId);
+        }
+
+        var offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
+        var offsets = offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset };
+        consumer.SafeCommit(offsets, logger);
+        return Task.CompletedTask;
     }
 
     public async Task ProcessMessageAsync(ConsumeResult<PayloadSubmittedKey, PayloadSubmittedValue> result, CancellationToken cancellationToken)

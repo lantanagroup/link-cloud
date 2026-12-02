@@ -64,15 +64,18 @@ internal sealed class ScriptedConsumer<TKey, TValue> : IDisposable
     }
 
     /// <summary>
-    /// Builds a consume error for a record at the given offset, with the given key, as the client raises it when the
-    /// record can't be deserialized.
+    /// Builds a consume error for a record at the given offset, with the given key and headers, as the client raises
+    /// it when the record can't be deserialized.
     /// </summary>
-    public static ConsumeException UndeserializableRecord(string topic, long offset, byte[]? key = null)
+    public static ConsumeException UndeserializableRecord(string topic,
+                                                          long offset,
+                                                          byte[]? key = null,
+                                                          Headers? headers = null)
     {
         var record = new ConsumeResult<byte[], byte[]>
         {
             TopicPartitionOffset = new TopicPartitionOffset(topic, 0, offset),
-            Message = new Message<byte[], byte[]> { Key = key! }
+            Message = new Message<byte[], byte[]> { Key = key!, Headers = headers ?? new Headers() }
         };
 
         return new ConsumeException(record, new Error(ErrorCode.Local_ValueDeserialization));

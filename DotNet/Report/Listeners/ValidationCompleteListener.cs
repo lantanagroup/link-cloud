@@ -11,6 +11,7 @@ using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using LantanaGroup.Link.Shared.Settings;
@@ -21,7 +22,7 @@ using Task = System.Threading.Tasks.Task;
 
 namespace LantanaGroup.Link.Report.Listeners
 {
-    public class ValidationCompleteListener : BackgroundService
+    public class ValidationCompleteListener : KafkaListenerService<string, ValidationCompleteValue>
     {
         private readonly ILogger<ValidationCompleteListener> _logger;
         private readonly IKafkaConsumerFactory<string, ValidationCompleteValue> _kafkaConsumerFactory;
@@ -43,6 +44,7 @@ namespace LantanaGroup.Link.Report.Listeners
             ServiceInformation serviceInformation,
             BlobStorageService blobStorageService,
             IExceptionLogger<ValidationCompleteListener> exceptionLogger)
+            : base(logger, nameof(KafkaTopic.ValidationComplete))
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _kafkaConsumerFactory = kafkaConsumerFactory ?? throw new ArgumentException(nameof(kafkaConsumerFactory));
@@ -57,12 +59,10 @@ namespace LantanaGroup.Link.Report.Listeners
             _exceptionLogger = exceptionLogger ?? throw new ArgumentNullException(nameof(exceptionLogger));
         }
 
-        protected override Task ExecuteAsync(CancellationToken stoppingToken)
-        {
-            return Task.Run(() => StartConsumerLoop(stoppingToken), stoppingToken);
-        }
-
-        private async Task StartConsumerLoop(CancellationToken cancellationToken)
+        /// <summary>
+        /// Creates the Report consumer for the ValidationComplete topic.
+        /// </summary>
+        protected override IConsumer<string, ValidationCompleteValue> CreateConsumer()
         {
             var consumerConfig = new ConsumerConfig()
             {
@@ -70,83 +70,79 @@ namespace LantanaGroup.Link.Report.Listeners
                 EnableAutoCommit = false
             };
 
-            using var consumer = _kafkaConsumerFactory.CreateConsumer(consumerConfig);
-            try
-            {
-                consumer.Subscribe(nameof(KafkaTopic.ValidationComplete));
-                _logger.LogInformation("{Name}: Started validation complete consumer for topic '{Topic}' at {StartTime}", nameof(ValidationCompleteListener), nameof(KafkaTopic.ValidationComplete), DateTime.UtcNow);
+            return _kafkaConsumerFactory.CreateConsumer(consumerConfig);
+        }
 
-                while (!cancellationToken.IsCancellationRequested)
+        /// <summary>
+        /// Consumes one message and hands it to the listener's message handling.
+        /// </summary>
+        protected override async Task ConsumeOnceAsync(IConsumer<string, ValidationCompleteValue> consumer,
+                                                       CancellationToken cancellationToken)
+        {
+            var facilityId = string.Empty;
+
+            await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
+            {
+                if (result == null)
                 {
-                    var facilityId = string.Empty;
-                    try
-                    {
-                        await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
-                        {
-                            if (result == null)
-                            {
-                                throw new DeadLetterException($"Received null message from topic '{nameof(KafkaTopic.ValidationComplete)}'.");
-                            }
-
-                            facilityId = result.Message.Key;
-                            try
-                            {
-                                await ProcessMessageAsync(result, consumeCancellationToken);
-                                consumer.SafeCommit(result, _logger);
-                            }
-                            catch (DeadLetterException ex)
-                            {
-                                _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
-                                consumer.SafeCommit(result, _logger);
-                            }
-                            catch (TransientException ex)
-                            {
-                                _transientExceptionHandler.HandleException(result, ex, facilityId);
-                                consumer.SafeCommit(result, _logger);
-                            }
-                            catch (TimeoutException ex)
-                            {
-                                var exceptionMessage = $"Timeout exception encountered on {DateTime.UtcNow} for topics: [{string.Join(", ", consumer.Subscription)}] at offset: {result.TopicPartitionOffset}";
-                                var transientException = new TransientException(exceptionMessage, ex);
-                                _transientExceptionHandler.HandleException(result, transientException, facilityId);
-                                consumer.SafeCommit(result, _logger);
-                            }
-                            catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
-                            {
-                                throw;
-                            }
-                            catch (Exception ex)
-                            {
-                                _transientExceptionHandler.HandleException(result, ex, facilityId);
-                                consumer.SafeCommit(result, _logger);
-                            }
-                        }, cancellationToken);
-                    }
-                    catch (ConsumeException ex)
-                    {
-                        if (ex.Error.Code == ErrorCode.UnknownTopicOrPart)
-                        {
-                            throw new OperationCanceledException(ex.Error.Reason, ex);
-                        }
-
-                        facilityId = GetFacilityIdFromHeader(ex.ConsumerRecord.Message.Headers);
-                        _deadLetterExceptionHandler.HandleConsumeException(ex, facilityId);
-
-                        var offset = ex.ConsumerRecord?.TopicPartitionOffset;
-                        consumer.SafeCommit(offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset }, _logger);
-                    }
-                    catch (Exception ex)
-                    {
-                        _exceptionLogger.Handle(ex, "Error encountered in ValidationCompleteListener", LogLevel.Error);
-                    }
+                    throw new DeadLetterException($"Received null message from topic '{nameof(KafkaTopic.ValidationComplete)}'.");
                 }
-            }
-            catch (OperationCanceledException oce)
+
+                facilityId = result.Message.Key;
+                try
+                {
+                    await ProcessMessageAsync(result, consumeCancellationToken);
+                    consumer.SafeCommit(result, _logger);
+                }
+                catch (DeadLetterException ex)
+                {
+                    _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
+                    consumer.SafeCommit(result, _logger);
+                }
+                catch (TransientException ex)
+                {
+                    _transientExceptionHandler.HandleException(result, ex, facilityId);
+                    consumer.SafeCommit(result, _logger);
+                }
+                catch (TimeoutException ex)
+                {
+                    var exceptionMessage = $"Timeout exception encountered on {DateTime.UtcNow} for topics: [{string.Join(", ", consumer.Subscription)}] at offset: {result.TopicPartitionOffset}";
+                    var transientException = new TransientException(exceptionMessage, ex);
+                    _transientExceptionHandler.HandleException(result, transientException, facilityId);
+                    consumer.SafeCommit(result, _logger);
+                }
+                catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    _transientExceptionHandler.HandleException(result, ex, facilityId);
+                    consumer.SafeCommit(result, _logger);
+                }
+            }, cancellationToken);
+        }
+
+        /// <summary>
+        /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
+        /// </summary>
+        protected override Task HandleLoopErrorAsync(IConsumer<string, ValidationCompleteValue> consumer,
+                                                     Exception exception,
+                                                     CancellationToken cancellationToken)
+        {
+            if (exception is not ConsumeException consumeException)
             {
-                _exceptionLogger.Handle(oce, "Operation Canceled", LogLevel.Error);
-                consumer.Close();
-                consumer.Dispose();
+                _exceptionLogger.Handle(exception, "Error encountered in ValidationCompleteListener", LogLevel.Error);
+                return Task.CompletedTask;
             }
+
+            var facilityId = GetFacilityIdFromHeader(consumeException.ConsumerRecord.Message.Headers);
+            _deadLetterExceptionHandler.HandleConsumeException(consumeException, facilityId);
+
+            var offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
+            var offsets = offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset };
+            consumer.SafeCommit(offsets, _logger);
+            return Task.CompletedTask;
         }
 
         public async Task ProcessMessageAsync(ConsumeResult<string, ValidationCompleteValue> result, CancellationToken cancellationToken)

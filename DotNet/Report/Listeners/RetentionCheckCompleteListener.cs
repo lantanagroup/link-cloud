@@ -7,6 +7,7 @@ using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Retention;
 using LantanaGroup.Link.Shared.Application.Services.Security;
@@ -18,7 +19,7 @@ namespace LantanaGroup.Link.Report.Listeners;
 /// Consumes <c>RetentionCheckComplete</c> and applies each participant's results to its cleanup.
 /// See dev-docs/retention-cleanup-record.md.
 /// </summary>
-public class RetentionCheckCompleteListener : BackgroundService
+public class RetentionCheckCompleteListener : KafkaListenerService<string, RetentionCheckCompleteValue>
 {
     // Retention messages carry no facility; the error handlers take one only for their headers.
     private const string NoFacility = "";
@@ -49,6 +50,7 @@ public class RetentionCheckCompleteListener : BackgroundService
             transientExceptionHandler,
         IExceptionLogger<RetentionCheckCompleteListener> exceptionLogger,
         IServiceScopeFactory serviceScopeFactory)
+        : base(logger, nameof(KafkaTopic.RetentionCheckComplete))
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _consumerFactory = consumerFactory ?? throw new ArgumentNullException(nameof(consumerFactory));
@@ -66,17 +68,6 @@ public class RetentionCheckCompleteListener : BackgroundService
         _consumeExceptionHandler.Topic = KafkaTopic.RetentionCheckCompleteError.GetStringValue();
         _deadLetterExceptionHandler.Topic = KafkaTopic.RetentionCheckCompleteError.GetStringValue();
         _transientExceptionHandler.Topic = KafkaTopic.RetentionCheckCompleteRetry.GetStringValue();
-    }
-
-    /// <summary>
-    /// How long the listener waits before polling again while <c>RetentionCheckComplete</c> does not exist yet.
-    /// </summary>
-    public TimeSpan MissingTopicRetryDelay { get; init; } = TimeSpan.FromSeconds(30);
-
-    /// <inheritdoc />
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        await Task.Run(() => StartConsumerLoop(stoppingToken), stoppingToken);
     }
 
     /// <summary>
@@ -113,100 +104,83 @@ public class RetentionCheckCompleteListener : BackgroundService
         await manager.ApplyCompletionAsync(retentionCleanupId, completion, cancellationToken);
     }
 
-    private async Task StartConsumerLoop(CancellationToken cancellationToken)
+    /// <summary>
+    /// Creates the Report consumer for the RetentionCheckComplete topic.
+    /// </summary>
+    protected override IConsumer<string, RetentionCheckCompleteValue> CreateConsumer()
     {
-        using var kafkaConsumer = _consumerFactory.CreateConsumer(new ConsumerConfig
+        return _consumerFactory.CreateConsumer(new ConsumerConfig
         {
             GroupId = _serviceInformation.ServiceConfigName,
             EnableAutoCommit = false
         });
+    }
 
-        kafkaConsumer.Subscribe(nameof(KafkaTopic.RetentionCheckComplete));
-        var missingTopicReported = false;
-
-        while (!cancellationToken.IsCancellationRequested)
+    /// <summary>
+    /// Consumes one completion and applies it, routing a failure to the retry or error topic.
+    /// </summary>
+    protected override async Task ConsumeOnceAsync(IConsumer<string, RetentionCheckCompleteValue> consumer,
+                                                   CancellationToken cancellationToken)
+    {
+        await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
         {
+            if (result is null)
+            {
+                throw new DeadLetterException(
+                    $"Received null message from topic '{nameof(KafkaTopic.RetentionCheckComplete)}'.");
+            }
+
+            // Every branch commits; an exception escaping here would leave the completion uncommitted.
             try
             {
-                await kafkaConsumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
-                {
-                    missingTopicReported = false;
-
-                    if (result is null)
-                    {
-                        throw new DeadLetterException(
-                            $"Received null message from topic '{nameof(KafkaTopic.RetentionCheckComplete)}'.");
-                    }
-
-                    // Every branch commits; an exception escaping here would stop the whole Report host.
-                    try
-                    {
-                        await ConsumeMessageAsync(result, consumeCancellationToken);
-                        kafkaConsumer.SafeCommit(result, _logger);
-                    }
-                    catch (DeadLetterException ex)
-                    {
-                        _deadLetterExceptionHandler.HandleException(result, ex, NoFacility);
-                        kafkaConsumer.SafeCommit(result, _logger);
-                    }
-                    catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
-                    {
-                        // Left uncommitted so the completion is redelivered; applying it again is idempotent.
-                        throw;
-                    }
-                    catch (Exception ex)
-                    {
-                        // Database faults and anything unclassified are retried through -Retry.
-                        _transientExceptionHandler.HandleException(result, ex, NoFacility);
-                        kafkaConsumer.SafeCommit(result, _logger);
-                    }
-                }, cancellationToken);
+                await ConsumeMessageAsync(result, consumeCancellationToken);
+                consumer.SafeCommit(result, _logger);
             }
-            catch (OperationCanceledException)
+            catch (DeadLetterException ex)
             {
+                _deadLetterExceptionHandler.HandleException(result, ex, NoFacility);
+                consumer.SafeCommit(result, _logger);
             }
-            catch (ConsumeException ex) when (ex.Error.Code == ErrorCode.UnknownTopicOrPart)
+            catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
             {
-                // Topics are created by a sync run by hand, so Report can start before this one exists. Letting
-                // the error escape would stop the whole Report host; wait and poll again instead.
-                if (!missingTopicReported)
-                {
-                    _logger.LogError(
-                        "Topic {Topic} does not exist yet, so retention completions cannot be consumed; " +
-                        "polling again every {RetryDelay}.",
-                        nameof(KafkaTopic.RetentionCheckComplete),
-                        MissingTopicRetryDelay);
-                    missingTopicReported = true;
-                }
-                else
-                {
-                    _logger.LogDebug("Topic {Topic} still does not exist.", nameof(KafkaTopic.RetentionCheckComplete));
-                }
-
-                try
-                {
-                    await Task.Delay(MissingTopicRetryDelay, cancellationToken);
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                }
-            }
-            catch (ConsumeException ex)
-            {
-                _consumeExceptionHandler.HandleConsumeException(ex, NoFacility);
-                var offset = ex.ConsumerRecord?.TopicPartitionOffset;
-
-                kafkaConsumer.SafeCommit(
-                    offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset },
-                    _logger);
+                // Left uncommitted so the completion is redelivered; applying it again is idempotent.
+                throw;
             }
             catch (Exception ex)
             {
-                // The backstop for faults outside the per-message handling, such as a failed commit.
-                _exceptionLogger.Handle(ex,
-                                        $"Error encountered in {nameof(RetentionCheckCompleteListener)}",
-                                        LogLevel.Error);
+                // Database faults and anything unclassified are retried through -Retry.
+                _transientExceptionHandler.HandleException(result, ex, NoFacility);
+                consumer.SafeCommit(result, _logger);
             }
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
+    /// </summary>
+    protected override Task HandleLoopErrorAsync(IConsumer<string, RetentionCheckCompleteValue> consumer,
+                                                 Exception exception,
+                                                 CancellationToken cancellationToken)
+    {
+        // A cancellation that isn't a shutdown is not an error here: consume again.
+        if (exception is OperationCanceledException)
+        {
+            return Task.CompletedTask;
         }
+
+        if (exception is not ConsumeException consumeException)
+        {
+            _exceptionLogger.Handle(exception,
+                                    $"Error encountered in {nameof(RetentionCheckCompleteListener)}",
+                                    LogLevel.Error);
+            return Task.CompletedTask;
+        }
+
+        _consumeExceptionHandler.HandleConsumeException(consumeException, NoFacility);
+
+        var offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
+        var offsets = offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset };
+        consumer.SafeCommit(offsets, _logger);
+        return Task.CompletedTask;
     }
 }

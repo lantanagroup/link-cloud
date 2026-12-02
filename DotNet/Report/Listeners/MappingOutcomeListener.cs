@@ -12,6 +12,7 @@ using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Models.Mapping;
@@ -21,7 +22,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LantanaGroup.Link.Report.Listeners;
 
-public class MappingOutcomeListener : BackgroundService
+public class MappingOutcomeListener : KafkaListenerService<ResourceKey, MappingOutcomeEvaluatedValue>
 {
     private readonly ILogger<MappingOutcomeListener> _logger;
     private readonly IKafkaConsumerFactory<ResourceKey, MappingOutcomeEvaluatedValue> _consumerFactory;
@@ -31,7 +32,6 @@ public class MappingOutcomeListener : BackgroundService
     private readonly ITransientExceptionHandler<MappingOutcomeListener, ResourceKey, MappingOutcomeEvaluatedValue> _transientExceptionHandler;
     private readonly IExceptionLogger<MappingOutcomeListener> _exceptionLogger;
     private readonly IServiceScopeFactory _serviceScopeFactory;
-    private bool _cancelled = false;
 
     public MappingOutcomeListener(
         ILogger<MappingOutcomeListener> logger,
@@ -42,6 +42,7 @@ public class MappingOutcomeListener : BackgroundService
         ITransientExceptionHandler<MappingOutcomeListener, ResourceKey, MappingOutcomeEvaluatedValue> transientExceptionHandler,
         IExceptionLogger<MappingOutcomeListener> exceptionLogger,
         IServiceScopeFactory serviceScopeFactory)
+        : base(logger, nameof(KafkaTopic.MappingOutcomeEvaluated))
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _consumerFactory = consumerFactory ?? throw new ArgumentNullException(nameof(consumerFactory));
@@ -61,118 +62,117 @@ public class MappingOutcomeListener : BackgroundService
         _transientExceptionHandler.Topic = nameof(KafkaTopic.MappingOutcomeEvaluated) + "-Retry";
     }
 
-    protected override async Task ExecuteAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Creates the Report consumer for the MappingOutcomeEvaluated topic.
+    /// </summary>
+    protected override IConsumer<ResourceKey, MappingOutcomeEvaluatedValue> CreateConsumer()
     {
-        await Task.Run(() => StartConsumerLoop(cancellationToken), cancellationToken);
-    }
-
-    private async Task StartConsumerLoop(CancellationToken cancellationToken)
-    {
-        using var kafkaConsumer = _consumerFactory.CreateConsumer(new ConsumerConfig
+        return _consumerFactory.CreateConsumer(new ConsumerConfig
         {
             GroupId = _serviceInformation.ServiceConfigName,
             EnableAutoCommit = false
         });
+    }
 
-        kafkaConsumer.Subscribe(new string[] { KafkaTopic.MappingOutcomeEvaluated.ToString() });
-
-        while (!cancellationToken.IsCancellationRequested && !_cancelled)
+    /// <summary>
+    /// Consumes one message and hands it to the listener's message handling.
+    /// </summary>
+    protected override async Task ConsumeOnceAsync(IConsumer<ResourceKey, MappingOutcomeEvaluatedValue> consumer,
+                                                   CancellationToken cancellationToken)
+    {
+        await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
         {
+            if (result is null)
+            {
+                throw new DeadLetterException(
+                    $"Received null message from topic '{nameof(KafkaTopic.MappingOutcomeEvaluated)}'.");
+            }
+
+            var facilityId = result.Message.Key?.FacilityId ?? string.Empty;
+
+            // Every branch below commits. An exception that escaped here would leave the message
+            // uncommitted, to be consumed again after a restart or rebalance.
             try
             {
-                await kafkaConsumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
-                {
-                    if (result is null)
-                    {
-                        throw new DeadLetterException(
-                            $"Received null message from topic '{nameof(KafkaTopic.MappingOutcomeEvaluated)}'.");
-                    }
-
-                    var facilityId = result.Message.Key?.FacilityId ?? string.Empty;
-
-                    // Every branch below commits. An exception that escaped here would reach ExecuteAsync,
-                    // and .NET's default BackgroundServiceExceptionBehavior of StopHost would take the
-                    // whole Report service down -- every listener, the API and the Quartz jobs -- over one
-                    // unparseable mapping outcome.
-                    try
-                    {
-                        await ConsumeMessageAsync(result, consumeCancellationToken);
-                        kafkaConsumer.SafeCommit(result, _logger);
-                    }
-                    catch (DeadLetterException ex)
-                    {
-                        _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
-                        kafkaConsumer.SafeCommit(result, _logger);
-                    }
-                    catch (TransientException ex)
-                    {
-                        _transientExceptionHandler.HandleException(result, ex, facilityId);
-                        kafkaConsumer.SafeCommit(result, _logger);
-                    }
-                    catch (TimeoutException ex)
-                    {
-                        var transientException = new TransientException(
-                            $"Timeout encountered at offset {result.TopicPartitionOffset}.", ex);
-
-                        _transientExceptionHandler.HandleException(result, transientException, facilityId);
-                        kafkaConsumer.SafeCommit(result, _logger);
-                    }
-                    catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
-                    {
-                        // Shutdown, not a message fault. Left uncommitted deliberately so the message is
-                        // redelivered rather than skipped; the write it performs is idempotent.
-                        throw;
-                    }
-                    catch (Exception ex)
-                    {
-                        // Anything unclassified is treated as transient: a DbUpdateConcurrencyException
-                        // from the outcome upsert, or a transient SQL fault, should be retried rather than
-                        // discarded or allowed to stop the service.
-                        _transientExceptionHandler.HandleException(result, ex, facilityId);
-                        kafkaConsumer.SafeCommit(result, _logger);
-                    }
-                }, cancellationToken);
+                await ConsumeMessageAsync(result, consumeCancellationToken);
+                consumer.SafeCommit(result, _logger);
             }
-            catch (OperationCanceledException)
+            catch (DeadLetterException ex)
             {
+                _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
+                consumer.SafeCommit(result, _logger);
             }
-            catch (ConsumeException ex)
+            catch (TransientException ex)
             {
-                if (ex.Error.Code == ErrorCode.UnknownTopicOrPart)
-                {
-                    throw new OperationCanceledException(ex.Error.Reason, ex);
-                }
+                _transientExceptionHandler.HandleException(result, ex, facilityId);
+                consumer.SafeCommit(result, _logger);
+            }
+            catch (TimeoutException ex)
+            {
+                var transientException = new TransientException(
+                    $"Timeout encountered at offset {result.TopicPartitionOffset}.", ex);
 
-                string facilityId = string.Empty;
-                if (ex.ConsumerRecord?.Message?.Key != null)
-                {
-                    try
-                    {
-                        var key = JsonSerializer.Deserialize<ResourceKey>(ex.ConsumerRecord.Message.Key);
-                        facilityId = key?.FacilityId ?? string.Empty;
-                    }
-                    catch
-                    {
-                        // ignore
-                    }
-                }
-
-                _consumeExceptionHandler.HandleConsumeException(ex, facilityId);
-                var offset = ex.ConsumerRecord?.TopicPartitionOffset;
-
-                kafkaConsumer.SafeCommit(
-                    offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset },
-                    _logger);
+                _transientExceptionHandler.HandleException(result, transientException, facilityId);
+                consumer.SafeCommit(result, _logger);
+            }
+            catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
+            {
+                // Shutdown, not a message fault. Left uncommitted deliberately so the message is
+                // redelivered rather than skipped; the write it performs is idempotent.
+                throw;
             }
             catch (Exception ex)
             {
-                // The backstop. The callback above handles per-message faults, but a failure in the commit
-                // itself, in the consume machinery, or in the ConsumeException handling would otherwise
-                // escape to ExecuteAsync and stop the host. Logging and continuing keeps the other six
-                // Report listeners, the API and the Quartz jobs running.
-                _exceptionLogger.Handle(ex, $"Error encountered in {nameof(MappingOutcomeListener)}", LogLevel.Error);
+                // Anything unclassified is treated as transient: a DbUpdateConcurrencyException
+                // from the outcome upsert, or a transient SQL fault, should be retried rather than
+                // discarded or allowed to stop the service.
+                _transientExceptionHandler.HandleException(result, ex, facilityId);
+                consumer.SafeCommit(result, _logger);
+            }
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
+    /// </summary>
+    protected override Task HandleLoopErrorAsync(IConsumer<ResourceKey, MappingOutcomeEvaluatedValue> consumer,
+                                                 Exception exception,
+                                                 CancellationToken cancellationToken)
+    {
+        // A cancellation that isn't a shutdown is not an error here: consume again.
+        if (exception is OperationCanceledException)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (exception is not ConsumeException consumeException)
+        {
+            _exceptionLogger.Handle(exception,
+                                $"Error encountered in {nameof(MappingOutcomeListener)}",
+                                LogLevel.Error);
+            return Task.CompletedTask;
+        }
+
+        string facilityId = string.Empty;
+        if (consumeException.ConsumerRecord?.Message?.Key != null)
+        {
+            try
+            {
+                var key = JsonSerializer.Deserialize<ResourceKey>(consumeException.ConsumerRecord.Message.Key);
+                facilityId = key?.FacilityId ?? string.Empty;
+            }
+            catch
+            {
+                // ignore
             }
         }
+
+        _consumeExceptionHandler.HandleConsumeException(consumeException, facilityId);
+
+        var offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
+        var offsets = offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset };
+        consumer.SafeCommit(offsets, _logger);
+        return Task.CompletedTask;
     }
 
     private async Task ConsumeMessageAsync(
