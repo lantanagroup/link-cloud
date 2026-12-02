@@ -1,38 +1,44 @@
 name: Trivy Dependency Scan (.NET + Java)
 
 on:
-  # 1. Runs when code is pushed/merged to dev
   push:
-    branches: [ dev ]
-
-  # 2. Runs against every PR opened or updated targeting main
+    branches: [ main ]
   pull_request:
-    branches: [ dev ]
-
-  # Gives a manual "Run workflow" button in the Actions tab for instant testing
+    branches: [ main ]
   workflow_dispatch:
-
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '0 5 * * 1'
 
 permissions:
   contents: read
   security-events: write
 
 jobs:
-  trivy-sca:
+  trivy-scan:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Populate local Maven cache
+        run: mvn dependency:go-offline -B || true
+
       - name: Run Trivy Vulnerability Scanner
         uses: aquasecurity/trivy-action@master
         with:
           scan-type: 'fs'
+          scanners: 'vuln' # Disables Trivy's built in secret scanner since using TruffleHog
           format: 'sarif'
           output: 'trivy-results.sarif'
           severity: 'CRITICAL,HIGH'
+          trivy-args: '--offline-scan' # Instructs not to make network requests to remote package registries (like Maven Central) while analyzing your project files
 
       - name: Upload Trivy SARIF to Security Tab
         uses: github/codeql-action/upload-sarif@v3
