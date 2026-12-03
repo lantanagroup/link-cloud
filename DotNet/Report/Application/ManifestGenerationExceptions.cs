@@ -1,3 +1,5 @@
+using LantanaGroup.Link.Shared.Application.Error.Exceptions;
+
 namespace LantanaGroup.Link.Report.Application
 {
     /// <summary>
@@ -23,9 +25,12 @@ namespace LantanaGroup.Link.Report.Application
 
     /// <summary>
     /// The data-acquisition summary could not be fetched: the service failed, could not be reached,
-    /// or the client is misconfigured.
+    /// or the client is misconfigured. Derives from <see cref="TransientException"/> so a listener
+    /// that retries that type, including <c>MeasureReportGeneratedListener</c>, retries this failure
+    /// instead of dead-lettering it. The completing event for an all-not-reportable schedule is that
+    /// listener, and nothing later calls <c>Produce</c> for the schedule.
     /// </summary>
-    public class DataAcquisitionUnavailableException : Exception
+    public class DataAcquisitionUnavailableException : TransientException
     {
         public DataAcquisitionUnavailableException(string message, Exception? innerException = null)
             : base(message, innerException) { }

@@ -116,7 +116,7 @@ Every other service is SQL Server. `Automation.UI` is not a pipeline service: it
 
 #### Internal vs external blob containers — the trust boundary
 
-Two separate Azure Blob containers (Azurite locally; different storage accounts in prod). `internal/` is working storage written by `MeasureEval` and `Report.PatientAggregator`, read by `Validation` and `Submission`. `external/` is submission output — **only `Submission.SubmitPayloadListener` writes here**, and the `internal → external` upload IS the submission act. **There is no HTTP POST to NHSN, no SFTP, no FHIR `$submit-data`** — anything downstream of `external/` lives outside this codebase. A file in `external/` ⟺ one `PayloadSubmitted` event was emitted for it.
+Two separate Azure Blob containers (Azurite locally; different storage accounts in prod). `internal/` is working storage written by `MeasureEval` and `Report.PatientAggregator`, read by `Validation` and `Submission`. `external/` is submission output — **only `Submission.SubmitPayloadListener` writes here**, and the `internal → external` upload IS the submission act. **There is no HTTP POST to NHSN, no SFTP, no FHIR `$submit-data`** — anything downstream of `external/` lives outside this codebase. A file in `external/` has one `PayloadSubmitted` event. The reverse does not hold for the manifest when `ExternalBlobStorage:SuppressManifest` is on: `SubmitPayloadListener` still emits `PayloadSubmitted` and does not write that external file.
 
 #### Convergent completion (no central coordinator)
 
