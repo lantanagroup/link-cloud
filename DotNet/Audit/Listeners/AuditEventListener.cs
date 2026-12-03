@@ -4,7 +4,9 @@ using LantanaGroup.Link.Audit.Infrastructure.Logging;
 using LantanaGroup.Link.Audit.Settings;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using System.Diagnostics;
@@ -12,7 +14,7 @@ using System.Text;
 
 namespace LantanaGroup.Link.Audit.Listeners
 {
-    public class AuditEventListener : BackgroundService
+    public class AuditEventListener : KafkaListenerService<string, AuditEventMessage>
     {
         private readonly ILogger<AuditEventListener> _logger;
         private readonly IServiceScopeFactory _scopeFactory;
@@ -23,6 +25,7 @@ namespace LantanaGroup.Link.Audit.Listeners
         public AuditEventListener(ILogger<AuditEventListener> logger, IServiceScopeFactory scopeFactory, IKafkaConsumerFactory<string,
             AuditEventMessage> kafkaConsumerFactory, IDeadLetterExceptionHandler<AuditEventListener, string, AuditEventMessage> deadLetterExceptionHandler,
             ITransientExceptionHandler<AuditEventListener, string, AuditEventMessage> transientExceptionHandler)
+            : base(logger, nameof(KafkaTopic.AuditableEventOccurred))
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
@@ -37,12 +40,10 @@ namespace LantanaGroup.Link.Audit.Listeners
             _transientExceptionHandler.Topic = nameof(KafkaTopic.AuditableEventOccurred) + "-Retry";
         }
 
-        protected override Task ExecuteAsync(CancellationToken stoppingToken)
-        {
-            return Task.Run(() => StartConsumerLoop(stoppingToken), stoppingToken);
-        }
-
-        private async Task StartConsumerLoop(CancellationToken cancellationToken)
+        /// <summary>
+        /// Creates the Audit consumer for the AuditableEventOccurred topic.
+        /// </summary>
+        protected override IConsumer<string, AuditEventMessage> CreateConsumer()
         {
             var config = new ConsumerConfig()
             {
@@ -50,78 +51,69 @@ namespace LantanaGroup.Link.Audit.Listeners
                 EnableAutoCommit = false
             };
 
-            using (var _consumer = _kafkaConsumerFactory.CreateConsumer(config))
+            return _kafkaConsumerFactory.CreateConsumer(config);
+        }
+
+        /// <summary>
+        /// Consumes one audit event, stores it, and commits it; routes a failure to the retry or error topic.
+        /// </summary>
+        protected override async Task ConsumeOnceAsync(IConsumer<string, AuditEventMessage> consumer,
+                                                       CancellationToken cancellationToken)
+        {
+            var result = consumer.Consume(cancellationToken);
+
+            try
             {
-                try
-                {
-                    _consumer.Subscribe(nameof(KafkaTopic.AuditableEventOccurred));
-                    _logger.LogConsumerStarted(nameof(KafkaTopic.AuditableEventOccurred), DateTime.UtcNow);
+                //process the audit event
+                var _auditEventProcessor = _scopeFactory.CreateScope().ServiceProvider.GetRequiredService<IAuditEventProcessor>();
+                _ = await _auditEventProcessor.ProcessAuditEvent(result, cancellationToken);
 
-                    while (!cancellationToken.IsCancellationRequested)
-                    {
-                        try
-                        {
-                            var result = _consumer.Consume(cancellationToken);
-
-                            try
-                            {
-                                //process the audit event
-                                var _auditEventProcessor = _scopeFactory.CreateScope().ServiceProvider.GetRequiredService<IAuditEventProcessor>();
-                                _ = await _auditEventProcessor.ProcessAuditEvent(result, cancellationToken);
-
-                                //consume the result and offset
-                                _consumer.Commit(result);
-                            }
-                            catch (DeadLetterException ex)
-                            {
-                                Activity.Current?.SetStatus(ActivityStatusCode.Error);
-                                Activity.Current?.AddException(ex);
-
-                                //TODO: may need to make dead letter exception handler accept nulls as that is a possibility for throwing a dead letter exception
-                                _deadLetterExceptionHandler.HandleException(result, ex, result?.Message.Key);
-                                _consumer.Commit(result);
-                            }
-                            catch (TransientException ex)
-                            {
-                                Activity.Current?.SetStatus(ActivityStatusCode.Error);
-                                Activity.Current?.AddException(ex);
-                                _transientExceptionHandler.HandleException(result, ex, result.Message.Key);
-                                _consumer.Commit(result);
-                            }
-                        }
-                        catch (ConsumeException ex)
-                        {
-                            Activity.Current?.SetStatus(ActivityStatusCode.Error);
-                            Activity.Current?.AddException(ex);
-                            _logger.LogConsumerException(nameof(KafkaTopic.AuditableEventOccurred), ex.Message);
-
-                            if (ex.Error.Code == ErrorCode.UnknownTopicOrPart)
-                            {
-                                throw new OperationCanceledException(ex.Error.Reason, ex);
-                            }
-
-                            var facilityId = ex.ConsumerRecord.Message.Key != null ? Encoding.UTF8.GetString(ex.ConsumerRecord.Message.Key) : "";
-
-                            _deadLetterExceptionHandler.HandleConsumeException(ex, facilityId);
-
-                            var offset = ex.ConsumerRecord?.TopicPartitionOffset;
-                            _consumer.Commit(offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset });
-                        }
-                    }
-
-                    _consumer.Close();
-                    _consumer.Dispose();
-
-                }
-                catch (OperationCanceledException oce)
-                {
-                    Activity.Current?.SetStatus(ActivityStatusCode.Error);
-                    Activity.Current?.AddException(oce);
-                    _logger.LogOperationCanceledException(nameof(KafkaTopic.AuditableEventOccurred), oce.Message);
-                    _consumer.Close();
-                    _consumer.Dispose();
-                }
+                //consume the result and offset
+                consumer.Commit(result);
             }
+            catch (DeadLetterException ex)
+            {
+                Activity.Current?.SetStatus(ActivityStatusCode.Error);
+                Activity.Current?.AddException(ex);
+
+                //TODO: may need to make dead letter exception handler accept nulls as that is a possibility for throwing a dead letter exception
+                _deadLetterExceptionHandler.HandleException(result, ex, result?.Message.Key);
+                consumer.Commit(result);
+            }
+            catch (TransientException ex)
+            {
+                Activity.Current?.SetStatus(ActivityStatusCode.Error);
+                Activity.Current?.AddException(ex);
+                _transientExceptionHandler.HandleException(result, ex, result.Message.Key);
+                consumer.Commit(result);
+            }
+        }
+
+        /// <summary>
+        /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
+        /// </summary>
+        protected override Task HandleLoopErrorAsync(IConsumer<string, AuditEventMessage> consumer,
+                                                     Exception exception,
+                                                     CancellationToken cancellationToken)
+        {
+            if (exception is not ConsumeException consumeException)
+            {
+                return base.HandleLoopErrorAsync(consumer, exception, cancellationToken);
+            }
+
+            Activity.Current?.SetStatus(ActivityStatusCode.Error);
+            Activity.Current?.AddException(consumeException);
+            _logger.LogConsumerException(nameof(KafkaTopic.AuditableEventOccurred), consumeException.Message);
+
+            var key = consumeException.ConsumerRecord?.Message?.Key;
+            var facilityId = key != null ? Encoding.UTF8.GetString(key) : "";
+
+            _deadLetterExceptionHandler.HandleConsumeException(consumeException, facilityId);
+
+            var offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
+            var offsets = offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset };
+            consumer.SafeCommit(offsets, _logger);
+            return Task.CompletedTask;
         }
 
     }
