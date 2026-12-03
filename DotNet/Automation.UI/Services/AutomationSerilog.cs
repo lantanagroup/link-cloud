@@ -9,6 +9,8 @@ namespace Automation.UI.Services;
 /// Serilog setup copied from the other .NET services. An empty Grafana Loki URI is a no-op
 /// so a local run still starts. The sink is enabled only when some GrafanaLoki entry has a URI,
 /// which is how App Configuration and compose already point the other services at Loki.
+/// That console fallback does not read configuration, so it calls WithMachineName directly.
+/// The other branch reads WithMachineName from appsettings.
 /// </summary>
 public static class AutomationSerilog
 {
@@ -36,11 +38,7 @@ public static class AutomationSerilog
         }
         else
         {
-            loggerConfiguration = new LoggerConfiguration()
-                .MinimumLevel.Information()
-                .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
-                .MinimumLevel.Override("System", LogEventLevel.Warning)
-                .WriteTo.Console();
+            loggerConfiguration = ConsoleFallback();
         }
 
         Log.Logger = loggerConfiguration
@@ -54,4 +52,16 @@ public static class AutomationSerilog
 
         builder.Logging.AddSerilog(Log.Logger, dispose: true);
     }
+
+    /// <summary>
+    /// Console logging for a run with no Grafana Loki URI. This branch does not read
+    /// configuration, so the machine name has to be applied here.
+    /// </summary>
+    internal static LoggerConfiguration ConsoleFallback() =>
+        new LoggerConfiguration()
+            .MinimumLevel.Information()
+            .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+            .MinimumLevel.Override("System", LogEventLevel.Warning)
+            .Enrich.WithMachineName()
+            .WriteTo.Console();
 }
