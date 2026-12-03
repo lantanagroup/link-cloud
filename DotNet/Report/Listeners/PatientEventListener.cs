@@ -8,6 +8,7 @@ using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using ReportingStatus = LantanaGroup.Link.Report.Domain.Enums.ReportingStatus;
@@ -19,7 +20,7 @@ using System.Text;
 
 namespace LantanaGroup.Link.Report.Listeners
 {
-    public class PatientEventListener : BackgroundService
+    public class PatientEventListener : KafkaListenerService<string, PatientEventValue>
     {
         private readonly ILogger<PatientEventListener> _logger;
         private readonly IKafkaConsumerFactory<string, PatientEventValue> _kafkaConsumerFactory;
@@ -39,6 +40,7 @@ namespace LantanaGroup.Link.Report.Listeners
             IDeadLetterExceptionHandler<PatientEventListener, string, PatientEventValue> deadLetterExceptionHandler,
             IExceptionLogger<PatientEventListener> exceptionLogger,
             IServiceScopeFactory serviceScopeFactory, ServiceInformation serviceInformation)
+            : base(logger, nameof(KafkaTopic.PatientEvent))
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _kafkaConsumerFactory = kafkaConsumerFactory ?? throw new ArgumentException(nameof(kafkaConsumerFactory));
@@ -53,12 +55,10 @@ namespace LantanaGroup.Link.Report.Listeners
             _exceptionLogger = exceptionLogger ?? throw new ArgumentNullException(nameof(exceptionLogger));
         }
 
-        protected override System.Threading.Tasks.Task ExecuteAsync(CancellationToken stoppingToken)
-        {
-            return System.Threading.Tasks.Task.Run(() => StartConsumerLoop(stoppingToken), stoppingToken);
-        }
-
-        private async Task StartConsumerLoop(CancellationToken cancellationToken)
+        /// <summary>
+        /// Creates the Report consumer for the PatientEvent topic.
+        /// </summary>
+        protected override IConsumer<string, PatientEventValue> CreateConsumer()
         {
             var consumerConfig = new ConsumerConfig()
             {
@@ -66,54 +66,48 @@ namespace LantanaGroup.Link.Report.Listeners
                 EnableAutoCommit = false
             };
 
-            using var consumer = _kafkaConsumerFactory.CreateConsumer(consumerConfig);
+            return _kafkaConsumerFactory.CreateConsumer(consumerConfig);
+        }
 
-            try
+        /// <summary>
+        /// Consumes one message and hands it to the listener's message handling.
+        /// </summary>
+        protected override async Task ConsumeOnceAsync(IConsumer<string, PatientEventValue> consumer,
+                                                       CancellationToken cancellationToken)
+        {
+            await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
             {
-                consumer.Subscribe(nameof(KafkaTopic.PatientEvent));
+                await ProcessMessageAsync(result, consumeCancellationToken);
+                consumer.SafeCommit(result, _logger);
+            }, cancellationToken);
+        }
 
-                _logger.LogInformation("{Name}: Started PatientEvent consumer for topic '{Topic}' at {StartTime}", Name, nameof(KafkaTopic.PatientEvent), DateTime.UtcNow);
-
-                while (!cancellationToken.IsCancellationRequested)
-                {
-                    string facilityId = string.Empty;
-
-                    try
-                    {
-                        await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
-                        {
-                            await ProcessMessageAsync(result, consumeCancellationToken);
-                            consumer.SafeCommit(result, _logger);
-                        }, cancellationToken);
-                    }
-                    catch (ConsumeException ex)
-                    {
-                        _exceptionLogger.Handle(ex, "Error consuming message for topics", LogLevel.Error, facilityId, new { Topics = string.Join(", ", consumer.Subscription) });
-
-                        if (ex.Error.Code == ErrorCode.UnknownTopicOrPart)
-                        {
-                            throw new OperationCanceledException(ex.Error.Reason, ex);
-                        }
-
-                        facilityId = GetFacilityIdFromHeader(ex.ConsumerRecord.Message.Headers);
-
-                        _deadLetterExceptionHandler.HandleConsumeException(ex, facilityId);
-
-                        var offset = ex.ConsumerRecord?.TopicPartitionOffset;
-                        consumer.SafeCommit(offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset }, _logger);
-                    }
-                    catch (Exception ex)
-                    {
-                        _exceptionLogger.Handle(ex, "Error encountered in PatientEventListener", LogLevel.Error);
-                    }
-                }
-            }
-            catch (OperationCanceledException oce)
+        /// <summary>
+        /// Sends a record that could not be consumed to the error topic and commits its offset; logs anything else.
+        /// </summary>
+        protected override Task HandleLoopErrorAsync(IConsumer<string, PatientEventValue> consumer,
+                                                     Exception exception,
+                                                     CancellationToken cancellationToken)
+        {
+            if (exception is not ConsumeException consumeException)
             {
-                _exceptionLogger.Handle(oce, "Operation Canceled", LogLevel.Error);
-                consumer.Close();
-                consumer.Dispose();
+                _exceptionLogger.Handle(exception, "Error encountered in PatientEventListener", LogLevel.Error);
+                return Task.CompletedTask;
             }
+
+            _exceptionLogger.Handle(consumeException,
+                                    "Error consuming message for topics",
+                                    LogLevel.Error,
+                                    string.Empty,
+                                    new { Topics = string.Join(", ", consumer.Subscription) });
+
+            var facilityId = GetFacilityIdFromHeader(consumeException.ConsumerRecord.Message.Headers);
+            _deadLetterExceptionHandler.HandleConsumeException(consumeException, facilityId);
+
+            var offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
+            var offsets = offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset };
+            consumer.SafeCommit(offsets, _logger);
+            return Task.CompletedTask;
         }
 
         public async Task ProcessMessageAsync(ConsumeResult<string, PatientEventValue>? result, CancellationToken cancellationToken)
