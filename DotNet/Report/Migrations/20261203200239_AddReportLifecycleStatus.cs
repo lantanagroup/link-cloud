@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace LantanaGroup.Link.Report.Migrations
 {
     /// <inheritdoc />
-    public partial class AddPatientReportingStatus : Migration
+    public partial class AddReportLifecycleStatus : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -16,6 +16,12 @@ namespace LantanaGroup.Link.Report.Migrations
                 table: "ReportSchedule",
                 type: "nvarchar(50)",
                 maxLength: 50,
+                nullable: true);
+
+            migrationBuilder.AddColumn<string>(
+                name: "ErrorMessage",
+                table: "ReportEntry",
+                type: "nvarchar(max)",
                 nullable: true);
 
             migrationBuilder.AddColumn<string>(
@@ -50,43 +56,41 @@ namespace LantanaGroup.Link.Report.Migrations
                 nullable: true);
 
             migrationBuilder.CreateTable(
-                name: "ReportEntryPatientStatusHistory",
+                name: "ReportScheduleStatusRefreshRequest",
                 columns: table => new
                 {
-                    Id = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    ReportEntryId = table.Column<Guid>(type: "uniqueidentifier", nullable: false),
-                    OccurredAt = table.Column<DateTime>(type: "datetime2", nullable: false),
-                    Status = table.Column<string>(type: "nvarchar(50)", maxLength: 50, nullable: false),
-                    IsSuccess = table.Column<bool>(type: "bit", nullable: false),
-                    ErrorMessage = table.Column<string>(type: "nvarchar(max)", nullable: true),
-                    ProcessingTime = table.Column<long>(type: "bigint", nullable: true)
+                    Id = table.Column<long>(type: "bigint", nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1"),
+                    ReportScheduleId = table.Column<Guid>(type: "uniqueidentifier", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_ReportEntryPatientStatusHistory", x => x.Id);
-                    table.ForeignKey(
-                        name: "FK_ReportEntryPatientStatusHistory_ReportEntries",
-                        column: x => x.ReportEntryId,
-                        principalTable: "ReportEntry",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
+                    table.PrimaryKey("PK_ReportScheduleStatusRefreshRequest", x => x.Id);
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_ReportEntryPatientStatusHistory_ReportEntryId",
-                table: "ReportEntryPatientStatusHistory",
-                column: "ReportEntryId");
+                name: "IX_ReportEntries_Schedule_PatientReportingStatus",
+                table: "ReportEntry",
+                columns: new[] { "ReportScheduleId", "PatientReportingStatus" });
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropTable(
-                name: "ReportEntryPatientStatusHistory");
+                name: "ReportScheduleStatusRefreshRequest");
+
+            migrationBuilder.DropIndex(
+                name: "IX_ReportEntries_Schedule_PatientReportingStatus",
+                table: "ReportEntry");
 
             migrationBuilder.DropColumn(
                 name: "ReportStatus",
                 table: "ReportSchedule");
+
+            migrationBuilder.DropColumn(
+                name: "ErrorMessage",
+                table: "ReportEntry");
 
             migrationBuilder.DropColumn(
                 name: "PatientReportingStatus",

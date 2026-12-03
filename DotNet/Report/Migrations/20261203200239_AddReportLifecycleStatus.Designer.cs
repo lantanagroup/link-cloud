@@ -12,8 +12,8 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace LantanaGroup.Link.Report.Migrations
 {
     [DbContext(typeof(ReportDbContext))]
-    [Migration("20261203192440_MovePatientStatusErrorToReportEntry")]
-    partial class MovePatientStatusErrorToReportEntry
+    [Migration("20261203200239_AddReportLifecycleStatus")]
+    partial class AddReportLifecycleStatus
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
