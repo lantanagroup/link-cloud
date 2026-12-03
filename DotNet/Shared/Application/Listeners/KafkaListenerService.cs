@@ -82,6 +82,17 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
             LogStopped();
             return;
         }
+        catch (Exception ex) when (stoppingToken.IsCancellationRequested)
+        {
+            // Once the host is stopping, a failure is most likely work cut off by shutdown (a disposed scope or
+            // provider), not a reason to restart a service that is already stopping.
+            _logger.LogWarning(ex,
+                               "Kafka listener {Listener} on topic {Topic} failed while the service was stopping.",
+                               ListenerName,
+                               TopicName);
+            LogStopped();
+            return;
+        }
         catch (Exception ex)
         {
             _logger.LogCritical(ex,

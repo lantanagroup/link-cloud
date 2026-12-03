@@ -105,6 +105,40 @@ public class KafkaListenerServiceTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_ConsumerDisposedWhileStopping_LogsWarningAndStopsWithoutCritical()
+    {
+        _script.Enqueue(() =>
+        {
+            _stop.Cancel();
+            throw new ObjectDisposedException("scope");
+        });
+        var listener = CreateListener();
+
+        await RunAsync(listener);
+
+        var warning = Assert.Single(_logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("while the service was stopping", warning.Message);
+        Assert.DoesNotContain(_logger.Entries, entry => entry.Level >= LogLevel.Error);
+        _consumer.Verify(consumer => consumer.Close(), Times.Once);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_HandleLoopErrorThrowsWhileStopping_LogsWarningAndStopsWithoutCritical()
+    {
+        _script.Enqueue(() =>
+        {
+            _stop.Cancel();
+            throw new InvalidOperationException("consume failed");
+        });
+        var listener = CreateListener(new InvalidOperationException("handler failed"));
+
+        await RunAsync(listener);
+
+        Assert.Single(_logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.DoesNotContain(_logger.Entries, entry => entry.Level >= LogLevel.Error);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ShutdownRequested_StopsWithoutCriticalAndClosesConsumer()
     {
         var listener = CreateListener();
