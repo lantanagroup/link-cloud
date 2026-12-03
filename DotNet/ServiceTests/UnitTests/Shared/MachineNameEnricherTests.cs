@@ -1,31 +1,50 @@
+using System.Xml.Linq;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Serilog;
-using Serilog.Core;
 using Serilog.Events;
 
 namespace UnitTests.Shared;
 
 /// <summary>
 /// The machine name is a JSON property on each .NET service log, loaded from appsettings.
-/// App Configuration replaces Serilog:Using:0 and :1, so the enricher has to stay at Using:2
-/// and still be there after the Development and Docker files are layered on.
+/// The enricher assembly is Serilog:Using:2 and WithMachineName is Serilog:Enrich.
+/// Development and Docker files must not drop either one.
 /// </summary>
 [Trait("Category", "UnitTests")]
 public class MachineNameEnricherTests
 {
     private const string EnricherAssembly = "Serilog.Enrichers.Environment";
 
+    private static readonly string[] ServiceAppSettingsRelative =
+    [
+        Path.Combine("DotNet", "Account", "appsettings.json"),
+        Path.Combine("DotNet", "Admin.BFF", "appsettings.json"),
+        Path.Combine("DotNet", "Audit", "appsettings.json"),
+        Path.Combine("DotNet", "Automation.UI", "appsettings.json"),
+        Path.Combine("DotNet", "Census", "appsettings.json"),
+        Path.Combine("DotNet", "DataAcquisition", "appsettings.json"),
+        Path.Combine("DotNet", "DataAcquisition.AcquisitionWorker", "appsettings.json"),
+        Path.Combine("DotNet", "Normalization", "appsettings.json"),
+        Path.Combine("DotNet", "Notification", "appsettings.json"),
+        Path.Combine("DotNet", "QueryDispatch", "appsettings.json"),
+        Path.Combine("DotNet", "Report", "appsettings.json"),
+        Path.Combine("DotNet", "Submission", "appsettings.json"),
+        Path.Combine("DotNet", "Tenant", "appsettings.json"),
+        Path.Combine("DotNet", "Terminology", "appsettings.json"),
+        Path.Combine("nhsn", "NHSN-App-BFF", "appsettings.json")
+    ];
+
     public static IEnumerable<object[]> ServiceAppSettings()
     {
-        foreach (var relative in DiscoverServiceAppSettings())
+        foreach (var relative in ServiceAppSettingsRelative)
             yield return [relative];
     }
 
     public static IEnumerable<object[]> EnvironmentOverlays()
     {
         var root = RepoRoot();
-        foreach (var relative in DiscoverServiceAppSettings())
+        foreach (var relative in ServiceAppSettingsRelative)
         {
             var directory = Path.GetDirectoryName(relative)!;
             foreach (var name in new[] { "appsettings.Development.json", "appsettings.Docker.json" })
@@ -35,6 +54,15 @@ public class MachineNameEnricherTests
                     yield return [relative, overlay];
             }
         }
+    }
+
+    [Fact]
+    public void Service_list_is_the_logging_services()
+    {
+        var root = RepoRoot();
+        ServiceAppSettingsRelative.Should().HaveCount(15);
+        foreach (var relative in ServiceAppSettingsRelative)
+            File.Exists(Path.Combine(root, relative)).Should().BeTrue(relative);
     }
 
     [Fact]
@@ -119,24 +147,33 @@ public class MachineNameEnricherTests
     {
         var directory = Path.GetDirectoryName(Path.Combine(RepoRoot(), appSettingsRelative))!;
         var project = Directory.GetFiles(directory, "*.csproj").Single();
-        File.ReadAllText(project).Should().Contain("""Include="Serilog.Enrichers.Environment" """);
+        ReferencesTheEnricher(project, depth: 0).Should().BeTrue(appSettingsRelative);
     }
 
-    private static IEnumerable<string> DiscoverServiceAppSettings()
+    private static bool ReferencesTheEnricher(string projectPath, int depth)
     {
-        var root = RepoRoot();
-        foreach (var path in Directory.EnumerateFiles(root, "appsettings.json", SearchOption.AllDirectories))
+        var document = XDocument.Load(projectPath);
+        if (document.Descendants().Any(element =>
+                element.Name.LocalName == "PackageReference"
+                && string.Equals((string?)element.Attribute("Include"), EnricherAssembly, StringComparison.Ordinal)))
+            return true;
+
+        if (depth >= 1)
+            return false;
+
+        var directory = Path.GetDirectoryName(projectPath)!;
+        foreach (var reference in document.Descendants().Where(element => element.Name.LocalName == "ProjectReference"))
         {
-            if (path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
-                || path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+            var include = (string?)reference.Attribute("Include");
+            if (string.IsNullOrWhiteSpace(include))
                 continue;
 
-            var text = File.ReadAllText(path);
-            if (!text.Contains("Serilog.Sinks.Grafana.Loki", StringComparison.Ordinal))
-                continue;
-
-            yield return Path.GetRelativePath(root, path);
+            var referenced = Path.GetFullPath(Path.Combine(directory, include));
+            if (File.Exists(referenced) && ReferencesTheEnricher(referenced, depth + 1))
+                return true;
         }
+
+        return false;
     }
 
     private static string RepoRoot()
@@ -151,10 +188,5 @@ public class MachineNameEnricherTests
         }
 
         throw new InvalidOperationException("Could not find the repository root from the test output directory.");
-    }
-
-    private sealed class CaptureSink(Action<LogEvent> capture) : ILogEventSink
-    {
-        public void Emit(LogEvent logEvent) => capture(logEvent);
     }
 }

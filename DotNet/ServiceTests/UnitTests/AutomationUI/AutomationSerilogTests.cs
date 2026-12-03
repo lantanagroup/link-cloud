@@ -2,8 +2,8 @@ using Automation.UI.Services;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Serilog;
-using Serilog.Core;
 using Serilog.Events;
+using UnitTests.Shared;
 
 namespace UnitTests.AutomationUI;
 
@@ -67,10 +67,5 @@ public class AutomationSerilogTests
         captured.Should().NotBeNull();
         var machineName = captured!.Properties["MachineName"].Should().BeOfType<ScalarValue>().Subject;
         machineName.Value.Should().Be(Environment.MachineName);
-    }
-
-    private sealed class CaptureSink(Action<LogEvent> capture) : ILogEventSink
-    {
-        public void Emit(LogEvent logEvent) => capture(logEvent);
     }
 }
