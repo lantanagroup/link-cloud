@@ -83,7 +83,7 @@ What the loop does with each exception that leaves `ConsumeOnceAsync`:
 | Exception | Loop |
 |-----------|------|
 | `OperationCanceledException` while the host is stopping | Ends. Logged at Information. |
-| Any other exception while the host is stopping | Ends. Logged at Warning: it is most likely work cut off by shutdown, such as a disposed scope. |
+| Any other exception while the host is stopping, a missing topic included | Ends. Logged at Warning: it is most likely work cut off by shutdown, such as a disposed scope. |
 | `ConsumeException` with `UnknownTopicOrPart` | Logs one Error naming the topic (Debug after that), waits `MissingTopicRetryDelay`, consumes again on the same consumer. The client reports a missing topic once per consumer, so after the first wait the consumer simply waits in `Consume` until the topic appears. |
 | `KafkaException` with `Error.IsFatal`, or `ObjectDisposedException` | Ends. The consumer can't be used again, so retrying in place would only spin. |
 | Anything else | Passed to `HandleLoopErrorAsync`. The default logs a `KafkaException` at Error and consumes again. It throws anything else, a failed produce (`ProduceException`) included, which ends the loop. |

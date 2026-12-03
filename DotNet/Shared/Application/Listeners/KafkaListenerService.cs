@@ -161,17 +161,18 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
                 {
                     return;
                 }
+                catch (Exception) when (stoppingToken.IsCancellationRequested)
+                {
+                    // Not a failure to recover from, a missing topic included: ExecuteAsync reports it as part of
+                    // the stop.
+                    throw;
+                }
                 catch (ConsumeException ex) when (MissingTopicWaiter.IsMissingTopic(ex))
                 {
                     await missingTopic.WaitAsync(stoppingToken);
                 }
                 catch (Exception ex) when (IsUnrecoverable(ex))
                 {
-                    throw;
-                }
-                catch (Exception) when (stoppingToken.IsCancellationRequested)
-                {
-                    // Not a failure to recover from: ExecuteAsync reports it as part of the stop.
                     throw;
                 }
                 catch (Exception ex)

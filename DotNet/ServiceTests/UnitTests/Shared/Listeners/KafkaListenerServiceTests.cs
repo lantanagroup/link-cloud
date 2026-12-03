@@ -141,6 +141,24 @@ public class KafkaListenerServiceTests
     }
 
     [Fact]
+    public async Task ExecuteAsync_TopicMissingWhileStopping_LogsWarningWithoutReportingTheTopic()
+    {
+        _script.Enqueue(() =>
+        {
+            _stop.Cancel();
+            throw MissingTopic();
+        });
+        var listener = CreateListener();
+
+        await RunAsync(listener);
+
+        Assert.Equal(1, _consumeCalls);
+        var warning = Assert.Single(_logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("while the service was stopping", warning.Message);
+        Assert.DoesNotContain(_logger.Entries, entry => entry.Level >= LogLevel.Error);
+    }
+
+    [Fact]
     public async Task ExecuteAsync_ShutdownRequested_StopsWithoutCriticalAndClosesConsumer()
     {
         var listener = CreateListener();
