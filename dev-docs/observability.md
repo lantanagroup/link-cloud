@@ -10,7 +10,7 @@
 
 `MachineName` is not a Loki label. `propertiesAsLabels` stays `app` and `component`.
 
-Log events are JSON. To select one pod:
+Loki stores each event as JSON. To select one pod:
 
 ```
 | json | MachineName="..."
