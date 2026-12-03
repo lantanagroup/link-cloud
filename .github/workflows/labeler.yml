@@ -1,6 +1,8 @@
 name: "Pull Request Labeler"
 on:
-  pull_request_target:
+  # Not pull_request_target: GitHub blocks it on public repositories by default, and the labeler only reads the
+  # changed-file list. A PR from a fork gets a read-only token here, so it isn't labeled.
+  pull_request:
     types: [opened, synchronize, reopened]
 
 jobs:
