@@ -44,6 +44,7 @@ public partial class ReportDbContext : DbContext
     public virtual DbSet<RetentionCleanupParticipant> RetentionCleanupParticipant { get; set; }
 
     public virtual DbSet<RetentionCleanupResult> RetentionCleanupResult { get; set; }
+    public virtual DbSet<ReportEntryPatientStatusHistory> ReportEntryPatientStatusHistory { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -80,6 +81,7 @@ public partial class ReportDbContext : DbContext
 
             entity.Property(e => e.ReportingStatus).HasConversion<string>().HasMaxLength(50);
             entity.Property(e => e.SubmissionStatus).HasConversion<string>().HasMaxLength(50);
+            entity.Property(e => e.PatientReportingStatus).HasConversion<string>().HasMaxLength(50);
 
             entity.HasOne(d => d.ReportSchedule).WithMany(p => p.ReportEntries)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -140,6 +142,7 @@ public partial class ReportDbContext : DbContext
             entity.Property(e => e.AdHocType).HasConversion<string>().HasMaxLength(50);
             entity.Property(e => e.Frequency).HasConversion<string>().HasMaxLength(50);
             entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(50);
+            entity.Property(e => e.ReportStatus).HasConversion<string>().HasMaxLength(50);
             entity.Property(e => e.RetentionStatus)
                 .HasConversion<string>()
                 .HasMaxLength(50)
@@ -200,6 +203,21 @@ public partial class ReportDbContext : DbContext
                 .WithMany(p => p.Results)
                 .OnDelete(DeleteBehavior.NoAction)
                 .HasConstraintName("FK_RetentionCleanupResult_RetentionCleanupReport");
+        });
+
+        modelBuilder.Entity<ReportEntryPatientStatusHistory>(entity =>
+        {
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.Id).ValueGeneratedOnAdd();
+
+            entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(50);
+
+            entity.HasOne<ReportEntry>()
+                .WithMany()
+                .HasForeignKey(e => e.ReportEntryId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_ReportEntryPatientStatusHistory_ReportEntries");
         });
 
         modelBuilder.AddQuartz(builder => builder.UseSqlServer());

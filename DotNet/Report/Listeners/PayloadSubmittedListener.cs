@@ -130,7 +130,6 @@ public class PayloadSubmittedListener(
                 reportEntry.SubmissionStatus = SubmissionStatus.Submitted;
                 reportEntry.SubmitReportDateTime = DateTime.UtcNow;
                 reportEntry.ModifyDate = DateTime.UtcNow;
-                database.ReportEntryRepository.Update(reportEntry);
                 await database.SaveChangesAsync(cancellationToken);
 
                 await reportManifestProducer.Produce(reportSchedule, correlationId, cancellationToken);

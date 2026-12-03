@@ -136,6 +136,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IKafkaConsumerFactory<string, PatientEventValue>, KafkaConsumerFactory<string, PatientEventValue>>();
     builder.Services.AddTransient<IKafkaConsumerFactory<string, ValidationCompleteValue>, KafkaConsumerFactory<string, ValidationCompleteValue>>();
     builder.Services.AddTransient<IKafkaConsumerFactory<PayloadSubmittedKey, PayloadSubmittedValue>, KafkaConsumerFactory<PayloadSubmittedKey, PayloadSubmittedValue>>();
+    builder.Services.AddTransient<IKafkaConsumerFactory<ReportStatusUpdatedKey, ReportStatusUpdatedValue>, KafkaConsumerFactory<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>();
     builder.Services.AddTransient<IKafkaConsumerFactory<Null, MeasureReportGeneratedValue>, KafkaConsumerFactory<Null, MeasureReportGeneratedValue>>();
     builder.Services.AddTransient<IKafkaConsumerFactory<ResourceKey, MappingOutcomeEvaluatedValue>, KafkaConsumerFactory<ResourceKey, MappingOutcomeEvaluatedValue>>();
     builder.Services.AddTransient<IKafkaConsumerFactory<string, RetentionCheckCompleteValue>,
@@ -150,6 +151,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IKafkaProducerFactory<string, GenerateReportValue>, KafkaProducerFactory<string, GenerateReportValue>>();
     builder.Services.AddTransient<IKafkaProducerFactory<string, ValidationCompleteValue>, KafkaProducerFactory<string, ValidationCompleteValue>>();
     builder.Services.AddTransient<IKafkaProducerFactory<PayloadSubmittedKey, PayloadSubmittedValue>, KafkaProducerFactory<PayloadSubmittedKey, PayloadSubmittedValue>>();
+    builder.Services.AddTransient<IKafkaProducerFactory<ReportStatusUpdatedKey, ReportStatusUpdatedValue>, KafkaProducerFactory<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>();
     builder.Services.AddTransient<IKafkaProducerFactory<string, AuditEventMessage>, KafkaProducerFactory<string, AuditEventMessage>>();
     builder.Services.AddTransient<IKafkaProducerFactory<Null, MeasureReportGeneratedValue>, KafkaProducerFactory<Null, MeasureReportGeneratedValue>>();
 
@@ -178,6 +180,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IReportPopulationManager, ReportPopulationManager>();
     builder.Services.AddTransient<IReportResourceManager, ReportResourceManager>();
     builder.Services.AddTransient<IReportEntryMappingOutcomeManager, ReportEntryMappingOutcomeManager>();
+    builder.Services.AddTransient<IReportStatusManager, ReportStatusManager>();
     builder.Services.TryAddSingleton(TimeProvider.System);
     builder.Services.AddTransient<IRetentionCleanupManager, RetentionCleanupManager>();
     builder.Services.AddTransient<IRetentionEligibilityQuery, RetentionEligibilityQuery>();
@@ -245,6 +248,7 @@ static void RegisterServices(WebApplicationBuilder builder)
             KafkaTopic.PatientEventRetry.GetStringValue(),
             KafkaTopic.GenerateReportRequestedRetry.GetStringValue(),
             KafkaTopic.PayloadSubmittedRetry.GetStringValue(),
+            KafkaTopic.ReportStatusUpdatedRetry.GetStringValue(),
             KafkaTopic.ValidationCompleteRetry.GetStringValue(),
             KafkaTopic.MappingOutcomeEvaluatedRetry.GetStringValue(),
             KafkaTopic.RetentionCheckCompleteRetry.GetStringValue(),
@@ -259,6 +263,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddHostedService<PatientEventListener>();
     builder.Services.AddHostedService<ValidationCompleteListener>();
     builder.Services.AddHostedService<PayloadSubmittedListener>();
+    builder.Services.AddHostedService<ReportStatusUpdatedListener>();
     builder.Services.AddHostedService<MeasureReportGeneratedListener>();
     builder.Services.AddHostedService<MappingOutcomeListener>();
     builder.Services.AddHostedService<RetentionCheckCompleteListener>();

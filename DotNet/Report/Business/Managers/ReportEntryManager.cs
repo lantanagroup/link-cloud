@@ -476,7 +476,6 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             foreach (var orphan in existingMeasureReports)
                 entity.MeasureReports.Remove(orphan);
 
-            _dbContext.Update(entity);
             await PersistAsync(entity.FacilityId, cancellationToken);
             if (reportingFrom != null && reportingTo != null)
                 _metrics.IncrementStatusTransition(entity.FacilityId, reportingFrom, reportingTo);

@@ -6,6 +6,7 @@ using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using LantanaGroup.Link.Report.Domain.Enums;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -87,4 +88,5 @@ public partial class ReportSchedule
 
     [InverseProperty("ReportSchedule")]
     public virtual ICollection<ScheduleReportType> ReportTypes { get; set; } = new List<ScheduleReportType>();
+    public ReportStatus? ReportStatus { get; set; }
 }

@@ -17,7 +17,7 @@ namespace LantanaGroup.Link.Report.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.27")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -633,8 +633,9 @@ namespace LantanaGroup.Link.Report.Migrations
                     b.HasKey("Id")
                         .HasName("PK__GroupPop__3214EC0792FCF5E1");
 
-                    b.HasIndex(new[] { "ReportPopulationId", "PopulationId" }, "IX_GroupPopulation_Population_PopulationId")
-                        .IsUnique();
+                    b.HasIndex("ReportPopulationId", "PopulationId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_GroupPopulation_Population_PopulationId");
 
                     b.ToTable("GroupPopulation");
                 });
@@ -697,6 +698,13 @@ namespace LantanaGroup.Link.Report.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<string>("PatientReportingStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime?>("PatientReportingStatusUpdatedOn")
+                        .HasColumnType("datetime2");
+
                     b.Property<Guid>("ReportScheduleId")
                         .HasColumnType("uniqueidentifier");
 
@@ -710,6 +718,15 @@ namespace LantanaGroup.Link.Report.Migrations
                         .HasColumnType("nvarchar(50)");
 
                     b.Property<DateTime?>("SubmitReportDateTime")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("ValidationMessageCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool?>("ValidationPassed")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("ValidationResultUpdatedOn")
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id")
@@ -789,6 +806,39 @@ namespace LantanaGroup.Link.Report.Migrations
                         .IsUnique();
 
                     b.ToTable("ReportEntryMappingOutcome");
+                });
+
+            modelBuilder.Entity("LantanaGroup.Link.Report.Data.Entities.ReportEntryPatientStatusHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ErrorMessage")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("IsSuccess")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<long?>("ProcessingTime")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("ReportEntryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReportEntryId");
+
+                    b.ToTable("ReportEntryPatientStatusHistory");
                 });
 
             modelBuilder.Entity("LantanaGroup.Link.Report.Data.Entities.ReportPopulation", b =>
@@ -944,6 +994,10 @@ namespace LantanaGroup.Link.Report.Migrations
 
                     b.Property<DateTimeOffset>("ReportStartDate")
                         .HasColumnType("datetimeoffset(7)");
+
+                    b.Property<string>("ReportStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("RetentionStatus")
                         .IsRequired()
@@ -1288,6 +1342,16 @@ namespace LantanaGroup.Link.Report.Migrations
                         .IsRequired();
 
                     b.Navigation("ReportSchedule");
+                });
+
+            modelBuilder.Entity("LantanaGroup.Link.Report.Data.Entities.ReportEntryPatientStatusHistory", b =>
+                {
+                    b.HasOne("LantanaGroup.Link.Report.Data.Entities.ReportEntry", null)
+                        .WithMany()
+                        .HasForeignKey("ReportEntryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_ReportEntryPatientStatusHistory_ReportEntries");
                 });
 
             modelBuilder.Entity("LantanaGroup.Link.Report.Data.Entities.ReportPopulation", b =>
