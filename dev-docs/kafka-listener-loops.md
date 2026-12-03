@@ -112,7 +112,9 @@ Measured on 12-02-2026 against a local Kafka 3.4 broker with topic auto-creation
 The listeners set no `AutoOffsetReset`, so a consumer group that has no committed offset on a topic starts
 at the latest offset. A newly created topic has no committed offset, so anything produced between the
 topic's creation and the listener's pickup is never consumed. For a single-topic loop that window is the 3
-to 6 seconds above.
+to 6 seconds above, but only once the listener is consuming again. A consumer takes up a new topic's
+partitions on its next `Consume`, so a topic created while the listener is waiting out its retry delay is
+picked up when that wait ends: anything produced in the meantime, up to 30 seconds, is skipped.
 
 Create a new topic before deploying the service that consumes it, and before anything produces to it.
 Topics come from `topics.txt`.
