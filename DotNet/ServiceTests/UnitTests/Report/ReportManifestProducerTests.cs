@@ -818,6 +818,23 @@ public class ReportManifestProducerTests
     }
 
     [Fact]
+    public async Task Generate_CancelledDuringFileLengths_StopsBeforeTheExtension()
+    {
+        var harness = new Harness();
+        using var cancellation = new CancellationTokenSource();
+        harness.BlobStorage
+            .Setup(b => b.GetPatientFileLengthsAsync(
+                harness.Schedule,
+                It.IsAny<IEnumerable<string>>(),
+                It.IsAny<CancellationToken>()))
+            .Callback(() => cancellation.Cancel())
+            .ReturnsAsync([new PatientFileLength("patient-a.ndjson", 10)]);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.Scheduled, cancellation.Token));
+    }
+
+    [Fact]
     public async Task Generate_CreateDateLocal_IsConvertedToUtc()
     {
         var harness = new Harness();
