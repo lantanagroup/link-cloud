@@ -56,12 +56,11 @@ public class MissingTopicWaiter
         }
         else
         {
-            _logger.LogError("Topic {Topic} does not exist, so Kafka listener {Listener} cannot consume from it; " +
-                             "checking again every {RetryDelay}. Creating the topic is enough: the listener " +
-                             "picks it up without a restart.",
+            _logger.LogError("Topic {Topic} does not exist, so Kafka listener {Listener} cannot consume from it " +
+                             "until it is created. Creating the topic is enough: the listener picks it up " +
+                             "without a restart.",
                              _topic,
-                             _listenerName,
-                             _retryDelay);
+                             _listenerName);
             _reported = true;
         }
 
