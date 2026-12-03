@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.controllers;
 
+import com.lantanagroup.link.shared.http.ApiProblems;
 import com.lantanagroup.link.validation.services.ResultCsvExportService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,7 +43,8 @@ class ResultCsvControllerTest {
                 .andExpect(header().doesNotExist("Content-Disposition"))
                 .andExpect(content().contentTypeCompatibleWith("application/problem+json"))
                 .andExpect(jsonPath("$.status").value(500))
-                .andExpect(jsonPath("$.detail").value("An unexpected error occurred"));
+                .andExpect(jsonPath("$.detail").value(ApiProblems.SERVER_ERROR_DETAIL))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
         verify(service, never()).write(anyString(), anyString(), any(), any());
     }
 

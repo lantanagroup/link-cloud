@@ -86,11 +86,13 @@ builder.Services.AddSwaggerGen(c =>
     c.DocumentFilter<HealthChecksFilter>();
 });
 
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 
 // Ensure schema is up to date even when worker starts before API.
 app.AutoMigrateEF<DataAcquisitionDbContext>();
 
+app.UseApiProblemDetails();
 app.UseRouting();
 app.MapControllers();
 app.MapHealthChecks("/health", new HealthCheckOptions

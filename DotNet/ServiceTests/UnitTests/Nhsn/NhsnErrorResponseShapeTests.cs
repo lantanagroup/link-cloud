@@ -31,6 +31,7 @@ namespace UnitTests.Nhsn
                 options.Environment = builder.Environment;
                 options.ServiceName = "NHSN-App-BFF";
             });
+            builder.Services.AddApiProblemDetails();
 
             var localization = new Mock<ILocalizationResourceService>();
             localization
@@ -40,8 +41,7 @@ namespace UnitTests.Nhsn
 
             var app = builder.Build();
             // Same order as the BFF's Program.SetupMiddleware.
-            app.UseExceptionHandler();
-            app.UseStatusCodePages();
+            app.UseApiProblemDetails();
             app.UseRouting();
             new LocalizationEndpoints().RegisterEndpoints(app);
 
