@@ -28,7 +28,6 @@ public class YarpConfigFilter : IProxyConfigFilter
             "DataAcquisitionService" => _serviceRegistry.DataAcquisitionServiceUrl ?? string.Empty,
             "MeasureEvaluationService" => _serviceRegistry.MeasureServiceUrl ?? string.Empty,
             "NormalizationService" => _serviceRegistry.NormalizationServiceUrl ?? string.Empty,
-            "NotificationService" => _serviceRegistry.NotificationServiceUrl ?? string.Empty,
             "QueryDispatchService" => _serviceRegistry.QueryDispatchServiceUrl ?? string.Empty,
             "ReportService" => _serviceRegistry.ReportServiceUrl ?? string.Empty,
             "SubmissionService" => _serviceRegistry.SubmissionServiceUrl ?? string.Empty,
