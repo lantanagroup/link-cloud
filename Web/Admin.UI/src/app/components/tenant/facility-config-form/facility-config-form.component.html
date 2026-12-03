@@ -39,6 +39,25 @@
       </mat-form-field>
     </div>
 
+    <div class="form-input">
+      <mat-form-field appearance="outline" class="subject-input form-input ">
+        <mat-label>NHSN Org ID</mat-label>
+        <input matInput formControlName="nhsnOrgId" maxlength="5" inputmode="numeric"
+               data-testid="facility-nhsn-org-id" [disabled]="viewOnly">
+        <mat-hint>The facility's 5-digit NHSN Org ID. Submissions use the Facility ID when it is empty.</mat-hint>
+        @if (nhsnOrgIdControl.value && !viewOnly) {
+          <button matSuffix mat-icon-button aria-label="Clear" (click)="clearNhsnOrgId()">
+            <mat-icon>close</mat-icon>
+          </button>
+        }
+        @if (nhsnOrgIdControl.hasError('pattern')) {
+          <mat-error>
+            The NHSN Org ID must be exactly <strong>5 digits</strong>
+          </mat-error>
+        }
+      </mat-form-field>
+    </div>
+
     <mat-form-field appearance="outline">
       <mat-label>Timezone</mat-label>
       <mat-select formControlName="timeZone" [placeholder]="'Select Timezone'" [disabled]="viewOnly">

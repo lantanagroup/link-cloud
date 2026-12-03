@@ -144,6 +144,8 @@ namespace LantanaGroup.Link.Submission.Application.Services
             string blobName;
             if (string.IsNullOrEmpty(value.PayloadUri))
             {
+                // Report always sends a URI, and its folder is named after the NHSN org id. This rebuilt name
+                // uses the facility id, so it would not match; reuse the URI rather than relying on it.
                 string reportName = ReportHelpers.GetReportName(key.ReportScheduleId, key.FacilityId, value.ReportTypes, value.StartDate);
                 string bundleName = value.PayloadType switch
                 {

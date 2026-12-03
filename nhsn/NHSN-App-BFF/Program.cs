@@ -32,7 +32,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Serilog;
@@ -42,6 +42,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
 
 RegisterServices(builder);
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 await SetupMiddleware(app);
 
@@ -225,19 +226,9 @@ static void RegisterServices(WebApplicationBuilder builder)
             In = ParameterLocation.Header
         });
 
-        options.AddSecurityRequirement(new OpenApiSecurityRequirement
+        options.AddSecurityRequirement(document => new OpenApiSecurityRequirement
         {
-            {
-                new OpenApiSecurityScheme
-                {
-                    Reference = new OpenApiReference
-                    {
-                        Id = "Bearer",
-                        Type = ReferenceType.SecurityScheme
-                    }
-                },
-                new List<string>()
-            }
+            [new OpenApiSecuritySchemeReference("Bearer", document)] = []
         });
 
         options.DocumentFilter<HealthChecksFilter>();
@@ -278,13 +269,7 @@ static async Task SetupMiddleware(WebApplication app)
         await NhsnAppSeedData.SeedAsync(dbContext);
     }
 
-    app.UseExceptionHandler();
-
-    // Gives every bodiless 4xx/5xx - a bare Results.NotFound(), an authentication challenge or
-    // authorization failure, an unmatched route - a ProblemDetails body with a traceId, so a client
-    // never has to special-case an empty error response. Only fills an empty body: responses that
-    // already wrote one are left untouched.
-    app.UseStatusCodePages();
+    app.UseApiProblemDetails();
 
     app.ConfigureSwagger();
     app.UseRouting();

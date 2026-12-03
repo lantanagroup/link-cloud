@@ -18,8 +18,9 @@ namespace IntegrationTests.Report.Managers;
 [Collection("ReportPopulationLocalDb")]
 public sealed class ReportPopulationMigrationTests
 {
-    // The pre-unique schema is the retention migration. That schema already has the
-    // schedule columns this entity writes, and the unique-key migration is the one after it.
+    // The pre-unique schema is the retention migration, and the unique-key migration is the one after it.
+    // The schedule row is seeded with SQL naming only that schema's columns, because the current
+    // ReportSchedule entity writes columns later migrations add.
     private const string PreviousMigration = "20261105193129_AddRetentionCleanupRecord";
     private const string ThisMigration = "20261112192221_UniqueReportPopulationKeys";
 
@@ -35,8 +36,7 @@ public sealed class ReportPopulationMigrationTests
             var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
             await MigrateToAsync(context, PreviousMigration);
 
-            context.ReportSchedule.Add(Schedule(scheduleId, "fac-merge"));
-            await context.SaveChangesAsync();
+            await SeedScheduleAsync(context, scheduleId, "fac-merge");
 
             var keeper = Population(keeperPopulationId, scheduleId, "fac-merge", "dup-type", DateTime.UtcNow.AddHours(-2));
             keeper.GroupPopulations.Add(Group("initial-population", 50, Child("mr-1", 3), Child("mr-2", 4)));
@@ -157,19 +157,17 @@ public sealed class ReportPopulationMigrationTests
         return migrator.MigrateAsync(targetMigration);
     }
 
-    private static ReportSchedule Schedule(Guid id, string facilityId)
+    private static Task<int> SeedScheduleAsync(ReportDbContext context, Guid id, string facilityId)
     {
-        return new ReportSchedule
-        {
-            Id = id,
-            FacilityId = facilityId,
-            CreateDate = DateTime.UtcNow,
-            ReportStartDate = DateTimeOffset.UtcNow.AddDays(-7),
-            ReportEndDate = DateTimeOffset.UtcNow.AddDays(7),
-            EnableSubmission = true,
-            Frequency = 0,
-            Status = 0
-        };
+        var start = DateTimeOffset.UtcNow.AddDays(-7);
+        var end = DateTimeOffset.UtcNow.AddDays(7);
+
+        return context.Database.ExecuteSqlInterpolatedAsync($@"
+            INSERT INTO [ReportSchedule]
+                ([Id], [FacilityId], [CreateDate], [ReportStartDate], [ReportEndDate], [EnableSubmission],
+                 [EndOfReportPeriodJobHasRun], [Frequency], [Status])
+            VALUES
+                ({id}, {facilityId}, {DateTime.UtcNow}, {start}, {end}, {true}, {false}, {"Discharge"}, {"New"})");
     }
 
     private static ReportPopulation Population(Guid id, Guid scheduleId, string facilityId, string reportType, DateTime createDate)

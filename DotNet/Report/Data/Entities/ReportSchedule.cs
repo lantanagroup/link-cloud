@@ -46,6 +46,14 @@ public partial class ReportSchedule
     [StringLength(1024)]
     public string PayloadRootUri { get; set; }
 
+    /// <summary>
+    /// The NHSN org id the report submits under, fixed when the schedule is created: the facility's
+    /// org id then, or its facility id when it had none. Null for schedules created before this column
+    /// existed, which resolve it from the facility as they go.
+    /// </summary>
+    [StringLength(100)]
+    public string? NhsnOrgId { get; set; }
+
     public ScheduleStatus Status { get; set; }
 
     public bool? IsDeleted { get; set; }

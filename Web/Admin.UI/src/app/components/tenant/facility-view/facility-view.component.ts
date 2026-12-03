@@ -74,6 +74,12 @@ export class FacilityViewComponent extends ReportScheduleGridBase implements OnI
     return this.facilityId;
   }
 
+  protected override reseedFacilityLabels(): void {
+    if (this.facilityConfig) {
+      this.rememberFacility(this.facilityConfig);
+    }
+  }
+
   constructor(
     private location: Location,
     private route: ActivatedRoute,
@@ -104,6 +110,7 @@ export class FacilityViewComponent extends ReportScheduleGridBase implements OnI
       ]).subscribe({
         next: (response) => {
           this.facilityConfig = response[0];
+          this.rememberFacility(response[0]);
           this.scheduledReports = this.buildScheduledReports();
           this.loadReportSchedules();
           this.loadingService.hide();
@@ -120,6 +127,7 @@ export class FacilityViewComponent extends ReportScheduleGridBase implements OnI
     this.tenantService.getFacilityConfiguration(this.facilityId).subscribe({
       next: (response: IFacilityConfigModel) => {
         this.facilityConfig = response;
+        this.rememberFacility(response);
         this.scheduledReports = this.buildScheduledReports();
       },
       error: (error) => {

@@ -152,12 +152,14 @@ namespace LantanaGroup.Link.Report.Application.Core
 
                 if (_aggregatorSettings.IncludeOrganizationResource)
                 {
-                    var facilityConfig = await _tenantApiService.GetFacilityConfig(reportSchedule.FacilityId);
+                    var facilityConfig =
+                        await _tenantApiService.GetFacilityConfig(reportSchedule.FacilityId, cancellationToken);
                     if (facilityConfig != null)
                     {
                         var organization = FhirHelperMethods.CreateOrganization(
                             facilityConfig.FacilityName,
-                            reportSchedule.FacilityId,
+                            reportSchedule.NhsnOrgId ??
+                                NhsnOrgIdResolver.Resolve(facilityConfig.NhsnOrgId, reportSchedule.FacilityId),
                             ReportConstants.BundleSettings.SubmittingOrganizationProfile,
                             ReportConstants.BundleSettings.OrganizationTypeSystem,
                             ReportConstants.BundleSettings.CdcOrgIdSystem,

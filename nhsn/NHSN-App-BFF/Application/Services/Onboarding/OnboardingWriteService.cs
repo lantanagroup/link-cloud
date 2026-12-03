@@ -585,6 +585,7 @@ public sealed class OnboardingWriteService : IOnboardingWriteService
                 {
                     FacilityId = facility.FacilityId,
                     FacilityName = _userContext.FacilityName,
+                    NhsnOrgId = NhsnOrgIdClaim.ToNhsnOrgId(facility.FacilityId),
                     TimeZone = draft.FacilityInfo.TimeZone,
                     Vendor = draft.FacilityInfo.Vendor
                 }, cancellationToken);
