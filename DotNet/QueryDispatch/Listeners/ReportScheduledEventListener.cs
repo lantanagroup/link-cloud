@@ -5,6 +5,8 @@ using LantanaGroup.Link.QueryDispatch.Domain.Entities;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Listeners;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
@@ -15,7 +17,7 @@ using System.Text;
 
 namespace LantanaGroup.Link.QueryDispatch.Listeners
 {
-    public class ReportScheduledEventListener : BackgroundService
+    public class ReportScheduledEventListener : KafkaListenerService<string, ReportScheduledValue>
     {
         private readonly ILogger<ReportScheduledEventListener> _logger;
         private readonly IKafkaConsumerFactory<string, ReportScheduledValue> _kafkaConsumerFactory;
@@ -33,6 +35,7 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
             IDeadLetterExceptionHandler<ReportScheduledEventListener, string, ReportScheduledValue> deadLetterExceptionHandler,
             IDeadLetterExceptionHandler<ReportScheduledEventListener, string, string> consumeResultDeadLetterExceptionHandler,
             IServiceScopeFactory serviceScopeFactory)
+            : base(logger, nameof(KafkaTopic.ReportScheduled))
         {
             _logger = logger;
             _kafkaConsumerFactory = kafkaConsumerFactory ?? throw new ArgumentException(nameof(kafkaConsumerFactory));
@@ -47,141 +50,134 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
             _consumeResultDeadLetterExceptionHandler.Topic = nameof(KafkaTopic.ReportScheduled) + "-Error";
         }
 
-        protected override Task ExecuteAsync(CancellationToken stoppingToken)
+        /// <summary>
+        /// Creates the consumer for the ReportScheduled topic.
+        /// </summary>
+        protected override IConsumer<string, ReportScheduledValue> CreateConsumer()
         {
-            return Task.Run(() => StartConsumerLoop(stoppingToken), stoppingToken);
-        }
-
-        private async Task StartConsumerLoop(CancellationToken cancellationToken)
-        {
-
             var config = new ConsumerConfig()
             {
                 GroupId = QueryDispatchConstants.ServiceName,
                 EnableAutoCommit = false
             };
 
-            using (var _reportScheduledConsumer = _kafkaConsumerFactory.CreateConsumer(config))
+            return _kafkaConsumerFactory.CreateConsumer(config);
+        }
+
+        /// <summary>
+        /// Consumes one report-scheduled event and creates or updates the facility's scheduled report.
+        /// </summary>
+        protected override async Task ConsumeOnceAsync(IConsumer<string, ReportScheduledValue> consumer,
+                                                       CancellationToken cancellationToken)
+        {
+            ConsumeResult<string, ReportScheduledValue>? consumeResult;
+
+            await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
             {
+                consumeResult = result;
+
                 try
                 {
-                    _reportScheduledConsumer.Subscribe(nameof(KafkaTopic.ReportScheduled));
-                    _logger.LogInformation("Started query dispatch consumer for topic '{reportScheduled}' at {date}", KafkaTopic.ReportScheduled, DateTime.UtcNow);
+                    using var scope = _serviceScopeFactory.CreateScope();
 
-                    while (!cancellationToken.IsCancellationRequested)
+                    var scheduledReportMgr = scope.ServiceProvider.GetRequiredService<IScheduledReportManager>();
+
+                    var scheduledReportRepo = scope.ServiceProvider.GetRequiredService<IBaseEntityRepository<ScheduledReportEntity>>();
+
+                    ReportScheduledValue value = consumeResult.Message.Value;
+
+                    if (consumeResult == null
+                    || string.IsNullOrWhiteSpace(consumeResult.Message.Key)
+                    || !value.IsValid())
                     {
-                        ConsumeResult<string, ReportScheduledValue>? consumeResult;
-
-                        try
-                        {
-                            await _reportScheduledConsumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
-                            {
-                                consumeResult = result;
-
-                                try
-                                {
-                                    using var scope = _serviceScopeFactory.CreateScope();
-
-                                    var scheduledReportMgr = scope.ServiceProvider.GetRequiredService<IScheduledReportManager>();
-
-                                    var scheduledReportRepo = scope.ServiceProvider.GetRequiredService<IBaseEntityRepository<ScheduledReportEntity>>();
-
-                                    ReportScheduledValue value = consumeResult.Message.Value;
-
-                                    if (consumeResult == null
-                                    || string.IsNullOrWhiteSpace(consumeResult.Message.Key)
-                                    || !value.IsValid())
-                                    {
-                                        throw new DeadLetterException("Invalid Report Scheduled event");
-                                    }
-
-                                    var reportTrackingId = value.ReportTrackingId?.ToString();
-
-                                    string key = consumeResult.Message.Key;
-
-                                    var startDate = value.StartDate.UtcDateTime;
-                                    var endDate = value.EndDate.UtcDateTime;
-                                    var frequency = value.Frequency;
-
-                                    _logger.LogInformation("Consumed Event for: Facility '{FacilityId}' has a report type of '{ReportType}' with a report period of {startDate} to {endDate}", key, value.ReportTypes, startDate, endDate);
-
-                                    var existingRecord = await scheduledReportRepo.FirstOrDefaultAsync(x => x.FacilityId == key, consumeCancellationToken);
-
-                                    if (existingRecord != null)
-                                    {
-                                        _logger.LogInformation("Facility {facilityId} found", key);
-
-                                        ScheduledReportEntity scheduledReport = _queryDispatchFactory.CreateScheduledReport(key, value.ReportTypes, frequency, startDate, endDate, reportTrackingId);
-                                        await scheduledReportMgr.UpdateScheduledReport(existingRecord, scheduledReport, consumeCancellationToken);
-                                    }
-                                    else
-                                    {
-                                        ScheduledReportEntity scheduledReport = _queryDispatchFactory.CreateScheduledReport(key, value.ReportTypes, frequency, startDate, endDate, reportTrackingId);
-                                        await scheduledReportMgr.createScheduledReport(scheduledReport, consumeCancellationToken);
-                                    }
-
-                                    _reportScheduledConsumer.Commit(consumeResult);
-
-                                }
-                                catch (DeadLetterException ex)
-                                {
-                                    _deadLetterExceptionHandler.HandleException(consumeResult, ex, consumeResult.Key);
-                                    _reportScheduledConsumer.Commit(consumeResult);
-                                }
-                                catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
-                                {
-                                    throw;
-                                }
-                                catch (Exception ex)
-                                {
-                                    _logger.LogError(ex, "Failed to process Report Scheduled event");
-
-                                    var auditValue = new AuditEventMessage
-                                    {
-                                        FacilityId = consumeResult.Message.Key,
-                                        Action = AuditEventType.Query,
-                                        ServiceName = "QueryDispatch",
-                                        EventDate = DateTime.UtcNow,
-                                        Notes = $"Report Scheduled event processing failure \nException Message: {ex}",
-                                    };
-
-                                    ProduceAuditEvent(auditValue, consumeResult.Message.Headers);
-
-                                    _deadLetterExceptionHandler.HandleException(consumeResult, new DeadLetterException("Query Dispatch Exception thrown: " + ex.Message, ex), consumeResult.Message.Key);
-
-                                    _reportScheduledConsumer.Commit(consumeResult);
-                                }
-
-                            }, cancellationToken);
-                        }
-                        catch (ConsumeException ex)
-                        {
-                            _logger.LogError(ex, "Error consuming message for topics: [{Topics}] at {Timestamp}", string.Join(", ", _reportScheduledConsumer.Subscription), DateTime.UtcNow);
-
-                            if (ex.Error.Code == ErrorCode.UnknownTopicOrPart)
-                            {
-                                throw new OperationCanceledException(ex.Error.Reason, ex);
-                            }
-
-                            var facilityId = GetFacilityIdFromHeader(ex.ConsumerRecord.Message.Headers);
-
-                            _deadLetterExceptionHandler.HandleConsumeException(ex, facilityId);
-
-                            var offset = ex.ConsumerRecord?.TopicPartitionOffset;
-                            _reportScheduledConsumer.Commit(offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset });
-                        }
+                        throw new DeadLetterException("Invalid Report Scheduled event");
                     }
 
-                    _reportScheduledConsumer.Close();
-                    _reportScheduledConsumer.Dispose();
+                    var reportTrackingId = value.ReportTrackingId?.ToString();
+
+                    string key = consumeResult.Message.Key;
+
+                    var startDate = value.StartDate.UtcDateTime;
+                    var endDate = value.EndDate.UtcDateTime;
+                    var frequency = value.Frequency;
+
+                    _logger.LogInformation("Consumed Event for: Facility '{FacilityId}' has a report type of '{ReportType}' with a report period of {startDate} to {endDate}", key, value.ReportTypes, startDate, endDate);
+
+                    var existingRecord = await scheduledReportRepo.FirstOrDefaultAsync(x => x.FacilityId == key, consumeCancellationToken);
+
+                    if (existingRecord != null)
+                    {
+                        _logger.LogInformation("Facility {facilityId} found", key);
+
+                        ScheduledReportEntity scheduledReport = _queryDispatchFactory.CreateScheduledReport(key, value.ReportTypes, frequency, startDate, endDate, reportTrackingId);
+                        await scheduledReportMgr.UpdateScheduledReport(existingRecord, scheduledReport, consumeCancellationToken);
+                    }
+                    else
+                    {
+                        ScheduledReportEntity scheduledReport = _queryDispatchFactory.CreateScheduledReport(key, value.ReportTypes, frequency, startDate, endDate, reportTrackingId);
+                        await scheduledReportMgr.createScheduledReport(scheduledReport, consumeCancellationToken);
+                    }
+
+                    consumer.Commit(consumeResult);
+
                 }
-                catch (OperationCanceledException oce)
+                catch (DeadLetterException ex)
                 {
-                    _logger.LogError(oce, "Operation Canceled: {Message}", oce.Message);
-                    _reportScheduledConsumer.Close();
-                    _reportScheduledConsumer.Dispose();
+                    _deadLetterExceptionHandler.HandleException(consumeResult, ex, consumeResult.Key);
+                    consumer.Commit(consumeResult);
                 }
+                catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Failed to process Report Scheduled event");
+
+                    var auditValue = new AuditEventMessage
+                    {
+                        FacilityId = consumeResult.Message.Key,
+                        Action = AuditEventType.Query,
+                        ServiceName = "QueryDispatch",
+                        EventDate = DateTime.UtcNow,
+                        Notes = $"Report Scheduled event processing failure \nException Message: {ex}",
+                    };
+
+                    ProduceAuditEvent(auditValue, consumeResult.Message.Headers);
+
+                    _deadLetterExceptionHandler.HandleException(consumeResult, new DeadLetterException("Query Dispatch Exception thrown: " + ex.Message, ex), consumeResult.Message.Key);
+
+                    consumer.Commit(consumeResult);
+                }
+
+            }, cancellationToken);
+        }
+
+        /// <summary>
+        /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
+        /// </summary>
+        protected override Task HandleLoopErrorAsync(IConsumer<string, ReportScheduledValue> consumer,
+                                                     Exception exception,
+                                                     CancellationToken cancellationToken)
+        {
+            if (exception is not ConsumeException consumeException)
+            {
+                return base.HandleLoopErrorAsync(consumer, exception, cancellationToken);
             }
+
+            _logger.LogError(consumeException,
+                             "Error consuming message for topics: [{Topics}] at {Timestamp}",
+                             string.Join(", ", consumer.Subscription),
+                             DateTime.UtcNow);
+
+            var facilityId = GetFacilityIdFromHeader(consumeException.ConsumerRecord.Message.Headers);
+
+            _deadLetterExceptionHandler.HandleConsumeException(consumeException, facilityId);
+
+            var offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
+            var offsets = offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset };
+            consumer.SafeCommit(offsets, _logger);
+            return Task.CompletedTask;
         }
 
         private static string GetFacilityIdFromHeader(Headers headers)
