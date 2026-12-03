@@ -14,6 +14,10 @@ import com.lantanagroup.link.validation.models.TraceDto;
 import com.lantanagroup.link.validation.repositories.RubricCheckRepository;
 import com.lantanagroup.link.validation.repositories.RubricFindingRepository;
 import com.lantanagroup.link.validation.repositories.RubricResultRepository;
+import com.lantanagroup.link.validation.models.RubricResultSummaryDto;
+import com.lantanagroup.link.validation.records.PagedData;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -40,6 +44,48 @@ public class RubricResultQueryService {
     @Transactional(readOnly = true)
     public Optional<RubricResultDto> findByRequestId(UUID requestId) {
         return rubricResultRepository.findByRequestId(requestId).map(this::toDto);
+    }
+
+    @Transactional(readOnly = true)
+    public PagedData<RubricResultSummaryDto> findByReport(
+            String facilityId,
+            String reportId,
+            String patientId,
+            Pageable pageable) {
+
+        Page<RubricResult> results;
+
+        if (patientId == null || patientId.isBlank()) {
+            results = rubricResultRepository.findByFacilityIdAndReportId(
+                    facilityId, reportId, pageable);
+        } else {
+            results = rubricResultRepository.findByFacilityIdAndReportIdAndPatientId(
+                    facilityId, reportId, patientId, pageable);
+        }
+
+        return PagedData.from(results, this::toSummaryDto);
+    }
+
+    private RubricResultSummaryDto toSummaryDto(RubricResult r) {
+        return RubricResultSummaryDto.builder()
+                .requestId(r.getRequestId())
+                .resultId(r.getResultId())
+                .rubricId(r.getRubricId())
+                .rubricVersionId(r.getRubricVersionId())
+                .correlationId(r.getCorrelationId())
+                .subject(subject(r))
+                .status(r.getStatus())
+                .summary(SummaryDto.builder()
+                        .errorCount(r.getErrorCount())
+                        .warningCount(r.getWarningCount())
+                        .informationCount(r.getInformationCount())
+                        .build())
+                .trace(TraceDto.builder()
+                        .requestedAt(r.getRequestedAt())
+                        .completedAt(r.getCompletedAt())
+                        .durationMs(r.getDurationMs())
+                        .build())
+                .build();
     }
 
     private RubricResultDto toDto(RubricResult r) {
