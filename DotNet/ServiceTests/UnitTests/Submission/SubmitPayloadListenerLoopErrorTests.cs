@@ -47,7 +47,7 @@ public class SubmitPayloadListenerLoopErrorTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_RecordCannotBeConsumed_DeadLettersItAndCommitsPastIt()
+    public async Task ExecuteAsync_RecordCannotBeConsumed_DeadLettersItAndCommitsItsOwnOffset()
     {
         using var consumer = new ScriptedConsumer<SubmitPayloadKey, SubmitPayloadValue>();
         var undeserializable = ScriptedConsumer<SubmitPayloadKey, SubmitPayloadValue>

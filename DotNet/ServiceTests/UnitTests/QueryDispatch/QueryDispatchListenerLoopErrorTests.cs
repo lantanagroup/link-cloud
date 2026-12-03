@@ -101,7 +101,7 @@ public class QueryDispatchListenerLoopErrorTests
     }
 
     [Fact]
-    public async Task ReportScheduled_RecordCannotBeConsumed_DeadLettersItForTheHeaderFacilityAndCommitsPastIt()
+    public async Task ReportScheduled_RecordCannotBeConsumed_DeadLettersItForTheHeaderFacilityAndCommitsItsOwnOffset()
     {
         using var consumer = new ScriptedConsumer<string, ReportScheduledValue>();
         var deadLetter = new Mock<IDeadLetterExceptionHandler<ReportScheduledEventListener,

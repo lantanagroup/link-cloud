@@ -55,7 +55,7 @@ public class ReportListenerLoopErrorTests
         await consumer.RunAsync(CreateGenerateReportListener(consumer, deadLetter.Object));
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
-        VerifyCommittedOffset(consumer, 3);
+        VerifyCommittedTheRecordsOwnOffset(consumer, 3);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class ReportListenerLoopErrorTests
         await consumer.RunAsync(listener);
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
-        VerifyCommittedOffset(consumer, 4);
+        VerifyCommittedTheRecordsOwnOffset(consumer, 4);
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class ReportListenerLoopErrorTests
         await consumer.RunAsync(listener);
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
-        VerifyCommittedOffset(consumer, 5);
+        VerifyCommittedTheRecordsOwnOffset(consumer, 5);
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public class ReportListenerLoopErrorTests
         await consumer.RunAsync(listener);
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
-        VerifyCommittedOffset(consumer, 6);
+        VerifyCommittedTheRecordsOwnOffset(consumer, 6);
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public class ReportListenerLoopErrorTests
         await consumer.RunAsync(listener);
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
-        VerifyCommittedOffset(consumer, 7);
+        VerifyCommittedTheRecordsOwnOffset(consumer, 7);
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public class ReportListenerLoopErrorTests
         await consumer.RunAsync(listener);
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, string.Empty), Times.Once);
-        VerifyCommittedOffset(consumer, 8);
+        VerifyCommittedTheRecordsOwnOffset(consumer, 8);
     }
 
     [Fact]
@@ -222,7 +222,7 @@ public class ReportListenerLoopErrorTests
         await consumer.RunAsync(CreateMappingOutcomeListener(consumer, consumeHandler.Object));
 
         consumeHandler.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
-        VerifyCommittedOffset(consumer, 9);
+        VerifyCommittedTheRecordsOwnOffset(consumer, 9);
     }
 
     [Fact]
@@ -309,7 +309,12 @@ public class ReportListenerLoopErrorTests
         return factory.Object;
     }
 
-    private static void VerifyCommittedOffset<TKey, TValue>(ScriptedConsumer<TKey, TValue> consumer, long offset)
+    /// <summary>
+    /// Checks that the listener committed the record's own offset, which is what the listeners commit today, so a
+    /// restart reads that record again.
+    /// </summary>
+    private static void VerifyCommittedTheRecordsOwnOffset<TKey, TValue>(ScriptedConsumer<TKey, TValue> consumer,
+                                                                         long offset)
     {
         consumer.Mock.Verify(mock => mock.Commit(It.Is<IEnumerable<TopicPartitionOffset>>(
                                                      offsets => offsets.Single().Offset.Value == offset)),

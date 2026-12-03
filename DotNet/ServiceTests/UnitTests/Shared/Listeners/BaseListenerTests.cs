@@ -63,6 +63,7 @@ public class BaseListenerTests
         await RunAsync(listener);
 
         _deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, string.Empty), Times.Once);
+        // The record's own offset, as the listeners commit today; what this test checks is that the loop carries on.
         _consumer.Verify(consumer => consumer.Commit(It.Is<IEnumerable<TopicPartitionOffset>>(
                                                          offsets => offsets.Single().Offset.Value == 5)),
                          Times.Once);

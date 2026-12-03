@@ -35,7 +35,7 @@ public class ResourcesAcquiredListenerLoopErrorTests
         new();
 
     [Fact]
-    public async Task ExecuteAsync_RecordCannotBeConsumed_DeadLettersItForTheKeyFacilityAndCommitsPastIt()
+    public async Task ExecuteAsync_RecordCannotBeConsumed_DeadLettersItForTheKeyFacilityAndCommitsItsOwnOffset()
     {
         using var consumer = new ScriptedConsumer<ResourceKey, ResourcesAcquiredValue>();
         var key = JsonSerializer.SerializeToUtf8Bytes(new ResourceKey { FacilityId = FacilityId });

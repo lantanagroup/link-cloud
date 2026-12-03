@@ -162,7 +162,7 @@ public class RetentionCheckCompleteListenerTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_RecordCannotBeConsumed_SendsItToTheErrorTopicAndCommitsPastIt()
+    public async Task ExecuteAsync_RecordCannotBeConsumed_SendsItToTheErrorTopicAndCommitsItsOwnOffset()
     {
         using var consumer = new ScriptedConsumer<string, RetentionCheckCompleteValue>();
         var undeserializable = ScriptedConsumer<string, RetentionCheckCompleteValue>

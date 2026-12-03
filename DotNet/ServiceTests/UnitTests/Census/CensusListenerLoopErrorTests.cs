@@ -23,7 +23,7 @@ namespace UnitTests.Census;
 public class CensusListenerLoopErrorTests
 {
     [Fact]
-    public async Task ADTAcquired_RecordCannotBeConsumed_DeadLettersItAndCommitsPastIt()
+    public async Task ADTAcquired_RecordCannotBeConsumed_DeadLettersItAndCommitsItsOwnOffset()
     {
         using var consumer = new ScriptedConsumer<string, ADTAcquired>();
         var deadLetter = new Mock<IDeadLetterExceptionHandler<ADTAcquiredListener, string, ADTAcquired>>();
@@ -60,7 +60,7 @@ public class CensusListenerLoopErrorTests
     }
 
     [Fact]
-    public async Task CernerPatientsAcquired_RecordCannotBeConsumed_DeadLettersItAndCommitsPastIt()
+    public async Task CernerPatientsAcquired_RecordCannotBeConsumed_DeadLettersItAndCommitsItsOwnOffset()
     {
         using var consumer = new ScriptedConsumer<string, CernerPatientsAcquired>();
         var deadLetter = new Mock<IDeadLetterExceptionHandler<CernerPatientsAcquiredListener,
@@ -86,7 +86,7 @@ public class CensusListenerLoopErrorTests
     }
 
     [Fact]
-    public async Task PatientListsAcquired_RecordCannotBeConsumed_DeadLettersItForItsFacilityAndCommitsPastIt()
+    public async Task PatientListsAcquired_RecordCannotBeConsumed_DeadLettersItForItsFacilityAndCommitsItsOwnOffset()
     {
         using var consumer = new ScriptedConsumer<string, PatientListMessage>();
         var deadLetter = new Mock<IDeadLetterExceptionHandler<PatientListsAcquiredListener,

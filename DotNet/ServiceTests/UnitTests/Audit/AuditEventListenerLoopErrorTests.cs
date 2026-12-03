@@ -29,7 +29,7 @@ public class AuditEventListenerLoopErrorTests
         new();
 
     [Fact]
-    public async Task ExecuteAsync_RecordCannotBeConsumed_DeadLettersItForTheKeyFacilityAndCommitsPastIt()
+    public async Task ExecuteAsync_RecordCannotBeConsumed_DeadLettersItForTheKeyFacilityAndCommitsItsOwnOffset()
     {
         using var consumer = new ScriptedConsumer<string, AuditEventMessage>();
         var undeserializable = ScriptedConsumer<string, AuditEventMessage>
