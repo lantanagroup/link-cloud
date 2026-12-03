@@ -6,8 +6,9 @@ stays Ready. This page sets out the rule every loop follows so that this can't h
 types that implement it:
 
 - `KafkaListenerService<TKey, TValue>` (`DotNet/Shared/Application/Listeners/KafkaListenerService.cs`), the
-  base class every listener derives from. It owns the consume loop. `BaseListener` derives from it too, and
-  keeps its own per-message template inside it.
+  base class every single-topic listener derives from. It owns the consume loop. `BaseListener` derives from
+  it too, and keeps its own per-message template inside it. The shared `RetryListener`, which subscribes to
+  several topics, is the one listener that keeps a loop of its own.
 - `MissingTopicWaiter` (`DotNet/Shared/Application/Listeners/MissingTopicWaiter.cs`), which the loop uses
   when the topic does not exist.
 
