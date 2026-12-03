@@ -1077,7 +1077,7 @@ services:
     container_name: mock-fhir-server
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
-      MockFhirServer__PreGeneratedPatientCount: 10
+      MockFhirServer__PreGeneratedPatientCount: 20000
       MockFhirServer__ResourcesPerPatient: 10
       MockFhirServer__ClinicalPeriodStart: "2026-01-01"
       MockFhirServer__ClinicalPeriodEnd: "2026-01-31"

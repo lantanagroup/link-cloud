@@ -58,6 +58,7 @@ public partial class ReportEntry
     public PatientReportingStatus? PatientReportingStatus { get; set; } =
         Shared.Application.Enums.Reporting.PatientReportingStatus.PatientIdentified;
     public DateTime? PatientReportingStatusUpdatedOn { get; set; }
+    public string ErrorMessage { get; set; }
     public bool? ValidationPassed { get; set; }
     public long? ValidationMessageCount { get; set; }
     public DateTime? ValidationResultUpdatedOn { get; set; }

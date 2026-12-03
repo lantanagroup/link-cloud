@@ -5,6 +5,14 @@ using Quartz;
 
 namespace LantanaGroup.Link.Report.Jobs;
 
+/// <summary>
+/// Periodically recalculates each affected report schedule's status from its patient entries.
+/// </summary>
+/// <remarks>
+/// Entry creation and terminal patient status changes enqueue refresh requests in the same transaction
+/// as their writes. Processing those requests in batches keeps schedule recalculation off the Kafka
+/// listener's path. Only one instance of this job runs at a time across the Quartz cluster.
+/// </remarks>
 [DisallowConcurrentExecution]
 public sealed class ReportScheduleStatusRollupJob(ReportDbContext dbContext, ILogger<ReportScheduleStatusRollupJob> logger) : IJob
 {
@@ -21,6 +29,7 @@ public sealed class ReportScheduleStatusRollupJob(ReportDbContext dbContext, ILo
             .Take(MaxRequestsPerRun)
             .ToListAsync(cancellationToken);
 
+        // A burst of patient completions can queue many requests for one schedule. Refresh it once per run.
         var schedules = requests.GroupBy(request => request.ReportScheduleId).ToArray();
         foreach (var batch in schedules.Chunk(SchedulesPerTransaction))
         {
@@ -28,7 +37,8 @@ public sealed class ReportScheduleStatusRollupJob(ReportDbContext dbContext, ILo
             var scheduleIds = batch.Select(schedule => schedule.Key).ToArray();
             await ReportScheduleStatusRollup.RefreshAsync(dbContext, scheduleIds, cancellationToken);
 
-            // Acknowledge only the captured IDs. Requests inserted or committed during this run remain queued.
+            // Commit the status and remove the captured requests together so a failed batch can be retried.
+            // Requests inserted or committed after the read remain queued for a later run.
             foreach (var requestIds in batch.SelectMany(schedule => schedule.Select(request => request.Id)).Chunk(RequestIdsPerDelete))
             {
                 await dbContext.ReportScheduleStatusRefreshRequest

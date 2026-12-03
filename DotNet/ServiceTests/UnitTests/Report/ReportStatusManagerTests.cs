@@ -62,6 +62,7 @@ public class ReportStatusManagerTests
             PatientId = entry.PatientId,
             Status = PatientReportingStatus.Validation,
             IsSuccess = isSuccess,
+            ErrorMessage = isSuccess ? null : "Validation could not complete.",
             CorrelationId = "correlation-a",
             Timestamp = new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero),
             ValidationResult = includeValidation ? new ValidationResult { Passed = false, MessageCount = 0 } : null
@@ -69,6 +70,7 @@ public class ReportStatusManagerTests
 
         var current = await dbContext.ReportEntry.SingleAsync(row => row.Id == entry.Id, cancellationToken);
         Assert.Equal(expectedStatus, current.PatientReportingStatus);
+        Assert.Equal(isSuccess ? null : "Validation could not complete.", current.ErrorMessage);
         Assert.Equal(includeValidation ? (bool?)false : null, current.ValidationPassed);
         Assert.Equal(includeValidation ? (long?)0 : null, current.ValidationMessageCount);
         Assert.Equal(ReportStatus.Pending, await dbContext.ReportSchedule.Select(row => row.ReportStatus).SingleAsync(cancellationToken));
@@ -116,7 +118,7 @@ public class ReportStatusManagerTests
 
         await manager.UpdateReportEntryStatusAsync(CreateUpdate(PatientReportingStatus.Validation, newest.AddMinutes(1)), cancellationToken);
         await manager.UpdateReportEntryStatusAsync(CreateUpdate(PatientReportingStatus.Submission, newest.AddMinutes(2),
-            isSuccess: false), cancellationToken);
+            isSuccess: false, errorMessage: "Late submission failure."), cancellationToken);
 
         var current = await dbContext.ReportEntry.SingleAsync(cancellationToken);
         Assert.Equal(PatientReportingStatus.Submitted, current.PatientReportingStatus);
@@ -124,12 +126,7 @@ public class ReportStatusManagerTests
         Assert.False(current.ValidationPassed);
         Assert.Equal(0L, current.ValidationMessageCount);
         Assert.Equal(newest.AddMinutes(-1).UtcDateTime, current.ValidationResultUpdatedOn);
-
-        var history = await dbContext.ReportEntryPatientStatusHistory.ToListAsync(cancellationToken);
-        Assert.Equal(6, history.Count);
-        Assert.All(history, item => Assert.Equal(entry.Id, item.ReportEntryId));
-        Assert.Contains(history, item => item.Status == PatientReportingStatus.Validation &&
-            item.OccurredAt == newest.AddMinutes(-2).UtcDateTime);
+        Assert.Null(current.ErrorMessage);
 
         Assert.Equal(1, await dbContext.ReportScheduleStatusRefreshRequest.CountAsync(cancellationToken));
         await RunRollupAsync(dbContext);
@@ -156,12 +153,13 @@ public class ReportStatusManagerTests
         Assert.Equal(ReportStatus.Completed, await dbContext.ReportSchedule.Select(row => row.ReportStatus).SingleAsync(cancellationToken));
 
         ReportStatusUpdatedValue CreateUpdate(PatientReportingStatus status, DateTimeOffset timestamp,
-            ValidationResult? validationResult = null, bool isSuccess = true) => new()
+            ValidationResult? validationResult = null, bool isSuccess = true, string? errorMessage = null) => new()
         {
             ReportScheduleId = schedule.Id.ToString(),
             PatientId = entry.PatientId,
             Status = status,
             IsSuccess = isSuccess,
+            ErrorMessage = errorMessage,
             CorrelationId = "correlation-a",
             Timestamp = timestamp,
             ValidationResult = validationResult
@@ -196,14 +194,15 @@ public class ReportStatusManagerTests
             ReportScheduleId = schedule.Id.ToString(),
             PatientId = "patient-a",
             Status = PatientReportingStatus.Submission,
-            IsSuccess = true,
+            IsSuccess = false,
+            ErrorMessage = "Submission could not complete.",
             CorrelationId = "correlation-a",
             Timestamp = DateTimeOffset.UtcNow
         }, cancellationToken));
 
-        Assert.Equal(PatientReportingStatus.PatientIdentified,
-            await dbContext.ReportEntry.Select(row => row.PatientReportingStatus).SingleAsync(cancellationToken));
-        Assert.False(await dbContext.ReportEntryPatientStatusHistory.AnyAsync(cancellationToken));
+        var current = await dbContext.ReportEntry.AsNoTracking().SingleAsync(cancellationToken);
+        Assert.Equal(PatientReportingStatus.PatientIdentified, current.PatientReportingStatus);
+        Assert.Null(current.ErrorMessage);
         Assert.False(await dbContext.ReportScheduleStatusRefreshRequest.AnyAsync(cancellationToken));
     }
 

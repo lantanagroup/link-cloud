@@ -1,5 +1,3 @@
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Shared.Application.Enums.Reporting;
@@ -16,11 +14,6 @@ public interface IReportStatusManager
 
 public class ReportStatusManager(ReportDbContext dbContext) : IReportStatusManager
 {
-    private static readonly JsonSerializerOptions AdditionalInfoJsonOptions = new(JsonSerializerOptions.Web)
-    {
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
-    };
-
     public async Task UpdateReportEntryStatusAsync(ReportStatusUpdatedValue statusUpdate, CancellationToken cancellationToken)
     {
         if (statusUpdate is null ||
@@ -58,12 +51,8 @@ public class ReportStatusManager(ReportDbContext dbContext) : IReportStatusManag
                 (isTerminal || entry.PatientReportingStatusUpdatedOn == null || entry.PatientReportingStatusUpdatedOn < occurredAt))
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(entry => entry.PatientReportingStatus, nextStatus)
-                .SetProperty(entry => entry.PatientReportingStatusUpdatedOn, occurredAt), cancellationToken);
-
-        if (isTerminal && changedEntries > 0)
-        {
-            dbContext.ReportScheduleStatusRefreshRequest.Add(new ReportScheduleStatusRefreshRequest { ReportScheduleId = scheduleId });
-        }
+                .SetProperty(entry => entry.PatientReportingStatusUpdatedOn, occurredAt)
+                .SetProperty(entry => entry.ErrorMessage, statusUpdate.ErrorMessage), cancellationToken);
 
         if (statusUpdate.ValidationResult is { } validationResult)
         {
@@ -77,17 +66,12 @@ public class ReportStatusManager(ReportDbContext dbContext) : IReportStatusManag
                     .SetProperty(entry => entry.ValidationResultUpdatedOn, occurredAt), cancellationToken);
         }
 
-        dbContext.ReportEntryPatientStatusHistory.Add(new ReportEntryPatientStatusHistory
+        if (isTerminal && changedEntries > 0)
         {
-            ReportEntryId = reportEntryId,
-            OccurredAt = occurredAt,
-            Status = statusUpdate.Status,
-            IsSuccess = statusUpdate.IsSuccess,
-            ErrorMessage = statusUpdate.ErrorMessage,
-            ProcessingTime = statusUpdate.ProcessingTime
-        });
+            dbContext.ReportScheduleStatusRefreshRequest.Add(new ReportScheduleStatusRefreshRequest { ReportScheduleId = scheduleId });
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 
