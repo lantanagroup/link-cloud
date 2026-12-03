@@ -28,12 +28,16 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.HashSet;
+import java.util.Set;
 
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class RubricResultQueryService {
+
+    private static final String CHECK_EXECUTION_ERROR_CODE = "check-execution-error";
 
     private final RubricResultRepository rubricResultRepository;
     private final RubricFindingRepository rubricFindingRepository;
@@ -63,10 +67,30 @@ public class RubricResultQueryService {
                     facilityId, reportId, patientId, pageable);
         }
 
-        return PagedData.from(results, this::toSummaryDto);
+        if (results.isEmpty()) {
+            return PagedData.from(
+                    results, result -> toSummaryDto(result, false));
+        }
+
+        List<Long> resultIds = results.getContent().stream()
+                .map(RubricResult::getResultId)
+                .toList();
+
+        Set<Long> executionErrorResultIds = new HashSet<>(
+                rubricFindingRepository.findResultIdsByCode(
+                        resultIds, CHECK_EXECUTION_ERROR_CODE));
+
+        return PagedData.from(
+                results,
+                result -> toSummaryDto(
+                        result,
+                        executionErrorResultIds.contains(result.getResultId())));
     }
 
-    private RubricResultSummaryDto toSummaryDto(RubricResult r) {
+    private RubricResultSummaryDto toSummaryDto(
+            RubricResult r,
+            boolean hasExecutionErrors) {
+
         return RubricResultSummaryDto.builder()
                 .requestId(r.getRequestId())
                 .resultId(r.getResultId())
@@ -85,6 +109,7 @@ public class RubricResultQueryService {
                         .completedAt(r.getCompletedAt())
                         .durationMs(r.getDurationMs())
                         .build())
+                .hasExecutionErrors(hasExecutionErrors)
                 .build();
     }
 

@@ -123,6 +123,22 @@ class RubricGovernanceRepositoriesJpaTest {
         return entityManager.persistAndFlush(result);
     }
 
+    private void persistFinding(
+            RubricResult result,
+            RubricCheck check,
+            String code,
+            Severity severity) {
+
+        entityManager.persistAndFlush(RubricFinding.builder()
+                .resultId(result.getResultId())
+                .checkId(check.getCheckId())
+                .dimension(PiqiDimension.CONFORMANCE)
+                .severity(severity)
+                .code(code)
+                .message("Test finding")
+                .build());
+    }
+
     // ------------------------------------------------------------------
     // RubricRepository
     // ------------------------------------------------------------------
@@ -343,6 +359,79 @@ class RubricGovernanceRepositoriesJpaTest {
 
         assertThat(resultRepository.findByRequestId(requestId)).isPresent();
         assertThat(findingRepository.findByResultId(result.getResultId())).hasSize(1);
+    }
+
+    @Test
+    void findResultIdsByCode_returnsDistinctMatchingResultIds() {
+        persistRubric("piqi.core");
+
+        RubricVersion version = persistVersion(
+                "piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED);
+
+        RubricCheck check = persistCheck(
+                version.getRubricVersionId(), "c1", 0, false);
+
+        RubricResult first = persistResult(version, "f1", "r1", "p1");
+        RubricResult second = persistResult(version, "f1", "r1", "p2");
+        RubricResult third = persistResult(version, "f1", "r1", "p3");
+        RubricResult unrelated = persistResult(version, "f1", "r2", "p1");
+
+        persistFinding(first, check,
+                "check-execution-error", Severity.ERROR);
+
+        persistFinding(first, check,
+                "check-execution-error", Severity.WARNING);
+
+        persistFinding(second, check,
+                "terminology-code-invalid", Severity.ERROR);
+
+        persistFinding(third, check,
+                "check-execution-error", Severity.WARNING);
+
+        persistFinding(unrelated, check,
+                "check-execution-error", Severity.ERROR);
+
+        entityManager.clear();
+
+        List<Long> resultIds = findingRepository.findResultIdsByCode(
+                List.of(
+                        first.getResultId(),
+                        second.getResultId(),
+                        third.getResultId()),
+                "check-execution-error");
+
+        assertThat(resultIds)
+                .containsExactlyInAnyOrder(
+                        first.getResultId(),
+                        third.getResultId());
+    }
+
+    @Test
+    void findResultIdsByCode_returnsEmptyWhenNoFindingsMatch() {
+        persistRubric("piqi.core");
+
+        RubricVersion version = persistVersion(
+                "piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED);
+
+        RubricCheck check = persistCheck(
+                version.getRubricVersionId(), "c1", 0, false);
+
+        RubricResult result = persistResult(version, "f1", "r1", "p1");
+        RubricResult resultWithoutFindings =
+                persistResult(version, "f1", "r1", "p2");
+
+        persistFinding(result, check,
+                "terminology-code-invalid", Severity.ERROR);
+
+        entityManager.clear();
+
+        List<Long> resultIds = findingRepository.findResultIdsByCode(
+                List.of(
+                        result.getResultId(),
+                        resultWithoutFindings.getResultId()),
+                "check-execution-error");
+
+        assertThat(resultIds).isEmpty();
     }
 
     @Test

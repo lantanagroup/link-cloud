@@ -82,6 +82,7 @@ class VaasResultControllerTest {
                 .rubricId("piqi.core")
                 .rubricVersionId(10L)
                 .status(RubricResultStatus.ACCEPTABLE)
+                .hasExecutionErrors(false)
                 .subject(SubjectDto.builder()
                         .facilityId("f1")
                         .reportId("r1")
@@ -108,6 +109,8 @@ class VaasResultControllerTest {
                 .andExpect(jsonPath("$.content[0].rubricId").value("piqi.core"))
                 .andExpect(jsonPath("$.content[0].rubricVersionId").value(10))
                 .andExpect(jsonPath("$.content[0].status").value("ACCEPTABLE"))
+                .andExpect(jsonPath("$.content[0].hasExecutionErrors").isBoolean())
+                .andExpect(jsonPath("$.content[0].hasExecutionErrors").value(false))
                 .andExpect(jsonPath("$.content[0].subject.facilityId").value("f1"))
                 .andExpect(jsonPath("$.content[0].subject.reportId").value("r1"))
                 .andExpect(jsonPath("$.content[0].subject.patientId").value("p1"))
@@ -115,6 +118,70 @@ class VaasResultControllerTest {
                 .andExpect(jsonPath("$.size").value(20))
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.totalPages").value(1));
+    }
+
+    @Test
+    @DisplayName("GET report results exposes rubric execution errors independently of validation status")
+    void returnsResultsWithExecutionErrors() throws Exception {
+        RubricResultSummaryDto ordinaryValidationFailure =
+                RubricResultSummaryDto.builder()
+                        .requestId(UUID.randomUUID())
+                        .resultId(1L)
+                        .rubricId("piqi.core")
+                        .rubricVersionId(10L)
+                        .status(RubricResultStatus.UNACCEPTABLE)
+                        .hasExecutionErrors(false)
+                        .subject(SubjectDto.builder()
+                                .facilityId("f1")
+                                .reportId("r1")
+                                .patientId("p1")
+                                .build())
+                        .build();
+
+        RubricResultSummaryDto executionFailure =
+                RubricResultSummaryDto.builder()
+                        .requestId(UUID.randomUUID())
+                        .resultId(2L)
+                        .rubricId("piqi.core")
+                        .rubricVersionId(10L)
+                        .status(RubricResultStatus.UNACCEPTABLE)
+                        .hasExecutionErrors(true)
+                        .subject(SubjectDto.builder()
+                                .facilityId("f1")
+                                .reportId("r1")
+                                .patientId("p2")
+                                .build())
+                        .build();
+
+        PageRequest pageable = PageRequest.of(
+                0, 20, Sort.by("resultId").ascending());
+
+        when(resultQueryService.findByReport(
+                "f1", "r1", null, pageable))
+                .thenReturn(new PagedData<>(
+                        List.of(ordinaryValidationFailure, executionFailure),
+                        0, 20, 2, 1));
+
+        mockMvc.perform(get(BASE)
+                        .param("facilityId", "f1")
+                        .param("reportId", "r1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].resultId").value(1))
+                .andExpect(jsonPath("$.content[0].subject.patientId").value("p1"))
+                .andExpect(jsonPath("$.content[0].status").value("UNACCEPTABLE"))
+                .andExpect(jsonPath("$.content[0].hasExecutionErrors").isBoolean())
+                .andExpect(jsonPath("$.content[0].hasExecutionErrors").value(false))
+                .andExpect(jsonPath("$.content[1].resultId").value(2))
+                .andExpect(jsonPath("$.content[1].subject.patientId").value("p2"))
+                .andExpect(jsonPath("$.content[1].status").value("UNACCEPTABLE"))
+                .andExpect(jsonPath("$.content[1].hasExecutionErrors").isBoolean())
+                .andExpect(jsonPath("$.content[1].hasExecutionErrors").value(true))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(1));
+
+        verify(resultQueryService).findByReport(
+                "f1", "r1", null, pageable);
     }
 
     @Test

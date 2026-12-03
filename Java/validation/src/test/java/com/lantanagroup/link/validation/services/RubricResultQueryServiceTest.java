@@ -38,6 +38,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 class RubricResultQueryServiceTest {
 
@@ -252,6 +253,10 @@ class RubricResultQueryServiceTest {
                 "f1", "r1", pageable))
                 .thenReturn(new PageImpl<>(List.of(result), pageable, 1));
 
+        when(findingRepository.findResultIdsByCode(
+                List.of(1L), "check-execution-error"))
+                .thenReturn(List.of());
+
         PagedData<RubricResultSummaryDto> response =
                 service.findByReport("f1", "r1", null, pageable);
 
@@ -281,11 +286,17 @@ class RubricResultQueryServiceTest {
         assertThat(dto.getTrace().getCompletedAt()).isEqualTo(completedAt);
         assertThat(dto.getTrace().getDurationMs()).isEqualTo(1000L);
 
-        verifyNoInteractions(findingRepository, checkRepository);
+        assertThat(dto.isHasExecutionErrors()).isFalse();
+
+        verify(findingRepository).findResultIdsByCode(
+                List.of(1L), "check-execution-error");
+
+        verifyNoMoreInteractions(findingRepository);
+        verifyNoInteractions(checkRepository);
     }
 
     @Test
-    @DisplayName("filters rubric result summaries by patient when provided")
+    @DisplayName("filters rubric result summaries by patient and identifies execution errors")
     void returnsResultsByReportAndPatient() {
         PageRequest pageable = PageRequest.of(
                 0, 20, Sort.by("resultId").ascending());
@@ -298,24 +309,36 @@ class RubricResultQueryServiceTest {
                 .facilityId("f1")
                 .reportId("r1")
                 .patientId("p2")
-                .status(RubricResultStatus.ACCEPTABLE)
+                .status(RubricResultStatus.UNACCEPTABLE)
+                .errorCount(1)
                 .build();
 
         when(resultRepository.findByFacilityIdAndReportIdAndPatientId(
                 "f1", "r1", "p2", pageable))
                 .thenReturn(new PageImpl<>(List.of(result), pageable, 1));
 
+        when(findingRepository.findResultIdsByCode(
+                List.of(1L), "check-execution-error"))
+                .thenReturn(List.of(1L));
+
         PagedData<RubricResultSummaryDto> response =
                 service.findByReport("f1", "r1", "p2", pageable);
 
         assertThat(response.content()).hasSize(1);
-        assertThat(response.content().get(0).getSubject().getPatientId())
-                .isEqualTo("p2");
+
+        RubricResultSummaryDto dto = response.content().get(0);
+
+        assertThat(dto.getSubject().getPatientId()).isEqualTo("p2");
+        assertThat(dto.isHasExecutionErrors()).isTrue();
 
         verify(resultRepository).findByFacilityIdAndReportIdAndPatientId(
                 "f1", "r1", "p2", pageable);
 
-        verifyNoInteractions(findingRepository, checkRepository);
+        verify(findingRepository).findResultIdsByCode(
+                List.of(1L), "check-execution-error");
+
+        verifyNoMoreInteractions(findingRepository);
+        verifyNoInteractions(checkRepository);
     }
 
     @Test
@@ -356,5 +379,90 @@ class RubricResultQueryServiceTest {
 
         verify(resultRepository).findByFacilityIdAndReportId(
                 "f1", "r1", pageable);
+    }
+
+    @Test
+    @DisplayName("identifies execution errors independently for each result using one batched lookup")
+    void identifiesExecutionErrorsForMixedResults() {
+        PageRequest pageable = PageRequest.of(
+                0, 20, Sort.by("resultId").ascending());
+
+        RubricResult acceptableResult = RubricResult.builder()
+                .resultId(1L)
+                .requestId(UUID.randomUUID())
+                .rubricId("piqi.core")
+                .rubricVersionId(10L)
+                .facilityId("f1")
+                .reportId("r1")
+                .patientId("p1")
+                .status(RubricResultStatus.ACCEPTABLE)
+                .errorCount(0)
+                .build();
+
+        RubricResult ordinaryValidationFailure = RubricResult.builder()
+                .resultId(2L)
+                .requestId(UUID.randomUUID())
+                .rubricId("piqi.core")
+                .rubricVersionId(10L)
+                .facilityId("f1")
+                .reportId("r1")
+                .patientId("p2")
+                .status(RubricResultStatus.UNACCEPTABLE)
+                .errorCount(2)
+                .build();
+
+        RubricResult executionFailure = RubricResult.builder()
+                .resultId(3L)
+                .requestId(UUID.randomUUID())
+                .rubricId("piqi.core")
+                .rubricVersionId(10L)
+                .facilityId("f1")
+                .reportId("r1")
+                .patientId("p3")
+                .status(RubricResultStatus.UNACCEPTABLE)
+                .errorCount(1)
+                .build();
+
+        when(resultRepository.findByFacilityIdAndReportId(
+                "f1", "r1", pageable))
+                .thenReturn(new PageImpl<>(
+                        List.of(
+                                acceptableResult,
+                                ordinaryValidationFailure,
+                                executionFailure),
+                        pageable,
+                        3));
+
+        when(findingRepository.findResultIdsByCode(
+                List.of(1L, 2L, 3L), "check-execution-error"))
+                .thenReturn(List.of(3L));
+
+        PagedData<RubricResultSummaryDto> response =
+                service.findByReport("f1", "r1", null, pageable);
+
+        assertThat(response.content()).hasSize(3);
+        assertThat(response.totalElements()).isEqualTo(3);
+        assertThat(response.totalPages()).isEqualTo(1);
+
+        assertThat(response.content())
+                .extracting(RubricResultSummaryDto::getResultId)
+                .containsExactly(1L, 2L, 3L);
+
+        assertThat(response.content())
+                .extracting(RubricResultSummaryDto::isHasExecutionErrors)
+                .containsExactly(false, false, true);
+
+        assertThat(response.content())
+                .extracting(RubricResultSummaryDto::getStatus)
+                .containsExactly(
+                        RubricResultStatus.ACCEPTABLE,
+                        RubricResultStatus.UNACCEPTABLE,
+                        RubricResultStatus.UNACCEPTABLE);
+
+        verify(findingRepository).findResultIdsByCode(
+                List.of(1L, 2L, 3L), "check-execution-error");
+
+        verifyNoMoreInteractions(findingRepository);
+        verifyNoInteractions(checkRepository);
     }
 }

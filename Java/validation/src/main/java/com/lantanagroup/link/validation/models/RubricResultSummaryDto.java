@@ -28,4 +28,5 @@ public class RubricResultSummaryDto {
     private RubricResultStatus status;
     private SummaryDto summary;
     private TraceDto trace;
+    private boolean hasExecutionErrors;
 }
