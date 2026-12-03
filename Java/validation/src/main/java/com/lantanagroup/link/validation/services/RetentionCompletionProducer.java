@@ -8,6 +8,7 @@ import com.lantanagroup.link.shared.kafka.records.retention.RetentionReportResul
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionResultStatus;
 import com.lantanagroup.link.shared.utils.LogUtils;
 import com.lantanagroup.link.validation.exceptions.ReportResultsDeletionException;
+import com.lantanagroup.link.validation.exceptions.RetentionRequestFailedException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
@@ -69,7 +70,9 @@ public class RetentionCompletionProducer {
 
     /**
      * Replies to a request that is about to be routed to its {@code -Error} topic, listing every report in it as
-     * failed with the same message: being dead-lettered never replaces the completion. Runs as the recoverer's
+     * failed with the same message: being dead-lettered never replaces the completion. A report's count is what
+     * the failed attempt deleted for it, when the failure says so, because those rows are gone even though the
+     * request failed; otherwise 0. Rows deleted by earlier attempts are not counted. Runs as the recoverer's
      * hook before the request is published to {@code -Error}. If the reply cannot be sent this throws, and the
      * request is then redelivered and not dead-lettered, so this can run more than once for one request.
      */
@@ -83,9 +86,14 @@ public class RetentionCompletionProducer {
             return;
         }
         String errorMessage = errorMessage(failure);
+        RetentionRequestFailedException attempt =
+                failure instanceof RetentionRequestFailedException carrier ? carrier : null;
         List<RetentionReportResult> reports = request.getReports().stream()
                 .filter(RetentionCompletionProducer::isIdentified)
-                .map(report -> failed(report.getReportScheduleId(), 0, errorMessage))
+                .map(report -> failed(
+                        report.getReportScheduleId(),
+                        attempt == null ? 0 : attempt.getRecordsDeleted(report.getReportScheduleId()),
+                        errorMessage))
                 .toList();
         send(request.getRetentionCleanupId(), reports);
         logger.error("Retention cleanup {} is being dead-lettered; reported its {} reports as Failed: {}",
@@ -116,6 +124,10 @@ public class RetentionCompletionProducer {
      * exception's own message, which can quote data; the full exception goes to the log.
      */
     public static String errorMessage(Throwable failure) {
+        if (failure instanceof RetentionRequestFailedException && failure.getCause() != null) {
+            // Only the carrier for the attempt's counts; what went wrong is its cause.
+            failure = failure.getCause();
+        }
         if (failure instanceof ReportResultsDeletionException && failure.getCause() != null) {
             return "Deleting the report's validation results failed: "
                     + failure.getCause().getClass().getSimpleName();

@@ -8,6 +8,7 @@ import com.lantanagroup.link.shared.kafka.records.retention.RetentionReport;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionReportResult;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionResultStatus;
 import com.lantanagroup.link.validation.exceptions.ReportResultsDeletionException;
+import com.lantanagroup.link.validation.exceptions.RetentionRequestFailedException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +23,7 @@ import org.springframework.transaction.CannotCreateTransactionException;
 
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
 
@@ -102,6 +104,27 @@ class RetentionCompletionProducerTest {
     }
 
     @Test
+    void sendAllFailed_reportsWhatTheFailedAttemptDeleted() {
+        acknowledgeSends();
+        Exception failure = new RetentionRequestFailedException(Map.of(FIRST_REPORT, 1000L),
+                new ReportResultsDeletionException(1000,
+                        new CannotCreateTransactionException("Could not open JPA EntityManager for transaction")));
+
+        producer.sendAllFailed(deadLettered(request(CLEANUP_ID, FIRST_REPORT, SECOND_REPORT)), failure);
+
+        verify(template).send(sent.capture());
+        List<RetentionReportResult> reports = sent.getValue().value().getReports();
+        assertEquals(1000, reports.get(0).getRecordsAffected(), "rows that attempt deleted stay deleted");
+        assertEquals(0, reports.get(1).getRecordsAffected(), "a report that attempt deleted nothing for");
+        for (RetentionReportResult report : reports) {
+            assertEquals(RetentionResultStatus.FAILED, report.getStatus());
+            // The wrapper only carries the counts; the message still names what went wrong.
+            assertEquals("Deleting the report's validation results failed: CannotCreateTransactionException",
+                    report.getErrorMessage());
+        }
+    }
+
+    @Test
     void sendAllFailed_withNoUsableCleanupId_sendsNothing() {
         // Report rejects a completion whose cleanup id is not a UUID, and cannot match one that has none.
         producer.sendAllFailed(deadLettered(request("not-a-uuid", FIRST_REPORT)), new RuntimeException());
@@ -123,6 +146,11 @@ class RetentionCompletionProducerTest {
 
         assertEquals("Deleting the report's validation results failed: IllegalStateException", fromDelete);
         assertEquals("Processing the retention request failed: IllegalStateException", fromAnythingElse);
+        assertEquals(fromDelete, RetentionCompletionProducer.errorMessage(new RetentionRequestFailedException(
+                Map.of(), new ReportResultsDeletionException(5,
+                        new IllegalStateException("could not delete finding for patient 12345")))));
+        assertEquals(fromAnythingElse, RetentionCompletionProducer.errorMessage(new RetentionRequestFailedException(
+                Map.of(), new IllegalStateException("patient 12345"))));
         assertFalse(fromDelete.contains("12345"));
         assertFalse(fromAnythingElse.contains("12345"));
     }

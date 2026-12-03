@@ -1,14 +1,19 @@
 package com.lantanagroup.link.validation.services;
 
+import com.lantanagroup.link.shared.config.KafkaRetryConfig;
 import com.lantanagroup.link.shared.exceptions.ValidationException;
 import com.lantanagroup.link.shared.kafka.Topics;
+import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckComplete;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckRequested;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionMode;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionReport;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionReportResult;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionResultStatus;
+import com.lantanagroup.link.validation.configs.KafkaConfig;
 import com.lantanagroup.link.validation.exceptions.ReportResultsDeletionException;
+import com.lantanagroup.link.validation.exceptions.RetentionRequestFailedException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -17,17 +22,24 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.ConsumerRecordRecoverer;
+import org.springframework.kafka.retrytopic.RetryTopicHeaders;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.transaction.CannotCreateTransactionException;
 
+import java.nio.ByteBuffer;
 import java.sql.SQLTransientConnectionException;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -144,11 +156,12 @@ class RetentionCheckRequestedConsumerTest {
         when(deletionService.deleteReportResults(FACILITY_ID, FIRST_REPORT, RetentionMode.SCRUB))
                 .thenThrow(unreachable);
 
-        RuntimeException thrown = assertThrows(RuntimeException.class,
+        RetentionRequestFailedException thrown = assertThrows(RetentionRequestFailedException.class,
                 () -> consumer.process(record(request(RetentionMode.SCRUB, FIRST_REPORT, SECOND_REPORT))));
 
         // Thrown, so the base class hands the request to the recoverer and it goes to -Retry.
-        assertSame(unreachable, thrown);
+        assertSame(unreachable, thrown.getCause());
+        assertEquals(0, thrown.getRecordsDeleted(FIRST_REPORT));
         // The other reports would only wait out the same connection timeout.
         verify(deletionService, never()).deleteReportResults(FACILITY_ID, SECOND_REPORT, RetentionMode.SCRUB);
         verifyNoInteractions(completionProducer);
@@ -159,9 +172,10 @@ class RetentionCheckRequestedConsumerTest {
         when(deletionService.deleteReportResults(FACILITY_ID, FIRST_REPORT, RetentionMode.SCRUB))
                 .thenThrow(new CancellationException("Interrupted while deleting from result"));
 
-        assertThrows(CancellationException.class,
+        RetentionRequestFailedException thrown = assertThrows(RetentionRequestFailedException.class,
                 () -> consumer.process(record(request(RetentionMode.SCRUB, FIRST_REPORT, SECOND_REPORT))));
 
+        assertInstanceOf(CancellationException.class, thrown.getCause());
         verifyNoInteractions(completionProducer);
     }
 
@@ -170,8 +184,88 @@ class RetentionCheckRequestedConsumerTest {
         doThrow(new IllegalStateException("Sending the retention completion failed"))
                 .when(completionProducer).send(anyString(), anyList());
 
-        assertThrows(IllegalStateException.class,
+        when(deletionService.deleteReportResults(FACILITY_ID, FIRST_REPORT, RetentionMode.SCRUB)).thenReturn(12L);
+
+        RetentionRequestFailedException thrown = assertThrows(RetentionRequestFailedException.class,
                 () -> consumer.process(record(request(RetentionMode.SCRUB, FIRST_REPORT))));
+
+        assertInstanceOf(IllegalStateException.class, thrown.getCause());
+        // The rows are gone whether or not the reply got out, so the failure still says how many.
+        assertEquals(12, thrown.getRecordsDeleted(FIRST_REPORT));
+    }
+
+    // ---- A request that fails as a whole after deleting something. The rows stay deleted, so the failure
+    //      carries them, and the reply for a dead-lettered request reports them.
+
+    private static ReportResultsDeletionException connectionLostAfterDeleting(long rows) {
+        return new ReportResultsDeletionException(rows,
+                new CannotCreateTransactionException("Could not open JPA EntityManager for transaction",
+                        new SQLTransientConnectionException("Connection is not available")));
+    }
+
+    @Test
+    void connectionLostAfterABatch_failsTheRequest_carryingWhatThisAttemptDeleted() {
+        when(deletionService.deleteReportResults(FACILITY_ID, FIRST_REPORT, RetentionMode.SCRUB)).thenReturn(5L);
+        when(deletionService.deleteReportResults(FACILITY_ID, SECOND_REPORT, RetentionMode.SCRUB))
+                .thenThrow(connectionLostAfterDeleting(1000));
+
+        RetentionRequestFailedException thrown = assertThrows(RetentionRequestFailedException.class,
+                () -> consumer.process(record(request(RetentionMode.SCRUB, FIRST_REPORT, SECOND_REPORT, THIRD_REPORT))));
+
+        assertEquals(5, thrown.getRecordsDeleted(FIRST_REPORT), "a report finished before the failure");
+        assertEquals(1000, thrown.getRecordsDeleted(SECOND_REPORT), "the batch committed before the connection dropped");
+        assertEquals(0, thrown.getRecordsDeleted(THIRD_REPORT), "a report the attempt never reached");
+        verifyNoInteractions(completionProducer);
+    }
+
+    /**
+     * The whole path, with the real recoverer and the real reply producer: the connection drops after a batch
+     * commits, on the attempt that uses up the retries.
+     */
+    @Test
+    @SuppressWarnings("unchecked")
+    void connectionLostAfterABatch_onTheLastAttempt_isAnsweredWithWhatThatAttemptDeleted() {
+        when(deletionService.deleteReportResults(FACILITY_ID, FIRST_REPORT, RetentionMode.SCRUB)).thenReturn(5L);
+        when(deletionService.deleteReportResults(FACILITY_ID, SECOND_REPORT, RetentionMode.SCRUB))
+                .thenThrow(connectionLostAfterDeleting(1000));
+
+        KafkaTemplate<String, RetentionCheckComplete> replies = mock(KafkaTemplate.class);
+        when(replies.send(any(ProducerRecord.class))).thenReturn(CompletableFuture.completedFuture(null));
+        KafkaTemplate<Object, Object> deadLetters = mock(KafkaTemplate.class);
+        when(deadLetters.send(any(ProducerRecord.class))).thenReturn(CompletableFuture.completedFuture(null));
+        KafkaRetryConfig threeAttempts = new KafkaRetryConfig();
+        threeAttempts.setConsumerRetryDuration(Collections.nCopies(2, Duration.ofSeconds(1)));
+
+        RetentionCompletionProducer realProducer = new RetentionCompletionProducer(replies);
+        RetentionCheckRequestedConsumer wired = new RetentionCheckRequestedConsumer(deletionService, realProducer,
+                new KafkaConfig().retentionCheckRequestedRecoverer(deadLetters, threeAttempts, realProducer));
+        ConsumerRecord<String, RetentionCheckRequested> lastAttempt =
+                record(request(RetentionMode.SCRUB, FIRST_REPORT, SECOND_REPORT, THIRD_REPORT));
+        lastAttempt.headers().add(RetryTopicHeaders.DEFAULT_HEADER_ATTEMPTS,
+                ByteBuffer.allocate(Integer.BYTES).putInt(2).array());
+        Acknowledgment acknowledgment = mock(Acknowledgment.class);
+
+        wired.consume(lastAttempt, acknowledgment);
+        wired.close(); // waits for the request to finish
+
+        ArgumentCaptor<ProducerRecord<String, RetentionCheckComplete>> reply =
+                ArgumentCaptor.forClass(ProducerRecord.class);
+        verify(replies).send(reply.capture());
+        assertEquals(Topics.RETENTION_CHECK_COMPLETE, reply.getValue().topic());
+        List<RetentionReportResult> reports = reply.getValue().value().getReports();
+        assertEquals(3, reports.size());
+        assertResult(reports.get(0), FIRST_REPORT, RetentionResultStatus.FAILED, 5);
+        assertResult(reports.get(1), SECOND_REPORT, RetentionResultStatus.FAILED, 1000);
+        assertResult(reports.get(2), THIRD_REPORT, RetentionResultStatus.FAILED, 0);
+        for (RetentionReportResult report : reports) {
+            assertEquals("Deleting the report's validation results failed: CannotCreateTransactionException",
+                    report.getErrorMessage());
+        }
+
+        ArgumentCaptor<ProducerRecord<Object, Object>> deadLetter = ArgumentCaptor.forClass(ProducerRecord.class);
+        verify(deadLetters).send(deadLetter.capture());
+        assertEquals(Topics.RETENTION_CHECK_REQUESTED_ERROR, deadLetter.getValue().topic());
+        verify(acknowledgment).acknowledge();
     }
 
     @Test

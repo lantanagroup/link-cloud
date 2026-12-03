@@ -209,7 +209,7 @@ links. This is what validation does in each situation:
 | The cleanup id was seen before (a re-send or a retry) | Processes it again. A report already cleaned up deletes nothing and is `Completed` with 0. |
 | One report fails | Carries on with the other reports. That report is `Failed`, with the rows deleted before the failure. The request is not retried. |
 | The database cannot be reached, or the reply cannot be sent | Retries the whole request through `RetentionCheckRequested-Retry`. No reply is sent while retries remain. |
-| The retries run out | Replies with every report `Failed` and a count of 0, then moves the request to `RetentionCheckRequested-Error`. |
+| The retries run out | Replies with every report `Failed`, then moves the request to `RetentionCheckRequested-Error`. Each report's count is what the last attempt deleted for it before failing, and 0 if that attempt deleted nothing for it. Rows deleted by earlier attempts are not counted. |
 | The request has no mode | The same, without retrying first: a retry cannot fix it. |
 | The request has no reports, or its cleanup id is not a UUID | Moves it to `RetentionCheckRequested-Error` without retrying. There is no report or no cleanup id to reply about, so see the no-reply cases below. |
 

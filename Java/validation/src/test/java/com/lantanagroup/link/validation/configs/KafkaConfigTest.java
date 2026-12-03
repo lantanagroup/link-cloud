@@ -18,6 +18,7 @@ import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckReques
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionMode;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionReportResult;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionResultStatus;
+import com.lantanagroup.link.validation.exceptions.RetentionRequestFailedException;
 import com.lantanagroup.link.validation.services.RetentionCompletionProducer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
@@ -48,6 +49,7 @@ import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 
@@ -460,5 +462,30 @@ class KafkaConfigTest {
                 .accept(retentionRequestRecord(), new DataAccessResourceFailureException("database down"));
 
         assertEquals(List.of(Topics.RETENTION_CHECK_REQUESTED_RETRY), sentTo);
+    }
+
+    // A request that fails as a whole reaches the recoverer wrapped, to carry what the attempt deleted. The
+    // wrapper must not change where the request goes: that is still decided by what went wrong inside it.
+
+    @Test
+    void retentionRequest_thatFailedAsAWhole_isStillRetriedWhileAttemptsRemain() throws IOException {
+        List<String> sentTo = new ArrayList<>();
+
+        retentionRecoverer(sentTo, false).accept(retentionRequestRecord(), new RetentionRequestFailedException(
+                Map.of(), new DataAccessResourceFailureException("database down")));
+
+        assertEquals(List.of(Topics.RETENTION_CHECK_REQUESTED_RETRY), sentTo);
+    }
+
+    @Test
+    void retentionRequest_thatFailedAsAWhole_isAnsweredAndMovedToErrorOnceAttemptsRunOut() throws IOException {
+        ConsumerRecord<String, Object> record = retentionRequestRecord();
+        stampAttempts(record, 2);
+        List<String> sentTo = new ArrayList<>();
+
+        retentionRecoverer(sentTo, false).accept(record, new RetentionRequestFailedException(
+                Map.of(), new DataAccessResourceFailureException("database down")));
+
+        assertEquals(List.of(Topics.RETENTION_CHECK_COMPLETE, Topics.RETENTION_CHECK_REQUESTED_ERROR), sentTo);
     }
 }
