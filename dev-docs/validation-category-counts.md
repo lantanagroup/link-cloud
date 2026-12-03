@@ -171,7 +171,13 @@ counts.
 Never deleted:
 
 - `rubric_result` rows that have no report id. These come from requests made without a subject.
-- Anything in blob storage.
+- Anything in blob storage. Validation uses blob storage, but it owns no blob that is kept for a
+  report, so there is nothing there for its cleanup to remove:
+  - The pre-qualification `OperationOutcome` is added to the patient's NDJSON blob, which Report
+    creates and owns. It goes when that blob goes, not through validation's cleanup.
+  - Each shadow-comparison findings blob is deleted by `ShadowValidationConsumer` once the
+    comparison has run, so normally none is left when retention runs.
+  - The daily shadow-comparison CSV is one file per day, not per report.
 - Configuration, such as categories and rubrics.
 
 ### How a report's rows are found
@@ -221,6 +227,11 @@ Details:
   a line that names the cleanup id.
 - **The offset is committed after the reply is sent.** A service killed part way through gets the
   request again and starts it from the beginning.
+- **`recordsAffected` can be lower than the rows actually deleted.** Each reply counts what the
+  attempt that sent it deleted, and a retry starts the request again from the first report. Rows an
+  earlier attempt deleted are not counted again: a report that had already finished comes back
+  `Completed` with 0, and one that was part way through comes back with only the rest. Report keeps
+  the count from the latest reply. Do not read it as an exact audit total.
 - **A request can be answered twice.** This happens when the service is stopped gracefully while a
   request is failing: the request is then on both the request topic and `-Retry`. Both replies are
   correct, because the second run deletes nothing and is `Completed` with 0.

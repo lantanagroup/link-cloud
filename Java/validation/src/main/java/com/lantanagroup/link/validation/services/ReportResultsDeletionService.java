@@ -33,8 +33,11 @@ import java.util.concurrent.CancellationException;
  * <p>Rows are matched on facility id and report id, which is how every table is indexed, except the rubric results:
  * those are matched on the report id alone.
  *
- * <p>Not deleted: {@code rubric_result} rows that have no report id (requests made without a subject), and files in
- * blob storage.
+ * <p>Not deleted: {@code rubric_result} rows that have no report id (requests made without a subject). Nothing in
+ * blob storage is deleted either, because validation owns no blob that is kept for a report: the pre-qualification
+ * OperationOutcome is added to the patient's NDJSON blob, which Report creates and removes; a shadow-comparison
+ * findings blob is deleted by {@code ShadowValidationConsumer} once the comparison has run; and the daily
+ * shadow-comparison CSV is one file per day, not per report.
  */
 @Service
 public class ReportResultsDeletionService {
