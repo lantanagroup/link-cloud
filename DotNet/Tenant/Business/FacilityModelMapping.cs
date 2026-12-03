@@ -23,6 +23,7 @@ public static class FacilityModelMapping
             Id = model.Id ?? Guid.Empty,
             FacilityId = model.FacilityId!,
             FacilityName = model.FacilityName,
+            NhsnOrgId = model.NhsnOrgId,
             TimeZone = model.TimeZone,
             IsDeleted = model.IsDeleted ?? false,
             VendorVersionId = model.VendorVersionId,

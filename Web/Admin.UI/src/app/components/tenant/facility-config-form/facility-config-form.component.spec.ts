@@ -60,6 +60,71 @@ describe('FacilityConfigFormComponent', () => {
     expect(component.vendorControl.value).toEqual(vendors[0]);
     expect(component.compareVendors(component.vendorControl.value, vendors[0])).toBeTrue();
   });
+
+  it('accepts a blank or 5-digit NHSN Org ID and rejects anything else', () => {
+    for (const valid of ['', '17150', '01234']) {
+      component.nhsnOrgIdControl.setValue(valid);
+      expect(component.nhsnOrgIdControl.valid).withContext(valid).toBeTrue();
+    }
+
+    for (const invalid of ['1715', '171500', '17a50', '17150-hfhs']) {
+      component.nhsnOrgIdControl.setValue(invalid);
+      expect(component.nhsnOrgIdControl.hasError('pattern')).withContext(invalid).toBeTrue();
+    }
+  });
+});
+
+describe('FacilityConfigFormComponent NHSN Org ID', () => {
+  let component: FacilityConfigFormComponent;
+  let fixture: ComponentFixture<FacilityConfigFormComponent>;
+  let submittedOrgId: string | null | undefined;
+
+  beforeEach(async () => {
+    submittedOrgId = undefined;
+
+    await TestBed.configureTestingModule({
+      imports: [FacilityConfigFormComponent, NoopAnimationsModule],
+      providers: [
+        {
+          provide: TenantService,
+          useValue: {
+            getVendorVersions: () => of([]),
+            updateFacility: (...args: unknown[]) => {
+              submittedOrgId = args[6] as string | null;
+              return of({ id: 'facility-guid' });
+            }
+          }
+        },
+        { provide: MeasureDefinitionService, useValue: { getMeasureDefinitionConfigurations: () => of([]) } },
+        { provide: AppConfigService, useValue: { loadConfig: () => Promise.resolve({ allowAlphaNumericFacilityId: true }) } },
+        { provide: DmrpStatusService, useValue: { getStatus: () => of(DMRP_OFF) } },
+        { provide: MatSnackBar, useValue: { open: () => {} } }
+      ]
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(FacilityConfigFormComponent);
+    component = fixture.componentInstance;
+    component.item = {
+      id: 'facility-guid',
+      facilityId: '17150-hfhs',
+      facilityName: 'Facility',
+      nhsnOrgId: '17150',
+      timeZone: 'UTC',
+      scheduledReports: { daily: [], monthly: [], weekly: [] }
+    };
+    fixture.detectChanges(false);
+    await fixture.whenStable();
+    fixture.detectChanges(false);
+  });
+
+  it('loads the stored NHSN Org ID and sends it back on save', () => {
+    expect(component.nhsnOrgIdControl.value).toBe('17150');
+
+    component.formMode = FormMode.Edit;
+    component.submitConfiguration();
+
+    expect(submittedOrgId).toBe('17150');
+  });
 });
 
 /**

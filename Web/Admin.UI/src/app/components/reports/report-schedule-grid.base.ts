@@ -12,6 +12,7 @@ import { AlertDialogComponent } from '../core/alert-dialog/alert-dialog.componen
 import { DeleteConfirmationDialogComponent } from '../core/delete-confirmation-dialog/delete-confirmation-dialog.component';
 import { ResubmitDialogComponent } from '../tenant/facility-view/resubmit-dialog.component';
 import { IReportSchedule } from '../../interfaces/report/report-schedule.interface';
+import { IFacilityConfigModel } from '../../interfaces/tenant/facility-config-model.interface';
 import {
   RESTORE_BLOCKED_REASON,
   SCHEDULE_STATUS_OPTIONS,
@@ -96,6 +97,50 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
   /** The facility to scope the query to: fixed for a facility view, a filter on the dashboard. */
   protected abstract get facilityFilter(): string | undefined;
 
+  // Facility id -> how the grid shows it. Filled as pages load, so each facility is looked up once.
+  private readonly facilityLabels = new Map<string, string>();
+
+  /** The facility as people know it: its NHSN Org ID and name when the org id is set, otherwise its id. */
+  facilityLabel(facilityId: string): string {
+    return this.facilityLabels.get(facilityId) ?? facilityId;
+  }
+
+  /** Records a facility the page already has, so the grid can label it without asking Tenant. */
+  protected rememberFacility(facility: IFacilityConfigModel): void {
+    this.facilityLabels.set(facility.facilityId, ReportScheduleGridBase.labelFor(facility));
+  }
+
+  static labelFor(facility: IFacilityConfigModel): string {
+    if (!facility.nhsnOrgId) {
+      return facility.facilityId;
+    }
+
+    return facility.facilityName ? `${facility.nhsnOrgId} / ${facility.facilityName}` : facility.nhsnOrgId;
+  }
+
+  // Asks Tenant about each facility on the page it hasn't seen yet. The list search is used rather than a
+  // get by id because it includes deleted facilities and answers an unknown one with no content (204),
+  // not a 404 and its error toast.
+  private labelUnknownFacilities(records: IReportSchedule[]): void {
+    const unknown = [...new Set(records.map(r => r.facilityId))]
+      .filter(id => !!id && !this.facilityLabels.has(id));
+
+    for (const facilityId of unknown) {
+      // Claimed before the answer arrives, so a quick reload doesn't ask twice.
+      this.facilityLabels.set(facilityId, facilityId);
+
+      this.tenantService.listFacilities(facilityId, '', '', '', 'FacilityId', 0, 1, 0, true).subscribe({
+        next: page => {
+          const facility = page?.records.find(f => f.facilityId === facilityId);
+          if (facility) {
+            this.rememberFacility(facility);
+          }
+        },
+        error: () => this.facilityLabels.delete(facilityId)
+      });
+    }
+  }
+
   ngOnDestroy(): void {
     this.reportIdSubscription?.unsubscribe();
     this.subscription?.unsubscribe();
@@ -176,6 +221,7 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
       next: (data) => {
         this.reportSchedules = data.records;
         this.dataSource.data = this.reportSchedules;
+        this.labelUnknownFacilities(data.records);
         this.paginationMetadata = data.metadata;
         this.paginationMetadata.pageNumber = data.metadata.pageNumber - 1; // Convert back to 0-based
         this.loadingService.isLoading.next(false);
@@ -222,8 +268,15 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
     this.loadReportSchedules();
   }
 
+  // An explicit refresh also re-asks Tenant about each facility, so a changed NHSN Org ID shows up.
   onRefresh(): void {
+    this.facilityLabels.clear();
+    this.reseedFacilityLabels();
     this.loadReportSchedules();
+  }
+
+  /** Re-records facilities the page already holds after the label cache is cleared. None by default. */
+  protected reseedFacilityLabels(): void {
   }
 
   onPageChange(event: PageEvent): void {
