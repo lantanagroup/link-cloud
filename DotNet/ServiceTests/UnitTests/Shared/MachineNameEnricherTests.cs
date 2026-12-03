@@ -168,7 +168,10 @@ public class MachineNameEnricherTests
             if (string.IsNullOrWhiteSpace(include))
                 continue;
 
-            var referenced = Path.GetFullPath(Path.Combine(directory, include));
+            // These project files store the path with backslashes. That is not a separator on Linux.
+            var normalized = include.Replace('\\', Path.DirectorySeparatorChar)
+                .Replace('/', Path.DirectorySeparatorChar);
+            var referenced = Path.GetFullPath(Path.Combine(directory, normalized));
             if (File.Exists(referenced) && ReferencesTheEnricher(referenced, depth + 1))
                 return true;
         }
