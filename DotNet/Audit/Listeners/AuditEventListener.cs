@@ -9,6 +9,7 @@ using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using LantanaGroup.Link.Shared.Application.Services.Security;
 using System.Diagnostics;
 using System.Text;
 
@@ -103,7 +104,8 @@ namespace LantanaGroup.Link.Audit.Listeners
 
             Activity.Current?.SetStatus(ActivityStatusCode.Error);
             Activity.Current?.AddException(consumeException);
-            _logger.LogConsumerException(nameof(KafkaTopic.AuditableEventOccurred), consumeException.Message);
+            _logger.LogConsumerException(nameof(KafkaTopic.AuditableEventOccurred),
+                                         consumeException.Message.SanitizeForLog());
 
             var key = consumeException.ConsumerRecord?.Message?.Key;
             var facilityId = key != null ? Encoding.UTF8.GetString(key) : "";

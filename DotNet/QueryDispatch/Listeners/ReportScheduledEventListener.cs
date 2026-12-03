@@ -9,6 +9,7 @@ using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
 using LantanaGroup.Link.Shared.Settings;
 using QueryDispatch.Application.Settings;
@@ -101,13 +102,18 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
                     var endDate = value.EndDate.UtcDateTime;
                     var frequency = value.Frequency;
 
-                    _logger.LogInformation("Consumed Event for: Facility '{FacilityId}' has a report type of '{ReportType}' with a report period of {startDate} to {endDate}", key, value.ReportTypes, startDate, endDate);
+                    _logger.LogInformation("Consumed Event for: Facility '{FacilityId}' has a report type of " +
+                                           "'{ReportType}' with a report period of {startDate} to {endDate}",
+                                           key.SanitizeForLog(),
+                                           string.Join(", ", value.ReportTypes ?? []).SanitizeForLog(),
+                                           startDate,
+                                           endDate);
 
                     var existingRecord = await scheduledReportRepo.FirstOrDefaultAsync(x => x.FacilityId == key, consumeCancellationToken);
 
                     if (existingRecord != null)
                     {
-                        _logger.LogInformation("Facility {facilityId} found", key);
+                        _logger.LogInformation("Facility {facilityId} found", key.SanitizeForLog());
 
                         ScheduledReportEntity scheduledReport = _queryDispatchFactory.CreateScheduledReport(key, value.ReportTypes, frequency, startDate, endDate, reportTrackingId);
                         await scheduledReportMgr.UpdateScheduledReport(existingRecord, scheduledReport, consumeCancellationToken);

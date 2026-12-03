@@ -11,6 +11,7 @@ using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Settings;
 using Microsoft.Data.SqlClient;
 using System.Text;
@@ -87,7 +88,12 @@ public class PatientListsAcquiredListener : KafkaListenerService<string, Patient
                         //If retry event is not from the exception service, disregard the retry event
                         if (Encoding.UTF8.GetString(exceptionService) != CensusConstants.ServiceName)
                         {
-                            _logger.LogWarning("({className}) is detecting that ({instanceServiceName}) is different from the service that produced the message ({messageServiceName}). Message will be disregarded.", nameof(PatientListsAcquiredListener), CensusConstants.ServiceName, Encoding.UTF8.GetString(exceptionService));
+                            _logger.LogWarning("({className}) is detecting that ({instanceServiceName}) is different from " +
+                                               "the service that produced the message ({messageServiceName}). " +
+                                               "Message will be disregarded.",
+                                               nameof(PatientListsAcquiredListener),
+                                               CensusConstants.ServiceName,
+                                               Encoding.UTF8.GetString(exceptionService).SanitizeForLog());
                             return;
                         }
                     }
@@ -122,7 +128,8 @@ public class PatientListsAcquiredListener : KafkaListenerService<string, Patient
 
                         if (responseMessages == null || !responseMessages.Any())
                         {
-                            _logger.LogWarning("No response messages returned for facility {FacilityId}.", facilityId);
+                            _logger.LogWarning("No response messages returned for facility {FacilityId}.",
+                                               facilityId.SanitizeForLog());
                         }
                         else
                             await _eventProducerService.ProduceEventsAsync(facilityId, responseMessages, consumeCancellationToken);
