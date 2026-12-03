@@ -357,6 +357,7 @@ namespace LantanaGroup.Link.Report.KafkaProducers
 
             foreach (var file in fileLengths.OrderBy(file => file.Name, StringComparer.Ordinal))
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 children.Add(new Extension
                 {
                     Url = "fileLength",
