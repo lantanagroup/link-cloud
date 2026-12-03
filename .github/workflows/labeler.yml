@@ -1,12 +1,13 @@
 name: "Pull Request Labeler"
 on:
   # Not pull_request_target: GitHub blocks it on public repositories by default, and the labeler only reads the
-  # changed-file list. A PR from a fork gets a read-only token here, so it isn't labeled.
+  # changed-file list. A PR from a fork gets a read-only token here, which can't add labels, so the job skips it.
   pull_request:
     types: [opened, synchronize, reopened]
 
 jobs:
   labeler:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: read
       issues: write
