@@ -134,6 +134,8 @@ Both topics carry a `PayloadType` enum: `MeasureReportSubmissionEntry` (per pati
 
 All commit Kafka offsets manually (`EnableAutoCommit = false`); per-message handlers must be idempotent.
 
+A .NET listener loop must never end quietly while its service keeps running: it waits on a missing topic and stops the host on anything it can't recover from. Every single-topic listener, `BaseListener` included, derives from `KafkaListenerService<TKey, TValue>`, which owns the consume loop and enforces this. The shared `RetryListener`, which subscribes to several topics, keeps a loop of its own. See [dev-docs/kafka-listener-loops.md](dev-docs/kafka-listener-loops.md).
+
 #### Kafka key strategy is intentional per topic
 
 `facilityId` (string) for per-facility ordering on most request/response topics. `LogId` (long) on `ReadyToAcquire` for maximum worker spread — re-keyed at the `dataacq → dataacq-worker` boundary deliberately. Typed `ResourceKey` / `SubmitPayloadKey` etc. elsewhere. **`MeasureReportGenerated` has a `Null` key** → round-robin, creating a race in `Report.MeasureReportGeneratedListener.readyForAggregation` when scaling Report horizontally (same-patient MRGs land on different consumer instances → duplicate aggregation, duplicate `ReadyForValidation`). Not observed in single-instance dev.
