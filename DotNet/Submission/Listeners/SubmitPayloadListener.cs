@@ -3,7 +3,9 @@ using Confluent.Kafka.Extensions.Diagnostics;
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Utilities;
@@ -17,7 +19,7 @@ using Task = System.Threading.Tasks.Task;
 
 namespace LantanaGroup.Link.Submission.Listeners
 {
-    public class SubmitPayloadListener : BackgroundService
+    public class SubmitPayloadListener : KafkaListenerService<SubmitPayloadKey, SubmitPayloadValue>
     {
         private const string TopicName = nameof(KafkaTopic.SubmitPayload);
 
@@ -41,6 +43,7 @@ namespace LantanaGroup.Link.Submission.Listeners
             PayloadSubmittedProducer payloadSubmittedProducer,
             AuditableEventOccurredProducer auditableEventOccurredProducer,
             IOptions<ExternalBlobStorageSettings> externalBlobStorageSettings)
+            : base(logger, TopicName)
         {
             _logger = logger;
 
@@ -66,43 +69,52 @@ namespace LantanaGroup.Link.Submission.Listeners
             _externalBlobStorageSettings = externalBlobStorageSettings.Value;
         }
 
-        protected override Task ExecuteAsync(CancellationToken stoppingToken)
+        /// <summary>
+        /// Returns the consumer the listener created when it was constructed, which ConsumeAsync commits through.
+        /// </summary>
+        protected override IConsumer<SubmitPayloadKey, SubmitPayloadValue> CreateConsumer()
         {
-            return Task.Run(() => ExecuteCoreAsync(stoppingToken), stoppingToken);
+            return _consumer;
         }
 
-        private async Task ExecuteCoreAsync(CancellationToken cancellationToken)
+        /// <summary>
+        /// Consumes one payload and submits it.
+        /// </summary>
+        protected override async Task ConsumeOnceAsync(IConsumer<SubmitPayloadKey, SubmitPayloadValue> consumer,
+                                                       CancellationToken cancellationToken)
         {
-            _logger.LogInformation("Subscribing: {}", TopicName);
-            _consumer.Subscribe(TopicName);
-            while (!cancellationToken.IsCancellationRequested)
+            await consumer.ConsumeWithInstrumentation(ConsumeAsync, cancellationToken);
+        }
+
+        /// <summary>
+        /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
+        /// </summary>
+        protected override Task HandleLoopErrorAsync(IConsumer<SubmitPayloadKey, SubmitPayloadValue> consumer,
+                                                     Exception exception,
+                                                     CancellationToken cancellationToken)
+        {
+            if (exception is not ConsumeException consumeException)
             {
-                try
-                {
-                    await _consumer.ConsumeWithInstrumentation(ConsumeAsync, cancellationToken);
-                }
-                catch (ConsumeException ex)
-                {
-                    if (ex.Error?.Code == ErrorCode.UnknownTopicOrPart)
-                    {
-                        throw;
-                    }
-                    ConsumeResult<byte[], byte[]>? result = ex.ConsumerRecord;
-                    if (result != null)
-                    {
-                        _deadLetterExceptionHandler.HandleConsumeException(ex, null!);
-                    }
-                    TopicPartitionOffset? offset = result?.TopicPartitionOffset;
-                    if (offset == null)
-                    {
-                        _consumer.Commit();
-                    }
-                    else
-                    {
-                        _consumer.Commit([offset]);
-                    }
-                }
+                return base.HandleLoopErrorAsync(consumer, exception, cancellationToken);
             }
+
+            ConsumeResult<byte[], byte[]>? result = consumeException.ConsumerRecord;
+            if (result != null)
+            {
+                _deadLetterExceptionHandler.HandleConsumeException(consumeException, null!);
+            }
+
+            TopicPartitionOffset? offset = result?.TopicPartitionOffset;
+            if (offset == null)
+            {
+                consumer.SafeCommit(_logger);
+            }
+            else
+            {
+                consumer.SafeCommit([offset], _logger);
+            }
+
+            return Task.CompletedTask;
         }
 
         private async Task ConsumeAsync(
