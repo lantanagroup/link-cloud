@@ -123,18 +123,20 @@ public class KafkaListenerServiceTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_HandleLoopErrorThrowsWhileStopping_LogsWarningAndStopsWithoutCritical()
+    public async Task ExecuteAsync_KafkaClientErrorWhileStopping_LogsWarningWithoutHandlingIt()
     {
         _script.Enqueue(() =>
         {
             _stop.Cancel();
-            throw new InvalidOperationException("consume failed");
+            throw new KafkaException(new Error(ErrorCode.Local_Transport, "broker gone"));
         });
-        var listener = CreateListener(new InvalidOperationException("handler failed"));
+        var listener = CreateListener();
 
         await RunAsync(listener);
 
-        Assert.Single(_logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Empty(listener.HandledErrors);
+        var warning = Assert.Single(_logger.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("while the service was stopping", warning.Message);
         Assert.DoesNotContain(_logger.Entries, entry => entry.Level >= LogLevel.Error);
     }
 
@@ -156,9 +158,9 @@ public class KafkaListenerServiceTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_OtherError_CallsHandleLoopErrorAndConsumesAgain()
+    public async Task ExecuteAsync_KafkaClientError_CallsHandleLoopErrorAndConsumesAgain()
     {
-        var failure = new InvalidOperationException("consume failed");
+        var failure = new KafkaException(new Error(ErrorCode.Local_Transport, "broker gone"));
         _script.Enqueue(() => throw failure);
         var listener = CreateListener();
 
@@ -167,21 +169,52 @@ public class KafkaListenerServiceTests
         Assert.Equal(2, _consumeCalls);
         Assert.Same(failure, Assert.Single(listener.HandledErrors));
         var error = Assert.Single(_logger.Entries, entry => entry.Level == LogLevel.Error);
-        Assert.Contains("outside message handling", error.Message);
+        Assert.Contains("Kafka client error", error.Message);
         Assert.DoesNotContain(_logger.Entries, entry => entry.Level == LogLevel.Critical);
     }
 
     [Fact]
-    public async Task ExecuteAsync_CancellationNotFromShutdown_CallsHandleLoopErrorAndConsumesAgain()
+    public async Task ExecuteAsync_ErrorNotFromKafka_LogsCriticalAndFaults()
+    {
+        var failure = new InvalidOperationException("record handling failed");
+        _script.Enqueue(() => throw failure);
+        var listener = CreateListener();
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => RunAsync(listener));
+
+        Assert.Same(failure, thrown);
+        Assert.Equal(1, _consumeCalls);
+        Assert.Same(failure, Assert.Single(listener.HandledErrors));
+        AssertSingleCritical();
+        Assert.DoesNotContain(_logger.Entries, entry => entry.Level == LogLevel.Error);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_ProduceFailed_LogsCriticalAndFaults()
+    {
+        var failure = new ProduceException<string, string>(new Error(ErrorCode.Local_QueueFull, "queue full"),
+                                                           new DeliveryResult<string, string>());
+        _script.Enqueue(() => throw failure);
+        var listener = CreateListener();
+
+        var thrown = await Assert.ThrowsAsync<ProduceException<string, string>>(() => RunAsync(listener));
+
+        Assert.Same(failure, thrown);
+        Assert.Equal(1, _consumeCalls);
+        AssertSingleCritical();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CancellationNotFromShutdown_LogsCriticalAndFaults()
     {
         _script.Enqueue(() => throw new OperationCanceledException());
         var listener = CreateListener();
 
-        await RunAsync(listener);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => RunAsync(listener));
 
-        Assert.Equal(2, _consumeCalls);
+        Assert.Equal(1, _consumeCalls);
         Assert.IsType<OperationCanceledException>(Assert.Single(listener.HandledErrors));
-        Assert.DoesNotContain(_logger.Entries, entry => entry.Level == LogLevel.Critical);
+        AssertSingleCritical();
     }
 
     [Fact]

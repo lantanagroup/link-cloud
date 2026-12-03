@@ -180,7 +180,7 @@ public class PatientListsAcquiredListener : KafkaListenerService<string, Patient
     }
 
     /// <summary>
-    /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
+    /// Sends a record that could not be consumed to the error topic and commits its offset; logs anything else.
     /// </summary>
     protected override Task HandleLoopErrorAsync(IConsumer<string, PatientListMessage> consumer,
                                                  Exception exception,

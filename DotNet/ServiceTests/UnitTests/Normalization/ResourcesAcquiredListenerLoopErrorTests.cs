@@ -73,7 +73,7 @@ public class ResourcesAcquiredListenerLoopErrorTests
         await consumer.RunAsync(CreateListener(consumer));
 
         var error = Assert.Single(_logger.Entries, entry => entry.Level == LogLevel.Error);
-        Assert.Contains("outside message handling", error.Message);
+        Assert.Contains("Kafka client error", error.Message);
         consumer.Mock.Verify(mock => mock.Consume(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 

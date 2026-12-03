@@ -6,15 +6,15 @@ using Task = System.Threading.Tasks.Task;
 namespace UnitTests.Shared.Listeners;
 
 /// <summary>
-/// A mocked Kafka consumer that throws the queued exceptions from Consume, one per call, then stops the host the way
-/// a shutdown during Consume would. Runs a listener until that stop.
+/// A mocked Kafka consumer that plays its script from Consume, one step per call (throw an exception or return a
+/// record), then stops the host the way a shutdown during Consume would. Runs a listener until that stop.
 /// </summary>
 internal sealed class ScriptedConsumer<TKey, TValue> : IDisposable
 {
     private static readonly TimeSpan RunTimeout = TimeSpan.FromSeconds(10);
 
     private readonly CancellationTokenSource _stop = new();
-    private readonly Queue<Exception> _script = new();
+    private readonly Queue<Func<ConsumeResult<TKey, TValue>>> _script = new();
 
     /// <summary>
     /// Creates the mock and scripts its Consume.
@@ -29,9 +29,9 @@ internal sealed class ScriptedConsumer<TKey, TValue> : IDisposable
             .Setup(consumer => consumer.Consume(It.IsAny<CancellationToken>()))
             .Returns<CancellationToken>(token =>
             {
-                if (_script.TryDequeue(out var exception))
+                if (_script.TryDequeue(out var step))
                 {
-                    throw exception;
+                    return step();
                 }
 
                 _stop.Cancel();
@@ -50,7 +50,16 @@ internal sealed class ScriptedConsumer<TKey, TValue> : IDisposable
     /// </summary>
     public ScriptedConsumer<TKey, TValue> ThenThrow(Exception exception)
     {
-        _script.Enqueue(exception);
+        _script.Enqueue(() => throw exception);
+        return this;
+    }
+
+    /// <summary>
+    /// Queues a record for the next Consume call to return.
+    /// </summary>
+    public ScriptedConsumer<TKey, TValue> ThenReturn(ConsumeResult<TKey, TValue> result)
+    {
+        _script.Enqueue(() => result);
         return this;
     }
 

@@ -50,16 +50,23 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
 
     /// <summary>
     /// Handles an exception that escaped <see cref="ConsumeOnceAsync"/>, other than a missing topic, a shutdown or
-    /// an unrecoverable failure, and the loop then consumes again. The default logs it at Error. An exception
-    /// thrown from here ends the loop and stops the service.
+    /// an unrecoverable failure. The default logs a Kafka client error at Error and the loop consumes again; it
+    /// throws anything else, which ends the loop and stops the service. An exception thrown from an override does
+    /// the same.
     /// </summary>
     protected virtual Task HandleLoopErrorAsync(IConsumer<TKey, TValue> consumer,
                                                 Exception exception,
                                                 CancellationToken cancellationToken)
     {
+        // Anything else may have cut short a record that was received but not committed. Consuming on would let
+        // the next commit pass it, so stop instead: after the restart the record is read again.
+        if (!IsClientError(exception))
+        {
+            return Task.FromException(exception);
+        }
+
         _logger.LogError(exception,
-                         "Kafka listener {Listener} on topic {Topic} hit an error outside message handling; " +
-                         "consuming again.",
+                         "Kafka listener {Listener} on topic {Topic} hit a Kafka client error; consuming again.",
                          ListenerName,
                          TopicName);
 
@@ -112,6 +119,26 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
         return exception is KafkaException { Error.IsFatal: true } or ObjectDisposedException;
     }
 
+    private static bool IsClientError(Exception exception)
+    {
+        // A failed produce (a retry, dead-letter or audit message) is a Kafka exception too, but it means the
+        // record's own handling failed.
+        return exception is KafkaException && !IsProduceException(exception);
+    }
+
+    private static bool IsProduceException(Exception exception)
+    {
+        for (var type = exception.GetType(); type is not null; type = type.BaseType)
+        {
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(ProduceException<,>))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private async Task RunConsumerLoopAsync(CancellationToken stoppingToken)
     {
         using var consumer = CreateConsumer();
@@ -140,6 +167,11 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
                 }
                 catch (Exception ex) when (IsUnrecoverable(ex))
                 {
+                    throw;
+                }
+                catch (Exception) when (stoppingToken.IsCancellationRequested)
+                {
+                    // Not a failure to recover from: ExecuteAsync reports it as part of the stop.
                     throw;
                 }
                 catch (Exception ex)

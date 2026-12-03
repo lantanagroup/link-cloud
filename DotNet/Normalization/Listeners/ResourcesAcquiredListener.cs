@@ -143,7 +143,8 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
     }
 
     /// <summary>
-    /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
+    /// Sends a record that could not be consumed to the error topic and commits its offset; the base class handles
+    /// anything else.
     /// </summary>
     protected override Task HandleLoopErrorAsync(IConsumer<ResourceKey, ResourcesAcquiredValue> consumer,
                                                  Exception exception,

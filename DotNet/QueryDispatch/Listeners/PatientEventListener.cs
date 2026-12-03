@@ -195,7 +195,8 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
         }
 
         /// <summary>
-        /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
+        /// Sends a record that could not be consumed to the error topic and commits; the base class handles anything
+        /// else.
         /// </summary>
         protected override Task HandleLoopErrorAsync(IConsumer<string, PatientEventValue> consumer,
                                                      Exception exception,

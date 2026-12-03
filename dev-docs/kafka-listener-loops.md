@@ -22,10 +22,17 @@ A listener loop ends only when the host asks it to. Every other way out is one o
 | A failure the loop can't recover from | Logs at Critical and lets the exception leave `ExecuteAsync` | .NET's default `BackgroundServiceExceptionBehavior.StopHost` then stops the service, and Kubernetes restarts the pod. A stopped service is visible; a quiet loop is not. |
 
 Everything else (a message that can't be deserialized, a handler failure, a failed commit) stays inside the
-loop, as before, and the loop moves on. Most listeners send the message to its `-Retry` or `-Error` topic; a
-failed commit is logged. Notification has neither topic: it logs a failed notification and moves on, and its
-next commit passes the failed message, so that message is not retried. A consume error that arrives before
-the loop's first message is handled the same way. It is not a reason to stop.
+loop, as before, and the loop moves on. The listener sends the message to its `-Retry` or `-Error` topic; a
+failed commit is logged. A consume error that arrives before the loop's first message is handled the same
+way. It is not a reason to stop.
+
+An exception that escapes a listener's own handling of a message is different, for example its retry,
+dead-letter or audit producer failing. The record was received but neither committed nor routed anywhere. If
+the loop moved on, the next commit on that partition would pass it and the record would be lost. So unless
+the listener's `HandleLoopErrorAsync` deals with it, the loop stops the service, and after the restart the
+record is read again. Only a Kafka client error, which leaves no record behind, is logged and consumed past.
+The Census and Report listeners and `BaseListener` keep the handling they had before the shared loop: they
+log such an error and consume again.
 
 ## Using the base class 
 
@@ -35,7 +42,7 @@ The base class owns the loop. A listener supplies three things:
 |--------|------------------------------|
 | `CreateConsumer()` | Build a new consumer (config, deserializers). The base class subscribes it to the topic and closes and disposes it when the loop ends. |
 | `ConsumeOnceAsync(consumer, token)` | One consume call and the handling of that message: its per-message catch blocks, its commit, and its routing to `-Retry` or `-Error`. |
-| `HandleLoopErrorAsync(consumer, exception, token)` (optional) | What to do with an exception that escaped `ConsumeOnceAsync`, such as dead-lettering a record that couldn't be deserialized and committing its offset. The default logs it at Error. |
+| `HandleLoopErrorAsync(consumer, exception, token)` (optional) | What to do with an exception that escaped `ConsumeOnceAsync`, such as dead-lettering a record that couldn't be deserialized and committing its offset. The default logs a Kafka client error at Error and consumes again, and stops the service on anything else. |
 
 ```csharp
 public class MyListener : KafkaListenerService<string, MyValue>
@@ -79,7 +86,7 @@ What the loop does with each exception that leaves `ConsumeOnceAsync`:
 | Any other exception while the host is stopping | Ends. Logged at Warning: it is most likely work cut off by shutdown, such as a disposed scope. |
 | `ConsumeException` with `UnknownTopicOrPart` | Logs one Error naming the topic (Debug after that), waits `MissingTopicRetryDelay`, consumes again on the same consumer. The client reports a missing topic once per consumer, so after the first wait the consumer simply waits in `Consume` until the topic appears. |
 | `KafkaException` with `Error.IsFatal`, or `ObjectDisposedException` | Ends. The consumer can't be used again, so retrying in place would only spin. |
-| Anything else | Passed to `HandleLoopErrorAsync`, then the loop consumes again. |
+| Anything else | Passed to `HandleLoopErrorAsync`. The default logs a `KafkaException` at Error and consumes again. It throws anything else, a failed produce (`ProduceException`) included, which ends the loop. |
 
 When the loop ends for any reason other than the host stopping, including an exception thrown from
 `HandleLoopErrorAsync`, the base class logs at Critical and throws from `ExecuteAsync`, which it seals. The

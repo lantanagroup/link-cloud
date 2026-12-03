@@ -55,9 +55,49 @@ public class QueryDispatchListenerLoopErrorTests
             Mock.Of<IDeadLetterExceptionHandler<PatientEventListener, string, string>>()));
 
         var error = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Error);
-        Assert.Contains("outside message handling", error.Message);
+        Assert.Contains("Kafka client error", error.Message);
         consumer.Mock.Verify(mock => mock.Consume(It.IsAny<CancellationToken>()), Times.Exactly(2));
         Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Critical);
+    }
+
+    [Fact]
+    public async Task PatientEvent_AuditEventCannotBeProduced_StopsWithoutCommittingTheRecord()
+    {
+        using var consumer = new ScriptedConsumer<string, PatientEventValue>();
+        consumer.ThenReturn(new ConsumeResult<string, PatientEventValue>
+        {
+            TopicPartitionOffset = new TopicPartitionOffset("PatientEvent", 0, 7),
+            Message = new Message<string, PatientEventValue>
+            {
+                Key = FacilityId,
+                Value = new PatientEventValue(),
+                Headers = new Headers()
+            }
+        });
+        var auditFailure = new ProduceException<string, AuditEventMessage>(
+            new Error(ErrorCode.Local_QueueFull, "queue full"),
+            new DeliveryResult<string, AuditEventMessage>());
+        var auditProducer = new Mock<IProducer<string, AuditEventMessage>>();
+        auditProducer
+            .Setup(producer => producer.Produce(It.IsAny<string>(),
+                                                It.IsAny<Message<string, AuditEventMessage>>(),
+                                                It.IsAny<Action<DeliveryReport<string, AuditEventMessage>>>()))
+            .Throws(auditFailure);
+        var logger = new CapturingLogger<PatientEventListener>();
+        var listener = CreatePatientEventListener(
+            consumer,
+            logger,
+            Mock.Of<IDeadLetterExceptionHandler<PatientEventListener, string, string>>(),
+            auditProducer.Object);
+
+        var thrown = await Assert.ThrowsAsync<ProduceException<string, AuditEventMessage>>(
+            () => consumer.RunAsync(listener));
+
+        Assert.Same(auditFailure, thrown);
+        consumer.Mock.Verify(mock => mock.Commit(), Times.Never);
+        consumer.Mock.Verify(mock => mock.Commit(It.IsAny<ConsumeResult<string, PatientEventValue>>()), Times.Never);
+        consumer.Mock.Verify(mock => mock.Consume(It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Critical);
     }
 
     [Fact]
@@ -96,7 +136,8 @@ public class QueryDispatchListenerLoopErrorTests
     private static PatientEventListener CreatePatientEventListener(
         ScriptedConsumer<string, PatientEventValue> consumer,
         ILogger<PatientEventListener> logger,
-        IDeadLetterExceptionHandler<PatientEventListener, string, string> consumeHandler)
+        IDeadLetterExceptionHandler<PatientEventListener, string, string> consumeHandler,
+        IProducer<string, AuditEventMessage>? auditProducer = null)
     {
         return new PatientEventListener(
             logger,
@@ -106,7 +147,7 @@ public class QueryDispatchListenerLoopErrorTests
             consumeHandler,
             Mock.Of<ITransientExceptionHandler<PatientEventListener, string, PatientEventValue>>(),
             Mock.Of<IServiceScopeFactory>(),
-            Mock.Of<IProducer<string, AuditEventMessage>>());
+            auditProducer ?? Mock.Of<IProducer<string, AuditEventMessage>>());
     }
 
     private static IKafkaConsumerFactory<string, TValue> Factory<TValue>(ScriptedConsumer<string, TValue> consumer)

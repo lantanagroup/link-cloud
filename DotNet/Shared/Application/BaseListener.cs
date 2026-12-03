@@ -98,7 +98,7 @@ public abstract class BaseListener<MessageType, ConsumeKeyType, ConsumeValueType
 
     /// <summary>
     /// Sends a record that could not be consumed (for example, one that can't be deserialized) to the error
-    /// topic and commits past it, including when it is the first record since startup. Logs anything else.
+    /// topic and commits its offset, including when it is the first record since startup. Logs anything else.
     /// </summary>
     protected override Task HandleLoopErrorAsync(IConsumer<ConsumeKeyType, ConsumeValueType> consumer,
                                                  Exception exception,
