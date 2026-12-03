@@ -12,6 +12,7 @@ using LantanaGroup.Link.Report.Models;
 using LantanaGroup.Link.Report.Services;
 using LantanaGroup.Link.Report.Settings;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
@@ -848,8 +849,38 @@ public class ReportManifestProducerTests
             .Setup(c => c.GetReportSummaryAsync(harness.Schedule.Id, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new DataAcquisitionUnavailableException("down"));
 
-        await Assert.ThrowsAsync<DataAcquisitionUnavailableException>(
+        var ex = await Assert.ThrowsAsync<DataAcquisitionUnavailableException>(
             () => harness.Producer.Generate(harness.Schedule, ManifestGenerationMode.Scheduled));
+
+        // MeasureReportGeneratedListener retries TransientException and dead-letters everything else.
+        Assert.IsAssignableFrom<TransientException>(ex);
+    }
+
+    /// <summary>
+    /// Produce calls Generate before the upload try. A summary outage must escape as the transient
+    /// exception, not come back as false: false looks like "not ready" and the listener commits.
+    /// </summary>
+    [Fact]
+    public async Task Produce_DataAcquisitionUnavailable_PropagatesWithoutUpload()
+    {
+        var harness = new Harness();
+        harness.DataAcquisition
+            .Setup(c => c.GetReportSummaryAsync(harness.Schedule.Id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DataAcquisitionUnavailableException("down"));
+
+        var ex = await Assert.ThrowsAsync<DataAcquisitionUnavailableException>(
+            () => harness.Producer.Produce(harness.Schedule, "correlation"));
+
+        Assert.IsAssignableFrom<TransientException>(ex);
+        harness.BlobStorage.Verify(
+            b => b.UploadManifestAsync(
+                It.IsAny<ReportScheduleModel>(),
+                It.IsAny<IEnumerable<Resource>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+        harness.ScheduleManager.Verify(
+            m => m.UpdateAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
