@@ -55,7 +55,8 @@ public partial class ReportEntry
     [InverseProperty("ReportEntries")]
     public virtual ReportSchedule ReportSchedule { get; set; }
 
-    public PatientReportingStatus? PatientReportingStatus { get; set; }
+    public PatientReportingStatus? PatientReportingStatus { get; set; } =
+        Shared.Application.Enums.Reporting.PatientReportingStatus.PatientIdentified;
     public DateTime? PatientReportingStatusUpdatedOn { get; set; }
     public bool? ValidationPassed { get; set; }
     public long? ValidationMessageCount { get; set; }

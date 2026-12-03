@@ -67,6 +67,9 @@ public class ReportStatusManagerTests
         await dbContext.SaveChangesAsync(cancellationToken);
         dbContext.ChangeTracker.Clear();
 
+        var initialStatus = await dbContext.ReportEntry.Select(row => row.PatientReportingStatus).SingleAsync(cancellationToken);
+        Assert.Equal(PatientReportingStatus.PatientIdentified, initialStatus);
+
         var manager = new ReportStatusManager(dbContext);
         var newest = new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.FromHours(-5));
         await manager.UpdateReportStatusAsync(CreateUpdate(PatientReportingStatus.Validation, newest), cancellationToken);
