@@ -64,6 +64,18 @@ public class SubmitPayloadListenerLoopErrorTests
         Assert.DoesNotContain(_logger.Entries, entry => entry.Level == LogLevel.Critical);
     }
 
+    [Fact]
+    public async Task Dispose_AfterTheLoopStopped_DoesNotCloseTheConsumerAgain()
+    {
+        using var consumer = new ScriptedConsumer<SubmitPayloadKey, SubmitPayloadValue>();
+        var listener = CreateListener(consumer);
+        await consumer.RunAsync(listener);
+
+        listener.Dispose();
+
+        consumer.Mock.Verify(mock => mock.Close(), Times.Once);
+    }
+
     private SubmitPayloadListener CreateListener(ScriptedConsumer<SubmitPayloadKey, SubmitPayloadValue> consumer)
     {
         var factory = new Mock<IKafkaConsumerFactory<SubmitPayloadKey, SubmitPayloadValue>>();

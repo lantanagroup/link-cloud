@@ -278,12 +278,5 @@ namespace LantanaGroup.Link.Submission.Listeners
                 _logger.LogError(ex, "Failed to produce audit event.");
             }
         }
-
-        public override void Dispose()
-        {
-            base.Dispose();
-            _consumer.Close();
-            _consumer.Dispose();
-        }
     }
 }
