@@ -48,6 +48,19 @@ public class ReportProgramWiringTests
     }
 
     [Fact]
+    public void Program_Registers_RollupHostedServiceBeforeRetryScheduleService()
+    {
+        var hostedServices = CaptureReportServices()
+            .Where(descriptor => descriptor.ServiceType == typeof(IHostedService))
+            .Select(descriptor => descriptor.ImplementationType)
+            .ToList();
+
+        var rollup = hostedServices.IndexOf(typeof(ReportScheduleStatusRollupHostedService));
+        var retry = hostedServices.IndexOf(typeof(RetryScheduleService));
+        Assert.True(rollup >= 0 && rollup < retry);
+    }
+
+    [Fact]
     public void Program_Registers_RetentionHostedServiceBeforeRetryScheduleService()
     {
         var hostedServices = CaptureReportServices()

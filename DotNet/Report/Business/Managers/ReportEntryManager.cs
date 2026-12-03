@@ -539,9 +539,15 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 entities.Add(entity);
             }
 
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
             await _dbContext.ReportEntry.AddRangeAsync(entities, cancellationToken);
+            _dbContext.ReportScheduleStatusRefreshRequest.AddRange(entities
+                .Select(entry => entry.ReportScheduleId)
+                .Distinct()
+                .Select(scheduleId => new ReportScheduleStatusRefreshRequest { ReportScheduleId = scheduleId }));
             var facilityId = entities[0].FacilityId;
             await PersistAsync(facilityId, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
 
             var entityArray = entities.ToArray();
             int index = 0;

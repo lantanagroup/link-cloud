@@ -8,6 +8,7 @@ using LantanaGroup.Link.Report.Application.Serialization;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Domain.Managers;
+using LantanaGroup.Link.Report.Jobs;
 using LantanaGroup.Link.Report.KafkaProducers;
 using LantanaGroup.Link.Report.Listeners;
 using LantanaGroup.Link.Report.Models;
@@ -254,8 +255,9 @@ static void RegisterServices(WebApplicationBuilder builder)
             KafkaTopic.RetentionCheckCompleteRetry.GetStringValue(),
         ]));
 
-    // Before RetryScheduleService: the retention job must be settled before the scheduler starts.
+    // Reconcile the recurring jobs before RetryScheduleService starts the shared scheduler.
     builder.Services.AddRetentionSchedule(builder.Configuration);
+    builder.Services.AddHostedService<ReportScheduleStatusRollupHostedService>();
     builder.Services.AddHostedService<RetryScheduleService>();
     builder.Services.AddHostedService<RetryListener>();
     builder.Services.AddHostedService<GenerateReportListener>();

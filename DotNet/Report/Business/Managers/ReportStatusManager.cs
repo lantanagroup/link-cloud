@@ -11,7 +11,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers;
 
 public interface IReportStatusManager
 {
-    Task UpdateReportStatusAsync(ReportStatusUpdatedValue statusUpdate, CancellationToken cancellationToken);
+    Task UpdateReportEntryStatusAsync(ReportStatusUpdatedValue statusUpdate, CancellationToken cancellationToken);
 }
 
 public class ReportStatusManager(ReportDbContext dbContext) : IReportStatusManager
@@ -21,7 +21,7 @@ public class ReportStatusManager(ReportDbContext dbContext) : IReportStatusManag
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
-    public async Task UpdateReportStatusAsync(ReportStatusUpdatedValue statusUpdate, CancellationToken cancellationToken)
+    public async Task UpdateReportEntryStatusAsync(ReportStatusUpdatedValue statusUpdate, CancellationToken cancellationToken)
     {
         if (statusUpdate is null ||
             !Guid.TryParse(statusUpdate.ReportScheduleId, out var scheduleId) || scheduleId == Guid.Empty ||
@@ -51,7 +51,7 @@ public class ReportStatusManager(ReportDbContext dbContext) : IReportStatusManag
 
         // Enforce both checks in SQL so the first terminal status wins even during concurrent delivery.
         // There is a slim chance that intermediate statuses could be out of order if clocks are wrong, but the terminal status will always be correct.
-        await dbContext.ReportEntry
+        var changedEntries = await dbContext.ReportEntry
             .Where(entry => entry.Id == reportEntryId &&
                 (!entry.PatientReportingStatus.HasValue ||
                     !ReportEntryTerminalStatuses.PatientReporting.Contains(entry.PatientReportingStatus.Value)) &&
@@ -59,6 +59,11 @@ public class ReportStatusManager(ReportDbContext dbContext) : IReportStatusManag
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(entry => entry.PatientReportingStatus, nextStatus)
                 .SetProperty(entry => entry.PatientReportingStatusUpdatedOn, occurredAt), cancellationToken);
+
+        if (isTerminal && changedEntries > 0)
+        {
+            dbContext.ReportScheduleStatusRefreshRequest.Add(new ReportScheduleStatusRefreshRequest { ReportScheduleId = scheduleId });
+        }
 
         if (statusUpdate.ValidationResult is { } validationResult)
         {

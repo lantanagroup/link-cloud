@@ -84,6 +84,6 @@ public sealed class ReportStatusUpdatedListener(
     {
         using var scope = serviceScopeFactory.CreateScope();
         var reportStatusManager = scope.ServiceProvider.GetRequiredService<IReportStatusManager>();
-        await reportStatusManager.UpdateReportStatusAsync(result.Message.Value, cancellationToken);
+        await reportStatusManager.UpdateReportEntryStatusAsync(result.Message.Value, cancellationToken);
     }
 }

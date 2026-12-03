@@ -88,5 +88,5 @@ public partial class ReportSchedule
 
     [InverseProperty("ReportSchedule")]
     public virtual ICollection<ScheduleReportType> ReportTypes { get; set; } = new List<ScheduleReportType>();
-    public ReportStatus? ReportStatus { get; set; }
+    public ReportStatus? ReportStatus { get; set; } = Shared.Application.Enums.Reporting.ReportStatus.Pending;
 }

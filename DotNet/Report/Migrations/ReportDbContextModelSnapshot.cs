@@ -732,6 +732,9 @@ namespace LantanaGroup.Link.Report.Migrations
                     b.HasKey("Id")
                         .HasName("PK__ReportEn__3214EC0798E7BCE5");
 
+                    b.HasIndex("ReportScheduleId", "PatientReportingStatus")
+                        .HasDatabaseName("IX_ReportEntries_Schedule_PatientReportingStatus");
+
                     b.HasIndex(new[] { "CreateDate" }, "IX_ReportEntries_CreateDate")
                         .IsDescending();
 
@@ -1032,6 +1035,22 @@ namespace LantanaGroup.Link.Report.Migrations
                     b.HasIndex(new[] { "Status" }, "IX_ReportSchedules_Status");
 
                     b.ToTable("ReportSchedule");
+                });
+
+            modelBuilder.Entity("LantanaGroup.Link.Report.Data.Entities.ReportScheduleStatusRefreshRequest", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ReportScheduleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ReportScheduleStatusRefreshRequest");
                 });
 
             modelBuilder.Entity("LantanaGroup.Link.Report.Data.Entities.ResourceCounts", b =>
