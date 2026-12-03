@@ -11,9 +11,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
@@ -51,7 +53,7 @@ public class ShadowComparisonController {
     public ResponseEntity<ShadowComparisonDetailDto> getByRequestId(@PathVariable UUID requestId) {
         List<ShadowComparisonResultDto> comparisons = shadowComparisonQueryService.findByRequestId(requestId);
         if (comparisons.isEmpty()) {
-            return ResponseEntity.notFound().build();
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Shadow comparison not found");
         }
         ShadowComparisonDetailDto detail = ShadowComparisonDetailDto.builder()
                 .rubricResult(rubricResultQueryService.findByRequestId(requestId).orElse(null))
@@ -70,7 +72,7 @@ public class ShadowComparisonController {
         LocalDate reportDate = date != null ? date : LocalDate.now(ZoneOffset.UTC).minusDays(1);
         byte[] content = shadowCsvReportService.downloadDailyReport(reportDate);
         if (content == null) {
-            return ResponseEntity.notFound().build();
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Daily shadow comparison report not found");
         }
         String filename = "shadow-comparison-daily-report-" + reportDate + ".csv";
         return ResponseEntity.ok()
@@ -88,7 +90,7 @@ public class ShadowComparisonController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate startDate,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endDate) {
         if (endDate.isBefore(startDate)) {
-            return ResponseEntity.badRequest().build();
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "endDate must be on or after startDate");
         }
         OffsetDateTime start = startDate.atStartOfDay(ZoneOffset.UTC).toOffsetDateTime();
         OffsetDateTime end = endDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toOffsetDateTime();

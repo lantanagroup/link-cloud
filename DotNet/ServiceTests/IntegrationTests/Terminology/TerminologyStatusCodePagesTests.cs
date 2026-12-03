@@ -1,3 +1,4 @@
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Terminology.Application.Extensions;
 using LantanaGroup.Link.Terminology.Application.Formatters;
 using LantanaGroup.Link.Terminology.Controllers;
@@ -77,6 +78,7 @@ public sealed class TerminologyStatusCodePagesFactory : WebApplicationFactory<Te
                     .ConfigureServices((context, services) =>
                     {
                         services.AddTerminologyProblemDetails(context.HostingEnvironment);
+                        services.AddApiProblemDetails();
 
                         services
                             .AddControllers(options =>
@@ -88,7 +90,7 @@ public sealed class TerminologyStatusCodePagesFactory : WebApplicationFactory<Te
                     })
                     .Configure(app =>
                     {
-                        app.UseStatusCodePages();
+                        app.UseApiProblemDetails();
                         app.UseRouting();
                         app.UseEndpoints(endpoints => endpoints.MapControllers());
                     });

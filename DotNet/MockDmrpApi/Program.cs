@@ -88,6 +88,7 @@ if (enabled)
     healthChecks.AddDbContextCheck<ReportingPlanDbContext>(HealthCheckNames.SqlServerDatabase);
 }
 
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 
 if (enabled)
@@ -132,25 +133,13 @@ if (!enabled)
 // Before routing, so nothing added later can be reached while the service is disabled.
 // Swagger is registered after it deliberately: a disabled deployment should not advertise
 // a surface it will not serve.
+app.UseApiProblemDetails();
 app.UseDmrpAvailabilityGate();
 
 // After the availability gate: a disabled deployment should refuse a request immediately
 // rather than refuse it slowly. Before routing, so the delay models a slow upstream rather
 // than slow handler code. Reaches the contract endpoints only -- see the middleware.
 app.UseContractResponseDelay();
-
-app.UseStatusCodePages();
-
-// The developer page only outside deployment, as Terminology does: it renders the stack trace,
-// which is what you want on a workstation and never what a caller should receive.
-if (app.Environment.IsDevelopment())
-{
-    app.UseDeveloperExceptionPage();
-}
-else
-{
-    app.UseExceptionHandler();
-}
 
 // Reflected from the controllers, so it shows both surfaces as this service hosts them.
 // It is NOT the contract: Contracts/dmrp-openapi.yaml describes only the two third-party
