@@ -209,7 +209,7 @@ links. This is what validation does in each situation:
 | The cleanup id was seen before (a re-send or a retry) | Processes it again. A report already cleaned up deletes nothing and is `Completed` with 0. |
 | One report fails | Carries on with the other reports. That report is `Failed`, with the rows deleted before the failure. The request is not retried. |
 | The database cannot be reached, or the reply cannot be sent | Retries the whole request through `RetentionCheckRequested-Retry`. No reply is sent while retries remain. |
-| The retries run out | Moves the request to `RetentionCheckRequested-Error` and replies with every report `Failed` and a count of 0. |
+| The retries run out | Replies with every report `Failed` and a count of 0, then moves the request to `RetentionCheckRequested-Error`. |
 | The request has no mode | The same, without retrying first: a retry cannot fix it. |
 | The request has no reports, or its cleanup id is not a UUID | Moves it to `RetentionCheckRequested-Error` without retrying. There is no report or no cleanup id to reply about, so see the no-reply cases below. |
 
@@ -227,16 +227,19 @@ Details:
 - **Timestamps** in the reply are UTC, to the millisecond.
 - **A large delete does not stall the consumer.** The work runs off the listener thread, as it does
   for `ReadyForValidation`.
+- **The reply comes before the move to `-Error`.** A request is never on `-Error` unanswered. If
+  that reply cannot be sent, the request is not moved and not acknowledged: the error is logged, the
+  partition waits, and the request is delivered again after a restart or a rebalance. Report can
+  therefore get `Failed` more than once for a request, or `Failed` followed by `Completed` when the
+  second run succeeds. Both are correct, and Report keeps the `Completed`.
 
-Three situations get no useful reply. Report re-sends a request that is not answered
+Two situations get no useful reply. Report re-sends a request that is not answered
 (LEGLINK-1217), and that is what covers them:
 
 - **The request cannot be read as JSON.** It is moved to `-Error` before the consumer sees it.
 - **The request has no usable cleanup id or no reports.** Report matches a reply by its cleanup id
   and its report ids. Without a cleanup id or a report list nothing is sent; with an empty report
   list the reply lists no reports.
-- **The reply for a request on `-Error` cannot be sent.** The error is logged and the request is
-  not processed again.
 
 ## Testing
 

@@ -18,6 +18,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.kafka.listener.ConsumerRecordRecoverer;
+import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.transaction.CannotCreateTransactionException;
 
 import java.sql.SQLTransientConnectionException;
@@ -34,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -239,6 +241,33 @@ class RetentionCheckRequestedConsumerTest {
         assertThrows(ValidationException.class, () -> consumer.process(record(null)));
 
         verifyNoInteractions(deletionService, completionProducer);
+    }
+
+    // ---- Acknowledging. A request that could not be moved to -Retry or -Error, which includes one whose
+    //      all-Failed reply could not be sent, must stay unacknowledged so that it is delivered again.
+
+    @Test
+    void requestThatCouldNotBeRecovered_isNotAcknowledged() {
+        Acknowledgment acknowledgment = mock(Acknowledgment.class);
+        doThrow(new IllegalStateException("Sending the retention completion failed"))
+                .when(recoverer).accept(any(), any());
+
+        consumer.consume(record(request(null, FIRST_REPORT)), acknowledgment);
+        consumer.close(); // waits for the request to finish
+
+        verify(recoverer).accept(any(), any(ValidationException.class));
+        verify(acknowledgment, never()).acknowledge();
+    }
+
+    @Test
+    void requestThatWasRecovered_isAcknowledged() {
+        Acknowledgment acknowledgment = mock(Acknowledgment.class);
+
+        consumer.consume(record(request(null, FIRST_REPORT)), acknowledgment);
+        consumer.close(); // waits for the request to finish
+
+        verify(recoverer).accept(any(), any(ValidationException.class));
+        verify(acknowledgment).acknowledge();
     }
 
     private static void assertResult(

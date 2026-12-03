@@ -18,6 +18,7 @@ import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckReques
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionMode;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionReportResult;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionResultStatus;
+import com.lantanagroup.link.validation.services.RetentionCompletionProducer;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.Node;
@@ -31,6 +32,7 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.ConsumerRecordRecoverer;
 import org.springframework.kafka.retrytopic.RetryTopicHeaders;
 import org.springframework.kafka.support.serializer.DeserializationException;
 import org.springframework.messaging.MessageHandlingException;
@@ -43,6 +45,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -51,6 +54,7 @@ import java.util.concurrent.ExecutionException;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -375,5 +379,86 @@ class KafkaConfigTest {
 
         // What comes back off -Retry is the same request.
         assertEquals(request, deserialize(deserializer, Topics.RETENTION_CHECK_REQUESTED_RETRY, republished));
+    }
+
+    // ---- The reply for a dead-lettered retention request. It is sent before the request is published to
+    //      -Error, so a request is never there unanswered (LEGLINK-1215).
+
+    private static ConsumerRecord<String, Object> retentionRequestRecord() throws IOException {
+        byte[] scheduled = Files.readAllBytes(RETENTION_FIXTURES.resolve("retention-check-requested-scheduled.json"));
+        Object request = deserialize(
+                new KafkaConfig().valueDeserializer(serviceMapper()), Topics.RETENTION_CHECK_REQUESTED, scheduled);
+        return new ConsumerRecord<>(Topics.RETENTION_CHECK_REQUESTED, 0, 0L, "key", request);
+    }
+
+    /**
+     * The production recoverer bean over a real {@link RetentionCompletionProducer}, with templates that record
+     * the topic of everything sent, in order. The reply cannot be sent when {@code replyFails}.
+     */
+    @SuppressWarnings("unchecked")
+    private static ConsumerRecordRecoverer retentionRecoverer(List<String> sentTo, boolean replyFails) {
+        KafkaTemplate<Object, Object> template = mock(KafkaTemplate.class);
+        when(template.partitionsFor(anyString())).thenAnswer(invocation ->
+                List.of(new PartitionInfo(invocation.getArgument(0), 0, null, new Node[0], new Node[0])));
+        when(template.send(any(ProducerRecord.class))).thenAnswer(invocation -> {
+            sentTo.add(((ProducerRecord<?, ?>) invocation.getArgument(0)).topic());
+            return CompletableFuture.completedFuture(null);
+        });
+
+        KafkaTemplate<String, RetentionCheckComplete> replies = mock(KafkaTemplate.class);
+        when(replies.send(any(ProducerRecord.class))).thenAnswer(invocation -> {
+            if (replyFails) {
+                return CompletableFuture.failedFuture(new RuntimeException("broker unavailable"));
+            }
+            sentTo.add(((ProducerRecord<?, ?>) invocation.getArgument(0)).topic());
+            return CompletableFuture.completedFuture(null);
+        });
+
+        return new KafkaConfig().retentionCheckRequestedRecoverer(
+                template, retryConfig(3, false), new RetentionCompletionProducer(replies));
+    }
+
+    @Test
+    void retentionRequest_thatCanNeverSucceed_isAnsweredBeforeItIsMovedToError() throws IOException {
+        List<String> sentTo = new ArrayList<>();
+
+        retentionRecoverer(sentTo, false)
+                .accept(retentionRequestRecord(), new ValidationException("The retention request has no mode"));
+
+        assertEquals(List.of(Topics.RETENTION_CHECK_COMPLETE, Topics.RETENTION_CHECK_REQUESTED_ERROR), sentTo);
+    }
+
+    @Test
+    void retentionRequest_outOfRetries_isAnsweredBeforeItIsMovedToError() throws IOException {
+        ConsumerRecord<String, Object> record = retentionRequestRecord();
+        stampAttempts(record, 2);
+        List<String> sentTo = new ArrayList<>();
+
+        retentionRecoverer(sentTo, false).accept(record, new DataAccessResourceFailureException("database down"));
+
+        assertEquals(List.of(Topics.RETENTION_CHECK_COMPLETE, Topics.RETENTION_CHECK_REQUESTED_ERROR), sentTo);
+    }
+
+    @Test
+    void retentionRequest_whoseFailedReplyCannotBeSent_isNotMovedToError() throws IOException {
+        List<String> sentTo = new ArrayList<>();
+        ConsumerRecordRecoverer recoverer = retentionRecoverer(sentTo, true);
+        ConsumerRecord<String, Object> record = retentionRequestRecord();
+
+        // The recoverer throws, so the consumer does not acknowledge the request and it is delivered again.
+        assertThrows(IllegalStateException.class,
+                () -> recoverer.accept(record, new ValidationException("The retention request has no mode")));
+
+        assertEquals(List.of(), sentTo, "a request must never be on -Error without its reply");
+    }
+
+    @Test
+    void retentionRequest_thatWillBeRetried_isNotAnswered() throws IOException {
+        List<String> sentTo = new ArrayList<>();
+
+        retentionRecoverer(sentTo, false)
+                .accept(retentionRequestRecord(), new DataAccessResourceFailureException("database down"));
+
+        assertEquals(List.of(Topics.RETENTION_CHECK_REQUESTED_RETRY), sentTo);
     }
 }

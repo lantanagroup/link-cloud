@@ -68,16 +68,17 @@ public class RetentionCompletionProducer {
     }
 
     /**
-     * Replies to a request that was routed to its {@code -Error} topic, listing every report in it as failed with
-     * the same message: being dead-lettered never replaces the completion. Runs as the recoverer's dead-letter hook,
-     * after the request is on {@code -Error}.
+     * Replies to a request that is about to be routed to its {@code -Error} topic, listing every report in it as
+     * failed with the same message: being dead-lettered never replaces the completion. Runs as the recoverer's
+     * hook before the request is published to {@code -Error}. If the reply cannot be sent this throws, and the
+     * request is then redelivered and not dead-lettered, so this can run more than once for one request.
      */
     public void sendAllFailed(ConsumerRecord<?, ?> record, Exception failure) {
         if (!(record.value() instanceof RetentionCheckRequested request)
                 || !isUuid(request.getRetentionCleanupId())
                 || request.getReports() == null) {
             // Report cannot match a reply that has no cleanup id, so there is nothing useful to send.
-            logger.error("A retention request on {} was dead-lettered and cannot be answered: it has no readable"
+            logger.error("A retention request on {} is being dead-lettered and cannot be answered: it has no readable"
                     + " cleanup id or reports", LogUtils.sanitize(record.topic()));
             return;
         }
@@ -87,7 +88,7 @@ public class RetentionCompletionProducer {
                 .map(report -> failed(report.getReportScheduleId(), 0, errorMessage))
                 .toList();
         send(request.getRetentionCleanupId(), reports);
-        logger.error("Retention cleanup {} was dead-lettered; reported its {} reports as Failed: {}",
+        logger.error("Retention cleanup {} is being dead-lettered; reported its {} reports as Failed: {}",
                 LogUtils.sanitize(request.getRetentionCleanupId()), reports.size(), errorMessage);
     }
 

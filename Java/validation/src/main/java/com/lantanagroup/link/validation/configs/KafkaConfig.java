@@ -262,9 +262,11 @@ public class KafkaConfig {
 
     /**
      * Routes a retention request that failed as a whole to {@code -Retry}, and to {@code -Error} once retries run
-     * out or it can never succeed. The hook then replies with every report Failed: Report must get one completion
-     * for every request, and being dead-lettered never replaces it. The hook runs only for failures thrown while
-     * processing. A request that cannot be deserialized is dead-lettered on the container thread, by
+     * out or it can never succeed. Before the request goes to {@code -Error} the hook replies with every report
+     * Failed: Report must get one completion for every request, and being dead-lettered never replaces it. The
+     * reply comes first so that a request is never on {@code -Error} unanswered. If the reply cannot be sent, the
+     * request is not dead-lettered and not acknowledged, and is redelivered. The hook runs only for failures
+     * thrown while processing. A request that cannot be deserialized is dead-lettered on the container thread, by
      * {@code defaultErrorHandler}, and gets no reply.
      */
     @Bean
@@ -280,7 +282,8 @@ public class KafkaConfig {
                 Topics.RETENTION_CHECK_REQUESTED_ERROR,
                 retryConfig,
                 NON_RETRYABLE,
-                completionProducer::sendAllFailed);
+                completionProducer::sendAllFailed,
+                null);
     }
 
     @Bean

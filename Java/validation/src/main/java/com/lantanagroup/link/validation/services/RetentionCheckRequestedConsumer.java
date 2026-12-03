@@ -40,8 +40,9 @@ import java.util.concurrent.CancellationException;
  *   <li>One report failing does not stop the others. It is reported Failed with the count deleted before the
  *       failure, and the request is not retried.</li>
  *   <li>The database being unreachable fails the whole request. It is thrown, so the request goes through
- *       {@code -Retry}, and nothing is sent while retries remain. If it is finally routed to {@code -Error}, the
- *       recoverer's dead-letter hook replies with every report Failed.</li>
+ *       {@code -Retry}, and nothing is sent while retries remain. When retries run out, the recoverer replies with
+ *       every report Failed and then routes the request to {@code -Error}. If that reply cannot be sent the
+ *       request stays unacknowledged and is redelivered.</li>
  *   <li>The offset is acknowledged only after the reply is sent: the base class acknowledges when
  *       {@link #process} returns, and the reply is sent, and waited for, inside it. A service killed part way
  *       through gets the request again. One stopped gracefully can get it twice, from the request topic and from
