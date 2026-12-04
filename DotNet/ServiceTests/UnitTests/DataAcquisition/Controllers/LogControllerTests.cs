@@ -485,4 +485,74 @@ public class LogControllerTests
         var body = Assert.IsType<ProblemDetails>(problem.Value);
         Assert.DoesNotContain("secret-schema-detail", body.Detail ?? string.Empty);
     }
+
+    [Fact]
+    public async Task GetCompletedAcquisition_EmptyReportId_ReturnsBadRequest()
+    {
+        var mocker = new AutoMocker();
+        var controller = CreateController(mocker);
+
+        var result = await controller.GetCompletedAcquisition("  ");
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+    }
+
+    [Fact]
+    public async Task GetCompletedAcquisition_InvalidReportId_ReturnsBadRequest()
+    {
+        var mocker = new AutoMocker();
+        var controller = CreateController(mocker);
+
+        var result = await controller.GetCompletedAcquisition("not-a-guid");
+
+        Assert.IsType<BadRequestObjectResult>(result.Result);
+        mocker.GetMock<IDataAcquisitionLogQueries>()
+            .Verify(q => q.GetCompletedAcquisitionByReportAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetCompletedAcquisition_ReturnsDatesAndTotal()
+    {
+        var mocker = new AutoMocker();
+        var reportId = Guid.NewGuid();
+        var earliest = new DateTime(2025, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        var latest = new DateTime(2025, 1, 9, 10, 11, 12, DateTimeKind.Utc);
+        using var cts = new CancellationTokenSource();
+        mocker.GetMock<IDataAcquisitionLogQueries>()
+            .Setup(q => q.GetCompletedAcquisitionByReportAsync(reportId.ToString(), cts.Token))
+            .ReturnsAsync(new CompletedAcquisition
+            {
+                EarliestExecutionDate = earliest,
+                LatestExecutionDate = latest,
+                TotalResourcesAcquired = 9
+            });
+
+        var controller = CreateController(mocker);
+        var result = await controller.GetCompletedAcquisition(reportId.ToString(), cts.Token);
+
+        var ok = Assert.IsType<OkObjectResult>(result.Result);
+        var body = Assert.IsType<DataAcquisitionCompletedAcquisitionApiModel>(ok.Value);
+        Assert.Equal(reportId.ToString(), body.ReportId);
+        Assert.Equal(earliest, body.EarliestExecutionDate);
+        Assert.Equal(latest, body.LatestExecutionDate);
+        Assert.Equal(9, body.TotalResourcesAcquired);
+    }
+
+    [Fact]
+    public async Task GetCompletedAcquisition_QueryThrows_ReturnsProblemWithoutExceptionDetail()
+    {
+        var mocker = new AutoMocker();
+        var reportId = Guid.NewGuid().ToString();
+        mocker.GetMock<IDataAcquisitionLogQueries>()
+            .Setup(q => q.GetCompletedAcquisitionByReportAsync(reportId, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("secret-schema-detail"));
+
+        var controller = CreateController(mocker);
+        var result = await controller.GetCompletedAcquisition(reportId);
+
+        var problem = Assert.IsType<ObjectResult>(result.Result);
+        Assert.Equal(500, problem.StatusCode);
+        var body = Assert.IsType<ProblemDetails>(problem.Value);
+        Assert.DoesNotContain("secret-schema-detail", body.Detail ?? string.Empty);
+    }
 }
