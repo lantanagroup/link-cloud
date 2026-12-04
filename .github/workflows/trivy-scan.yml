@@ -1,0 +1,39 @@
+# https://github.com/aquasecurity/trivy-action
+# https://trivy.dev/docs/latest/getting-started/
+name: Trivy Dependency & Dockerfile Scan
+
+on:
+  push:
+    branches: [ dev ]
+  pull_request:
+    branches: [ dev ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  trivy-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # Run Trivy Scan (Java + .NET + Dockerfiles, offline mode prevents 429 rate limits)
+      - name: Run Trivy Vulnerability & Dockerfile Scanner
+        uses: aquasecurity/trivy-action@master
+        env:
+          TRIVY_OFFLINE_SCAN: 'true'
+        with:
+          scan-type: 'fs'
+          scanners: 'misconfig' # Only scans Dockerfiles (Snyk handles dependencies, TruffleHog handles secrets)
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          severity: 'CRITICAL,HIGH,MEDIUM'
+
+      # Upload Results to GitHub Security Tab
+      - name: Upload Trivy SARIF to Security Tab
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: 'trivy-results.sarif'
