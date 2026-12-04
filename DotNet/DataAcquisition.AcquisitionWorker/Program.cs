@@ -62,7 +62,8 @@ var kafkaConnection = builder.Configuration.GetRequiredSection(KafkaConstants.Se
 var kafkaHealthOptions = new KafkaHealthCheckConfiguration(kafkaConnection, DataAcquisitionConstants.ServiceName).GetHealthCheckOptions();
 builder.Services.AddHealthChecks()
         .AddDbContextCheck<DataAcquisitionDbContext>(HealthCheckNames.SqlServerDatabase)
-        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString());
+        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString())
+        .AddKafkaListenersHealthCheck(builder.Configuration);
 
 //Add Hosted Services
 if (!consumerSettings?.DisableConsumer ?? true)
@@ -97,6 +98,7 @@ app.MapHealthChecks("/health", new HealthCheckOptions
 {
     ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse
 });
+app.MapLivenessHealthChecks(UIResponseWriter.WriteHealthCheckUIResponse);
 app.MapInfo(Assembly.GetExecutingAssembly(), app.Configuration, "data-worker");
 app.ConfigureSwagger();
 
