@@ -50,7 +50,9 @@ export class AdminDashboardComponent implements OnInit, OnDestroy {
   }
 
   // The count is read on every visit and is never acknowledged: the warning goes away by itself once
-  // no report is stuck. A failure shows no warning and no error, because this is the landing page.
+  // no report is stuck. An outage or a server error shows no warning and no error, because this is the
+  // landing page. A 401 or 403 never gets here as a quiet failure: the error interceptor sends the user
+  // to /login or /unauthorized, as it does for every other request.
   private loadStuckReportCount(): void {
     this.stuckReportSubscription = this.reportService.countStuckReports().subscribe({
       next: count => this.stuckReportCount = count,

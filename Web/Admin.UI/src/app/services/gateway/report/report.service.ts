@@ -116,7 +116,10 @@ export class ReportService {
       .set('pageSize', '1')
       .set('pageNumber', '1');
 
-    return this.http.get<IPagedReportSchedule>(`${this.appConfigService.config?.baseApiUrl}/aggregate/reports/summaries`, { params })
+    // A background count: it must not flash the global spinner on the landing page.
+    const headers = new HttpHeaders({ 'X-Skip-Loading': 'true' });
+
+    return this.http.get<IPagedReportSchedule>(`${this.appConfigService.config?.baseApiUrl}/aggregate/reports/summaries`, { params, headers })
       .pipe(map(page => page?.metadata?.totalCount ?? 0));
   }
 

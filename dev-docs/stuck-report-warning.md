@@ -55,10 +55,12 @@ uses `metadata.totalCount`.
 
 - **Dashboard** (`admin-dashboard`): on every visit it asks for the count. Above zero, it shows
   "N reports are stuck" with a link to `/reports?stuck=true`. There is nothing to dismiss; the
-  warning goes away once no report is stuck. If the count cannot be read, the dashboard shows no
-  warning and no error.
+  warning goes away once no report is stuck. If the count cannot be read because of an outage or a
+  server error, the dashboard shows no warning and no error. A 401 or 403 is handled as on every
+  other page: the user is sent to `/login` or `/unauthorized`.
 - **Reports** (`reports-dashboard`): a "Stuck only" filter, and a "Stuck Since" column while it is
-  on. The filter is kept in the address (`?stuck=true`), so the list can be linked to. The existing
+  on. The filter is kept in the address (`?stuck=true`), so the list can be linked to. While it is
+  on, "Show deleted" is cleared and disabled, because a deleted report is never stuck. The existing
   row actions are how a stuck report is dealt with: Abort for `New` and `EndOfPeriod`, Clean up for
   `Scheduled`.
 

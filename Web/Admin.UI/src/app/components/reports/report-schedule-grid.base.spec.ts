@@ -154,6 +154,16 @@ describe('ReportScheduleGridBase facility labels', () => {
     expect(first.observed).toBeFalse();
   });
 
+  it('drops a search that is still on its way when the page is left', () => {
+    const search = new Subject<unknown>();
+    reports.searchReportSchedules.and.returnValue(search as never);
+
+    grid.loadReportSchedules();
+    grid.ngOnDestroy();
+
+    expect(search.observed).toBeFalse();
+  });
+
   it('still shows a search that is the only one', () => {
     reports.searchReportSchedules.and.returnValue(page([{ id: 'r1', facilityId: 'facility-b' }]) as never);
     tenant.listFacilities.and.returnValue(of({ records: [], metadata: {} }) as never);

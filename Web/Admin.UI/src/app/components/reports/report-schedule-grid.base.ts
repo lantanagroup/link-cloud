@@ -150,6 +150,8 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
   ngOnDestroy(): void {
     this.reportIdSubscription?.unsubscribe();
     this.subscription?.unsubscribe();
+    // A search still on its way would otherwise fill a grid nobody can see.
+    this.searchSubscription?.unsubscribe();
     this.clearPendingRefresh();
   }
 

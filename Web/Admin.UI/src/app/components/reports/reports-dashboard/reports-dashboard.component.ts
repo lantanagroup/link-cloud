@@ -111,6 +111,7 @@ export class ReportsDashboardComponent extends ReportScheduleGridBase implements
       const stuck = params.get('stuck') === 'true';
       if (stuck !== this.stuckOnly) {
         this.stuckOnly = stuck;
+        this.clearShowDeletedWhileStuck();
         this.applyFilters();
       }
     });
@@ -138,8 +139,19 @@ export class ReportsDashboardComponent extends ReportScheduleGridBase implements
   }
 
   onStuckOnlyChange(): void {
+    this.clearShowDeletedWhileStuck();
     this.syncStuckQueryParam();
     this.applyFilters();
+  }
+
+  // A deleted report is never stuck, so "Show deleted" has nothing to add while "Stuck only" is on: it
+  // is cleared here and disabled in the template. The facility autocomplete follows the deleted toggle,
+  // so it is told too. The caller reloads the list.
+  private clearShowDeletedWhileStuck(): void {
+    if (this.stuckOnly && this.showDeleted) {
+      this.showDeleted = false;
+      this.showDeletedSubject.next(false);
+    }
   }
 
   // Keeps the address in step with the checkbox, so a reload or a copied link shows the same list.

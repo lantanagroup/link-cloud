@@ -213,6 +213,30 @@ test('Stuck only refetches with the stuck filter, reveals the Stuck Since column
   await expect(page).toHaveURL(/\/reports$/);
 });
 
+// A deleted report is never stuck, so the two filters cannot both apply.
+test('Stuck only clears and disables Show deleted', async ({ page, api }) => {
+  mockReports(api);
+
+  const reports = new ReportsDashboardPage(page);
+  await reports.goto();
+  await reports.showDeletedCheckbox.check();
+  await expect.poll(() => lastQuery(api).get('includeDeleted')).toBe('true');
+
+  await reports.stuckOnlyCheckbox.check();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBe('true');
+  expect(lastQuery(api).get('includeDeleted')).toBe('false');
+  await expect(reports.showDeletedCheckbox).not.toBeChecked();
+  await expect(reports.showDeletedCheckbox).toBeDisabled();
+  await expect(reports.table.getByRole('columnheader', { name: 'Deleted' })).toHaveCount(0);
+
+  await reports.stuckOnlyCheckbox.uncheck();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBeNull();
+  await expect(reports.showDeletedCheckbox).toBeEnabled();
+  await expect(reports.showDeletedCheckbox).not.toBeChecked();
+});
+
 test('opening the stuck list by its address loads it once, already filtered', async ({ page, api }) => {
   mockReports(api);
 

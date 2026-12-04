@@ -1,4 +1,4 @@
-/* Same colours as the shared warning alert (link-alert), which cannot hold a link. */
+/* Same colors as the shared warning alert (link-alert), which cannot hold a link. */
 .stuck-reports-warning {
   display: flex;
   align-items: center;

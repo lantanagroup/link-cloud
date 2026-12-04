@@ -91,6 +91,8 @@
 
       <mat-checkbox
         [(ngModel)]="showDeleted"
+        [disabled]="stuckOnly"
+        [matTooltip]="stuckOnly ? 'Deleted reports are never stuck' : ''"
         (change)="onShowDeletedChange()">
         Show deleted
       </mat-checkbox>
