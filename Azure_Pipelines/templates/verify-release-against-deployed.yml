@@ -77,9 +77,9 @@ steps:
       else
         echo "current_release and the deployed commit have diverged from ${BASE_SHA}: neither contains the other."
         echo "Migrations ${{ parameters.environment }} already has that current_release does not (this script will not undo them):"
-        git diff --name-only --diff-filter=A "${TARGET_SHA}" "${DEPLOYED_COMMIT}" -- "*Migrations/*" "*migrations/*" ":!*.Designer.cs" ":!*ModelSnapshot.cs" || true
+        git diff --name-only --no-renames --diff-filter=A "${TARGET_SHA}" "${DEPLOYED_COMMIT}" -- "*Migrations/*" "*migrations/*" ":!*.Designer.cs" ":!*ModelSnapshot.cs" || true
         echo "Migrations current_release has that ${{ parameters.environment }} does not (this script will apply them):"
-        git diff --name-only --diff-filter=A "${DEPLOYED_COMMIT}" "${TARGET_SHA}" -- "*Migrations/*" "*migrations/*" ":!*.Designer.cs" ":!*ModelSnapshot.cs" || true
+        git diff --name-only --no-renames --diff-filter=A "${DEPLOYED_COMMIT}" "${TARGET_SHA}" -- "*Migrations/*" "*migrations/*" ":!*.Designer.cs" ":!*ModelSnapshot.cs" || true
 
         if [ "${ALLOW_DIVERGED,,}" != "true" ]; then
           echo "##vso[task.logissue type=error]current_release and the deployed commit have diverged (for example, a release branch replacing a dev build). Review the migrations listed above and re-run with allow_diverged if the release's code works with them."
