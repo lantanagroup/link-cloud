@@ -56,7 +56,7 @@ public class KafkaListenerHealthCheckExtensionsTests
     public async Task AddKafkaListenersHealthCheck_MaxBusyTimeConfigured_UsesTheConfiguredLimit()
     {
         var listener = new FakeKafkaListener("Slow", KafkaListenerState.Busy, _time.GetUtcNow().AddSeconds(-6));
-        var configuration = new Dictionary<string, string?> { ["KafkaListenerHealth:MaxBusyTime"] = "00:00:05" };
+        var configuration = new Dictionary<string, string?> { ["KafkaListenerHealth:MaxBusyTime"] = "PT5S" };
         await using var app = await StartAsync(listener, databaseHealthy: true, configuration);
         using var client = app.GetTestClient();
 
@@ -78,11 +78,16 @@ public class KafkaListenerHealthCheckExtensionsTests
         Assert.Equal(HttpStatusCode.OK, live.StatusCode);
     }
 
-    [Fact]
-    public async Task AddKafkaListenersHealthCheck_MaxBusyTimeZero_FailsAtStartup()
+    [Theory]
+    [InlineData("PT0S")]
+    [InlineData("-PT5M")]
+    [InlineData("00:10:00")]
+    [InlineData("ten minutes")]
+    [InlineData("")]
+    public async Task AddKafkaListenersHealthCheck_MaxBusyTimeNotAPositiveIsoDuration_FailsAtStartup(string value)
     {
         var listener = new FakeKafkaListener("Idle", KafkaListenerState.Waiting, _time.GetUtcNow());
-        var configuration = new Dictionary<string, string?> { ["KafkaListenerHealth:MaxBusyTime"] = "00:00:00" };
+        var configuration = new Dictionary<string, string?> { ["KafkaListenerHealth:MaxBusyTime"] = value };
 
         var thrown = await Assert.ThrowsAsync<OptionsValidationException>(
             () => StartAsync(listener, databaseHealthy: true, configuration));

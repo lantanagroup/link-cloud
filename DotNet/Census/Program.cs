@@ -197,7 +197,8 @@ static void RegisterServices(WebApplicationBuilder builder)
     var kafkaHealthOptions = new KafkaHealthCheckConfiguration(kafkaConnection, CensusConstants.ServiceName).GetHealthCheckOptions();
     builder.Services.AddHealthChecks()
         .AddCheck<DatabaseHealthCheck<CensusContext>>(HealthCheckNames.SqlServerDatabase)
-        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString());
+        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString())
+        .AddKafkaListenersHealthCheck(builder.Configuration);
 
     // Swagger
     builder.Services.AddEndpointsApiExplorer();
@@ -318,5 +319,6 @@ static void SetupMiddleware(WebApplication app)
     {
         ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse
     });
+    app.MapLivenessHealthChecks(UIResponseWriter.WriteHealthCheckUIResponse);
     app.MapInfo(Assembly.GetExecutingAssembly(), app.Configuration, "census");
 }

@@ -206,7 +206,8 @@ var kafkaHealthOptions = new KafkaHealthCheckConfiguration(kafkaConnection, Quer
 
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck<QueryDispatchDbContext>>(HealthCheckNames.SqlServerDatabase)
-    .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString());
+    .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString())
+    .AddKafkaListenersHealthCheck(builder.Configuration);
 
 // Logging using Serilog
 builder.Logging.AddSerilog();
@@ -266,6 +267,7 @@ static void SetupMiddleware(WebApplication app)
     {
         ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse
     });
+    app.MapLivenessHealthChecks(UIResponseWriter.WriteHealthCheckUIResponse);
     app.MapInfo(Assembly.GetExecutingAssembly(), app.Configuration, "querydispatch");
 
     app.UseRouting();

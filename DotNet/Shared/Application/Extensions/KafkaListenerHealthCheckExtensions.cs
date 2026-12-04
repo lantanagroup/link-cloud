@@ -37,8 +37,9 @@ public static class KafkaListenerHealthCheckExtensions
         builder.Services
             .AddOptions<KafkaListenerHealthSettings>()
             .Bind(configuration.GetSection(ConfigurationConstants.AppSettings.KafkaListenerHealth))
-            .Validate(settings => settings.MaxBusyTime > TimeSpan.Zero,
-                      "KafkaListenerHealth:MaxBusyTime must be greater than zero.")
+            .Validate(settings => settings.TryGetMaxBusyTime(out _),
+                      "KafkaListenerHealth:MaxBusyTime must be an ISO 8601 duration greater than zero, " +
+                      "such as PT10M.")
             .ValidateOnStart();
 
         builder.Services.TryAddSingleton(TimeProvider.System);

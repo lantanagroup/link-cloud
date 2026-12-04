@@ -35,7 +35,7 @@ public sealed class KafkaListenersHealthCheck : IHealthCheck
                                                     CancellationToken cancellationToken = default)
     {
         var now = _timeProvider.GetUtcNow();
-        var maxBusyTime = _settings.Value.MaxBusyTime;
+        var maxBusyTime = _settings.Value.GetMaxBusyTime();
         var data = new Dictionary<string, object>();
         var problems = new List<string>();
 

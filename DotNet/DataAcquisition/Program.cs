@@ -162,7 +162,8 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddHealthChecks()
         .AddCheck<DatabaseHealthCheck<DataAcquisitionDbContext>>(HealthCheckNames.SqlServerDatabase)
         .AddCheck<ResourceCacheHealthCheck>(HealthCheckNames.ResourceCache)
-        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString());
+        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString())
+        .AddKafkaListenersHealthCheck(builder.Configuration);
 
     builder.Services.AddSingleton(TimeProvider.System);
     builder.Services.AddSingleton<IDataAcquisitionServiceMetrics, DataAcquisitionServiceMetrics>();
@@ -214,6 +215,7 @@ static void SetupMiddleware(WebApplication app)
     {
         ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse,
     });
+    app.MapLivenessHealthChecks(UIResponseWriter.WriteHealthCheckUIResponse);
     app.MapInfo(Assembly.GetExecutingAssembly(), app.Configuration, "data-acquisition");
 }
 

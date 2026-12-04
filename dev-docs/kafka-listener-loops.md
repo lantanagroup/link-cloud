@@ -156,8 +156,8 @@ That is why only the busy time has a limit.
 registration. It names each listener that has failed or has been busy past the limit, and its `data` lists
 every listener's state. `MaxBusyTime` defaults to 10 minutes, twice Kafka's default `max.poll.interval.ms`:
 a handler busy longer than that has already been dropped from its consumer group. Set it per service
-under `KafkaListenerHealth:MaxBusyTime` (for example `"00:15:00"`) for a service whose messages legitimately
-take longer.
+under `KafkaListenerHealth:MaxBusyTime`, an ISO 8601 duration (for example `"PT15M"`), for a service whose
+messages legitimately take longer.
 
 **Two endpoints.** A service registers the check with `AddKafkaListenersHealthCheck(configuration)` on its
 `AddHealthChecks()` chain and maps `MapLivenessHealthChecks(...)` next to its `/health`:

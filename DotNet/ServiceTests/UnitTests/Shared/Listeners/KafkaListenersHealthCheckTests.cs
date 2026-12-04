@@ -96,7 +96,7 @@ public class KafkaListenersHealthCheckTests
 
     private Task<HealthCheckResult> CheckAsync(params IHostedService[] hostedServices)
     {
-        var settings = Options.Create(new KafkaListenerHealthSettings { MaxBusyTime = MaxBusyTime });
+        var settings = Options.Create(new KafkaListenerHealthSettings { MaxBusyTime = "PT10M" });
         var check = new KafkaListenersHealthCheck(hostedServices, settings, _time);
 
         return check.CheckHealthAsync(new HealthCheckContext());
