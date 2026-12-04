@@ -1400,6 +1400,7 @@
           "PemUtils": "[3.0.0.82, )",
           "SSH.NET": "[2026.0.1, )",
           "Serilog.AspNetCore": "[8.0.3, )",
+          "Serilog.Enrichers.Environment": "[2.3.0, )",
           "Serilog.Enrichers.Span": "[3.1.0, )",
           "Serilog.Exceptions": "[8.4.0, )",
           "Serilog.Expressions": "[4.0.0, )",
@@ -1443,6 +1444,7 @@
           "Microsoft.VisualStudio.Azure.Containers.Tools.Targets": "[1.23.0, )",
           "Normalization.Engine": "[1.0.0, )",
           "Serilog.AspNetCore": "[8.0.3, )",
+          "Serilog.Enrichers.Environment": "[2.3.0, )",
           "Serilog.Enrichers.Span": "[3.1.0, )",
           "Serilog.Exceptions": "[8.4.0, )",
           "Serilog.Expressions": "[4.0.0, )",
@@ -1475,6 +1477,7 @@
           "Quartz": "[3.18.1, )",
           "Quartz.Serialization.Json": "[3.18.1, )",
           "Serilog.AspNetCore": "[8.0.3, )",
+          "Serilog.Enrichers.Environment": "[2.3.0, )",
           "Serilog.Enrichers.Span": "[3.1.0, )",
           "Serilog.Exceptions": "[8.4.0, )",
           "Serilog.Expressions": "[4.0.0, )",
@@ -1505,6 +1508,7 @@
           "Quartz.Extensions.DependencyInjection": "[3.18.1, )",
           "Quartz.Extensions.Hosting": "[3.18.1, )",
           "Serilog.AspNetCore": "[8.0.3, )",
+          "Serilog.Enrichers.Environment": "[2.3.0, )",
           "Serilog.Enrichers.Span": "[3.1.0, )",
           "Serilog.Exceptions": "[8.4.0, )",
           "Serilog.Expressions": "[4.0.0, )",
@@ -2250,6 +2254,15 @@
           "Serilog.Sinks.Console": "5.0.0",
           "Serilog.Sinks.Debug": "2.0.0",
           "Serilog.Sinks.File": "5.0.0"
+        }
+      },
+      "Serilog.Enrichers.Environment": {
+        "type": "CentralTransitive",
+        "requested": "[2.3.0, )",
+        "resolved": "2.3.0",
+        "contentHash": "AdZXURQ0dQCCjst3Jn3lwFtGicWjGE4wov9E5BPc4N5cruGmd2y9wprCYEjFteU84QMbxk35fpeTuHs6M4VGYw==",
+        "dependencies": {
+          "Serilog": "2.3.0"
         }
       },
       "Serilog.Enrichers.Span": {

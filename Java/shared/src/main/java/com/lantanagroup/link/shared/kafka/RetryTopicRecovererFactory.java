@@ -49,6 +49,30 @@ public final class RetryTopicRecovererFactory {
             KafkaRetryConfig config,
             Set<Class<? extends Throwable>> nonRetryable,
             BiConsumer<ConsumerRecord<?, ?>, Exception> onDeadLetter) {
+        return create(kafkaTemplate, retryTopic, errorTopic, config, nonRetryable, null, onDeadLetter);
+    }
+
+    /**
+     * @param kafkaTemplate    template used to publish to the resolved topic
+     * @param retryTopic       destination for transient failures with attempts remaining
+     * @param errorTopic       destination (dead-letter) for disabled/poison/exhausted failures
+     * @param config           retry policy (attempt count, per-attempt backoff, disable flag)
+     * @param nonRetryable     exception types that are poison anywhere in the cause chain
+     * @param beforeDeadLetter optional hook run before a record is dead-lettered (never on retry), for
+     *                         work the record must not be dead-lettered without. If it throws, the record
+     *                         is not dead-lettered and is redelivered, so it must be safe to repeat; may
+     *                         be null
+     * @param onDeadLetter     optional hook run after a record is durably dead-lettered (never on retry) —
+     *                         the safe moment to release the record's side resources; may be null
+     */
+    public static RetryTopicRecoverer create(
+            KafkaTemplate<?, ?> kafkaTemplate,
+            String retryTopic,
+            String errorTopic,
+            KafkaRetryConfig config,
+            Set<Class<? extends Throwable>> nonRetryable,
+            BiConsumer<ConsumerRecord<?, ?>, Exception> beforeDeadLetter,
+            BiConsumer<ConsumerRecord<?, ?>, Exception> onDeadLetter) {
 
         // The single routing decision. Both the destination resolver below and the recoverer's log line
         // are derived from this, so a record can never be dead-lettered while the log reports a retry.
@@ -88,6 +112,7 @@ public final class RetryTopicRecovererFactory {
                 config::backoffMsForAttempt,
                 delegate,
                 decide,
+                beforeDeadLetter,
                 onDeadLetter);
     }
 
