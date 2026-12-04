@@ -2,6 +2,7 @@ import { test as base, expect } from '@playwright/test';
 import { ApiMock } from './api-mock';
 import { dmrpOff } from '../fixtures/dmrp';
 import { vendors, vendorVersions } from '../fixtures/vendors';
+import { stuckReportCount } from '../fixtures/report-summaries';
 import { AppConfigOverrides, injectAppConfig } from './app-config';
 
 export interface E2eFixtures {
@@ -84,6 +85,20 @@ export const test = base.extend<E2eFixtures>({
       api.mock('GET /api/dmrp/dmrp-status', dmrpOff);
       api.mock('GET /api/vendor', vendors);
       api.mock('GET /api/VendorVersion', vendorVersions);
+      // The landing page asks how many reports are stuck, and any unknown route ends up there. Only
+      // that request (one record, first page) is answered here: a report list requested without a
+      // fixture is still unmatched, the stuck list included.
+      api.mock('GET /api/aggregate/reports/summaries', async (route) => {
+        const request = route.request();
+        const url = new URL(request.url());
+        const query = url.searchParams;
+        if (query.get('stuck') === 'true' && query.get('pageSize') === '1' && query.get('pageNumber') === '1') {
+          await route.fulfill({ status: 200, json: stuckReportCount(0) });
+          return;
+        }
+        api.unmatched.push({ method: request.method(), url: request.url(), postData: request.postData() });
+        await route.fulfill({ status: 404, json: { error: `No e2e fixture for GET ${url.pathname}` } });
+      });
       await use(api);
       // Every unmocked /api call surfaced a 404 (and usually an error toast) in the app.
       // Fail loudly and name the endpoints, so missing fixtures never pass silently.

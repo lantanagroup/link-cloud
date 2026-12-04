@@ -30,13 +30,18 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
         Task<ReportScheduleModel> SingleAsync(Expression<Func<ReportSchedule, bool>> predicate, CancellationToken cancellationToken = default);
 
+        /// <param name="stuckBefore">
+        /// When set, only stuck reports are returned: not finished, not soft-deleted (whatever
+        /// <paramref name="includeDeleted"/> says), and with both the reporting period end and the creation
+        /// date strictly before this moment. Pass <see cref="StuckReportRule.Cutoff"/>.
+        /// </param>
         Task<PagedConfigModel<ReportScheduleModel>> SearchAsync(
             string? facilityId, Frequency? frequency, string? reportType,
             DateTime? reportStartDate, DateTime? reportEndDate,
             ScheduleStatus[]? statuses, bool? endOfReportPeriodJobHasRun,
             bool includeDeleted, string? sortBy, SortOrder? sortOrder,
             int pageSize, int pageNumber, CancellationToken cancellationToken = default,
-            DateOnly? createDate = null, Guid? id = null);
+            DateOnly? createDate = null, Guid? id = null, DateTimeOffset? stuckBefore = null);
 
         Task UpdateReportsDeletedStatusForFacility(
             string facilityId, bool deleted, CancellationToken cancellationToken = default);
@@ -259,9 +264,23 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             ScheduleStatus[]? statuses, bool? endOfReportPeriodJobHasRun,
             bool includeDeleted, string? sortBy, SortOrder? sortOrder,
             int pageSize, int pageNumber, CancellationToken cancellationToken = default,
-            DateOnly? createDate = null, Guid? id = null)
+            DateOnly? createDate = null, Guid? id = null, DateTimeOffset? stuckBefore = null)
         {
             Expression<Func<ReportSchedule, bool>> predicate = x => true;
+
+            if (stuckBefore.HasValue)
+            {
+                // "The later of the two dates is before the cutoff" is the same as "both are before it", which
+                // needs no date arithmetic in SQL. CreateDate is stored in UTC without an offset.
+                var terminalStatuses = ScheduleStatusExtensions.TerminalStatuses;
+                var cutoff = stuckBefore.Value.ToUniversalTime();
+                var cutoffUtc = cutoff.UtcDateTime;
+
+                predicate = predicate.And(q => !terminalStatuses.Contains(q.Status)
+                                               && (!q.IsDeleted.HasValue || q.IsDeleted == false)
+                                               && q.ReportEndDate < cutoff
+                                               && q.CreateDate < cutoffUtc);
+            }
 
             if (id.HasValue)
                 predicate = predicate.And(q => q.Id == id.Value);

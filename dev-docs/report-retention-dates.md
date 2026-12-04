@@ -21,7 +21,7 @@ that finished without submitting, and the second moves on every later edit.
   moved, so a regenerate that resubmits a report does not restart its clock.
 - A report that never finished ages from `SoftDeletedDate`. One that is never soft-deleted has no
   clock at all and is never selected; [LEGLINK-1530](https://lantana.atlassian.net/browse/LEGLINK-1530)
-  warns when such a report is stuck.
+  warns when such a report is stuck (see [stuck-report-warning.md](stuck-report-warning.md)).
 - Restoring a soft-deleted report clears `SoftDeletedDate`. Deleting it again records the new date.
 
 Both columns are `datetimeoffset(7)` and always hold UTC, like `ReportStartDate` and
