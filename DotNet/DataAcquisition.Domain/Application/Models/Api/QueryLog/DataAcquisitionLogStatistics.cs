@@ -37,3 +37,15 @@ public class DataAcquisitionLogStatistics
 }
 
 public record ResourceCompletionTime(string ResourceType, long CompletionTimeMilliseconds);
+
+/// <summary>
+/// Earliest and latest execution dates, and the acquired-resource total, for one report.
+/// Same logs as <see cref="DataAcquisitionLogStatistics.TotalResourcesAcquired"/>:
+/// completed and not deleted. Dates ignore logs whose execution date is null.
+/// </summary>
+public sealed class CompletedAcquisition
+{
+    public DateTime? EarliestExecutionDate { get; init; }
+    public DateTime? LatestExecutionDate { get; init; }
+    public int TotalResourcesAcquired { get; init; }
+}

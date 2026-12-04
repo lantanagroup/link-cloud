@@ -45,6 +45,18 @@ public class DataAcquisitionReportSummaryApiModel
 }
 
 /// <summary>
+/// Earliest and latest execution dates and the acquired-resource total for one report.
+/// Same completed, non-deleted logs as <see cref="DataAcquisitionReportSummaryApiModel.TotalResourcesAcquired"/>.
+/// </summary>
+public class DataAcquisitionCompletedAcquisitionApiModel
+{
+    public string ReportId { get; set; } = string.Empty;
+    public DateTime? EarliestExecutionDate { get; set; }
+    public DateTime? LatestExecutionDate { get; set; }
+    public int TotalResourcesAcquired { get; set; }
+}
+
+/// <summary>
 /// Completed acquisition count for one patient and resource type.
 /// Produced by a single group-by on the resource-id table.
 /// </summary>

@@ -786,8 +786,8 @@ public class ReportManifestProducerTests
                 new PatientFileLength("patient-a.ndjson", 10)
             ]);
         harness.DataAcquisition
-            .Setup(c => c.GetReportSummaryAsync(harness.Schedule.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new DataAcquisitionReportSummaryApiModel
+            .Setup(c => c.GetCompletedAcquisitionAsync(harness.Schedule.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DataAcquisitionCompletedAcquisitionApiModel
             {
                 TotalResourcesAcquired = 12,
                 EarliestExecutionDate = new DateTime(2025, 1, 2, 3, 4, 5, DateTimeKind.Utc),
@@ -863,7 +863,7 @@ public class ReportManifestProducerTests
     {
         var harness = new Harness();
         harness.DataAcquisition
-            .Setup(c => c.GetReportSummaryAsync(harness.Schedule.Id, It.IsAny<CancellationToken>()))
+            .Setup(c => c.GetCompletedAcquisitionAsync(harness.Schedule.Id, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new DataAcquisitionUnavailableException("down"));
 
         var ex = await Assert.ThrowsAsync<DataAcquisitionUnavailableException>(
@@ -882,7 +882,7 @@ public class ReportManifestProducerTests
     {
         var harness = new Harness();
         harness.DataAcquisition
-            .Setup(c => c.GetReportSummaryAsync(harness.Schedule.Id, It.IsAny<CancellationToken>()))
+            .Setup(c => c.GetCompletedAcquisitionAsync(harness.Schedule.Id, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new DataAcquisitionUnavailableException("down"));
 
         var ex = await Assert.ThrowsAsync<DataAcquisitionUnavailableException>(
@@ -1121,8 +1121,8 @@ public class ReportManifestProducerTests
                 .ReturnsAsync([]);
 
             DataAcquisition
-                .Setup(c => c.GetReportSummaryAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new DataAcquisitionReportSummaryApiModel());
+                .Setup(c => c.GetCompletedAcquisitionAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new DataAcquisitionCompletedAcquisitionApiModel());
 
             var submitPayloadProducer = new SubmitPayloadProducer(
                 scopeFactory,

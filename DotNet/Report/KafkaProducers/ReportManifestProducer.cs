@@ -322,7 +322,7 @@ namespace LantanaGroup.Link.Report.KafkaProducers
         {
             var resourceCounts = await _reportEntryManager.GetSubmittedResourceCountsAsync(schedule.Id, cancellationToken);
             var fileLengths = await _blobStorageService.GetPatientFileLengthsAsync(schedule, patientIds, cancellationToken);
-            var acquisition = await _dataAcquisitionSummaryClient.GetReportSummaryAsync(schedule.Id, cancellationToken);
+            var acquisition = await _dataAcquisitionSummaryClient.GetCompletedAcquisitionAsync(schedule.Id, cancellationToken);
 
             var children = new List<Extension>
             {
@@ -376,7 +376,7 @@ namespace LantanaGroup.Link.Report.KafkaProducers
             });
         }
 
-        private static Extension DataAcquisitionElement(DataAcquisitionReportSummaryApiModel acquisition)
+        private static Extension DataAcquisitionElement(DataAcquisitionCompletedAcquisitionApiModel acquisition)
         {
             var children = new List<Extension>();
             if (acquisition.EarliestExecutionDate is DateTime earliest)

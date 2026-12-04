@@ -157,8 +157,8 @@ namespace IntegrationTests.Report
                 new DataAcquisitionRequestedProducer(sp.GetRequiredService<IServiceScopeFactory>(), DataAcquisitionRequestedKafkaProducerMock.Object));
 
             DataAcquisitionSummaryClientMock
-                .Setup(c => c.GetReportSummaryAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(new DataAcquisitionReportSummaryApiModel());
+                .Setup(c => c.GetCompletedAcquisitionAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new DataAcquisitionCompletedAcquisitionApiModel());
 
             builder.Services.AddTransient<ReportManifestProducer>(sp =>
                 new ReportManifestProducer(

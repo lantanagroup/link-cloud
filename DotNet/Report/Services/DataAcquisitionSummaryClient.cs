@@ -16,11 +16,17 @@ public interface IDataAcquisitionSummaryClient
     /// Completed-log summary for one report. Dates are null when no completed log has an execution date.
     /// </summary>
     Task<DataAcquisitionReportSummaryApiModel> GetReportSummaryAsync(Guid reportScheduleId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Earliest and latest execution dates and the acquired-resource total for one report.
+    /// Dates are null when no completed log has an execution date.
+    /// </summary>
+    Task<DataAcquisitionCompletedAcquisitionApiModel> GetCompletedAcquisitionAsync(Guid reportScheduleId, CancellationToken cancellationToken);
 }
 
 /// <summary>
-/// Reads the existing data-acquisition report summary at manifest time. MeasureEval can request another
-/// acquisition after the first wave, so the summary has to be read when the manifest is built.
+/// Reads data-acquisition totals when a manifest is built. MeasureEval can request another
+/// acquisition after the first wave, so the totals have to be read at that moment.
 /// </summary>
 public class DataAcquisitionSummaryClient : IDataAcquisitionSummaryClient
 {
@@ -49,22 +55,58 @@ public class DataAcquisitionSummaryClient : IDataAcquisitionSummaryClient
         _createSystemToken = createSystemToken ?? throw new ArgumentNullException(nameof(createSystemToken));
     }
 
-    public async Task<DataAcquisitionReportSummaryApiModel> GetReportSummaryAsync(Guid reportScheduleId, CancellationToken cancellationToken)
+    /// <summary>
+    /// Bounds the manifest's acquisition read. The query is a few seeks for one report, so a hung call
+    /// fails this request instead of waiting out the factory client's 100 second default.
+    /// </summary>
+    public static readonly TimeSpan CompletedAcquisitionTimeout = TimeSpan.FromSeconds(15);
+
+    public Task<DataAcquisitionReportSummaryApiModel> GetReportSummaryAsync(Guid reportScheduleId, CancellationToken cancellationToken)
+    {
+        return GetAsync<DataAcquisitionReportSummaryApiModel>(
+            reportScheduleId,
+            $"data-acquisition/acquisition-logs/report/{reportScheduleId:D}/summary",
+            timeout: null,
+            "summary",
+            cancellationToken);
+    }
+
+    public Task<DataAcquisitionCompletedAcquisitionApiModel> GetCompletedAcquisitionAsync(Guid reportScheduleId, CancellationToken cancellationToken)
+    {
+        return GetAsync<DataAcquisitionCompletedAcquisitionApiModel>(
+            reportScheduleId,
+            $"data-acquisition/acquisition-logs/report/{reportScheduleId:D}/completed-acquisition",
+            CompletedAcquisitionTimeout,
+            "completed acquisition",
+            cancellationToken);
+    }
+
+    private async Task<T> GetAsync<T>(
+        Guid reportScheduleId,
+        string relativePath,
+        TimeSpan? timeout,
+        string what,
+        CancellationToken cancellationToken)
     {
         var baseUrl = _serviceRegistry.Value.DataAcquisitionServiceApiUrl;
         if (string.IsNullOrWhiteSpace(baseUrl))
         {
-            throw Unavailable(reportScheduleId, "the service URL is not configured");
+            throw Unavailable(reportScheduleId, what, "the service URL is not configured");
         }
 
         var allowAnonymous = _linkBearerServiceOptions.Value.AllowAnonymous;
         var signingKey = _linkTokenServiceConfig.Value.SigningKey;
         if (!allowAnonymous && string.IsNullOrEmpty(signingKey))
         {
-            throw Unavailable(reportScheduleId, "the system token signing key is not configured");
+            throw Unavailable(reportScheduleId, what, "the system token signing key is not configured");
         }
 
         var httpClient = _httpClientFactory.CreateClient();
+        if (timeout is TimeSpan limit)
+        {
+            httpClient.Timeout = limit;
+        }
+
         if (!allowAnonymous)
         {
             try
@@ -74,11 +116,11 @@ public class DataAcquisitionSummaryClient : IDataAcquisitionSummaryClient
             }
             catch (Exception ex)
             {
-                throw Unavailable(reportScheduleId, inner: ex);
+                throw Unavailable(reportScheduleId, what, inner: ex);
             }
         }
 
-        var endpoint = $"{baseUrl.TrimEnd('/')}/data-acquisition/acquisition-logs/report/{reportScheduleId:D}/summary";
+        var endpoint = $"{baseUrl.TrimEnd('/')}/{relativePath}";
 
         HttpResponseMessage response;
         try
@@ -91,7 +133,7 @@ public class DataAcquisitionSummaryClient : IDataAcquisitionSummaryClient
         }
         catch (Exception ex)
         {
-            throw Unavailable(reportScheduleId, inner: ex);
+            throw Unavailable(reportScheduleId, what, inner: ex);
         }
 
         using (response)
@@ -99,17 +141,18 @@ public class DataAcquisitionSummaryClient : IDataAcquisitionSummaryClient
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogError(
-                    "Data acquisition summary request failed (ReportId = {ReportId}, StatusCode = {StatusCode}).",
+                    "Data acquisition {What} request failed (ReportId = {ReportId}, StatusCode = {StatusCode}).",
+                    what,
                     reportScheduleId,
                     (int)response.StatusCode);
-                throw Unavailable(reportScheduleId, $"status code {(int)response.StatusCode}");
+                throw Unavailable(reportScheduleId, what, $"status code {(int)response.StatusCode}");
             }
 
             try
             {
                 var json = await response.Content.ReadAsStringAsync(cancellationToken);
-                var summary = JsonSerializer.Deserialize<DataAcquisitionReportSummaryApiModel>(json, JsonOptions);
-                return summary ?? throw Unavailable(reportScheduleId, "the response was empty");
+                var body = JsonSerializer.Deserialize<T>(json, JsonOptions);
+                return body ?? throw Unavailable(reportScheduleId, what, "the response was empty");
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -121,16 +164,16 @@ public class DataAcquisitionSummaryClient : IDataAcquisitionSummaryClient
             }
             catch (Exception ex)
             {
-                throw Unavailable(reportScheduleId, inner: ex);
+                throw Unavailable(reportScheduleId, what, inner: ex);
             }
         }
     }
 
-    private static DataAcquisitionUnavailableException Unavailable(Guid reportScheduleId, string? reason = null, Exception? inner = null)
+    private static DataAcquisitionUnavailableException Unavailable(Guid reportScheduleId, string what, string? reason = null, Exception? inner = null)
     {
         var detail = string.IsNullOrEmpty(reason) ? string.Empty : $" because {reason}";
         return new DataAcquisitionUnavailableException(
-            $"Data acquisition summary could not be retrieved{detail} (ReportId = {reportScheduleId:D}).",
+            $"Data acquisition {what} could not be retrieved{detail} (ReportId = {reportScheduleId:D}).",
             inner);
     }
 }
