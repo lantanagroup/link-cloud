@@ -134,7 +134,7 @@ Both topics carry a `PayloadType` enum: `MeasureReportSubmissionEntry` (per pati
 
 All commit Kafka offsets manually (`EnableAutoCommit = false`); per-message handlers must be idempotent.
 
-A .NET listener loop must never end quietly while its service keeps running: it waits on a missing topic and stops the host on anything it can't recover from. Every single-topic listener, `BaseListener` included, derives from `KafkaListenerService<TKey, TValue>`, which owns the consume loop and enforces this. The shared `RetryListener`, which subscribes to several topics, keeps a loop of its own. See [dev-docs/kafka-listener-loops.md](dev-docs/kafka-listener-loops.md).
+A .NET listener loop must never end quietly while its service keeps running: it waits on a missing topic and stops the host on anything it can't recover from. Every single-topic listener, `BaseListener` included, derives from `KafkaListenerService<TKey, TValue>`, which owns the consume loop and enforces this. The shared `RetryListener`, which subscribes to several topics, keeps a loop of its own. The base class also reports what each loop is doing, so a listener stuck on one message fails the `/health/live` liveness check. See [dev-docs/kafka-listener-loops.md](dev-docs/kafka-listener-loops.md).
 
 #### Kafka key strategy is intentional per topic
 
