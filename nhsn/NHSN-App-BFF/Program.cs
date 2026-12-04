@@ -310,7 +310,7 @@ static TokenValidationParameters CreateValidationParameters(NhsnJwtSettings sett
         TryAllIssuerSigningKeys = true,
         ValidateIssuerSigningKey = true,
         IssuerSigningKey = issuerSigningKey,
-        ValidAlgorithms = [SecurityAlgorithms.EcdsaSha256],
+        ValidAlgorithms = [SecurityAlgorithms.EcdsaSha256, SecurityAlgorithms.RsaSha256],
         ValidateIssuer = true,
         ValidIssuer = settings.Issuer,
         ValidateAudience = !string.IsNullOrWhiteSpace(settings.Audience),
