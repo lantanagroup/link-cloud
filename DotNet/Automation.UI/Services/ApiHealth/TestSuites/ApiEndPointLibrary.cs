@@ -329,6 +329,9 @@ public static class ApiEndPointLibrary
         [ReportSteps.ReportSummaries200HasData] = new EndpointMeta("Returns report summaries for the seeded facility.", "GET /api/schedules/summaries"),
         [ReportSteps.ReportSummaryGet200HasData] = new EndpointMeta("Returns the summary for the seeded report schedule.", "GET /api/schedules/{reportScheduleId}/summary"),
         [ReportSteps.ReportSummaryGet404] = new EndpointMeta("Returns not-found for an unknown report-schedule summary.", "GET /api/schedules/{reportScheduleId}/summary"),
+        [ReportSteps.ManifestGet404] = new EndpointMeta("Returns not-found for an unknown schedule manifest. A missing schedule shows the route is reachable.", "GET /api/schedules/{id}/manifest"),
+        [ReportSteps.ManifestGet400BadGuid] = new EndpointMeta("Rejects a schedule manifest request whose id is not a guid.", "GET /api/schedules/{id}/manifest"),
+        [ReportSteps.SearchEntries200] = new EndpointMeta("Returns an empty page of report entries for an unknown facility.", "GET /api/entries/search"),
         [ReportSteps.ResourceGet200HasData] = new EndpointMeta(ReportSteps.ResourceGet200HasData, "GET /api/resources/{id}", "Resource rows are intentionally not persisted for seeded runs in this environment, so no deterministic resource id exists.")
     };
 
@@ -679,6 +682,8 @@ public static class ApiEndPointLibrary
         public const string ReportSummaries200HasData = "Report Summaries GET → 200 (has data)";
         public const string ReportSummaryGet200HasData = "Report Summary GET → 200 (has data)";
         public const string ReportSummaryGet404 = "Report Summary GET → 404";
+        public const string ManifestGet404 = "Manifest GET → 404";
+        public const string ManifestGet400BadGuid = "Manifest GET → 400 (bad guid)";
         public const string SoftDelete400BadGuid = "SoftDelete → 400 (bad guid)";
         public const string SoftDelete404 = "SoftDelete → 404";
         public const string SoftDelete204 = "SoftDelete → 204";
@@ -704,6 +709,7 @@ public static class ApiEndPointLibrary
         public const string EntryByPatient400BadGuid = "Entry By Patient → 400 (bad guid)";
         public const string EntriesByPatient200HasData = "Entries By Patient → 200 (has data)";
         public const string EntriesByPatient404 = "Entries By Patient → 404";
+        public const string SearchEntries200 = "Search Entries → 200";
         public const string ResourceGet200HasData = "Resource GET → 200 (has data)";
         public const string ResourceGet404 = "Resource GET → 404";
         public const string ResourceGet400BadGuid = "Resource GET → 400 (bad guid)";
