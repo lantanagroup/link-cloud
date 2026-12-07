@@ -2,6 +2,8 @@ package com.lantanagroup.link.validation.services;
 
 import com.lantanagroup.link.validation.entities.Category;
 import com.lantanagroup.link.validation.entities.Result;
+import com.lantanagroup.link.validation.enums.Severity;
+import com.lantanagroup.link.validation.models.FindingDto;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CanonicalType;
 import org.hl7.fhir.r4.model.CodeType;
@@ -24,9 +26,10 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Builds the single pre-qualification {@link OperationOutcome} written to the patient NDJSON: one issue
- * per <em>submitted</em> category (a category with {@code submit=true}) and source profile that has at
- * least one finding. See LEGLINK-425 and LEGLINK-1172.
+ * Builds the single pre-qualification {@link OperationOutcome} written to the patient NDJSON. For the legacy
+ * validator, {@link #build} writes one issue per <em>submitted</em> category (a category with {@code submit=true})
+ * and source profile that has at least one finding. See LEGLINK-425 and LEGLINK-1172. For the rubric engine,
+ * {@link #buildFromRubric} writes one issue per failed rubric check instead.
  */
 @Component
 public class PreQualOperationOutcomeBuilder {
@@ -42,6 +45,10 @@ public class PreQualOperationOutcomeBuilder {
             "Bundle.entry[%d].resource.ofType(MeasureReport).where(id = '%s').extension[0]";
 
     public record MeasureReportRef(int index, String id) {
+    }
+
+    /** What an issue takes from one rubric check: its declared severity and its {@code failureMessage}. */
+    public record RubricCheckInfo(Severity severity, String failureMessage) {
     }
 
     private record IssueKey(String categoryId, String profile) {
@@ -92,18 +99,94 @@ public class PreQualOperationOutcomeBuilder {
                 issue.addExtension(new Extension(PQ_ISSUE_PROFILE_URL, new CanonicalType(key.profile())));
             }
             if (writeExpressions) {
-                // The id is checked as well as the ref: a null id formats to where(id = 'null'), valid
-                // FHIRPath that silently selects nothing. Omitting the locator is the honest outcome.
-                if (measureReport != null && measureReport.id() != null) {
-                    issue.addExpression(String.format(
-                            MEASURE_REPORT_LOCATOR, measureReport.index(), measureReport.id()));
-                } else {
-                    _logger.warn("No identifiable MeasureReport in the bundle; omitting the MeasureReport locator expression");
-                }
+                addMeasureReportLocator(issue, measureReport);
                 categoryResults.forEach(r -> issue.addExpression(r.getExpression()));
             }
         }
 
+        return Optional.of(finish(operationOutcome, patientId));
+    }
+
+    /**
+     * Builds the same OperationOutcome from rubric engine findings, with the rubric's checks in place of legacy
+     * categories: one issue per check that has an ERROR or WARNING finding, its {@code pq-issue-cat} being the
+     * check's id and its {@code details.text} the check's {@code failureMessage}. INFORMATION findings, which
+     * include those a check could not evaluate, are left out. Each finding becomes one expression, a locator for
+     * the resource it names; a finding naming no resource in the bundle has none.
+     *
+     * @param checks the rubric's checks by id; a finding whose check is missing still gets an issue, without
+     *               {@code details}
+     * @return empty when no finding qualifies. {@code measureReport} and {@code patientId} may be null.
+     */
+    public Optional<OperationOutcome> buildFromRubric(
+            List<FindingDto> findings, Map<String, RubricCheckInfo> checks, Bundle bundle,
+            MeasureReportRef measureReport, String patientId, boolean writeExpressions) {
+        Map<String, List<FindingDto>> byCheck = new LinkedHashMap<>();
+        for (FindingDto finding : findings == null ? List.<FindingDto>of() : findings) {
+            Severity severity = emittedSeverity(finding);
+            if (finding.getCheckId() == null || (severity != Severity.ERROR && severity != Severity.WARNING)) {
+                continue;
+            }
+            byCheck.computeIfAbsent(finding.getCheckId(), id -> new ArrayList<>()).add(finding);
+        }
+
+        if (byCheck.isEmpty()) {
+            return Optional.empty();
+        }
+
+        Map<String, String> locators = writeExpressions
+                ? InstanceAnchoredExpression.locatorsByReference(bundle)
+                : Map.of();
+        int unlocated = 0;
+
+        OperationOutcome operationOutcome = new OperationOutcome();
+        operationOutcome.setId(UUID.randomUUID().toString());
+
+        for (Map.Entry<String, List<FindingDto>> entry : byCheck.entrySet()) {
+            List<FindingDto> checkFindings = entry.getValue();
+            RubricCheckInfo check = checks == null ? null : checks.get(entry.getKey());
+
+            OperationOutcome.OperationOutcomeIssueComponent issue = operationOutcome.addIssue()
+                    .setSeverity(toIssueSeverity(issueSeverity(check, checkFindings)))
+                    .setCode(OperationOutcome.IssueType.PROCESSING);
+            if (check != null && check.failureMessage() != null && !check.failureMessage().isBlank()) {
+                issue.setDetails(new CodeableConcept().setText(check.failureMessage()));
+            }
+            issue.addExtension(new Extension(PQ_ISSUE_CAT_URL, new CodeType(entry.getKey())));
+
+            if (!writeExpressions) {
+                continue;
+            }
+            addMeasureReportLocator(issue, measureReport);
+            for (FindingDto finding : checkFindings) {
+                String locator = finding.getLocation() == null ? null : locators.get(finding.getLocation());
+                if (locator == null) {
+                    unlocated++;
+                    continue;
+                }
+                issue.addExpression(locator);
+            }
+        }
+
+        if (unlocated > 0) {
+            _logger.debug("{} rubric finding(s) name no resource with an id in the bundle; "
+                    + "their expressions are omitted", unlocated);
+        }
+        return Optional.of(finish(operationOutcome, patientId));
+    }
+
+    private void addMeasureReportLocator(
+            OperationOutcome.OperationOutcomeIssueComponent issue, MeasureReportRef measureReport) {
+        // The id is checked as well as the ref: a null id formats to where(id = 'null'), valid
+        // FHIRPath that silently selects nothing. Omitting the locator is the honest outcome.
+        if (measureReport == null || measureReport.id() == null) {
+            _logger.warn("No identifiable MeasureReport in the bundle; omitting the MeasureReport locator expression");
+            return;
+        }
+        issue.addExpression(String.format(MEASURE_REPORT_LOCATOR, measureReport.index(), measureReport.id()));
+    }
+
+    private OperationOutcome finish(OperationOutcome operationOutcome, String patientId) {
         if (patientId != null) {
             operationOutcome.addExtension(
                     new Extension(PQ_QUALIFYING_PATIENT_URL, new Reference("Patient/" + patientId)));
@@ -111,8 +194,29 @@ public class PreQualOperationOutcomeBuilder {
             _logger.warn("No patient id available; omitting the pq-qualifying-patient extension");
         }
         operationOutcome.addExtension(new Extension(OO_TOTAL_URL, new IntegerType(operationOutcome.getIssue().size())));
+        return operationOutcome;
+    }
 
-        return Optional.of(operationOutcome);
+    /** What the check emitted, before any category override moved it. */
+    private static Severity emittedSeverity(FindingDto finding) {
+        return finding.getOriginalSeverity() != null ? finding.getOriginalSeverity() : finding.getSeverity();
+    }
+
+    /** The check's own severity when it declares one, otherwise the worst its findings carry. */
+    private static Severity issueSeverity(RubricCheckInfo check, List<FindingDto> findings) {
+        if (check != null && check.severity() != null) {
+            return check.severity();
+        }
+        boolean anyError = findings.stream().anyMatch(f -> emittedSeverity(f) == Severity.ERROR);
+        return anyError ? Severity.ERROR : Severity.WARNING;
+    }
+
+    private static OperationOutcome.IssueSeverity toIssueSeverity(Severity severity) {
+        return switch (severity) {
+            case ERROR -> OperationOutcome.IssueSeverity.ERROR;
+            case WARNING -> OperationOutcome.IssueSeverity.WARNING;
+            case INFORMATION -> OperationOutcome.IssueSeverity.INFORMATION;
+        };
     }
 
     /** The first MeasureReport's entry position and id, or null when the bundle holds none. */

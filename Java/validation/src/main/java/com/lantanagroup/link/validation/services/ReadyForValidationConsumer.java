@@ -3,6 +3,8 @@ package com.lantanagroup.link.validation.services;
 import ca.uhn.fhir.context.FhirContext;
 import com.azure.core.util.BinaryData;
 import com.azure.storage.blob.BlobUrlParts;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lantanagroup.link.shared.Timer;
 import com.lantanagroup.link.shared.entities.PatientSubmissionModel;
@@ -15,6 +17,7 @@ import com.lantanagroup.link.shared.utils.LogUtils;
 import com.lantanagroup.link.validation.configs.PreQualificationConfig;
 import com.lantanagroup.link.validation.entities.Category;
 import com.lantanagroup.link.validation.entities.Result;
+import com.lantanagroup.link.validation.entities.RubricCheck;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.models.SubjectDto;
 import com.lantanagroup.link.validation.models.ValidationResultEnvelope;
@@ -39,7 +42,9 @@ import org.springframework.kafka.listener.ConsumerRecordRecoverer;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Service;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -153,15 +158,17 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
         List<Result> results;
         RubricResultStatus rubricStatus = null;
         UUID requestId = null;
+        ValidationResultEnvelope rubricEnvelope = null;
         if (bridgeEnabled) {
             RubricEngineResult engineResult = evaluateViaRubricEngine(correlationId, facilityId, patientId, reportId, bundle);
             results = engineResult.results();
             rubricStatus = engineResult.status();
             requestId = engineResult.requestId();
+            rubricEnvelope = engineResult.envelope();
         } else {
             results = validate(correlationId, facilityId, patientId, reportId, bundle);
         }
-        appendPreQualOperationOutcome(bundle, results, payloadUri, patientId);
+        appendPreQualOperationOutcome(bundle, results, rubricEnvelope, payloadUri, patientId);
         boolean isValid = checkIsValid(results, rubricStatus);
         produceValidationCompleteRecord(correlationId, facilityId, patientId, reportId, isValid, record.headers());
 
@@ -176,9 +183,11 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
         }
     }
 
-    /** Pairs the rubric engine's output with the rubric status (for the isValid gate) and the request id
-     * already minted for its rubric_result row, so it can be forwarded on {@link ShadowCompareEvent}. */
-    private record RubricEngineResult(List<Result> results, RubricResultStatus status, UUID requestId) {}
+    /** Pairs the rubric engine's output with the rubric status (for the isValid gate), the request id
+     * already minted for its rubric_result row, so it can be forwarded on {@link ShadowCompareEvent}, and the
+     * envelope itself, whose findings the pre-qualification OperationOutcome is built from. */
+    private record RubricEngineResult(
+            List<Result> results, RubricResultStatus status, UUID requestId, ValidationResultEnvelope envelope) {}
 
     /**
      * Sends the already-computed result to {@code ShadowValidationConsumer}, which runs the other
@@ -232,9 +241,14 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
         }
     }
 
-    /** Appends the pre-qualification OperationOutcome to the patient's own NDJSON blob, when enabled. */
+    /**
+     * Appends the pre-qualification OperationOutcome to the patient's own NDJSON blob, when enabled. Built from
+     * {@code rubricEnvelope}'s findings grouped by check when the rubric engine ran, otherwise from the legacy
+     * {@code results} grouped by category.
+     */
     private void appendPreQualOperationOutcome(
-            Bundle bundle, List<Result> results, String payloadUri, String patientId) {
+            Bundle bundle, List<Result> results, ValidationResultEnvelope rubricEnvelope, String payloadUri,
+            String patientId) {
         if (!preQualificationConfig.isWritePreQualOperationOutcome()) {
             return;
         }
@@ -251,19 +265,61 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
         }
         PreQualOperationOutcomeBuilder.MeasureReportRef measureReport =
                 preQualOperationOutcomeBuilder.resolveMeasureReport(bundle);
+        boolean writeExpressions = preQualificationConfig.isWriteExpressionsInOperationOutcome();
         // The record's patient id, which is also what the blob is named after - not a bundle lookup.
-        preQualOperationOutcomeBuilder
-                .build(results, measureReport, patientId,
-                        preQualificationConfig.isWriteExpressionsInOperationOutcome())
-                .ifPresent(operationOutcome -> {
-                    String line = fhirContext.newJsonParser().encodeResourceToString(operationOutcome);
-                    String blobName = BlobUrlParts.parse(payloadUri).getBlobName();
-                    // blobName derives from the payloadUri carried on the Kafka record, so sanitize it
-                    // before logging. The append uses the original, unmodified value.
-                    _logger.debug("Appending pre-qual OperationOutcome ({} issues) to blob {}",
-                            operationOutcome.getIssue().size(), LogUtils.sanitize(blobName));
-                    blobStorageService.appendResource(blobName, line);
-                });
+        Optional<OperationOutcome> built = rubricEnvelope != null
+                ? preQualOperationOutcomeBuilder.buildFromRubric(rubricEnvelope.getFindings(),
+                        rubricChecks(rubricEnvelope), bundle, measureReport, patientId, writeExpressions)
+                : preQualOperationOutcomeBuilder.build(results, measureReport, patientId, writeExpressions);
+        built.ifPresent(operationOutcome -> {
+            String line = fhirContext.newJsonParser().encodeResourceToString(operationOutcome);
+            String blobName = BlobUrlParts.parse(payloadUri).getBlobName();
+            // blobName derives from the payloadUri carried on the Kafka record, so sanitize it
+            // before logging. The append uses the original, unmodified value.
+            _logger.debug("Appending pre-qual OperationOutcome ({} issues) to blob {}",
+                    operationOutcome.getIssue().size(), LogUtils.sanitize(blobName));
+            blobStorageService.appendResource(blobName, line);
+        });
+    }
+
+    /**
+     * The checks of the rubric version that produced {@code envelope}, by id. Empty when they can't be looked up:
+     * the OperationOutcome is still written, its issues just carry no {@code details}.
+     */
+    private Map<String, PreQualOperationOutcomeBuilder.RubricCheckInfo> rubricChecks(
+            ValidationResultEnvelope envelope) {
+        Map<String, PreQualOperationOutcomeBuilder.RubricCheckInfo> checks = new HashMap<>();
+        if (envelope.getRubricId() == null) {
+            return checks;
+        }
+        List<RubricCheck> rubricChecks;
+        try {
+            rubricChecks = rubricExecutionService.resolveChecks(envelope.getRubricId(), envelope.getRubricVersion());
+        } catch (RuntimeException e) {
+            _logger.warn("Could not load the checks of rubric {} v{}; "
+                            + "the pre-qual OperationOutcome will carry no details",
+                    LogUtils.sanitize(envelope.getRubricId()), LogUtils.sanitize(envelope.getRubricVersion()), e);
+            return checks;
+        }
+        for (RubricCheck check : rubricChecks) {
+            checks.put(check.getCheckLocalId(), new PreQualOperationOutcomeBuilder.RubricCheckInfo(
+                    check.getSeverityOverride(), failureMessage(check)));
+        }
+        return checks;
+    }
+
+    private String failureMessage(RubricCheck check) {
+        if (check.getParametersJson() == null) {
+            return null;
+        }
+        try {
+            JsonNode message = objectMapper.readTree(check.getParametersJson()).path("failureMessage");
+            return message.isTextual() ? message.textValue() : null;
+        } catch (JsonProcessingException e) {
+            _logger.debug("Unreadable parameters on rubric check {}; no failureMessage",
+                    LogUtils.sanitize(check.getCheckLocalId()), e);
+            return null;
+        }
     }
 
     /**
@@ -390,7 +446,7 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
         }
 
         resultService.replacePatientResults(facilityId, reportId, patientId, outcome.results());
-        return new RubricEngineResult(outcome.results(), outcome.status(), envelope.getRequestId());
+        return new RubricEngineResult(outcome.results(), outcome.status(), envelope.getRequestId(), envelope);
     }
 
 

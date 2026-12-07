@@ -3,6 +3,8 @@ package com.lantanagroup.link.validation.services;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Resource;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -60,5 +62,33 @@ public final class InstanceAnchoredExpression {
                 .append(ID_FILTER_OPEN).append(id).append(ID_FILTER_CLOSE)
                 .append(expression, prefixEnd, expression.length())
                 .toString();
+    }
+
+    /**
+     * Maps each entry whose resource has a usable id, keyed {@code Type/id}, to a locator for that instance in
+     * the same form {@link #anchor} produces: {@code Bundle.entry[3].resource.ofType(DiagnosticReport).where(id =
+     * 'dr-1')}. Entries without a usable id are left out, so a caller finds no locator rather than a dead one.
+     */
+    public static Map<String, String> locatorsByReference(Bundle bundle) {
+        Map<String, String> locators = new HashMap<>();
+        if (bundle == null) {
+            return locators;
+        }
+        var entries = bundle.getEntry();
+        for (int index = 0; index < entries.size(); index++) {
+            Resource resource = entries.get(index).getResource();
+            if (resource == null) {
+                continue;
+            }
+            String id = resource.getIdElement().getIdPart();
+            if (id == null || !FHIR_ID.matcher(id).matches()) {
+                continue;
+            }
+            String type = resource.fhirType();
+            String locator = "Bundle.entry[" + index + "].resource.ofType(" + type + ")"
+                    + ID_FILTER_OPEN + id + ID_FILTER_CLOSE;
+            locators.putIfAbsent(type + "/" + id, locator);
+        }
+        return locators;
     }
 }

@@ -10,6 +10,7 @@ import org.hl7.fhir.r4.model.Resource;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -276,5 +277,56 @@ class InstanceAnchoredExpressionTest {
         assertEquals("Bundle.entry[0].resource.ofType(Observation).code",
                 InstanceAnchoredExpression.anchor(
                         "Bundle.entry[0].resource.ofType(Observation).code", null));
+    }
+
+    // -------------------------------------------------------------------------
+    // locatorsByReference: a rubric finding names its resource as Type/id
+    // -------------------------------------------------------------------------
+
+    @Test
+    void locatorsByReference_mapsTypeAndIdToALocatorThatSelectsThatInstance() {
+        Patient patient = new Patient();
+        patient.setId("p-1");
+        Bundle bundle = bundleOf(patient, observation("obs-1"));
+
+        Map<String, String> locators = InstanceAnchoredExpression.locatorsByReference(bundle);
+
+        assertEquals("Bundle.entry[1].resource.ofType(Observation).where(id = 'obs-1')",
+                locators.get("Observation/obs-1"));
+        List<Base> selected = evaluate(bundle, locators.get("Observation/obs-1"));
+        assertEquals(1, selected.size());
+        assertEquals("obs-1", ((Observation) selected.get(0)).getIdElement().getIdPart());
+        assertEquals("Bundle.entry[0].resource.ofType(Patient).where(id = 'p-1')", locators.get("Patient/p-1"));
+    }
+
+    @Test
+    void locatorsByReference_resourceWithoutAUsableId_isLeftOut() {
+        Bundle bundle = bundleOf(new Observation(), observation("o'1"));
+
+        assertTrue(InstanceAnchoredExpression.locatorsByReference(bundle).isEmpty());
+    }
+
+    @Test
+    void locatorsByReference_sameTypeAndIdTwice_keepsTheFirstEntry() {
+        Bundle bundle = bundleOf(observation("obs-1"), observation("obs-1"));
+
+        assertEquals("Bundle.entry[0].resource.ofType(Observation).where(id = 'obs-1')",
+                InstanceAnchoredExpression.locatorsByReference(bundle).get("Observation/obs-1"));
+    }
+
+    @Test
+    void locatorsByReference_sameIdOnDifferentTypes_keepsBoth() {
+        Patient patient = new Patient();
+        patient.setId("x-1");
+        Map<String, String> locators =
+                InstanceAnchoredExpression.locatorsByReference(bundleOf(patient, observation("x-1")));
+
+        assertEquals(2, locators.size());
+        assertNotEquals(locators.get("Patient/x-1"), locators.get("Observation/x-1"));
+    }
+
+    @Test
+    void locatorsByReference_nullBundle_isEmpty() {
+        assertTrue(InstanceAnchoredExpression.locatorsByReference(null).isEmpty());
     }
 }

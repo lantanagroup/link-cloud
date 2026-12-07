@@ -10,8 +10,11 @@ import com.lantanagroup.link.shared.services.ReportClient;
 import com.lantanagroup.link.validation.configs.PreQualificationConfig;
 import com.lantanagroup.link.validation.entities.Category;
 import com.lantanagroup.link.validation.entities.Result;
+import com.lantanagroup.link.validation.entities.RubricCheck;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
+import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.SubjectDto;
+import com.lantanagroup.link.validation.models.FindingDto;
 import com.lantanagroup.link.validation.models.ValidationResultEnvelope;
 import com.lantanagroup.link.validation.records.BridgeOutcome;
 import com.lantanagroup.link.validation.records.ReadyForValidation;
@@ -24,6 +27,8 @@ import com.lantanagroup.link.validation.repositories.ResultRepository;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.OperationOutcome;
+import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -1148,5 +1153,87 @@ public class ReadyForValidationConsumerTest {
 
         // An appended event could still point at the blob, so it is left for the lifecycle rule.
         verify(shadowFindingsStore, never()).delete(any());
+    }
+
+    // -------------------------------------------------------------------------
+    // Rubric bridge: the pre-qual OperationOutcome is grouped by rubric check
+    // -------------------------------------------------------------------------
+
+    private static final String BRIDGE_RUBRIC_ID = "bare-minimum-requirements";
+    private static final String BRIDGE_RUBRIC_VERSION = "1.3.1";
+    private static final String BRIDGE_CHECK_ID = "diagnosticreport-category-required";
+
+    /**
+     * Runs the bridge with the pre-qual flag on and one failed finding for {@link #BRIDGE_CHECK_ID}, and returns
+     * the OperationOutcome handed to the encoder for the append.
+     */
+    private OperationOutcome captureBridgeOperationOutcome() throws Exception {
+        preQualificationConfig.setWritePreQualOperationOutcome(true);
+        stubBlobDownload();
+        IParser jsonParser = mock(IParser.class);
+        when(fhirContext.newJsonParser()).thenReturn(jsonParser);
+        ArgumentCaptor<IBaseResource> encoded = ArgumentCaptor.forClass(IBaseResource.class);
+        when(jsonParser.encodeResourceToString(encoded.capture()))
+                .thenReturn("{\"resourceType\":\"OperationOutcome\"}");
+
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder()
+                .rubricId(BRIDGE_RUBRIC_ID)
+                .rubricVersion(BRIDGE_RUBRIC_VERSION)
+                .findings(List.of(FindingDto.builder()
+                        .checkId(BRIDGE_CHECK_ID)
+                        .severity(Severity.ERROR)
+                        .location("DiagnosticReport/dr-1")
+                        .build()))
+                .build();
+        when(rubricExecutionService.evaluate(eq(RUBRIC_ID), isNull(), any(SubjectDto.class), any(Bundle.class), eq(true), isNull()))
+                .thenReturn(envelope);
+        when(legacyResultMapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID))
+                .thenReturn(new BridgeOutcome(Collections.emptyList(), RubricResultStatus.UNACCEPTABLE));
+
+        consumerWithBridgeEnabled.process(buildRecord(PAYLOAD_URI));
+
+        verify(blobStorageService).appendResource("myfile.ndjson", "{\"resourceType\":\"OperationOutcome\"}");
+        return (OperationOutcome) encoded.getValue();
+    }
+
+    @Test
+    void process_bridgeEnabledFlagOn_appendsOperationOutcomeGroupedByRubricCheck() throws Exception {
+        RubricCheck check = new RubricCheck();
+        check.setCheckLocalId(BRIDGE_CHECK_ID);
+        check.setSeverityOverride(Severity.ERROR);
+        check.setParametersJson("{\"expression\":\"DiagnosticReport.category.exists()\",\"failureMessage\":\"Missing category.\"}");
+        when(rubricExecutionService.resolveChecks(BRIDGE_RUBRIC_ID, BRIDGE_RUBRIC_VERSION)).thenReturn(List.of(check));
+
+        OperationOutcome oo = captureBridgeOperationOutcome();
+
+        assertEquals(1, oo.getIssue().size());
+        OperationOutcome.OperationOutcomeIssueComponent issue = oo.getIssue().get(0);
+        assertEquals(BRIDGE_CHECK_ID, issue.getExtensionByUrl(PreQualOperationOutcomeBuilder.PQ_ISSUE_CAT_URL)
+                .getValue().primitiveValue());
+        assertEquals("Missing category.", issue.getDetails().getText());
+        verify(categorizationService, never()).categorize(any());
+    }
+
+    @Test
+    void process_bridgeEnabledFlagOn_checksCannotBeLoaded_stillAppendsWithoutDetails() throws Exception {
+        when(rubricExecutionService.resolveChecks(BRIDGE_RUBRIC_ID, BRIDGE_RUBRIC_VERSION))
+                .thenThrow(new IllegalStateException("cache unavailable"));
+
+        OperationOutcome oo = captureBridgeOperationOutcome();
+
+        assertEquals(1, oo.getIssue().size());
+        assertFalse(oo.getIssue().get(0).hasDetails());
+    }
+
+    @Test
+    void process_bridgeEnabledFlagOn_unreadableCheckParameters_stillAppendsWithoutDetails() throws Exception {
+        RubricCheck check = new RubricCheck();
+        check.setCheckLocalId(BRIDGE_CHECK_ID);
+        check.setParametersJson("{not json");
+        when(rubricExecutionService.resolveChecks(BRIDGE_RUBRIC_ID, BRIDGE_RUBRIC_VERSION)).thenReturn(List.of(check));
+
+        OperationOutcome oo = captureBridgeOperationOutcome();
+
+        assertFalse(oo.getIssue().get(0).hasDetails());
     }
 }
