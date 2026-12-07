@@ -20,7 +20,11 @@ namespace LantanaGroup.Link.Report.Migrations
             // No facility has an NHSN org id when this column arrives, so the value every existing report
             // would resolve to is its facility id, which its folder is already named after. Storing it
             // fixes those reports too, so setting an org id mid-report can't mix identifiers in them.
-            migrationBuilder.Sql("UPDATE [ReportSchedule] SET [NhsnOrgId] = [FacilityId] WHERE [NhsnOrgId] IS NULL;");
+            //
+            // EXEC keeps the statement from being compiled with the rest of its batch: the generated
+            // idempotent script adds the column in the same batch, and SQL Server rejects a batch that
+            // names a column which does not exist yet.
+            migrationBuilder.Sql("EXEC(N'UPDATE [ReportSchedule] SET [NhsnOrgId] = [FacilityId] WHERE [NhsnOrgId] IS NULL;')");
         }
 
         /// <inheritdoc />

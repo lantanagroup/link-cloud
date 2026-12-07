@@ -1,4 +1,5 @@
-# Installs the dotnet-ef tool that matches the EF Core version of the commit being scripted.
+# Installs the dotnet-ef tool that matches the EF Core version of the commit being scripted,
+# and restores the project so the tool can read it.
 #
 # The schema jobs check out current_release before this runs, and that tag can be a .NET 8
 # release (EF Core 8) or a .NET 10 one (EF Core 10). A fixed tool version would only fit one
@@ -65,3 +66,16 @@ steps:
       dotnet tool install dotnet-ef --version "$version"
       dotnet tool restore
       dotnet tool run dotnet-ef --version
+
+# dotnet-ef 9 and later read the project's metadata through ResolvePackageAssets, which needs
+# obj/project.assets.json, so the project must be restored before any dotnet-ef command runs.
+# The 8.x tool did not need this. Restoring the startup project also restores the projects it
+# references, such as the .Domain and .Data projects that hold some services' migrations.
+- task: Bash@3
+  displayName: Restore ${{ parameters.projectDir }}
+  inputs:
+    targetType: inline
+    workingDirectory: ${{ parameters.projectDir }}
+    script: |
+      set -euo pipefail
+      dotnet restore

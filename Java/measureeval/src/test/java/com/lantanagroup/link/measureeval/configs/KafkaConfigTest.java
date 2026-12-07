@@ -16,9 +16,12 @@ import org.apache.kafka.common.PartitionInfo;
 import org.apache.kafka.common.serialization.Serializer;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.opencds.cqf.cql.engine.exception.CqlException;
+import org.opencds.cqf.cql.engine.exception.InvalidOperatorArgument;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.ListenerExecutionFailedException;
 import org.springframework.kafka.retrytopic.RetryTopicHeaders;
 import org.springframework.kafka.support.serializer.DelegatingByTypeSerializer;
 import org.springframework.kafka.support.serializer.DeserializationException;
@@ -92,6 +95,12 @@ class KafkaConfigTest {
         return RetryTopicRecovererFactory.isNonRetryable(t, KafkaConfig.NON_RETRYABLE);
     }
 
+    /** A failure raised inside CQL evaluation, shaped as the engine raises it: the cause wrapped in a CqlException. */
+    private static CqlException cqlEvaluationFailure() {
+        NullPointerException cause = new NullPointerException("Cannot invoke \"IPrimitiveType.getValueAsString()\"");
+        return new CqlException(cause.getMessage(), cause);
+    }
+
     @Test
     void validationException_isNonRetryable() {
         assertTrue(isNonRetryable(new ValidationException("Query Type is null.")));
@@ -124,6 +133,25 @@ class KafkaConfigTest {
         Throwable nested = new RuntimeException("wrapper",
                 new IllegalStateException("middle", new DataFormatException("bad fhir")));
         assertTrue(isNonRetryable(nested));
+    }
+
+    @Test
+    void cqlExceptionWrappingNullPointer_isNonRetryable() {
+        // The engine wraps whatever an expression throws: the observed failure was a
+        // NullPointerException in DynamicModelResolver.setValue, surfaced as a CqlException.
+        assertTrue(isNonRetryable(cqlEvaluationFailure()));
+    }
+
+    @Test
+    void cqlExceptionSubclass_isNonRetryable() {
+        // Engine errors are CqlException subclasses; the classifier matches by instance, not exact type.
+        assertTrue(isNonRetryable(new InvalidOperatorArgument("Expected Integer, found String")));
+    }
+
+    @Test
+    void listenerFailureWrappingCqlException_isNonRetryable() {
+        assertTrue(isNonRetryable(
+                new ListenerExecutionFailedException("Listener failed", cqlEvaluationFailure())));
     }
 
     @Test
@@ -228,6 +256,25 @@ class KafkaConfigTest {
         Exception nested = new RuntimeException("wrapper",
                 new IllegalStateException("middle", new DataFormatException("bad fhir")));
         assertEquals(ERROR_TOPIC, routedTopic(retryConfig(3, false), record(), nested));
+    }
+
+    @Test
+    void cqlEvaluationFailure_routesToError() {
+        // Evaluation runs in memory, so the same record fails the same way every time: no -Retry hop.
+        assertEquals(ERROR_TOPIC, routedTopic(retryConfig(3, false), record(), cqlEvaluationFailure()));
+    }
+
+    @Test
+    void listenerFailureWrappingCqlException_routesToError() {
+        Exception wrapped = new ListenerExecutionFailedException("Listener failed", cqlEvaluationFailure());
+        assertEquals(ERROR_TOPIC, routedTopic(retryConfig(3, false), record(), wrapped));
+    }
+
+    @Test
+    void resourceCacheUnavailable_withAttemptsRemaining_routesToRetry() {
+        // The cache read happens outside the engine; an outage there must still land in -Retry.
+        assertEquals(RETRY_TOPIC, routedTopic(retryConfig(3, false), record(),
+                new ResourceCacheUnavailableException("cache down", new RedisConnectionFailureException("x"))));
     }
 
     @Test
