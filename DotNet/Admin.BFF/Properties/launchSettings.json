@@ -30,7 +30,6 @@
         "ReverseProxy__Clusters__DataAcquisitionService__Destinations__destination1__Address": "http://localhost:8065",
         "ReverseProxy__Clusters__MeasureEvaluationService__Destinations__destination1__Address": "http://localhost:8067",
         "ReverseProxy__Clusters__NormalizationService__Destinations__destination1__Address": "http://localhost:8068",
-        "ReverseProxy__Clusters__NotificationService__Destinations__destination1__Address": "http://localhost:8069",
         "ReverseProxy__Clusters__ReportService__Destinations__destination1__Address": "http://localhost:8072",
         "ReverseProxy__Clusters__TenantService__Destinations__destination1__Address": "http://localhost:8074",
         "ReverseProxy__Clusters__QueryDispatchService__Destinations__destination1__Address": "http://localhost:8071",

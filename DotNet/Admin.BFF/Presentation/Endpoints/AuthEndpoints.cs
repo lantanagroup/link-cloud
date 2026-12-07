@@ -21,7 +21,7 @@ namespace LantanaGroup.Link.LinkAdmin.BFF.Presentation.Endpoints
             _authSchemaOptions = oauthOptions ?? throw new ArgumentNullException(nameof(oauthOptions));
         }
 
-        public void RegisterEndpoints(WebApplication app)
+        public void RegisterEndpoints(IEndpointRouteBuilder app)
         {
             var authEndpoints = app.MapGroup("/api")
                 .WithTags("Auth");

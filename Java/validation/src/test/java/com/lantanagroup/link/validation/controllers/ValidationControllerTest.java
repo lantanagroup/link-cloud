@@ -1,6 +1,7 @@
 package com.lantanagroup.link.validation.controllers;
 
 import ca.uhn.fhir.context.FhirContext;
+import com.lantanagroup.link.shared.http.ApiProblems;
 import com.lantanagroup.link.shared.services.ReportClient;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.models.ValidationResultEnvelope;
@@ -27,6 +28,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -93,19 +95,21 @@ class ValidationControllerTest {
         }
 
         @Test
-        @DisplayName("missing payload -> 400 envelope with errors[]")
+        @DisplayName("missing payload returns 400 Problem Details with validation errors")
         void evaluate_missingPayload() throws Exception {
             mockMvc.perform(post(BASE + "/v2/rubrics/piqi.core/$rubric-validate")
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{}"))
                     .andExpect(status().isBadRequest())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(jsonPath("$.status").value(400))
-                    .andExpect(jsonPath("$.message").value("Request validation failed"))
+                    .andExpect(jsonPath("$.traceId").isNotEmpty())
+                    .andExpect(jsonPath("$.detail").value("Request validation failed"))
                     .andExpect(jsonPath("$.errors[0]").value("payload: must not be null"));
         }
 
         @Test
-        @DisplayName("duplicate JSON key in payload -> 400 envelope (data is not silently dropped)")
+        @DisplayName("duplicate JSON key in payload returns 400 Problem Details")
         void evaluate_duplicateKeyRejected() throws Exception {
             // Same object carries "telecom" twice: the lenient default would keep the last and drop the
             // first (with its invalid entry), passing as ACCEPTABLE. It must be a hard 400 instead.
@@ -118,7 +122,7 @@ class ValidationControllerTest {
                             .content(body))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.status").value(400))
-                    .andExpect(jsonPath("$.message", containsString("Duplicate field")))
+                    .andExpect(jsonPath("$.detail", containsString("Duplicate field")))
                     .andExpect(jsonPath("$.data").doesNotExist());
         }
 
@@ -145,7 +149,7 @@ class ValidationControllerTest {
         }
 
         @Test
-        @DisplayName("uncaught exception -> 500 envelope 'An unexpected error occurred'")
+        @DisplayName("uncaught exception returns redacted 500 Problem Details")
         void evaluate_uncaughtException() throws Exception {
             when(rubricExecutionService.evaluate(eq("piqi.core"), isNull(), any(), eq(true), isNull()))
                     .thenThrow(new RuntimeException("boom"));
@@ -154,8 +158,10 @@ class ValidationControllerTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"payload\": {\"resourceType\": \"Patient\"}}"))
                     .andExpect(status().isInternalServerError())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                     .andExpect(jsonPath("$.status").value(500))
-                    .andExpect(jsonPath("$.message").value("An unexpected error occurred"))
+                    .andExpect(jsonPath("$.traceId").isNotEmpty())
+                    .andExpect(jsonPath("$.detail").value(ApiProblems.SERVER_ERROR_DETAIL))
                     .andExpect(jsonPath("$.data").doesNotExist())
                     .andExpect(jsonPath("$.errors").doesNotExist());
         }
@@ -164,6 +170,16 @@ class ValidationControllerTest {
     @Nested
     @DisplayName("POST /v2/rubrics/{rubricId}/versions/{semver}/$dry-run")
     class DryRun {
+
+        @Test
+        void missingPayloadReturnsProblemDetails() throws Exception {
+            mockMvc.perform(post(BASE + "/v2/rubrics/piqi.core/versions/1.0.0/$dry-run")
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(400))
+                    .andExpect(jsonPath("$.traceId").isNotEmpty());
+        }
 
         @Test
         @DisplayName("valid request -> 200, envelope with message 'Dry-run completed'")

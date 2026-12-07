@@ -33,6 +33,12 @@ public class ReportScheduleApiModel
     /// When a report that had not finished was soft-deleted, in UTC. Null once restored.
     /// </summary>
     public DateTimeOffset? SoftDeletedDate { get; set; }
+
+    /// <summary>
+    /// When the report became stuck, in UTC: the later of its reporting period end and its creation date, plus
+    /// Report:StuckReportThreshold. Null when the report is not stuck. Filled only by the schedule search.
+    /// </summary>
+    public DateTimeOffset? StuckSince { get; set; }
 }
 
 public class ReportEntryApiModel

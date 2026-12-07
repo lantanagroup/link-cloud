@@ -25,6 +25,7 @@ import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.serialization.*;
+import org.opencds.cqf.cql.engine.exception.CqlException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
@@ -275,9 +276,15 @@ public class KafkaConfig {
     }
 
     /**
-     * Exceptions that can never succeed on retry (malformed content / deserialization); routed
-     * straight to the error topic. Supplied to the shared {@link RetryTopicRecovererFactory} — the
-     * FHIR/HAPI types live on this module's classpath, not in shared.
+     * Exceptions that can never succeed on retry (malformed content / deserialization / CQL
+     * evaluation); routed straight to the error topic. Supplied to the shared
+     * {@link RetryTopicRecovererFactory} — the FHIR/HAPI and CQL engine types live on this module's
+     * classpath, not in shared.
+     *
+     * <p>{@link CqlException} covers every error thrown during CQL evaluation, because the engine wraps
+     * them all in one. Skipping the retry is safe only because evaluation runs in memory, with no
+     * remote data or terminology provider, so a record fails the same way on every attempt. Revisit
+     * this entry if one is added.</p>
      *
      * <p>Package-private (not {@code private}) so {@code KafkaConfigTest} exercises the resolver and
      * classifier against this exact production set rather than a copy that can silently drift.</p>
@@ -287,7 +294,8 @@ public class KafkaConfig {
             ValidationException.class,
             MessageHandlingException.class,
             DataFormatException.class,
-            DeserializationException.class);
+            DeserializationException.class,
+            CqlException.class);
 
     private RetryTopicRecoverer createRetryTopicRecoverer(
             KafkaTemplate<?, ?> kafkaTemplate,

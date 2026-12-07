@@ -42,6 +42,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
 
 RegisterServices(builder);
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 await SetupMiddleware(app);
 
@@ -268,13 +269,7 @@ static async Task SetupMiddleware(WebApplication app)
         await NhsnAppSeedData.SeedAsync(dbContext);
     }
 
-    app.UseExceptionHandler();
-
-    // Gives every bodiless 4xx/5xx - a bare Results.NotFound(), an authentication challenge or
-    // authorization failure, an unmatched route - a ProblemDetails body with a traceId, so a client
-    // never has to special-case an empty error response. Only fills an empty body: responses that
-    // already wrote one are left untouched.
-    app.UseStatusCodePages();
+    app.UseApiProblemDetails();
 
     app.ConfigureSwagger();
     app.UseRouting();
@@ -315,7 +310,7 @@ static TokenValidationParameters CreateValidationParameters(NhsnJwtSettings sett
         TryAllIssuerSigningKeys = true,
         ValidateIssuerSigningKey = true,
         IssuerSigningKey = issuerSigningKey,
-        ValidAlgorithms = [SecurityAlgorithms.EcdsaSha256],
+        ValidAlgorithms = [SecurityAlgorithms.EcdsaSha256, SecurityAlgorithms.RsaSha256],
         ValidateIssuer = true,
         ValidIssuer = settings.Issuer,
         ValidateAudience = !string.IsNullOrWhiteSpace(settings.Audience),

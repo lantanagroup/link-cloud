@@ -13,6 +13,7 @@ using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Extensions.Security;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
@@ -29,7 +30,7 @@ using Task = System.Threading.Tasks.Task;
 
 namespace LantanaGroup.Link.Report.Listeners
 {
-    public class GenerateReportListener : BackgroundService
+    public class GenerateReportListener : KafkaListenerService<string, GenerateReportValue>
     {
         private readonly ILogger<GenerateReportListener> _logger;
         private readonly IKafkaConsumerFactory<string, GenerateReportValue> _kafkaConsumerFactory;
@@ -67,6 +68,7 @@ namespace LantanaGroup.Link.Report.Listeners
             ServiceInformation serviceInformation,
             IOptions<BackendAuthenticationServiceExtension.LinkBearerServiceOptions> linkBearerServiceOptions,
             IExceptionLogger<GenerateReportListener> exceptionLogger)
+            : base(logger, nameof(KafkaTopic.GenerateReportRequested))
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _kafkaConsumerFactory = kafkaConsumerFactory ?? throw new ArgumentException(nameof(kafkaConsumerFactory));
@@ -89,12 +91,10 @@ namespace LantanaGroup.Link.Report.Listeners
             _exceptionLogger = exceptionLogger ?? throw new ArgumentNullException(nameof(exceptionLogger));
         }
 
-        protected override Task ExecuteAsync(CancellationToken stoppingToken)
-        {
-            return Task.Run(() => StartConsumerLoop(stoppingToken), stoppingToken);
-        }
-
-        private async Task StartConsumerLoop(CancellationToken cancellationToken)
+        /// <summary>
+        /// Creates the Report consumer for the GenerateReportRequested topic.
+        /// </summary>
+        protected override IConsumer<string, GenerateReportValue> CreateConsumer()
         {
             var config = new ConsumerConfig()
             {
@@ -105,52 +105,48 @@ namespace LantanaGroup.Link.Report.Listeners
                 MaxPollIntervalMs = 300000
             };
 
-            using var consumer = _kafkaConsumerFactory.CreateConsumer(config);
-            try
+            return _kafkaConsumerFactory.CreateConsumer(config);
+        }
+
+        /// <summary>
+        /// Consumes one message and hands it to the listener's message handling.
+        /// </summary>
+        protected override async Task ConsumeOnceAsync(IConsumer<string, GenerateReportValue> consumer,
+                                                       CancellationToken cancellationToken)
+        {
+            await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
             {
-                consumer.Subscribe(nameof(KafkaTopic.GenerateReportRequested));
-                _logger.LogInformation("{Name}: Started consumer for topic '{Topic}' at {Timestamp}", Name, nameof(KafkaTopic.GenerateReportRequested), DateTime.UtcNow);
+                await ProcessMessageAsync(result, consumeCancellationToken);
+                consumer.SafeCommit(result, _logger);
+            }, cancellationToken);
+        }
 
-                while (!cancellationToken.IsCancellationRequested)
-                {
-                    string facilityId = string.Empty;
-                    try
-                    {
-                        await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
-                        {
-                            await ProcessMessageAsync(result, consumeCancellationToken);
-                            consumer.SafeCommit(result, _logger);
-                        }, cancellationToken);
-
-                    }
-                    catch (ConsumeException ex)
-                    {
-                        _exceptionLogger.Handle(ex, "Error consuming message for topics", LogLevel.Error, facilityId, new { Topics = string.Join(", ", consumer.Subscription) });
-
-                        if (ex.Error.Code == ErrorCode.UnknownTopicOrPart)
-                        {
-                            throw new OperationCanceledException(ex.Error.Reason, ex);
-                        }
-
-                        facilityId = GetFacilityIdFromHeader(ex.ConsumerRecord.Message.Headers);
-
-                        _deadLetterExceptionHandler.HandleConsumeException(ex, facilityId);
-
-                        var offset = ex.ConsumerRecord?.TopicPartitionOffset;
-                        consumer.SafeCommit(offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset }, _logger);
-                    }
-                    catch (Exception ex)
-                    {
-                        _exceptionLogger.Handle(ex, "Error encountered in GenerateReportListener", LogLevel.Error);
-                    }
-                }
-            }
-            catch (OperationCanceledException oce)
+        /// <summary>
+        /// Sends a record that could not be consumed to the error topic and commits its offset; logs anything else.
+        /// </summary>
+        protected override Task HandleLoopErrorAsync(IConsumer<string, GenerateReportValue> consumer,
+                                                     Exception exception,
+                                                     CancellationToken cancellationToken)
+        {
+            if (exception is not ConsumeException consumeException)
             {
-                _exceptionLogger.Handle(oce, "Operation Canceled", LogLevel.Error);
-                consumer.Close();
-                consumer.Dispose();
+                _exceptionLogger.Handle(exception, "Error encountered in GenerateReportListener", LogLevel.Error);
+                return Task.CompletedTask;
             }
+
+            _exceptionLogger.Handle(consumeException,
+                                    "Error consuming message for topics",
+                                    LogLevel.Error,
+                                    string.Empty,
+                                    new { Topics = string.Join(", ", consumer.Subscription) });
+
+            var facilityId = GetFacilityIdFromHeader(consumeException.ConsumerRecord.Message.Headers);
+            _deadLetterExceptionHandler.HandleConsumeException(consumeException, facilityId);
+
+            var offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
+            var offsets = offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset };
+            consumer.SafeCommit(offsets, _logger);
+            return Task.CompletedTask;
         }
 
         public async Task ProcessMessageAsync(ConsumeResult<string, GenerateReportValue> result, CancellationToken cancellationToken)

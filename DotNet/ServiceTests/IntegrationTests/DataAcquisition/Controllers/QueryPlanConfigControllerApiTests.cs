@@ -5,7 +5,9 @@ using LantanaGroup.Link.DataAcquisition.Domain.Application.Managers;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Queries;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Serializers;
+using LantanaGroup.Link.DataAcquisition.Domain.Extensions;
 using LantanaGroup.Link.DataAcquisition.Infrastructure;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models;
 using Link.Authorization.Policies;
 using Microsoft.AspNetCore.Authentication;
@@ -293,8 +295,10 @@ namespace IntegrationTests.DataAcquisition.Controllers
                 {
                     webBuilder
                         .UseTestServer()
-                        .ConfigureServices(services =>
+                        .ConfigureServices((context, services) =>
                         {
+                            services.RegisterProblemDetails((Microsoft.Extensions.Hosting.IHostingEnvironment)context.HostingEnvironment);
+                            services.AddApiProblemDetails();
                             services
                                 .AddControllers(options =>
                                     options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true)
@@ -327,6 +331,7 @@ namespace IntegrationTests.DataAcquisition.Controllers
                         })
                         .Configure(app =>
                         {
+                            app.UseApiProblemDetails();
                             app.UseRoutingWithLegacyRoutePrefix();
                             app.UseAuthentication();
                             app.UseAuthorization();

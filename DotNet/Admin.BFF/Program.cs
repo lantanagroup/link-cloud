@@ -44,6 +44,7 @@ builder.Configuration.AddStandardEnvironmentConfiguration();
 
 RegisterServices(builder);
 
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 SetupMiddleware(app);
 
@@ -257,7 +258,6 @@ static void RegisterServices(WebApplicationBuilder builder)
             .AddCheck<DataAcquisitionHealthCheck>(nameof(HealthCheckType.Service))
             .AddCheck<MeasureEvaluationServiceHealthCheck>(nameof(HealthCheckType.Service))
             .AddCheck<NormalizationServiceHealthCheck>(nameof(HealthCheckType.Service))
-            .AddCheck<NotificationServiceHealthCheck>(nameof(HealthCheckType.Service))
             .AddCheck<ReportServiceHealthCheck>(nameof(HealthCheckType.Service))
             .AddCheck<SubmissionServiceHealthCheck>(nameof(HealthCheckType.Service))
             .AddCheck<TenantServiceHealthCheck>(nameof(HealthCheckType.Service))
@@ -342,18 +342,11 @@ static void RegisterServices(WebApplicationBuilder builder)
 #region Setup Middleware
 static void SetupMiddleware(WebApplication app)
 {
-
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
+    if (!app.Environment.IsDevelopment())
         app.UseForwardedHeaders();
-        app.UseExceptionHandler();
-    }
 
-    app.UseStatusCodePages();
+    app.UseApiProblemDetails();
+
 
     // Configure swagger
     app.ConfigureSwagger();
@@ -372,10 +365,11 @@ static void SetupMiddleware(WebApplication app)
     app.UseAuthorization();
 
     var apis = app.Services.GetServices<IApi>();
+    var apiRoutes = app.MapGroup("").WithApiProblemDetails();
     foreach (var api in apis)
     {
         if (api is null) throw new InvalidProgramException("No Endpoints were registered.");
-        api.RegisterEndpoints(app);
+        api.RegisterEndpoints(apiRoutes);
     }
 
     if (allowAnonymousAccess)
@@ -388,8 +382,8 @@ static void SetupMiddleware(WebApplication app)
     }
 
     // Map health check middleware and info endpoint
-    app.MapGroup("/api/monitor").MapMonitorEndpoints();
-    app.MapGroup("/api/aggregate/").MapAggregationEndpoints();
+    apiRoutes.MapGroup("/api/monitor").MapMonitorEndpoints();
+    apiRoutes.MapGroup("/api/aggregate/").MapAggregationEndpoints();
     app.MapHealthChecks("/api/health", new HealthCheckOptions
     {
         ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse

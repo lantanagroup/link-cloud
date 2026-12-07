@@ -10,6 +10,7 @@ import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Lob;
 import jakarta.persistence.ManyToOne;
@@ -29,7 +30,9 @@ import java.util.UUID;
 @Entity
 @Table(
         name = "rubric_result",
-        uniqueConstraints = @UniqueConstraint(name = "uq_result_request", columnNames = "request_id")
+        uniqueConstraints = @UniqueConstraint(name = "uq_result_request", columnNames = "request_id"),
+        // Retention deletes a report's rows by report id alone (LEGLINK-1215).
+        indexes = @Index(name = "ix_rubric_result_report_id", columnList = "report_id")
 )
 @Getter
 @Setter

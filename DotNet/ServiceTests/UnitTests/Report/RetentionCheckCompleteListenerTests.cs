@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
 using UnitTests.Shared.Auditing;
+using UnitTests.Shared.Listeners;
 using Task = System.Threading.Tasks.Task;
 
 namespace UnitTests.Report;
@@ -139,38 +140,44 @@ public class RetentionCheckCompleteListenerTests
     }
 
     [Fact]
-    public async Task StartConsumerLoop_TopicMissing_LogsOnceAndKeepsPolling()
+    public async Task ExecuteAsync_TopicMissing_LogsOnceAndKeepsPolling()
     {
-        using var cancellation = new CancellationTokenSource();
+        using var consumer = new ScriptedConsumer<string, RetentionCheckCompleteValue>();
         var missingTopic = new ConsumeException(new ConsumeResult<byte[], byte[]>(),
                                                 new Error(ErrorCode.UnknownTopicOrPart));
-        var consumer = new Mock<IConsumer<string, RetentionCheckCompleteValue>>();
-        var calls = 0;
         consumer
-            .Setup(item => item.Consume(It.IsAny<CancellationToken>()))
-            .Returns<CancellationToken>(_ =>
-            {
-                calls++;
-                if (calls <= 2)
-                {
-                    throw missingTopic;
-                }
-
-                cancellation.Cancel();
-                throw new OperationCanceledException(cancellation.Token);
-            });
+            .ThenThrow(missingTopic)
+            .ThenThrow(missingTopic);
         var logger = new CapturingLogger<RetentionCheckCompleteListener>();
-        var listener = CreateListener(consumer.Object, logger);
+        var listener = CreateListener(consumer.Mock.Object, logger);
 
-        var exception = await Record.ExceptionAsync(() => RunConsumerLoopAsync(listener, cancellation.Token));
+        await consumer.RunAsync(listener);
 
-        Assert.Null(exception);
-        Assert.Equal(3, calls);
+        consumer.Mock.Verify(item => item.Consume(It.IsAny<CancellationToken>()), Times.Exactly(3));
         var error = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Error);
-        Assert.Contains("does not exist yet", error.Message);
+        Assert.Contains("does not exist", error.Message);
         Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Debug);
         _consumeHandler.Verify(item => item.HandleConsumeException(It.IsAny<ConsumeException>(), It.IsAny<string>()),
                                Times.Never);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_RecordCannotBeConsumed_SendsItToTheErrorTopicAndCommitsItsOwnOffset()
+    {
+        using var consumer = new ScriptedConsumer<string, RetentionCheckCompleteValue>();
+        var undeserializable = ScriptedConsumer<string, RetentionCheckCompleteValue>
+            .UndeserializableRecord("RetentionCheckComplete", 4);
+        consumer.ThenThrow(undeserializable);
+        var logger = new CapturingLogger<RetentionCheckCompleteListener>();
+        var listener = CreateListener(consumer.Mock.Object, logger);
+
+        await consumer.RunAsync(listener);
+
+        _consumeHandler.Verify(item => item.HandleConsumeException(undeserializable, string.Empty), Times.Once);
+        consumer.Mock.Verify(item => item.Commit(It.Is<IEnumerable<TopicPartitionOffset>>(
+                                                     offsets => offsets.Single().Offset.Value == 4)),
+                             Times.Once);
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Critical);
     }
 
     private RetentionCheckCompleteListener CreateListener(IConsumer<string, RetentionCheckCompleteValue> consumer,
@@ -195,22 +202,6 @@ public class RetentionCheckCompleteListenerTests
         {
             MissingTopicRetryDelay = TimeSpan.Zero
         };
-    }
-
-    private static async Task RunConsumerLoopAsync(RetentionCheckCompleteListener listener,
-                                                   CancellationToken cancellationToken)
-    {
-        var method = typeof(RetentionCheckCompleteListener)
-            .GetMethod("StartConsumerLoop", BindingFlags.NonPublic | BindingFlags.Instance)!;
-
-        try
-        {
-            await (Task)method.Invoke(listener, [cancellationToken])!;
-        }
-        catch (TargetInvocationException ex) when (ex.InnerException is not null)
-        {
-            throw ex.InnerException;
-        }
     }
 
     private static RetentionCheckCompleteValue Completion(string retentionCleanupId, string serviceName)

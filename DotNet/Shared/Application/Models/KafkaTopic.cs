@@ -36,7 +36,6 @@ public enum KafkaTopic
     AuditableEventOccurred,
     [StringValue("AuditableEventOccurred-Retry")]
     AuditableEventOccurredRetry,
-    NotificationRequested,
     PatientCensusScheduled,
     [StringValue("PatientCensusScheduled-Retry")]
     PatientCensusScheduledRetry,

@@ -2,6 +2,7 @@ package com.lantanagroup.link.validation.controllers;
 
 import ca.uhn.fhir.context.FhirContext;
 import com.lantanagroup.link.shared.entities.ReportScheduleModel;
+import com.lantanagroup.link.shared.http.ApiProblems;
 import com.lantanagroup.link.shared.services.ReportClient;
 import com.lantanagroup.link.shared.utils.IssueSeverityUtils;
 import com.lantanagroup.link.shared.utils.LogUtils;
@@ -24,7 +25,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.WebDataBinder;
@@ -208,14 +208,7 @@ public class ValidationController {
                     LogUtils.sanitize(facilityId),
                     LogUtils.sanitize(reportId),
                     e);
-            ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-                    HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Failed to generate pre-qual validation report"
-            );
-            problemDetail.setTitle("Internal Server Error");
-            problemDetail.setProperty("timestamp", System.currentTimeMillis());
-
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(problemDetail);
+            return ApiProblems.response(HttpStatus.INTERNAL_SERVER_ERROR, null, null);
 
         }
     }

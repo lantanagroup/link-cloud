@@ -13,6 +13,8 @@ using LantanaGroup.Link.Normalization.Domain.Queries;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Listeners;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
@@ -31,7 +33,7 @@ using LantanaGroup.Link.Normalization.Domain.Managers;
 
 namespace LantanaGroup.Link.Normalization.Listeners;
 
-public class ResourcesAcquiredListener : BackgroundService
+public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, ResourcesAcquiredValue>
 {
     private readonly ILogger<ResourcesAcquiredListener> _logger;
     private readonly IKafkaConsumerFactory<ResourceKey, ResourcesAcquiredValue> _consumerFactory;
@@ -39,7 +41,6 @@ public class ResourcesAcquiredListener : BackgroundService
     private readonly IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, string> _consumeExceptionHandler;
     private readonly IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue> _deadLetterExceptionHandler;
     private readonly ITransientExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue> _transientExceptionHandler;
-    private bool _cancelled = false;
     private readonly INormalizationServiceMetrics _metrics;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ServiceInformation _serviceInformation;
@@ -79,6 +80,7 @@ public class ResourcesAcquiredListener : BackgroundService
         IOptionsMonitor<TelemetrySettings> telemetrySettings,
         IProducer<ResourceKey, MappingOutcomeEvaluatedValue> mappingOutcomeProducer,
         INormalizationStatusPublisher statusPublisher)
+        : base(logger, nameof(KafkaTopic.ResourcesAcquired))
     {
         this._logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _consumerFactory = consumerFactory ?? throw new ArgumentNullException(nameof(consumerFactory));
@@ -112,78 +114,84 @@ public class ResourcesAcquiredListener : BackgroundService
         _statusPublisher = statusPublisher ?? throw new ArgumentNullException(nameof(statusPublisher));
     }
 
-    protected override async Task ExecuteAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Creates the consumer for the ResourcesAcquired topic.
+    /// </summary>
+    protected override IConsumer<ResourceKey, ResourcesAcquiredValue> CreateConsumer()
     {
-        await Task.Run(() => StartConsumerLoop(cancellationToken), cancellationToken);
-    }
-
-    private async Task StartConsumerLoop(CancellationToken cancellationToken)
-    {
-        using var kafkaConsumer = _consumerFactory.CreateConsumer(new ConsumerConfig
+        return _consumerFactory.CreateConsumer(new ConsumerConfig
         {
             GroupId = _serviceInformation.ServiceConfigName,
             EnableAutoCommit = false
         });
+    }
 
-        kafkaConsumer.Subscribe(new string[] { KafkaTopic.ResourcesAcquired.ToString() });
-
-        while (!cancellationToken.IsCancellationRequested && !_cancelled)
+    /// <summary>
+    /// Consumes one ResourcesAcquired event, normalizes its resources, and commits it.
+    /// </summary>
+    protected override async Task ConsumeOnceAsync(IConsumer<ResourceKey, ResourcesAcquiredValue> consumer,
+                                                   CancellationToken cancellationToken)
+    {
+        await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
         {
             try
             {
-                await kafkaConsumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
-                {
-                    try
-                    {
-                        await ConsumeMessageAsync(result, consumeCancellationToken);
-                    }
-                    finally
-                    {
-                        if (!consumeCancellationToken.IsCancellationRequested)
-                            kafkaConsumer.Commit(result);
-                    }
-                }, cancellationToken);
+                await ConsumeMessageAsync(result, consumeCancellationToken);
             }
-            catch (OperationCanceledException)
+            finally
             {
-                continue;
+                if (!consumeCancellationToken.IsCancellationRequested)
+                    consumer.Commit(result);
             }
-            catch (ConsumeException ex)
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sends a record that could not be consumed to the error topic and commits its offset; the base class handles
+    /// anything else.
+    /// </summary>
+    protected override Task HandleLoopErrorAsync(IConsumer<ResourceKey, ResourcesAcquiredValue> consumer,
+                                                 Exception exception,
+                                                 CancellationToken cancellationToken)
+    {
+        // A cancellation that isn't a shutdown is not an error here: consume again.
+        if (exception is OperationCanceledException)
+        {
+            return Task.CompletedTask;
+        }
+
+        if (exception is not ConsumeException consumeException)
+        {
+            return base.HandleLoopErrorAsync(consumer, exception, cancellationToken);
+        }
+
+        string facilityId = string.Empty;
+        if (consumeException.ConsumerRecord?.Message?.Key != null)
+        {
+            try
             {
-                if (ex.Error.Code == ErrorCode.UnknownTopicOrPart)
-                {
-                    throw new OperationCanceledException(ex.Error.Reason, ex);
-                }
-
-                string facilityId = string.Empty;
-                if (ex.ConsumerRecord?.Message?.Key != null)
-                {
-                    try
-                    {
-                        var key = JsonSerializer.Deserialize<ResourceKey>(ex.ConsumerRecord.Message.Key);
-                        facilityId = key?.FacilityId ?? string.Empty;
-                    }
-                    catch
-                    {
-                        // ignore
-                    }
-                }
-
-                _consumeExceptionHandler.HandleConsumeException(ex, facilityId);
-                TopicPartitionOffset? offset = ex.ConsumerRecord?.TopicPartitionOffset;
-                if (offset == null)
-                {
-                    kafkaConsumer.Commit();
-                }
-                else
-                {
-                    kafkaConsumer.Commit(new List<TopicPartitionOffset> {
-                        offset
-                    });
-                }
-                continue;
+                var key = JsonSerializer.Deserialize<ResourceKey>(consumeException.ConsumerRecord.Message.Key);
+                facilityId = key?.FacilityId ?? string.Empty;
+            }
+            catch
+            {
+                // ignore
             }
         }
+
+        _consumeExceptionHandler.HandleConsumeException(consumeException, facilityId);
+
+        TopicPartitionOffset? offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
+        if (offset == null)
+        {
+            consumer.SafeCommit(_logger);
+        }
+        else
+        {
+            consumer.SafeCommit(new List<TopicPartitionOffset> { offset }, _logger);
+        }
+
+        return Task.CompletedTask;
     }
 
     /// <summary>
@@ -728,11 +736,6 @@ public class ResourcesAcquiredListener : BackgroundService
                 patientId.SanitizeForLog(),
                 correlationId.SanitizeForLog());
         }
-    }
-
-    public void Cancel()
-    {
-        this._cancelled = true;
     }
 
     private string ExtractCorrelationId(Message<ResourceKey, ResourcesAcquiredValue> message)
