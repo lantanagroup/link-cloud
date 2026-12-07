@@ -51,6 +51,7 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
             }
 
             var writeStart = Stopwatch.GetTimestamp();
+            var cacheEntryUnverified = false;
             try
             {
                 await _redisCache.AppendResourcesAsync(cacheKey, resources, resourceType, cancellationToken);
@@ -67,10 +68,13 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
                     "Could not cache resources for {CacheKey}; dropping the cache entry so it cannot serve a partial read. The durable write is unaffected.",
                     cacheKey.SanitizeForLog());
 
-                await TryDropCacheEntryAsync(cacheKey, cancellationToken);
+                // An entry that could not be dropped still holds the key's earlier resources without
+                // these. The writer is told, so the key is not reported durable unless a count it can be
+                // checked against is recorded.
+                cacheEntryUnverified = !await TryDropCacheEntryAsync(cacheKey, cancellationToken);
             }
 
-            await _absWriter.EnqueueAsync(cacheKey, resources, resourceType, cancellationToken);
+            await _absWriter.EnqueueAsync(cacheKey, resources, resourceType, cacheEntryUnverified, cancellationToken);
         }
 
         /// <inheritdoc/>
@@ -209,6 +213,19 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
             await _redisCache.DeleteAsync(cacheKeys, cancellationToken);
 
             await _absCache.DeleteAsync(cacheKeys, cancellationToken);
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// The entry's durable count lives in the same Redis hash, so it goes too, and the next read
+        /// repopulates both from durable storage. Queued durable writes are left alone: they add to the
+        /// record rather than describe the copy being dropped.
+        /// </remarks>
+        public Task DropCachedCopyAsync(string cacheKey, CancellationToken cancellationToken = default)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(cacheKey);
+
+            return _redisCache.DeleteAsync([cacheKey], cancellationToken);
         }
 
         /// <inheritdoc/>
@@ -427,15 +444,20 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
             }
         }
 
-        private async Task TryDropCacheEntryAsync(string cacheKey, CancellationToken cancellationToken)
+        /// <returns>
+        /// Whether the entry is gone.
+        /// </returns>
+        private async Task<bool> TryDropCacheEntryAsync(string cacheKey, CancellationToken cancellationToken)
         {
             try
             {
                 await _redisCache.DeleteAsync([cacheKey], cancellationToken);
+                return true;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogWarning(ex, "Could not drop the partial cache entry for {CacheKey}; it will expire.", cacheKey.SanitizeForLog());
+                return false;
             }
         }
     }

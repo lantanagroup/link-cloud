@@ -523,6 +523,7 @@ public class LocationMappingService(
         var cachedEncounters = await _resourceCache.GetAsync(cacheKey, cancellationToken);
         if (cachedEncounters.Count == 0)
         {
+            await DropCachedEncountersAsync(cacheKey, cancellationToken);
             return NotApplicableOutcome;
         }
 
@@ -548,6 +549,7 @@ public class LocationMappingService(
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (nonOrgEncounterIds.Count == 0)
         {
+            await DropCachedEncountersAsync(cacheKey, cancellationToken);
             return outcome;
         }
 
@@ -558,6 +560,7 @@ public class LocationMappingService(
         var strippedCount = cachedEncounters.Count - orgEncounters.Count;
         if (strippedCount == 0)
         {
+            await DropCachedEncountersAsync(cacheKey, cancellationToken);
             return outcome;
         }
 
@@ -580,6 +583,22 @@ public class LocationMappingService(
             strippedCount, cacheKey.SanitizeForLog(), facilityId.SanitizeForLog(), patientId.SanitizeForLog(), orgEncounters.Count);
 
         return outcome;
+    }
+
+    /// <summary>
+    /// Removes the cached copy of the encounter key before a strip exits without replacing it.
+    /// </summary>
+    /// <remarks>
+    /// The strip's read falls through to durable storage when the cache cannot be reached. A strip that
+    /// replaced durable storage and then failed on the cache is retried, and if its retry reads durable
+    /// storage it finds nothing left to strip and exits here -- while the cache still holds the
+    /// encounters from before the strip, which is what Normalization reads once the cache recovers.
+    /// Dropping the cached copy sends that read to durable storage instead. A failed drop fails the
+    /// strip, so the tail is retried rather than produced over a cache that may still hold them.
+    /// </remarks>
+    private Task DropCachedEncountersAsync(string cacheKey, CancellationToken cancellationToken)
+    {
+        return _resourceCache.DropCachedCopyAsync(cacheKey, cancellationToken);
     }
 
     /// <summary>

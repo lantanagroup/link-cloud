@@ -32,6 +32,30 @@ namespace LantanaGroup.Link.Shared.Application.Interfaces
             CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Queues <paramref name="resources"/> to be persisted under <paramref name="cacheKey"/>, noting
+        /// whether the cache entry for the key may now be missing them.
+        /// </summary>
+        /// <remarks>
+        /// Pass true when the cache write for these resources failed and the entry could not be dropped
+        /// either. The entry then holds some of the key's resources and reads as whole until a durable
+        /// count is recorded against it, so this write is reported as failed unless that count is recorded
+        /// once it lands. See dev-docs/resource-cache.md.
+        /// </remarks>
+        /// <param name="cacheKey">The cache key to persist under.</param>
+        /// <param name="resources">The resources to persist. An empty list is a no-op.</param>
+        /// <param name="resourceType">The FHIR type shared by every resource.</param>
+        /// <param name="cacheEntryUnverified">
+        /// Whether the cache entry for the key may hold only part of what durable storage will.
+        /// </param>
+        /// <param name="cancellationToken">Cancels waiting for queue space.</param>
+        Task EnqueueAsync(
+            string cacheKey,
+            List<DomainResource> resources,
+            ResourceType resourceType,
+            bool cacheEntryUnverified,
+            CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Waits until every queued write for <paramref name="cacheKeys"/> has been persisted.
         /// </summary>
         /// <remarks>

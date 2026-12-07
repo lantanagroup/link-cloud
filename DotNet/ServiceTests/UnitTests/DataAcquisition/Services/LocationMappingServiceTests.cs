@@ -1033,6 +1033,9 @@ public class LocationMappingServiceTests
         // Assert — only the non-org encounter is removed; the org encounter is what the key is
         // replaced with, in one operation rather than a delete and a rewrite.
         _mockResourceCache.Verify(c => c.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()), Times.Never);
+        _mockResourceCache.Verify(
+            c => c.DropCachedCopyAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
         Assert.NotNull(rewritten);
         Assert.Single(rewritten!);
         Assert.Equal("enc-org", rewritten![0].Id);
@@ -1210,6 +1213,96 @@ public class LocationMappingServiceTests
     }
 
     [Fact]
+    public async Task StripNonOrgEncountersFromCacheAsync_NothingLeftToStrip_DropsTheCachedCopy()
+    {
+        // The retry after a replace that reached durable storage but failed on the cache. Its read fell
+        // through to durable storage, which is already stripped, so there is nothing to replace -- but the
+        // cache may still hold the non-org encounter, and Normalization would read it from there.
+        const string correlationId = "corr-1";
+        const string patientId = "patient-1";
+        var cacheKey = $"{correlationId}:{ResourceType.Encounter}";
+
+        _mockConfigQueries
+            .Setup(q => q.HasActiveByFacilityIdAsync(FacilityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _mockResourceCache
+            .Setup(c => c.GetAsync(cacheKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<DomainResource> { new Encounter { Id = "enc-org" } });
+        _mockEncounterMappingQueries
+            .Setup(q => q.GetByFacilityIdAndPatientIdAsync(FacilityId, patientId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EncounterMappingModel>
+            {
+                new() { EncounterId = "enc-org", MappedToOrg = true, EncounterLocations = [] },
+                new() { EncounterId = "enc-nonorg", MappedToOrg = false, EncounterLocations = [] }
+            });
+
+        var outcome = await _service.StripNonOrgEncountersFromCacheAsync(
+            FacilityId, correlationId, patientId, CancellationToken.None);
+
+        Assert.Equal(LocationOrgStatus.Found, outcome.Status);
+        _mockResourceCache.Verify(c => c.DropCachedCopyAsync(cacheKey, It.IsAny<CancellationToken>()), Times.Once);
+        _mockResourceCache.Verify(
+            c => c.ReplaceResourcesAsync(
+                It.IsAny<string>(),
+                It.IsAny<List<DomainResource>>(),
+                It.IsAny<ResourceType>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task StripNonOrgEncountersFromCacheAsync_NothingCached_DropsTheCachedCopy()
+    {
+        // The retry after a replace that removed every encounter from durable storage but failed on the
+        // cache. Durable storage reads empty, while the cache may still hold all of them.
+        const string correlationId = "corr-4";
+        var cacheKey = $"{correlationId}:{ResourceType.Encounter}";
+
+        _mockConfigQueries
+            .Setup(q => q.HasActiveByFacilityIdAsync(FacilityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _mockResourceCache
+            .Setup(c => c.GetAsync(cacheKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<DomainResource>());
+
+        var outcome = await _service.StripNonOrgEncountersFromCacheAsync(
+            FacilityId, correlationId, "patient-4", CancellationToken.None);
+
+        Assert.Equal(LocationOrgStatus.NotApplicable, outcome.Status);
+        _mockResourceCache.Verify(c => c.DropCachedCopyAsync(cacheKey, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task StripNonOrgEncountersFromCacheAsync_DropFails_Propagates()
+    {
+        // A cache that cannot be cleared may still hold the non-org encounters, so the tail must not be
+        // produced. The exception reverts the tail claim and the strip runs again.
+        const string correlationId = "corr-1";
+        const string patientId = "patient-1";
+        var cacheKey = $"{correlationId}:{ResourceType.Encounter}";
+
+        _mockConfigQueries
+            .Setup(q => q.HasActiveByFacilityIdAsync(FacilityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        _mockResourceCache
+            .Setup(c => c.GetAsync(cacheKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<DomainResource> { new Encounter { Id = "enc-org" } });
+        _mockEncounterMappingQueries
+            .Setup(q => q.GetByFacilityIdAndPatientIdAsync(FacilityId, patientId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EncounterMappingModel>
+            {
+                new() { EncounterId = "enc-org", MappedToOrg = true, EncounterLocations = [] }
+            });
+        _mockResourceCache
+            .Setup(c => c.DropCachedCopyAsync(cacheKey, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("redis timeout"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _service.StripNonOrgEncountersFromCacheAsync(
+                FacilityId, correlationId, patientId, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task StripNonOrgEncountersFromCacheAsync_NothingCached_ReportsNotApplicableWithoutQueryingMappings()
     {
         // Arrange — the facility is configured, but this correlation acquired no encounters.
@@ -1366,6 +1459,9 @@ public class LocationMappingServiceTests
         Assert.Empty(outcome.Matches);
         _mockResourceCache.Verify(c => c.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _mockResourceCache.Verify(c => c.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()), Times.Never);
+        _mockResourceCache.Verify(
+            c => c.DropCachedCopyAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
         _mockEncounterMappingQueries.Verify(
             q => q.GetByFacilityIdAndPatientIdAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);

@@ -48,6 +48,19 @@ namespace LantanaGroup.Link.Shared.Application.Interfaces
         Task DeleteAsync(List<string> cacheKeys, CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Removes the cache's copy of <paramref name="cacheKey"/>, leaving durable storage as it is.
+        /// </summary>
+        /// <remarks>
+        /// For a caller that read the key through to durable storage and must not leave a different cached
+        /// copy behind it, because reads prefer the cache. The next read falls through and repopulates the
+        /// cache from durable storage. A failure is raised, not tolerated. An implementation with only one
+        /// store has no separate copy, so for it this does nothing.
+        /// </remarks>
+        /// <param name="cacheKey">The key whose cached copy to remove.</param>
+        /// <param name="cancellationToken">Cancels the removal.</param>
+        Task DropCachedCopyAsync(string cacheKey, CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Replaces everything stored for <paramref name="cacheKey"/> with <paramref name="resources"/>.
         /// </summary>
         /// <remarks>

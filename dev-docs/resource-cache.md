@@ -261,6 +261,14 @@ Eviction on its own is safe, because an absent entry falls through to durable st
 processing a supplemental message: on a miss that read repopulates the cache from durable storage,
 and the appends that follow extend the initial pass instead of replacing it.
 
+When that check finds the entry whole but with **no durable count** recorded, Normalization first
+appends the cached entry to durable storage and waits for it to land, and a failure there fails the
+message. An entry the previous release wrote went to one store only, usually the cache, so durable
+storage may hold none of the initial pass; the supplemental append would leave it holding only this
+pass, which is all a read finds once the cache evicts the entry. The append is a merge, so where
+durable storage already holds the entry, as it does when only the count publish failed, nothing is
+lost or duplicated.
+
 That read narrows the exposure, but it cannot close it: an eviction between the read and the appends
 milliseconds later still produces a partial entry, and the same shape exists within a single pass,
 where several writes land for one key back to back. A lock does not help — the party that destroys
@@ -291,6 +299,15 @@ landed for that key, so durable storage has nothing more to offer and falling ba
 usable entry into an empty read. An entry holding *more* than the recorded count is also trusted:
 the cache is ahead of a durable write still in flight, which is the ordinary state between the two
 writes and not a partial entry.
+
+That leniency assumes the cache write itself succeeded. When `HybridResourceCache` cannot write a
+batch to Redis it drops the entry, so the next read falls through. If the drop fails as well, the
+entry still holds the key's earlier resources without this batch, and with no count, or only one
+from before the batch, it would be trusted as whole. So the append queues the durable write as
+**unverified**: once it lands the writer must record the durable count, and if that fails too the
+write is reported as failed. The durability barrier then refuses the key, and the redelivery writes
+the batch again. A Redis outage makes all three fail together, which is why this case is not left to
+best effort.
 
 A count that is present but cannot be parsed is also trusted, and is the one leniency that is not
 routine: something wrote a value no reader can use. Both runtimes log it and increment
@@ -336,6 +353,15 @@ reverts the tail claim and the recovery poller runs it again. An empty survivor 
 rather than leaving it empty, because an empty entry is served downstream as "this correlation has no
 encounters" while an absent one falls through to durable storage.
 
+The replace writes durable storage before the cache, so a failure on the cache leaves durable storage
+already stripped and the cache still holding the encounters from before. The recovery poller does not
+need Redis to retry, and when the cache is still unreachable the retry's read falls through to durable
+storage, finds nothing left to strip, and would exit without touching the cache. Once the cache
+recovers, Normalization would read the non-org encounters from it. So every exit that leaves the key
+as it is first drops the cached copy with `DropCachedCopyAsync`, sending the next read to durable
+storage, and a drop that fails fails the strip. The cost is one cache delete per patient at a facility
+with org-location mapping, and one durable read when Normalization picks the key up.
+
 #### What exercises the strip
 
 Four suites, and each covers something the others cannot:
@@ -343,7 +369,7 @@ Four suites, and each covers something the others cannot:
 | Suite | Covers | Does not cover |
 | --- | --- | --- |
 | `RedisResourceCacheTests` (unit) | that the commands are queued on a transaction | whether Redis accepts it |
-| `LocationMappingServiceTests` (unit) | that the strip replaces rather than deleting and rewriting, and propagates a failure | the cache itself, which is mocked |
+| `LocationMappingServiceTests` (unit) | that the strip replaces rather than deleting and rewriting, drops the cached copy on every exit that leaves the key, and propagates a failure | the cache itself, which is mocked |
 | `RedisResourceCacheReplaceTests` (integration) | the entry a real Redis holds afterwards | atomicity, and the survivor list is hand-picked |
 | `NonOrgEncounterStripIntegrationTests` (integration) | real conditions in SQL deciding the survivors, real Redis holding them | Kafka, and the pipeline around it |
 
@@ -423,8 +449,10 @@ from Redis, so a redelivery could copy it and then find a later key, evicted and
 A leading run of empty keys is the only shape treated as already normalized:
 
 - **The first listed key is empty, nothing has been copied yet in this pass, and the correlation key
-  is populated:** the message was already normalized. It finishes the release and is acknowledged
-  **without producing again and without purging**.
+  is populated:** the message was already normalized. It releases the listed keys that already read
+  empty and is acknowledged **without producing again and without purging**. A listed key that still
+  holds resources is left to expiry and the lifecycle rule and named in a warning, and a key whose
+  state cannot be read is treated as holding resources.
 - **Any other empty key:** a genuine producer defect, dead-lettered as before. An empty key after a
   populated one cannot be left by a release, and by then the correlation key holds what this pass just
   appended, so checking it would prove nothing.
@@ -432,8 +460,11 @@ A leading run of empty keys is the only shape treated as already normalized:
 The trade-off: a genuine Data Acquisition defect whose **first** listed key is empty, on a
 **SUPPLEMENTAL** pass where the correlation key already holds the INITIAL resources, is acknowledged
 instead of dead-lettered. That patient stalls visibly, logged as a warning naming the empty key, rather
-than having its data purged. Telling the two apart in that one shape needs an explicit
-"already produced" marker.
+than having its data purged. The same shape arises if a late redelivery of the INITIAL message
+normalizes and releases keys the SUPPLEMENTAL acquisition has already written, since both passes use
+the same key names. Releasing only the empty keys means the shortcut never deletes resources nothing
+has read, but the pass is still acknowledged without being produced. Telling the two apart in that one
+shape needs an explicit "already produced" marker.
 
 ## Configuration
 

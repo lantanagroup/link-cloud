@@ -27,6 +27,7 @@ using System.Text;
 using System.Text.Json;
 using LantanaGroup.Link.Normalization.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Mapping;
+using LantanaGroup.Link.Shared.Application.Models.ResourceCache;
 using Task = System.Threading.Tasks.Task;
 using LantanaGroup.Link.Normalization.Domain.Managers;
 
@@ -326,7 +327,10 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                             result.Message.Value.QueryType.SanitizeForLog(),
                             cacheKey.SanitizeForLog());
 
-                        await TryReleaseAcquisitionKeysAsync(resourceCache, cacheKeys, correlationId, cancellationToken);
+                        await ReleaseEmptyAcquisitionKeysAsync(resourceCache,
+                                                               cacheKeys,
+                                                               correlationId,
+                                                               cancellationToken);
                         return;
                     }
 
@@ -496,6 +500,76 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
             cancellationToken);
 
         await TryReleaseAcquisitionKeysAsync(resourceCache, copiedKeys, correlationId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Releases the listed keys that already read empty, when a message is taken to be a redelivery.
+    /// </summary>
+    /// <remarks>
+    /// That conclusion is inferred from the first listed key being empty while the correlation entry is
+    /// populated, and a supplemental message can match it too, because the initial pass populated the
+    /// entry. Releasing every listed key would then delete that pass's resources unread. A key that still
+    /// holds resources is left to expiry and the storage lifecycle rule instead, and named in a warning,
+    /// so a pass skipped this way is visible. A key whose state cannot be read is treated as holding
+    /// resources.
+    /// </remarks>
+    private async Task ReleaseEmptyAcquisitionKeysAsync(
+        IResourceCache resourceCache,
+        List<string> cacheKeys,
+        string correlationId,
+        CancellationToken cancellationToken)
+    {
+        var emptyKeys = new List<string>(cacheKeys.Count);
+        var populatedKeys = new List<string>();
+
+        foreach (var cacheKey in cacheKeys)
+        {
+            if (await KeyHoldsResourcesAsync(resourceCache, cacheKey, cancellationToken))
+            {
+                populatedKeys.Add(cacheKey);
+            }
+            else
+            {
+                emptyKeys.Add(cacheKey);
+            }
+        }
+
+        if (populatedKeys.Count > 0)
+        {
+            _logger.LogWarning(
+                "ResourcesAcquired for CorrelationId={CorrelationId} was acknowledged as already normalized, but "
+                + "{PopulatedCount} of its listed cache key(s) still hold resources, so they were not released. "
+                + "If this was not a redelivery, those resources were not normalized. Keys: [{CacheKeys}]",
+                correlationId.SanitizeForLog(),
+                populatedKeys.Count,
+                string.Join(", ", populatedKeys).SanitizeForLog());
+        }
+
+        if (emptyKeys.Count == 0)
+        {
+            return;
+        }
+
+        await TryReleaseAcquisitionKeysAsync(resourceCache, emptyKeys, correlationId, cancellationToken);
+    }
+
+    private async Task<bool> KeyHoldsResourcesAsync(
+        IResourceCache resourceCache,
+        string cacheKey,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await resourceCache.HasResourcesAsync(cacheKey, cancellationToken);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            _logger.LogWarning(
+                exception,
+                "Could not tell whether cache key {CacheKey} holds resources; leaving it in place.",
+                cacheKey.SanitizeForLog());
+            return true;
+        }
     }
 
     /// <summary>
@@ -692,24 +766,25 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
             return;
         }
 
+        var entryComplete = false;
+
         try
         {
             // Asked before reading, because the usual answer is that nothing needs restoring and the
             // read would deserialize every resource in the correlation to discover that. The check
             // compares two counts.
-            if (await resourceCache.IsEntryCompleteAsync(correlationId, cancellationToken))
+            entryComplete = await resourceCache.IsEntryCompleteAsync(correlationId, cancellationToken);
+            if (!entryComplete)
             {
-                return;
+                var restored = await resourceCache.GetAsync(correlationId, cancellationToken);
+
+                _logger.LogDebug(
+                    "Restored {ResourceCount} resource(s) to the correlation cache entry before the "
+                    + "supplemental append for FacilityId={FacilityId}, CorrelationId={CorrelationId}.",
+                    restored.Count,
+                    facilityId.SanitizeForLog(),
+                    correlationId.SanitizeForLog());
             }
-
-            var restored = await resourceCache.GetAsync(correlationId, cancellationToken);
-
-            _logger.LogDebug(
-                "Restored {ResourceCount} resource(s) to the correlation cache entry before the supplemental append "
-                + "for FacilityId={FacilityId}, CorrelationId={CorrelationId}.",
-                restored.Count,
-                facilityId.SanitizeForLog(),
-                correlationId.SanitizeForLog());
         }
         catch (OperationCanceledException)
         {
@@ -726,6 +801,58 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                 facilityId.SanitizeForLog(),
                 correlationId.SanitizeForLog());
         }
+
+        if (entryComplete)
+        {
+            await PersistUncountedEntryAsync(resourceCache, correlationId, facilityId, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Makes durable storage hold the whole correlation entry before a supplemental pass appends to it,
+    /// when the cached entry carries no durable count.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Reads trust a cached entry with no count as whole, which assumes durable storage holds the same.
+    /// An entry the previous release wrote went to one store only, usually the cache, so durable storage
+    /// may hold none of the initial pass. The supplemental append would then leave it holding only this
+    /// pass, and that is all a read finds once the cache evicts the entry.
+    /// </para>
+    /// <para>
+    /// Appending the cached entry is a merge, so it cannot remove anything a durable copy already holds,
+    /// and it lands before this pass's appends because writes to one key are serialized. Unlike the
+    /// restore above, a failure is raised: carrying on would leave the durable copy short.
+    /// </para>
+    /// </remarks>
+    private async Task PersistUncountedEntryAsync(
+        IResourceCache resourceCache,
+        string correlationId,
+        string facilityId,
+        CancellationToken cancellationToken)
+    {
+        var durableCount = await resourceCache.GetDurableResourceCountAsync(correlationId, cancellationToken);
+        if (durableCount.Status != DurableCountStatus.NotRecorded)
+        {
+            return;
+        }
+
+        var cached = await resourceCache.GetAsync(correlationId, cancellationToken);
+        if (cached.Count == 0)
+        {
+            return;
+        }
+
+        // Neither store reads the type for a correlation entry: each resource is keyed by its own.
+        await resourceCache.AppendResourcesAsync(correlationId, cached, ResourceType.Bundle, cancellationToken);
+        await resourceCache.WaitForDurableAsync([correlationId], cancellationToken);
+
+        _logger.LogInformation(
+            "Wrote {ResourceCount} cached resource(s) with no durable count to durable storage before the "
+            + "supplemental append for FacilityId={FacilityId}, CorrelationId={CorrelationId}.",
+            cached.Count,
+            facilityId.SanitizeForLog(),
+            correlationId.SanitizeForLog());
     }
 
     /// <summary>

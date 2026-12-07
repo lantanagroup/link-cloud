@@ -112,10 +112,21 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
         public int TrackedKeyCount => _keys.Count;
 
         /// <inheritdoc/>
+        public Task EnqueueAsync(
+            string cacheKey,
+            List<DomainResource> resources,
+            ResourceType resourceType,
+            CancellationToken cancellationToken = default)
+        {
+            return EnqueueAsync(cacheKey, resources, resourceType, cacheEntryUnverified: false, cancellationToken);
+        }
+
+        /// <inheritdoc/>
         public async Task EnqueueAsync(
             string cacheKey,
             List<DomainResource> resources,
             ResourceType resourceType,
+            bool cacheEntryUnverified,
             CancellationToken cancellationToken = default)
         {
             ArgumentException.ThrowIfNullOrEmpty(cacheKey);
@@ -149,7 +160,13 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
             try
             {
                 await _queue.Writer.WriteAsync(
-                    new PendingWrite(cacheKey, state, resources, resourceType, generation, Stopwatch.GetTimestamp()),
+                    new PendingWrite(cacheKey,
+                                     state,
+                                     resources,
+                                     resourceType,
+                                     generation,
+                                     Stopwatch.GetTimestamp(),
+                                     cacheEntryUnverified),
                     cancellationToken);
             }
             catch (Exception)
@@ -526,6 +543,12 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
                     {
                         state.HandedOff.Resources.AddRange(current.Resources);
 
+                        // The merged batch is one write, so it is unverified if either half was.
+                        if (current.CacheEntryUnverified && !state.HandedOff.CacheEntryUnverified)
+                        {
+                            state.HandedOff = state.HandedOff with { CacheEntryUnverified = true };
+                        }
+
                         // Two counted items became one, so one count goes with it.
                         state.Outstanding--;
                         SignalIfDrained(current.CacheKey, state);
@@ -643,7 +666,8 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
 
                 // Still holding the write lock, so nothing else for this key can interleave.
                 await CompensateIfCancelledAsync(pending, state);
-                await PublishDurableCountAsync(pending.CacheKey);
+                var countRecorded = await PublishDurableCountAsync(pending.CacheKey);
+                failure = UnverifiedCacheEntryFailure(pending, state, countRecorded);
             }
             catch (OperationCanceledException ex) when (stoppingToken.IsCancellationRequested)
             {
@@ -683,19 +707,26 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
         /// This is what lets a reader tell a cache entry recreated by a partial append from a whole one.
         /// It runs here rather than on the write path because only a landed durable write gives a count a
         /// reader can rely on, and because the cost belongs on this thread rather than the caller's.
-        /// Best effort: a missing count is read as "unknown" and simply costs the detection, not
-        /// correctness of the data itself.
+        /// Best effort for an ordinary write: a missing count is read as "unknown" and only costs the
+        /// detection. A write whose cache entry is already known to be unverified cannot afford that, which
+        /// is why the result is returned; see <see cref="UnverifiedCacheEntryFailure"/>.
         /// </remarks>
-        private async Task PublishDurableCountAsync(string cacheKey)
+        /// <returns>
+        /// Whether a count was recorded.
+        /// </returns>
+        private async Task<bool> PublishDurableCountAsync(string cacheKey)
         {
             try
             {
                 var durableCount = await _absCache.GetResourceCountAsync(cacheKey, CancellationToken.None);
 
-                if (durableCount > 0)
+                if (durableCount <= 0)
                 {
-                    await _redisCache.SetDurableResourceCountAsync(cacheKey, durableCount, CancellationToken.None);
+                    return false;
                 }
+
+                await _redisCache.SetDurableResourceCountAsync(cacheKey, durableCount, CancellationToken.None);
+                return true;
             }
             catch (Exception ex)
             {
@@ -704,7 +735,45 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
                     "Could not record the durable resource count for {CacheKey}. A partial cache entry for "
                     + "this key would not be detected until the next durable write records one.",
                     cacheKey.SanitizeForLog());
+                return false;
             }
+        }
+
+        /// <summary>
+        /// The failure to report for a landed write whose cache entry may be partial and still cannot be
+        /// checked, or null when there is none.
+        /// </summary>
+        /// <remarks>
+        /// The cache write for this batch failed and the entry could not be dropped, so it may hold the
+        /// key's earlier resources without these. Reads trust an entry with no count, or with a count from
+        /// before this batch, so without one the entry would be served as whole. Failing the write makes
+        /// every waiter refuse to advertise the key, and the redelivery writes the batch again. A key
+        /// cancelled in the meantime is being removed, so nothing is owed for it.
+        /// </remarks>
+        private Exception? UnverifiedCacheEntryFailure(PendingWrite pending, KeyState state, bool countRecorded)
+        {
+            if (!pending.CacheEntryUnverified || countRecorded)
+            {
+                return null;
+            }
+
+            lock (state.Gate)
+            {
+                if (pending.Generation != state.Generation)
+                {
+                    return null;
+                }
+            }
+
+            _logger.LogError(
+                "Resource cache key {CacheKey} reached blob storage, but its cache entry may be missing these "
+                + "resources and no durable count could be recorded to show it. Anything waiting on this key "
+                + "will be told it is not durable.",
+                pending.CacheKey.SanitizeForLog());
+
+            return new ResourceCacheDurabilityException(
+                $"Resource cache key '{pending.CacheKey}' has a cache entry that may be partial, and its durable "
+                + "count could not be recorded.");
         }
 
         /// <summary>
@@ -902,7 +971,8 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
             List<DomainResource> Resources,
             ResourceType ResourceType,
             int Generation,
-            long QueuedAtTimestamp);
+            long QueuedAtTimestamp,
+            bool CacheEntryUnverified);
 
         private sealed class KeyState
         {

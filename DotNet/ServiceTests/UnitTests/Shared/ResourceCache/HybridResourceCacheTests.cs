@@ -32,7 +32,14 @@ public class HybridResourceCacheTests
         await CreateSut().AppendResourcesAsync(CacheKey, Resources(), ResourceType.Patient);
 
         _redis.Verify(c => c.AppendResourcesAsync(CacheKey, It.IsAny<List<DomainResource>>(), ResourceType.Patient, It.IsAny<CancellationToken>()), Times.Once);
-        _writer.Verify(w => w.EnqueueAsync(CacheKey, It.IsAny<List<DomainResource>>(), ResourceType.Patient, It.IsAny<CancellationToken>()), Times.Once);
+        _writer.Verify(
+            w => w.EnqueueAsync(
+                CacheKey,
+                It.IsAny<List<DomainResource>>(),
+                ResourceType.Patient,
+                false,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
 
         // The durable write is queued and never awaited here; that is the point of the design.
         _abs.Verify(c => c.AppendResourcesAsync(It.IsAny<string>(), It.IsAny<List<DomainResource>>(), It.IsAny<ResourceType>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -59,7 +66,67 @@ public class HybridResourceCacheTests
         // A half-written entry would win over the complete durable copy, because reads prefer the
         // cache. The durable write still has to be queued.
         _redis.Verify(c => c.DeleteAsync(It.Is<List<string>>(k => k.Contains(CacheKey)), It.IsAny<CancellationToken>()), Times.Once);
-        _writer.Verify(w => w.EnqueueAsync(CacheKey, It.IsAny<List<DomainResource>>(), ResourceType.Patient, It.IsAny<CancellationToken>()), Times.Once);
+        _writer.Verify(
+            w => w.EnqueueAsync(
+                CacheKey,
+                It.IsAny<List<DomainResource>>(),
+                ResourceType.Patient,
+                false,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task AppendResourcesAsync_tells_the_writer_when_the_failed_entry_could_not_be_dropped()
+    {
+        _redis
+            .Setup(c => c.AppendResourcesAsync(
+                CacheKey,
+                It.IsAny<List<DomainResource>>(),
+                ResourceType.Patient,
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("cache down"));
+        _redis
+            .Setup(c => c.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("cache down"));
+
+        await CreateSut().AppendResourcesAsync(CacheKey, Resources(), ResourceType.Patient);
+
+        // The entry may still hold the key's earlier resources without these, so the writer must not
+        // report the key durable unless a count is recorded that shows the entry is short.
+        _writer.Verify(
+            w => w.EnqueueAsync(
+                CacheKey,
+                It.IsAny<List<DomainResource>>(),
+                ResourceType.Patient,
+                true,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task DropCachedCopyAsync_removes_the_cache_entry_and_leaves_durable_storage()
+    {
+        await CreateSut().DropCachedCopyAsync(CacheKey);
+
+        _redis.Verify(
+            c => c.DeleteAsync(
+                It.Is<List<string>>(k => k.Count == 1 && k[0] == CacheKey),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        _abs.Verify(c => c.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()), Times.Never);
+        _writer.Verify(w => w.Cancel(It.IsAny<IEnumerable<string>>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DropCachedCopyAsync_raises_a_failed_cache_delete()
+    {
+        _redis
+            .Setup(c => c.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("cache down"));
+
+        // The caller relies on the cached copy being gone, so a failure cannot be swallowed here.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => CreateSut().DropCachedCopyAsync(CacheKey));
     }
 
     [Fact]

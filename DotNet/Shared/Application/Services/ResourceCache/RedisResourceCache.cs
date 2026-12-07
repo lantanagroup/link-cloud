@@ -46,6 +46,16 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
             await Task.WhenAll(cacheKeys.Select(cacheKey => database.KeyDeleteAsync(cacheKey))).WaitAsync(cancellationToken);
         }
 
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Used on its own, Redis is the only store, so its copy is the record and nothing is removed.
+        /// <see cref="HybridResourceCache"/> removes its Redis copy with <see cref="DeleteAsync"/>.
+        /// </remarks>
+        public Task DropCachedCopyAsync(string cacheKey, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
+
         public async Task<List<DomainResource>> GetAsync(string cacheKey, CancellationToken cancellationToken = default)
         {
             var hashEntries = await _redisDatabase.Database.HashGetAllAsync(cacheKey).WaitAsync(cancellationToken);

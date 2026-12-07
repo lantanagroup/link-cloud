@@ -13,7 +13,9 @@ using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using LantanaGroup.Link.Shared.Application.Models.Exceptions;
 using LantanaGroup.Link.Shared.Application.Models.Mapping;
+using LantanaGroup.Link.Shared.Application.Models.ResourceCache;
 using LantanaGroup.Link.Shared.Application.Models.Telemetry;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -91,6 +93,96 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
                 It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_SupplementalEntryWithoutDurableCount_WritesItDurablyBeforeAppending()
+    {
+        // An entry the previous release wrote lives in the cache only and carries no count. Reads trust
+        // it as whole, so without this durable storage would end up holding only the supplemental pass.
+        var resourceCache = BuildResourceCache();
+        resourceCache
+            .Setup(item => item.IsEntryCompleteAsync(CorrelationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        resourceCache
+            .Setup(item => item.GetDurableResourceCountAsync(CorrelationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(DurableResourceCount.NotRecorded);
+
+        var appended = new List<string>();
+        resourceCache
+            .Setup(item => item.AppendResourcesAsync(
+                CorrelationId,
+                It.IsAny<List<DomainResource>>(),
+                It.IsAny<FhirResourceType>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<string, List<DomainResource>, FhirResourceType, CancellationToken>(
+                (_, resources, _, _) => appended.AddRange(
+                    resources.Select(resource => resource.TypeName + "/" + resource.Id)))
+            .Returns(Task.CompletedTask);
+
+        var listener = BuildListener(resourceCache);
+
+        await listener.ProcessMessageAsync(BuildConsumeResult("Supplemental"), CancellationToken.None);
+
+        // The initial pass first, then this pass, so the durable copy accumulates both.
+        Assert.Equal(["Encounter/encounter-1", $"Patient/{PatientId}"], appended);
+        resourceCache.Verify(
+            item => item.WaitForDurableAsync(
+                It.Is<IEnumerable<string>>(keys => keys.Single() == CorrelationId), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_SupplementalEntryWithDurableCount_DoesNotRewriteIt()
+    {
+        var resourceCache = BuildResourceCache();
+        resourceCache
+            .Setup(item => item.IsEntryCompleteAsync(CorrelationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        resourceCache
+            .Setup(item => item.GetDurableResourceCountAsync(CorrelationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(DurableResourceCount.Of(1));
+
+        var listener = BuildListener(resourceCache);
+
+        await listener.ProcessMessageAsync(BuildConsumeResult("Supplemental"), CancellationToken.None);
+
+        // A recorded count means a durable write landed for the entry, so only this pass is appended.
+        resourceCache.Verify(
+            item => item.AppendResourcesAsync(
+                CorrelationId,
+                It.IsAny<List<DomainResource>>(),
+                It.IsAny<FhirResourceType>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_UncountedEntryCannotBeWrittenDurably_FailsTheMessage()
+    {
+        var resourceCache = BuildResourceCache();
+        resourceCache
+            .Setup(item => item.IsEntryCompleteAsync(CorrelationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        resourceCache
+            .Setup(item => item.GetDurableResourceCountAsync(CorrelationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(DurableResourceCount.NotRecorded);
+        resourceCache
+            .Setup(item => item.WaitForDurableAsync(It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ResourceCacheDurabilityException("blob storage down"));
+
+        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var listener = BuildListener(resourceCache, producer);
+
+        // Unlike a failed restore, carrying on here would leave the durable copy without the initial pass.
+        await Assert.ThrowsAsync<ResourceCacheDurabilityException>(
+            () => listener.ProcessMessageAsync(BuildConsumeResult("Supplemental"), CancellationToken.None));
+        producer.Verify(
+            item => item.ProduceAsync(
+                It.IsAny<string>(),
+                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     private static Mock<IResourceCache> BuildResourceCache()

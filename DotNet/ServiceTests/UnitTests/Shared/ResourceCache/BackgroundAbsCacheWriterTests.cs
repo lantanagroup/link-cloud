@@ -657,6 +657,99 @@ public class BackgroundAbsCacheWriterTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task WaitForDurableAsync_UnverifiedEntryAndCountNotRecorded_Throws()
+    {
+        _redis.FailDurableCountWrites = true;
+
+        await _writer.EnqueueAsync("corr:Patient",
+                                   Resources("Patient/1"),
+                                   ResourceType.Patient,
+                                   cacheEntryUnverified: true);
+
+        // The cache entry may be missing this batch, and with no count to check it against it would be
+        // served as whole. The key must not be advertised.
+        await Assert.ThrowsAsync<ResourceCacheDurabilityException>(
+            () => _writer.WaitForDurableAsync(["corr:Patient"]).WaitAsync(Timeout));
+        Assert.Single(_abs.Writes);
+    }
+
+    [Fact]
+    public async Task WaitForDurableAsync_UnverifiedEntryAndCountRecorded_Succeeds()
+    {
+        await _writer.EnqueueAsync("corr:Patient",
+                                   Resources("Patient/1"),
+                                   ResourceType.Patient,
+                                   cacheEntryUnverified: true);
+
+        // The recorded count lets a reader see the entry is short and read durable storage instead.
+        await _writer.WaitForDurableAsync(["corr:Patient"]).WaitAsync(Timeout);
+        Assert.Equal(1, _redis.DurableCountsSet["corr:Patient"]);
+    }
+
+    [Fact]
+    public async Task WaitForDurableAsync_OrdinaryWriteAndCountNotRecorded_Succeeds()
+    {
+        _redis.FailDurableCountWrites = true;
+
+        await _writer.EnqueueAsync("corr:Patient", Resources("Patient/1"), ResourceType.Patient);
+
+        // The cache write succeeded, so the entry is whole and a missing count costs only detection.
+        await _writer.WaitForDurableAsync(["corr:Patient"]).WaitAsync(Timeout);
+    }
+
+    [Fact]
+    public async Task WaitForDurableAsync_UnverifiedFailureThenRewrittenWithCount_Succeeds()
+    {
+        _redis.FailDurableCountWrites = true;
+        await _writer.EnqueueAsync("corr:Patient",
+                                   Resources("Patient/1"),
+                                   ResourceType.Patient,
+                                   cacheEntryUnverified: true);
+        await Assert.ThrowsAsync<ResourceCacheDurabilityException>(
+            () => _writer.WaitForDurableAsync(["corr:Patient"]).WaitAsync(Timeout));
+
+        // The redelivery writes the same resources again once the cache is back.
+        _redis.FailDurableCountWrites = false;
+        await _writer.EnqueueAsync("corr:Patient", Resources("Patient/1"), ResourceType.Patient);
+
+        await _writer.WaitForDurableAsync(["corr:Patient"]).WaitAsync(Timeout);
+    }
+
+    [Fact]
+    public async Task WaitForDurableAsync_UnverifiedWriteMergedIntoHandOff_Throws()
+    {
+        var writer = CreateWriter(settings => settings.MaxConcurrency = 4);
+        await writer.StartAsync(CancellationToken.None);
+        try
+        {
+            _redis.FailDurableCountWrites = true;
+            _abs.BlockWritesFor("corr:Patient");
+
+            await writer.EnqueueAsync("corr:Patient", Resources("Patient/0"), ResourceType.Patient);
+            await _abs.WaitUntilBlocked().WaitAsync(Timeout);
+
+            // Both arrive while the key is held, so they merge into one follow-up. Only the second is
+            // unverified, and the merged batch has to keep that.
+            await writer.EnqueueAsync("corr:Patient", Resources("Patient/1"), ResourceType.Patient);
+            await writer.EnqueueAsync("corr:Patient",
+                                      Resources("Patient/2"),
+                                      ResourceType.Patient,
+                                      cacheEntryUnverified: true);
+
+            _abs.ReleaseBlockedWrite();
+
+            await Assert.ThrowsAsync<ResourceCacheDurabilityException>(
+                () => writer.WaitForDurableAsync(["corr:Patient"], ["Patient/2"]).WaitAsync(Timeout));
+            Assert.Equal(2, _abs.Writes.Count(write => write.CacheKey == "corr:Patient"));
+        }
+        finally
+        {
+            _abs.ReleaseBlockedWrite();
+            await writer.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
     public async Task WaitingOnOneKey_DoesNotConsumeAnotherKeysFailure()
     {
         // Two sibling acquisition logs write different keys of one correlation. A waiter on one key
@@ -1145,6 +1238,9 @@ public class BackgroundAbsCacheWriterTests : IAsyncLifetime
             return Task.CompletedTask;
         }
 
+        public Task DropCachedCopyAsync(string cacheKey, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
         public Task<bool> HasResourcesAsync(string cacheKey, CancellationToken cancellationToken = default) =>
             Task.FromResult(false);
 
@@ -1161,8 +1257,15 @@ public class BackgroundAbsCacheWriterTests : IAsyncLifetime
         public Task<bool> IsEntryCompleteAsync(string cacheKey, CancellationToken cancellationToken = default) =>
             Task.FromResult(true);
 
+        public bool FailDurableCountWrites { get; set; }
+
         public Task SetDurableResourceCountAsync(string cacheKey, int count, CancellationToken cancellationToken = default)
         {
+            if (FailDurableCountWrites)
+            {
+                return Task.FromException(new InvalidOperationException("cache down"));
+            }
+
             DurableCountsSet[cacheKey] = count;
             return Task.CompletedTask;
         }

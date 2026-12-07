@@ -128,6 +128,9 @@ public class ResourcesAcquiredListenerRedeliveryTests
         resourceCache
             .Setup(item => item.HasResourcesAsync(CorrelationId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
+        resourceCache
+            .Setup(item => item.HasResourcesAsync(EncounterCacheKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
 
         var producer = ProducingProducer();
         var listener = BuildListener(resourceCache, producer);
@@ -144,7 +147,8 @@ public class ResourcesAcquiredListenerRedeliveryTests
                 It.IsAny<CancellationToken>()),
             Times.Never);
 
-        // Nothing is copied again, and the release is finished.
+        // Nothing is copied again. Only the key that already reads empty is released: a supplemental
+        // message has this same shape, and releasing Encounter would delete resources nothing has read.
         resourceCache.Verify(
             item => item.AppendResourcesAsync(
                 It.IsAny<string>(),
@@ -154,14 +158,52 @@ public class ResourcesAcquiredListenerRedeliveryTests
             Times.Never);
         resourceCache.Verify(
             item => item.DeleteAsync(
-                It.Is<List<string>>(keys => keys.SequenceEqual(new[] { PatientCacheKey, EncounterCacheKey })),
+                It.Is<List<string>>(keys => keys.SequenceEqual(new[] { PatientCacheKey })),
                 It.IsAny<CancellationToken>()),
             Times.Once);
+        resourceCache.Verify(
+            item => item.DeleteAsync(
+                It.Is<List<string>>(keys => keys.Contains(EncounterCacheKey)),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
 
         // Never the correlation entry.
         resourceCache.Verify(
             item => item.DeleteAsync(
                 It.Is<List<string>>(keys => keys.Contains(CorrelationId)),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_RedeliveryShortcutCannotReadAKey_LeavesItInPlace()
+    {
+        var resourceCache = PopulatedCache(EncounterCacheKey,
+                                           FhirResourceType.Encounter,
+                                           new Encounter { Id = "encounter-1" });
+        resourceCache
+            .Setup(item => item.GetResourceTypeByCacheKey(PatientCacheKey))
+            .Returns(FhirResourceType.Patient);
+        resourceCache
+            .Setup(item => item.GetAsync(PatientCacheKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        resourceCache
+            .Setup(item => item.HasResourcesAsync(CorrelationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        resourceCache
+            .Setup(item => item.HasResourcesAsync(EncounterCacheKey, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("blob storage down"));
+
+        var listener = BuildListener(resourceCache, ProducingProducer());
+
+        await listener.ProcessMessageAsync(
+            BuildConsumeResult([PatientCacheKey, EncounterCacheKey]),
+            CancellationToken.None);
+
+        // Unknown is treated as holding resources, because deleting is the step that cannot be undone.
+        resourceCache.Verify(
+            item => item.DeleteAsync(
+                It.Is<List<string>>(keys => keys.Contains(EncounterCacheKey)),
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }

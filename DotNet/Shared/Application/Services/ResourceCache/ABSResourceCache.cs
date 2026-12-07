@@ -322,5 +322,14 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
                 await _containerClient.DeleteBlobIfExistsAsync(GetBlobIdsKey(cacheKey), cancellationToken: cancellationToken);
             }
         }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Blob storage is the durable store and has no cache in front of it here, so nothing is removed.
+        /// </remarks>
+        public Task DropCachedCopyAsync(string cacheKey, CancellationToken cancellationToken = default)
+        {
+            return Task.CompletedTask;
+        }
     }
 }
