@@ -13,6 +13,23 @@ public interface IReportStatusManager
 
 public class ReportStatusManager(ReportDbContext dbContext, IReportScheduledManager reportScheduledManager) : IReportStatusManager
 {
+    private static readonly PatientReportingStatus[] ActiveStagesInOrder =
+    [
+        PatientReportingStatus.PatientIdentified,
+        PatientReportingStatus.InitialAcquisition,
+        PatientReportingStatus.InitialNormalization,
+        PatientReportingStatus.InitialEvaluation,
+        PatientReportingStatus.SupplementalAcquisition,
+        PatientReportingStatus.SupplementalNormalization,
+        PatientReportingStatus.SupplementalEvaluation,
+        PatientReportingStatus.Validation,
+        PatientReportingStatus.Submission
+    ];
+
+    private static readonly Dictionary<PatientReportingStatus, PatientReportingStatus[]> AllowedCurrentStages =
+        ActiveStagesInOrder.Select((stage, index) => (Stage: stage, Allowed: ActiveStagesInOrder[..(index + 1)]))
+            .ToDictionary(entry => entry.Stage, entry => entry.Allowed);
+
     public async Task UpdateReportEntryStatusAsync(ReportStatusUpdatedValue statusUpdate, CancellationToken cancellationToken)
     {
         if (statusUpdate is null ||
@@ -39,15 +56,16 @@ public class ReportStatusManager(ReportDbContext dbContext, IReportScheduledMana
         var occurredAt = statusUpdate.Timestamp.UtcDateTime;
         var nextStatus = determineNextStatus(statusUpdate, reportEntry.EnableSubmission);
         var isTerminal = ReportEntryTerminalStatuses.PatientReporting.Contains(nextStatus);
+        // Preserve handling for a failure reported without a recognized active stage.
+        var allowedCurrentStages = AllowedCurrentStages.GetValueOrDefault(statusUpdate.Status, ActiveStagesInOrder);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-        // Enforce both checks in SQL so the first terminal status wins even during concurrent delivery.
-        // There is a slim chance that intermediate statuses could be out of order if clocks are wrong, but the terminal status will always be correct.
+        // The event reports the stage that completed. Only update entries at that stage or earlier,
+        // checking the current state in SQL so a concurrent update cannot cause a regression.
         var changedEntries = await dbContext.ReportEntry
             .Where(entry => entry.Id == reportEntryId &&
                 (!entry.PatientReportingStatus.HasValue ||
-                    !ReportEntryTerminalStatuses.PatientReporting.Contains(entry.PatientReportingStatus.Value)) &&
-                (isTerminal || entry.PatientReportingStatusUpdatedOn == null || entry.PatientReportingStatusUpdatedOn < occurredAt))
+                    allowedCurrentStages.Contains(entry.PatientReportingStatus.Value)))
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(entry => entry.PatientReportingStatus, nextStatus)
                 .SetProperty(entry => entry.PatientReportingStatusUpdatedOn, occurredAt)

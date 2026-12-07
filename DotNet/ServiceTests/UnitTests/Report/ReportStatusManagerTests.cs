@@ -180,6 +180,59 @@ public class ReportStatusManagerTests
         };
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, null)]
+    public async Task UpdateReportEntryStatusAsync_IgnoresEarlierStageWithNewerTimestamp(bool isSuccess, bool? reportable)
+    {
+        var cancellationToken = CancellationToken.None;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(cancellationToken);
+        var options = new DbContextOptionsBuilder<ReportDbContext>().UseSqlite(connection).Options;
+        await using var dbContext = new ReportDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+
+        var schedule = new ReportSchedule { FacilityId = "facility-a", EnableSubmission = true };
+        var entry = new ReportEntry { FacilityId = schedule.FacilityId, PatientId = "patient-a", ReportSchedule = schedule };
+        dbContext.ReportEntry.Add(entry);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        dbContext.ChangeTracker.Clear();
+
+        var manager = new ReportStatusManager(dbContext, CreateScheduleManager(dbContext));
+        var timestamp = new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
+        await manager.UpdateReportEntryStatusAsync(CreateUpdate(PatientReportingStatus.SupplementalNormalization, timestamp), cancellationToken);
+        await manager.UpdateReportEntryStatusAsync(CreateUpdate(PatientReportingStatus.InitialEvaluation, timestamp.AddMinutes(1),
+            isSuccess, reportable), cancellationToken);
+
+        var current = await dbContext.ReportEntry.AsNoTracking().SingleAsync(cancellationToken);
+        Assert.Equal(PatientReportingStatus.SupplementalEvaluation, current.PatientReportingStatus);
+        Assert.Equal(timestamp.UtcDateTime, current.PatientReportingStatusUpdatedOn);
+        Assert.Null(current.ErrorMessage);
+        Assert.False(await dbContext.ReportScheduleStatusRefreshRequest.AnyAsync(cancellationToken));
+
+        var evaluationCompletedAt = timestamp.AddSeconds(-1);
+        await manager.UpdateReportEntryStatusAsync(CreateUpdate(PatientReportingStatus.SupplementalEvaluation, evaluationCompletedAt),
+            cancellationToken);
+
+        current = await dbContext.ReportEntry.AsNoTracking().SingleAsync(cancellationToken);
+        Assert.Equal(PatientReportingStatus.Validation, current.PatientReportingStatus);
+        Assert.Equal(evaluationCompletedAt.UtcDateTime, current.PatientReportingStatusUpdatedOn);
+
+        ReportStatusUpdatedValue CreateUpdate(PatientReportingStatus status, DateTimeOffset occurredAt,
+            bool succeeded = true, bool? isReportable = null) => new()
+        {
+            ReportScheduleId = schedule.Id.ToString(),
+            PatientId = entry.PatientId,
+            CorrelationId = "correlation-a",
+            Status = status,
+            Timestamp = occurredAt,
+            IsSuccess = succeeded,
+            Reportable = isReportable,
+            ErrorMessage = succeeded ? null : "Earlier stage failed."
+        };
+    }
+
     [Fact]
     public async Task UpdateReportEntryStatusAsync_RollsBackPatientUpdateWhenEnqueueFails()
     {
