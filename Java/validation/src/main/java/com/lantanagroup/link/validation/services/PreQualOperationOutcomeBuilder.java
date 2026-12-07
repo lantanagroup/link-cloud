@@ -107,7 +107,8 @@ public class PreQualOperationOutcomeBuilder {
     /**
      * Builds the same OperationOutcome from rubric engine findings, with the rubric's checks in place of legacy
      * categories: one issue per check that has an ERROR or WARNING finding, its {@code pq-issue-cat} being the
-     * check's id and its {@code details.text} the check's {@code failureMessage}. Which findings count is
+     * check's id and, when {@code writeDetails} is on, its {@code details.text} the check's {@code failureMessage}.
+     * Which findings count is
      * {@link ReportedRubricFindings#isReported}. Each finding becomes one expression, a locator for
      * the resource it names; a finding naming no resource in the bundle has none.
      *
@@ -117,7 +118,7 @@ public class PreQualOperationOutcomeBuilder {
      */
     public Optional<OperationOutcome> buildFromRubric(
             List<FindingDto> findings, Map<String, RubricCheckInfo> checks, Bundle bundle,
-            MeasureReportRef measureReport, String patientId, boolean writeExpressions) {
+            MeasureReportRef measureReport, String patientId, boolean writeExpressions, boolean writeDetails) {
         Map<String, List<FindingDto>> byCheck = new LinkedHashMap<>();
         for (FindingDto finding : findings == null ? List.<FindingDto>of() : findings) {
             if (!ReportedRubricFindings.isReported(finding)) {
@@ -146,7 +147,7 @@ public class PreQualOperationOutcomeBuilder {
                     .setSeverity(toIssueSeverity(ReportedRubricFindings.checkSeverity(check, checkFindings)))
                     .setCode(OperationOutcome.IssueType.PROCESSING);
             String failureMessage = ReportedRubricFindings.failureMessage(check);
-            if (failureMessage != null) {
+            if (writeDetails && failureMessage != null) {
                 issue.setDetails(new CodeableConcept().setText(failureMessage));
             }
             issue.addExtension(new Extension(PQ_ISSUE_CAT_URL, new CodeType(entry.getKey())));

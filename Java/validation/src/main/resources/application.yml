@@ -196,6 +196,7 @@ internal-blob-storage:
 pre-qualification:
   write-pre-qual-operation-outcome: false
   write-expressions-in-operation-outcome: true
+  write-rubric-details-in-operation-outcome: true
 
 vaas:
   checks:

@@ -1269,6 +1269,20 @@ public class ReadyForValidationConsumerTest {
     }
 
     @Test
+    void process_bridgeEnabledFlagOn_rubricDetailsOff_appendsWithoutDetails() throws Exception {
+        RubricCheck check = new RubricCheck();
+        check.setCheckLocalId(BRIDGE_CHECK_ID);
+        check.setParametersJson("{\"failureMessage\":\"Missing category.\"}");
+        when(rubricExecutionService.resolveChecks(BRIDGE_RUBRIC_ID, BRIDGE_RUBRIC_VERSION)).thenReturn(List.of(check));
+        preQualificationConfig.setWriteRubricDetailsInOperationOutcome(false);
+
+        OperationOutcome oo = captureBridgeOperationOutcome();
+
+        assertEquals(1, oo.getIssue().size());
+        assertFalse(oo.getIssue().get(0).hasDetails());
+    }
+
+    @Test
     void process_bridgeEnabledFlagOn_checksCannotBeLoaded_stillAppendsWithoutDetails() throws Exception {
         when(rubricExecutionService.resolveChecks(BRIDGE_RUBRIC_ID, BRIDGE_RUBRIC_VERSION))
                 .thenThrow(new IllegalStateException("cache unavailable"));

@@ -513,7 +513,7 @@ class PreQualOperationOutcomeBuilderTest {
     }
 
     private OperationOutcome buildFromRubric(List<FindingDto> findings) {
-        return builder.buildFromRubric(findings, rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true)
+        return builder.buildFromRubric(findings, rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true)
                 .orElseThrow();
     }
 
@@ -589,10 +589,21 @@ class PreQualOperationOutcomeBuilderTest {
                         finding(CATEGORY_CHECK, Severity.ERROR, "DiagnosticReport/dr-1"),
                         finding(CODE_CHECK, Severity.ERROR, "DiagnosticReport/dr-1"),
                         finding("unknown-check", Severity.ERROR, "DiagnosticReport/dr-1")),
-                checks, rubricBundle(), MEASURE_REPORT, PATIENT_ID, true).orElseThrow();
+                checks, rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true).orElseThrow();
 
         assertEquals(3, oo.getIssue().size());
         oo.getIssue().forEach(issue -> assertFalse(issue.hasDetails()));
+    }
+
+    @Test
+    void buildFromRubric_writeDetailsOff_hasNoDetails() {
+        OperationOutcome oo = builder.buildFromRubric(
+                        List.of(finding(CATEGORY_CHECK, Severity.ERROR, "DiagnosticReport/dr-1")),
+                        rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, false)
+                .orElseThrow();
+
+        assertFalse(oo.getIssue().get(0).hasDetails());
+        assertEquals(CATEGORY_CHECK, issueCategory(oo.getIssue().get(0)));
     }
 
     @Test
@@ -609,7 +620,7 @@ class PreQualOperationOutcomeBuilderTest {
         OperationOutcome oo = builder.buildFromRubric(List.of(
                         finding("unknown-check", Severity.WARNING, "DiagnosticReport/dr-1"),
                         finding("unknown-check", Severity.ERROR, "DiagnosticReport/dr-2")),
-                Map.of(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true).orElseThrow();
+                Map.of(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true).orElseThrow();
 
         assertEquals(OperationOutcome.IssueSeverity.ERROR, oo.getIssue().get(0).getSeverity());
     }
@@ -627,7 +638,7 @@ class PreQualOperationOutcomeBuilderTest {
     @Test
     void buildFromRubric_onlyInformationFindings_isEmpty() {
         assertTrue(builder.buildFromRubric(List.of(finding(CATEGORY_CHECK, Severity.INFORMATION, "DiagnosticReport/dr-1")),
-                rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true).isEmpty());
+                rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true).isEmpty());
     }
 
     @Test
@@ -641,13 +652,13 @@ class PreQualOperationOutcomeBuilderTest {
     @Test
     void buildFromRubric_findingWithoutACheckId_isLeftOut() {
         assertTrue(builder.buildFromRubric(List.of(finding(null, Severity.ERROR, "DiagnosticReport/dr-1")),
-                rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true).isEmpty());
+                rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true).isEmpty());
     }
 
     @Test
     void buildFromRubric_writeExpressionsOff_hasNoExpressions() {
         OperationOutcome oo = builder.buildFromRubric(List.of(finding(CATEGORY_CHECK, Severity.ERROR, "DiagnosticReport/dr-1")),
-                rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, false).orElseThrow();
+                rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, false, true).orElseThrow();
 
         assertTrue(oo.getIssue().get(0).getExpression().isEmpty());
     }
@@ -661,9 +672,10 @@ class PreQualOperationOutcomeBuilderTest {
 
     @Test
     void buildFromRubric_nullOrEmptyFindings_isEmpty() {
-        assertTrue(builder.buildFromRubric(null, rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true)
+        assertTrue(builder.buildFromRubric(null, rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true)
                 .isEmpty());
-        assertTrue(builder.buildFromRubric(List.of(), rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true)
+        assertTrue(builder.buildFromRubric(
+                        List.of(), rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true)
                 .isEmpty());
     }
 }

@@ -276,7 +276,8 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
         // The record's patient id, which is also what the blob is named after - not a bundle lookup.
         Optional<OperationOutcome> built = rubricEnvelope != null
                 ? preQualOperationOutcomeBuilder.buildFromRubric(rubricEnvelope.getFindings(),
-                        rubricChecks, bundle, measureReport, patientId, writeExpressions)
+                        rubricChecks, bundle, measureReport, patientId, writeExpressions,
+                        preQualificationConfig.isWriteRubricDetailsInOperationOutcome())
                 : preQualOperationOutcomeBuilder.build(results, measureReport, patientId, writeExpressions);
         built.ifPresent(operationOutcome -> {
             String line = fhirContext.newJsonParser().encodeResourceToString(operationOutcome);
