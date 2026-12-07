@@ -63,6 +63,10 @@ public class VendorControllerTests : IDisposable
         Assert.Equal("epic-signing-key", vendor.Authentication?.SigningKeySecretId);
     }
 
+    /// <summary>
+    /// The reason has to be on Problem Details `detail`. A bare 409 has none, so the service fills in its
+    /// generic "An error occured in our API" text and the Admin UI shows that instead of the cause.
+    /// </summary>
     [Fact]
     public async Task Post_DuplicateVendor_ReturnsConflict()
     {
@@ -71,8 +75,10 @@ public class VendorControllerTests : IDisposable
 
         var result = await _controller.Post(new CreateVendorModel { Name = vendorName });
 
-        var conflict = Assert.IsType<ConflictResult>(result.Result);
+        var conflict = Assert.IsType<ObjectResult>(result.Result);
         Assert.Equal(StatusCodes.Status409Conflict, conflict.StatusCode);
+        var problem = Assert.IsType<ProblemDetails>(conflict.Value);
+        Assert.Equal($"Vendor with name '{vendorName}' already exists.", problem.Detail);
     }
 
     /// <summary>
