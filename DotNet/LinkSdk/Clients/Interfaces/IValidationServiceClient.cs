@@ -41,6 +41,31 @@ public interface IValidationServiceClient
         string categoryId, int pageNumber = 1, int pageSize = 25, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Gets the Validation service rubric pipeline configuration.
+    /// </summary>
+    Task<LinkApiResponse<VaasApiResponse<RubricSettingsApiModel>>> GetRubricSettingsAsync(
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets rubric registry details, including published version information.
+    /// </summary>
+    Task<LinkApiResponse<VaasApiResponse<RubricDetailApiModel>>> GetRubricAsync(
+        string rubricId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets persisted rubric execution results for a facility and report,
+    /// optionally filtered by patient. Pages are zero-based and size is 1–100.
+    /// </summary>
+    Task<LinkApiResponse<VaasPagedData<RubricResultSummaryApiModel>>> GetRubricResultsAsync(
+        string facilityId,
+        string reportId,
+        string? patientId = null,
+        int page = 0,
+        int size = 20,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Copies a report's saved findings/category CSV directly into the destination, without buffering it.
     /// Leaves the destination open. Caller cancellation controls the download timeout. Transfer failures
     /// can leave a partial file; publish the destination only after successful completion.
