@@ -81,6 +81,11 @@ public class StartScenarioRequest : IValidatableObject
     public bool EnableDmrp { get; set; }
 
     /// <summary>
+    /// When true, this run requires and verifies rubric-primary VaaS execution.
+    /// </summary>
+    public bool EnableVaas { get; set; }
+
+    /// <summary>
     /// Optional query plan template ID. When set, the run uses this template's
     /// query plan instead of the built-in defaults. When null, the system default is used.
     /// </summary>
@@ -160,6 +165,7 @@ public class StartScenarioRequest : IValidatableObject
         ReportPeriodStart = scenario.ReportPeriodStart,
         ReportPeriodEnd = scenario.ReportPeriodEnd,
         EnableDmrp = scenario.EnableDmrp,
+        EnableVaas = scenario.EnableVaas,
         QueryPlanTemplateId = scenario.QueryPlanTemplateId,
         NormalizationSuiteId = scenario.NormalizationSuiteId,
         OrganizationResourceMapTemplateId = scenario.OrganizationResourceMapTemplateId,

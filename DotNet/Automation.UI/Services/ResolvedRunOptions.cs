@@ -55,6 +55,12 @@ public record ResolvedRunOptions(
     public bool EnableDmrp { get; init; }
 
     /// <summary>
+    /// When true, the run verifies rubric-primary VaaS configuration
+    /// and persisted rubric execution results.
+    /// </summary>
+    public bool EnableVaas { get; init; }
+
+    /// <summary>
     /// When true, the run holds a short live reporting window and accepts
     /// Admit/Discharge injections before finalizing the scheduled report.
     /// </summary>
