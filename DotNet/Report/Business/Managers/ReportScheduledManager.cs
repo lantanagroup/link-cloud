@@ -94,6 +94,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     PayloadRootUri = r.PayloadRootUri,
                     NhsnOrgId = r.NhsnOrgId,
                     Status = r.Status,
+                    ReportStatus = r.ReportStatus,
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
                     SoftDeletedDate = r.SoftDeletedDate,
@@ -122,6 +123,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     PayloadRootUri = r.PayloadRootUri,
                     NhsnOrgId = r.NhsnOrgId,
                     Status = r.Status,
+                    ReportStatus = r.ReportStatus,
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
                     SoftDeletedDate = r.SoftDeletedDate,
@@ -156,6 +158,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     PayloadRootUri = r.PayloadRootUri,
                     NhsnOrgId = r.NhsnOrgId,
                     Status = r.Status,
+                    ReportStatus = r.ReportStatus,
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
                     SoftDeletedDate = r.SoftDeletedDate,
@@ -329,6 +332,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     PayloadRootUri = r.PayloadRootUri,
                     NhsnOrgId = r.NhsnOrgId,
                     Status = r.Status,
+                    ReportStatus = r.ReportStatus,
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
                     SoftDeletedDate = r.SoftDeletedDate,
@@ -572,7 +576,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 int pageNumber,
                 CancellationToken cancellationToken = default)
         {
-                var query = CreateReportSummaryQuery();
+                var query = CreateReportSummaryQuery(_context.ReportSchedule);
 
                 if (!string.IsNullOrWhiteSpace(facilityId))
                     query = query.Where(summary => summary.FacilityId == facilityId);
@@ -611,13 +615,14 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             if (!Guid.TryParse(reportScheduleId, out var parsedReportScheduleId))
                 return null;
 
-            return await CreateReportSummaryQuery()
-                .FirstOrDefaultAsync(summary => summary.ReportScheduleId == parsedReportScheduleId.ToString(), cancellationToken);
+            return await CreateReportSummaryQuery(
+                    _context.ReportSchedule.Where(schedule => schedule.Id == parsedReportScheduleId))
+                .FirstOrDefaultAsync(cancellationToken);
             }
 
-            private IQueryable<ReportSummaryApiModel> CreateReportSummaryQuery()
+            private static IQueryable<ReportSummaryApiModel> CreateReportSummaryQuery(IQueryable<ReportSchedule> schedules)
             {
-                    return _context.ReportSchedule
+                    return schedules
                         .Select(reportSchedule => new ReportSummaryApiModel
                     {
                             ReportScheduleId = reportSchedule.Id.ToString(),
@@ -634,6 +639,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                                       reportSchedule.Status == ScheduleStatus.EndOfPeriod
                                     ? ReportStatus.Pending
                                     : ReportStatus.Unknown,
+                            ReportStatus = reportSchedule.ReportStatus,
                             PatientCount = reportSchedule.ReportEntries.Count(),
                             InitialPopulationCount = reportSchedule.ReportPopulations
                                 .SelectMany(reportPopulation => reportPopulation.GroupPopulations)

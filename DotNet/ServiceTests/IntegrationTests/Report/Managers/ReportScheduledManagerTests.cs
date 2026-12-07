@@ -447,12 +447,24 @@ public class ReportScheduledManagerTests
         var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
 
         var facilityId = Guid.NewGuid().ToString();
-        await SeedAsync(context, CreateReport(facilityId, ScheduleStatus.CompletedNotSubmitted));
+        var report = CreateReport(facilityId, ScheduleStatus.CompletedNotSubmitted);
+        var lifecycleStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus.CompletedNotSubmitted;
+        report.ReportStatus = lifecycleStatus;
+        await SeedAsync(context, report);
 
         var result = await sut.GetReportSummaries(facilityId, null, null, null, 10, 1);
 
         var summary = Assert.Single(result.Records);
         Assert.Equal(ReportStatus.Completed, summary.Status);
+        Assert.Equal(lifecycleStatus, summary.ReportStatus);
+        var detail = await sut.GetReportSummary(report.Id.ToString());
+        Assert.NotNull(detail);
+        Assert.Equal(lifecycleStatus, detail.ReportStatus);
+
+        var schedules = await sut.FindAsync(r => r.Id == report.Id);
+        var schedule = Assert.Single(schedules).ToApiModel();
+        Assert.Equal(ScheduleStatus.CompletedNotSubmitted, schedule.Status);
+        Assert.Equal(lifecycleStatus, schedule.ReportStatus);
     }
 
     /// <summary>

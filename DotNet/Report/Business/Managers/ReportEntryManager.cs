@@ -8,6 +8,7 @@ using LantanaGroup.Link.Report.Domain.Models;
 using LantanaGroup.Link.Report.Domain;
 using LantanaGroup.Link.Report.Models;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using LinqKit;
@@ -103,6 +104,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             string PatientId,
             ReportingStatus ReportingStatus,
             SubmissionStatus? SubmissionStatus,
+            PatientReportingStatus? PatientReportingStatus,
+            DateTime? PatientReportingStatusUpdatedOn,
+            bool? ValidationPassed,
+            long? ValidationMessageCount,
+            DateTime? ValidationResultUpdatedOn,
             DateTime? SubmitReportDateTime,
             string? AggregateReportUri,
             string? AggregateReportBlobName,
@@ -155,6 +161,15 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 PatientId = proj.PatientId,
                 ReportingStatus = proj.ReportingStatus,
                 SubmissionStatus = proj.SubmissionStatus,
+                PatientReportingStatus = proj.PatientReportingStatus,
+                PatientReportingStatusUpdatedOn = proj.PatientReportingStatusUpdatedOn is { } statusUpdatedOn
+                    ? DateTime.SpecifyKind(statusUpdatedOn, DateTimeKind.Utc)
+                    : null,
+                ValidationPassed = proj.ValidationPassed,
+                ValidationMessageCount = proj.ValidationMessageCount,
+                ValidationResultUpdatedOn = proj.ValidationResultUpdatedOn is { } validationUpdatedOn
+                    ? DateTime.SpecifyKind(validationUpdatedOn, DateTimeKind.Utc)
+                    : null,
                 SubmitReportDateTime = proj.SubmitReportDateTime,
                 AggregateReportUri = proj.AggregateReportUri,
                 AggregateReportBlobName = proj.AggregateReportBlobName,
@@ -214,6 +229,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 PatientId = entry.PatientId,
                 ReportingStatus = entry.ReportingStatus,
                 SubmissionStatus = entry.SubmissionStatus,
+                PatientReportingStatus = entry.PatientReportingStatus,
+                PatientReportingStatusUpdatedOn = entry.PatientReportingStatusUpdatedOn,
+                ValidationPassed = entry.ValidationPassed,
+                ValidationMessageCount = entry.ValidationMessageCount,
+                ValidationResultUpdatedOn = entry.ValidationResultUpdatedOn,
                 SubmitReportDateTime = entry.SubmitReportDateTime,
                 AggregateReportUri = entry.AggregateReportUri,
                 AggregateReportBlobName = entry.AggregateReportBlobName,
@@ -284,6 +304,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     e.PatientId,
                     e.ReportingStatus,
                     e.SubmissionStatus,
+                    e.PatientReportingStatus,
+                    e.PatientReportingStatusUpdatedOn,
+                    e.ValidationPassed,
+                    e.ValidationMessageCount,
+                    e.ValidationResultUpdatedOn,
                     e.SubmitReportDateTime,
                     e.AggregateReportUri,
                     e.AggregateReportBlobName,
@@ -325,6 +350,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     e.PatientId,
                     e.ReportingStatus,
                     e.SubmissionStatus,
+                    e.PatientReportingStatus,
+                    e.PatientReportingStatusUpdatedOn,
+                    e.ValidationPassed,
+                    e.ValidationMessageCount,
+                    e.ValidationResultUpdatedOn,
                     e.SubmitReportDateTime,
                     e.AggregateReportUri,
                     e.AggregateReportBlobName,
@@ -366,6 +396,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     e.PatientId,
                     e.ReportingStatus,
                     e.SubmissionStatus,
+                    e.PatientReportingStatus,
+                    e.PatientReportingStatusUpdatedOn,
+                    e.ValidationPassed,
+                    e.ValidationMessageCount,
+                    e.ValidationResultUpdatedOn,
                     e.SubmitReportDateTime,
                     e.AggregateReportUri,
                     e.AggregateReportBlobName,
@@ -776,6 +811,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 e.PatientId,
                 e.ReportingStatus,
                 e.SubmissionStatus,
+                e.PatientReportingStatus,
+                e.PatientReportingStatusUpdatedOn,
+                e.ValidationPassed,
+                e.ValidationMessageCount,
+                e.ValidationResultUpdatedOn,
                 e.SubmitReportDateTime,
                 e.AggregateReportUri,
                 e.AggregateReportBlobName,
@@ -819,7 +859,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         {
             var entries = await _dbContext.ReportEntry
                 .Where(x => x.ReportScheduleId == reportScheduleId)
-                .Select(e => new { e.ReportingStatus, e.SubmissionStatus, e.MeasureReports })
+                .Select(e => new { e.ReportingStatus, e.SubmissionStatus, e.PatientReportingStatus, e.MeasureReports })
                 .ToListAsync(cancellationToken);
 
             var summary = new ReportEntrySummary();
@@ -840,6 +880,13 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     summary.SubmissionStatusCounts[submissionStatusKey] = summary.SubmissionStatusCounts.GetValueOrDefault(submissionStatusKey) + 1;
                 else
                     summary.SubmissionStatusCounts[submissionStatusKey] = 1;
+
+                if (entry.PatientReportingStatus is { } patientReportingStatus)
+                {
+                    var statusKey = patientReportingStatus.ToString();
+                    summary.PatientReportingStatusCounts[statusKey] =
+                        summary.PatientReportingStatusCounts.GetValueOrDefault(statusKey) + 1;
+                }
 
                 if (entry.SubmissionStatus != SubmissionStatus.NotEligable)
                 {

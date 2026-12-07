@@ -1,4 +1,5 @@
 ﻿using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 
 namespace LantanaGroup.Link.Shared.Application.Models.Report;
 
@@ -21,6 +22,7 @@ public class ScheduledReportListSummary
     public string? PayloadRootUri { get; set; }
     public DateTime? CreateDate { get; set; }
     public ScheduleStatus? Status { get; set; }
+    public ReportStatus? ReportStatus { get; set; }
 }
 
 public class ScheduledReportMetrics

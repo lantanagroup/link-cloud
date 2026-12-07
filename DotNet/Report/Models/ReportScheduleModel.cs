@@ -2,6 +2,7 @@
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 
 namespace LantanaGroup.Link.Report.Models;
 
@@ -26,6 +27,7 @@ public class ReportScheduleModel
     /// </summary>
     public string? NhsnOrgId { get; set; }
     public ScheduleStatus Status { get; set; } = ScheduleStatus.New;
+    public LifecycleReportStatus? ReportStatus { get; set; }
     public bool? IsDeleted { get; set; } = false;
     public DateTimeOffset? CompletedDate { get; set; }
     public DateTimeOffset? SoftDeletedDate { get; set; }
@@ -49,6 +51,7 @@ public class ReportScheduleModel
             PayloadRootUri = reportSchedule.PayloadRootUri,
             NhsnOrgId = reportSchedule.NhsnOrgId,
             Status = reportSchedule.Status,
+            ReportStatus = reportSchedule.ReportStatus,
             SubmitReportDateTime = reportSchedule.SubmitReportDateTime,
             CreateDate = reportSchedule.CreateDate,
             ModifyDate = reportSchedule.ModifyDate,
@@ -69,6 +72,7 @@ public class ReportScheduleModel
             ReportEndDate = ReportEndDate.UtcDateTime,
             SubmitReportDateTime = SubmitReportDateTime,
             Status = Status,
+            ReportStatus = ReportStatus,
             AdHocType = AdHocType,
             EndOfReportPeriodJobHasRun = EndOfReportPeriodJobHasRun,
             EnableSubmission = EnableSubmission,

@@ -46,6 +46,7 @@ using Serilog;
 using Serilog.Enrichers.Span;
 using Serilog.Exceptions;
 using System.Reflection;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
@@ -236,6 +237,10 @@ static void RegisterServices(WebApplicationBuilder builder)
         var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
         c.IncludeXmlComments(xmlPath);
         c.DocumentFilter<HealthChecksFilter>();
+
+        // Schedule summaries expose both enums named ReportStatus. Keep the existing schema ID.
+        var defaultSchemaId = c.SchemaGeneratorOptions.SchemaIdSelector;
+        c.CustomSchemaIds(type => type == typeof(LifecycleReportStatus) ? "LifecycleReportStatus" : defaultSchemaId(type));
 
         // IncludeXmlComments documents types, methods and properties but never enum members, so an enum
         // reaches the spec as a bare list of integers. This adds their names and documentation.

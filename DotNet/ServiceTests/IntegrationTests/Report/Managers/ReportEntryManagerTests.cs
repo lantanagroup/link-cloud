@@ -5,6 +5,7 @@ using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Report.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
 using ReportingStatus = LantanaGroup.Link.Report.Domain.Enums.ReportingStatus;
 using SubmissionStatus = LantanaGroup.Link.Report.Domain.Enums.SubmissionStatus;
 using Task = System.Threading.Tasks.Task;
@@ -691,10 +692,19 @@ public class ReportEntryManagerTests
         model3.MeasureReports.Add(new EntryMeasureReportModel { ReportType = "type-a", ResourceCount = new Dictionary<string, int>() });
         await SeedAsync(context, model3);
 
+        var firstEntry = await context.ReportEntry.SingleAsync(entry => entry.Id == model1.Id);
+        firstEntry.PatientReportingStatus = PatientReportingStatus.Validation;
+        var thirdEntry = await context.ReportEntry.SingleAsync(entry => entry.Id == model3.Id);
+        thirdEntry.PatientReportingStatus = null;
+        await context.SaveChangesAsync();
+
         var summary = await sut.GetSummaryByReportScheduleIdAsync(scheduleId, default);
 
         Assert.Equal(2, summary.ReportingStatusCounts["PatientIdentified"]);
         Assert.Equal(1, summary.ReportingStatusCounts["NotReportable"]);
+        Assert.Equal(2, summary.PatientReportingStatusCounts.Count);
+        Assert.Equal(1, summary.PatientReportingStatusCounts["PatientIdentified"]);
+        Assert.Equal(1, summary.PatientReportingStatusCounts["Validation"]);
         Assert.Equal(2, summary.SubmissionStatusCounts["Pending"]);
         Assert.Equal(1, summary.SubmissionStatusCounts["NotEligable"]);
         Assert.Equal(2, summary.ReportTypeCounts["type-a"]);

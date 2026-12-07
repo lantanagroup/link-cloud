@@ -1,5 +1,4 @@
 ﻿using LantanaGroup.Link.Report.Data;
-using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Report.Models;
 using LantanaGroup.Link.Report.Settings;
@@ -39,10 +38,10 @@ namespace LantanaGroup.Link.Report.Controllers
         /// </summary>
         /// <param name="id"></param>
         [HttpGet("{id}")]
-        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ReportEntry))]
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ReportEntryModel))]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<ActionResult<ReportEntry>> GetById(string id)
+        public async Task<ActionResult<ReportEntryModel>> GetById(string id)
         {
             if (string.IsNullOrWhiteSpace(id))
                 return BadRequest("Id is required.");
@@ -74,10 +73,10 @@ namespace LantanaGroup.Link.Report.Controllers
         /// </summary>
         /// <param name="reportScheduleId"></param>
         [HttpGet("schedules/{reportScheduleId}")]
-        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ReportEntry))]
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<ReportEntryModel>))]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<ActionResult<List<ReportEntry>>> GetByReportScheduleId(string reportScheduleId)
+        public async Task<ActionResult<List<ReportEntryModel>>> GetByReportScheduleId(string reportScheduleId)
         {
             if (string.IsNullOrWhiteSpace(reportScheduleId))
                 return BadRequest("ReportScheduleId is required.");
@@ -231,10 +230,10 @@ namespace LantanaGroup.Link.Report.Controllers
         /// </summary>
         /// <param name="patientId"></param>
         [HttpGet("patients/{patientId}")]
-        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ReportEntry))]
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<ReportEntryModel>))]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<ActionResult<List<ReportEntry>>> GetByPatientId(string patientId)
+        public async Task<ActionResult<List<ReportEntryModel>>> GetByPatientId(string patientId)
         {
             try
             {
