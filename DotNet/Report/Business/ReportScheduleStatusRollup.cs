@@ -14,8 +14,7 @@ internal static class ReportScheduleStatusRollup
             {
                 schedule.Id,
                 // Wait for the reporting period to close and for every patient to reach a known terminal status.
-                // An empty schedule stays pending because there are no patient outcomes to roll up.
-                Status = !schedule.EndOfReportPeriodJobHasRun || !schedule.ReportEntries.Any() ||
+                Status = !schedule.EndOfReportPeriodJobHasRun ||
                     schedule.ReportEntries.Any(entry => !entry.PatientReportingStatus.HasValue ||
                         !ReportEntryTerminalStatuses.PatientReporting.Contains(entry.PatientReportingStatus.Value))
                     ? ReportStatus.Pending

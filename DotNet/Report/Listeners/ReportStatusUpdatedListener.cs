@@ -30,6 +30,7 @@ public sealed class ReportStatusUpdatedListener(
         using var consumer = consumerFactory.CreateConsumer(new ConsumerConfig
         {
             GroupId = serviceInformation.ServiceConfigName,
+            AutoOffsetReset = AutoOffsetReset.Earliest,
             EnableAutoCommit = false
         });
 

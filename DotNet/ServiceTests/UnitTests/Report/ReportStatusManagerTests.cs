@@ -279,8 +279,10 @@ public class ReportStatusManagerTests
     [InlineData(true, PatientReportingStatus.Failed, PatientReportingStatus.Submitted, ReportStatus.Failure)]
     [InlineData(true, PatientReportingStatus.Failed, null, ReportStatus.Pending)]
     [InlineData(false, PatientReportingStatus.NotReportable, PatientReportingStatus.NotReportable, ReportStatus.CompletedNotSubmitted)]
+    [InlineData(true, null, null, ReportStatus.Completed)]
+    [InlineData(false, null, null, ReportStatus.CompletedNotSubmitted)]
     public async Task RollupJob_ReevaluatesPatientStatusesWhenReportingPeriodCloses(bool enableSubmission,
-        PatientReportingStatus firstStatus, PatientReportingStatus? secondStatus, ReportStatus expectedStatus)
+        PatientReportingStatus? firstStatus, PatientReportingStatus? secondStatus, ReportStatus expectedStatus)
     {
         var cancellationToken = CancellationToken.None;
         await using var connection = new SqliteConnection("Data Source=:memory:");
@@ -290,9 +292,13 @@ public class ReportStatusManagerTests
         await dbContext.Database.EnsureCreatedAsync(cancellationToken);
 
         var schedule = new ReportSchedule { FacilityId = "facility-a", EnableSubmission = enableSubmission };
-        dbContext.ReportEntry.AddRange(
-            new ReportEntry { ReportSchedule = schedule, FacilityId = schedule.FacilityId, PatientId = "patient-a", PatientReportingStatus = firstStatus },
-            new ReportEntry { ReportSchedule = schedule, FacilityId = schedule.FacilityId, PatientId = "patient-b", PatientReportingStatus = secondStatus });
+        dbContext.ReportSchedule.Add(schedule);
+        if (firstStatus.HasValue)
+        {
+            dbContext.ReportEntry.AddRange(
+                new ReportEntry { ReportSchedule = schedule, FacilityId = schedule.FacilityId, PatientId = "patient-a", PatientReportingStatus = firstStatus },
+                new ReportEntry { ReportSchedule = schedule, FacilityId = schedule.FacilityId, PatientId = "patient-b", PatientReportingStatus = secondStatus });
+        }
         var scheduleManager = CreateScheduleManager(dbContext);
         scheduleManager.RequestStatusRefresh(schedule.Id);
         await dbContext.SaveChangesAsync(cancellationToken);
