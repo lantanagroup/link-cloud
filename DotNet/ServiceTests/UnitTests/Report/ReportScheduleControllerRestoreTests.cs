@@ -1,3 +1,4 @@
+using LantanaGroup.Link.Report.Application.Options;
 using LantanaGroup.Link.Report.Controllers;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Domain.Managers;
@@ -5,6 +6,7 @@ using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Task = System.Threading.Tasks.Task;
@@ -71,7 +73,9 @@ public class ReportScheduleControllerRestoreTests
             Mock.Of<ILogger<ReportScheduleController>>(),
             Mock.Of<IDatabase>(),
             manager.Object,
-            ManifestProducerMocks.Create().Object)
+            ManifestProducerMocks.Create().Object,
+            StuckReportSettings.FromConfiguration(new ConfigurationBuilder().Build()),
+            TimeProvider.System)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };

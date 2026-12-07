@@ -863,6 +863,10 @@ services:
     - key: "PatientAggregator:IncludeOrganizationResource"
       description: "Whether to include the submitting Organization in patient bundles."
       required: false
+    - key: "Report:StuckReportThreshold"
+      description: "How long after it should have finished a report is shown as stuck on the Admin UI dashboard, as an ISO-8601 duration of weeks, or of days, hours, minutes and seconds: P7D, P2W, PT12H or PT5M. Years and months are not accepted. A report is stuck when it has not reached Submitted or CompletedNotSubmitted, is not soft-deleted, and this long has passed since the later of its reporting period end and its creation date. Greater than zero and at most 365 days. Only decides when to warn; it deletes nothing. Read at startup. An invalid value falls back to the default and Report logs an error at startup."
+      required: false
+      defaultValue: "P7D"
     - key: "Retention:Schedule:Cron"
       description: "Quartz cron expression for the daily retention check job, evaluated in UTC. The job lives in Report's clustered Quartz store, so each firing runs once across all Report instances. Read at startup; a changed value reschedules the job when Report restarts. An invalid expression is logged as an error and falls back to the default."
       required: false

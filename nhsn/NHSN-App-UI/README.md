@@ -159,8 +159,17 @@ Run `npm run test:boundary` in CI on every change to `src/`.
 
 ```html
 <script src="https://<env-host>/nhsn-link.js"></script>
-<nhsn-link baseurl="/nhsnlink" apibaseurl="/api" locale="en-US"></nhsn-link>
+<nhsn-link apibaseurl="/api" locale="en-US"></nhsn-link>
 ```
+
+| Attribute | Default | Meaning |
+|---|---|---|
+| `apibaseurl` | `/api` | Where the BFF is reached (see below). |
+| `locale` | browser | UI language. |
+| `routing` | `hash` | Which part of the URL carries the current step. |
+| `baseurl` | `/` with `hash`, `/nhsnlink` with `path` | Prefix for our routes inside that part. |
+
+With `routing="hash"` (the default) the step goes after the `#` — `/ps1500/showNHSNLinkAppExternalLink.action#/onboarding/fhir` — and the host page's pathname is never changed. That matters because the NHSN App serves this page under a per-module prefix (`/ps1500/`, among others) that we cannot know, its own left-hand navigation resolves against that pathname, and a reload sends the pathname to its server. Writing `/nhsnlink/onboarding/…` into the pathname broke all three. `routing="path"` restores pathname routing for a host that serves every `{baseurl}/onboarding/…` path itself.
 
 `apibaseurl` is the only knob for backend location: the component appends `/nhsn-app-bff/…` to it. If the gateway mounts us elsewhere, the attribute changes and no code does.
 

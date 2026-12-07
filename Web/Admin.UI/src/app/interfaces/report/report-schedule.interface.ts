@@ -16,6 +16,8 @@ export interface IReportSchedule {
   isDeleted?: boolean;
   censusCount: number;
   initialPopulationCount: number;
+  /** When the report became stuck, as an ISO-8601 date, or null/absent when it is not stuck. Filled by the list only. */
+  stuckSince?: string | null;
 }
 
 export interface IPagedReportSchedule {

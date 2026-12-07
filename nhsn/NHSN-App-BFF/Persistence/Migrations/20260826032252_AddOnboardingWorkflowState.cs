@@ -34,8 +34,12 @@ namespace LantanaGroup.Link.Nhsn.App.Bff.Persistence.Migrations
 
             // Carry the old boolean across before the column goes. Order matters: this must run
             // while IsOnboarded still exists.
+            //
+            // EXEC keeps the statement from being compiled with the rest of its batch. Without it the
+            // generated idempotent script fails with "Invalid column name" wherever IsOnboarded is
+            // missing when the batch is checked, even though the migration guard would skip it.
             migrationBuilder.Sql(
-                "UPDATE [Facilities] SET [OnboardingStatus] = 'Complete' WHERE [IsOnboarded] = 1;");
+                "EXEC(N'UPDATE [Facilities] SET [OnboardingStatus] = ''Complete'' WHERE [IsOnboarded] = 1;')");
 
             migrationBuilder.DropColumn(
                 name: "IsOnboarded",
@@ -136,9 +140,9 @@ namespace LantanaGroup.Link.Nhsn.App.Bff.Persistence.Migrations
                 defaultValue: false);
 
             // Translate back rather than defaulting everything to false, which would have told
-            // every completed facility to start onboarding again.
+            // every completed facility to start onboarding again. EXEC for the same reason as in Up.
             migrationBuilder.Sql(
-                "UPDATE [Facilities] SET [IsOnboarded] = 1 WHERE [OnboardingStatus] = 'Complete';");
+                "EXEC(N'UPDATE [Facilities] SET [IsOnboarded] = 1 WHERE [OnboardingStatus] = ''Complete'';')");
 
             migrationBuilder.DropColumn(name: "OnboardingStatus", table: "Facilities");
             migrationBuilder.DropColumn(name: "CompletedOn", table: "Facilities");
