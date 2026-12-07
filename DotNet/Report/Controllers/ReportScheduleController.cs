@@ -467,6 +467,13 @@ namespace LantanaGroup.Link.Report.Controllers
                 return Problem(detail: "The facility configuration could not be retrieved from Tenant.",
                     statusCode: StatusCodes.Status502BadGateway);
             }
+            catch (DataAcquisitionUnavailableException ex)
+            {
+                _logger.LogError(new EventId(ReportConstants.LoggingIds.GetItem, "GetManifest"), ex,
+                    "Data acquisition summary could not be retrieved while generating the manifest for report schedule {Id}", HtmlInputSanitizer.Sanitize(id));
+                return Problem(detail: "The data acquisition summary could not be retrieved.",
+                    statusCode: StatusCodes.Status502BadGateway);
+            }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;

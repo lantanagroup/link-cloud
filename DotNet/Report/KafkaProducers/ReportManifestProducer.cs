@@ -13,6 +13,7 @@ using LantanaGroup.Link.Report.Settings;
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using LantanaGroup.Link.Shared.Application.Services;
 using LantanaGroup.Link.Shared.Application.Services.Security;
@@ -26,6 +27,7 @@ namespace LantanaGroup.Link.Report.KafkaProducers
         private readonly IServiceScopeFactory _serviceScopeFactory;
         private readonly MeasureReportAggregator _aggregator;
         private readonly ITenantApiService _tenantApiService;
+        private readonly IDataAcquisitionSummaryClient _dataAcquisitionSummaryClient;
         private readonly BlobStorageService _blobStorageService;
         private readonly SubmitPayloadProducer _payloadSubmittedProducer;
         private readonly AuditableEventOccurredProducer _auditableEventOccurredProducer;
@@ -38,6 +40,7 @@ namespace LantanaGroup.Link.Report.KafkaProducers
             IServiceScopeFactory serviceScopeFactory,
             MeasureReportAggregator aggregator,
             ITenantApiService tenantApiService,
+            IDataAcquisitionSummaryClient dataAcquisitionSummaryClient,
             BlobStorageService blobStorageService,
             SubmitPayloadProducer payloadSubmittedProducer,
             AuditableEventOccurredProducer auditableEventOccurredProducer,
@@ -49,6 +52,7 @@ namespace LantanaGroup.Link.Report.KafkaProducers
             _serviceScopeFactory = serviceScopeFactory;
             _aggregator = aggregator;
             _tenantApiService = tenantApiService;
+            _dataAcquisitionSummaryClient = dataAcquisitionSummaryClient;
             _blobStorageService = blobStorageService;
             _payloadSubmittedProducer = payloadSubmittedProducer;
             _auditableEventOccurredProducer = auditableEventOccurredProducer;
@@ -72,6 +76,7 @@ namespace LantanaGroup.Link.Report.KafkaProducers
         /// <param name="cancellationToken">Checked once per patient in every per-patient loop.</param>
         /// <exception cref="FacilityConfigNotFoundException">Tenant has no config for the facility.</exception>
         /// <exception cref="TenantUnavailableException">Tenant could not be asked.</exception>
+        /// <exception cref="DataAcquisitionUnavailableException">The data-acquisition summary could not be retrieved.</exception>
         public virtual async Task<List<Resource>> Generate(ReportScheduleModel schedule, ManifestGenerationMode mode, CancellationToken cancellationToken = default)
         {
             using var scope = _serviceScopeFactory.CreateScope();
@@ -94,11 +99,30 @@ namespace LantanaGroup.Link.Report.KafkaProducers
                 ReportConstants.BundleSettings.DataAbsentReasonExtensionUrl,
                 ReportConstants.BundleSettings.DataAbsentReasonUnknownCode);
 
+            // Secondary to the NHSN OrgID row CreateOrganization already added. The systems are the distinction:
+            // when the facility has no org id, the OrgID value is the facility id.
+            organization.Identifier.Add(new Identifier
+            {
+                Use = Identifier.IdentifierUse.Secondary,
+                System = ReportConstants.BundleSettings.FacilityIdSystem,
+                Value = schedule.FacilityId
+            });
+            organization.Identifier.Add(new Identifier
+            {
+                Use = Identifier.IdentifierUse.Secondary,
+                System = ReportConstants.BundleSettings.ReportScheduleIdSystem,
+                Value = schedule.Id.ToString("D")
+            });
+
+            var patientIds = reportEntries.Select(x => x.PatientId).Distinct().ToList();
+            var patientList = CreatePatientList(patientIds, schedule.ReportStartDate.DateTime, schedule.ReportEndDate.DateTime, cancellationToken);
+            await AddSubmissionProvenance(patientList, schedule, patientIds, cancellationToken);
+
             List<Resource> manifestResources =
             [
                 organization,
                 CreateDevice(),
-                CreatePatientList(reportEntries.Select(x => x.PatientId).Distinct().ToList(), schedule.ReportStartDate.DateTime, schedule.ReportEndDate.DateTime, cancellationToken),
+                patientList,
             ];
 
             var aggregates = await _aggregator.CreateMeasureReportAggregate(schedule, organization.Id, cancellationToken);
@@ -284,6 +308,106 @@ namespace LantanaGroup.Link.Report.KafkaProducers
 
             return admittedPatients;
         }
+
+        /// <summary>
+        /// One complex extension on the poi list. Child urls are relative names. Empty repeating groups
+        /// are left out. <c>submitReportDateTime</c> and the acquisition dates are left out when null.
+        /// The three reads stay sequential so a failure is not wrapped in <see cref="AggregateException"/>.
+        /// </summary>
+        private async System.Threading.Tasks.Task AddSubmissionProvenance(
+            List patientList,
+            ReportScheduleModel schedule,
+            IEnumerable<string> patientIds,
+            CancellationToken cancellationToken)
+        {
+            var resourceCounts = await _reportEntryManager.GetSubmittedResourceCountsAsync(schedule.Id, cancellationToken);
+            var fileLengths = await _blobStorageService.GetPatientFileLengthsAsync(schedule, patientIds, cancellationToken);
+            var acquisition = await _dataAcquisitionSummaryClient.GetCompletedAcquisitionAsync(schedule.Id, cancellationToken);
+
+            var children = new List<Extension>
+            {
+                Element("createDate", ToInstant(schedule.CreateDate)),
+                Element("status", new Code(schedule.Status.ToString())),
+                Element("frequency", new Code(schedule.Frequency.ToString())),
+                Element("period", new Period
+                {
+                    StartElement = new FhirDateTime(schedule.ReportStartDate),
+                    EndElement = new FhirDateTime(schedule.ReportEndDate)
+                }),
+                DataAcquisitionElement(acquisition)
+            };
+
+            if (schedule.SubmitReportDateTime is DateTime submitted)
+            {
+                children.Insert(1, Element("submitReportDateTime", ToInstant(submitted)));
+            }
+
+            foreach (var count in resourceCounts.OrderBy(count => count.ResourceType, StringComparer.Ordinal))
+            {
+                children.Add(new Extension
+                {
+                    Url = "resourceCount",
+                    Extension =
+                    [
+                        Element("resourceType", new FhirString(count.ResourceType)),
+                        Element("count", new Integer(count.Count))
+                    ]
+                });
+            }
+
+            foreach (var file in fileLengths.OrderBy(file => file.Name, StringComparer.Ordinal))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                children.Add(new Extension
+                {
+                    Url = "fileLength",
+                    Extension =
+                    [
+                        Element("name", new FhirString(file.Name)),
+                        Element("contentLength", new Integer(checked((int)file.ContentLength)))
+                    ]
+                });
+            }
+
+            patientList.Extension.Add(new Extension
+            {
+                Url = ReportConstants.BundleSettings.SubmissionProvenanceExtensionUrl,
+                Extension = children
+            });
+        }
+
+        private static Extension DataAcquisitionElement(DataAcquisitionCompletedAcquisitionApiModel acquisition)
+        {
+            var children = new List<Extension>();
+            if (acquisition.EarliestExecutionDate is DateTime earliest)
+            {
+                children.Add(Element("earliestExecutionDate", ToInstant(earliest)));
+            }
+
+            if (acquisition.LatestExecutionDate is DateTime latest)
+            {
+                children.Add(Element("latestExecutionDate", ToInstant(latest)));
+            }
+
+            children.Add(Element("resourceAcquiredCount", new Integer(acquisition.TotalResourcesAcquired)));
+            return new Extension { Url = "dataAcquisition", Extension = children };
+        }
+
+        /// <summary>
+        /// Unspecified is stored as UTC. Local is converted. UTC is left as UTC.
+        /// </summary>
+        private static Instant ToInstant(DateTime value)
+        {
+            var utc = value.Kind switch
+            {
+                DateTimeKind.Utc => value,
+                DateTimeKind.Local => value.ToUniversalTime(),
+                _ => DateTime.SpecifyKind(value, DateTimeKind.Utc)
+            };
+            return new Instant(new DateTimeOffset(utc));
+        }
+
+        private static Extension Element(string url, DataType value) => new() { Url = url, Value = value };
 
         private async Task<FacilityModel> GetFacilityConfig(ReportScheduleModel schedule, CancellationToken cancellationToken)
         {

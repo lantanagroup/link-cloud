@@ -116,7 +116,7 @@ Every other service is SQL Server. `Automation.UI` is not a pipeline service: it
 
 #### Internal vs external blob containers — the trust boundary
 
-Two separate Azure Blob containers (Azurite locally; different storage accounts in prod). `internal/` is working storage written by `MeasureEval` and `Report.PatientAggregator`, read by `Validation` and `Submission`. `external/` is submission output — **only `Submission.SubmitPayloadListener` writes here**, and the `internal → external` upload IS the submission act. **There is no HTTP POST to NHSN, no SFTP, no FHIR `$submit-data`** — anything downstream of `external/` lives outside this codebase. A file in `external/` ⟺ one `PayloadSubmitted` event was emitted for it.
+Two separate Azure Blob containers (Azurite locally; different storage accounts in prod). `internal/` is working storage written by `MeasureEval` and `Report.PatientAggregator`, read by `Validation` and `Submission`. `external/` is submission output — **only `Submission.SubmitPayloadListener` writes here**, and the `internal → external` upload IS the submission act. **There is no HTTP POST to NHSN, no SFTP, no FHIR `$submit-data`** — anything downstream of `external/` lives outside this codebase. A file in `external/` has one `PayloadSubmitted` event. The reverse does not hold for the manifest when `ExternalBlobStorage:SuppressManifest` is on: `SubmitPayloadListener` still emits `PayloadSubmitted` and does not write that external file.
 
 #### Convergent completion (no central coordinator)
 
@@ -125,6 +125,8 @@ Two separate Azure Blob containers (Azurite locally; different storage accounts 
 #### Two-flavor SubmitPayload + PayloadSubmitted
 
 Both topics carry a `PayloadType` enum: `MeasureReportSubmissionEntry` (per patient, source = `patient-{id}.ndjson`) and `ReportSchedule` (per report, source = `manifest.ndjson`). `Submission` handles both uniformly. `Report.PayloadSubmittedListener` branches: per-patient flips `ReportEntry.SubmissionStatus`; per-report sets `ReportSchedule.Status = Submitted` (terminal).
+
+`ExternalBlobStorage:SuppressManifest` skips that external copy of manifest.ndjson only. The internal manifest is still written, patient files are still copied, and the schedule still reaches Submitted.
 
 #### Three listener styles coexist
 
