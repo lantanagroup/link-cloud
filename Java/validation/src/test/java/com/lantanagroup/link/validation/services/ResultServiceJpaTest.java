@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lantanagroup.link.validation.entities.Category;
 import com.lantanagroup.link.validation.entities.CategorySeverity;
 import com.lantanagroup.link.validation.entities.Result;
+import com.lantanagroup.link.validation.models.CategoryIssueModel;
+import com.lantanagroup.link.validation.models.CategoryIssuePage;
+import com.lantanagroup.link.validation.models.CategorySummaryModel;
 import com.lantanagroup.link.validation.repositories.CategoryRepository;
 import com.lantanagroup.link.validation.repositories.ResultRepository;
 import org.hl7.fhir.r4.model.OperationOutcome;
@@ -21,9 +24,12 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Runs with real transactions (the test itself is not transactional), so a failed save can be seen to roll back the
@@ -126,6 +132,64 @@ class ResultServiceJpaTest {
 
         assertEquals(List.of("first"), messages(REPORT_ID, "patient-1"));
         assertEquals(1, categoryLinks());
+    }
+
+    // -------------------------------------------------------------------------
+    // Rubric findings: found and counted by the check id they were saved with
+    // -------------------------------------------------------------------------
+
+    private static final String CHECK_ID = "diagnosticreport-category-required";
+
+    private Result checkResult(String patientId, String message, OperationOutcome.IssueSeverity severity) {
+        Result result = result(patientId, message);
+        result.setCategories(List.of());
+        result.setSeverity(severity);
+        result.setCheckId(CHECK_ID);
+        return result;
+    }
+
+    @Test
+    void getCategoryIssuesPage_checkId_listsTheChecksReportedFindings() {
+        resultService.replacePatientResults(FACILITY_ID, REPORT_ID, "patient-1", List.of(
+                checkResult("patient-1", "first", OperationOutcome.IssueSeverity.ERROR),
+                checkResult("patient-1", "not evaluated", OperationOutcome.IssueSeverity.INFORMATION)));
+        resultService.replacePatientResults(FACILITY_ID, REPORT_ID, "patient-2", List.of(
+                checkResult("patient-2", "second", OperationOutcome.IssueSeverity.ERROR)));
+
+        CategoryIssuePage page = resultService.getCategoryIssuesPage(FACILITY_ID, REPORT_ID, CHECK_ID, 1, 10);
+
+        assertEquals(List.of("first", "second"), page.records().stream().map(CategoryIssueModel::getMessage).toList());
+        assertEquals(2, page.metadata().totalCount());
+    }
+
+    @Test
+    void getCategoryIssuesPage_categoryId_stillListsTheCategorysFindings() {
+        resultService.replacePatientResults(FACILITY_ID, REPORT_ID, "patient-1", List.of(
+                result("patient-1", "categorized"),
+                checkResult("patient-1", "from a check", OperationOutcome.IssueSeverity.ERROR)));
+
+        CategoryIssuePage page = resultService.getCategoryIssuesPage(FACILITY_ID, REPORT_ID, "category-a", 1, 10);
+
+        assertEquals(List.of("categorized"), page.records().stream().map(CategoryIssueModel::getMessage).toList());
+        assertEquals(1, page.metadata().totalCount());
+    }
+
+    @Test
+    void getReportCategories_countsReportedCheckFindingsUnderTheirCheckOnly() {
+        Result warning = checkResult("patient-1", "warning", OperationOutcome.IssueSeverity.WARNING);
+        resultService.replacePatientResults(FACILITY_ID, REPORT_ID, "patient-1", List.of(
+                result("patient-1", "categorized"),
+                checkResult("patient-1", "error", OperationOutcome.IssueSeverity.ERROR),
+                warning,
+                checkResult("patient-1", "not evaluated", OperationOutcome.IssueSeverity.INFORMATION)));
+
+        Map<String, CategorySummaryModel> live = resultService.getReportCategories(FACILITY_ID, REPORT_ID).stream()
+                .collect(Collectors.toMap(CategorySummaryModel::getCategoryId, summary -> summary));
+
+        assertEquals(1, live.get("category-a").getIssues());
+        assertEquals(2, live.get(CHECK_ID).getIssues());
+        assertEquals(1, live.get("uncategorized").getIssues(), "the INFORMATION finding has no category");
+        assertTrue(!live.get(CHECK_ID).isAcceptable(), "a check with an ERROR finding is unacceptable");
     }
 
     private Result result(String patientId, String message) {

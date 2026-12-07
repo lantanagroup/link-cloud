@@ -130,6 +130,17 @@ class LegacyResultMapperTest {
     }
 
     @Test
+    void toResults_keepsTheFindingsCheckId() {
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder()
+                .findings(List.of(finding().checkId("diagnosticreport-category-required").build()))
+                .build();
+
+        Result result = mapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID).results().get(0);
+
+        assertEquals("diagnosticreport-category-required", result.getCheckId());
+    }
+
+    @Test
     void toResults_setsFacilityPatientReportIds() {
         ValidationResultEnvelope envelope = ValidationResultEnvelope.builder()
                 .findings(List.of(finding().build()))

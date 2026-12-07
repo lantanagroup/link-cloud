@@ -15,6 +15,7 @@ import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.SubjectDto;
 import com.lantanagroup.link.validation.models.FindingDto;
+import com.lantanagroup.link.validation.models.RubricCheckInfo;
 import com.lantanagroup.link.validation.models.ValidationResultEnvelope;
 import com.lantanagroup.link.validation.records.BridgeOutcome;
 import com.lantanagroup.link.validation.records.ReadyForValidation;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -42,6 +44,7 @@ import org.springframework.kafka.support.SendResult;
 import java.io.InputStream;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -904,6 +907,56 @@ public class ReadyForValidationConsumerTest {
         verify(resultService).replacePatientResults(FACILITY_ID, REPORT_ID, PATIENT_ID, List.of(mapped));
     }
 
+    @Test
+    void process_bridgeEnabled_recordsCheckCountsBeforeSavingResults() throws Exception {
+        stubRestRetrieval();
+        List<FindingDto> findings = List.of(FindingDto.builder()
+                .checkId("diagnosticreport-category-required")
+                .severity(Severity.ERROR)
+                .build());
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder()
+                .rubricId("bare-minimum-requirements")
+                .rubricVersion("1.3.1")
+                .findings(findings)
+                .build();
+        RubricCheck check = new RubricCheck();
+        check.setCheckLocalId("diagnosticreport-category-required");
+        check.setSeverityOverride(Severity.ERROR);
+        check.setParametersJson("{\"failureMessage\":\"Missing category.\"}");
+        when(rubricExecutionService.evaluate(
+                eq(RUBRIC_ID), isNull(), any(SubjectDto.class), any(Bundle.class), eq(true), isNull()))
+                .thenReturn(envelope);
+        when(rubricExecutionService.resolveChecks("bare-minimum-requirements", "1.3.1")).thenReturn(List.of(check));
+        when(legacyResultMapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID))
+                .thenReturn(new BridgeOutcome(Collections.emptyList(), RubricResultStatus.UNACCEPTABLE));
+
+        consumerWithBridgeEnabled.process(buildRecord(null));
+
+        InOrder order = inOrder(categoryCountService, resultService);
+        order.verify(categoryCountService).recordPatientCheckCounts(FACILITY_ID, REPORT_ID, PATIENT_ID, findings,
+                Map.of("diagnosticreport-category-required", new RubricCheckInfo(Severity.ERROR, "Missing category.")));
+        order.verify(resultService).replacePatientResults(FACILITY_ID, REPORT_ID, PATIENT_ID, Collections.emptyList());
+        verify(categoryCountService, never()).recordPatientCounts(any(), any(), any(), anyList());
+    }
+
+    @Test
+    void process_bridgeEnabled_whenRecordingCheckCountsFails_doesNotSaveResults() throws Exception {
+        stubRestRetrieval();
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder().build();
+        when(rubricExecutionService.evaluate(
+                eq(RUBRIC_ID), isNull(), any(SubjectDto.class), any(Bundle.class), eq(true), isNull()))
+                .thenReturn(envelope);
+        when(legacyResultMapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID))
+                .thenReturn(new BridgeOutcome(Collections.emptyList(), RubricResultStatus.ACCEPTABLE));
+        doThrow(new IllegalStateException("count write failed"))
+                .when(categoryCountService)
+                .recordPatientCheckCounts(any(), any(), any(), any(), any());
+
+        assertThrows(IllegalStateException.class, () -> consumerWithBridgeEnabled.process(buildRecord(null)));
+
+        verify(resultService, never()).replacePatientResults(any(), any(), any(), anyList());
+    }
+
     // -------------------------------------------------------------------------
     // Rubric bridge: isValid derived from the rubric interpretation
     // -------------------------------------------------------------------------
@@ -1212,6 +1265,7 @@ public class ReadyForValidationConsumerTest {
                 .getValue().primitiveValue());
         assertEquals("Missing category.", issue.getDetails().getText());
         verify(categorizationService, never()).categorize(any());
+        verify(rubricExecutionService).resolveChecks(BRIDGE_RUBRIC_ID, BRIDGE_RUBRIC_VERSION);
     }
 
     @Test

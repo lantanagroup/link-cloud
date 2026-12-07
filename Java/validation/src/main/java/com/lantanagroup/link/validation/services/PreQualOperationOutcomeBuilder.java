@@ -4,6 +4,7 @@ import com.lantanagroup.link.validation.entities.Category;
 import com.lantanagroup.link.validation.entities.Result;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.FindingDto;
+import com.lantanagroup.link.validation.models.RubricCheckInfo;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CanonicalType;
 import org.hl7.fhir.r4.model.CodeType;
@@ -45,10 +46,6 @@ public class PreQualOperationOutcomeBuilder {
             "Bundle.entry[%d].resource.ofType(MeasureReport).where(id = '%s').extension[0]";
 
     public record MeasureReportRef(int index, String id) {
-    }
-
-    /** What an issue takes from one rubric check: its declared severity and its {@code failureMessage}. */
-    public record RubricCheckInfo(Severity severity, String failureMessage) {
     }
 
     private record IssueKey(String categoryId, String profile) {
@@ -110,8 +107,8 @@ public class PreQualOperationOutcomeBuilder {
     /**
      * Builds the same OperationOutcome from rubric engine findings, with the rubric's checks in place of legacy
      * categories: one issue per check that has an ERROR or WARNING finding, its {@code pq-issue-cat} being the
-     * check's id and its {@code details.text} the check's {@code failureMessage}. INFORMATION findings, which
-     * include those a check could not evaluate, are left out. Each finding becomes one expression, a locator for
+     * check's id and its {@code details.text} the check's {@code failureMessage}. Which findings count is
+     * {@link ReportedRubricFindings#isReported}. Each finding becomes one expression, a locator for
      * the resource it names; a finding naming no resource in the bundle has none.
      *
      * @param checks the rubric's checks by id; a finding whose check is missing still gets an issue, without
@@ -123,8 +120,7 @@ public class PreQualOperationOutcomeBuilder {
             MeasureReportRef measureReport, String patientId, boolean writeExpressions) {
         Map<String, List<FindingDto>> byCheck = new LinkedHashMap<>();
         for (FindingDto finding : findings == null ? List.<FindingDto>of() : findings) {
-            Severity severity = emittedSeverity(finding);
-            if (finding.getCheckId() == null || (severity != Severity.ERROR && severity != Severity.WARNING)) {
+            if (!ReportedRubricFindings.isReported(finding)) {
                 continue;
             }
             byCheck.computeIfAbsent(finding.getCheckId(), id -> new ArrayList<>()).add(finding);
@@ -147,10 +143,11 @@ public class PreQualOperationOutcomeBuilder {
             RubricCheckInfo check = checks == null ? null : checks.get(entry.getKey());
 
             OperationOutcome.OperationOutcomeIssueComponent issue = operationOutcome.addIssue()
-                    .setSeverity(toIssueSeverity(issueSeverity(check, checkFindings)))
+                    .setSeverity(toIssueSeverity(ReportedRubricFindings.checkSeverity(check, checkFindings)))
                     .setCode(OperationOutcome.IssueType.PROCESSING);
-            if (check != null && check.failureMessage() != null && !check.failureMessage().isBlank()) {
-                issue.setDetails(new CodeableConcept().setText(check.failureMessage()));
+            String failureMessage = ReportedRubricFindings.failureMessage(check);
+            if (failureMessage != null) {
+                issue.setDetails(new CodeableConcept().setText(failureMessage));
             }
             issue.addExtension(new Extension(PQ_ISSUE_CAT_URL, new CodeType(entry.getKey())));
 
@@ -195,20 +192,6 @@ public class PreQualOperationOutcomeBuilder {
         }
         operationOutcome.addExtension(new Extension(OO_TOTAL_URL, new IntegerType(operationOutcome.getIssue().size())));
         return operationOutcome;
-    }
-
-    /** What the check emitted, before any category override moved it. */
-    private static Severity emittedSeverity(FindingDto finding) {
-        return finding.getOriginalSeverity() != null ? finding.getOriginalSeverity() : finding.getSeverity();
-    }
-
-    /** The check's own severity when it declares one, otherwise the worst its findings carry. */
-    private static Severity issueSeverity(RubricCheckInfo check, List<FindingDto> findings) {
-        if (check != null && check.severity() != null) {
-            return check.severity();
-        }
-        boolean anyError = findings.stream().anyMatch(f -> emittedSeverity(f) == Severity.ERROR);
-        return anyError ? Severity.ERROR : Severity.WARNING;
     }
 
     private static OperationOutcome.IssueSeverity toIssueSeverity(Severity severity) {

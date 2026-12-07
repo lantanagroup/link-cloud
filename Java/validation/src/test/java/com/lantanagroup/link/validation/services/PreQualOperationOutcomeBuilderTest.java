@@ -5,6 +5,7 @@ import com.lantanagroup.link.validation.entities.Category;
 import com.lantanagroup.link.validation.entities.Result;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.FindingDto;
+import com.lantanagroup.link.validation.models.RubricCheckInfo;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.CanonicalType;
 import org.hl7.fhir.r4.model.CodeType;
@@ -505,10 +506,10 @@ class PreQualOperationOutcomeBuilderTest {
                 .build();
     }
 
-    private Map<String, PreQualOperationOutcomeBuilder.RubricCheckInfo> rubricChecks() {
+    private Map<String, RubricCheckInfo> rubricChecks() {
         return Map.of(
-                CATEGORY_CHECK, new PreQualOperationOutcomeBuilder.RubricCheckInfo(Severity.ERROR, "Missing category."),
-                CODE_CHECK, new PreQualOperationOutcomeBuilder.RubricCheckInfo(Severity.WARNING, "Missing code."));
+                CATEGORY_CHECK, new RubricCheckInfo(Severity.ERROR, "Missing category."),
+                CODE_CHECK, new RubricCheckInfo(Severity.WARNING, "Missing code."));
     }
 
     private OperationOutcome buildFromRubric(List<FindingDto> findings) {
@@ -580,9 +581,9 @@ class PreQualOperationOutcomeBuilderTest {
 
     @Test
     void buildFromRubric_checkWithoutAFailureMessage_hasNoDetails() {
-        Map<String, PreQualOperationOutcomeBuilder.RubricCheckInfo> checks = Map.of(
-                CATEGORY_CHECK, new PreQualOperationOutcomeBuilder.RubricCheckInfo(Severity.ERROR, null),
-                CODE_CHECK, new PreQualOperationOutcomeBuilder.RubricCheckInfo(Severity.ERROR, "  "));
+        Map<String, RubricCheckInfo> checks = Map.of(
+                CATEGORY_CHECK, new RubricCheckInfo(Severity.ERROR, null),
+                CODE_CHECK, new RubricCheckInfo(Severity.ERROR, "  "));
 
         OperationOutcome oo = builder.buildFromRubric(List.of(
                         finding(CATEGORY_CHECK, Severity.ERROR, "DiagnosticReport/dr-1"),

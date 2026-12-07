@@ -23,7 +23,8 @@ import java.util.function.Function;
 @Table(indexes = {
         @Index(name = "ix_result_facility_id", columnList = "facility_id"),
         @Index(name = "ix_result_facility_id_report_id", columnList = "facility_id, report_id"),
-        @Index(name = "ix_result_facility_id_report_id_patient_id", columnList = "facility_id, report_id, patient_id")
+        @Index(name = "ix_result_facility_id_report_id_patient_id", columnList = "facility_id, report_id, patient_id"),
+        @Index(name = "ix_result_facility_id_report_id_check_id", columnList = "facility_id, report_id, check_id")
 })
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class Result {
@@ -66,6 +67,13 @@ public class Result {
      */
     @Column(length = 1000)
     private String profile;
+
+    /**
+     * The id of the rubric check that produced this finding, or null for a finding of the legacy validator. Rubric
+     * findings carry no category unless the category override is on, so their drill-down finds them by this id.
+     */
+    @Column(name = "check_id", length = 128)
+    private String checkId;
 
     @ManyToMany
     @JoinTable(

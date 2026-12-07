@@ -52,6 +52,19 @@ public interface ResultRepository extends JpaRepository<Result, Long>, ResultPag
             @Param("facilityId") String facilityId, @Param("reportId") String reportId,
             Pageable pageable);
 
+    List<Result> findAllByFacilityIdAndReportIdAndCheckIdAndSeverityIn(
+            String facilityId,
+            String reportId,
+            String checkId,
+            Collection<OperationOutcome.IssueSeverity> severities,
+            Pageable pageable);
+
+    long countByFacilityIdAndReportIdAndCheckIdAndSeverityIn(
+            String facilityId,
+            String reportId,
+            String checkId,
+            Collection<OperationOutcome.IssueSeverity> severities);
+
     List<Result> findAllByFacilityIdAndReportId(String facilityId, String reportId);
 
     List<Result> findAllByFacilityIdAndReportIdAndPatientId(String facilityId, String reportId, String patientId);

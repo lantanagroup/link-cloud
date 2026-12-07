@@ -20,6 +20,7 @@ import com.lantanagroup.link.validation.entities.Result;
 import com.lantanagroup.link.validation.entities.RubricCheck;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.models.SubjectDto;
+import com.lantanagroup.link.validation.models.RubricCheckInfo;
 import com.lantanagroup.link.validation.models.ValidationResultEnvelope;
 import com.lantanagroup.link.validation.records.ReadyForValidation;
 import com.lantanagroup.link.validation.records.ShadowCompareEvent;
@@ -159,16 +160,18 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
         RubricResultStatus rubricStatus = null;
         UUID requestId = null;
         ValidationResultEnvelope rubricEnvelope = null;
+        Map<String, RubricCheckInfo> rubricChecks = null;
         if (bridgeEnabled) {
             RubricEngineResult engineResult = evaluateViaRubricEngine(correlationId, facilityId, patientId, reportId, bundle);
             results = engineResult.results();
             rubricStatus = engineResult.status();
             requestId = engineResult.requestId();
             rubricEnvelope = engineResult.envelope();
+            rubricChecks = engineResult.checks();
         } else {
             results = validate(correlationId, facilityId, patientId, reportId, bundle);
         }
-        appendPreQualOperationOutcome(bundle, results, rubricEnvelope, payloadUri, patientId);
+        appendPreQualOperationOutcome(bundle, results, rubricEnvelope, rubricChecks, payloadUri, patientId);
         boolean isValid = checkIsValid(results, rubricStatus);
         produceValidationCompleteRecord(correlationId, facilityId, patientId, reportId, isValid, record.headers());
 
@@ -185,9 +188,13 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
 
     /** Pairs the rubric engine's output with the rubric status (for the isValid gate), the request id
      * already minted for its rubric_result row, so it can be forwarded on {@link ShadowCompareEvent}, and the
-     * envelope itself, whose findings the pre-qualification OperationOutcome is built from. */
-    private record RubricEngineResult(
-            List<Result> results, RubricResultStatus status, UUID requestId, ValidationResultEnvelope envelope) {}
+     * envelope itself and its rubric's checks, which the pre-qualification OperationOutcome is built from. */
+    private record RubricEngineResult(List<Result> results,
+                                      RubricResultStatus status,
+                                      UUID requestId,
+                                      ValidationResultEnvelope envelope,
+                                      Map<String, RubricCheckInfo> checks) {
+    }
 
     /**
      * Sends the already-computed result to {@code ShadowValidationConsumer}, which runs the other
@@ -243,12 +250,12 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
 
     /**
      * Appends the pre-qualification OperationOutcome to the patient's own NDJSON blob, when enabled. Built from
-     * {@code rubricEnvelope}'s findings grouped by check when the rubric engine ran, otherwise from the legacy
-     * {@code results} grouped by category.
+     * {@code rubricEnvelope}'s findings grouped by {@code rubricChecks} when the rubric engine ran, otherwise from
+     * the legacy {@code results} grouped by category.
      */
     private void appendPreQualOperationOutcome(
-            Bundle bundle, List<Result> results, ValidationResultEnvelope rubricEnvelope, String payloadUri,
-            String patientId) {
+            Bundle bundle, List<Result> results, ValidationResultEnvelope rubricEnvelope,
+            Map<String, RubricCheckInfo> rubricChecks, String payloadUri, String patientId) {
         if (!preQualificationConfig.isWritePreQualOperationOutcome()) {
             return;
         }
@@ -269,7 +276,7 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
         // The record's patient id, which is also what the blob is named after - not a bundle lookup.
         Optional<OperationOutcome> built = rubricEnvelope != null
                 ? preQualOperationOutcomeBuilder.buildFromRubric(rubricEnvelope.getFindings(),
-                        rubricChecks(rubricEnvelope), bundle, measureReport, patientId, writeExpressions)
+                        rubricChecks, bundle, measureReport, patientId, writeExpressions)
                 : preQualOperationOutcomeBuilder.build(results, measureReport, patientId, writeExpressions);
         built.ifPresent(operationOutcome -> {
             String line = fhirContext.newJsonParser().encodeResourceToString(operationOutcome);
@@ -284,11 +291,10 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
 
     /**
      * The checks of the rubric version that produced {@code envelope}, by id. Empty when they can't be looked up:
-     * the OperationOutcome is still written, its issues just carry no {@code details}.
+     * the OperationOutcome and counts are still written, just without the checks' messages.
      */
-    private Map<String, PreQualOperationOutcomeBuilder.RubricCheckInfo> rubricChecks(
-            ValidationResultEnvelope envelope) {
-        Map<String, PreQualOperationOutcomeBuilder.RubricCheckInfo> checks = new HashMap<>();
+    private Map<String, RubricCheckInfo> rubricChecks(ValidationResultEnvelope envelope) {
+        Map<String, RubricCheckInfo> checks = new HashMap<>();
         if (envelope.getRubricId() == null) {
             return checks;
         }
@@ -297,13 +303,13 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
             rubricChecks = rubricExecutionService.resolveChecks(envelope.getRubricId(), envelope.getRubricVersion());
         } catch (RuntimeException e) {
             _logger.warn("Could not load the checks of rubric {} v{}; "
-                            + "the pre-qual OperationOutcome will carry no details",
+                            + "the pre-qual OperationOutcome and counts will carry no failure messages",
                     LogUtils.sanitize(envelope.getRubricId()), LogUtils.sanitize(envelope.getRubricVersion()), e);
             return checks;
         }
         for (RubricCheck check : rubricChecks) {
-            checks.put(check.getCheckLocalId(), new PreQualOperationOutcomeBuilder.RubricCheckInfo(
-                    check.getSeverityOverride(), failureMessage(check)));
+            checks.put(check.getCheckLocalId(),
+                    new RubricCheckInfo(check.getSeverityOverride(), failureMessage(check)));
         }
         return checks;
     }
@@ -445,8 +451,11 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
             validationMetrics.recordValidationDuration(timer.getMilliseconds(), attributes);
         }
 
+        // As on the legacy path, counts and results both replace the patient's earlier ones.
+        Map<String, RubricCheckInfo> checks = rubricChecks(envelope);
+        categoryCountService.recordPatientCheckCounts(facilityId, reportId, patientId, envelope.getFindings(), checks);
         resultService.replacePatientResults(facilityId, reportId, patientId, outcome.results());
-        return new RubricEngineResult(outcome.results(), outcome.status(), envelope.getRequestId(), envelope);
+        return new RubricEngineResult(outcome.results(), outcome.status(), envelope.getRequestId(), envelope, checks);
     }
 
 

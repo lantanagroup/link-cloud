@@ -67,6 +67,28 @@ with at least one `submit = true` category
 with only non-submitted categories, are counted but never saved. A drill-down into such a category
 finds no findings to list.
 
+### Rubric checks in place of categories
+
+When the VaaS bridge is on, the rubric engine validates the patient and its checks stand in for
+categories. `CategoryCountService.recordPatientCheckCounts` writes them to the same tables, with the
+same replace-per-patient logic and lock:
+
+- The findings counted are the ones the pre-qualification OperationOutcome reports
+  (`ReportedRubricFindings.isReported`): a check id, and ERROR or WARNING as the check emitted it.
+  INFORMATION findings, including those a check could not evaluate, are not counted.
+- `category_id` and `title` are the check id. Checks have no title, and the failure message is too
+  long for the 255-character `title`.
+- `acceptable` is true when the check's severity is WARNING, so the screen's two tables split the
+  checks the way the bridge judges pass and fail. `submit` is always true.
+- `guidance` holds the check's `failureMessage`. It is the only column a legacy category leaves
+  null: its guidance is read from the category when the counts are served.
+
+The checks come from the exact rubric version that ran. If they can't be loaded, the counts are
+still written, titled with the check id, without guidance.
+
+A report validated partly with the bridge off and partly with it on holds both legacy categories
+and check ids.
+
 The counts are fixed when each patient is validated. A later change to a category's rules, title
 or flags does not move them. The screen's old live view, which re-categorized every finding with
 the current rules on each load, did move.
@@ -74,7 +96,9 @@ the current rules on each load, did move.
 ## Writing a patient's counts
 
 `ReadyForValidationConsumer.validate()` calls `recordPatientCounts` with every finding, saved or
-not, and then `ResultService.replacePatientResults` with the submitted ones. Both replace the
+not, and then `ResultService.replacePatientResults` with the submitted ones. The bridge path calls
+`recordPatientCheckCounts` and then `replacePatientResults` with every finding, each saved with its
+`check_id`. Both replace the
 patient's earlier rows instead of adding to them: `replacePatientResults` deletes the patient's
 saved findings and their category links, then saves the new list, in one transaction. It runs
 even when the list is empty, so a patient validated again with no submitted findings keeps none.
@@ -125,7 +149,8 @@ per-patient rows, so a repeat of that patient can't be detected and would be cou
 
 The BFF looks up the report schedule's facility in Report, calls the validation endpoint, and adds
 each category's current `guidance` and `severity` from validation's category list, matched by id
-case-insensitively.
+case-insensitively. A rubric check matches no category, so it keeps the `guidance` validation
+stored and has no `severity`.
 
 It also returns the schedule's `reportStatus` and an `inProgress` flag, because only Report knows
 when a report's last patient is done. `inProgress` is `true` until the schedule reaches `Submitted`
@@ -139,8 +164,15 @@ guidance and a warning is logged. The handler returns `400` for an id that isn't
 when the report schedule doesn't exist or has no stored counts, with the Problem detail saying
 which.
 
+**Drill-down:**
+`GET /api/validation/facilities/{facilityId}/reports/{reportId}/categories/{categoryId}/issues` lists
+a category's saved findings through their category link. Rubric findings carry no category unless
+the category override is on, so when saved ERROR or WARNING findings carry the id as their
+`check_id`, it lists those instead, using the `(facility_id, report_id, check_id)` index.
+
 The older `GET /api/validation/result/{facilityId}/{reportId}/category` still counts the saved
-findings live, loading every one of them. Nothing in the Admin UI calls it. The E2E check below
+findings live, loading every one of them. A reported rubric finding is counted there under its
+check id and nowhere else, matching its stored count. Nothing in the Admin UI calls it. The E2E check below
 uses it as the independent count.
 
 ## Retention

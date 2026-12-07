@@ -52,6 +52,7 @@ public class LegacyResultMapper {
             result.setPatientId(patientId);
             result.setReportId(reportId);
             result.setCategories(toCategories(finding.getCategoryIds(), categoriesById));
+            result.setCheckId(finding.getCheckId());
             results.add(result);
         }
         return new BridgeOutcome(results, interpretation);
