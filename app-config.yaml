@@ -190,6 +190,10 @@ global:
     description: "Prometheus HTTP query base URL used by Automation.UI at Metrics-run completion for optional stage latency enrichment. Empty skips Prom queries and marks stages unavailable. Not the OTLP collector endpoint."
     required: false
     consumers: ["AutomationUI"]
+  - key: "Telemetry:DeploymentEnvironment"
+    description: "Name of the environment (e.g. dev, test, qa, qa2), sent as the deployment.environment.name resource attribute. The test environments share one Prometheus, and this is the only thing that tells their series apart; it appears on target_info, which dashboards join on. Empty leaves the attribute off. Java services read telemetry.deploymentEnvironment."
+    required: false
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
     
   # Serilog's WriteTo is an array, so sinks are addressed positionally, not by name. Index 1
   # is GrafanaLoki because every appsettings.json orders the array [GrafanaLoki, Console] and
@@ -662,18 +666,12 @@ services:
       description: "ICacheService backend. Defaults to InMemory (per-process); set to Redis to share the cache (e.g. org-location conditions) across the DataAcquisition service and AcquisitionWorker so a config change in one is seen by the other. Redis requires ConnectionStrings:Redis."
       required: false
     - key: "ResourceCache:CacheImplementation"
-      description: "The resource cache implementation to register. Defaults to Hybrid; supported values are Hybrid, Redis, and ABS. Redis and Hybrid use ConnectionStrings:Redis and Redis:Password."
+      description: "The resource cache implementation to register. Defaults to Hybrid; supported values are Hybrid, Redis, and ABS. Redis and Hybrid use ConnectionStrings:Redis and Redis:Password. MeasureEval has no mode of its own: it always reads Redis first and falls back to blob storage, so it must run alongside Hybrid or ABS. Hybrid is the intended mode. ABS is correct but costs MeasureEval one Redis lookup per read, and up to its Redis timeout per read while Redis is unreachable. Redis-only gives MeasureEval nothing to fall back to, so an evicted entry evaluates as an empty bundle and the patient drops out of the report silently; do not use it where reported data matters."
       required: false
     - key: "ResourceCache:Redis:CacheEntryTtlDays"
       description: "The number of days Redis resource-cache entries remain after their most recent write. Defaults to 7."
       required: false
       defaultValue: "7"
-    - key: "ResourceCache:Redis:MemoryThresholdPercent"
-      description: "Optional percentage of ResourceCache:Redis:MaxMemoryBytes at which Hybrid caching falls back to blob storage. Defaults to 80.0."
-      required: false
-    - key: "ResourceCache:Redis:MaxMemoryBytes"
-      description: "The Redis max-memory limit in bytes, used as the denominator for Hybrid cache memory-pressure fallback. Supplied via configuration because Azure Managed Redis does not return maxmemory via INFO. Recommended for Hybrid; when unset or <= 0 Redis is always used (a warning is logged). All LCG Redis instances are currently 1 GB (1073741824); this must be updated if Redis capacity is scaled. Defaults to 268435456 (256 MB) to match local Docker Redis."
-      required: false
     # Normalization binds a top-level "CacheBlobStorage" section for the same three settings
     # (Normalization/Program.cs), while DataAcquisition and Shared bind the nested
     # ResourceCache:BlobStorage form. Both spellings are live; unifying them needs a code
@@ -688,6 +686,34 @@ services:
     - key: "ResourceCache:BlobStorage:BlobRoot"
       description: "Optional blob name prefix used by the resource cache. Defaults to empty."
       required: false
+    # The background blob writer keeps the durable write off the acquisition critical path. Every
+    # value ships a working default, so these are operational knobs rather than rows that have to
+    # exist in a store. QueueCapacity and MaxConcurrency are the two to tune together under
+    # large-census load; see dev-docs/resource-cache.md.
+    - key: "ResourceCache:AbsWriter:QueueCapacity"
+      description: "The maximum number of resource cache writes waiting to be persisted to blob storage before callers are made to wait for space. A queued write holds its deserialized resources in memory, so this bounds memory as much as throughput. Defaults to 1000."
+      required: false
+      defaultValue: "1000"
+    - key: "ResourceCache:AbsWriter:MaxConcurrency"
+      description: "How many blob writes may run at once, across distinct cache keys. Writes to the same key are always serialized regardless of this value, because the write reads that key's id list before appending to it. Defaults to 8."
+      required: false
+      defaultValue: "8"
+    - key: "ResourceCache:AbsWriter:MaxCoalescedResources"
+      description: "The most resources folded into one blob write when several writes for the same cache key are outstanding. A worker that finds a key already being written hands its batch to the worker holding it rather than waiting, and successive hand-offs merge, which is what stops one patient's writes monopolising the pool. A handed-off batch no longer occupies a queue slot, so this is the ceiling that keeps it inside the memory bound ResourceCache:AbsWriter:QueueCapacity provides; at the ceiling a worker waits for the key instead. Defaults to 2000."
+      required: false
+      defaultValue: "2000"
+    - key: "ResourceCache:AbsWriter:MaxRetryAttempts"
+      description: "How many times a failing blob write is retried before its cache key is treated as permanently undurable. That failure is surfaced to whatever is waiting on the key, so the work that produced it fails rather than advertising a key with no durable copy behind it. Defaults to 3."
+      required: false
+      defaultValue: "3"
+    - key: "ResourceCache:AbsWriter:RetryBaseDelayMilliseconds"
+      description: "The delay before the first blob-write retry, doubling on each subsequent attempt. Defaults to 200."
+      required: false
+      defaultValue: "200"
+    - key: "ResourceCache:AbsWriter:DrainTimeoutSeconds"
+      description: "How long shutdown waits for queued blob writes to finish. Writes still queued when this elapses are abandoned; their cache keys were never advertised, so the work that produced them is recovered and retried. Defaults to 30."
+      required: false
+      defaultValue: "30"
   DataAcquisitionWorker:
     - key: "AcquisitionWorkerProcessorSettings:MaxConcurrentAcquisitions"
       description: "The maximum number of concurrent data acquisition tasks. Declared in appsettings.json as a flat colon key rather than a nested object."
@@ -707,18 +733,12 @@ services:
       description: "ICacheService backend. Defaults to InMemory (per-process); set to Redis to share the cache (e.g. org-location conditions) across the DataAcquisition service and AcquisitionWorker so a config change in one is seen by the other. Redis requires ConnectionStrings:Redis."
       required: false
     - key: "ResourceCache:CacheImplementation"
-      description: "The resource cache implementation to register. Defaults to Hybrid; supported values are Hybrid, Redis, and ABS. Redis and Hybrid use ConnectionStrings:Redis and Redis:Password."
+      description: "The resource cache implementation to register. Defaults to Hybrid; supported values are Hybrid, Redis, and ABS. Redis and Hybrid use ConnectionStrings:Redis and Redis:Password. MeasureEval has no mode of its own: it always reads Redis first and falls back to blob storage, so it must run alongside Hybrid or ABS. Hybrid is the intended mode. ABS is correct but costs MeasureEval one Redis lookup per read, and up to its Redis timeout per read while Redis is unreachable. Redis-only gives MeasureEval nothing to fall back to, so an evicted entry evaluates as an empty bundle and the patient drops out of the report silently; do not use it where reported data matters."
       required: false
     - key: "ResourceCache:Redis:CacheEntryTtlDays"
       description: "The number of days Redis resource-cache entries remain after their most recent write. Defaults to 7."
       required: false
       defaultValue: "7"
-    - key: "ResourceCache:Redis:MemoryThresholdPercent"
-      description: "Optional percentage of ResourceCache:Redis:MaxMemoryBytes at which Hybrid caching falls back to blob storage. Defaults to 80.0."
-      required: false
-    - key: "ResourceCache:Redis:MaxMemoryBytes"
-      description: "The Redis max-memory limit in bytes, used as the denominator for Hybrid cache memory-pressure fallback. Supplied via configuration because Azure Managed Redis does not return maxmemory via INFO. Recommended for Hybrid; when unset or <= 0 Redis is always used (a warning is logged). All LCG Redis instances are currently 1 GB (1073741824); this must be updated if Redis capacity is scaled. Defaults to 268435456 (256 MB) to match local Docker Redis."
-      required: false
     - key: "ResourceCache:BlobStorage:ConnectionString"
       description: "The Azure Blob Storage connection string used by the resource cache. Required when ResourceCache:CacheImplementation is Hybrid or ABS."
       required: true
@@ -729,6 +749,34 @@ services:
     - key: "ResourceCache:BlobStorage:BlobRoot"
       description: "Optional blob name prefix used by the resource cache. Defaults to empty."
       required: false
+    # The background blob writer keeps the durable write off the acquisition critical path. Every
+    # value ships a working default, so these are operational knobs rather than rows that have to
+    # exist in a store. QueueCapacity and MaxConcurrency are the two to tune together under
+    # large-census load; see dev-docs/resource-cache.md.
+    - key: "ResourceCache:AbsWriter:QueueCapacity"
+      description: "The maximum number of resource cache writes waiting to be persisted to blob storage before callers are made to wait for space. A queued write holds its deserialized resources in memory, so this bounds memory as much as throughput. Defaults to 1000."
+      required: false
+      defaultValue: "1000"
+    - key: "ResourceCache:AbsWriter:MaxConcurrency"
+      description: "How many blob writes may run at once, across distinct cache keys. Writes to the same key are always serialized regardless of this value, because the write reads that key's id list before appending to it. Defaults to 8."
+      required: false
+      defaultValue: "8"
+    - key: "ResourceCache:AbsWriter:MaxCoalescedResources"
+      description: "The most resources folded into one blob write when several writes for the same cache key are outstanding. A worker that finds a key already being written hands its batch to the worker holding it rather than waiting, and successive hand-offs merge, which is what stops one patient's writes monopolising the pool. A handed-off batch no longer occupies a queue slot, so this is the ceiling that keeps it inside the memory bound ResourceCache:AbsWriter:QueueCapacity provides; at the ceiling a worker waits for the key instead. Defaults to 2000."
+      required: false
+      defaultValue: "2000"
+    - key: "ResourceCache:AbsWriter:MaxRetryAttempts"
+      description: "How many times a failing blob write is retried before its cache key is treated as permanently undurable. That failure is surfaced to whatever is waiting on the key, so the work that produced it fails rather than advertising a key with no durable copy behind it. Defaults to 3."
+      required: false
+      defaultValue: "3"
+    - key: "ResourceCache:AbsWriter:RetryBaseDelayMilliseconds"
+      description: "The delay before the first blob-write retry, doubling on each subsequent attempt. Defaults to 200."
+      required: false
+      defaultValue: "200"
+    - key: "ResourceCache:AbsWriter:DrainTimeoutSeconds"
+      description: "How long shutdown waits for queued blob writes to finish. Writes still queued when this elapses are abandoned; their cache keys were never advertised, so the work that produced them is recovered and retried. Defaults to 30."
+      required: false
+      defaultValue: "30"
   # No service-specific required config: this service reads only global keys. An explicit
   # empty list keeps it paired with its serviceMeta entry.
   Census: []
@@ -770,14 +818,14 @@ services:
       required: false
       defaultValue: "false"
     - key: "resource-cache.blob-storage.connection-string"
-      description: "Azure Blob Storage (or Azurite) connection string for the ABS resource cache. Required only when the ABS resource-cache backend is used instead of Redis; leave empty to disable ABS caching."
-      required: false
+      description: "Azure Blob Storage (or Azurite) connection string for the resource cache. Required since LEGLINK-1279: ABS is the durable source for cached resources (Redis is only a cache in front of it), so MeasureEval fails at startup without it."
+      required: true
       sensitive: true
     - key: "resource-cache.blob-storage.blob-container-name"
-      description: "Name of the blob container backing the ABS resource cache. Required only when the ABS resource-cache backend is used."
-      required: false
+      description: "Name of the blob container backing the resource cache. Required since LEGLINK-1279: ABS is the durable source, so MeasureEval fails at startup without it."
+      required: true
     - key: "resource-cache.blob-storage.blob-root"
-      description: "Root path/prefix within the blob container under which cached resources are stored for the ABS resource cache. Required only when the ABS resource-cache backend is used."
+      description: "Root path/prefix within the blob container under which cached resources are stored. Optional; defaults to empty (container root). Must match the .NET writers' ResourceCache:BlobStorage:BlobRoot or MeasureEval reads the wrong prefix."
       required: false
     - key: "resource-cache.blob-storage.max-tries"
       description: "Azure SDK in-process tries per ABS resource-cache call (initial call + quick retries). Kept low deliberately: the Kafka retry-topic ladder owns real retrying, and the SDK default of 4 exponential tries blocked the single-threaded consumer executor for minutes during an ABS outage. Defaults to 2."
@@ -795,6 +843,9 @@ services:
       description: "Boolean flag that disables the backoff-aware retry consumer. When true, failed records are routed straight to the -Error topic and the -Retry listener is not provisioned. Defaults to false."
       required: false
       defaultValue: "false"
+    - key: "telemetry.deploymentEnvironment"
+      description: "Name of the environment (e.g. dev, test, qa, qa2), sent as the deployment.environment.name resource attribute. Must match the .NET services' Telemetry:DeploymentEnvironment in the same environment, or dashboards filter MeasureEval out. Empty leaves the attribute off."
+      required: false
   NHSNAppUIHarness:
     - key: "/nhsn_app_ui/bff/base_url"
       description: "Internal BFF proxy target used by the standalone NHSN-App-UI test harness server. BFF_BASE_URL overrides this value; when neither is supplied the server uses http://nhsn-app-bff:8079/api."
@@ -828,7 +879,7 @@ services:
       required: false
   Normalization:
     - key: "ResourceCache:CacheImplementation"
-      description: "The resource cache implementation to register. Defaults to Hybrid; supported values are Hybrid, Redis, and ABS."
+      description: "The resource cache implementation to register. Defaults to Hybrid; supported values are Hybrid, Redis, and ABS. MeasureEval has no mode of its own: it always reads Redis first and falls back to blob storage, so it must run alongside Hybrid or ABS. Hybrid is the intended mode. ABS is correct but costs MeasureEval one Redis lookup per read, and up to its Redis timeout per read while Redis is unreachable. Redis-only gives MeasureEval nothing to fall back to, so an evicted entry evaluates as an empty bundle and the patient drops out of the report silently; do not use it where reported data matters."
       required: false
     - key: "ResourceCache:Redis:ConnectionString"
       description: "The Redis connection string used by the resource cache. Required when ResourceCache:CacheImplementation is Hybrid or Redis."
@@ -841,12 +892,6 @@ services:
       description: "The number of days Redis resource-cache entries remain after their most recent write. Defaults to 7."
       required: false
       defaultValue: "7"
-    - key: "ResourceCache:Redis:MemoryThresholdPercent"
-      description: "Optional percentage of ResourceCache:Redis:MaxMemoryBytes at which Hybrid caching falls back to blob storage. Defaults to 80.0."
-      required: false
-    - key: "ResourceCache:Redis:MaxMemoryBytes"
-      description: "The Redis max-memory limit in bytes, used as the denominator for Hybrid cache memory-pressure fallback. Supplied via configuration because Azure Managed Redis does not return maxmemory via INFO. Recommended for Hybrid; when unset or <= 0 Redis is always used (a warning is logged). All LCG Redis instances are currently 1 GB (1073741824); this must be updated if Redis capacity is scaled. Defaults to 268435456 (256 MB) to match local Docker Redis."
-      required: false
     - key: "ResourceCache:BlobStorage:ConnectionString"
       description: "The Azure Blob Storage connection string used by the resource cache. Required when ResourceCache:CacheImplementation is Hybrid or ABS."
       required: true
@@ -857,6 +902,34 @@ services:
     - key: "ResourceCache:BlobStorage:BlobRoot"
       description: "Optional blob name prefix used by the resource cache. Defaults to empty."
       required: false
+    # The background blob writer keeps the durable write off the acquisition critical path. Every
+    # value ships a working default, so these are operational knobs rather than rows that have to
+    # exist in a store. QueueCapacity and MaxConcurrency are the two to tune together under
+    # large-census load; see dev-docs/resource-cache.md.
+    - key: "ResourceCache:AbsWriter:QueueCapacity"
+      description: "The maximum number of resource cache writes waiting to be persisted to blob storage before callers are made to wait for space. A queued write holds its deserialized resources in memory, so this bounds memory as much as throughput. Defaults to 1000."
+      required: false
+      defaultValue: "1000"
+    - key: "ResourceCache:AbsWriter:MaxConcurrency"
+      description: "How many blob writes may run at once, across distinct cache keys. Writes to the same key are always serialized regardless of this value, because the write reads that key's id list before appending to it. Defaults to 8."
+      required: false
+      defaultValue: "8"
+    - key: "ResourceCache:AbsWriter:MaxCoalescedResources"
+      description: "The most resources folded into one blob write when several writes for the same cache key are outstanding. A worker that finds a key already being written hands its batch to the worker holding it rather than waiting, and successive hand-offs merge, which is what stops one patient's writes monopolising the pool. A handed-off batch no longer occupies a queue slot, so this is the ceiling that keeps it inside the memory bound ResourceCache:AbsWriter:QueueCapacity provides; at the ceiling a worker waits for the key instead. Defaults to 2000."
+      required: false
+      defaultValue: "2000"
+    - key: "ResourceCache:AbsWriter:MaxRetryAttempts"
+      description: "How many times a failing blob write is retried before its cache key is treated as permanently undurable. That failure is surfaced to whatever is waiting on the key, so the work that produced it fails rather than advertising a key with no durable copy behind it. Defaults to 3."
+      required: false
+      defaultValue: "3"
+    - key: "ResourceCache:AbsWriter:RetryBaseDelayMilliseconds"
+      description: "The delay before the first blob-write retry, doubling on each subsequent attempt. Defaults to 200."
+      required: false
+      defaultValue: "200"
+    - key: "ResourceCache:AbsWriter:DrainTimeoutSeconds"
+      description: "How long shutdown waits for queued blob writes to finish. Writes still queued when this elapses are abandoned; their cache keys were never advertised, so the work that produced them is recovered and retried. Defaults to 30."
+      required: false
+      defaultValue: "30"
   Notification:
     - key: "SmtpConnection:Host"
       description: "The SMTP server hostname for sending notifications."
@@ -1022,6 +1095,9 @@ services:
       description: "Cap in seconds on a single Validation blob network attempt; the SDK default is effectively unbounded. Defaults to 10."
       required: false
       defaultValue: "10"
+    - key: "telemetry.deploymentEnvironment"
+      description: "Name of the environment (e.g. dev, test, qa, qa2), sent as the deployment.environment.name resource attribute. Must match the .NET services' Telemetry:DeploymentEnvironment in the same environment, or dashboards filter Validation out. Empty leaves the attribute off."
+      required: false
     # VaaS defaults below reflect Java property-binding fallbacks, which can differ
     # from application.yml. Omit defaultValue when the bound property has no default.
     # These keys do not require an App Configuration row.

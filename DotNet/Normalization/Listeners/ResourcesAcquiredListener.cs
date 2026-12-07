@@ -276,11 +276,19 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
             result.Message.Value.ScheduledReports = remaining;
         }
 
-        IResourceCache resourceCache = _resourceCache.GetImplementation(result.Message.Value.CacheType);
+        IResourceCache resourceCache = _resourceCache;
         var cacheKeys = result.Message.Value.CacheKeys ?? [];
         var copiedKeys = new List<string>(cacheKeys.Count);
+        var appendedReferences = new HashSet<string>(StringComparer.Ordinal);
 
         var mappingOutcomes = new MappingOutcomeAccumulator();
+
+        await RestoreCorrelationEntryAsync(
+            resourceCache,
+            result.Message.Value.QueryType,
+            correlationId,
+            result.Message.Key.FacilityId,
+            cancellationToken);
 
         await RegisterConfiguredCodeMapsAsync(
             scope, result.Message.Key.FacilityId, mappingOutcomes, cancellationToken);
@@ -300,12 +308,34 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                 List<DomainResource> resources = await resourceCache.GetAsync(cacheKey, cancellationToken);
                 if (resources.Count == 0)
                 {
-                    // DA only lists a key after it has written (and not stripped) resources there.
-                    // An empty listed key is a producer defect, not a not-ready race: retries cannot
-                    // create data that was never cached (org-map filter, Encounter strip, etc.).
+                    // Keys are released only after ResourcesNormalized is produced, and in listed order,
+                    // so a redelivery after a full or partial release finds a leading run of empty keys.
+                    // That is the only shape treated as already normalized: the first key empty, before
+                    // this pass has copied anything, with the correlation entry populated. An empty key
+                    // after a populated one cannot be a release, and checking the correlation entry
+                    // then would only find what this pass just appended to it. Dead-lettering a real
+                    // redelivery would purge {correlationId}, which MeasureEval has been told to read.
+                    if (copiedKeys.Count == 0 && await resourceCache.HasResourcesAsync(correlationId, cancellationToken))
+                    {
+                        _logger.LogWarning(
+                            "ResourcesAcquired for FacilityId={FacilityId}, CorrelationId={CorrelationId}, QueryType={QueryType} "
+                            + "lists cache key {CacheKey} first, and it is empty while the correlation entry is populated. "
+                            + "Treating the message as already normalized and acknowledging it without producing again.",
+                            result.Message.Key.FacilityId.SanitizeForLog(),
+                            correlationId.SanitizeForLog(),
+                            result.Message.Value.QueryType.SanitizeForLog(),
+                            cacheKey.SanitizeForLog());
+
+                        await TryReleaseAcquisitionKeysAsync(resourceCache, cacheKeys, correlationId, cancellationToken);
+                        return;
+                    }
+
+                    // Otherwise DA listed a key it never wrote (or stripped) resources into. That is a
+                    // producer defect, not a not-ready race: retries cannot create data that was never
+                    // cached (org-map filter, Encounter strip, etc.).
                     throw new DeadLetterException(
                         $"Resource cache key '{cacheKey.SanitizeForLog()}' was listed on ResourcesAcquired but contained no resources. " +
-                        $"CacheType={result.Message.Value.CacheType}, FacilityId={result.Message.Key.FacilityId.SanitizeForLog()}.");
+                        $"FacilityId={result.Message.Key.FacilityId.SanitizeForLog()}.");
                 }
 
                 if (sequences == null || sequences.Count == 0)
@@ -422,8 +452,9 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                     }
                 }
 
-            await resourceCache.UpdateCorrelationCacheAsync(correlationId, resources, resourceType, cancellationToken);
+            await resourceCache.AppendResourcesAsync(correlationId, resources, resourceType, cancellationToken);
             copiedKeys.Add(cacheKey);
+            appendedReferences.UnionWith(resources.Select(resource => resource.TypeName + "/" + resource.Id));
         }
 
         if (cacheKeys.Count == 0)
@@ -433,6 +464,16 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                 result.Message.Key.FacilityId.SanitizeForLog(),
                 correlationId.SanitizeForLog());
         }
+
+        // The durability barrier. ResourcesNormalized names this correlation's cache key, and the
+        // durable write for it is still on a background queue -- produce first and a reader can
+        // arrive after the cache entry is evicted but before the durable copy exists.
+        //
+        // Scoped to the resources this message appended. A failure is kept until its resources are
+        // written again, and the redelivery that does that may land on another pod -- so a wait on
+        // the whole key here would keep failing on a failure this pod still remembers, for data
+        // durable storage already holds.
+        await resourceCache.WaitForDurableAsync([correlationId], appendedReferences, cancellationToken);
 
         await ProduceResourcesNormalizedMessage(result, result.Message.Key.FacilityId, correlationId, cancellationToken);
 
@@ -454,7 +495,42 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
             mappingOutcomes,
             cancellationToken);
 
-        await resourceCache.DeleteAsync(copiedKeys, cancellationToken);
+        await TryReleaseAcquisitionKeysAsync(resourceCache, copiedKeys, correlationId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Deletes the acquisition keys once their resources are in the correlation entry, on a best-effort basis.
+    /// </summary>
+    /// <remarks>
+    /// Runs after ResourcesNormalized has gone out, so a failure here must not fail the message. A
+    /// retry would find some keys already gone, and anything that then purges the message would take
+    /// {correlationId} with it -- the entry MeasureEval was just told to read. The keys expire in
+    /// Redis, and the storage lifecycle rule removes the blobs. Cancellation still propagates: the
+    /// offset is then not committed, and the redelivery is recognised as already normalized.
+    /// </remarks>
+    private async Task TryReleaseAcquisitionKeysAsync(
+        IResourceCache resourceCache,
+        List<string> cacheKeys,
+        string correlationId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await resourceCache.DeleteAsync(cacheKeys, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(
+                exception,
+                "Could not release acquisition cache keys for CorrelationId={CorrelationId} after normalizing them. "
+                + "They will be removed by expiry and the storage lifecycle rule. Keys: [{CacheKeys}]",
+                correlationId.SanitizeForLog(),
+                string.Join(", ", cacheKeys).SanitizeForLog());
+        }
     }
 
     private static List<HSLOCMappingResult> BuildHSLOCMappingResults(string facilityId, DomainResource resource, OperationResult? operationResult)
@@ -570,7 +646,9 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
             QueryType = message.Message.Value.QueryType,
             ScheduledReports = message.Message.Value.ScheduledReports,
             ReportableEvent = message.Message.Value.ReportableEvent,
-            CacheType = message.Message.Value.CacheType,
+            // Constant since the cache stopped choosing between stores: every correlation is now
+            // written to blob storage, so ABS is simply true. The field itself goes when LEGLINK-1279
+            // removes it from the contract in both runtimes.
             CacheKey = correlationId
         };
         Message<ResourceKey, ResourcesNormalizedValue> produceMessage = new Message<ResourceKey, ResourcesNormalizedValue>
@@ -588,6 +666,65 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         {
             _logger.LogError(ex, "Failed to produce ResourceNormalized message. FacilityId: {FacilityId}, CorrelationId: {CorrelationId}, ResourceAcquired Partition: {Partition}, ResourceAcquired Offset: {Offset}", facilityId.SanitizeForLog(), correlationId.SanitizeForLog(), message.Partition.Value, message.Offset.Value);
             throw new TransientException($"Failed to produce ResourcesNormalized message: {ex.Message}", ex);
+        }
+    }
+
+    /// <summary>
+    /// Restores the correlation cache entry before a supplemental pass appends to it.
+    /// </summary>
+    /// <remarks>
+    /// The two query plans are disjoint, so the record a measure is evaluated against only exists
+    /// as the accumulation of both passes. The cache can evict the entry while the supplemental
+    /// acquisition runs, and an append to an evicted entry recreates it holding only this pass's
+    /// resources -- non-empty, so it reads as complete and shadows the durable copy that is.
+    /// Reading it first repopulates it from durable storage, so the appends that follow extend the
+    /// initial pass rather than replacing it. See dev-docs/resource-cache.md.
+    /// </remarks>
+    private async Task RestoreCorrelationEntryAsync(
+        IResourceCache resourceCache,
+        string queryType,
+        string correlationId,
+        string facilityId,
+        CancellationToken cancellationToken)
+    {
+        if (!string.Equals(queryType, nameof(QueryType.Supplemental), StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        try
+        {
+            // Asked before reading, because the usual answer is that nothing needs restoring and the
+            // read would deserialize every resource in the correlation to discover that. The check
+            // compares two counts.
+            if (await resourceCache.IsEntryCompleteAsync(correlationId, cancellationToken))
+            {
+                return;
+            }
+
+            var restored = await resourceCache.GetAsync(correlationId, cancellationToken);
+
+            _logger.LogDebug(
+                "Restored {ResourceCount} resource(s) to the correlation cache entry before the supplemental append "
+                + "for FacilityId={FacilityId}, CorrelationId={CorrelationId}.",
+                restored.Count,
+                facilityId.SanitizeForLog(),
+                correlationId.SanitizeForLog());
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            // Best effort, and deliberately not fatal: durable storage still holds both passes, so
+            // the worst case is the entry staying partial until something reads through it.
+            _logger.LogWarning(
+                exception,
+                "Could not restore the correlation cache entry before the supplemental append for "
+                + "FacilityId={FacilityId}, CorrelationId={CorrelationId}.",
+                facilityId.SanitizeForLog(),
+                correlationId.SanitizeForLog());
         }
     }
 

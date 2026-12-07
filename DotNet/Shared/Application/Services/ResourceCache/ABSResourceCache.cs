@@ -5,6 +5,7 @@ using Hl7.Fhir.Serialization;
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
+using LantanaGroup.Link.Shared.Application.Models.ResourceCache;
 using LantanaGroup.Link.Shared.Application.SerDes;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using Microsoft.Extensions.Logging;
@@ -33,10 +34,10 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
         private string GetBlobIdsKey(string key) =>
             GetBlobKey(key) + "_ids";
 
-        public async Task UpdateCorrelationCacheAsync(string correlationId, List<DomainResource> resources, ResourceType resourceType, CancellationToken cancellationToken = default)
+        public async Task AppendResourcesAsync(string cacheKey, List<DomainResource> resources, ResourceType resourceType, CancellationToken cancellationToken = default)
         {
-            string blobName = GetBlobKey(correlationId);
-            string idsBlobName = GetBlobIdsKey(correlationId);
+            string blobName = GetBlobKey(cacheKey);
+            string idsBlobName = GetBlobIdsKey(cacheKey);
             
             //First read the existing blob to get the list of resource references that are already in the cache. 
             // This is necessary because we want to append new resources to the existing blob, 
@@ -83,27 +84,36 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
             await writeBlobClient.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
             await writeIdsBlobClient.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
             
-            await using (Stream writeStream = await writeBlobClient.OpenWriteAsync(false, cancellationToken: cancellationToken))
-            await using (StreamWriter writer = new StreamWriter(writeStream))
+            await AppendBlocksAsync(
+                writeBlobClient,
+                resourcesToWrite.Select(resource =>
+                    (resource.Key, AbsPayloadFormat.PayloadRecord(resource.Key, resource.Value.ToJson()))),
+                cancellationToken);
+
+            await AppendBlocksAsync(
+                writeIdsBlobClient,
+                resourcesToWrite.Keys.Select(reference => (reference, AbsPayloadFormat.IdRecord(reference))),
+                cancellationToken);
+        }
+
+        /// <remarks>
+        /// One AppendBlock call per block, never a write stream. The stream commits a block whenever its
+        /// buffer fills, mid-line, so a failure after the first block left a torn line that the retry then
+        /// appended onto, and every pair after it was read back misaligned.
+        /// </remarks>
+        private static async Task AppendBlocksAsync(AppendBlobClient blobClient,
+                                                    IEnumerable<(string Reference, string Record)> records,
+                                                    CancellationToken cancellationToken)
+        {
+            var blocks = AbsPayloadFormat.BuildBlocks(
+                records,
+                AbsPayloadFormat.TargetBlockBytes,
+                blobClient.AppendBlobMaxAppendBlockBytes);
+
+            foreach (var block in blocks)
             {
-                foreach (var resourceToWrite in resourcesToWrite)
-                {
-                    await writer.WriteLineAsync(resourceToWrite.Key.AsMemory(), cancellationToken);
-                    await writer.WriteLineAsync(resourceToWrite.Value.ToJson().AsMemory(), cancellationToken);
-                }
-
-                await writer.FlushAsync(cancellationToken);
-            }
-
-            await using (Stream idsWriteStream = await writeIdsBlobClient.OpenWriteAsync(false, cancellationToken: cancellationToken))
-            await using (StreamWriter idsWriter = new StreamWriter(idsWriteStream))
-            {
-                foreach(var id in resourcesToWrite.Keys)
-                {
-                    await idsWriter.WriteLineAsync(id.AsMemory(), cancellationToken);
-                }
-
-                await idsWriter.FlushAsync(cancellationToken);
+                using var content = new MemoryStream(block, writable: false);
+                await blobClient.AppendBlockAsync(content, cancellationToken: cancellationToken);
             }
         }
 
@@ -130,39 +140,127 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
                 return resources;
             }
 
+            // The payload blob can legitimately contain the same reference twice: a crash between the
+            // payload append and the ids append leaves a resource the retry's diff will not skip, a
+            // retried append repeats whole blocks, and two processes appending to one key can
+            // interleave. ReadPairsAsync collapses them -- wasted bytes rather than duplicate resources.
+            int duplicateCount;
+
             await using (Stream readStream = await readBlobClient.OpenReadAsync(true, cancellationToken: cancellationToken))
             using (StreamReader reader = new StreamReader(readStream))
             {
-                while (true)
-                {
-                    //Skip first line. It's the reference of the resource, not the resource itself
-                    string? resourceReference = await reader.ReadLineAsync(cancellationToken);
-                    if (resourceReference == null)
+                duplicateCount = await AbsPayloadFormat.ReadPairsAsync(
+                    reader,
+                    (resourceReference, resourceString) =>
                     {
-                        break;
-                    }
+                        try
+                        {
+                            DomainResource resource = JsonSerializer.Deserialize<DomainResource>(resourceString, LinkFhirSerializerOptions.ForFhirLenientSerialization);
+                            resources.Add(resource);
+                        }
+                        catch (Exception)
+                        {
+                            //We aren't going to dead letter the event if we have issues deserializing the resource, but will log it.
+                            _logger.LogError("Failed to deserialize FHIR DomainResource for the following ABS entry: {reference}", resourceReference.SanitizeForLog());
+                        }
+                    },
+                    cancellationToken);
+            }
 
-                    string? resourceString = await reader.ReadLineAsync(cancellationToken);
-                    if (resourceString == null)
-                    {
-                        break;
-                    }
-
-                    try
-                    {
-                        DomainResource resource = JsonSerializer.Deserialize<DomainResource>(resourceString, LinkFhirSerializerOptions.ForFhirLenientSerialization);
-                        resources.Add(resource);
-                    }
-                    catch (Exception ex)
-                    {
-                        //We aren't going to dead letter the event if we have issues deserializing the resource, but will log it. 
-                        _logger.LogError("Failed to deserialize FHIR DomainResource for the following ABS entry: {reference}", resourceReference);
-                    }
-                }
+            if (duplicateCount > 0)
+            {
+                _logger.LogWarning(
+                    "Collapsed {DuplicateCount} duplicate reference(s) reading {CacheKey}. Expected after an interrupted or concurrent write; persistent growth here means writes to one key are not being serialized.",
+                    duplicateCount,
+                    cacheKey.SanitizeForLog());
             }
 
             return resources;
         }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Sequential rather than atomic: this store has no transaction, and it does not need one.
+        /// Nothing shadows it, so a reader arriving between the two steps reads an empty key and gets an
+        /// empty answer rather than a stale one -- and the callers that replace do so before anything
+        /// downstream is told the key exists.
+        /// </remarks>
+        public async Task ReplaceResourcesAsync(
+            string cacheKey,
+            List<DomainResource> resources,
+            ResourceType resourceType,
+            CancellationToken cancellationToken = default)
+        {
+            await DeleteAsync([cacheKey], cancellationToken);
+
+            if (resources != null && resources.Count > 0)
+            {
+                await AppendResourcesAsync(cacheKey, resources, resourceType, cancellationToken);
+            }
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Read from the ids blob rather than the payload, so the cost is one small listing of resource
+        /// references instead of deserializing every resource.
+        /// </remarks>
+        public async Task<int> GetResourceCountAsync(string cacheKey, CancellationToken cancellationToken = default)
+        {
+            var idsBlobClient = _containerClient.GetBlobClient(GetBlobIdsKey(cacheKey));
+
+            if (!(await idsBlobClient.ExistsAsync(cancellationToken)).Value)
+            {
+                return 0;
+            }
+
+            // Counted as distinct references, exactly as GetAsync returns them. The ids blob can hold
+            // the same reference twice -- a crash between the two appends, or two processes
+            // interleaving on one key -- and counting those again would make the durable count
+            // exceed what any reader can ever see, so every cache entry for the key would be judged
+            // partial and every read would fall back here.
+            var references = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            await using var stream = await idsBlobClient.OpenReadAsync(cancellationToken: cancellationToken);
+            using var reader = new StreamReader(stream);
+
+            while (await reader.ReadLineAsync(cancellationToken) is { } line)
+            {
+                if (!string.IsNullOrWhiteSpace(line))
+                {
+                    references.Add(line);
+                }
+            }
+
+            return references.Count;
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// This store is the durable one, so its own count is the answer and there is nothing recorded.
+        /// </remarks>
+        public async Task<DurableResourceCount> GetDurableResourceCountAsync(string cacheKey, CancellationToken cancellationToken = default)
+        {
+            // Awaited rather than continued. OnlyOnRanToCompletion turns a faulted read into a
+            // *cancelled* task, so a storage fault reached callers as an OperationCanceledException
+            // -- past every handler written to treat a failed count read as "unknown", and
+            // indistinguishable from the caller cancelling.
+            // Always Recorded: this store is the durable one, so whatever it holds is the count.
+            return DurableResourceCount.Of(await GetResourceCountAsync(cacheKey, cancellationToken));
+        }
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Ignored. Nothing shadows this store, so it has no partial-entry problem to detect.
+        /// </remarks>
+        public Task SetDurableResourceCountAsync(string cacheKey, int count, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+
+        /// <inheritdoc/>
+        /// <remarks>
+        /// Always true, for the same reason: this store is the record.
+        /// </remarks>
+        public Task<bool> IsEntryCompleteAsync(string cacheKey, CancellationToken cancellationToken = default) =>
+            Task.FromResult(true);
 
         public ResourceType GetResourceTypeByCacheKey(string cacheKey)
         {
@@ -183,31 +281,37 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
             }
         }
 
-        public ResourceCacheType GetCacheTypeForCorrelationId(string correlationId)
+        /// <summary>
+        /// Completes immediately: this cache writes durably in-line, so there is never a queued write
+        /// outstanding.
+        /// </summary>
+        public Task WaitForDurableAsync(string correlationId, CancellationToken cancellationToken = default)
         {
-            return ResourceCacheType.ABS;
+            return Task.CompletedTask;
         }
 
-        public Task<ResourceCacheType> GetCacheTypeForCorrelationIdAsync(string correlationId, CancellationToken cancellationToken = default)
+        /// <summary>
+        /// Completes immediately: this store is the durable one, so a write that returned has landed.
+        /// </summary>
+        public Task WaitForDurableAsync(IEnumerable<string> cacheKeys, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(ResourceCacheType.ABS);
+            return Task.CompletedTask;
         }
 
-        public IResourceCache GetImplementation(ResourceCacheType cacheType)
+        /// <summary>
+        /// Completes immediately, for the same reason.
+        /// </summary>
+        public Task WaitForDurableAsync(IEnumerable<string> cacheKeys,
+                                        IReadOnlyCollection<string> references,
+                                        CancellationToken cancellationToken = default)
         {
-            if (cacheType != ResourceCacheType.ABS)
-                throw new NotSupportedException($"{nameof(ABSResourceCache)} does not support cache type '{cacheType}'.");
-            return this;
+            return Task.CompletedTask;
         }
 
         public async Task<bool> HasResourcesAsync(string cacheKey, CancellationToken cancellationToken = default)
         {
             // The ids append blob is only created when at least one resource was written.
             return (await _containerClient.GetBlobClient(GetBlobIdsKey(cacheKey)).ExistsAsync(cancellationToken)).Value;
-        }
-
-        public void ForgetCacheTypeForCorrelationId(string correlationId)
-        {
         }
 
         public async Task DeleteAsync(List<string> cacheKeys, CancellationToken cancellationToken = default)
