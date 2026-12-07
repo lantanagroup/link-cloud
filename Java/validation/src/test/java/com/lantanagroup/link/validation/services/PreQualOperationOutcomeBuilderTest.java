@@ -3,6 +3,7 @@ package com.lantanagroup.link.validation.services;
 import ca.uhn.fhir.context.FhirContext;
 import com.lantanagroup.link.validation.entities.Category;
 import com.lantanagroup.link.validation.entities.Result;
+import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.FindingDto;
 import com.lantanagroup.link.validation.models.RubricCheckInfo;
@@ -18,12 +19,15 @@ import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.StringType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -506,6 +510,29 @@ class PreQualOperationOutcomeBuilderTest {
                 .build();
     }
 
+    private FindingDto finding(String checkId, Severity severity, String location, String expression,
+                               PiqiDimension dimension) {
+        FindingDto finding = finding(checkId, severity, location);
+        finding.setExpression(expression);
+        finding.setDimension(dimension);
+        return finding;
+    }
+
+    private void assertAllOk(Optional<OperationOutcome> built) {
+        OperationOutcome oo = built.orElseThrow();
+        assertEquals(1, oo.getIssue().size());
+        OperationOutcome.OperationOutcomeIssueComponent issue = oo.getIssue().get(0);
+        assertEquals(OperationOutcome.IssueSeverity.INFORMATION, issue.getSeverity());
+        assertEquals(OperationOutcome.IssueType.INFORMATIONAL, issue.getCode());
+        assertEquals("All OK", issue.getDetails().getText());
+        assertNull(issue.getExtensionByUrl(PreQualOperationOutcomeBuilder.PQ_ISSUE_CAT_URL));
+        assertTrue(issue.getExpression().isEmpty());
+        assertEquals(1, ((IntegerType) oo.getExtensionByUrl(PreQualOperationOutcomeBuilder.OO_TOTAL_URL).getValue())
+                .getValue());
+        assertEquals("Patient/" + PATIENT_ID, ((Reference) oo.getExtensionByUrl(
+                PreQualOperationOutcomeBuilder.PQ_QUALIFYING_PATIENT_URL).getValue()).getReference());
+    }
+
     private Map<String, RubricCheckInfo> rubricChecks() {
         return Map.of(
                 CATEGORY_CHECK, new RubricCheckInfo(Severity.ERROR, "Missing category."),
@@ -550,6 +577,32 @@ class PreQualOperationOutcomeBuilderTest {
                         "Bundle.entry[1].resource.ofType(DiagnosticReport).where(id = 'dr-1')",
                         "Bundle.entry[2].resource.ofType(DiagnosticReport).where(id = 'dr-2')"),
                 expressionStrings(oo.getIssue().get(0)));
+    }
+
+    @Test
+    void buildFromRubric_expressionIsTheChecksExpressionAnchoredOnItsResource() {
+        OperationOutcome oo = buildFromRubric(List.of(
+                finding(CATEGORY_CHECK, Severity.ERROR, "DiagnosticReport/dr-1",
+                        "DiagnosticReport.category.exists()", PiqiDimension.CONFORMANCE),
+                finding(CATEGORY_CHECK, Severity.ERROR, "DiagnosticReport/dr-2",
+                        "DiagnosticReport.result.all(reference.exists() and resolve().is(Observation))",
+                        PiqiDimension.CONFORMANCE)));
+
+        assertEquals(List.of(
+                        String.format(PreQualOperationOutcomeBuilder.MEASURE_REPORT_LOCATOR, 0, MEASURE_REPORT_ID),
+                        "Bundle.entry[1].resource.ofType(DiagnosticReport).where(id = 'dr-1').category.exists()",
+                        "Bundle.entry[2].resource.ofType(DiagnosticReport).where(id = 'dr-2')"
+                                + ".result.all(reference.exists() and resolve().is(Observation))"),
+                expressionStrings(oo.getIssue().get(0)));
+    }
+
+    @Test
+    void buildFromRubric_expressionNotStartingWithTheResourceType_staysAtTheResource() {
+        OperationOutcome oo = buildFromRubric(List.of(
+                finding(CATEGORY_CHECK, Severity.ERROR, "DiagnosticReport/dr-1", "%resource.category", null)));
+
+        assertEquals("Bundle.entry[1].resource.ofType(DiagnosticReport).where(id = 'dr-1')",
+                expressionStrings(oo.getIssue().get(0)).get(1));
     }
 
     @Test
@@ -606,8 +659,24 @@ class PreQualOperationOutcomeBuilderTest {
         assertEquals(CATEGORY_CHECK, issueCategory(oo.getIssue().get(0)));
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "CONFORMANCE, REQUIRED",
+            "COMPLETENESS, REQUIRED",
+            "TERMINOLOGY, VALUE",
+            "PLAUSIBILITY, VALUE",
+            "CURRENCY, VALUE"
+    })
+    void buildFromRubric_codeComesFromTheChecksDimension(PiqiDimension dimension,
+                                                          OperationOutcome.IssueType expected) {
+        OperationOutcome oo = buildFromRubric(List.of(
+                finding(CATEGORY_CHECK, Severity.ERROR, "DiagnosticReport/dr-1", null, dimension)));
+
+        assertEquals(expected, oo.getIssue().get(0).getCode());
+    }
+
     @Test
-    void buildFromRubric_severityComesFromTheCheck_codeIsProcessing() {
+    void buildFromRubric_severityComesFromTheCheck_noDimensionCodeIsProcessing() {
         OperationOutcome oo = buildFromRubric(List.of(finding(CODE_CHECK, Severity.WARNING, "DiagnosticReport/dr-1")));
 
         OperationOutcome.OperationOutcomeIssueComponent issue = oo.getIssue().get(0);
@@ -636,9 +705,10 @@ class PreQualOperationOutcomeBuilderTest {
     }
 
     @Test
-    void buildFromRubric_onlyInformationFindings_isEmpty() {
-        assertTrue(builder.buildFromRubric(List.of(finding(CATEGORY_CHECK, Severity.INFORMATION, "DiagnosticReport/dr-1")),
-                rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true).isEmpty());
+    void buildFromRubric_onlyInformationFindings_isAllOk() {
+        assertAllOk(builder.buildFromRubric(
+                List.of(finding(CATEGORY_CHECK, Severity.INFORMATION, "DiagnosticReport/dr-1")),
+                rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true));
     }
 
     @Test
@@ -651,8 +721,8 @@ class PreQualOperationOutcomeBuilderTest {
 
     @Test
     void buildFromRubric_findingWithoutACheckId_isLeftOut() {
-        assertTrue(builder.buildFromRubric(List.of(finding(null, Severity.ERROR, "DiagnosticReport/dr-1")),
-                rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true).isEmpty());
+        assertAllOk(builder.buildFromRubric(List.of(finding(null, Severity.ERROR, "DiagnosticReport/dr-1")),
+                rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true));
     }
 
     @Test
@@ -671,11 +741,18 @@ class PreQualOperationOutcomeBuilderTest {
     }
 
     @Test
-    void buildFromRubric_nullOrEmptyFindings_isEmpty() {
-        assertTrue(builder.buildFromRubric(null, rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true)
-                .isEmpty());
-        assertTrue(builder.buildFromRubric(
-                        List.of(), rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true)
-                .isEmpty());
+    void buildFromRubric_nullOrEmptyFindings_isAllOk() {
+        assertAllOk(builder.buildFromRubric(
+                null, rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true));
+        assertAllOk(builder.buildFromRubric(
+                List.of(), rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, true));
+    }
+
+    @Test
+    void buildFromRubric_allOk_keepsItsTextWithDetailsOff() {
+        OperationOutcome oo = builder.buildFromRubric(
+                List.of(), rubricChecks(), rubricBundle(), MEASURE_REPORT, PATIENT_ID, true, false).orElseThrow();
+
+        assertEquals("All OK", oo.getIssue().get(0).getDetails().getText());
     }
 }

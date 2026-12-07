@@ -329,4 +329,83 @@ class InstanceAnchoredExpressionTest {
     void locatorsByReference_nullBundle_isEmpty() {
         assertTrue(InstanceAnchoredExpression.locatorsByReference(null).isEmpty());
     }
+
+    // -------------------------------------------------------------------------
+    // anchorOnLocator: a rubric check's expression, anchored on its resource
+    // -------------------------------------------------------------------------
+
+    private static final String DR_LOCATOR = "Bundle.entry[3].resource.ofType(DiagnosticReport).where(id = 'dr-1')";
+
+    @Test
+    void anchorOnLocator_replacesTheLeadingResourceType_keepingTheRestWhole() {
+        assertEquals(DR_LOCATOR + ".category.exists()",
+                InstanceAnchoredExpression.anchorOnLocator(DR_LOCATOR, "DiagnosticReport",
+                        "DiagnosticReport.category.exists()"));
+        assertEquals(DR_LOCATOR + ".result.all(reference.exists() and resolve().is(Observation))",
+                InstanceAnchoredExpression.anchorOnLocator(DR_LOCATOR, "DiagnosticReport",
+                        "DiagnosticReport.result.all(reference.exists() and resolve().is(Observation))"));
+    }
+
+    @Test
+    void anchorOnLocator_compoundExpression_anchorsEveryPathOnTheType() {
+        assertEquals(DR_LOCATOR + ".result.exists() and " + DR_LOCATOR + ".result.all(reference.exists())",
+                InstanceAnchoredExpression.anchorOnLocator(DR_LOCATOR, "DiagnosticReport",
+                        "DiagnosticReport.result.exists() and DiagnosticReport.result.all(reference.exists())"));
+        assertEquals(DR_LOCATOR + ".result.exists() or (" + DR_LOCATOR + ".conclusion.exists())",
+                InstanceAnchoredExpression.anchorOnLocator(DR_LOCATOR, "DiagnosticReport",
+                        "DiagnosticReport.result.exists() or (DiagnosticReport.conclusion.exists())"));
+    }
+
+    @Test
+    void anchorOnLocator_typeInsideAStringOrAnotherName_isLeftAlone() {
+        assertEquals(DR_LOCATOR + ".code.text = 'DiagnosticReport.x' and " + DR_LOCATOR + ".id.exists()",
+                InstanceAnchoredExpression.anchorOnLocator(DR_LOCATOR, "DiagnosticReport",
+                        "DiagnosticReport.code.text = 'DiagnosticReport.x' and DiagnosticReport.id.exists()"));
+        assertEquals(DR_LOCATOR + ".code.text = 'it\\'s DiagnosticReport.x'",
+                InstanceAnchoredExpression.anchorOnLocator(DR_LOCATOR, "DiagnosticReport",
+                        "DiagnosticReport.code.text = 'it\\'s DiagnosticReport.x'"));
+        assertEquals(DR_LOCATOR + ".extension.where(url = 'x').value.ofType(MyDiagnosticReport.y)",
+                InstanceAnchoredExpression.anchorOnLocator(DR_LOCATOR, "DiagnosticReport",
+                        "DiagnosticReport.extension.where(url = 'x').value.ofType(MyDiagnosticReport.y)"));
+    }
+
+    @Test
+    void anchorOnLocator_anchoredExpressionsEvaluateAgainstTheBundle() {
+        Bundle bundle = new Bundle();
+        bundle.addEntry().setResource(new Patient().setId("p-1"));
+        Observation withInterpretation = new Observation();
+        withInterpretation.setId("obs-1");
+        withInterpretation.addInterpretation().setText("high");
+        bundle.addEntry().setResource(withInterpretation);
+        Observation without = new Observation();
+        without.setId("obs-2");
+        bundle.addEntry().setResource(without);
+        Map<String, String> locators = InstanceAnchoredExpression.locatorsByReference(bundle);
+
+        String check = "Observation.interpretation.exists() and Observation.interpretation.all(text.exists())";
+        String passing = InstanceAnchoredExpression.anchorOnLocator(locators.get("Observation/obs-1"), "Observation",
+                check);
+        String failing = InstanceAnchoredExpression.anchorOnLocator(locators.get("Observation/obs-2"), "Observation",
+                check);
+
+        assertEquals("true", evaluate(bundle, passing).get(0).primitiveValue());
+        assertEquals("false", evaluate(bundle, failing).get(0).primitiveValue());
+    }
+
+    @Test
+    void anchorOnLocator_expressionThatIsOnlyTheType_isTheLocator() {
+        assertEquals(DR_LOCATOR,
+                InstanceAnchoredExpression.anchorOnLocator(DR_LOCATOR, "DiagnosticReport", "DiagnosticReport"));
+    }
+
+    @Test
+    void anchorOnLocator_expressionForAnotherTypeOrBlank_isTheLocator() {
+        assertEquals(DR_LOCATOR,
+                InstanceAnchoredExpression.anchorOnLocator(DR_LOCATOR, "DiagnosticReport", "Observation.code"));
+        assertEquals(DR_LOCATOR,
+                InstanceAnchoredExpression.anchorOnLocator(DR_LOCATOR, "DiagnosticReport",
+                        "DiagnosticReportX.category"));
+        assertEquals(DR_LOCATOR, InstanceAnchoredExpression.anchorOnLocator(DR_LOCATOR, "DiagnosticReport", null));
+        assertEquals(DR_LOCATOR, InstanceAnchoredExpression.anchorOnLocator(DR_LOCATOR, "DiagnosticReport", " "));
+    }
 }

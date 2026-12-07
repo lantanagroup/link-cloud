@@ -2,6 +2,7 @@ package com.lantanagroup.link.validation.services;
 
 import com.lantanagroup.link.validation.entities.Category;
 import com.lantanagroup.link.validation.entities.Result;
+import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.FindingDto;
 import com.lantanagroup.link.validation.models.RubricCheckInfo;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -30,7 +32,7 @@ import java.util.UUID;
  * Builds the single pre-qualification {@link OperationOutcome} written to the patient NDJSON. For the legacy
  * validator, {@link #build} writes one issue per <em>submitted</em> category (a category with {@code submit=true})
  * and source profile that has at least one finding. See LEGLINK-425 and LEGLINK-1172. For the rubric engine,
- * {@link #buildFromRubric} writes one issue per failed rubric check instead.
+ * {@link #buildFromRubric} writes one issue per failed rubric check instead, or a single "All OK" issue.
  */
 @Component
 public class PreQualOperationOutcomeBuilder {
@@ -44,6 +46,7 @@ public class PreQualOperationOutcomeBuilder {
     /** Entry position and id, the shape every expression here takes. {@link InstanceAnchoredExpression}. */
     static final String MEASURE_REPORT_LOCATOR =
             "Bundle.entry[%d].resource.ofType(MeasureReport).where(id = '%s').extension[0]";
+    static final String ALL_OK_TEXT = "All OK";
 
     public record MeasureReportRef(int index, String id) {
     }
@@ -107,14 +110,15 @@ public class PreQualOperationOutcomeBuilder {
     /**
      * Builds the same OperationOutcome from rubric engine findings, with the rubric's checks in place of legacy
      * categories: one issue per check that has an ERROR or WARNING finding, its {@code pq-issue-cat} being the
-     * check's id and, when {@code writeDetails} is on, its {@code details.text} the check's {@code failureMessage}.
-     * Which findings count is
-     * {@link ReportedRubricFindings#isReported}. Each finding becomes one expression, a locator for
-     * the resource it names; a finding naming no resource in the bundle has none.
+     * check's id, its {@code code} taken from the check's dimension and, when {@code writeDetails} is on, its
+     * {@code details.text} the check's {@code failureMessage}. Which findings count is
+     * {@link ReportedRubricFindings#isReported}. Each finding becomes one expression: the check's expression
+     * anchored on the resource the finding names. A finding naming no resource in the bundle has none.
+     * When no finding qualifies, the OperationOutcome holds a single informational "All OK" issue.
      *
      * @param checks the rubric's checks by id; a finding whose check is missing still gets an issue, without
      *               {@code details}
-     * @return empty when no finding qualifies. {@code measureReport} and {@code patientId} may be null.
+     * @return always present. {@code measureReport} and {@code patientId} may be null.
      */
     public Optional<OperationOutcome> buildFromRubric(
             List<FindingDto> findings, Map<String, RubricCheckInfo> checks, Bundle bundle,
@@ -128,7 +132,7 @@ public class PreQualOperationOutcomeBuilder {
         }
 
         if (byCheck.isEmpty()) {
-            return Optional.empty();
+            return Optional.of(finish(allOk(), patientId));
         }
 
         Map<String, String> locators = writeExpressions
@@ -145,7 +149,7 @@ public class PreQualOperationOutcomeBuilder {
 
             OperationOutcome.OperationOutcomeIssueComponent issue = operationOutcome.addIssue()
                     .setSeverity(toIssueSeverity(ReportedRubricFindings.checkSeverity(check, checkFindings)))
-                    .setCode(OperationOutcome.IssueType.PROCESSING);
+                    .setCode(toIssueType(dimension(checkFindings)));
             String failureMessage = ReportedRubricFindings.failureMessage(check);
             if (writeDetails && failureMessage != null) {
                 issue.setDetails(new CodeableConcept().setText(failureMessage));
@@ -162,7 +166,8 @@ public class PreQualOperationOutcomeBuilder {
                     unlocated++;
                     continue;
                 }
-                issue.addExpression(locator);
+                issue.addExpression(InstanceAnchoredExpression.anchorOnLocator(
+                        locator, resourceType(finding.getLocation()), finding.getExpression()));
             }
         }
 
@@ -182,6 +187,44 @@ public class PreQualOperationOutcomeBuilder {
             return;
         }
         issue.addExpression(String.format(MEASURE_REPORT_LOCATOR, measureReport.index(), measureReport.id()));
+    }
+
+    private static OperationOutcome allOk() {
+        OperationOutcome operationOutcome = new OperationOutcome();
+        operationOutcome.setId(UUID.randomUUID().toString());
+        operationOutcome.addIssue()
+                .setSeverity(OperationOutcome.IssueSeverity.INFORMATION)
+                .setCode(OperationOutcome.IssueType.INFORMATIONAL)
+                .setDetails(new CodeableConcept().setText(ALL_OK_TEXT));
+        return operationOutcome;
+    }
+
+    private static PiqiDimension dimension(List<FindingDto> checkFindings) {
+        return checkFindings.stream()
+                .map(FindingDto::getDimension)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
+     * Missing data is {@code required}; a wrong, implausible or stale value is {@code value}. A finding with no
+     * dimension falls back to {@code processing}.
+     */
+    static OperationOutcome.IssueType toIssueType(PiqiDimension dimension) {
+        if (dimension == null) {
+            return OperationOutcome.IssueType.PROCESSING;
+        }
+        return switch (dimension) {
+            case CONFORMANCE, COMPLETENESS -> OperationOutcome.IssueType.REQUIRED;
+            case TERMINOLOGY, PLAUSIBILITY, CURRENCY -> OperationOutcome.IssueType.VALUE;
+        };
+    }
+
+    /** The {@code Type} of a {@code Type/id} reference. */
+    private static String resourceType(String reference) {
+        int slash = reference.indexOf('/');
+        return slash < 0 ? reference : reference.substring(0, slash);
     }
 
     private OperationOutcome finish(OperationOutcome operationOutcome, String patientId) {
