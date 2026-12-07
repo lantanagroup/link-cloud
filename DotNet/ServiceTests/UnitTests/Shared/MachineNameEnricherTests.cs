@@ -26,7 +26,6 @@ public class MachineNameEnricherTests
         Path.Combine("DotNet", "DataAcquisition", "appsettings.json"),
         Path.Combine("DotNet", "DataAcquisition.AcquisitionWorker", "appsettings.json"),
         Path.Combine("DotNet", "Normalization", "appsettings.json"),
-        Path.Combine("DotNet", "Notification", "appsettings.json"),
         Path.Combine("DotNet", "QueryDispatch", "appsettings.json"),
         Path.Combine("DotNet", "Report", "appsettings.json"),
         Path.Combine("DotNet", "Submission", "appsettings.json"),
@@ -60,7 +59,7 @@ public class MachineNameEnricherTests
     public void Service_list_is_the_logging_services()
     {
         var root = RepoRoot();
-        ServiceAppSettingsRelative.Should().HaveCount(15);
+        ServiceAppSettingsRelative.Should().HaveCount(14);
         foreach (var relative in ServiceAppSettingsRelative)
             File.Exists(Path.Combine(root, relative)).Should().BeTrue(relative);
     }
