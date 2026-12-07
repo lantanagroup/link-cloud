@@ -14,6 +14,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
@@ -111,7 +112,10 @@ class ShadowComparisonControllerTest {
         when(shadowComparisonQueryService.findByRequestId(requestId)).thenReturn(List.of());
 
         mockMvc.perform(get(BASE + "/" + requestId))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
 
     @Test
@@ -143,7 +147,10 @@ class ShadowComparisonControllerTest {
         when(shadowCsvReportService.downloadDailyReport(LocalDate.parse("2026-08-21"))).thenReturn(null);
 
         mockMvc.perform(get(BASE + "/daily-report").param("date", "2026-08-21"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
 
     @Test
@@ -169,7 +176,10 @@ class ShadowComparisonControllerTest {
         mockMvc.perform(get(BASE + "/report")
                         .param("startDate", "2026-08-23")
                         .param("endDate", "2026-08-21"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
 
     @Test

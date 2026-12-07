@@ -40,6 +40,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
 
 RegisterServices(builder);
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 SetupMiddleware(app);
 
@@ -68,7 +69,6 @@ static void RegisterServices(WebApplicationBuilder builder)
     });
 
     //Add problem details
-    builder.Services.AddProblemDetails();
 
     //Add Settings
     builder.Services.Configure<ServiceRegistry>(builder.Configuration.GetSection(ServiceRegistry.ConfigSectionName));
@@ -230,18 +230,11 @@ static void RegisterServices(WebApplicationBuilder builder)
 
 static void SetupMiddleware(WebApplication app)
 {
+    app.UseApiProblemDetails();
+
     app.AutoMigrateEF<SubmissionContext>();
 
     app.ConfigureSwagger();
-
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
-        app.UseExceptionHandler();
-    }
 
     app.UseRouting();
     app.UseMiddleware<ConditionalEndpoint>();

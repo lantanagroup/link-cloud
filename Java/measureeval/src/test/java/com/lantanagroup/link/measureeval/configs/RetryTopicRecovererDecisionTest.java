@@ -393,4 +393,101 @@ class RetryTopicRecovererDecisionTest {
 
         assertEquals(List.of("published"), events);
     }
+
+    // ---- The before-dead-letter hook: for work a record must never be dead-lettered without, such as a
+    //      reply its sender is waiting for. It runs before the publish, and its failure stops the publish.
+
+    /** The 7-arg factory wiring with both hooks, recording the order of what happens. */
+    @SuppressWarnings("unchecked")
+    private static RetryTopicRecoverer recovererWithBothHooks(
+            KafkaRetryConfig config,
+            java.util.function.BiConsumer<ConsumerRecord<?, ?>, Exception> beforeDeadLetter,
+            boolean publishFails,
+            List<String> events) {
+        KafkaTemplate<Object, Object> template = mock(KafkaTemplate.class);
+        when(template.partitionsFor(anyString())).thenAnswer(invocation ->
+                List.of(new PartitionInfo(invocation.getArgument(0), 0, null, new Node[0], new Node[0])));
+        when(template.send(any(ProducerRecord.class))).thenAnswer(invocation -> {
+            if (publishFails) {
+                return CompletableFuture.failedFuture(new RuntimeException("broker unavailable"));
+            }
+            events.add("published");
+            return CompletableFuture.completedFuture(null);
+        });
+
+        return RetryTopicRecovererFactory.create(
+                template, RETRY_TOPIC, ERROR_TOPIC, config, KafkaConfig.NON_RETRYABLE,
+                beforeDeadLetter, (r, e) -> events.add("after"));
+    }
+
+    @Test
+    void beforeDeadLetterHook_firesForPoison_beforeTheDeadLetterIsPublished() {
+        List<String> events = new java.util.ArrayList<>();
+
+        recovererWithBothHooks(retryConfig(3, false), (r, e) -> events.add("before"), false, events)
+                .accept(record(), new ValidationException("Query Type is null."));
+
+        assertEquals(List.of("before", "published", "after"), events,
+                "a record must never be on -Error without the work this hook does, so it runs first");
+    }
+
+    @Test
+    void beforeDeadLetterHook_firesForExhaustedAttempts() {
+        ConsumerRecord<String, String> record = record();
+        stampAttempts(record, 2);
+        List<String> events = new java.util.ArrayList<>();
+
+        recovererWithBothHooks(retryConfig(3, false), (r, e) -> events.add("before"), false, events)
+                .accept(record, new RuntimeException("still failing"));
+
+        assertEquals(List.of("before", "published", "after"), events);
+    }
+
+    @Test
+    void beforeDeadLetterHook_firesWhenRetriesAreDisabled() {
+        List<String> events = new java.util.ArrayList<>();
+
+        recovererWithBothHooks(retryConfig(3, true), (r, e) -> events.add("before"), false, events)
+                .accept(record(), new RuntimeException("transient boom"));
+
+        assertEquals(List.of("before", "published", "after"), events);
+    }
+
+    @Test
+    void beforeDeadLetterHook_doesNotFireForARetriedRecord() {
+        List<String> events = new java.util.ArrayList<>();
+
+        recovererWithBothHooks(retryConfig(3, false), (r, e) -> events.add("before"), false, events)
+                .accept(record(), new RuntimeException("transient boom"));
+
+        assertEquals(List.of("published"), events,
+                "a record routed to -Retry is not being dead-lettered — neither hook may fire");
+    }
+
+    @Test
+    void beforeDeadLetterHook_throwing_propagates_andNothingIsDeadLettered() {
+        List<String> events = new java.util.ArrayList<>();
+        RetryTopicRecoverer recoverer = recovererWithBothHooks(retryConfig(3, false),
+                (r, e) -> { throw new IllegalStateException("reply failed"); }, false, events);
+
+        // Unlike the after-hook, this one must fail the recovery: the offset stays uncommitted and the
+        // record is redelivered. Nothing was published, so that cannot produce a second dead letter.
+        assertThrows(IllegalStateException.class,
+                () -> recoverer.accept(record(), new ValidationException("poison")));
+        assertEquals(List.of(), events, "the record must not be dead-lettered without the hook's work");
+    }
+
+    @Test
+    void failedDeadLetterPublish_afterTheBeforeHook_propagates_soTheHookRunsAgainOnRedelivery() {
+        List<String> events = new java.util.ArrayList<>();
+        RetryTopicRecoverer recoverer = recovererWithBothHooks(retryConfig(3, false),
+                (r, e) -> events.add("before"), true, events);
+
+        assertThrows(Exception.class, () -> recoverer.accept(record(), new ValidationException("poison")));
+        // The redelivered record comes back with the headers it was first delivered with.
+        assertThrows(Exception.class, () -> recoverer.accept(record(), new ValidationException("poison")));
+
+        assertEquals(List.of("before", "before"), events,
+                "the hook must be safe to repeat: a failed publish redelivers the record and runs it again");
+    }
 }

@@ -19,8 +19,6 @@ namespace LantanaGroup.Link.Shared.Application.Models.Configs
         public string MockDmrpApiUrl { get; set; } = null!;
         public string NormalizationServiceUrl { get; set; } = null!;
         public string? PublicNormalizationServiceUrl { get; set; }
-        public string NotificationServiceUrl { get; set; } = null!;
-        public string? PublicNotificationServiceUrl { get; set; }
         public string AdminBffServiceUrl { get; set; } = null!;
         public string? PublicAdminBffServiceUrl { get; set; }
         public string QueryDispatchServiceUrl { get; set; } = null!;
@@ -151,17 +149,6 @@ namespace LantanaGroup.Link.Shared.Application.Models.Configs
             }
         }
 
-        public string NotificationServiceApiUrl
-        {
-            get
-            {
-                if (!string.IsNullOrEmpty(this.NotificationServiceUrl))
-                    return this.NotificationServiceUrl.TrimEnd('/') + "/api";
-
-                return null;
-            }
-        }
-
         public string AdminBffServiceApiUrl
         {
             get
@@ -284,17 +271,6 @@ namespace LantanaGroup.Link.Shared.Application.Models.Configs
             {
                 if (!string.IsNullOrEmpty(this.PublicNormalizationServiceUrl))
                     return this.PublicNormalizationServiceUrl.TrimEnd('/') + "/api";
-
-                return null;
-            }
-        }
-
-        public string? PublicNotificationServiceApiUrl
-        {
-            get
-            {
-                if (!string.IsNullOrEmpty(this.PublicNotificationServiceUrl))
-                    return this.PublicNotificationServiceUrl.TrimEnd('/') + "/api";
 
                 return null;
             }

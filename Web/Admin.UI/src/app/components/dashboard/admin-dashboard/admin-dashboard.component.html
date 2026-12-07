@@ -2,3 +2,17 @@
 
   <p>Welcome {{myName}}</p>
 }
+
+<!-- Retention never removes a report that has not finished, so a stuck one keeps its clinical data until
+     someone acts on it. The list it links to carries the Abort and Clean up actions. -->
+@if (stuckReportCount > 0) {
+  <div class="stuck-reports-warning" role="status" data-testid="stuck-reports-warning">
+    <mat-icon aria-hidden="true">warning</mat-icon>
+    <span>
+      <strong data-testid="stuck-reports-count">{{ stuckReportCount }} report{{ stuckReportCount === 1 ? ' is' : 's are' }} stuck.</strong>
+      {{ stuckReportCount === 1 ? 'It has' : 'They have' }} not finished long after the reporting period ended.
+      A stuck report is never removed by retention until it finishes, or is aborted or cleaned up.
+    </span>
+    <a routerLink="/reports" [queryParams]="{ stuck: 'true' }" data-testid="stuck-reports-link">View stuck reports</a>
+  </div>
+}

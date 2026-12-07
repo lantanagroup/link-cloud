@@ -1,4 +1,5 @@
 using LantanaGroup.Link.Report.Application.Interfaces;
+using LantanaGroup.Link.Report.Application.Options;
 using LantanaGroup.Link.Report.Jobs;
 using LantanaGroup.Link.Report.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
@@ -62,6 +63,17 @@ public class ReportProgramWiringTests
         Assert.True(retry >= 0, "RetryScheduleService is not registered.");
         Assert.True(retention < retry,
                     "RetentionScheduleHostedService must be registered before RetryScheduleService.");
+    }
+
+    // Startup resolves both of these, and the schedule search needs them on every request, so a missing
+    // registration stops Report from starting at all.
+    [Fact]
+    public void Program_Registers_StuckReportSettingsAndTheClock()
+    {
+        var services = CaptureReportServices();
+
+        Assert.Contains(services, d => d.ServiceType == typeof(StuckReportSettings));
+        Assert.Contains(services, d => d.ServiceType == typeof(TimeProvider));
     }
 
     private static IReadOnlyList<ServiceDescriptor> CaptureReportServices()

@@ -254,20 +254,21 @@ export class RubricService {
       return throwError(() => error);
     }
     if (error instanceof HttpErrorResponse) {
-      const envelope = RubricService.envelopeOf(error.error);
-      const message = typeof envelope?.message === 'string' && envelope.message
-        ? envelope.message
+      const body = RubricService.errorBodyOf(error.error);
+      const detail = body?.detail || body?.message;
+      const message = typeof detail === 'string' && detail
+        ? detail
         : error.status === 0
           ? 'The Validation service could not be reached.'
           : `The Validation service returned an error (${error.status}).`;
-      const errors = Array.isArray(envelope?.errors) ? envelope.errors.filter(e => typeof e === 'string') : [];
+      const errors = Array.isArray(body?.errors) ? body.errors.filter(e => typeof e === 'string') : [];
       return throwError(() => new RubricApiError(message, error.status, errors));
     }
     return throwError(() => new RubricApiError(error instanceof Error ? error.message : 'An unknown error occurred.', 0));
   }
 
-  // A request for text gets its error body as text too, so the envelope has to be read out of it.
-  private static envelopeOf(body: unknown): Partial<IRubricApiResponse<unknown>> | null {
+  // HttpClient returns the error as text when the request expects a text response.
+  private static errorBodyOf(body: unknown): {detail?: string; message?: string; errors?: string[]} | null {
     if (typeof body === 'string') {
       try {
         return JSON.parse(body);
@@ -275,7 +276,7 @@ export class RubricService {
         return null;
       }
     }
-    return body as Partial<IRubricApiResponse<unknown>> | null;
+    return typeof body === 'object' && body !== null ? body : null;
   }
 
   private static required<T>(response: IRubricApiResponse<T> | null): T {
