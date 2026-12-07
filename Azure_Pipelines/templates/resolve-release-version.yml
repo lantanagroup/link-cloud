@@ -1,0 +1,60 @@
+# On a release/X.Y.Z build, reads the candidate tag on the commit (vX.Y.Z-YYYYMMDD-HHMM, Eastern clock
+# time) and sets the variables Scripts/set_service_info.py stamps into each service:
+#   ASSEMBLY_VERSION  X.Y.Z.N, where N is the tag's position among that release's tags in creation order
+#   PRODUCT_VERSION   vX.Y.Z.N-YYYYMMDD-HHMM
+# A release build of an untagged commit gets ASSEMBLY_VERSION X.Y.Z.0 and no PRODUCT_VERSION. Other
+# branches are left as committed.
+#
+# The pipeline's checkout must fetch tags (`fetchTags: true`).
+
+steps:
+- task: Bash@3
+  displayName: Resolve release version from tag
+  inputs:
+    targetType: inline
+    script: |
+      set -euo pipefail
+
+      if [[ "$(Build.SourceBranch)" != refs/heads/release/* ]]; then
+        echo "Not a release branch build; versions are left as committed."
+        exit 0
+      fi
+
+      XYZ="$(Build.SourceBranchName)"
+      if [[ ! "${XYZ}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        echo "##vso[task.logissue type=error]Release branch name ${XYZ} is not in the format X.Y.Z."
+        exit 1
+      fi
+
+      PATTERN="^v${XYZ//./\\.}-[0-9]{8}-[0-9]{4}$"
+
+      # Creation order, not name order: the stamp is Eastern clock time, and the hour after the
+      # fall DST change repeats. Annotated tags record when they were created; a lightweight tag
+      # falls back to its commit's date.
+      mapfile -t TAGS < <(git for-each-ref --sort=creatordate --format='%(refname:short)' "refs/tags/v${XYZ}-*" \
+        | grep -E "${PATTERN}" || true)
+      HEAD_TAG=$(git tag --points-at HEAD --sort=creatordate | grep -E "${PATTERN}" | tail -n 1 || true)
+
+      if [ -z "${HEAD_TAG}" ]; then
+        echo "##vso[task.logissue type=warning]No v${XYZ}-YYYYMMDD-HHMM tag on this commit; building as ${XYZ}.0."
+        echo "##vso[task.setvariable variable=ASSEMBLY_VERSION]${XYZ}.0"
+        exit 0
+      fi
+
+      N=0
+      for i in "${!TAGS[@]}"; do
+        if [ "${TAGS[$i]}" = "${HEAD_TAG}" ]; then
+          N=$((i + 1))
+        fi
+      done
+
+      # Each part of an assembly or file version is a 16-bit number, and the compiler rejects 65535.
+      if [ "${N}" -lt 1 ] || [ "${N}" -gt 65534 ]; then
+        echo "##vso[task.logissue type=error]Build number ${N} for ${HEAD_TAG} is outside 1-65534."
+        exit 1
+      fi
+
+      STAMP="${HEAD_TAG#v${XYZ}-}"
+      echo "Candidate ${HEAD_TAG} is build ${N} of ${XYZ}."
+      echo "##vso[task.setvariable variable=ASSEMBLY_VERSION]${XYZ}.${N}"
+      echo "##vso[task.setvariable variable=PRODUCT_VERSION]v${XYZ}.${N}-${STAMP}"

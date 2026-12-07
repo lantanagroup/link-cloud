@@ -44,6 +44,9 @@ variables:
   value: 'DotNet/DataAcquisition'
 
 steps:
+  - checkout: self
+    fetchTags: true
+  - template: templates/resolve-release-version.yml
   - task: DotNetCoreCLI@2
     displayName: Restore
     inputs:

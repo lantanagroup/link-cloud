@@ -34,6 +34,9 @@ variables:
   value: 'Java/validation/'
 
 steps:
+  - checkout: self
+    fetchTags: true
+  - template: templates/resolve-release-version.yml
   - task: JavaToolInstaller@0
     inputs:
       versionSpec: '17'
