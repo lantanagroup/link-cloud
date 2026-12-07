@@ -134,8 +134,9 @@ namespace LantanaGroup.Link.Tenant.Controllers
         [ValidateAntiForgeryOrBearerToken]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(VendorModel))]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<ActionResult<VendorModel>> Put(string id, UpdateVendorModel updateVendorModel)
+        public async Task<ActionResult<VendorModel>> Put(string id, UpdateVendorModel updateVendorModel, CancellationToken cancellationToken = default)
         {
             try
             {
@@ -155,8 +156,14 @@ namespace LantanaGroup.Link.Tenant.Controllers
                     Name = updateVendorModel.Name,
                     Authentication = updateVendorModel.Authentication
                 };
-                var updatedVendor = await _vendorManager.UpdateVendorAsync(parsedId, vendorModel);
+                var updatedVendor = await _vendorManager.UpdateVendorAsync(parsedId, vendorModel, cancellationToken);
                 return Ok(updatedVendor);
+            }
+            catch (VendorNameInUseException ex)
+            {
+                //renaming a vendor to a name another vendor has is a conflict, as creating one with
+                //that name is. Problem Details, so the reason reaches a client on `detail`.
+                return Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
             }
             catch (Exception ex)
             {
