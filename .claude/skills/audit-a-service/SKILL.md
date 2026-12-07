@@ -1,6 +1,6 @@
 ---
 name: audit-a-service
-description: Make one Link Cloud .NET service's REST endpoints auditable - register the shared audit mechanism, mark each endpoint the REST API auditing ADR lists with [Auditable]/.Auditable, and have handlers fill in what the route cannot. Use whenever asked to audit a service's APIs, adopt or turn on auditing somewhere, apply the Auditable attribute, record who changed what through an endpoint, or work a LEGLINK audit adoption story - including when the ask names only the service ("make Submission auditable", "Notification's endpoints need audit events").
+description: Make one Link Cloud .NET service's REST endpoints auditable - register the shared audit mechanism, mark each endpoint the REST API auditing ADR lists with [Auditable]/.Auditable, and have handlers fill in what the route cannot. Use whenever asked to audit a service's APIs, adopt or turn on auditing somewhere, apply the Auditable attribute, record who changed what through an endpoint, or work a LEGLINK audit adoption story - including when the ask names only the service ("make Submission auditable", "Terminology's endpoints need audit events").
 ---
 
 # Adopt REST auditing in one service
