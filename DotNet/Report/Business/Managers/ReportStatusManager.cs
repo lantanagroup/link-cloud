@@ -1,5 +1,4 @@
 using LantanaGroup.Link.Report.Data;
-using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
@@ -12,7 +11,7 @@ public interface IReportStatusManager
     Task UpdateReportEntryStatusAsync(ReportStatusUpdatedValue statusUpdate, CancellationToken cancellationToken);
 }
 
-public class ReportStatusManager(ReportDbContext dbContext) : IReportStatusManager
+public class ReportStatusManager(ReportDbContext dbContext, IReportScheduledManager reportScheduledManager) : IReportStatusManager
 {
     public async Task UpdateReportEntryStatusAsync(ReportStatusUpdatedValue statusUpdate, CancellationToken cancellationToken)
     {
@@ -68,7 +67,7 @@ public class ReportStatusManager(ReportDbContext dbContext) : IReportStatusManag
 
         if (isTerminal && changedEntries > 0)
         {
-            dbContext.ReportScheduleStatusRefreshRequest.Add(new ReportScheduleStatusRefreshRequest { ReportScheduleId = scheduleId });
+            reportScheduledManager.RequestStatusRefresh(scheduleId);
             await dbContext.SaveChangesAsync(cancellationToken);
         }
 

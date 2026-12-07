@@ -4,8 +4,10 @@ using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Report.Jobs;
 using LantanaGroup.Link.Report.Models;
+using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using LantanaGroup.Link.Shared.Application.Utilities;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -23,6 +25,8 @@ public class ReportStatusManagerTests
         PatientReportingStatus.Submission, ReportStatus.Pending)]
     [InlineData(false, true, true, PatientReportingStatus.NotSubmitted,
         PatientReportingStatus.NotSubmitted, ReportStatus.CompletedNotSubmitted)]
+    [InlineData(false, true, true, PatientReportingStatus.NotReportable,
+        PatientReportingStatus.NotSubmitted, ReportStatus.CompletedNotSubmitted)]
     [InlineData(false, true, true, PatientReportingStatus.PatientIdentified,
         PatientReportingStatus.NotSubmitted, ReportStatus.Pending)]
     [InlineData(false, true, true, PatientReportingStatus.Submitted,
@@ -31,6 +35,8 @@ public class ReportStatusManagerTests
         PatientReportingStatus.Failed, ReportStatus.Failure)]
     [InlineData(false, false, false, PatientReportingStatus.NotSubmitted,
         PatientReportingStatus.Failed, ReportStatus.Failure)]
+    [InlineData(true, false, false, PatientReportingStatus.PatientIdentified,
+        PatientReportingStatus.Failed, ReportStatus.Pending)]
     public async Task UpdateReportStatusAsync_UsesScheduleSettingAfterSuccessfulValidation(
         bool enableSubmission, bool isSuccess, bool includeValidation, PatientReportingStatus otherEntryStatus,
         PatientReportingStatus expectedStatus, ReportStatus expectedScheduleStatus)
@@ -42,7 +48,10 @@ public class ReportStatusManagerTests
         await using var dbContext = new ReportDbContext(options);
         await dbContext.Database.EnsureCreatedAsync(cancellationToken);
 
-        var schedule = new ReportSchedule { FacilityId = "facility-a", EnableSubmission = enableSubmission };
+        var schedule = new ReportSchedule
+        {
+            FacilityId = "facility-a", EnableSubmission = enableSubmission, EndOfReportPeriodJobHasRun = true
+        };
         var entry = new ReportEntry { FacilityId = schedule.FacilityId, PatientId = "patient-a", ReportSchedule = schedule };
         var otherEntry = new ReportEntry
         {
@@ -55,7 +64,7 @@ public class ReportStatusManagerTests
         await dbContext.SaveChangesAsync(cancellationToken);
         dbContext.ChangeTracker.Clear();
 
-        var manager = new ReportStatusManager(dbContext);
+        var manager = new ReportStatusManager(dbContext, CreateScheduleManager(dbContext));
         await manager.UpdateReportEntryStatusAsync(new ReportStatusUpdatedValue
         {
             ReportScheduleId = schedule.Id.ToString(),
@@ -95,7 +104,10 @@ public class ReportStatusManagerTests
         await using var dbContext = new ReportDbContext(options);
         await dbContext.Database.EnsureCreatedAsync(cancellationToken);
 
-        var schedule = new ReportSchedule { FacilityId = "facility-a", EnableSubmission = true };
+        var schedule = new ReportSchedule
+        {
+            FacilityId = "facility-a", EnableSubmission = true, EndOfReportPeriodJobHasRun = true
+        };
         var entry = new ReportEntry { FacilityId = schedule.FacilityId, PatientId = "patient-a", ReportSchedule = schedule };
         dbContext.ReportEntry.Add(entry);
         await dbContext.SaveChangesAsync(cancellationToken);
@@ -104,7 +116,8 @@ public class ReportStatusManagerTests
         var initialStatus = await dbContext.ReportEntry.Select(row => row.PatientReportingStatus).SingleAsync(cancellationToken);
         Assert.Equal(PatientReportingStatus.PatientIdentified, initialStatus);
 
-        var manager = new ReportStatusManager(dbContext);
+        var scheduleManager = CreateScheduleManager(dbContext);
+        var manager = new ReportStatusManager(dbContext, scheduleManager);
         var newest = new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.FromHours(-5));
         await manager.UpdateReportEntryStatusAsync(CreateUpdate(PatientReportingStatus.Validation, newest), cancellationToken);
         await manager.UpdateReportEntryStatusAsync(CreateUpdate(PatientReportingStatus.Submission, newest.AddMinutes(-2)), cancellationToken);
@@ -135,7 +148,8 @@ public class ReportStatusManagerTests
             .SingleAsync(cancellationToken);
         Assert.Equal(nameof(ReportStatus.Completed), storedStatus);
 
-        var entryManager = new ReportEntryManager(dbContext, Mock.Of<IReportServiceMetrics>(), NullLogger<ReportEntryManager>.Instance);
+        var entryManager = new ReportEntryManager(dbContext, Mock.Of<IReportServiceMetrics>(),
+            NullLogger<ReportEntryManager>.Instance, scheduleManager);
         await entryManager.AddAsync(new ReportEntryModel
         {
             FacilityId = schedule.FacilityId,
@@ -188,7 +202,7 @@ public class ReportStatusManagerTests
             END;
             """, cancellationToken);
 
-        var manager = new ReportStatusManager(dbContext);
+        var manager = new ReportStatusManager(dbContext, CreateScheduleManager(dbContext));
         await Assert.ThrowsAsync<DbUpdateException>(() => manager.UpdateReportEntryStatusAsync(new ReportStatusUpdatedValue
         {
             ReportScheduleId = schedule.Id.ToString(),
@@ -204,6 +218,102 @@ public class ReportStatusManagerTests
         Assert.Equal(PatientReportingStatus.PatientIdentified, current.PatientReportingStatus);
         Assert.Null(current.ErrorMessage);
         Assert.False(await dbContext.ReportScheduleStatusRefreshRequest.AnyAsync(cancellationToken));
+    }
+
+    [Theory]
+    [InlineData(true, PatientReportingStatus.Submitted, PatientReportingStatus.NotReportable, ReportStatus.Completed)]
+    [InlineData(true, PatientReportingStatus.Submitted, PatientReportingStatus.Submitted, ReportStatus.Completed)]
+    [InlineData(true, PatientReportingStatus.Failed, PatientReportingStatus.Submitted, ReportStatus.Failure)]
+    [InlineData(true, PatientReportingStatus.Failed, null, ReportStatus.Pending)]
+    [InlineData(false, PatientReportingStatus.NotReportable, PatientReportingStatus.NotReportable, ReportStatus.CompletedNotSubmitted)]
+    public async Task RollupJob_ReevaluatesPatientStatusesWhenReportingPeriodCloses(bool enableSubmission,
+        PatientReportingStatus firstStatus, PatientReportingStatus? secondStatus, ReportStatus expectedStatus)
+    {
+        var cancellationToken = CancellationToken.None;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(cancellationToken);
+        var options = new DbContextOptionsBuilder<ReportDbContext>().UseSqlite(connection).Options;
+        await using var dbContext = new ReportDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+
+        var schedule = new ReportSchedule { FacilityId = "facility-a", EnableSubmission = enableSubmission };
+        dbContext.ReportEntry.AddRange(
+            new ReportEntry { ReportSchedule = schedule, FacilityId = schedule.FacilityId, PatientId = "patient-a", PatientReportingStatus = firstStatus },
+            new ReportEntry { ReportSchedule = schedule, FacilityId = schedule.FacilityId, PatientId = "patient-b", PatientReportingStatus = secondStatus });
+        var scheduleManager = CreateScheduleManager(dbContext);
+        scheduleManager.RequestStatusRefresh(schedule.Id);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        dbContext.ChangeTracker.Clear();
+
+        await RunRollupAsync(dbContext);
+        Assert.Equal(ReportStatus.Pending, await dbContext.ReportSchedule.Select(row => row.ReportStatus).SingleAsync(cancellationToken));
+        Assert.Empty(await dbContext.ReportScheduleStatusRefreshRequest.ToListAsync(cancellationToken));
+
+        var closedSchedule = await scheduleManager.SingleAsync(row => row.Id == schedule.Id, cancellationToken);
+        closedSchedule.EndOfReportPeriodJobHasRun = true;
+        closedSchedule.Status = ScheduleStatus.EndOfPeriod;
+        await scheduleManager.UpdateAsync(closedSchedule, cancellationToken);
+        await scheduleManager.UpdateAsync(closedSchedule, cancellationToken);
+
+        Assert.Equal(schedule.Id, await dbContext.ReportScheduleStatusRefreshRequest.Select(row => row.ReportScheduleId).SingleAsync(cancellationToken));
+        await RunRollupAsync(dbContext);
+        Assert.Equal(expectedStatus, await dbContext.ReportSchedule.Select(row => row.ReportStatus).SingleAsync(cancellationToken));
+    }
+
+    [Theory]
+    [InlineData(10_001, false, true)]
+    [InlineData(40_000, false, false)]
+    [InlineData(10_000, true, false)]
+    public async Task RollupJob_BoundsQueueReadsAndCountsOnlyDistinctSchedules(
+        int earlierRequests, bool distinctSchedules, bool expectTargetRefresh)
+    {
+        var cancellationToken = CancellationToken.None;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(cancellationToken);
+        var options = new DbContextOptionsBuilder<ReportDbContext>().UseSqlite(connection).Options;
+        await using var dbContext = new ReportDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+
+        // Queue rows for deleted schedules are valid and still have to be drained.
+        var earlierScheduleId = Guid.NewGuid();
+        await dbContext.Database.ExecuteSqlInterpolatedAsync($"""
+            WITH RECURSIVE RequestNumbers(Number) AS (
+                SELECT 1
+                UNION ALL
+                SELECT Number + 1 FROM RequestNumbers WHERE Number < {earlierRequests}
+            )
+            INSERT INTO ReportScheduleStatusRefreshRequest (ReportScheduleId)
+            SELECT CASE WHEN {distinctSchedules} THEN printf('00000000-0000-0000-0000-%012x', Number)
+                ELSE {earlierScheduleId} END
+            FROM RequestNumbers;
+            """, cancellationToken);
+
+        var target = new ReportSchedule { FacilityId = "facility-a", EnableSubmission = true, EndOfReportPeriodJobHasRun = true };
+        dbContext.ReportEntry.Add(new ReportEntry
+        {
+            ReportSchedule = target,
+            FacilityId = target.FacilityId,
+            PatientId = "patient-a",
+            PatientReportingStatus = PatientReportingStatus.Submitted
+        });
+        CreateScheduleManager(dbContext).RequestStatusRefresh(target.Id);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        await RunRollupAsync(dbContext);
+
+        var status = await dbContext.ReportSchedule.Select(row => row.ReportStatus).SingleAsync(cancellationToken);
+        Assert.Equal(expectTargetRefresh ? ReportStatus.Completed : ReportStatus.Pending, status);
+        var queuedSchedules = await dbContext.ReportScheduleStatusRefreshRequest.Select(row => row.ReportScheduleId).ToListAsync(cancellationToken);
+        if (expectTargetRefresh)
+        {
+            Assert.Empty(queuedSchedules);
+        }
+        else
+        {
+            Assert.Equal(target.Id, Assert.Single(queuedSchedules));
+            await RunRollupAsync(dbContext);
+            Assert.Equal(ReportStatus.Completed, await dbContext.ReportSchedule.Select(row => row.ReportStatus).SingleAsync(cancellationToken));
+        }
     }
 
     [Fact]
@@ -222,11 +332,15 @@ public class ReportStatusManagerTests
             FacilityId = "facility-a",
             PatientId = "patient-a",
             PatientReportingStatus = PatientReportingStatus.Submitted,
-            ReportSchedule = new ReportSchedule { Id = scheduleId, FacilityId = "facility-a" }
+            ReportSchedule = new ReportSchedule
+            {
+                Id = scheduleId, FacilityId = "facility-a", EnableSubmission = true, EndOfReportPeriodJobHasRun = true
+            }
         });
-        dbContext.ReportScheduleStatusRefreshRequest.AddRange(
-            new ReportScheduleStatusRefreshRequest { ReportScheduleId = scheduleId },
-            new ReportScheduleStatusRefreshRequest { ReportScheduleId = scheduleId });
+        var scheduleManager = CreateScheduleManager(dbContext);
+        scheduleManager.RequestStatusRefresh();
+        var requestCount = 1_001;
+        scheduleManager.RequestStatusRefresh(Enumerable.Repeat(scheduleId, requestCount).ToArray());
         await dbContext.SaveChangesAsync(cancellationToken);
         dbContext.ChangeTracker.Clear();
 
@@ -243,13 +357,16 @@ public class ReportStatusManagerTests
 
         await Assert.ThrowsAsync<SqliteException>(() => RunRollupAsync(dbContext));
         Assert.Equal(ReportStatus.Pending, await dbContext.ReportSchedule.Select(row => row.ReportStatus).SingleAsync(cancellationToken));
-        Assert.Equal(2, await dbContext.ReportScheduleStatusRefreshRequest.CountAsync(cancellationToken));
+        Assert.Equal(requestCount, await dbContext.ReportScheduleStatusRefreshRequest.CountAsync(cancellationToken));
 
         await dbContext.Database.ExecuteSqlRawAsync("DROP TRIGGER reject_queue_delete", cancellationToken);
         await RunRollupAsync(dbContext);
         Assert.Equal(ReportStatus.Completed, await dbContext.ReportSchedule.Select(row => row.ReportStatus).SingleAsync(cancellationToken));
         Assert.Equal(scheduleId, await dbContext.ReportScheduleStatusRefreshRequest.Select(row => row.ReportScheduleId).SingleAsync(cancellationToken));
     }
+
+    private static ReportScheduledManager CreateScheduleManager(ReportDbContext dbContext) =>
+        new(dbContext, NullLogger<ReportScheduledManager>.Instance, Mock.Of<IQuartzJobHelper>(), Mock.Of<IReportPopulationManager>());
 
     private static Task RunRollupAsync(ReportDbContext dbContext) =>
         new ReportScheduleStatusRollupJob(dbContext, NullLogger<ReportScheduleStatusRollupJob>.Instance)

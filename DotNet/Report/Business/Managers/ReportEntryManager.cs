@@ -1,4 +1,4 @@
-﻿using LantanaGroup.Link.Report.Application.Interfaces;
+using LantanaGroup.Link.Report.Application.Interfaces;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Domain.Enums;
@@ -83,12 +83,15 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         private readonly ReportDbContext _dbContext;
         private readonly IReportServiceMetrics _metrics;
         private readonly ILogger<ReportEntryManager> _logger;
+        private readonly IReportScheduledManager _reportScheduledManager;
 
-        public ReportEntryManager(ReportDbContext dbContext, IReportServiceMetrics metrics, ILogger<ReportEntryManager> logger)
+        public ReportEntryManager(ReportDbContext dbContext, IReportServiceMetrics metrics,
+            ILogger<ReportEntryManager> logger, IReportScheduledManager reportScheduledManager)
         {
             _dbContext = dbContext;
             _metrics = metrics;
             _logger = logger;
+            _reportScheduledManager = reportScheduledManager;
         }
 
         private record ReportEntryProjection(
@@ -541,10 +544,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
             await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
             await _dbContext.ReportEntry.AddRangeAsync(entities, cancellationToken);
-            _dbContext.ReportScheduleStatusRefreshRequest.AddRange(entities
-                .Select(entry => entry.ReportScheduleId)
-                .Distinct()
-                .Select(scheduleId => new ReportScheduleStatusRefreshRequest { ReportScheduleId = scheduleId }));
+            _reportScheduledManager.RequestStatusRefresh(entities.Select(entry => entry.ReportScheduleId).Distinct().ToArray());
             var facilityId = entities[0].FacilityId;
             await PersistAsync(facilityId, cancellationToken);
             await transaction.CommitAsync(cancellationToken);

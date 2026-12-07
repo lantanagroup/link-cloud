@@ -1,4 +1,4 @@
-﻿using LantanaGroup.Link.Report.Data;
+using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Jobs;
 using LantanaGroup.Link.Report.Models;
@@ -23,6 +23,9 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         Task<ReportScheduleModel> UpdateAsync(ReportScheduleModel model, CancellationToken cancellationToken);
 
         Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken);
+
+        /// <summary>Stages a status refresh request for each supplied schedule ID for the caller to persist with its changes.</summary>
+        void RequestStatusRefresh(params Guid[] reportScheduleIds);
 
         Task<List<ReportScheduleModel>> FindAsync(Expression<Func<ReportSchedule, bool>> predicate, CancellationToken cancellationToken = default);
 
@@ -178,6 +181,10 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             entity.ReportEndDate = model.ReportEndDate;
             entity.SubmitReportDateTime = model.SubmitReportDateTime;
             entity.EnableSubmission = model.EnableSubmission;
+            if (!entity.EndOfReportPeriodJobHasRun && model.EndOfReportPeriodJobHasRun)
+            {
+                RequestStatusRefresh(entity.Id);
+            }
             entity.EndOfReportPeriodJobHasRun = model.EndOfReportPeriodJobHasRun;
             entity.AdHocType = model.AdHocType;
             entity.Frequency = model.Frequency;
@@ -205,6 +212,13 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             // The query tracks changes, so concurrent deletion fields are not written back.
             await _context.SaveChangesAsync(cancellationToken);
             return await SingleAsync(r => r.Id == model.Id, cancellationToken);
+        }
+
+        public void RequestStatusRefresh(params Guid[] reportScheduleIds)
+        {
+            ArgumentNullException.ThrowIfNull(reportScheduleIds);
+            _context.ReportScheduleStatusRefreshRequest.AddRange(reportScheduleIds.Select(scheduleId =>
+                new ReportScheduleStatusRefreshRequest { ReportScheduleId = scheduleId }));
         }
 
         public async Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken)
