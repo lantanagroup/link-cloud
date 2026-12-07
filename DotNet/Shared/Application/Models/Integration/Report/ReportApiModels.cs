@@ -36,6 +36,13 @@ public class ReportScheduleApiModel
     /// Report:StuckReportThreshold. Null when the report is not stuck. Filled only by the schedule search.
     /// </summary>
     public DateTimeOffset? StuckSince { get; set; }
+
+    /// <summary>
+    /// Where the report stands in data retention. Once it is <see cref="ReportRetentionStatus.PendingDeletion"/>
+    /// or <see cref="ReportRetentionStatus.Scrubbed"/>, the report's clinical data may no longer be
+    /// downloaded and the report may not be rerun. The report itself and its history remain.
+    /// </summary>
+    public ReportRetentionStatus RetentionStatus { get; set; }
 }
 
 public class ReportEntryApiModel

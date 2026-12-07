@@ -38,6 +38,28 @@ describe('SubPreQualReportIssuesComponent', () => {
     expect(reports.getReportCategoryCounts).toHaveBeenCalledTimes(1);
   });
 
+  // LEGLINK-1216: Validation refuses these findings, so asking would only produce an error to explain away.
+  ['Scrubbed', 'PendingDeletion'].forEach(retentionStatus => {
+    it(`does not ask for findings once the clinical data is ${retentionStatus}, and reports no failure`, () => {
+      reports.getReportSummary.and.returnValue(of({id: 'r', retentionStatus} as any));
+      component.ngOnInit();
+      expect(reports.getCategoryIssuesPage).not.toHaveBeenCalled();
+      expect(component.retentionMessage).toContain('clinical data');
+      expect(component.isLoading).toBeFalse();
+      expect(component.loadError).toBeUndefined();
+      expect(component.issueCount).toBe(1000);
+      expect(component.reportIssues).toEqual([]);
+      expect(reports.getReportSummary).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('asks for findings when the report has never been in a cleanup', () => {
+    reports.getReportSummary.and.returnValue(of({id: 'r', retentionStatus: 'None'} as any));
+    component.ngOnInit();
+    expect(reports.getCategoryIssuesPage).toHaveBeenCalledOnceWith('f', 'r', 'c', 1, 25);
+    expect(component.retentionMessage).toBe('');
+  });
+
   it('stops the spinner and displays an error on failure', () => {
     reports.getCategoryIssuesPage.and.returnValue(throwError(() => ({status: 503})));
     component.ngOnInit();

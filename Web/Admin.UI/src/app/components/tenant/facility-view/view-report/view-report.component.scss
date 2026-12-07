@@ -210,3 +210,14 @@ $failed-status: #a1030eb3;
     overflow-wrap: anywhere;
   }
 }
+
+// Says what happened to the report's clinical data (LEGLINK-1216). Kept here rather than in the shared
+// schedule-status styles: every component that uses those carries a copy, and only this one shows the notice.
+.retention-notice {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-left: 4px solid #b47800;
+  border-radius: 0.375rem;
+  background-color: #fff8e6;
+  color: #3d2a00;
+}

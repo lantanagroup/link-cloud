@@ -27,6 +27,12 @@ public class ScheduledReportListSummary
     /// summary. See <c>ReportScheduleApiModel.StuckSince</c>.
     /// </summary>
     public DateTimeOffset? StuckSince { get; set; }
+
+    /// <summary>
+    /// Where the report stands in data retention. Filled by both the list and the single summary. See
+    /// <c>ReportScheduleApiModel.RetentionStatus</c>.
+    /// </summary>
+    public ReportRetentionStatus RetentionStatus { get; set; }
 }
 
 public class ScheduledReportMetrics

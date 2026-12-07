@@ -30,6 +30,11 @@ public class ReportScheduleModel
     public DateTimeOffset? CompletedDate { get; set; }
     public DateTimeOffset? SoftDeletedDate { get; set; }
 
+    /// <summary>
+    /// Where the report stands in data retention. Read from the report; never written back from this model.
+    /// </summary>
+    public ReportRetentionStatus RetentionStatus { get; set; }
+
     public List<string> ReportTypes { get; set; } = new();
 
     internal static ReportScheduleModel FromEntity(ReportSchedule reportSchedule)
@@ -54,6 +59,7 @@ public class ReportScheduleModel
             ModifyDate = reportSchedule.ModifyDate,
             CompletedDate = reportSchedule.CompletedDate,
             SoftDeletedDate = reportSchedule.SoftDeletedDate,
+            RetentionStatus = reportSchedule.RetentionStatus,
         };
     }
 
@@ -77,6 +83,7 @@ public class ReportScheduleModel
             IsDeleted = IsDeleted,
             CompletedDate = CompletedDate,
             SoftDeletedDate = SoftDeletedDate,
+            RetentionStatus = RetentionStatus,
         };
     }
 }

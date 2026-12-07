@@ -1,8 +1,16 @@
-namespace LantanaGroup.Link.Report.Domain.Enums;
+using System.Text.Json.Serialization;
+
+namespace LantanaGroup.Link.Shared.Application.Enums;
 
 /// <summary>
-/// Where a report stands in data retention. Stored on the report and never sent on Kafka.
+/// Where a report stands in data retention. Stored on the report by the Report service, returned on
+/// its report schedule, and never sent on Kafka.
 /// </summary>
+/// <remarks>
+/// Serialized by name. Services that read the report schedule as JSON compare the name, so a number
+/// on the wire would leave every download open.
+/// </remarks>
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum ReportRetentionStatus
 {
     /// <summary>

@@ -625,6 +625,61 @@ public class FacilityControllerTests : IDisposable
         AssertProblem(actionResult, StatusCodes.Status404NotFound, "Facility does not exist");
     }
 
+    // A rerun reads the resources a retention cleanup deletes (LEGLINK-1216).
+    [Theory]
+    [InlineData("Scrubbed", "The report's clinical data has been removed. The report cannot be rerun.")]
+    [InlineData("PendingDeletion", "The report's clinical data is pending deletion. The report cannot be rerun.")]
+    public async Task RegenerateReport_ClinicalDataUnavailable_ReturnsConflict(string retentionStatus, string expectedDetail)
+    {
+        var (facilityId, reportId) = await ArrangeRegenerateAsync(
+            reportId => $"{{\"id\":\"{reportId}\",\"status\":\"Submitted\",\"retentionStatus\":\"{retentionStatus}\"}}");
+
+        var result = await _controller.RegenerateReport(
+            facilityId, new RegenerateReportRequest { ReportId = reportId, BypassSubmission = false });
+
+        var problem = AssertProblem(result.Result, StatusCodes.Status409Conflict, expectedDetail);
+        Assert.Equal("Conflict", problem.Title);
+    }
+
+    // A Report that predates the field sends no status, and an empty body is not a reason to refuse.
+    [Theory]
+    [InlineData("{\"id\":\"REPORT\",\"status\":\"Submitted\",\"retentionStatus\":\"None\"}")]
+    [InlineData("{\"id\":\"REPORT\",\"status\":\"Submitted\"}")]
+    [InlineData("")]
+    public async Task RegenerateReport_ClinicalDataAvailable_IsNotRefused(string scheduleJson)
+    {
+        var (facilityId, reportId) = await ArrangeRegenerateAsync(reportId => scheduleJson.Replace("REPORT", reportId));
+
+        var result = await _controller.RegenerateReport(
+            facilityId, new RegenerateReportRequest { ReportId = reportId, BypassSubmission = false });
+
+        Assert.IsType<OkObjectResult>(result.Result);
+    }
+
+    // Creates a facility and has Report answer the schedule lookup with the given JSON.
+    private async Task<(string FacilityId, string ReportId)> ArrangeRegenerateAsync(Func<string, string> scheduleJson)
+    {
+        var reportId = Guid.NewGuid().ToString();
+        var facilityId = Guid.NewGuid().ToString();
+        await _scope.ServiceProvider.GetRequiredService<IFacilityManager>().CreateAsync(new Facility
+        {
+            FacilityId = facilityId,
+            FacilityName = $"Regen Retention Test {facilityId}",
+            TimeZone = "America/Chicago",
+            ScheduledReports = new ScheduledReportModel { Daily = new string[] { }, Weekly = new string[] { }, Monthly = new string[] { } }
+        }, CancellationToken.None);
+
+        var handler = new StubHttpMessageHandler(new HttpResponseMessage
+        {
+            StatusCode = HttpStatusCode.OK,
+            Content = new StringContent(scheduleJson(reportId))
+        });
+        typeof(FacilityController).GetField("_httpClient", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?.SetValue(_controller, new StubHttpClientFactory(new HttpClient(handler)));
+
+        return (facilityId, reportId);
+    }
+
     private class StubHttpMessageHandler : HttpMessageHandler
     {
         private readonly HttpResponseMessage _response;

@@ -4,6 +4,7 @@ import ca.uhn.fhir.context.FhirContext;
 import com.lantanagroup.link.shared.entities.ReportScheduleModel;
 import com.lantanagroup.link.shared.http.ApiProblems;
 import com.lantanagroup.link.shared.services.ReportClient;
+import com.lantanagroup.link.shared.services.ReportRetentionGuard;
 import com.lantanagroup.link.shared.utils.IssueSeverityUtils;
 import com.lantanagroup.link.shared.utils.LogUtils;
 import com.lantanagroup.link.validation.entities.*;
@@ -146,6 +147,9 @@ public class ValidationController {
     }
 
     @Operation(summary = "Download a pre-qual validation report")
+    // Spelled out in full: this controller already imports the service's own ApiResponse record.
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+            description = "The report's clinical data is pending deletion or has been removed; Problem Details")
     @GetMapping(path = "/pre-qual/{facilityId}/{reportId}",  produces = {"text/html"})
     public ResponseEntity<?> getPreQualValidationReport(
             @PathVariable String facilityId,
@@ -167,6 +171,9 @@ public class ValidationController {
             _logger.error("Unexpected error while retrieving report schedule summary model from report service: {}", ex.getMessage(), ex);
             throw ex;
         }
+
+        // The report is built from saved findings, which a retention cleanup deletes.
+        ReportRetentionGuard.requireClinicalData(reportSummary);
 
         //get the results for the specified facility and report
         var results = resultRepository.findAllByFacilityIdAndReportId(facilityId, reportId).stream()
