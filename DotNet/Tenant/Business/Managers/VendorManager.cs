@@ -46,6 +46,18 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
         }
     }
 
+    /// <summary>
+    /// A vendor cannot take a name another vendor already has. The controller answers this with
+    /// 409 Conflict.
+    /// </summary>
+    public sealed class VendorNameInUseException : InvalidOperationException
+    {
+        public VendorNameInUseException(string name)
+            : base($"Vendor with name '{name}' already exists.")
+        {
+        }
+    }
+
     public class VendorManager : IVendorManager
     {
         private readonly ILogger<VendorManager> _logger;
@@ -76,7 +88,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             var existingVendor = await _dbContext.Vendors.FirstOrDefaultAsync(v => v.Name == newVendor.Name, cancellationToken);
             if (existingVendor != null)
             {
-                throw new InvalidOperationException($"Vendor with name '{newVendor.Name}' already exists.");
+                throw new VendorNameInUseException(newVendor.Name);
             }
 
             var vendorEntity = new Vendor
@@ -392,7 +404,17 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             {
                 throw new InvalidOperationException($"Vendor with ID '{id}' does not exist.");
             }
-            
+
+            //the same rule a create applies, checked only when the name is changing: a save that
+            //keeps the name is never a conflict, so a vendor that already shares its name with
+            //another can still be edited, and renamed apart. Checked before anything is assigned,
+            //so a refusal leaves the tracked vendor untouched.
+            if (!string.Equals(existingVendor.Name, vendor.Name, StringComparison.Ordinal)
+                && await _dbContext.Vendors.AnyAsync(v => v.Id != id && v.Name == vendor.Name, cancellationToken))
+            {
+                throw new VendorNameInUseException(vendor.Name);
+            }
+
             existingVendor.Name = vendor.Name ?? existingVendor.Name;
 
             existingVendor.Authentication = vendor.Authentication ?? existingVendor.Authentication;

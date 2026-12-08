@@ -8,7 +8,7 @@ How the platform is put together, and the decisions that are not obvious from an
 Most `DotNet/<Service>/` projects follow the same five-layer shape:
 
 - `Presentation/Endpoints/` — minimal-API endpoints (`/api/<servicename>/...`), the only external surface.
-- `Application/` — Commands/Queries, Validators (FluentValidation), Models, Interfaces, Listeners, Services. Business logic lives here. Two hand-rolled shapes are used (there is **no** MediatR — the only reference is an unused `PackageReference` in `DotNet/Submission/Submission.csproj`): most services use one interface + implementation per operation with an `Execute(...)` method (e.g. `ICreateUser`/`CreateUser` in Account/Notification/Admin.BFF), injected directly via DI; **DataAcquisition** instead uses per-aggregate `Manager` (writes) + `Queries` (reads) classes over an `IDatabase` unit-of-work.
+- `Application/` — Commands/Queries, Validators (FluentValidation), Models, Interfaces, Listeners, Services. Business logic lives here. Two hand-rolled shapes are used (there is **no** MediatR — the only reference is an unused `PackageReference` in `DotNet/Submission/Submission.csproj`): most services use one interface + implementation per operation with an `Execute(...)` method (e.g. `ICreateUser`/`CreateUser` in Account/Admin.BFF), injected directly via DI; **DataAcquisition** instead uses per-aggregate `Manager` (writes) + `Queries` (reads) classes over an `IDatabase` unit-of-work.
 - `Domain/Entities/` — persistence-agnostic entities.
 - `Persistence/` — EF Core `DbContext` + `Repositories` (SQL Server) **or** Mongo repositories. The DB provider is selected at startup via the `DatabaseProvider` config key.
 - `Infrastructure/` — DI extensions, telemetry, health checks, logging composition (`Program.cs` wires it all up).
@@ -112,7 +112,7 @@ From there the whole correlation is processed as one unit at each hop — there 
 
 **`MeasureEval` and `Automation.UI` use MongoDB, in separate databases.** MeasureEval's collections: `Resource` (one document per FHIR resource; `_id` is a deterministic UUID derived from `facilityId:correlationId:resourceType:resourceId` — `patientId` is stored as a field but is **not** part of the document identity) and `PatientReportingEvaluationStatus` (one per (facility, correlationId), with an inner `Report` per evaluated measure). Documents are written by MeasureEval's bulk-upsert as it consumes `ResourcesNormalized` (see *Resource transport* above). **Regenerate depends on these documents still existing**; retention policy interacts with regenerate-capability.
 
-Every other service is SQL Server. `Automation.UI` is not a pipeline service: it is the test-automation host, and its database is addressed separately — `MongoDB:ConnectionString` shared and unlabeled, `MongoDB:DatabaseName` under the `Link Automation UI` label — holding the API-health and automation-run collections (`api_health_runs`, `automation_runs`, `automation_query_plan_templates`, and others) plus its Data Protection keyring. It shares the server, not the database, and nothing in the pipeline reads those collections. `Notification` and `Shared` carry a `MongoDB.Driver` package reference but no Mongo code path: Notification's `DatabaseProvider` switch throws on anything but SQL Server.
+Every other service is SQL Server. `Automation.UI` is not a pipeline service: it is the test-automation host, and its database is addressed separately — `MongoDB:ConnectionString` shared and unlabeled, `MongoDB:DatabaseName` under the `Link Automation UI` label — holding the API-health and automation-run collections (`api_health_runs`, `automation_runs`, `automation_query_plan_templates`, and others) plus its Data Protection keyring. It shares the server, not the database, and nothing in the pipeline reads those collections. `Shared` carries a `MongoDB.Driver` package reference but no Mongo code path.
 
 #### Internal vs external blob containers — the trust boundary
 
@@ -133,6 +133,8 @@ Both topics carry a `PayloadType` enum: `MeasureReportSubmissionEntry` (per pati
 - **Java `AbstractResourceConsumer<T> extends AsyncListener`** (Spring Kafka) — used by `MeasureEval` and `Validation`.
 
 All commit Kafka offsets manually (`EnableAutoCommit = false`); per-message handlers must be idempotent.
+
+A .NET listener loop must never end quietly while its service keeps running: it waits on a missing topic and stops the host on anything it can't recover from. Every single-topic listener, `BaseListener` included, derives from `KafkaListenerService<TKey, TValue>`, which owns the consume loop and enforces this. The shared `RetryListener`, which subscribes to several topics, keeps a loop of its own. See [dev-docs/kafka-listener-loops.md](dev-docs/kafka-listener-loops.md).
 
 #### Kafka key strategy is intentional per topic
 

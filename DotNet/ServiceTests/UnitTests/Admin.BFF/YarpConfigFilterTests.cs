@@ -28,11 +28,11 @@ namespace UnitTests.Admin.BFF
                 DataAcquisitionServiceUrl = "http://data-acquisition-service",
                 MeasureServiceUrl = "http://measure-service",
                 NormalizationServiceUrl = "http://normalization-service",
-                NotificationServiceUrl = "http://notification-service",
                 QueryDispatchServiceUrl = "http://query-dispatch-service",
                 ReportServiceUrl = "http://report-service",
                 SubmissionServiceUrl = "http://submission-service",
                 ValidationServiceUrl = "http://validation-service",
+                TerminologyServiceUrl = "http://terminology-service",
                 TenantService = new TenantServiceRegistration()
                 {
                     TenantServiceUrl = "http://tenant-service"
@@ -115,7 +115,6 @@ namespace UnitTests.Admin.BFF
                 { "DataAcquisitionService", "http://data-acquisition-service" },
                 { "MeasureEvaluationService", "http://measure-service" },
                 { "NormalizationService", "http://normalization-service" },
-                { "NotificationService", "http://notification-service" },
                 { "QueryDispatchService", "http://query-dispatch-service" },
                 { "ReportService", "http://report-service" },
                 { "SubmissionService", "http://submission-service" },
@@ -170,6 +169,24 @@ namespace UnitTests.Admin.BFF
             // Assert
             Assert.Equal(origCluster, result);
             Assert.Equal("http://placeholder", result.Destinations["destination1"].Address);
+        }
+    
+        [Fact]
+        public async Task ConfigureClusterAsync_TerminologyService_ReturnsCorrectEndpoint()
+        {
+            var filter = new YarpConfigFilter(_mockLogger.Object, _mockServiceRegistry.Object);
+            var origCluster = new ClusterConfig
+            {
+                ClusterId = "TerminologyService",
+                Destinations = new Dictionary<string, DestinationConfig>
+                {
+                    { "destination1", new DestinationConfig { Address = string.Empty } }
+                }
+            };
+
+            var result = await filter.ConfigureClusterAsync(origCluster, CancellationToken.None);
+
+            Assert.Equal("http://terminology-service", result.Destinations!["destination1"].Address);
         }
     }
 }

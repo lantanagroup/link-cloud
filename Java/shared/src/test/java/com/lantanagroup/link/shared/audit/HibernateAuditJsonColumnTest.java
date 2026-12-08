@@ -127,7 +127,7 @@ public class HibernateAuditJsonColumnTest {
         }
     }
 
-    /** One of a list of objects kept as JSON, the shape Notification's {@code Channels} has. */
+    /** One of a list of objects kept as JSON. */
     public static class Channel {
         private String name;
         private Boolean enabled;
@@ -1047,7 +1047,7 @@ public class HibernateAuditJsonColumnTest {
                 captured());
     }
 
-    /** Notification's shape in .NET: the row key is the owner's with the item's position, counted from one. */
+    /** As in .NET, the row key is the owner's with the item's position, counted from one. */
     @Test
     public void fieldOfAnItemInAListOfObjects_isReportedUnderTheItemsClassAndPosition() {
         inTransaction(session -> session.find(Plan.class, 1L).getChannels().get(1).setEnabled(true));

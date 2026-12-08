@@ -89,6 +89,7 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
   protected reportIdSubject = new Subject<string>();
   protected reportIdSubscription: Subscription | undefined;
   protected subscription: Subscription | undefined;
+  private searchSubscription: Subscription | undefined;
   protected refreshTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
   /** localStorage key for the remembered page size, or null to not remember it. */
@@ -96,6 +97,11 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
 
   /** The facility to scope the query to: fixed for a facility view, a filter on the dashboard. */
   protected abstract get facilityFilter(): string | undefined;
+
+  /** Whether to ask for stuck reports only. Off unless a page offers the filter. */
+  protected get stuckFilter(): boolean {
+    return false;
+  }
 
   // Facility id -> how the grid shows it. Filled as pages load, so each facility is looked up once.
   private readonly facilityLabels = new Map<string, string>();
@@ -144,6 +150,8 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
   ngOnDestroy(): void {
     this.reportIdSubscription?.unsubscribe();
     this.subscription?.unsubscribe();
+    // A search still on its way would otherwise fill a grid nobody can see.
+    this.searchSubscription?.unsubscribe();
     this.clearPendingRefresh();
   }
 
@@ -202,7 +210,10 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
         this.reportEndDateFilter.getDate(), 23, 59, 59, 999)
       : undefined;
 
-    this.reportService.searchReportSchedules(
+    // Only the latest search may fill the grid. Without this, a slower earlier search that answers last
+    // would show its rows under filters that have since changed.
+    this.searchSubscription?.unsubscribe();
+    this.searchSubscription = this.reportService.searchReportSchedules(
       this.facilityFilter,
       this.frequencyFilter || undefined,
       undefined,
@@ -216,7 +227,8 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
       Math.max(1, this.paginationMetadata.pageSize || this.defaultPageSize),
       this.paginationMetadata.pageNumber + 1, // API expects 1-based indexing
       this.createDateFilter ?? undefined,
-      this.reportIdFilter || undefined
+      this.reportIdFilter || undefined,
+      this.stuckFilter
     ).subscribe({
       next: (data) => {
         this.reportSchedules = data.records;
