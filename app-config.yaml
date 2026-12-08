@@ -987,6 +987,10 @@ services:
     - key: "pre-qualification.write-expressions-in-operation-outcome"
       description: "Boolean flag (default true). When false, the expression[] of each issue is omitted from the pre-qualification OperationOutcome written by the Validation service."
       required: false
+    - key: "pre-qualification.write-rubric-details-in-operation-outcome"
+      description: "Boolean flag (default true). Applies only when the VaaS bridge validates (vaas.bridge.enabled). When true, each issue of the pre-qualification OperationOutcome carries details.text set to its rubric check's failureMessage; when false, issues have no details. The legacy validator's issues are unaffected."
+      required: false
+      defaultValue: "true"
     - key: "spring.kafka.retry.consumer-retry-duration"
       description: "List of ISO 8601 durations defining the Kafka consumer retry schedule — the single source of truth for retry depth and timing. Entry K-1 is the delay before retry K, and the total attempt count is the list size + 1, after which the record is routed to the -Error topic. An empty list disables retries (first failure is dead-lettered). Defaults to two 3-second delays (3 attempts). Each entry must be between PT0S and PT24H, or the service fails to start: spring-kafka processes a retry due more than a day ahead immediately."
       required: false
