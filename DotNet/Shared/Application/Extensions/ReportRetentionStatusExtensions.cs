@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.SerDes;
 
 namespace LantanaGroup.Link.Shared.Application.Extensions;
 
@@ -64,11 +65,9 @@ public static class ReportRetentionStatusExtensions
 
             return property.Value.ValueKind switch
             {
-                JsonValueKind.String when Enum.TryParse<ReportRetentionStatus>(
-                        property.Value.GetString(), ignoreCase: true, out var named)
-                    && Enum.IsDefined(named) => named,
-                JsonValueKind.Number when property.Value.TryGetInt32(out var number)
-                    && Enum.IsDefined((ReportRetentionStatus)number) => (ReportRetentionStatus)number,
+                JsonValueKind.String => ReportRetentionStatusJsonConverter.FromName(property.Value.GetString()),
+                JsonValueKind.Number when property.Value.TryGetInt32(out var number) =>
+                    ReportRetentionStatusJsonConverter.FromNumber(number),
                 _ => ReportRetentionStatus.None,
             };
         }

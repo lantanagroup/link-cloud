@@ -561,7 +561,7 @@ public class FacilityControllerTests : IDisposable
         };
 
 
-        var result = await _controller.RegenerateReport(facilityId, request);
+        var result = await _controller.RegenerateReport(facilityId, request, CancellationToken.None);
         var actionResult = result.Result as IActionResult;
         var objectResult = Assert.IsType<OkObjectResult>(actionResult);
         Assert.Equal(200, objectResult.StatusCode);
@@ -610,7 +610,7 @@ public class FacilityControllerTests : IDisposable
     {
         var request = new RegenerateReportRequest { ReportId = "test-report-id", BypassSubmission = false };
 
-        var result = await _controller.RegenerateReport(facilityId, request);
+        var result = await _controller.RegenerateReport(facilityId, request, CancellationToken.None);
         var actionResult = result.Result as IActionResult;
         AssertProblem(actionResult, StatusCodes.Status400BadRequest, "FacilityId must be provided");
     }
@@ -620,7 +620,7 @@ public class FacilityControllerTests : IDisposable
     {
         var request = new RegenerateReportRequest { ReportId = "test-report-id", BypassSubmission = false };
 
-        var result = await _controller.RegenerateReport(Guid.NewGuid().ToString(), request);
+        var result = await _controller.RegenerateReport(Guid.NewGuid().ToString(), request, CancellationToken.None);
         var actionResult = result.Result as IActionResult;
         AssertProblem(actionResult, StatusCodes.Status404NotFound, "Facility does not exist");
     }
@@ -635,7 +635,7 @@ public class FacilityControllerTests : IDisposable
             reportId => $"{{\"id\":\"{reportId}\",\"status\":\"Submitted\",\"retentionStatus\":\"{retentionStatus}\"}}");
 
         var result = await _controller.RegenerateReport(
-            facilityId, new RegenerateReportRequest { ReportId = reportId, BypassSubmission = false });
+            facilityId, new RegenerateReportRequest { ReportId = reportId, BypassSubmission = false }, CancellationToken.None);
 
         var problem = AssertProblem(result.Result, StatusCodes.Status409Conflict, expectedDetail);
         Assert.Equal("Conflict", problem.Title);
@@ -651,9 +651,29 @@ public class FacilityControllerTests : IDisposable
         var (facilityId, reportId) = await ArrangeRegenerateAsync(reportId => scheduleJson.Replace("REPORT", reportId));
 
         var result = await _controller.RegenerateReport(
-            facilityId, new RegenerateReportRequest { ReportId = reportId, BypassSubmission = false });
+            facilityId, new RegenerateReportRequest { ReportId = reportId, BypassSubmission = false }, CancellationToken.None);
 
         Assert.IsType<OkObjectResult>(result.Result);
+    }
+
+    // The lookup of the report used to run on a timeout of its own, so a caller who had gone was still served:
+    // the report was read and the rerun produced. Now the cancellation reaches the call to Report and comes
+    // back out as a cancellation, not as a 500.
+    [Fact]
+    public async Task RegenerateReport_CallerGoesAwayDuringTheReportLookup_IsCancelled()
+    {
+        var (facilityId, reportId) = await ArrangeRegenerateAsync(_ => "{}");
+        var handler = new WaitingHttpMessageHandler();
+        typeof(FacilityController).GetField("_httpClient", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?.SetValue(_controller, new StubHttpClientFactory(new HttpClient(handler)));
+        using var caller = new CancellationTokenSource();
+
+        var rerun = _controller.RegenerateReport(
+            facilityId, new RegenerateReportRequest { ReportId = reportId, BypassSubmission = false }, caller.Token);
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        caller.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rerun.WaitAsync(TimeSpan.FromSeconds(30)));
     }
 
     // Creates a facility and has Report answer the schedule lookup with the given JSON.
@@ -692,6 +712,19 @@ public class FacilityControllerTests : IDisposable
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             return Task.FromResult(_response);
+        }
+    }
+
+    // Never answers: the request ends only when the token it was sent with is cancelled.
+    private class WaitingHttpMessageHandler : HttpMessageHandler
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new InvalidOperationException("unreachable");
         }
     }
 

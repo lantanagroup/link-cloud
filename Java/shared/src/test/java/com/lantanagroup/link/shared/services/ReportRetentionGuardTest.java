@@ -118,6 +118,51 @@ class ReportRetentionGuardTest {
         assertDoesNotThrow(() -> ReportRetentionGuard.requireClinicalData((ReportScheduleModel) null));
     }
 
+    // The pre-qualification report needs the schedule itself, so it gets it and the check in one call.
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"None", "SomethingNewer"})
+    void givesBackTheScheduleOfAReportWhoseClinicalDataIsAvailable(String retentionStatus) {
+        var schedule = schedule(retentionStatus);
+        when(reportClient.getReportSchedule(REPORT_ID, true)).thenReturn(schedule);
+
+        assertSame(schedule, guard.getScheduleWithClinicalData(REPORT_ID));
+    }
+
+    // A soft-deleted report can be in a cleanup like any other, so it is asked for as well.
+    @ParameterizedTest
+    @ValueSource(strings = {"Scrubbed", "PendingDeletion"})
+    void refusesToGiveBackTheScheduleOfAReportInACleanup(String retentionStatus) {
+        when(reportClient.getReportSchedule(REPORT_ID, true)).thenReturn(schedule(retentionStatus));
+
+        var refused = assertThrows(ResponseStatusException.class, () -> guard.getScheduleWithClinicalData(REPORT_ID));
+
+        assertEquals(HttpStatus.CONFLICT, refused.getStatusCode());
+        verify(reportClient).getReportSchedule(REPORT_ID, true);
+        verifyNoMoreInteractions(reportClient);
+    }
+
+    @Test
+    void answers503ForTheScheduleWhenReportCannotBeReached() {
+        when(reportClient.getReportSchedule(REPORT_ID, true)).thenThrow(new ResourceAccessException("Connection refused"));
+
+        var refused = assertThrows(ResponseStatusException.class, () -> guard.getScheduleWithClinicalData(REPORT_ID));
+
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, refused.getStatusCode());
+        assertEquals(ReportRetentionGuard.STATUS_UNAVAILABLE_DETAIL, refused.getReason());
+    }
+
+    // The caller cannot go on without the schedule, so "Report does not have it" is not passed over here.
+    @ParameterizedTest
+    @ValueSource(ints = {404, 400})
+    void leavesAReportThatReportDoesNotKnowToTheCallerOfTheSchedule(int status) {
+        var fromReport = HttpClientErrorException.create(HttpStatus.valueOf(status), "", null, null, null);
+        when(reportClient.getReportSchedule(REPORT_ID, true)).thenThrow(fromReport);
+
+        assertSame(fromReport,
+                assertThrows(HttpClientErrorException.class, () -> guard.getScheduleWithClinicalData(REPORT_ID)));
+    }
+
     private void assertUnavailable() {
         var refused = assertThrows(ResponseStatusException.class, () -> guard.requireClinicalData(REPORT_ID));
 

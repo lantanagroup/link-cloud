@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using LantanaGroup.Link.Shared.Application.SerDes;
 
 namespace LantanaGroup.Link.Shared.Application.Enums;
 
@@ -8,9 +9,10 @@ namespace LantanaGroup.Link.Shared.Application.Enums;
 /// </summary>
 /// <remarks>
 /// Serialized by name. Services that read the report schedule as JSON compare the name, so a number
-/// on the wire would leave every download open.
+/// on the wire would leave every download open. A value this build does not know is read as
+/// <see cref="None"/> instead of failing the model it sits on.
 /// </remarks>
-[JsonConverter(typeof(JsonStringEnumConverter))]
+[JsonConverter(typeof(ReportRetentionStatusJsonConverter))]
 public enum ReportRetentionStatus
 {
     /// <summary>

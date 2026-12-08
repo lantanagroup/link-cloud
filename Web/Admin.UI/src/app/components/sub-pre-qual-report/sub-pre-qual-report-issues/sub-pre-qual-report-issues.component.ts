@@ -74,6 +74,10 @@ export class SubPreQualReportIssuesComponent implements OnInit, OnDestroy {
           this.reportSummary = undefined;
           this.reportIssues = [];
           this.availableCount = 0;
+          // Findings are not asked for until the report has been read, so the page request no longer marks
+          // the load as started. Without this, moving to another category showed "no saved issues" meanwhile.
+          this.isLoading = true;
+          this.loadError = undefined;
         }
       }),
       switchMap(() => {

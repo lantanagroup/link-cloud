@@ -34,6 +34,8 @@ public class GetReportSummariesRetentionTests
     [InlineData("Scrubbed", ReportRetentionStatus.Scrubbed)]
     [InlineData("PendingDeletion", ReportRetentionStatus.PendingDeletion)]
     [InlineData("None", ReportRetentionStatus.None)]
+    // A status added by a newer Report must not fail the whole list.
+    [InlineData("SomethingNewer", ReportRetentionStatus.None)]
     public async Task Search_ReturnsEachReportsRetentionStatus(string fromReport, ReportRetentionStatus expected)
     {
         var report = CreateReportService(path => path.EndsWith("/schedules/search", StringComparison.Ordinal)
@@ -50,6 +52,7 @@ public class GetReportSummariesRetentionTests
     [Theory]
     [InlineData("Scrubbed", ReportRetentionStatus.Scrubbed)]
     [InlineData("PendingDeletion", ReportRetentionStatus.PendingDeletion)]
+    [InlineData("SomethingNewer", ReportRetentionStatus.None)]
     public async Task Get_ReturnsTheReportsRetentionStatus(string fromReport, ReportRetentionStatus expected)
     {
         var report = CreateReportService(path => path.EndsWith("/schedules/" + ReportId, StringComparison.Ordinal)

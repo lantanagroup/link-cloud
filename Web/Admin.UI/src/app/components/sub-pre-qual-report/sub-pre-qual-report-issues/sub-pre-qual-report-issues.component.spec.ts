@@ -102,6 +102,29 @@ describe('SubPreQualReportIssuesComponent', () => {
     expect(component.pageSize).toBe(25);
   });
 
+  // Findings wait for the report to be read, so the page request no longer marks the load as started.
+  it('shows the next category as loading, with no stale error, while its report is being read', () => {
+    reports.getCategoryIssuesPage.and.returnValue(throwError(() => ({status: 503})));
+    component.ngOnInit();
+    expect(component.isLoading).toBeFalse();
+    expect(component.loadError).toBeDefined();
+
+    const summary = new Subject<any>();
+    reports.getReportSummary.and.returnValue(summary);
+    routeParams.next({facilityId: 'f', submissionId: 'another-report', categoryId: 'another-category'});
+
+    expect(component.isLoading).toBeTrue();
+    expect(component.loadError).toBeUndefined();
+    expect(reports.getCategoryIssuesPage).toHaveBeenCalledTimes(1);
+
+    reports.getCategoryIssuesPage.and.returnValue(of({records: [], metadata: {pageNumber: 1, pageSize: 25, totalCount: 0, totalPages: 0}}));
+    summary.next({id: 'another-report'});
+    summary.complete();
+
+    expect(component.isLoading).toBeFalse();
+    expect(reports.getCategoryIssuesPage).toHaveBeenCalledTimes(2);
+  });
+
   it('can load another page after a failed issue request without reloading metadata', () => {
     reports.getCategoryIssuesPage.and.returnValues(throwError(() => ({status: 503})),
       of({records: [], metadata: {pageNumber: 2, pageSize: 25, totalCount: 50, totalPages: 2}}));

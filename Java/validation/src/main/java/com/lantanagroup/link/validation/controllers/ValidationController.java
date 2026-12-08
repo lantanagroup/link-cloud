@@ -3,7 +3,6 @@ package com.lantanagroup.link.validation.controllers;
 import ca.uhn.fhir.context.FhirContext;
 import com.lantanagroup.link.shared.entities.ReportScheduleModel;
 import com.lantanagroup.link.shared.http.ApiProblems;
-import com.lantanagroup.link.shared.services.ReportClient;
 import com.lantanagroup.link.shared.services.ReportRetentionGuard;
 import com.lantanagroup.link.shared.utils.IssueSeverityUtils;
 import com.lantanagroup.link.shared.utils.LogUtils;
@@ -49,7 +48,7 @@ public class ValidationController {
     private final ResultRepository resultRepository;
 
     private final PreQualService preQualService;
-    private final ReportClient reportClient;
+    private final ReportRetentionGuard retentionGuard;
     private final RubricExecutionService rubricExecutionService;
 
     private final Logger _logger = LoggerFactory.getLogger(ValidationController.class);
@@ -61,14 +60,14 @@ public class ValidationController {
     }
 
     public ValidationController(
-            ReportClient reportClient,
+            ReportRetentionGuard retentionGuard,
             FhirContext fhirContext,
             ValidationService validationService,
             CategorizationService categorizationService,
             ResultRepository resultRepository,
             PreQualService preQualService,
             RubricExecutionService rubricExecutionService) {
-        this.reportClient = reportClient;
+        this.retentionGuard = retentionGuard;
         this.fhirContext = fhirContext;
         this.validationService = validationService;
         this.categorizationService = categorizationService;
@@ -150,6 +149,8 @@ public class ValidationController {
     // Spelled out in full: this controller already imports the service's own ApiResponse record.
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
             description = "The report's clinical data is pending deletion or has been removed; Problem Details")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
+            description = "The report's retention status could not be checked; Problem Details")
     @GetMapping(path = "/pre-qual/{facilityId}/{reportId}",  produces = {"text/html"})
     public ResponseEntity<?> getPreQualValidationReport(
             @PathVariable String facilityId,
@@ -164,16 +165,18 @@ public class ValidationController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Report ID is required");
         }
 
+        // The report is built from saved findings, which a retention cleanup deletes, so the schedule comes
+        // through the guard: 409 once the clinical data is going or gone, 503 when Report cannot be asked. A
+        // soft-deleted report is looked up too, since it can be in a cleanup like any other.
         ReportScheduleModel reportSummary;
         try {
-            reportSummary = reportClient.getReportSchedule(reportId);
+            reportSummary = retentionGuard.getScheduleWithClinicalData(reportId);
+        } catch (ResponseStatusException ex) {
+            throw ex;
         } catch (Exception ex) {
             _logger.error("Unexpected error while retrieving report schedule summary model from report service: {}", ex.getMessage(), ex);
             throw ex;
         }
-
-        // The report is built from saved findings, which a retention cleanup deletes.
-        ReportRetentionGuard.requireClinicalData(reportSummary);
 
         //get the results for the specified facility and report
         var results = resultRepository.findAllByFacilityIdAndReportId(facilityId, reportId).stream()

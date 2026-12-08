@@ -131,8 +131,11 @@ Rules every reader follows:
   cannot have started a cleanup, so a mixed-version rollout stays open rather than refusing everything.
 - **The Java services ask Report with `includeDeleted=true`** (`ReportRetentionGuard` in `Java/shared`), since
   a soft-deleted report is scrubbed too. A 404 or 400 from Report means there is no cleanup to respect, and
-  the request goes on. Any other failure to ask is a **503**: clinical data is not served on a guess. The
-  pre-qual report is the exception to the extra call: it checks the schedule it already fetches.
+  the request goes on. Any other failure to ask is a **503**: clinical data is not served on a guess.
+- **The pre-qual report needs the schedule itself**, so it gets it through the guard in one call
+  (`getScheduleWithClinicalData`) rather than asking twice. It gets the same 409 and 503, soft-deleted
+  reports included. The one difference: a 404 or 400 from Report is not passed over, because the report
+  cannot be built without its schedule. That request fails as it did before the guard existed.
 - **The check comes before anything is read or written to the response**, so a refusal is Problem Details
   and not a half-started download or a misleading "not found".
 

@@ -62,17 +62,43 @@ public class ReportRetentionGuard {
     public void requireClinicalData(String reportId) {
         ReportScheduleModel schedule;
         try {
-            schedule = reportClient.getReportSchedule(reportId, true);
+            schedule = fetchSchedule(reportId);
         } catch (HttpClientErrorException.NotFound | HttpClientErrorException.BadRequest e) {
             // Not a report Report has, or not an id it accepts: there is no cleanup to respect.
             return;
+        }
+
+        requireClinicalData(schedule);
+    }
+
+    /**
+     * Gets the report for a caller that needs the schedule itself, and throws unless the report's clinical
+     * data may still be served. The caller is spared a second call to Report.
+     *
+     * <p>The answers are those of {@link #requireClinicalData(String)}, soft-deleted reports included, with
+     * one difference: a report Report does not have, or an id it does not accept, is rethrown as Report
+     * answered it. The caller cannot go on without the schedule, so that error is its own to report.
+     */
+    public ReportScheduleModel getScheduleWithClinicalData(String reportId) {
+        ReportScheduleModel schedule = fetchSchedule(reportId);
+        requireClinicalData(schedule);
+        return schedule;
+    }
+
+    /**
+     * Asks Report for the report, soft-deleted or not. A 404 or 400 from Report is left to the caller; any
+     * other failure to ask is a 503.
+     */
+    private ReportScheduleModel fetchSchedule(String reportId) {
+        try {
+            return reportClient.getReportSchedule(reportId, true);
+        } catch (HttpClientErrorException.NotFound | HttpClientErrorException.BadRequest e) {
+            throw e;
         } catch (RuntimeException e) {
             logger.error("Could not read the retention status of report {} from Report: {}",
                     LogUtils.sanitize(reportId), LogUtils.sanitize(e.getMessage()));
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, STATUS_UNAVAILABLE_DETAIL, e);
         }
-
-        requireClinicalData(schedule);
     }
 
     /**

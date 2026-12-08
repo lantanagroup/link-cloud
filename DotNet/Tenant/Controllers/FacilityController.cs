@@ -647,14 +647,14 @@ namespace LantanaGroup.Link.Tenant.Controllers
         [ProducesResponseType(StatusCodes.Status409Conflict, Type = typeof(ProblemDetails))]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         [HttpPost("{facilityId}/RegenerateReport")]
-        public async Task<ActionResult<GenerateAdhocReportResponse>> RegenerateReport(string facilityId, RegenerateReportRequest request)
+        public async Task<ActionResult<GenerateAdhocReportResponse>> RegenerateReport(string facilityId, RegenerateReportRequest request, CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(facilityId))
             {
                 return BadRequestProblem("FacilityId must be provided.");
             }
 
-            if (await _facilityQueries.GetAsync(facilityId, null, CancellationToken.None) == null)
+            if (await _facilityQueries.GetAsync(facilityId, null, cancellationToken) == null)
             {
                 return NotFoundProblem("Facility does not exist.");
             }
@@ -684,7 +684,10 @@ namespace LantanaGroup.Link.Tenant.Controllers
                     httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
                 }
 
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                // The 30 seconds bound the calls to Report. The caller's token is linked in, so a caller who has
+                // gone stops the lookup too, and nothing is produced for them.
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                cts.CancelAfter(TimeSpan.FromSeconds(30));
                 var response = await httpClient.GetAsync(requestUrl, cts.Token);
 
                 if (response.StatusCode == HttpStatusCode.NotFound)
@@ -695,7 +698,7 @@ namespace LantanaGroup.Link.Tenant.Controllers
                 if (!response.IsSuccessStatusCode)
                 {
                     throw new Exception(
-                        $"Report Service Call unsuccessful: StatusCode: {response.StatusCode} | Response: {await response.Content.ReadAsStringAsync(CancellationToken.None)} | Query URL: {requestUrl}");
+                        $"Report Service Call unsuccessful: StatusCode: {response.StatusCode} | Response: {await response.Content.ReadAsStringAsync(cts.Token)} | Query URL: {requestUrl}");
                 }
 
                 // A rerun reads the resources a retention cleanup deletes, so it is refused once the report is
@@ -731,7 +734,12 @@ namespace LantanaGroup.Link.Tenant.Controllers
                 };
 
                 await producer.ProduceAsync(KafkaTopic.GenerateReportRequested.ToString(), message,
-                    CancellationToken.None);
+                    cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // The caller went away. That is not a server error; a timeout on Report still is.
+                throw;
             }
             catch (Exception ex)
             {
