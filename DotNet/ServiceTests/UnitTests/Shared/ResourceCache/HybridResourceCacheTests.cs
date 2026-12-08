@@ -130,6 +130,63 @@ public class HybridResourceCacheTests
     }
 
     [Fact]
+    public async Task GetWithSourceAsync_reports_a_cache_hit_as_served_from_the_cache()
+    {
+        _redis.Setup(c => c.GetAsync(CacheKey, It.IsAny<CancellationToken>())).ReturnsAsync(Resources());
+
+        var read = await CreateSut().GetWithSourceAsync(CacheKey);
+
+        read.Resources.Should().HaveCount(1);
+        read.ServedFromCache.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task GetWithSourceAsync_reports_a_read_through_an_unreachable_cache_as_not_served_from_it()
+    {
+        // The case a caller needs to see: the cache may still hold something other than what was read.
+        _redis
+            .Setup(c => c.GetAsync(CacheKey, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("cache down"));
+        _abs.Setup(c => c.GetAsync(CacheKey, It.IsAny<CancellationToken>())).ReturnsAsync(Resources());
+        _abs.Setup(c => c.GetResourceTypeByCacheKey(CacheKey)).Returns(ResourceType.Patient);
+
+        var read = await CreateSut().GetWithSourceAsync(CacheKey);
+
+        read.Resources.Should().HaveCount(1);
+        read.ServedFromCache.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetWithSourceAsync_reports_a_partial_cache_entry_as_not_served_from_the_cache()
+    {
+        _redis.Setup(c => c.GetAsync(CacheKey, It.IsAny<CancellationToken>())).ReturnsAsync(Resources());
+        _redis
+            .Setup(c => c.GetDurableResourceCountAsync(CacheKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(DurableResourceCount.Of(2));
+        _abs
+            .Setup(c => c.GetAsync(CacheKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Patient { Id = "1" }, new Patient { Id = "2" }]);
+        _abs.Setup(c => c.GetResourceTypeByCacheKey(CacheKey)).Returns(ResourceType.Patient);
+
+        var read = await CreateSut().GetWithSourceAsync(CacheKey);
+
+        read.Resources.Should().HaveCount(2);
+        read.ServedFromCache.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetWithSourceAsync_reports_an_empty_read_as_not_served_from_the_cache()
+    {
+        _redis.Setup(c => c.GetAsync(CacheKey, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        _abs.Setup(c => c.GetAsync(CacheKey, It.IsAny<CancellationToken>())).ReturnsAsync([]);
+
+        var read = await CreateSut().GetWithSourceAsync(CacheKey);
+
+        read.Resources.Should().BeEmpty();
+        read.ServedFromCache.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task GetAsync_serves_a_cache_hit_without_touching_durable_storage()
     {
         _redis.Setup(c => c.GetAsync(CacheKey, It.IsAny<CancellationToken>())).ReturnsAsync(Resources());

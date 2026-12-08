@@ -1228,6 +1228,10 @@ public class BackgroundAbsCacheWriterTests : IAsyncLifetime
         public Task<List<DomainResource>> GetAsync(string cacheKey, CancellationToken cancellationToken = default) =>
             Task.FromResult(new List<DomainResource>());
 
+        public Task<ResourceCacheRead> GetWithSourceAsync(string cacheKey,
+                                                          CancellationToken cancellationToken = default) =>
+            Task.FromResult(new ResourceCacheRead([], ServedFromCache: false));
+
         public Task DeleteAsync(List<string> cacheKeys, CancellationToken cancellationToken = default)
         {
             foreach (var cacheKey in cacheKeys ?? [])

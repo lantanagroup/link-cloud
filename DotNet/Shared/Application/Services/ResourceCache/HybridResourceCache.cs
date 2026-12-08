@@ -126,6 +126,14 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
         /// <inheritdoc/>
         public async Task<List<DomainResource>> GetAsync(string cacheKey, CancellationToken cancellationToken = default)
         {
+            var read = await GetWithSourceAsync(cacheKey, cancellationToken);
+            return read.Resources;
+        }
+
+        /// <inheritdoc/>
+        public async Task<ResourceCacheRead> GetWithSourceAsync(string cacheKey,
+                                                                CancellationToken cancellationToken = default)
+        {
             var readStart = Stopwatch.GetTimestamp();
 
             // Assigned on every path that reaches durable storage, so the compiler enforces that a
@@ -156,7 +164,7 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
                 if (state != CacheEntryState.Partial)
                 {
                     _metrics.RecordRead(ResourceCacheOutcomes.Hit, fallbackReason: null, Elapsed(readStart));
-                    return cached.Resources;
+                    return new ResourceCacheRead(cached.Resources, ServedFromCache: true);
                 }
 
                 fallbackReason = ResourceCacheFallbackReasons.Partial;
@@ -169,12 +177,12 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
                 // should trust; empty after a plain miss is routine, and the tag is what separates
                 // them.
                 _metrics.RecordRead(ResourceCacheOutcomes.Empty, fallbackReason, Elapsed(readStart));
-                return durable;
+                return new ResourceCacheRead(durable, ServedFromCache: false);
             }
 
             await TryRepopulateCacheAsync(cacheKey, durable, cancellationToken);
             _metrics.RecordRead(ResourceCacheOutcomes.Fallback, fallbackReason, Elapsed(readStart));
-            return durable;
+            return new ResourceCacheRead(durable, ServedFromCache: false);
         }
 
         /// <inheritdoc/>

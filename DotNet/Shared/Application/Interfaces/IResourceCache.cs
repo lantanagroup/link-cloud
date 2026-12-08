@@ -35,6 +35,21 @@ namespace LantanaGroup.Link.Shared.Application.Interfaces
         Task<List<DomainResource>> GetAsync(string cacheKey, CancellationToken cancellationToken = default);
 
         /// <summary>
+        /// Reads <paramref name="cacheKey"/> as <see cref="GetAsync"/> does, and says whether the cache served it.
+        /// </summary>
+        /// <remarks>
+        /// For a caller that must know whether the cache's copy is what it read, such as one deciding whether
+        /// to call <see cref="DropCachedCopyAsync"/>. A cache used on its own serves every read; durable
+        /// storage used on its own serves none.
+        /// </remarks>
+        /// <param name="cacheKey">The key to read.</param>
+        /// <param name="cancellationToken">Cancels the read.</param>
+        /// <returns>
+        /// The resources stored under the key, or an empty list, and whether the cache served them.
+        /// </returns>
+        Task<ResourceCacheRead> GetWithSourceAsync(string cacheKey, CancellationToken cancellationToken = default);
+
+        /// <summary>
         /// Removes <paramref name="cacheKeys"/> and everything stored under them.
         /// </summary>
         /// <remarks>

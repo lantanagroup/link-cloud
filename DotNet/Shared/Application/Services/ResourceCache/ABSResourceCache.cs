@@ -324,6 +324,13 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
         }
 
         /// <inheritdoc/>
+        public async Task<ResourceCacheRead> GetWithSourceAsync(string cacheKey,
+                                                                CancellationToken cancellationToken = default)
+        {
+            return new ResourceCacheRead(await GetAsync(cacheKey, cancellationToken), ServedFromCache: false);
+        }
+
+        /// <inheritdoc/>
         /// <remarks>
         /// Blob storage is the durable store and has no cache in front of it here, so nothing is removed.
         /// </remarks>

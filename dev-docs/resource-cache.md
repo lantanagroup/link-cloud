@@ -357,10 +357,16 @@ The replace writes durable storage before the cache, so a failure on the cache l
 already stripped and the cache still holding the encounters from before. The recovery poller does not
 need Redis to retry, and when the cache is still unreachable the retry's read falls through to durable
 storage, finds nothing left to strip, and would exit without touching the cache. Once the cache
-recovers, Normalization would read the non-org encounters from it. So every exit that leaves the key
-as it is first drops the cached copy with `DropCachedCopyAsync`, sending the next read to durable
-storage, and a drop that fails fails the strip. The cost is one cache delete per patient at a facility
-with org-location mapping, and one durable read when Normalization picks the key up.
+recovers, Normalization would read the non-org encounters from it. So an exit that leaves the key as
+it is drops the cached copy with `DropCachedCopyAsync` when the strip's read did not come from the
+cache, sending the next read to durable storage, and a drop that fails fails the strip. The strip reads
+through `GetWithSourceAsync`, which says whether the cache served the read.
+
+A read the cache served is kept. That copy is exactly what the strip checked, and durable storage can
+be behind it: only a log that succeeds waits for its queued durable writes, so one that ends on a
+404/410, access denied or max retries can leave pages on the queue that the cache already holds.
+Dropping the copy in that case would send Normalization to a durable read missing those encounters,
+with no count left to show it.
 
 #### What exercises the strip
 
@@ -369,7 +375,7 @@ Four suites, and each covers something the others cannot:
 | Suite | Covers | Does not cover |
 | --- | --- | --- |
 | `RedisResourceCacheTests` (unit) | that the commands are queued on a transaction | whether Redis accepts it |
-| `LocationMappingServiceTests` (unit) | that the strip replaces rather than deleting and rewriting, drops the cached copy on every exit that leaves the key, and propagates a failure | the cache itself, which is mocked |
+| `LocationMappingServiceTests` (unit) | that the strip replaces rather than deleting and rewriting, drops the cached copy on an exit that leaves the key only after a read the cache did not serve, and propagates a failure | the cache itself, which is mocked |
 | `RedisResourceCacheReplaceTests` (integration) | the entry a real Redis holds afterwards | atomicity, and the survivor list is hand-picked |
 | `NonOrgEncounterStripIntegrationTests` (integration) | real conditions in SQL deciding the survivors, real Redis holding them | Kafka, and the pipeline around it |
 

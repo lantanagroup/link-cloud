@@ -14,6 +14,7 @@ using LantanaGroup.Link.DataAcquisition.Domain.Application.Serializers;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Mapping;
+using LantanaGroup.Link.Shared.Application.Models.ResourceCache;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using Microsoft.Data.SqlClient;
@@ -520,10 +521,11 @@ public class LocationMappingService(
         // describes. Nothing cached means nothing was acquired for this patient in this correlation, which
         // is not a failure to resolve — there was nothing to resolve.
         var cacheKey = $"{correlationId}:{ResourceType.Encounter}";
-        var cachedEncounters = await _resourceCache.GetAsync(cacheKey, cancellationToken);
+        var read = await _resourceCache.GetWithSourceAsync(cacheKey, cancellationToken);
+        var cachedEncounters = read.Resources;
         if (cachedEncounters.Count == 0)
         {
-            await DropCachedEncountersAsync(cacheKey, cancellationToken);
+            await DropCachedEncountersAsync(read, cacheKey, cancellationToken);
             return NotApplicableOutcome;
         }
 
@@ -549,7 +551,7 @@ public class LocationMappingService(
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (nonOrgEncounterIds.Count == 0)
         {
-            await DropCachedEncountersAsync(cacheKey, cancellationToken);
+            await DropCachedEncountersAsync(read, cacheKey, cancellationToken);
             return outcome;
         }
 
@@ -560,7 +562,7 @@ public class LocationMappingService(
         var strippedCount = cachedEncounters.Count - orgEncounters.Count;
         if (strippedCount == 0)
         {
-            await DropCachedEncountersAsync(cacheKey, cancellationToken);
+            await DropCachedEncountersAsync(read, cacheKey, cancellationToken);
             return outcome;
         }
 
@@ -586,7 +588,8 @@ public class LocationMappingService(
     }
 
     /// <summary>
-    /// Removes the cached copy of the encounter key before a strip exits without replacing it.
+    /// Removes the cached copy of the encounter key before a strip exits without replacing it, when the
+    /// strip's read did not come from that copy.
     /// </summary>
     /// <remarks>
     /// The strip's read falls through to durable storage when the cache cannot be reached. A strip that
@@ -595,10 +598,21 @@ public class LocationMappingService(
     /// encounters from before the strip, which is what Normalization reads once the cache recovers.
     /// Dropping the cached copy sends that read to durable storage instead. A failed drop fails the
     /// strip, so the tail is retried rather than produced over a cache that may still hold them.
+    /// <para>
+    /// A copy the cache served is exactly what the strip checked, so it is kept. Durable storage can be
+    /// behind it: a log that ends without succeeding does not wait for its queued writes.
+    /// </para>
     /// </remarks>
-    private Task DropCachedEncountersAsync(string cacheKey, CancellationToken cancellationToken)
+    private async Task DropCachedEncountersAsync(ResourceCacheRead read,
+                                                 string cacheKey,
+                                                 CancellationToken cancellationToken)
     {
-        return _resourceCache.DropCachedCopyAsync(cacheKey, cancellationToken);
+        if (read.ServedFromCache)
+        {
+            return;
+        }
+
+        await _resourceCache.DropCachedCopyAsync(cacheKey, cancellationToken);
     }
 
     /// <summary>

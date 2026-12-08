@@ -47,6 +47,13 @@ namespace LantanaGroup.Link.Shared.Application.Services.ResourceCache
         }
 
         /// <inheritdoc/>
+        public async Task<ResourceCacheRead> GetWithSourceAsync(string cacheKey,
+                                                                CancellationToken cancellationToken = default)
+        {
+            return new ResourceCacheRead(await GetAsync(cacheKey, cancellationToken), ServedFromCache: true);
+        }
+
+        /// <inheritdoc/>
         /// <remarks>
         /// Used on its own, Redis is the only store, so its copy is the record and nothing is removed.
         /// <see cref="HybridResourceCache"/> removes its Redis copy with <see cref="DeleteAsync"/>.
