@@ -3,6 +3,7 @@ import { createRoot, Root } from "react-dom/client";
 import { AppRoot } from "../core/AppRoot";
 import { BffApiClient } from "../core/api/BffApiClient";
 import { ensureI18nInitialized } from "../core/localization/i18n";
+import { isRoutingMode } from "../core/onboarding/navigation";
 import "../styles.scss";
 
 /**
@@ -17,7 +18,7 @@ class NhsnLinkElement extends HTMLElement {
   private root?: Root;
 
   static get observedAttributes() {
-    return ["baseurl", "apibaseurl", "locale"];
+    return ["baseurl", "apibaseurl", "locale", "routing"];
   }
 
   attributeChangedCallback() {
@@ -41,7 +42,16 @@ class NhsnLinkElement extends HTMLElement {
       return;
     }
 
-    const baseUrl = this.getAttribute("baseurl") || "/nhsnlink";
+    // Hash by default: the host page's pathname carries a per-module prefix
+    // (`/ps1500/…`) and resolves the host's own relative links, so it is not
+    // ours to change. `routing="path"` restores pathname routing for a host
+    // that mounts us at a path it serves.
+    const routingAttribute = this.getAttribute("routing");
+    const routing = isRoutingMode(routingAttribute) ? routingAttribute : "hash";
+    // In hash mode the base sits inside the fragment, where nothing else
+    // lives, so it needs no prefix of its own.
+    const baseUrl =
+      this.getAttribute("baseurl") || (routing === "hash" ? "/" : "/nhsnlink");
     const apiBaseUrl = this.getAttribute("apibaseurl") || "/api";
     const locale = this.getAttribute("locale") || undefined;
 
@@ -50,7 +60,12 @@ class NhsnLinkElement extends HTMLElement {
 
     void ensureI18nInitialized({ apiBaseUrl, locale }).then(() => {
       this.root?.render(
-        <AppRoot client={client} baseUrl={baseUrl} locale={locale} />,
+        <AppRoot
+          client={client}
+          baseUrl={baseUrl}
+          locale={locale}
+          routing={routing}
+        />,
       );
     });
   }

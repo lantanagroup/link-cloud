@@ -8,7 +8,7 @@ Link Cloud is an open-source, event-driven microservices platform for FHIR-based
 - **Java 17 / Spring Boot 3** services under `Java/` (`measureeval`, `validation`, plus a `shared` lib and the HAPI FHIR test server).
 - **Angular** Admin UI under `Web/Admin.UI/`.
 
-The pipeline is roughly: `Census → DataAcquisition → Normalization → MeasureEval (Java) → Validation (Java) → Report → Submission`, glued together by Kafka topics in `topics.txt`. `QueryDispatch`, `Tenant`, `Account`, `Audit`, `Notification`, `Terminology`, `Admin.BFF` are supporting services.
+The pipeline is roughly: `Census → DataAcquisition → Normalization → MeasureEval (Java) → Validation (Java) → Report → Submission`, glued together by Kafka topics in `topics.txt`. `QueryDispatch`, `Tenant`, `Account`, `Audit`, `Terminology`, `Admin.BFF` are supporting services.
 
 ## Building, running and testing
 
@@ -140,7 +140,7 @@ things that catch people out:
   then returns a non-2xx result, can leave a partial change the event describes as whole. Writes that
   belong together need their own transaction, finished before the handler returns.
 - **The property-change interceptor is attached by the service** with `.AddLinkAuditInterceptor(sp)`
-  inside its own `AddDbContext`, because Account, Audit and Notification keep their own
+  inside its own `AddDbContext`, because Account and Audit keep their own
   `UpdateBaseEntityInterceptor` and Report and Submission register the shared one without attaching
   it. A service built on the shared `AddSQLServerEF<T>()` helper (QueryDispatch) gets it attached by
   the helper instead.

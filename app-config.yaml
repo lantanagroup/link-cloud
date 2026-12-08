@@ -68,7 +68,6 @@ serviceMeta:
   NHSNAppBFF:            { label: "NHSNAppBFF",            runtime: "dotnet" }
   NHSNAppUIHarness:      { label: "NHSNAppUIHarness",      runtime: "node" }
   Normalization:         { label: "Normalization",         runtime: "dotnet" }
-  Notification:          { label: "Notification",          runtime: "dotnet" }
   QueryDispatch:         { label: "QueryDispatch",         runtime: "dotnet" }
   Report:                { label: "Report",                runtime: "dotnet" }
   Submission:            { label: "Submission",            runtime: "dotnet" }
@@ -80,17 +79,17 @@ global:
   - key: "KafkaConnection:BootstrapServers"
     description: "Comma-separated list of Kafka bootstrap servers for event messaging."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "KafkaConnection:SaslUsername"
     description: "The SASL username for authenticating to Kafka. Read by every .NET service through the shared Kafka wiring."
     required: true
     sensitive: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "KafkaConnection:SaslPassword"
     description: "The SASL password for authenticating to Kafka. Read by every .NET service through the shared Kafka wiring."
     required: true
     sensitive: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   # SASL_PLAINTEXT is deliberate, and is catalogued so review tooling stops proposing SASL_SSL.
   # Three things would all have to change together first:
   #   1. The brokers have no TLS listener. docker-compose maps every listener to SASL_PLAINTEXT,
@@ -108,25 +107,25 @@ global:
   - key: "KafkaConnection:Protocol"
     description: "Confluent.Kafka SecurityProtocol for the .NET clients. SaslPlaintext today; see the note above before changing it."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "KafkaConnection:Mechanism"
     description: "Confluent.Kafka SaslMechanism for the .NET clients. ScramSha512, matching the brokers' SCRAM-SHA-512 credentials."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "KafkaConnection:SaslProtocolEnabled"
     description: "Whether the .NET clients send SASL credentials at all. When false, KafkaConnection.CreateConsumerConfig/CreateProducerConfig skip the security protocol, username, password and mechanism entirely, producing an unauthenticated connection."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "DatabaseProvider"
     description: "The database provider to use. SqlServer is the only value the code handles; the key exists for a future provider swap."
     required: false
     defaultValue: "SqlServer"
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "ConnectionStrings:DatabaseConnection"
     description: "The connection string for the primary service database."
     required: true
     sensitive: true
-    consumers: ["Account", "Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
 
   # Automation.UI inbound-auth coordination note:
   # In Automation.UI Program.cs, the anonymous-access short-circuit middleware runs
@@ -138,11 +137,11 @@ global:
   - key: "Authentication:Schemas:LinkBearer:Authority"
     description: "The OIDC authority URL used for validating bearer tokens."
     required: true
-    consumers: ["Account", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "Authentication:EnableAnonymousAccess"
     description: "Whether services skip authentication. The effect differs by consumer and the polarity is easy to misread. In the eleven backend services, false registers UseAuthentication() and UserScopeMiddleware, so true serves requests without authenticating them. Admin.BFF additionally stops attaching a bearer token to its downstream service calls and drops the YARP authorization transforms. Automation.UI is the exception: it has no built-in authentication, so false makes it serve nothing - every non-/health request is short-circuited with 503 - and true serves the UI anonymously, intended only behind an authenticating proxy. Must be true for requests to reach UseAuthentication()/ApiBearer policy evaluation in Automation.UI; see the note above."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "Authentication:ApiBearer:Enabled"
     description: "Boolean flag that enables inbound API bearer-token validation in Automation.UI for /api/runs endpoints."
     required: true
@@ -158,17 +157,17 @@ global:
   - key: "LinkTokenService:Authority"
     description: "The authority URL used by the LinkTokenService for internal token generation and validation."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "LinkTokenService:SigningKey"
     description: "The secret key used for signing internal tokens. Must be kept secure."
     required: true
     sensitive: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "Logging:HmacKey"
-    description: "The HMAC key used to pseudonymise identifiers before they reach the logs. Read by Account, Admin BFF, Audit and Notification."
+    description: "The HMAC key used to pseudonymise identifiers before they reach the logs. Read by Account, Admin BFF and Audit."
     required: true
     sensitive: true
-    consumers: ["Account", "AdminBFF", "Audit", "Notification"]
+    consumers: ["Account", "AdminBFF", "Audit"]
   # Security posture, and the stores currently contradict the shipped default: appsettings.json
   # ships Enabled: true, every store sets it to False, and App Configuration outranks the file.
   # With it off, Admin.BFF caches the serialized Account - email, name, roles and claims - into
@@ -177,7 +176,7 @@ global:
   - key: "DataProtection:Enabled"
     description: "Whether ASP.NET Data Protection encrypts values before they are cached. When false, Admin.BFF writes the serialized Account to the shared cache as plain JSON. Set to False in all three stores today, overriding the true shipped in appsettings.json."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "DataProtection:KeyRing"
     description: "The Data Protection key ring name, used to scope keys so services sharing a store do not read each other's protected payloads. Only meaningful when DataProtection:Enabled is true."
     required: true
@@ -185,7 +184,7 @@ global:
   - key: "Telemetry:EnableTelemetry"
     description: "Boolean flag to enable or disable OpenTelemetry tracing and metrics."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "Telemetry:PrometheusQueryEndpoint"
     description: "Prometheus HTTP query base URL used by Automation.UI at Metrics-run completion for optional stage latency enrichment. Empty skips Prom queries and marks stages unavailable. Not the OTLP collector endpoint."
     required: false
@@ -253,27 +252,27 @@ global:
   - key: "CORS:AllowAllOrigins"
     description: "Whether any origin is accepted. When true the shared builder reflects the caller's Origin header rather than emitting a wildcard, which is legal with credentials and therefore dangerous when paired with them. False on the unlabeled rows; Admin.BFF sets it false and lists origins explicitly."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "CORS:AllowCredentials"
     description: "Whether cross-origin requests may carry cookies or TLS client certificates. False on the unlabeled rows: the backend services are reached server-side through Admin.BFF, so no browser sends them credentials. Admin.BFF sets it true, paired with an explicit AllowedOrigins list."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "CORS:AllowAllMethods"
     description: "Whether any HTTP method is accepted. When false the service uses AllowedMethods, falling back to a built-in default list."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "CORS:AllowAllHeaders"
     description: "Whether any request header is accepted. When false the service uses AllowedHeaders, falling back to a built-in default list."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "CORS:AllowedExposedHeaders"
     description: "Response headers a browser may read cross-origin. Stored element by element (CORS:AllowedExposedHeaders:0). X-Pagination, so paged responses expose their metadata."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "CORS:MaxAge"
     description: "Preflight cache lifetime in seconds."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "ConnectionStrings:Redis"
     description: "The Redis connection string. The password is supplied separately via Redis:Password. Required for distributed locks and Redis/Hybrid resource caching in DataAcquisition and DataAcquisitionWorker."
     required: true
@@ -282,7 +281,7 @@ global:
     description: "The password for the Redis instance addressed by ConnectionStrings:Redis. Supplied separately because that key holds only host:port."
     required: true
     sensitive: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "InternalBlobStorage:ConnectionString"
     description: "The connection string for the internal Azure Blob Storage (or Azurite)."
     required: true
@@ -305,59 +304,55 @@ global:
   - key: "ServiceRegistry:TenantService:TenantServiceUrl"
     description: "The base URL for the Tenant Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:AccountServiceUrl"
     description: "The base URL for the Account Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:ReportServiceUrl"
     description: "The base URL for the Report Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:MeasureServiceUrl"
     description: "The base URL for the Measure Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:CensusServiceUrl"
     description: "The base URL for the Census Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:DataAcquisitionServiceUrl"
     description: "The base URL for the Data Acquisition Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:AdminBffServiceUrl"
     description: "The base URL for the Admin BFF service used by Automation.UI and LinkSdk Admin.BFF integration calls."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:NormalizationServiceUrl"
     description: "The base URL for the Normalization Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:ValidationServiceUrl"
     description: "The base URL for the Validation Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:SubmissionServiceUrl"
     description: "The base URL for the Submission Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:TerminologyServiceUrl"
     description: "The base URL for the Terminology Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:AuditServiceUrl"
     description: "The base URL for the Audit Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:QueryDispatchServiceUrl"
     description: "The base URL for the Query Dispatch Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
-  - key: "ServiceRegistry:NotificationServiceUrl"
-    description: "The base URL for the Notification Service."
-    required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:MockDmrpApiUrl"
     description: "The base URL for the Mock DMRP API, used by Automation.UI to seed and clean up DMRP enrollments for DMRP-enabled scenarios. /api is appended by the client."
     required: false
@@ -857,29 +852,6 @@ services:
     - key: "ResourceCache:BlobStorage:BlobRoot"
       description: "Optional blob name prefix used by the resource cache. Defaults to empty."
       required: false
-  Notification:
-    - key: "SmtpConnection:Host"
-      description: "The SMTP server hostname for sending notifications."
-      required: true
-    - key: "SmtpConnection:Port"
-      description: "The SMTP server port."
-      required: true
-    - key: "SmtpConnection:Username"
-      description: "The SMTP account username used to send notifications."
-      required: true
-      sensitive: true
-    - key: "SmtpConnection:ClientId"
-      description: "The Entra application (client) ID used for SMTP OAuth authentication."
-      required: true
-      sensitive: true
-    - key: "SmtpConnection:ClientSecret"
-      description: "The Entra application client secret used for SMTP OAuth authentication."
-      required: true
-      sensitive: true
-    - key: "SmtpConnection:TenantId"
-      description: "The Entra tenant ID used for SMTP OAuth authentication."
-      required: true
-      sensitive: true
   # No service-specific required config: this service reads only global keys. An explicit
   # empty list keeps it paired with its serviceMeta entry.
   QueryDispatch: []
@@ -891,6 +863,10 @@ services:
     - key: "PatientAggregator:IncludeOrganizationResource"
       description: "Whether to include the submitting Organization in patient bundles."
       required: false
+    - key: "Report:StuckReportThreshold"
+      description: "How long after it should have finished a report is shown as stuck on the Admin UI dashboard, as an ISO-8601 duration of weeks, or of days, hours, minutes and seconds: P7D, P2W, PT12H or PT5M. Years and months are not accepted. A report is stuck when it has not reached Submitted or CompletedNotSubmitted, is not soft-deleted, and this long has passed since the later of its reporting period end and its creation date. Greater than zero and at most 365 days. Only decides when to warn; it deletes nothing. Read at startup. An invalid value falls back to the default and Report logs an error at startup."
+      required: false
+      defaultValue: "P7D"
     - key: "Retention:Schedule:Cron"
       description: "Quartz cron expression for the daily retention check job, evaluated in UTC. The job lives in Report's clustered Quartz store, so each firing runs once across all Report instances. Read at startup; a changed value reschedules the job when Report restarts. An invalid expression is logged as an error and falls back to the default."
       required: false

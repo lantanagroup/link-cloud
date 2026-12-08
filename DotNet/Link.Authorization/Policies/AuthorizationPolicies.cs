@@ -55,14 +55,6 @@ namespace Link.Authorization.Policies
                 .Build();
         }
 
-        public static AuthorizationPolicy CanViewNotifications()
-        {
-            return new AuthorizationPolicyBuilder()
-                .RequireAuthenticatedUser()
-                .RequireClaim(LinkAuthorizationConstants.LinkSystemClaims.LinkPermissions, [nameof(LinkSystemPermissions.CanViewNotifications)])
-                .Build();
-        }
-
         public static AuthorizationPolicy CanViewTenantConfigurations()
         {
             return new AuthorizationPolicyBuilder()

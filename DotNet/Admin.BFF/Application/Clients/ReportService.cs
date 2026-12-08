@@ -78,7 +78,8 @@ namespace LantanaGroup.Link.LinkAdmin.BFF.Application.Clients
             int pageNumber = 1,
             int pageSize = 10,
             DateOnly? createDate = null,
-            string? reportScheduleId = null
+            string? reportScheduleId = null,
+            bool stuck = false
             )
         {
             // HTTP GET
@@ -156,6 +157,11 @@ namespace LantanaGroup.Link.LinkAdmin.BFF.Application.Clients
             if (!string.IsNullOrWhiteSpace(reportScheduleId))
             {
                 queryParams["id"] = reportScheduleId;
+            }
+
+            if (stuck)
+            {
+                queryParams["stuck"] = "true";
             }
 
             var relativeUrl = QueryHelpers.AddQueryString("api/schedules/search", queryParams);

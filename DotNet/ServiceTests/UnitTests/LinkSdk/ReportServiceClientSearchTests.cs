@@ -1,0 +1,76 @@
+using System.Text;
+using Flurl.Http.Testing;
+using LantanaGroup.Link.Sdk.Clients;
+using LantanaGroup.Link.Shared.Application.Extensions.Security;
+using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
+using LantanaGroup.Link.Shared.Application.Models.Configs;
+using Microsoft.Extensions.Options;
+using Moq;
+using Xunit;
+using Task = System.Threading.Tasks.Task;
+
+namespace UnitTests.LinkSdk;
+
+/// <summary>
+/// <see cref="IReportServiceClient.SearchSchedulesAsync"/> against Report's <c>GET /api/schedules/search</c>,
+/// and its <c>stuck</c> filter (LEGLINK-1530).
+/// </summary>
+[Trait("Category", "UnitTests")]
+public class ReportServiceClientSearchTests
+{
+    private const string ScheduleId = "7d9f7c1e-3b1a-4c55-9d7e-2f1e0f4a6b10";
+    private const string StuckSince = "2027-04-07T23:59:59+00:00";
+    private const string PageJson =
+        "{\"records\":[{\"id\":\"" + ScheduleId + "\",\"facilityId\":\"facility-1\",\"status\":\"EndOfPeriod\"," +
+        "\"stuckSince\":\"" + StuckSince + "\"}]," +
+        "\"metadata\":{\"pageSize\":10,\"pageNumber\":1,\"totalCount\":1,\"totalPages\":1}}";
+
+    // Callers written before the filter existed must keep sending exactly what they sent.
+    [Fact]
+    public async Task SearchSchedulesAsync_Default_SendsNoStuckFilter()
+    {
+        using var http = new HttpTest();
+        http.RespondWith(() => new StringContent(PageJson, Encoding.UTF8, "application/json"));
+        using var client = CreateClient();
+
+        await client.SearchSchedulesAsync(ScheduleId);
+
+        var url = new Uri(Assert.Single(http.CallLog).Request.Url.ToString());
+        Assert.Equal("/api/schedules/search", url.AbsolutePath);
+        Assert.Equal($"?id={ScheduleId}&pageSize=10&pageNumber=1", url.Query);
+    }
+
+    [Fact]
+    public async Task SearchSchedulesAsync_Stuck_AsksForStuckReportsOnly()
+    {
+        using var http = new HttpTest();
+        http.RespondWith(() => new StringContent(PageJson, Encoding.UTF8, "application/json"));
+        using var client = CreateClient();
+
+        await client.SearchSchedulesAsync(ScheduleId, stuck: true);
+
+        var url = new Uri(Assert.Single(http.CallLog).Request.Url.ToString());
+        Assert.Equal($"?id={ScheduleId}&pageSize=10&pageNumber=1&stuck=true", url.Query);
+    }
+
+    [Fact]
+    public async Task SearchSchedulesAsync_ReturnsTheStuckDate()
+    {
+        using var http = new HttpTest();
+        http.RespondWith(() => new StringContent(PageJson, Encoding.UTF8, "application/json"));
+        using var client = CreateClient();
+
+        var response = await client.SearchSchedulesAsync(ScheduleId, stuck: true);
+
+        Assert.True(response.IsSuccessStatusCode);
+        var record = Assert.Single(response.Body!.Records);
+        Assert.Equal(DateTimeOffset.Parse(StuckSince), record.StuckSince);
+    }
+
+    private static ReportServiceClient CreateClient() =>
+        new(
+            Options.Create(new ServiceRegistry { ReportServiceUrl = "http://link.test" }),
+            Options.Create(new BackendAuthenticationServiceExtension.LinkBearerServiceOptions { AllowAnonymous = true }),
+            Options.Create(new LinkTokenServiceSettings { SigningKey = "test" }),
+            new Mock<ICreateSystemToken>().Object);
+}
