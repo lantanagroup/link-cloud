@@ -385,6 +385,11 @@ global:
     description: "Boolean flag to disable the Kafka consumer entirely for the service."
     required: true
     consumers: ["Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Report", "Submission"]
+  - key: "KafkaListenerHealth:MaxBusyTime"
+    description: "How long a Kafka listener may spend on one message before the liveness check at /health/live reports the service Unhealthy. An ISO 8601 duration such as PT10M. A listener waiting for messages is healthy however long it waits. See dev-docs/kafka-listener-loops.md."
+    required: false
+    defaultValue: "PT10M"
+    consumers: ["Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission"]
   # SYSTEM FEATURE SWITCH — one decision for the whole deployment, not a Tenant setting.
   # It is catalogued here, unlabeled, so every service sees the same answer: today only Tenant acts
   # on it, but the switch decides whether this deployment does NHSN measure-enrollment reporting at
