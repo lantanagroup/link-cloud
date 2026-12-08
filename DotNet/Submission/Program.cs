@@ -173,7 +173,8 @@ static void RegisterServices(WebApplicationBuilder builder)
 
     builder.Services.AddHealthChecks()
         .AddCheck<DatabaseHealthCheck<SubmissionContext>>(HealthCheckNames.SqlServerDatabase)
-        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString());
+        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString())
+        .AddKafkaListenersHealthCheck(builder.Configuration);
 
     // Producers
     var payloadSubmittedConfig = new ProducerConfig()
@@ -262,6 +263,7 @@ static void SetupMiddleware(WebApplication app)
     {
         ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse
     }).RequireCors("HealthCheckPolicy");
+    app.MapLivenessHealthChecks(UIResponseWriter.WriteHealthCheckUIResponse).RequireCors("HealthCheckPolicy");
     app.MapInfo(Assembly.GetExecutingAssembly(), app.Configuration, "submission");
 
     app.MapControllers();

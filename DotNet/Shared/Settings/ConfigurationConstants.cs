@@ -24,6 +24,7 @@ namespace LantanaGroup.Link.Shared.Settings
             public const string ApiSettings = "ApiSettings";
             public const string RedisPassword = "Redis:Password";
             public const string ExternalConfigurationSource = "ExternalConfigurationSource";
+            public const string KafkaListenerHealth = "KafkaListenerHealth";
         }
 
         public static class DatabaseConnections
