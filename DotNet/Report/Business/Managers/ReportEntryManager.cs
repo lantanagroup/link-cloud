@@ -12,8 +12,10 @@ using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using LinqKit;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using SqlClientException = Microsoft.Data.SqlClient.SqlException;
 using System.Diagnostics;
 using System.Linq.Expressions;
 
@@ -33,6 +35,8 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         Task<ReportEntryModel> UpdateAsync(ReportEntryModel model, CancellationToken cancellationToken);
 
         Task<ReportEntryModel> AddAsync(ReportEntryModel model, CancellationToken cancellationToken);
+
+        Task<ReportEntryModel> GetOrCreateAsync(ReportEntryModel model, CancellationToken cancellationToken);
 
         Task AddRangeAsync(IEnumerable<ReportEntryModel> models, CancellationToken cancellationToken);
 
@@ -528,6 +532,33 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             return model;
         }
 
+        public async Task<ReportEntryModel> GetOrCreateAsync(ReportEntryModel model, CancellationToken cancellationToken)
+        {
+            var existing = await GetEntry(model.ReportScheduleId, model.PatientId, cancellationToken);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            try
+            {
+                return await AddAsync(model, cancellationToken);
+            }
+            catch (DbUpdateException exception) when (IsSchedulePatientUniqueConstraintViolation(exception))
+            {
+                // The failed insert remains tracked as Added; clear it before loading the winning row.
+                _dbContext.ChangeTracker.Clear();
+
+                var concurrentEntry = await GetEntry(model.ReportScheduleId, model.PatientId, cancellationToken);
+                if (concurrentEntry == null)
+                {
+                    throw;
+                }
+
+                return concurrentEntry;
+            }
+        }
+
         public async Task AddRangeAsync(IEnumerable<ReportEntryModel> models, CancellationToken cancellationToken)
         {
             if (models == null || !models.Any())
@@ -592,6 +623,32 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             }
         }
 
+        private static bool IsSchedulePatientUniqueConstraintViolation(DbUpdateException exception)
+        {
+            for (Exception? current = exception; current != null; current = current.InnerException)
+            {
+                if (current is SqlClientException { Number: 2601 } sqlException
+                    && sqlException.Message.Contains("IX_ReportEntries_Schedule_Patient", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
+                if (current is SqliteException
+                    {
+                        SqliteErrorCode: 19,
+                        SqliteExtendedErrorCode: 2067
+                    } sqliteException
+                    && sqliteException.Message.Contains(
+                        "ReportEntry.ReportScheduleId, ReportEntry.PatientId",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private async Task PersistAsync(string facilityId, CancellationToken cancellationToken)
         {
             if (!MetricsModeScope.IsPerformance)
@@ -608,28 +665,21 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         public async Task<ReportEntryModel> UpdateAsyncWithConsumerResult(MeasureReportGeneratedValue consumerValue, CancellationToken cancellationToken = default)
         {
             var scheduleId = Guid.Parse(consumerValue.ReportTrackingId);
-            var model = await GetEntry(scheduleId, consumerValue.PatientId, cancellationToken);
-
             // It's possible to receive a MeasureReportGenerated event for a
             // (schedule, patient) combination that does not yet have a
             // ReportEntry record — for example when a patient only has a
             // Discharge event (handled by QueryDispatch) without an Admit event
             // ever being processed by the Report service's PatientEventListener.
             // In that case create a new entry rather than failing the message.
-            if (model == null)
+            var model = await GetOrCreateAsync(new ReportEntryModel
             {
-                model = new ReportEntryModel
-                {
-                    PatientId = consumerValue.PatientId,
-                    FacilityId = consumerValue.FacilityId,
-                    ReportScheduleId = scheduleId,
-                    ReportingStatus = ReportingStatus.PatientIdentified,
-                    CreateDate = DateTime.UtcNow,
-                    MeasureReports = new List<EntryMeasureReportModel>()
-                };
-
-                await AddAsync(model, cancellationToken);
-            }
+                PatientId = consumerValue.PatientId,
+                FacilityId = consumerValue.FacilityId,
+                ReportScheduleId = scheduleId,
+                ReportingStatus = ReportingStatus.PatientIdentified,
+                CreateDate = DateTime.UtcNow,
+                MeasureReports = new List<EntryMeasureReportModel>()
+            }, cancellationToken);
 
             var measureEntry = model.MeasureReports.FirstOrDefault(x => x.ReportType == consumerValue.ReportType);
             if (measureEntry == null)

@@ -749,7 +749,8 @@ namespace LantanaGroup.Link.Report.Migrations
 
                     b.HasIndex(new[] { "ReportingStatus", "SubmissionStatus" }, "IX_ReportEntries_Reporting_Submission");
 
-                    b.HasIndex(new[] { "ReportScheduleId", "PatientId" }, "IX_ReportEntries_Schedule_Patient");
+                    b.HasIndex(new[] { "ReportScheduleId", "PatientId" }, "IX_ReportEntries_Schedule_Patient")
+                        .IsUnique();
 
                     b.HasIndex(new[] { "ReportScheduleId", "ReportingStatus" }, "IX_ReportEntries_Schedule_Status");
 
