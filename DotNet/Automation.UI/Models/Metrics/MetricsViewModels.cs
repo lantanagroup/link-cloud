@@ -44,6 +44,7 @@ public sealed class MetricsRunDetailViewModel : MetricsRunListItem
     public IReadOnlyList<string> BenchmarkViolations { get; set; } = [];
     public IReadOnlyList<string> RegressionFlags { get; set; } = [];
     public Guid? PreviousRunId { get; set; }
+    public ResourceCacheView ResourceCache { get; set; } = new();
     public IReadOnlyList<ValidatorOutcomeSnapshotView> Validators { get; set; } = [];
 }
 
@@ -171,4 +172,59 @@ public sealed class MetricsCompareViewModel
 {
     public MetricsRunDetailViewModel Left { get; set; } = new();
     public MetricsRunDetailViewModel Right { get; set; } = new();
+}
+
+/// <summary>
+/// What the resource cache did during a run. Scoped by the run window rather than by facility,
+/// because the cache is shared across facilities within a service.
+/// </summary>
+public sealed class ResourceCacheView
+{
+    public bool Unavailable { get; set; } = true;
+
+    /// <summary>
+    /// Hits as a percentage of reads that found something. The number that says whether the cache
+    /// is earning its place.
+    /// </summary>
+    public double? HitRatioPercent { get; set; }
+
+    public double? HitCount { get; set; }
+    public double? FallbackCount { get; set; }
+    public double? ReadP95Ms { get; set; }
+
+    /// <summary>
+    /// How long callers blocked on the durability barrier: the only part of the durable write that
+    /// is not overlapped with other work.
+    /// </summary>
+    public double? DrainWaitP95Ms { get; set; }
+
+    public double? DurableWriteP95Ms { get; set; }
+    public double? QueueWaitP95Ms { get; set; }
+    public double? PeakQueueDepth { get; set; }
+    public double? WriteExhaustedCount { get; set; }
+
+    /// <summary>
+    /// True when measure evaluation's own reads were not recorded for the run: an older run, or a
+    /// MeasureEval that was not exporting them.
+    /// </summary>
+    public bool EvaluationUnavailable { get; set; } = true;
+
+    /// <summary>
+    /// Measure evaluation's reads Redis answered, as a percentage of its reads that found something.
+    /// The combined ratio is dominated by Normalization, which reads keys moments after writing them.
+    /// </summary>
+    public double? EvaluationHitRatioPercent { get; set; }
+
+    public double? EvaluationHitCount { get; set; }
+    public double? EvaluationFallbackCount { get; set; }
+
+    /// <summary>Evaluation reads that found nothing in either store: patients evaluated on no data.</summary>
+    public double? EvaluationEmptyCount { get; set; }
+
+    public double? EvaluationMissCount { get; set; }
+
+    /// <summary>Redis held fewer resources than durable storage: a partial entry the check caught.</summary>
+    public double? EvaluationPartialCount { get; set; }
+
+    public double? EvaluationUnavailableCount { get; set; }
 }
