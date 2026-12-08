@@ -8,6 +8,7 @@ using LantanaGroup.Link.Census.Application.Models.Payloads.Fhir.List;
 using LantanaGroup.Link.Census.Domain.Context;
 using LantanaGroup.Link.Census.Domain.Entities.POI;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using Microsoft.EntityFrameworkCore;
@@ -387,16 +388,13 @@ public class PatientEncounterQueries : IPatientEncounterQueries
 
         if (useTransaction)
         {
-            using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
             try
             {
-                await Rebuild(facilityId, correlationId, cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
+                await _context.ExecuteInTransactionAsync(token => Rebuild(facilityId, correlationId, token), cancellationToken);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error rebuilding PatientEncounter table: {message}", ex.Message);
-                await transaction.RollbackAsync(cancellationToken);
                 throw;
             }
         }

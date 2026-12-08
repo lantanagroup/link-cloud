@@ -138,7 +138,7 @@ namespace Tenant
                 switch (dbProvider)
                 {
                     case ConfigurationConstants.AppSettings.SqlServerDatabaseProvider:
-                        options.UseSqlServer(databaseConnectionString)
+                        options.UseSqlServer(databaseConnectionString, sql => sql.EnableLinkSqlServerRetry())
                            .AddInterceptors(updateBaseEntityInterceptor, auditPropertyChangeInterceptor);
                         break;
                     default:

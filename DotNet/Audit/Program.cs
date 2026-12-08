@@ -123,7 +123,7 @@ static void RegisterServices(WebApplicationBuilder builder)
         {
             case ConfigurationConstants.AppSettings.SqlServerDatabaseProvider:
                 options
-                    .UseSqlServer(databaseConnectionString)
+                    .UseSqlServer(databaseConnectionString, sql => sql.EnableLinkSqlServerRetry())
                     .AddInterceptors(updateBaseEntityInterceptor);
                 break;
             default:
