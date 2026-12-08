@@ -189,8 +189,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             entity.ReportStartDate = model.ReportStartDate;
             entity.ReportEndDate = model.ReportEndDate;
             entity.SubmitReportDateTime = model.SubmitReportDateTime;
+            var enableSubmissionChanged = entity.EnableSubmission != model.EnableSubmission;
             entity.EnableSubmission = model.EnableSubmission;
-            if (!entity.EndOfReportPeriodJobHasRun && model.EndOfReportPeriodJobHasRun)
+            var wasClosed = entity.EndOfReportPeriodJobHasRun;
+            var closesInThisUpdate = !wasClosed && model.EndOfReportPeriodJobHasRun;
+            if (closesInThisUpdate || (wasClosed && enableSubmissionChanged))
             {
                 RequestStatusRefresh(entity.Id);
             }

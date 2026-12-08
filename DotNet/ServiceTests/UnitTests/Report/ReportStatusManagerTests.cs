@@ -320,6 +320,42 @@ public class ReportStatusManagerTests
     }
 
     [Theory]
+    [InlineData(true, true, false, true, 1)]
+    [InlineData(true, true, true, false, 1)]
+    [InlineData(true, true, true, true, 0)]
+    [InlineData(false, true, false, true, 1)]
+    [InlineData(false, false, false, true, 0)]
+    public async Task UpdateSchedule_QueuesStatusRefreshForClosureOrClosedSubmissionChange(
+        bool wasClosed, bool isClosed, bool previousEnableSubmission, bool enableSubmission, int expectedRequests)
+    {
+        var cancellationToken = CancellationToken.None;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(cancellationToken);
+        var options = new DbContextOptionsBuilder<ReportDbContext>().UseSqlite(connection).Options;
+        await using var dbContext = new ReportDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+
+        var schedule = new ReportSchedule
+        {
+            FacilityId = "facility-a",
+            EndOfReportPeriodJobHasRun = wasClosed,
+            EnableSubmission = previousEnableSubmission
+        };
+        dbContext.ReportSchedule.Add(schedule);
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        var manager = CreateScheduleManager(dbContext);
+        var model = await manager.SingleAsync(row => row.Id == schedule.Id, cancellationToken);
+        model.EndOfReportPeriodJobHasRun = isClosed;
+        model.EnableSubmission = enableSubmission;
+        await manager.UpdateAsync(model, cancellationToken);
+
+        var requestIds = await dbContext.ReportScheduleStatusRefreshRequest
+            .Select(row => row.ReportScheduleId).ToListAsync(cancellationToken);
+        Assert.Equal(Enumerable.Repeat(schedule.Id, expectedRequests), requestIds);
+    }
+
+    [Theory]
     [InlineData(10_001, false, true)]
     [InlineData(40_000, false, false)]
     [InlineData(10_000, true, false)]
