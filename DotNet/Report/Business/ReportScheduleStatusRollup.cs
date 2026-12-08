@@ -9,7 +9,7 @@ internal static class ReportScheduleStatusRollup
     public static async Task RefreshAsync(ReportDbContext dbContext, Guid[] scheduleIds, CancellationToken cancellationToken)
     {
         var rollups = await dbContext.ReportSchedule
-            .Where(schedule => scheduleIds.Contains(schedule.Id) && schedule.ReportStatus != ReportStatus.Canceled)
+            .Where(schedule => scheduleIds.Contains(schedule.Id) && schedule.IsDeleted != true)
             .Select(schedule => new
             {
                 schedule.Id,
@@ -38,7 +38,7 @@ internal static class ReportScheduleStatusRollup
             var matchingScheduleIds = group.Select(rollup => rollup.Id).ToArray();
             await dbContext.ReportSchedule
                 .Where(schedule => matchingScheduleIds.Contains(schedule.Id) &&
-                    schedule.ReportStatus != ReportStatus.Canceled && schedule.ReportStatus != status)
+                    schedule.IsDeleted != true && schedule.ReportStatus != status)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(schedule => schedule.ReportStatus, status), cancellationToken);
         }
     }

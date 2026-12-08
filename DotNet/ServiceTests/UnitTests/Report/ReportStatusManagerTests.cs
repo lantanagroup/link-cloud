@@ -424,6 +424,52 @@ public class ReportStatusManagerTests
         Assert.Equal(scheduleId, await dbContext.ReportScheduleStatusRefreshRequest.Select(row => row.ReportScheduleId).SingleAsync(cancellationToken));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RollupJob_SkipsDeletedSchedulesAndRecalculatesAfterRestore(bool restoreByFacility)
+    {
+        var cancellationToken = CancellationToken.None;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(cancellationToken);
+        var options = new DbContextOptionsBuilder<ReportDbContext>().UseSqlite(connection).Options;
+        await using var dbContext = new ReportDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+
+        var schedule = new ReportSchedule
+        {
+            FacilityId = "facility-a",
+            Status = ScheduleStatus.Submitted,
+            EnableSubmission = true,
+            EndOfReportPeriodJobHasRun = true
+        };
+        dbContext.ReportSchedule.Add(schedule);
+        var manager = CreateScheduleManager(dbContext);
+        manager.RequestStatusRefresh(schedule.Id);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await manager.SoftDeleteByReportTrackingIdAsync(schedule.Id, cancellationToken);
+
+        await RunRollupAsync(dbContext);
+
+        Assert.Empty(await dbContext.ReportScheduleStatusRefreshRequest.ToListAsync(cancellationToken));
+        var deletedSchedule = await manager.SingleAsync(row => row.Id == schedule.Id, cancellationToken);
+        Assert.Equal(ReportStatus.Pending, deletedSchedule.ReportStatus);
+        Assert.Equal(ReportStatus.Canceled, deletedSchedule.ToApiModel().ReportStatus);
+        var summary = await manager.GetReportSummary(schedule.Id.ToString(), cancellationToken);
+        Assert.Equal(ReportStatus.Canceled, summary!.ReportStatus);
+
+        if (restoreByFacility)
+            await manager.UpdateReportsDeletedStatusForFacility(schedule.FacilityId, false, cancellationToken);
+        else
+            await manager.RestoreByReportTrackingIdAsync(schedule.Id, cancellationToken);
+
+        var request = Assert.Single(await dbContext.ReportScheduleStatusRefreshRequest.ToListAsync(cancellationToken));
+        Assert.Equal(schedule.Id, request.ReportScheduleId);
+        await RunRollupAsync(dbContext);
+        var restoredSchedule = await manager.SingleAsync(row => row.Id == schedule.Id, cancellationToken);
+        Assert.Equal(ReportStatus.Completed, restoredSchedule.ToApiModel().ReportStatus);
+    }
+
     private static ReportScheduledManager CreateScheduleManager(ReportDbContext dbContext) =>
         new(dbContext, NullLogger<ReportScheduledManager>.Instance, Mock.Of<IQuartzJobHelper>(), Mock.Of<IReportPopulationManager>());
 

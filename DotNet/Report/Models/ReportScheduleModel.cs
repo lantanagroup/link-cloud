@@ -72,7 +72,7 @@ public class ReportScheduleModel
             ReportEndDate = ReportEndDate.UtcDateTime,
             SubmitReportDateTime = SubmitReportDateTime,
             Status = Status,
-            ReportStatus = ReportStatus,
+            ReportStatus = IsDeleted == true ? LifecycleReportStatus.Canceled : ReportStatus,
             AdHocType = AdHocType,
             EndOfReportPeriodJobHasRun = EndOfReportPeriodJobHasRun,
             EnableSubmission = EnableSubmission,

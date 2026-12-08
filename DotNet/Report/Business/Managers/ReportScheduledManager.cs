@@ -13,6 +13,7 @@ using LantanaGroup.Link.Shared.Application.Utilities;
 using LinqKit;
 using Microsoft.EntityFrameworkCore;
 using System.Linq.Expressions;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 
 namespace LantanaGroup.Link.Report.Domain.Managers
 {
@@ -453,6 +454,10 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 r.ModifyDate = now.UtcDateTime;
                 // Scheduled reports have not finished, so the delete date is their retention clock.
                 r.SoftDeletedDate = deleted ? now : null;
+                if (!deleted)
+                {
+                    RequestStatusRefresh(r.Id);
+                }
             }
 
             // The reports are tracked, so SaveChanges writes only the columns set above. Update would write every
@@ -496,6 +501,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     else
                     {
                         r.SoftDeletedDate = null;
+                        RequestStatusRefresh(r.Id);
                     }
                 }
 
@@ -583,6 +589,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             entity.IsDeleted = false;
             entity.ModifyDate = DateTime.UtcNow;
             entity.SoftDeletedDate = null;
+            RequestStatusRefresh(entity.Id);
             await _context.SaveChangesAsync(cancellationToken);
         }
 
@@ -658,7 +665,9 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                                       reportSchedule.Status == ScheduleStatus.EndOfPeriod
                                     ? ReportStatus.Pending
                                     : ReportStatus.Unknown,
-                            ReportStatus = reportSchedule.ReportStatus,
+                            ReportStatus = reportSchedule.IsDeleted == true
+                                ? LifecycleReportStatus.Canceled
+                                : reportSchedule.ReportStatus,
                             PatientCount = reportSchedule.ReportEntries.Count(),
                             InitialPopulationCount = reportSchedule.ReportPopulations
                                 .SelectMany(reportPopulation => reportPopulation.GroupPopulations)
