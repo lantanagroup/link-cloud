@@ -30,8 +30,8 @@ steps:
       fi
 
       # Counted from the previous release, never this one, so the gold vX.Y.Z tag does not reset N
-      # on a rebuild of the gold commit.
-      PREVIOUS=$(git describe --tags --abbrev=0 --match 'v[0-9]*' \
+      # on a rebuild of the gold commit. Pre-release tags (any with a hyphen) are not releases.
+      PREVIOUS=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*-*' \
         --exclude "v${XYZ}" --exclude "v${XYZ}.*" HEAD 2>/dev/null || true)
       if [ -z "${PREVIOUS}" ]; then
         echo "##vso[task.logissue type=warning]No earlier release tag is reachable; using build number 0."
@@ -41,10 +41,12 @@ steps:
       fi
 
       # Each part of an assembly or file version is a 16-bit number, and the compiler rejects 65535.
-      if [ "${N}" -gt 65534 ]; then
-        echo "##vso[task.logissue type=error]${N} commits since ${PREVIOUS} is more than 65534."
-        exit 1
-      fi
+      for PART in ${XYZ//./ } ${N}; do
+        if (( 10#${PART} > 65534 )); then
+          echo "##vso[task.logissue type=error]Version ${XYZ}.${N} has a part above 65534."
+          exit 1
+        fi
+      done
 
       if [ "${BUILD_REASON}" = "ResourceTrigger" ] && [[ "${TRIGGER_RUN_NAME}" =~ ^[0-9]{8}-[0-9]{4}$ ]]; then
         STAMP="${TRIGGER_RUN_NAME}"
