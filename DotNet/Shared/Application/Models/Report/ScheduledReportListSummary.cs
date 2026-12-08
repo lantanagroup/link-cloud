@@ -1,4 +1,5 @@
 ﻿using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 
 namespace LantanaGroup.Link.Shared.Application.Models.Report;
 
@@ -27,6 +28,7 @@ public class ScheduledReportListSummary
     /// summary. See <c>ReportScheduleApiModel.StuckSince</c>.
     /// </summary>
     public DateTimeOffset? StuckSince { get; set; }
+    public ReportStatus? ReportStatus { get; set; }
 }
 
 public class ScheduledReportMetrics

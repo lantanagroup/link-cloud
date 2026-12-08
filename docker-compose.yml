@@ -1035,9 +1035,10 @@ services:
   validation:
     image: link-validation
     container_name: link-validation
+    mem_limit: ${LINK_VALIDATION_MEMORY_LIMIT:-8g}
     environment:
       SPRING_PROFILES_ACTIVE: docker
-      # 75% of the container cgroup limit (mem_limit below, or the platform memory
+      # 75% of the container cgroup limit (mem_limit above, or the platform memory
       # limit in deployed environments). Do not set -Xmx here; it would cap production.
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75.0"
       spring.datasource.password: ${LINK_DB_PASS}
@@ -1076,7 +1077,7 @@ services:
     container_name: mock-fhir-server
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
-      MockFhirServer__PreGeneratedPatientCount: 10
+      MockFhirServer__PreGeneratedPatientCount: 20000
       MockFhirServer__ResourcesPerPatient: 10
       MockFhirServer__ClinicalPeriodStart: "2026-01-01"
       MockFhirServer__ClinicalPeriodEnd: "2026-01-31"

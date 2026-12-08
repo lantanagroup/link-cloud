@@ -41,6 +41,11 @@ public class RetryJob : IJob
                 CompressionType = CompressionType.Zstd
             };
 
+            if (retryModel.Topic == nameof(KafkaTopic.ReportStatusUpdated))
+            {
+                config.Partitioner = Partitioner.Murmur2Random;
+            }
+
             Headers headers = new Headers();
 
             foreach (var header in retryModel.Headers)
