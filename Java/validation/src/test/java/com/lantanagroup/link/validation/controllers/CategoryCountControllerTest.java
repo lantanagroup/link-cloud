@@ -43,7 +43,7 @@ class CategoryCountControllerTest {
                         "facility-1",
                         "report-1",
                         OffsetDateTime.parse("2026-10-21T12:00:00Z"),
-                        List.of(new CategoryCountModel("category-a", "Category A", false, true, 7)))));
+                        List.of(new CategoryCountModel("category-a", "Category A", false, true, 7, null)))));
 
         mockMvc.perform(get(URL))
                 .andExpect(status().isOk())
