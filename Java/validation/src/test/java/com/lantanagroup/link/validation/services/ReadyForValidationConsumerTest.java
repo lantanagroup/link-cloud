@@ -10,7 +10,13 @@ import com.lantanagroup.link.shared.services.ReportClient;
 import com.lantanagroup.link.validation.configs.PreQualificationConfig;
 import com.lantanagroup.link.validation.entities.Category;
 import com.lantanagroup.link.validation.entities.Result;
+import com.lantanagroup.link.validation.enums.RubricResultStatus;
+import com.lantanagroup.link.validation.models.SubjectDto;
+import com.lantanagroup.link.validation.models.ValidationResultEnvelope;
+import com.lantanagroup.link.validation.records.BridgeOutcome;
 import com.lantanagroup.link.validation.records.ReadyForValidation;
+import com.lantanagroup.link.validation.records.ShadowCompareEvent;
+import com.lantanagroup.link.validation.records.ShadowFindingDto;
 import com.lantanagroup.link.validation.records.ValidationComplete;
 import com.lantanagroup.link.validation.repositories.CategoryRepository;
 import com.lantanagroup.link.validation.repositories.CategoryRuleRepository;
@@ -32,6 +38,7 @@ import java.io.InputStream;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -54,17 +61,29 @@ public class ReadyForValidationConsumerTest {
     @Mock private ValidationService validationService;
     @Mock private CategorizationService categorizationService;
     @Mock private ResultRepository resultRepository;
+    @Mock private ResultService resultService;
+    @Mock private CategoryCountService categoryCountService;
     @Mock private KafkaTemplate<String, ValidationComplete> validationCompleteTemplate;
     @Mock private ValidationMetrics validationMetrics;
     @Mock private BlobStorageService blobStorageService;
     @Mock private ConsumerRecordRecoverer recoverer;
+    @Mock private RubricExecutionService rubricExecutionService;
+    @Mock private LegacyResultMapper legacyResultMapper;
+    @Mock private KafkaTemplate<String, ShadowCompareEvent> shadowCompareEventTemplate;
+    @Mock private ShadowFindingsStore shadowFindingsStore;
+
+    private static final String RUBRIC_ID = "measure-report-submission-v1";
 
     private ReadyForValidationConsumer consumer;
     private ReadyForValidationConsumer consumerWithoutBlobStorage;
+    private ReadyForValidationConsumer consumerWithBridgeEnabled;
+    private ReadyForValidationConsumer consumerWithShadowEnabled;
+    private ReadyForValidationConsumer consumerWithBridgeAndShadowEnabled;
 
     // Real instances (no deps); the flag defaults to false so the append path is off by default.
     private PreQualificationConfig preQualificationConfig;
     private PreQualOperationOutcomeBuilder preQualOperationOutcomeBuilder;
+    private ObjectMapper objectMapper;
 
     private Bundle bundle;
 
@@ -73,18 +92,28 @@ public class ReadyForValidationConsumerTest {
     void setUp() throws Exception {
         preQualificationConfig = new PreQualificationConfig();
         preQualOperationOutcomeBuilder = new PreQualOperationOutcomeBuilder();
+        objectMapper = new ObjectMapper();
 
         consumer = new ReadyForValidationConsumer(
                 fhirContext,
                 reportClient,
                 validationService,
                 categorizationService,
-                resultRepository,
+                resultService,
+                categoryCountService,
                 validationCompleteTemplate,
                 validationMetrics,
                 Optional.of(blobStorageService),
                 preQualificationConfig,
                 preQualOperationOutcomeBuilder,
+                rubricExecutionService,
+                legacyResultMapper,
+                objectMapper,
+                shadowCompareEventTemplate,
+                shadowFindingsStore,
+                false,
+                RUBRIC_ID,
+                false,
                 recoverer);
 
         consumerWithoutBlobStorage = new ReadyForValidationConsumer(
@@ -92,12 +121,87 @@ public class ReadyForValidationConsumerTest {
                 reportClient,
                 validationService,
                 categorizationService,
-                resultRepository,
+                resultService,
+                categoryCountService,
                 validationCompleteTemplate,
                 validationMetrics,
                 Optional.empty(),
                 preQualificationConfig,
                 preQualOperationOutcomeBuilder,
+                rubricExecutionService,
+                legacyResultMapper,
+                objectMapper,
+                shadowCompareEventTemplate,
+                shadowFindingsStore,
+                false,
+                RUBRIC_ID,
+                false,
+                recoverer);
+
+        consumerWithBridgeEnabled = new ReadyForValidationConsumer(
+                fhirContext,
+                reportClient,
+                validationService,
+                categorizationService,
+                resultService,
+                categoryCountService,
+                validationCompleteTemplate,
+                validationMetrics,
+                Optional.of(blobStorageService),
+                preQualificationConfig,
+                preQualOperationOutcomeBuilder,
+                rubricExecutionService,
+                legacyResultMapper,
+                objectMapper,
+                shadowCompareEventTemplate,
+                shadowFindingsStore,
+                true,
+                RUBRIC_ID,
+                false,
+                recoverer);
+
+        consumerWithShadowEnabled = new ReadyForValidationConsumer(
+                fhirContext,
+                reportClient,
+                validationService,
+                categorizationService,
+                resultService,
+                categoryCountService,
+                validationCompleteTemplate,
+                validationMetrics,
+                Optional.of(blobStorageService),
+                preQualificationConfig,
+                preQualOperationOutcomeBuilder,
+                rubricExecutionService,
+                legacyResultMapper,
+                objectMapper,
+                shadowCompareEventTemplate,
+                shadowFindingsStore,
+                false,
+                RUBRIC_ID,
+                true,
+                recoverer);
+
+        consumerWithBridgeAndShadowEnabled = new ReadyForValidationConsumer(
+                fhirContext,
+                reportClient,
+                validationService,
+                categorizationService,
+                resultService,
+                categoryCountService,
+                validationCompleteTemplate,
+                validationMetrics,
+                Optional.of(blobStorageService),
+                preQualificationConfig,
+                preQualOperationOutcomeBuilder,
+                rubricExecutionService,
+                legacyResultMapper,
+                objectMapper,
+                shadowCompareEventTemplate,
+                shadowFindingsStore,
+                true,
+                RUBRIC_ID,
+                true,
                 recoverer);
 
         bundle = new Bundle();
@@ -106,6 +210,10 @@ public class ReadyForValidationConsumerTest {
         CompletableFuture<SendResult<String, ValidationComplete>> future = mock(CompletableFuture.class);
         lenient().when(validationCompleteTemplate.send(any(ProducerRecord.class))).thenReturn(future);
         lenient().when(future.get()).thenReturn(null);
+
+        // Default shadow-event send stub: a real, already-completed future so whenComplete(...) runs inline.
+        lenient().when(shadowCompareEventTemplate.send(any(ProducerRecord.class)))
+                .thenReturn(CompletableFuture.completedFuture(null));
     }
 
     // -------------------------------------------------------------------------
@@ -298,7 +406,7 @@ public class ReadyForValidationConsumerTest {
 
         consumer.process(buildRecord(null));
 
-        verify(resultRepository).saveAll(List.of(submittedResult));
+        verify(resultService).replacePatientResults(FACILITY_ID, REPORT_ID, PATIENT_ID, List.of(submittedResult));
     }
 
     @Test
@@ -309,11 +417,11 @@ public class ReadyForValidationConsumerTest {
 
         consumer.process(buildRecord(null));
 
-        verify(resultRepository).saveAll(List.of(result));
+        verify(resultService).replacePatientResults(FACILITY_ID, REPORT_ID, PATIENT_ID, List.of(result));
     }
 
     @Test
-    void process_noSubmitEnabledCategories_doesNotSaveResults() throws Exception {
+    void process_noSubmitEnabledCategories_replacesWithNoResults() throws Exception {
         Result nonSubmittedResult = resultWithCategories(List.of(categoryWithSubmit(false)));
         Result uncategorizedResult = resultWithCategories(Collections.emptyList());
         stubRestRetrieval();
@@ -321,33 +429,72 @@ public class ReadyForValidationConsumerTest {
 
         consumer.process(buildRecord(null));
 
-        verify(resultRepository, never()).saveAll(anyList());
+        verify(resultService).replacePatientResults(FACILITY_ID, REPORT_ID, PATIENT_ID, List.of());
     }
 
     @Test
-    void process_withNoResults_stillCategorizesAndDoesNotPersistEmptyList() throws Exception {
+    void process_recordsCountsFromEveryResult() throws Exception {
+        Result submittedResult = resultWithCategories(List.of(categoryWithSubmit(true)));
+        Result nonSubmittedResult = resultWithCategories(List.of(categoryWithSubmit(false)));
+        Result uncategorizedResult = resultWithCategories(Collections.emptyList());
+        List<Result> results = List.of(submittedResult, nonSubmittedResult, uncategorizedResult);
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(results);
+
+        consumer.process(buildRecord(null));
+
+        verify(categoryCountService).recordPatientCounts(FACILITY_ID, REPORT_ID, PATIENT_ID, results);
+    }
+
+    @Test
+    void process_withNoResults_stillRecordsCounts() throws Exception {
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());
+
+        consumer.process(buildRecord(null));
+
+        verify(categoryCountService).recordPatientCounts(FACILITY_ID, REPORT_ID, PATIENT_ID, Collections.emptyList());
+    }
+
+    @Test
+    void process_whenRecordingCountsFails_doesNotSaveResults() throws Exception {
+        Result submittedResult = resultWithCategories(List.of(categoryWithSubmit(true)));
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(List.of(submittedResult));
+        doThrow(new IllegalStateException("count write failed"))
+                .when(categoryCountService)
+                .recordPatientCounts(any(), any(), any(), anyList());
+
+        assertThrows(IllegalStateException.class, () -> consumer.process(buildRecord(null)));
+
+        verify(resultService, never()).replacePatientResults(any(), any(), any(), anyList());
+    }
+
+    @Test
+    void process_withNoResults_stillCategorizesAndReplacesWithNoResults() throws Exception {
         stubRestRetrieval();
         when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());
 
         consumer.process(buildRecord(null));
 
         verify(categorizationService).categorize(Collections.emptyList());
-        verify(resultRepository, never()).saveAll(anyList());
+        verify(resultService).replacePatientResults(FACILITY_ID, REPORT_ID, PATIENT_ID, Collections.emptyList());
     }
 
     @Test
     void process_inactiveCodeResult_isCategorizedAsInactiveCodeAndPersisted() throws Exception {
         // Wire a real CategorizationService backed by the shipped categories.json so this exercises the
-        // actual message -> inactive_code category -> saveAll path for an inactive-code finding.
+        // actual message -> inactive_code category -> persistence path for an inactive-code finding.
         CategoryRepository categoryRepository = mock(CategoryRepository.class);
         when(categoryRepository.findAll()).thenReturn(CategoryFixtures.loadShippedCategories());
         CategorizationService realCategorizationService = new CategorizationService(
                 new ObjectMapper(), categoryRepository, mock(CategoryRuleRepository.class), resultRepository);
 
         ReadyForValidationConsumer consumerWithRealCategorization = new ReadyForValidationConsumer(
-                fhirContext, reportClient, validationService, realCategorizationService, resultRepository,
-                validationCompleteTemplate, validationMetrics, Optional.of(blobStorageService),
-                preQualificationConfig, preQualOperationOutcomeBuilder, recoverer);
+                fhirContext, reportClient, validationService, realCategorizationService, resultService,
+                categoryCountService, validationCompleteTemplate, validationMetrics, Optional.of(blobStorageService),
+                preQualificationConfig, preQualOperationOutcomeBuilder, rubricExecutionService,
+                legacyResultMapper, objectMapper, shadowCompareEventTemplate, shadowFindingsStore, false, RUBRIC_ID, false, recoverer);
 
         Result inactiveResult = new Result();
         inactiveResult.setMessage("The concept '423666004' has a status of inactive and its use should be reviewed.");
@@ -360,7 +507,7 @@ public class ReadyForValidationConsumerTest {
         assertTrue(
                 inactiveResult.getCategories().stream().anyMatch(c -> "missing_active_encounter_type_code".equals(c.getId())),
                 "Inactive-code result should be categorized as inactive_code");
-        verify(resultRepository).saveAll(List.of(inactiveResult));
+        verify(resultService).replacePatientResults(FACILITY_ID, REPORT_ID, PATIENT_ID, List.of(inactiveResult));
     }
 
     // -------------------------------------------------------------------------
@@ -698,5 +845,308 @@ public class ReadyForValidationConsumerTest {
         consumer.process(buildRecord(null));
 
         verify(blobStorageService, never()).appendResource(anyString(), anyString());
+    }
+
+    // -------------------------------------------------------------------------
+    // Rubric bridge (ADR-0003 step 2)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void process_bridgeEnabled_callsRubricEngineInsteadOfLegacyValidation() throws Exception {
+        stubRestRetrieval();
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder().build();
+        when(rubricExecutionService.evaluate(eq(RUBRIC_ID), isNull(), any(SubjectDto.class), any(Bundle.class), eq(true), isNull()))
+                .thenReturn(envelope);
+        when(legacyResultMapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID))
+                .thenReturn(new BridgeOutcome(Collections.emptyList(), RubricResultStatus.ACCEPTABLE));
+
+        consumerWithBridgeEnabled.process(buildRecord(null));
+
+        verify(rubricExecutionService).evaluate(eq(RUBRIC_ID), isNull(), any(SubjectDto.class), any(Bundle.class), eq(true), isNull());
+        verify(validationService, never()).validate(any(), any(), any());
+        verify(categorizationService, never()).categorize(any());
+    }
+
+    @Test
+    void process_bridgeEnabled_requestCarriesSubjectIdentifiers() throws Exception {
+        stubRestRetrieval();
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder().build();
+        ArgumentCaptor<SubjectDto> captor = ArgumentCaptor.forClass(SubjectDto.class);
+        when(rubricExecutionService.evaluate(eq(RUBRIC_ID), isNull(), captor.capture(), any(Bundle.class), eq(true), isNull()))
+                .thenReturn(envelope);
+        when(legacyResultMapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID))
+                .thenReturn(new BridgeOutcome(Collections.emptyList(), RubricResultStatus.ACCEPTABLE));
+
+        consumerWithBridgeEnabled.process(buildRecord(null));
+
+        assertEquals(FACILITY_ID, captor.getValue().getFacilityId());
+        assertEquals(PATIENT_ID, captor.getValue().getPatientId());
+        assertEquals(REPORT_ID, captor.getValue().getReportId());
+    }
+
+    @Test
+    void process_bridgeEnabled_replacesMappedPatientResults() throws Exception {
+        stubRestRetrieval();
+        Result mapped = resultWithCategories(List.of(categoryWithAcceptable(true)));
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder().build();
+        when(rubricExecutionService.evaluate(eq(RUBRIC_ID), isNull(), any(SubjectDto.class), any(Bundle.class), eq(true), isNull()))
+                .thenReturn(envelope);
+        when(legacyResultMapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID))
+                .thenReturn(new BridgeOutcome(List.of(mapped), RubricResultStatus.ACCEPTABLE));
+
+        consumerWithBridgeEnabled.process(buildRecord(null));
+
+        verify(resultService).replacePatientResults(FACILITY_ID, REPORT_ID, PATIENT_ID, List.of(mapped));
+    }
+
+    // -------------------------------------------------------------------------
+    // Rubric bridge: isValid derived from the rubric interpretation
+    // -------------------------------------------------------------------------
+
+    /**
+     * Runs the bridge path with the rubric engine mapped to {@code outcome} and returns the
+     * ValidationComplete that was produced, so the isValid derivation can be asserted directly.
+     */
+    @SuppressWarnings("unchecked")
+    private ValidationComplete captureBridgeValidationComplete(BridgeOutcome outcome) throws Exception {
+        stubRestRetrieval();
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder().build();
+        when(rubricExecutionService.evaluate(eq(RUBRIC_ID), isNull(), any(SubjectDto.class), any(Bundle.class), eq(true), isNull()))
+                .thenReturn(envelope);
+        when(legacyResultMapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID)).thenReturn(outcome);
+
+        ArgumentCaptor<ProducerRecord<String, ValidationComplete>> captor =
+                ArgumentCaptor.forClass(ProducerRecord.class);
+        CompletableFuture<SendResult<String, ValidationComplete>> future = mock(CompletableFuture.class);
+        when(validationCompleteTemplate.send(captor.capture())).thenReturn(future);
+        when(future.get()).thenReturn(null);
+
+        consumerWithBridgeEnabled.process(buildRecord(null));
+        return captor.getValue().value();
+    }
+
+    @Test
+    void process_bridgeEnabled_acceptableStatus_producesValidTrue() throws Exception {
+        assertTrue(captureBridgeValidationComplete(
+                new BridgeOutcome(List.of(), RubricResultStatus.ACCEPTABLE)).isValid());
+    }
+
+    @Test
+    void process_bridgeEnabled_acceptableWithWarningsStatus_producesValidTrue() throws Exception {
+        assertTrue(captureBridgeValidationComplete(
+                new BridgeOutcome(List.of(), RubricResultStatus.ACCEPTABLE_WITH_WARNINGS)).isValid());
+    }
+
+    @Test
+    void process_bridgeEnabled_inconclusiveStatus_producesValidTrue() throws Exception {
+        // An unresolvable-binding "not-evaluated" verdict is neutral, not a data failure -> still valid.
+        assertTrue(captureBridgeValidationComplete(
+                new BridgeOutcome(List.of(), RubricResultStatus.INCONCLUSIVE)).isValid());
+    }
+
+    @Test
+    void process_bridgeEnabled_unacceptableStatus_producesValidFalse() throws Exception {
+        // Fails even though the mapped result carries an "acceptable" category, proving the gate now
+        // follows the rubric status rather than the legacy category rollup.
+        Result mapped = resultWithCategories(List.of(categoryWithAcceptable(true)));
+        assertFalse(captureBridgeValidationComplete(
+                new BridgeOutcome(List.of(mapped), RubricResultStatus.UNACCEPTABLE)).isValid());
+    }
+
+    @Test
+    void process_bridgeEnabled_nullStatus_fallsBackToCategoryRollup() throws Exception {
+        // No rubric status (e.g. a bridge run with no findings) -> fall back to the category rollup.
+        Result unacceptable = resultWithCategories(List.of(categoryWithAcceptable(false)));
+        assertFalse(captureBridgeValidationComplete(
+                new BridgeOutcome(List.of(unacceptable), null)).isValid());
+
+        Result acceptable = resultWithCategories(List.of(categoryWithAcceptable(true)));
+        assertTrue(captureBridgeValidationComplete(
+                new BridgeOutcome(List.of(acceptable), null)).isValid());
+    }
+
+    // -------------------------------------------------------------------------
+    // Shadow-run (ADR-0003 shadow-compare)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void process_shadowDisabled_neverPublishesShadowCompareEvent() throws Exception {
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());
+
+        consumer.process(buildRecord(null));
+
+        verifyNoInteractions(shadowCompareEventTemplate);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void process_shadowEnabledBridgeOff_publishesEventWithRanNewEngineFalse() throws Exception {
+        Result result = resultWithCategories(List.of(categoryWithAcceptable(true)));
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(List.of(result));
+
+        ArgumentCaptor<ProducerRecord<String, ShadowCompareEvent>> captor =
+                ArgumentCaptor.forClass(ProducerRecord.class);
+        when(shadowCompareEventTemplate.send(captor.capture()))
+                .thenReturn(CompletableFuture.completedFuture(null));
+
+        consumerWithShadowEnabled.process(buildRecord(null, true));
+
+        ShadowCompareEvent event = captor.getValue().value();
+        assertFalse(event.isRanNewEngine());
+        assertEquals(1, event.getAuthoritativeResult().size());
+        assertEquals(Boolean.TRUE, event.getAuthoritativeValid(), "the primary engine's verdict travels with the event");
+        assertEquals(FACILITY_ID, captor.getValue().key());
+        assertNull(event.getRequestId(), "legacy engine has no request id to share, unlike the rubric engine");
+        assertEquals(CORRELATION_ID, event.getCorrelationId(),
+                "correlationId read from the ReadyForValidation header must reach the shadow comparison event");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void process_shadowEnabledBridgeOn_publishesEventWithRanNewEngineTrue() throws Exception {
+        stubRestRetrieval();
+        UUID rubricRequestId = UUID.randomUUID();
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder().requestId(rubricRequestId).build();
+        when(rubricExecutionService.evaluate(eq(RUBRIC_ID), isNull(), any(SubjectDto.class), any(Bundle.class), eq(true), eq(CORRELATION_ID)))
+                .thenReturn(envelope);
+        when(legacyResultMapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID))
+                .thenReturn(new BridgeOutcome(Collections.emptyList(), RubricResultStatus.ACCEPTABLE));
+
+        ArgumentCaptor<ProducerRecord<String, ShadowCompareEvent>> captor =
+                ArgumentCaptor.forClass(ProducerRecord.class);
+        when(shadowCompareEventTemplate.send(captor.capture()))
+                .thenReturn(CompletableFuture.completedFuture(null));
+
+        consumerWithBridgeAndShadowEnabled.process(buildRecord(null, true));
+
+        ShadowCompareEvent event = captor.getValue().value();
+        assertTrue(event.isRanNewEngine());
+        assertEquals(Boolean.TRUE, event.getAuthoritativeValid(), "an ACCEPTABLE rubric status is a pass");
+        assertEquals(rubricRequestId, event.getRequestId(),
+                "the rubric engine's own request id (already on its rubric_result row) should be forwarded as-is");
+        assertEquals(CORRELATION_ID, event.getCorrelationId(),
+                "correlationId read from the ReadyForValidation header must reach the shadow comparison event");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void process_shadowEventSendThrowsSynchronously_doesNotPropagateAndValidationCompleteAlreadySent() throws Exception {
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());
+        when(shadowCompareEventTemplate.send(any(ProducerRecord.class)))
+                .thenThrow(new RuntimeException("broker unavailable"));
+
+        ArgumentCaptor<ProducerRecord<String, ValidationComplete>> vcCaptor =
+                ArgumentCaptor.forClass(ProducerRecord.class);
+        CompletableFuture<SendResult<String, ValidationComplete>> future = mock(CompletableFuture.class);
+        when(validationCompleteTemplate.send(vcCaptor.capture())).thenReturn(future);
+        when(future.get()).thenReturn(null);
+
+        assertDoesNotThrow(() -> consumerWithShadowEnabled.process(buildRecord(null)));
+
+        assertEquals(PATIENT_ID, vcCaptor.getValue().value().getPatientId());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void process_shadowEventSendFailsAsynchronously_doesNotPropagate() throws Exception {
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());
+        CompletableFuture<SendResult<String, ShadowCompareEvent>> failed = new CompletableFuture<>();
+        failed.completeExceptionally(new RuntimeException("send failed"));
+        when(shadowCompareEventTemplate.send(any(ProducerRecord.class))).thenReturn(failed);
+
+        assertDoesNotThrow(() -> consumerWithShadowEnabled.process(buildRecord(null)));
+    }
+
+    // -------------------------------------------------------------------------
+    // Shadow findings claim check
+    // -------------------------------------------------------------------------
+
+    private static final String FINDINGS_BLOB = "shadow-compare/facility-1/report-1/patient-1/x.json";
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void process_shadowEnabledWithBlobStorage_sendsTheBlobNameInsteadOfTheFindings() throws Exception {
+        Result result = resultWithCategories(List.of(categoryWithAcceptable(true)));
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(List.of(result));
+        when(shadowFindingsStore.store(eq(FACILITY_ID), eq(REPORT_ID), eq(PATIENT_ID), anyList())).thenReturn(FINDINGS_BLOB);
+        ArgumentCaptor<ProducerRecord<String, ShadowCompareEvent>> captor = ArgumentCaptor.forClass(ProducerRecord.class);
+        when(shadowCompareEventTemplate.send(captor.capture())).thenReturn(CompletableFuture.completedFuture(null));
+
+        consumerWithShadowEnabled.process(buildRecord(null));
+
+        ArgumentCaptor<List<ShadowFindingDto>> stored = ArgumentCaptor.forClass(List.class);
+        verify(shadowFindingsStore).store(eq(FACILITY_ID), eq(REPORT_ID), eq(PATIENT_ID), stored.capture());
+        assertEquals(1, stored.getValue().size());
+        ShadowCompareEvent event = captor.getValue().value();
+        assertEquals(FINDINGS_BLOB, event.getAuthoritativeResultBlobName());
+        assertNull(event.getAuthoritativeResult(), "the findings travel in the blob, not on the event");
+        verify(shadowFindingsStore, never()).delete(any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void process_shadowEnabledWithoutBlobStorage_sendsTheFindingsOnTheEvent() throws Exception {
+        Result result = resultWithCategories(List.of(categoryWithAcceptable(true)));
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(List.of(result));
+        // The store answers null when no blob storage is configured.
+        when(shadowFindingsStore.store(any(), any(), any(), anyList())).thenReturn(null);
+        ArgumentCaptor<ProducerRecord<String, ShadowCompareEvent>> captor = ArgumentCaptor.forClass(ProducerRecord.class);
+        when(shadowCompareEventTemplate.send(captor.capture())).thenReturn(CompletableFuture.completedFuture(null));
+
+        consumerWithShadowEnabled.process(buildRecord(null));
+
+        ShadowCompareEvent event = captor.getValue().value();
+        assertNull(event.getAuthoritativeResultBlobName());
+        assertEquals(1, event.getAuthoritativeResult().size());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void process_findingsUploadFails_skipsTheShadowButStillSendsValidationComplete() throws Exception {
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());
+        when(shadowFindingsStore.store(any(), any(), any(), anyList())).thenThrow(new RuntimeException("ABS down"));
+        ArgumentCaptor<ProducerRecord<String, ValidationComplete>> vcCaptor = ArgumentCaptor.forClass(ProducerRecord.class);
+        CompletableFuture<SendResult<String, ValidationComplete>> future = mock(CompletableFuture.class);
+        when(validationCompleteTemplate.send(vcCaptor.capture())).thenReturn(future);
+
+        assertDoesNotThrow(() -> consumerWithShadowEnabled.process(buildRecord(null)));
+
+        assertEquals(PATIENT_ID, vcCaptor.getValue().value().getPatientId());
+        verifyNoInteractions(shadowCompareEventTemplate);
+    }
+
+    @Test
+    void process_shadowSendThrowsSynchronously_deletesTheFindingsBlob() throws Exception {
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());
+        when(shadowFindingsStore.store(any(), any(), any(), anyList())).thenReturn(FINDINGS_BLOB);
+        when(shadowCompareEventTemplate.send(any(ProducerRecord.class))).thenThrow(new RuntimeException("broker unavailable"));
+
+        assertDoesNotThrow(() -> consumerWithShadowEnabled.process(buildRecord(null)));
+
+        verify(shadowFindingsStore).delete(FINDINGS_BLOB);
+    }
+
+    @Test
+    void process_shadowSendFailsAsynchronously_keepsTheFindingsBlob() throws Exception {
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());
+        when(shadowFindingsStore.store(any(), any(), any(), anyList())).thenReturn(FINDINGS_BLOB);
+        CompletableFuture<SendResult<String, ShadowCompareEvent>> failed = new CompletableFuture<>();
+        // As at delivery.timeout.ms: the broker may have appended the event and only the acknowledgement was lost.
+        failed.completeExceptionally(new org.apache.kafka.common.errors.TimeoutException("Expiring 1 record(s)"));
+        when(shadowCompareEventTemplate.send(any(ProducerRecord.class))).thenReturn(failed);
+
+        assertDoesNotThrow(() -> consumerWithShadowEnabled.process(buildRecord(null)));
+
+        // An appended event could still point at the blob, so it is left for the lifecycle rule.
+        verify(shadowFindingsStore, never()).delete(any());
     }
 }

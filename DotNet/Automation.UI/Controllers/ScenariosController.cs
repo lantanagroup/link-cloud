@@ -60,8 +60,8 @@ public class ScenariosController(
         if (string.IsNullOrWhiteSpace(model.Name))
             return BadRequest("Scenario name is required.");
 
-        if (model.EnableDmrp && string.IsNullOrWhiteSpace(model.NhsnOrganizationId))
-            return BadRequest("NHSN Organization ID is required when DMRP is enabled.");
+        if (model.TestRailCaseId is <= 0)
+            return BadRequest("TestRail case id must be a positive integer.");
 
         var existing = await scenarioStore.GetByIdAsync(model.Id, ct);
         if (existing is { IsSystemScenario: true })
@@ -72,7 +72,7 @@ public class ScenariosController(
         if (model.FacilityConfigurationMode == FacilityConfigurationMode.Facility)
         {
             if (!model.FacilityTemplateId.HasValue)
-                return BadRequest("Select a facility template, or switch to ala carte.");
+                return BadRequest("Select a facility template, or switch to A La Carte.");
 
             var facilityTemplate = await facilityTemplateStore.GetByIdAsync(model.FacilityTemplateId.Value, ct);
             if (facilityTemplate == null)
@@ -93,7 +93,7 @@ public class ScenariosController(
             model.FacilityTemplateId = null;
             model.VendorName = string.IsNullOrWhiteSpace(model.VendorName) ? null : model.VendorName.Trim();
             if (!model.QueryPlanTemplateId.HasValue)
-                return BadRequest("Ala carte needs a query plan.");
+                return BadRequest("A La Carte needs a query plan.");
         }
 
         foreach (var cohort in model.PatientCohorts)
@@ -117,10 +117,6 @@ public class ScenariosController(
         if (importValidation != null)
             return BadRequest(importValidation);
 
-        model.NhsnOrganizationId = string.IsNullOrWhiteSpace(model.NhsnOrganizationId)
-            ? GenerateRandomNhsnOrganizationId()
-            : model.NhsnOrganizationId.Trim();
-        
         model.UpdatedAt = DateTimeOffset.UtcNow;
         if (model.SelectedMeasureIds.Count > 0)
         {
@@ -247,7 +243,7 @@ public class ScenariosController(
 
         var sanitizedFileName = request.File.FileName.SanitizeAndRemove();
 
-        logger.LogInformation("Received imported bundle upload '{FileName}' ({LengthBytes} bytes).", sanitizedFileName, request.File.Length);
+        logger.LogInformation("Received imported bundle upload '{FileName}' ({LengthBytes} bytes).", sanitizedFileName.SanitizeForLog(), request.File.Length);
 
         string json;
         using (var reader = new StreamReader(request.File.OpenReadStream(), Encoding.UTF8))
@@ -264,7 +260,7 @@ public class ScenariosController(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex, "Failed to parse uploaded bundle '{FileName}' as FHIR JSON.", sanitizedFileName);
+            logger.LogWarning(ex, "Failed to parse uploaded bundle '{FileName}' as FHIR JSON.", sanitizedFileName.SanitizeForLog());
             return BadRequest($"Bundle '{request.File.FileName}' could not be parsed as FHIR: {ex.Message}");
         }
 
@@ -345,9 +341,9 @@ public class ScenariosController(
 
         logger.LogInformation(
             "Stored imported bundle '{FileName}' for patient '{PatientId}' in ABS blob '{BlobName}' ({ByteCount} bytes).",
-            request.File.FileName,
-            patientResource.Id,
-            stored.BlobName,
+            request.File.FileName.SanitizeForLog(),
+            patientResource.Id.SanitizeForLog(),
+            stored.BlobName.SanitizeForLog(),
             stored.ByteCount);
 
         return Json(new
@@ -640,13 +636,13 @@ public class ScenariosController(
             Id = Guid.NewGuid(),
             Name = $"{source.Name} (Copy)",
             Description = source.Description,
+            TestRailCaseId = source.TestRailCaseId,
             IsSystemScenario = false,
             ReportMethod = source.ReportMethod,
             SelectedMeasures = [.. source.SelectedMeasures],
             SelectedMeasureIds = [.. source.SelectedMeasureIds],
             Seed = source.Seed,
             PatientCount = source.PatientCount,
-            NhsnOrganizationId = source.NhsnOrganizationId,
             EnableDmrp = source.EnableDmrp,
             PatientCohorts = source.PatientCohorts
                 .Select(c => new PatientCohortDefinition
@@ -719,11 +715,6 @@ public class ScenariosController(
         return Convert.ToHexString(hash);
     }
 
-    private static string GenerateRandomNhsnOrganizationId()
-    {
-        return Random.Shared.Next(10000, 100000).ToString(System.Globalization.CultureInfo.InvariantCulture);
-    }
-
     private async Task<(bool? Exists, string? WarningMessage)> TryCheckPatientExistsAsync(
         string patientId,
         string fileName,
@@ -743,8 +734,8 @@ public class ScenariosController(
             logger.LogWarning(
                 ex,
                 "Failed checking if uploaded patient '{PatientId}' from file '{FileName}' exists on FHIR server.",
-                patientId,
-                sanitizedFileName);
+                patientId.SanitizeForLog(),
+                sanitizedFileName.SanitizeForLog());
 
             var warning =
                 $"Automation UI could not check whether patient '{patientId}' exists on the FHIR server. " +

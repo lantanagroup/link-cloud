@@ -3,6 +3,7 @@ package com.lantanagroup.link.validation.entities;
 import ca.uhn.fhir.validation.ResultSeverityEnum;
 import ca.uhn.fhir.validation.SingleValidationMessage;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import com.lantanagroup.link.validation.services.ProfileAttributedValidationMessage;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -12,6 +13,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 @Getter
@@ -25,6 +28,7 @@ import java.util.function.Function;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class Result {
     private static final Logger logger = LoggerFactory.getLogger(Result.class);
+    private static final Set<String> UNKNOWN_MESSAGE_IDS_LOGGED = ConcurrentHashMap.newKeySet();
 
     @Id
     @SequenceGenerator(name = "result_seq", sequenceName = "result_sequence", allocationSize = 100)
@@ -56,6 +60,13 @@ public class Result {
     @Column(length = 1000)
     private String expression;
 
+    /**
+     * The versioned canonical of the profile that produced this finding, or null for findings that belong to no
+     * profile (base-FHIR and best-practice checks). See LEGLINK-1172.
+     */
+    @Column(length = 1000)
+    private String profile;
+
     @ManyToMany
     @JoinTable(
             name = "result_category",
@@ -70,7 +81,8 @@ public class Result {
                             name = "ix_result_category_result_id_category_id",
                             columnList = "result_id, category_id",
                             unique = true),
-                    @Index(name = "ix_result_category_result_id", columnList = "result_id")
+                    @Index(name = "ix_result_category_result_id", columnList = "result_id"),
+                    @Index(name = "ix_result_category_category_id_result_id", columnList = "category_id, result_id")
             })
     private List<Category> categories;
 
@@ -223,6 +235,9 @@ public class Result {
             case I18nConstants.EXT_VER_URL_NO_MATCH:
             case I18nConstants.EXT_VER_URL_NOT_ALLOWED:
             case I18nConstants.EXT_VER_URL_REVERSION:
+            case I18nConstants.EXTENSION_EXT_VERSION_INVALID:
+            case I18nConstants.EXTENSION_EXT_VERSION_INVALIDID:
+            case I18nConstants.EXTENSION_EXT_VERSION_NOTALLOWED:
             case I18nConstants.EXTENSION_EXT_SUBEXTENSION_INVALID:
             case I18nConstants.EXTENSION_EXT_URL_ABSOLUTE:
             case I18nConstants.EXTENSION_EXT_URL_NOTFOUND:
@@ -458,7 +473,10 @@ public class Result {
                     return OperationOutcome.IssueType.INVARIANT;
                 }
 
-                logger.warn("Unknown message ID: {}", messageId);
+                // Once per id per process: a single resource can produce thousands of findings with the same id.
+                if (UNKNOWN_MESSAGE_IDS_LOGGED.add(messageId)) {
+                    logger.warn("Unknown message ID: {} (its findings get issue type NULL; logged once per id)", messageId);
+                }
                 return OperationOutcome.IssueType.NULL;
         }
     }
@@ -478,6 +496,9 @@ public class Result {
         result.setMessage(message.getMessage());
         result.setLocation(getLocation(message));
         result.setExpression(message.getLocationString());
+        if (message instanceof ProfileAttributedValidationMessage attributedMessage) {
+            result.setProfile(attributedMessage.getProfile());
+        }
         return result;
     }
 

@@ -1,4 +1,6 @@
 ﻿using LantanaGroup.Automation;
+using LantanaGroup.Automation.Diagnostics;
+using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Automation.Link.Configuration;
 using Microsoft.Extensions.Options;
 using System.Collections.Concurrent;
@@ -77,6 +79,10 @@ public sealed class PatientReplacementManager : IDisposable
                 _automationConfig.FhirServerBase,
                 _automationConfig.FhirServerOAuth,
                 _automationConfig.FhirServerBasicAuth);
+            loader.UseOperationContext(new FhirOperationContext
+            {
+                Logger = _logger
+            });
 
             operation.Update("purging", "Requesting FHIR resource expunge.");
             var purge = await loader.DeleteResourcesWithExpungeAsync(resourcesToDelete, ct);
@@ -109,9 +115,13 @@ public sealed class PatientReplacementManager : IDisposable
         {
             operation.Fail($"FHIR patient replacement timed out or was canceled for patient '{operation.PatientId}'.");
         }
+        catch (OperationFailedException ex)
+        {
+            operation.Fail(ex.Failure.FormattedBlock);
+        }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "FHIR patient replacement {OperationId} failed for patient '{PatientId}'.", operation.Id, operation.PatientId);
+            _logger.LogError(ex, "FHIR patient replacement {OperationId} failed for patient '{PatientId}'.", operation.Id, operation.PatientId.SanitizeForLog());
             operation.Fail(ex.Message);
         }
     }
