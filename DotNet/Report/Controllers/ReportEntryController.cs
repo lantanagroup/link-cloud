@@ -37,11 +37,12 @@ namespace LantanaGroup.Link.Report.Controllers
         /// Returns a report entry record for the given entry Id
         /// </summary>
         /// <param name="id"></param>
+        /// <param name="cancellationToken">The request cancellation token.</param>
         [HttpGet("{id}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ReportEntryModel))]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<ActionResult<ReportEntryModel>> GetById(string id)
+        public async Task<ActionResult<ReportEntryModel>> GetById(string id, CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(id))
                 return BadRequest("Id is required.");
@@ -51,7 +52,7 @@ namespace LantanaGroup.Link.Report.Controllers
 
             try
             {
-                var reportEntry = (await _reportEntryManager.FindAsync(x => x.Id == parsedId)).FirstOrDefault();
+                var reportEntry = (await _reportEntryManager.FindAsync(x => x.Id == parsedId, cancellationToken)).FirstOrDefault();
 
                 if (reportEntry == null)
                 {
@@ -72,11 +73,12 @@ namespace LantanaGroup.Link.Report.Controllers
         /// Returns report entries for the given entry report schedule Id.
         /// </summary>
         /// <param name="reportScheduleId"></param>
+        /// <param name="cancellationToken">The request cancellation token.</param>
         [HttpGet("schedules/{reportScheduleId}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<ReportEntryModel>))]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<ActionResult<List<ReportEntryModel>>> GetByReportScheduleId(string reportScheduleId)
+        public async Task<ActionResult<List<ReportEntryModel>>> GetByReportScheduleId(string reportScheduleId, CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(reportScheduleId))
                 return BadRequest("ReportScheduleId is required.");
@@ -86,11 +88,11 @@ namespace LantanaGroup.Link.Report.Controllers
 
             try
             {
-                var schedule = await _reportScheduledManager.SingleOrDefaultAsync(x => x.Id == parsedId);
+                var schedule = await _reportScheduledManager.SingleOrDefaultAsync(x => x.Id == parsedId, cancellationToken);
                 if (schedule == null || schedule.IsDeleted == true)
                     return NotFound();
 
-                var reportEntries = await _reportEntryManager.FindAsync(x => x.ReportScheduleId == parsedId);
+                var reportEntries = await _reportEntryManager.FindAsync(x => x.ReportScheduleId == parsedId, cancellationToken);
 
                 if (reportEntries == null || reportEntries.Count == 0)
                 {
@@ -229,15 +231,16 @@ namespace LantanaGroup.Link.Report.Controllers
         /// Returns report entry records for the given patient Id. 
         /// </summary>
         /// <param name="patientId"></param>
+        /// <param name="cancellationToken">The request cancellation token.</param>
         [HttpGet("patients/{patientId}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<ReportEntryModel>))]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-        public async Task<ActionResult<List<ReportEntryModel>>> GetByPatientId(string patientId)
+        public async Task<ActionResult<List<ReportEntryModel>>> GetByPatientId(string patientId, CancellationToken cancellationToken)
         {
             try
             {
-                var reportEntries = await _reportEntryManager.FindAsync(x => x.PatientId == patientId);
+                var reportEntries = await _reportEntryManager.FindAsync(x => x.PatientId == patientId, cancellationToken);
 
                 if (reportEntries == null || reportEntries.Count == 0)
                 {
