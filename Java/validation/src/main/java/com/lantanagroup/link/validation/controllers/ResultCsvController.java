@@ -24,7 +24,9 @@ public class ResultCsvController {
 
     @Operation(summary = "Downloads saved report findings and their categories as CSV",
             description = "Streams bounded batches in finding-id order, one row per finding/category pair. "
-                    + "Findings without categories have blank category columns. Empty reports produce a header-only CSV. "
+                    + "Findings without categories have blank category columns. A rubric engine finding names its "
+                    + "check in checkId, with the check's failureMessage when the report's count for it records one. "
+                    + "Empty reports produce a header-only CSV. "
                     + "Only saved findings are included. Concurrent updates/deletes may affect the export; "
                     + "new ids above the initial upper bound are excluded. A failure after streaming starts "
                     + "terminates the download; it cannot be replaced with a Problem Details response.")
