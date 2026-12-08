@@ -107,37 +107,38 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
 
         public async Task DeleteResource(string resource, CancellationToken cancellationToken = default)
         {
-            var resourceEntity = await _database.ResourceTypes.FindAsync(r => r.Name == resource, cancellationToken);
-
-            if (resourceEntity == null || resourceEntity.Count > 1 || resourceEntity.Count == 0)
+            await _database.ExecuteInTransactionAsync(async token =>
             {
-                throw new InvalidOperationException("An Error has occurred while deleting the Resource.");
-            }
+                var resourceEntity = await _database.ResourceTypes.FindAsync(r => r.Name == resource, token);
 
-            await using var transaction = await _database.BeginTransactionAsync(cancellationToken);
-            await _operationSequenceQueries.LockResourceTypeAsync(resource, cancellationToken);
-            var affectedFacilities = await _operationSequenceQueries.FacilitiesUsingResourceTypeAsync(resource, cancellationToken);
-            foreach (var facilityId in affectedFacilities.OrderBy(id => id, StringComparer.Ordinal))
-            {
-                await _operationSequenceQueries.LockFacilitySequenceWritesAsync(facilityId, cancellationToken);
-            }
+                if (resourceEntity == null || resourceEntity.Count > 1 || resourceEntity.Count == 0)
+                {
+                    throw new InvalidOperationException("An Error has occurred while deleting the Resource.");
+                }
 
-            var operationIds = (await _database.OperationResourceTypes.FindAsync(
-                map => map.ResourceType.Name == resource,
-                cancellationToken)).Select(map => map.OperationId).Distinct().OrderBy(id => id);
-            foreach (var operationId in operationIds)
-            {
-                await _operationSequenceQueries.LockOperationAsync(operationId, cancellationToken);
-            }
+                await _operationSequenceQueries.LockResourceTypeAsync(resource, token);
+                var affectedFacilities = await _operationSequenceQueries.FacilitiesUsingResourceTypeAsync(resource, token);
+                foreach (var facilityId in affectedFacilities.OrderBy(id => id, StringComparer.Ordinal))
+                {
+                    await _operationSequenceQueries.LockFacilitySequenceWritesAsync(facilityId, token);
+                }
 
-            var presets = await _database.VendorVersionOperationPresets.FindAsync(
-                preset => preset.OperationResourceType.ResourceType.Name == resource,
-                cancellationToken);
-            presets.ForEach(_database.VendorVersionOperationPresets.Remove);
-            _database.ResourceTypes.Remove(resourceEntity.Single());
-            await _database.SaveChangesAsync(cancellationToken);
-            await _operationSequenceQueries.InvalidateFacilitiesAsync(affectedFacilities, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+                var operationIds = (await _database.OperationResourceTypes.FindAsync(
+                    map => map.ResourceType.Name == resource,
+                    token)).Select(map => map.OperationId).Distinct().OrderBy(id => id);
+                foreach (var operationId in operationIds)
+                {
+                    await _operationSequenceQueries.LockOperationAsync(operationId, token);
+                }
+
+                var presets = await _database.VendorVersionOperationPresets.FindAsync(
+                    preset => preset.OperationResourceType.ResourceType.Name == resource,
+                    token);
+                presets.ForEach(_database.VendorVersionOperationPresets.Remove);
+                _database.ResourceTypes.Remove(resourceEntity.Single());
+                await _database.SaveChangesAsync(token);
+                await _operationSequenceQueries.InvalidateFacilitiesAsync(affectedFacilities, token);
+            }, cancellationToken);
         }
 
         public async Task<List<ResourceModel>> InitializeResources(CancellationToken cancellationToken = default)

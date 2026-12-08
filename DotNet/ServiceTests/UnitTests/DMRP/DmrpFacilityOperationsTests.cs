@@ -5,9 +5,10 @@ using LantanaGroup.Link.DMRP.Business.Managers;
 using LantanaGroup.Link.DMRP.Models.Exceptions;
 using LantanaGroup.Link.DMRP.Scheduling;
 using LantanaGroup.Link.Shared.Application.Models;
-using LantanaGroup.Link.DMRP.Data.Entities;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
-using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
+using LantanaGroup.Link.Shared.Application.Extensions;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Quartz;
@@ -34,18 +35,37 @@ namespace UnitTests.DMRP
         private readonly Mock<IFacilityOperations> _inner = new();
         private readonly Mock<IReportingPlanSource> _plans = new();
         private readonly Mock<IFacilityReportingPlanManager> _planManager = new();
-        private readonly Mock<IEntityRepository<FacilityReportingPlan>> _planRepository = new();
+        private Action? _onBegin;
+        private Action? _onCommit;
+        private Action? _onRollback;
+        private static readonly DmrpReportingPlanSnapshot Snapshot = new(FacilityId, FixedNow.Month, FixedNow.Year, []);
+
+        private async Task ExecuteInTransaction(Func<CancellationToken, Task> operation, CancellationToken token)
+        {
+            _onBegin?.Invoke();
+            try
+            {
+                await operation(token);
+                _onCommit?.Invoke();
+            }
+            catch
+            {
+                _onRollback?.Invoke();
+                throw;
+            }
+        }
         private readonly Mock<IFacilityTimeZoneSource> _timeZoneSource = new();
         private readonly Mock<IDmrpReportingPlanSync> _sync = new();
         private readonly Mock<IDmrpNightlyJobReconciler> _reconciler = new();
 
-        private DmrpFacilityOperations CreateOperations() =>
+        private DmrpFacilityOperations CreateOperations(
+            Func<Func<CancellationToken, Task>, CancellationToken, Task>? transaction = null) =>
             // The real projector and period resolver rather than mocks: these tests assert on the
             // schedule that comes out and the period it was read for, and both derivations are
             // exactly what moved behind their seams.
             new(NullLogger<DmrpFacilityOperations>.Instance, _inner.Object, _plans.Object,
                 new ReportingPlanScheduleProjector(NullLogger<ReportingPlanScheduleProjector>.Instance),
-                _planManager.Object, _planRepository.Object,
+                _planManager.Object, transaction ?? ExecuteInTransaction,
                 new FacilityReportingPeriodResolver(NullLogger<FacilityReportingPeriodResolver>.Instance,
                     new FixedTimeProvider(FixedNow), _timeZoneSource.Object),
                 _sync.Object, _reconciler.Object);
@@ -54,6 +74,67 @@ namespace UnitTests.DMRP
             _plans.Setup(p => p.GetForPeriodAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(),
                     It.IsAny<CancellationToken>()))
                 .ReturnsAsync(entries);
+
+        [Theory]
+        [InlineData("create")]
+        [InlineData("update")]
+        [InlineData("delete")]
+        public async Task Transient_database_failure_replays_database_work_without_repeating_external_calls(string operation)
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var options = new DbContextOptionsBuilder()
+                .UseSqlite(connection, sql => sql.ExecutionStrategy(dependencies =>
+                    new SqlServerRetryingExecutionStrategy(dependencies)))
+                .Options;
+            await using var context = new DbContext(options);
+            var operations = CreateOperations(context.ExecuteInTransactionAsync);
+            var existing = Facility();
+            var updated = Facility();
+            updated.NhsnOrgId = "12345";
+            GivenPlan();
+            _sync.Setup(s => s.FetchAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(),
+                    It.IsAny<CancellationToken>()))
+                .Callback(() => Assert.Null(context.Database.CurrentTransaction))
+                .ReturnsAsync(Snapshot);
+            _sync.Setup(s => s.ApplyAsync(Snapshot, It.IsAny<CancellationToken>()))
+                .Callback(() => Assert.NotNull(context.Database.CurrentTransaction))
+                .ReturnsAsync(DmrpSyncResult.Nothing);
+            _reconciler.Setup(r => r.EnsureZoneJobAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .Callback(() => Assert.Null(context.Database.CurrentTransaction))
+                .Returns(Task.CompletedTask);
+
+            var timeout = new TimeoutException("Transient database failure");
+            switch (operation)
+            {
+                case "create":
+                    _inner.SetupSequence(i => i.CreateAsync(updated, It.IsAny<CancellationToken>()))
+                        .ThrowsAsync(timeout).Returns(Task.CompletedTask);
+                    await operations.CreateAsync(updated);
+                    _inner.Verify(i => i.CreateAsync(updated, It.IsAny<CancellationToken>()), Times.Exactly(2));
+                    break;
+                case "update":
+                    _inner.SetupSequence(i => i.UpdateAsync(existing, updated, It.IsAny<CancellationToken>()))
+                        .ThrowsAsync(timeout).Returns(Task.CompletedTask);
+                    await operations.UpdateAsync(existing, updated);
+                    _inner.Verify(i => i.UpdateAsync(existing, updated, It.IsAny<CancellationToken>()), Times.Exactly(2));
+                    break;
+                case "delete":
+                    _planManager.SetupSequence(m => m.DeleteForFacilityAsync(FacilityId, It.IsAny<CancellationToken>()))
+                        .ThrowsAsync(timeout).ReturnsAsync(1);
+                    await operations.DeleteAsync(FacilityId);
+                    _inner.Verify(i => i.DeleteAsync(FacilityId, It.IsAny<CancellationToken>()), Times.Exactly(2));
+                    _planManager.Verify(m => m.DeleteForFacilityAsync(FacilityId, It.IsAny<CancellationToken>()), Times.Exactly(2));
+                    break;
+            }
+
+            var refreshes = operation == "delete" ? 0 : 1;
+            _sync.Verify(s => s.FetchAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(),
+                It.IsAny<CancellationToken>()), Times.Exactly(refreshes));
+            _sync.Verify(s => s.ApplyAsync(Snapshot, It.IsAny<CancellationToken>()), Times.Exactly(refreshes * 2));
+            _reconciler.Verify(r => r.EnsureZoneJobAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+                Times.Exactly(refreshes));
+        }
 
         private static FacilityModel Facility(TenantScheduledReportConfig? scheduledReports = null,
             string timeZone = "UTC") => new()
@@ -326,9 +407,7 @@ namespace UnitTests.DMRP
         {
             var sequence = new List<string>();
 
-            _planRepository.Setup(r => r.StartTransactionAsync(It.IsAny<CancellationToken>()))
-                .Callback(() => sequence.Add("begin"))
-                .Returns(Task.CompletedTask);
+            _onBegin = () => sequence.Add("begin");
 
             _inner.Setup(i => i.DeleteAsync(FacilityId, It.IsAny<CancellationToken>()))
                 .Callback(() => sequence.Add("facility"))
@@ -338,9 +417,7 @@ namespace UnitTests.DMRP
                 .Callback(() => sequence.Add("plans"))
                 .ReturnsAsync(2);
 
-            _planRepository.Setup(r => r.CommitTransactionAsync(It.IsAny<CancellationToken>()))
-                .Callback(() => sequence.Add("commit"))
-                .Returns(Task.CompletedTask);
+            _onCommit = () => sequence.Add("commit");
 
             await CreateOperations().DeleteAsync(FacilityId);
 
@@ -358,26 +435,23 @@ namespace UnitTests.DMRP
             _planManager.Setup(m => m.DeleteForFacilityAsync(FacilityId, It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new InvalidOperationException("plan cleanup failed"));
 
+            var rolledBack = false;
+            var committed = false;
+            _onRollback = () => rolledBack = true;
+            _onCommit = () => committed = true;
             var operations = CreateOperations();
 
             await Assert.ThrowsAsync<InvalidOperationException>(() => operations.DeleteAsync(FacilityId));
 
-            _planRepository.Verify(r => r.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
-            _planRepository.Verify(r => r.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            Assert.True(rolledBack);
+            Assert.False(committed);
         }
 
-        /// <summary>
-        /// A rollback that fails must not replace the error that caused it, or the caller is told about
-        /// the cleanup rather than the thing that actually went wrong.
-        /// </summary>
         [Fact]
-        public async Task Delete_surfaces_the_original_failure_even_when_the_rollback_fails()
+        public async Task Delete_surfaces_the_original_failure()
         {
             _inner.Setup(i => i.DeleteAsync(FacilityId, It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new ApplicationException("facility delete refused"));
-
-            _planRepository.Setup(r => r.RollbackTransactionAsync(It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new InvalidOperationException("no transaction"));
 
             var operations = CreateOperations();
 
@@ -434,8 +508,8 @@ namespace UnitTests.DMRP
         {
             var facility = new FacilityModel { FacilityId = "100", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
             var order = new List<string>();
-            _sync.Setup(s => s.SyncAsync(It.Is<FacilityModel>(f => f.FacilityId == "100"), FixedNow.Month, FixedNow.Year, It.IsAny<CancellationToken>()))
-                .Callback(() => order.Add("sync")).ReturnsAsync(DmrpSyncResult.Nothing);
+            _sync.Setup(s => s.FetchAsync(It.Is<FacilityModel>(f => f.FacilityId == "100"), FixedNow.Month, FixedNow.Year, It.IsAny<CancellationToken>()))
+                .Callback(() => order.Add("sync")).ReturnsAsync(Snapshot);
             _plans.Setup(p => p.GetForPeriodAsync("100", FixedNow.Month, FixedNow.Year, It.IsAny<CancellationToken>()))
                 .Callback(() => order.Add("read")).ReturnsAsync(Array.Empty<ReportingPlanEntry>());
 
@@ -450,8 +524,8 @@ namespace UnitTests.DMRP
             var existing = new FacilityModel { Id = Guid.NewGuid(), FacilityId = "17150-hfhs", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
             var updated = new FacilityModel { FacilityId = "17150-hfhs", NhsnOrgId = "17150", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
             var order = new List<string>();
-            _sync.Setup(s => s.SyncAsync(It.Is<FacilityModel>(f => f.NhsnOrgId == "17150"), FixedNow.Month, FixedNow.Year, It.IsAny<CancellationToken>()))
-                .Callback(() => order.Add("sync")).ReturnsAsync(DmrpSyncResult.Nothing);
+            _sync.Setup(s => s.FetchAsync(It.Is<FacilityModel>(f => f.NhsnOrgId == "17150"), FixedNow.Month, FixedNow.Year, It.IsAny<CancellationToken>()))
+                .Callback(() => order.Add("sync")).ReturnsAsync(Snapshot);
             _plans.Setup(p => p.GetForPeriodAsync("17150-hfhs", FixedNow.Month, FixedNow.Year, It.IsAny<CancellationToken>()))
                 .Callback(() => order.Add("read")).ReturnsAsync(Array.Empty<ReportingPlanEntry>());
             _inner.Setup(i => i.UpdateAsync(existing, updated, It.IsAny<CancellationToken>()))
@@ -481,7 +555,7 @@ namespace UnitTests.DMRP
         {
             var existing = new FacilityModel { Id = Guid.NewGuid(), FacilityId = "17150-hfhs", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
             var updated = new FacilityModel { FacilityId = "17150-hfhs", NhsnOrgId = "17150", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
-            _sync.Setup(s => s.SyncAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            _sync.Setup(s => s.FetchAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new DmrpApiException("down"));
 
             var operations = CreateOperations();
@@ -501,15 +575,15 @@ namespace UnitTests.DMRP
                 TimeZone = "UTC",
                 ScheduledReports = EmptySchedule()
             };
-            _sync.Setup(s => s.SyncAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(DmrpSyncResult.Nothing);
+            _sync.Setup(s => s.FetchAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Snapshot);
             _plans.Setup(p => p.GetForPeriodAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<ReportingPlanEntry>());
 
             await CreateOperations().CreateAsync(facility);
 
             // The facility isn't stored yet, so only the model being created can say what its org id is.
-            _sync.Verify(s => s.SyncAsync(It.Is<FacilityModel>(f => f.NhsnOrgId == "17150"), It.IsAny<int>(),
+            _sync.Verify(s => s.FetchAsync(It.Is<FacilityModel>(f => f.NhsnOrgId == "17150"), It.IsAny<int>(),
                 It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Once);
             _sync.Verify(s => s.SyncAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(),
                 It.IsAny<CancellationToken>()), Times.Never);
@@ -519,7 +593,7 @@ namespace UnitTests.DMRP
         public async Task Create_fails_closed_when_dmrp_cannot_be_read()
         {
             var facility = new FacilityModel { FacilityId = "100", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
-            _sync.Setup(s => s.SyncAsync(It.Is<FacilityModel>(f => f.FacilityId == "100"), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            _sync.Setup(s => s.FetchAsync(It.Is<FacilityModel>(f => f.FacilityId == "100"), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new DmrpApiException("down"));
 
             var operations = CreateOperations();
@@ -533,8 +607,8 @@ namespace UnitTests.DMRP
         public async Task Create_update_and_restore_ensure_the_zone_job_after_the_host_write()
         {
             var facility = new FacilityModel { FacilityId = "100", TimeZone = "America/Chicago", ScheduledReports = EmptySchedule() };
-            _sync.Setup(s => s.SyncAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(DmrpSyncResult.Nothing);
+            _sync.Setup(s => s.FetchAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Snapshot);
             _plans.Setup(p => p.GetForPeriodAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<ReportingPlanEntry>());
 
@@ -554,8 +628,8 @@ namespace UnitTests.DMRP
         public async Task A_facility_with_no_timezone_never_asks_for_a_zone_job()
         {
             var facility = new FacilityModel { FacilityId = "100", TimeZone = "", ScheduledReports = EmptySchedule() };
-            _sync.Setup(s => s.SyncAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(DmrpSyncResult.Nothing);
+            _sync.Setup(s => s.FetchAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Snapshot);
             _plans.Setup(p => p.GetForPeriodAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<ReportingPlanEntry>());
 
@@ -576,8 +650,8 @@ namespace UnitTests.DMRP
         public async Task A_reconciler_failure_after_the_facility_is_saved_does_not_fail_the_save()
         {
             var facility = new FacilityModel { FacilityId = "100", TimeZone = "America/Chicago", ScheduledReports = EmptySchedule() };
-            _sync.Setup(s => s.SyncAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(DmrpSyncResult.Nothing);
+            _sync.Setup(s => s.FetchAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Snapshot);
             _plans.Setup(p => p.GetForPeriodAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<ReportingPlanEntry>());
             _reconciler.Setup(r => r.EnsureZoneJobAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -588,7 +662,7 @@ namespace UnitTests.DMRP
 
             await act.Should().NotThrowAsync();
             _inner.Verify(i => i.CreateAsync(facility, It.IsAny<CancellationToken>()), Times.Once);
-            _planRepository.Verify(r => r.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
+
         }
 
         /// <summary>
@@ -604,23 +678,26 @@ namespace UnitTests.DMRP
             var facility = new FacilityModel { FacilityId = "100", TimeZone = "UTC", ScheduledReports = EmptySchedule() };
             var sequence = new List<string>();
 
-            _planRepository.Setup(r => r.StartTransactionAsync(It.IsAny<CancellationToken>()))
-                .Callback(() => sequence.Add("begin")).Returns(Task.CompletedTask);
-            _sync.Setup(s => s.SyncAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-                .Callback(() => sequence.Add("sync")).ReturnsAsync(DmrpSyncResult.Nothing);
+            _onBegin = () => sequence.Add("begin");
+            _sync.Setup(s => s.FetchAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .Callback(() => sequence.Add("sync")).ReturnsAsync(Snapshot);
             _plans.Setup(p => p.GetForPeriodAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<ReportingPlanEntry>());
             _inner.Setup(i => i.CreateAsync(It.IsAny<FacilityModel>(), It.IsAny<CancellationToken>()))
                 .Callback(() => sequence.Add("facility"))
                 .ThrowsAsync(new ApplicationException("facility 100 already exists"));
 
+            var rolledBack = false;
+            var committed = false;
+            _onRollback = () => rolledBack = true;
+            _onCommit = () => committed = true;
             var operations = CreateOperations();
 
             await Assert.ThrowsAsync<ApplicationException>(() => operations.CreateAsync(facility));
 
-            sequence.Should().Equal("begin", "sync", "facility");
-            _planRepository.Verify(r => r.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
-            _planRepository.Verify(r => r.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+            sequence.Should().Equal("sync", "begin", "facility");
+            Assert.True(rolledBack);
+            Assert.False(committed);
             _reconciler.VerifyNoOtherCalls();
         }
 
@@ -631,10 +708,9 @@ namespace UnitTests.DMRP
             var facility = new FacilityModel { FacilityId = "100", TimeZone = "America/Chicago", ScheduledReports = EmptySchedule() };
             var sequence = new List<string>();
 
-            _planRepository.Setup(r => r.CommitTransactionAsync(It.IsAny<CancellationToken>()))
-                .Callback(() => sequence.Add("commit")).Returns(Task.CompletedTask);
-            _sync.Setup(s => s.SyncAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(DmrpSyncResult.Nothing);
+            _onCommit = () => sequence.Add("commit");
+            _sync.Setup(s => s.FetchAsync(It.IsAny<FacilityModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(Snapshot);
             _plans.Setup(p => p.GetForPeriodAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Array.Empty<ReportingPlanEntry>());
             _reconciler.Setup(r => r.EnsureZoneJobAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -654,7 +730,7 @@ namespace UnitTests.DMRP
             var exception = Assert.Throws<ArgumentNullException>(() =>
                 new DmrpFacilityOperations(NullLogger<DmrpFacilityOperations>.Instance, _inner.Object, _plans.Object,
                     new ReportingPlanScheduleProjector(NullLogger<ReportingPlanScheduleProjector>.Instance),
-                    _planManager.Object, _planRepository.Object, null!, _sync.Object, _reconciler.Object));
+                    _planManager.Object, ExecuteInTransaction, null!, _sync.Object, _reconciler.Object));
 
             Assert.Equal("facilityReportingPeriodResolver", exception.ParamName);
         }

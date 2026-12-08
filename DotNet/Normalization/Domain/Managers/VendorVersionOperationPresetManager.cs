@@ -56,72 +56,77 @@ public class VendorVersionOperationPresetManager : IVendorVersionOperationPreset
 
         await _vendorVersionResolver.ResolveAsync([model.VendorVersionId], cancellationToken);
 
-        await using var transaction = await _database.BeginTransactionAsync(cancellationToken);
-        await _operationSequenceQueries.LockOperationAsync(operation.Id, cancellationToken);
-        var mappingStillExists = await _database.OperationResourceTypes.AnyAsync(
-            map => map.Id == model.OperationResourceTypeId,
-            cancellationToken);
-        if (!mappingStillExists)
+        var presetId = Guid.NewGuid();
+        await _database.ExecuteInTransactionAsync(async token =>
         {
-            throw new InvalidOperationException("The operation resource type no longer exists.");
-        }
+            await _operationSequenceQueries.LockOperationAsync(operation.Id, token);
+            var mappingStillExists = await _database.OperationResourceTypes.AnyAsync(
+                map => map.Id == model.OperationResourceTypeId,
+                token);
+            if (!mappingStillExists)
+            {
+                throw new InvalidOperationException("The operation resource type no longer exists.");
+            }
 
-        var preset = await _database.VendorVersionOperationPresets.AddAsync(new VendorVersionOperationPreset
-        {
-            VendorVersionId = model.VendorVersionId,
-            OperationResourceTypeId = model.OperationResourceTypeId,
-            CreateDate = DateTime.UtcNow
-        }, cancellationToken);
-        await _database.SaveChangesAsync(cancellationToken);
-        await _operationSequenceQueries.InvalidateFacilitiesAsync(
-            await _operationSequenceQueries.FacilitiesReferencingOperationAsync(operation.Id, cancellationToken),
-            cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+            await _database.VendorVersionOperationPresets.AddAsync(new VendorVersionOperationPreset
+            {
+                Id = presetId,
+                VendorVersionId = model.VendorVersionId,
+                OperationResourceTypeId = model.OperationResourceTypeId,
+                CreateDate = DateTime.UtcNow
+            }, token);
+            await _database.SaveChangesAsync(token);
+            await _operationSequenceQueries.InvalidateFacilitiesAsync(
+                await _operationSequenceQueries.FacilitiesReferencingOperationAsync(operation.Id, token),
+                token);
+            return presetId;
+        }, cancellationToken, verifySucceeded: token => _database.VendorVersionOperationPresets.AnyAsync(
+            candidate => candidate.Id == presetId, token));
 
-        return (await _presetQueries.Get(preset.Id, cancellationToken))!;
+        return (await _presetQueries.Get(presetId, cancellationToken))!;
     }
 
     public async Task Delete(Guid vendorVersionId, Guid presetId, CancellationToken cancellationToken = default)
     {
-        var preset = await _database.VendorVersionOperationPresets.SingleOrDefaultAsync(candidate =>
-            candidate.Id == presetId && candidate.VendorVersionId == vendorVersionId, cancellationToken);
-
-        if (preset == null)
+        await _database.ExecuteInTransactionAsync(async token =>
         {
-            return;
-        }
+            var preset = await _database.VendorVersionOperationPresets.SingleOrDefaultAsync(candidate =>
+                candidate.Id == presetId && candidate.VendorVersionId == vendorVersionId, token);
 
-        var operationResourceType = await _database.OperationResourceTypes.GetAsync(preset.OperationResourceTypeId, cancellationToken);
-        if (operationResourceType == null)
-        {
-            return;
-        }
-
-        await using var transaction = await _database.BeginTransactionAsync(cancellationToken);
-        await _operationSequenceQueries.LockOperationAsync(operationResourceType.OperationId, cancellationToken);
-        var operationPresets = await _database.VendorVersionOperationPresets.FindAsync(candidate =>
-            candidate.OperationResourceTypeId == preset.OperationResourceTypeId, cancellationToken);
-        if (operationPresets.All(candidate => candidate.Id != preset.Id))
-        {
-            return;
-        }
-
-        if (operationPresets.Count == 1)
-        {
-            await _operationManager.DeleteOperation(new DeleteOperationModel
+            if (preset == null)
             {
-                OperationId = operationResourceType.OperationId,
-                VendorVersionId = vendorVersionId
-            }, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return;
-        }
+                return;
+            }
 
-        _database.VendorVersionOperationPresets.Remove(preset);
-        await _database.SaveChangesAsync(cancellationToken);
-        await _operationSequenceQueries.InvalidateFacilitiesAsync(
-            await _operationSequenceQueries.FacilitiesReferencingOperationAsync(operationResourceType.OperationId, cancellationToken),
-            cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+            var operationResourceType = await _database.OperationResourceTypes.GetAsync(preset.OperationResourceTypeId, token);
+            if (operationResourceType == null)
+            {
+                return;
+            }
+
+            await _operationSequenceQueries.LockOperationAsync(operationResourceType.OperationId, token);
+            var operationPresets = await _database.VendorVersionOperationPresets.FindAsync(candidate =>
+                candidate.OperationResourceTypeId == preset.OperationResourceTypeId, token);
+            if (operationPresets.All(candidate => candidate.Id != preset.Id))
+            {
+                return;
+            }
+
+            if (operationPresets.Count == 1)
+            {
+                await _operationManager.DeleteOperation(new DeleteOperationModel
+                {
+                    OperationId = operationResourceType.OperationId,
+                    VendorVersionId = vendorVersionId
+                }, token);
+                return;
+            }
+
+            _database.VendorVersionOperationPresets.Remove(preset);
+            await _database.SaveChangesAsync(token);
+            await _operationSequenceQueries.InvalidateFacilitiesAsync(
+                await _operationSequenceQueries.FacilitiesReferencingOperationAsync(operationResourceType.OperationId, token),
+                token);
+        }, cancellationToken);
     }
 }

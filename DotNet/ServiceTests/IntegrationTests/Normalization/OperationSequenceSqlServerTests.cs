@@ -7,6 +7,7 @@ using LantanaGroup.Link.Normalization.Domain.Managers;
 using LantanaGroup.Link.Normalization.Domain.Queries;
 using LantanaGroup.Link.Normalization.Domain.Repositories;
 using LantanaGroup.Link.Normalization.Domain.Services;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -286,7 +287,8 @@ public sealed class NormalizationSqlServerFixture : IAsyncLifetime
 
         public Session(string connectionString)
         {
-            var options = new DbContextOptionsBuilder<NormalizationDbContext>().UseSqlServer(connectionString).Options;
+            var options = new DbContextOptionsBuilder<NormalizationDbContext>()
+                .UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry()).Options;
             Context = new NormalizationDbContext(options);
             var database = new Database(
                 Context,

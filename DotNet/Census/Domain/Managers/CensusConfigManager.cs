@@ -68,127 +68,95 @@ public class CensusConfigManager : ICensusConfigManager
             throw new MissingTenantConfigurationException($"Facility {entity.FacilityId} not found.");
         }
 
-        var existingEntity =
-            await _censusConfigRepository.SingleOrDefaultAsync(c => c.FacilityID == entity.FacilityId,
-                cancellationToken);
-
-        if (existingEntity != null)
-        {
-            existingEntity.ScheduledTrigger = entity.ScheduledTrigger;
-            existingEntity.ModifyDate = DateTime.UtcNow;
-            existingEntity.Enabled = entity.Enabled ?? true; // Default to true if not specified
-
-            await using var transaction = await _patienteventQueries.StartTransaction(cancellationToken);
-
-            try
-            {
-                await _censusConfigRepository.UpdateAsync(existingEntity, cancellationToken);
-
-                // Only update jobs if enabled
-                if (existingEntity.Enabled == true)
-                {
-                    await _censusSchedulingRepo.UpdateJobsForFacility(existingEntity,
-                        await _schedulerFactory.GetScheduler(cancellationToken));
-                }
-                else
-                {
-                    // If disabled, remove existing jobs
-                    await _censusSchedulingRepo.DeleteJobsForFacility(existingEntity.FacilityID,
-                        await _schedulerFactory.GetScheduler(cancellationToken));
-                }
-
-                await _patienteventQueries.CommitTransaction(transaction, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Exception in CensusConfigManager.AddOrUpdateCensusConfig");
-                await _patienteventQueries.RollbackTransaction(transaction, cancellationToken);
-                throw;
-            }
-        }
-        else
-        {
-            existingEntity = new CensusConfigEntity
-            {
-                Id = Guid.NewGuid().ToString(),
-                FacilityID = entity.FacilityId,
-                ScheduledTrigger = entity.ScheduledTrigger,
-                Enabled = entity.Enabled ?? true, // Default to true if not specified
-                CreateDate = DateTime.UtcNow,
-                ModifyDate = DateTime.UtcNow,
-            };
-
-            await using var transaction = await _patienteventQueries.StartTransaction(cancellationToken);
-            try
-            {
-                await _censusConfigRepository.AddAsync(existingEntity, cancellationToken);
-
-                // Only create jobs if enabled
-                if (existingEntity.Enabled == true)
-                {
-                    await _censusSchedulingRepo.AddJobForFacility(existingEntity,
-                        await _schedulerFactory.GetScheduler(cancellationToken));
-                }
-
-                await _patienteventQueries.CommitTransaction(transaction, cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Exception in CensusConfigManager.AddOrUpdateCensusConfig");
-                await _patienteventQueries.RollbackTransaction(transaction, cancellationToken);
-                throw;
-            }
-        }
-
-        return existingEntity;
-    }
-
-    public async Task DisableFacility(string facilityId, CancellationToken cancellationToken = default)
-    {
-        var existing = await _censusConfigRepository.SingleOrDefaultAsync(c => c.FacilityID == facilityId, cancellationToken);
-        if (existing == null)
-            return;
-
-        existing.Enabled = false;
-        existing.ModifyDate = DateTime.UtcNow;
-
-        await using var transaction = await _patienteventQueries.StartTransaction(cancellationToken);
+        var newId = Guid.NewGuid().ToString();
         try
         {
-            await _censusConfigRepository.UpdateAsync(existing, cancellationToken);
-            await _censusSchedulingRepo.DeleteJobsForFacility(facilityId, await _schedulerFactory.GetScheduler(cancellationToken));
-            await _patienteventQueries.CommitTransaction(transaction, cancellationToken);
+            var (saved, created) = await _patienteventQueries.ExecuteInTransactionAsync(async token =>
+            {
+                var existing = await _censusConfigRepository.SingleOrDefaultAsync(
+                    config => config.FacilityID == entity.FacilityId, token);
+                var now = DateTime.UtcNow;
+                if (existing is null)
+                {
+                    var config = new CensusConfigEntity
+                    {
+                        Id = newId,
+                        FacilityID = entity.FacilityId,
+                        ScheduledTrigger = entity.ScheduledTrigger,
+                        Enabled = entity.Enabled ?? true,
+                        CreateDate = now,
+                        ModifyDate = now
+                    };
+
+                    await _censusConfigRepository.AddAsync(config, token);
+                    return (config, true);
+                }
+
+                existing.ScheduledTrigger = entity.ScheduledTrigger;
+                existing.ModifyDate = now;
+                existing.Enabled = entity.Enabled ?? true;
+                await _censusConfigRepository.UpdateAsync(existing, token);
+                return (existing, existing.Id == newId);
+            }, cancellationToken);
+
+            // Quartz uses its own connection. Reconcile its jobs only after the configuration commits.
+            var scheduler = await _schedulerFactory.GetScheduler(cancellationToken);
+            if (saved.Enabled == true)
+            {
+                if (created)
+                    await _censusSchedulingRepo.AddJobForFacility(saved, scheduler);
+                else
+                    await _censusSchedulingRepo.UpdateJobsForFacility(saved, scheduler);
+            }
+            else if (!created)
+            {
+                await _censusSchedulingRepo.DeleteJobsForFacility(saved.FacilityID, scheduler);
+            }
+
+            return saved;
         }
         catch (Exception ex)
         {
-            var sanitizedFacilityId = facilityId.SanitizeAndRemove();
-            _logger.LogError(ex, "Exception in CensusConfigManager.DisableFacility for facility {FacilityId}", sanitizedFacilityId);
-            await _patienteventQueries.RollbackTransaction(transaction, cancellationToken);
+            _logger.LogError(ex, "Exception in CensusConfigManager.AddOrUpdateCensusConfig");
             throw;
         }
     }
 
-    public async Task EnableFacility(string facilityId, CancellationToken cancellationToken = default)
+    public Task DisableFacility(string facilityId, CancellationToken cancellationToken = default)
+        => SetFacilityEnabledAsync(facilityId, false, cancellationToken);
+
+    public Task EnableFacility(string facilityId, CancellationToken cancellationToken = default)
+        => SetFacilityEnabledAsync(facilityId, true, cancellationToken);
+
+    private async Task SetFacilityEnabledAsync(string facilityId, bool enabled, CancellationToken cancellationToken)
     {
-        var existing = await _censusConfigRepository.SingleOrDefaultAsync(c => c.FacilityID == facilityId, cancellationToken);
-        if (existing == null)
-            return;
-
-        existing.Enabled = true;
-        existing.ModifyDate = DateTime.UtcNow;
-
-        await using var transaction = await _patienteventQueries.StartTransaction(cancellationToken);
         try
         {
-            await _censusConfigRepository.UpdateAsync(existing, cancellationToken);
-            await _censusSchedulingRepo.AddJobForFacility(existing, await _schedulerFactory.GetScheduler(cancellationToken));
-            await _patienteventQueries.CommitTransaction(transaction, cancellationToken);
+            var config = await _patienteventQueries.ExecuteInTransactionAsync(async token =>
+            {
+                var existing = await _censusConfigRepository.SingleOrDefaultAsync(c => c.FacilityID == facilityId, token);
+                if (existing is null)
+                    return null;
+
+                existing.Enabled = enabled;
+                existing.ModifyDate = DateTime.UtcNow;
+                await _censusConfigRepository.UpdateAsync(existing, token);
+                return existing;
+            }, cancellationToken);
+
+            if (config is null)
+                return;
+
+            var scheduler = await _schedulerFactory.GetScheduler(cancellationToken);
+            if (enabled)
+                await _censusSchedulingRepo.AddJobForFacility(config, scheduler);
+            else
+                await _censusSchedulingRepo.DeleteJobsForFacility(facilityId, scheduler);
         }
         catch (Exception ex)
         {
-            var sanitizedFacilityId = facilityId.SanitizeAndRemove();
-            _logger.LogError(ex, "Exception in CensusConfigManager.EnableFacility for facility {FacilityId}", sanitizedFacilityId);
-            await _patienteventQueries.RollbackTransaction(transaction, cancellationToken);
+            _logger.LogError(ex, "Error setting Census scheduling to {Enabled} for facility {FacilityId}",
+                enabled, facilityId.SanitizeAndRemove());
             throw;
         }
     }

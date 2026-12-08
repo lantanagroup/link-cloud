@@ -429,12 +429,12 @@ public class PatientEncounterQueries : IPatientEncounterQueries
         if (string.IsNullOrWhiteSpace(facilityId))
             throw new ArgumentException("Facility ID cannot be null or empty.", nameof(facilityId));
 
-        return _context.PatientEncounters
+        return await _context.PatientEncounters
             .AsNoTracking()
             .Include(e => e.PatientIdentifiers)
             .Include(e => e.PatientVisitIdentifiers)
             .Where(e => e.FacilityId == facilityId
-                && e.DischargeDate == null).ToList();
+                && e.DischargeDate == null).ToListAsync(cancellationToken);
     }
 
     public async Task<IEnumerable<PatientEncounterModel>> GetAdmittedPatientEncounterModelsByDateRange(string facilityId, DateTime startDateTime, DateTime endDateTime, CancellationToken cancellationToken = default)

@@ -1,4 +1,5 @@
 ﻿using Confluent.Kafka;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
@@ -8,6 +9,8 @@ using LantanaGroup.Link.Tenant.Business.Queries;
 using LantanaGroup.Link.Tenant.Data.Entities;
 using LantanaGroup.Link.Tenant.Entities;
 using LantanaGroup.Link.Tenant.Models;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -86,6 +89,39 @@ namespace UnitTests.Tenant
 
             _mockRepository.Verify(r => r.AddAsync(It.Is<Facility>(f => f.FacilityId == facility.FacilityId), It.IsAny<CancellationToken>()), Times.Once);
             _mockRepository.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task CreateAsync_TransientSaveFailure_ReusesMeasureEvalValidation()
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var options = new DbContextOptionsBuilder()
+                .UseSqlite(connection, sql => sql.ExecutionStrategy(dependencies =>
+                    new SqlServerRetryingExecutionStrategy(dependencies)))
+                .Options;
+            await using var context = new DbContext(options);
+
+            _mockMeasureConfig.Setup(c => c.Value).Returns(new MeasureConfig { CheckIfMeasureExists = true });
+            _mockServiceRegistry.Setup(c => c.Value).Returns(new ServiceRegistry { MeasureServiceUrl = "https://measure.example" });
+            _mockLinkBearerServiceOptions.Setup(c => c.Value).Returns(new LinkBearerServiceOptions { AllowAnonymous = true });
+            _mockHttpMessageHandler.Protected()
+                .Setup<Task<HttpResponseMessage>>("SendAsync", ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>())
+                .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK));
+            _mockRepository.SetupSequence(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new TimeoutException("Transient database failure"))
+                .Returns(Task.CompletedTask);
+
+            await context.ExecuteInTransactionAsync(token =>
+            {
+                var facility = CreateValidFacility();
+                facility.ScheduledReports.Daily = ["report"];
+                return _facilityManager.CreateAsync(facility, token);
+            });
+
+            _mockRepository.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+            _mockHttpMessageHandler.Protected().Verify("SendAsync", Times.Once(),
+                ItExpr.IsAny<HttpRequestMessage>(), ItExpr.IsAny<CancellationToken>());
         }
 
         [Fact]

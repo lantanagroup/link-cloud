@@ -99,6 +99,7 @@ static void RegisterServices(WebApplicationBuilder builder)
             case ConfigurationConstants.AppSettings.SqlServerDatabaseProvider:
                 options.UseSqlServer(databaseConnectionString, sqlOptions =>
                 {
+                    sqlOptions.EnableLinkSqlServerRetry();
                     sqlOptions.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
                 })
                 .AddInterceptors(updateBaseEntityInterceptor);

@@ -1,4 +1,5 @@
-﻿using LantanaGroup.Link.Report.Data;
+﻿using LantanaGroup.Link.Shared.Application.Extensions;
+using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Models;
 using LantanaGroup.Link.Shared.Application.SerDes;
@@ -213,7 +214,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 models.Add(model);
             }
 
-            await _context.AddRangeAsync(models);
+            await _context.AddRangeAsync(models, cancellationToken);
             await _context.SaveChangesAsync(cancellationToken);
 
             return await FindAsync(rp => rp.ReportScheduleId == reportSchedule.Id, cancellationToken);
@@ -350,36 +351,36 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
         private async Task TryInsertChildAndIncrementAsync(int groupId, string measureReportId, int populationCount, CancellationToken cancellationToken)
         {
-            var child = new MeasureReportPopulation
-            {
-                GroupPopulationId = groupId,
-                MeasureReportId = measureReportId,
-                PopulationCount = populationCount
-            };
-
-            await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
-            _context.MeasureReportPopulation.Add(child);
+            MeasureReportPopulation? child = null;
             try
             {
-                await _context.SaveChangesAsync(cancellationToken);
+                await _context.ExecuteInTransactionAsync(async token =>
+                {
+                    child = new MeasureReportPopulation
+                    {
+                        GroupPopulationId = groupId,
+                        MeasureReportId = measureReportId,
+                        PopulationCount = populationCount
+                    };
+                    _context.MeasureReportPopulation.Add(child);
+                    await _context.SaveChangesAsync(token);
 
-                var updated = await _context.GroupPopulation
-                    .Where(g => g.Id == groupId)
-                    .ExecuteUpdateAsync(
-                        setters => setters.SetProperty(
-                            g => g.TotalPopulationCount,
-                            g => g.TotalPopulationCount + populationCount),
-                        cancellationToken);
+                    var updated = await _context.GroupPopulation
+                        .Where(g => g.Id == groupId)
+                        .ExecuteUpdateAsync(
+                            setters => setters.SetProperty(
+                                g => g.TotalPopulationCount,
+                                g => g.TotalPopulationCount + populationCount),
+                            token);
 
-                if (updated != 1)
-                    throw new InvalidOperationException($"GroupPopulation {groupId} was not updated.");
-
-                await transaction.CommitAsync(cancellationToken);
+                    if (updated != 1)
+                        throw new InvalidOperationException($"GroupPopulation {groupId} was not updated.");
+                }, cancellationToken);
             }
             catch (DbUpdateException ex)
             {
-                _context.Entry(child).State = EntityState.Detached;
-                await RollbackQuietlyAsync(transaction, cancellationToken);
+                if (child is not null)
+                    _context.Entry(child).State = EntityState.Detached;
 
                 // A duplicate delivery is only this unique index, and only when that row is already stored.
                 // Any other failure during this save, including another unique index, must surface.
@@ -394,18 +395,6 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
                 if (!alreadyDelivered)
                     throw;
-            }
-        }
-
-        private async Task RollbackQuietlyAsync(Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction transaction, CancellationToken cancellationToken)
-        {
-            try
-            {
-                await transaction.RollbackAsync(cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Population insert conflict was already rolled back.");
             }
         }
 

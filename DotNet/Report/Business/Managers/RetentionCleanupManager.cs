@@ -1,3 +1,4 @@
+using LantanaGroup.Link.Shared.Application.Extensions;
 using System.Text.Json;
 using LantanaGroup.Link.Report.Application.Options;
 using LantanaGroup.Link.Report.Data;
@@ -91,45 +92,53 @@ public class RetentionCleanupManager : IRetentionCleanupManager
         var now = _timeProvider.GetUtcNow();
         var requestedIds = request.Reports.Select(r => r.ReportScheduleId).ToList();
 
-        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
-
-        var includedIds = _participants.IsValid
-            ? await ClaimAsync(requestedIds, now, cancellationToken)
-            : await FindStillNoneAsync(requestedIds, cancellationToken);
-        var skippedIds = requestedIds.Except(includedIds).ToList();
-
-        if (includedIds.Count == 0)
+        var cleanupId = Guid.NewGuid();
+        RetentionCleanup? createdCleanup = null;
+        var result = await _context.ExecuteInTransactionAsync(async token =>
         {
-            _logger.LogWarning(
-                "No retention cleanup recorded for run {RunId}: none of the {Count} requested reports is still " +
-                "None.",
-                request.RunId,
-                requestedIds.Count);
+            createdCleanup = null;
+            var includedIds = _participants.IsValid
+                ? await ClaimAsync(requestedIds, now, token)
+                : await FindStillNoneAsync(requestedIds, token);
+            var skippedIds = requestedIds.Except(includedIds).ToList();
 
-            return new RetentionCleanupCreation { SkippedReportScheduleIds = skippedIds };
-        }
+            if (includedIds.Count == 0)
+            {
+                _logger.LogWarning(
+                    "No retention cleanup recorded for run {RunId}: none of the {Count} requested reports is still " +
+                    "None.",
+                    request.RunId,
+                    requestedIds.Count);
 
-        var includedIdSet = includedIds.ToHashSet();
-        var included = request.Reports
-            .Where(r => includedIdSet.Contains(r.ReportScheduleId))
-            .ToList();
-        var cleanup = BuildCleanup(request, included, now);
+                return new RetentionCleanupCreation { SkippedReportScheduleIds = skippedIds };
+            }
 
-        _context.RetentionCleanup.Add(cleanup);
-        await _context.SaveChangesAsync(cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+            var includedIdSet = includedIds.ToHashSet();
+            var included = request.Reports
+                .Where(r => includedIdSet.Contains(r.ReportScheduleId))
+                .ToList();
+            var cleanup = BuildCleanup(cleanupId, request, included, now);
 
-        LogCreated(cleanup, request, skippedIds.Count);
+            _context.RetentionCleanup.Add(cleanup);
+            await _context.SaveChangesAsync(token);
 
-        return new RetentionCleanupCreation
-        {
-            RetentionCleanupId = cleanup.Id,
-            Status = cleanup.Status,
-            FailureReason = cleanup.FailureReason,
-            IncludedReportScheduleIds = included.Select(r => r.ReportScheduleId).ToList(),
-            SkippedReportScheduleIds = skippedIds,
-            Request = cleanup.Status == RetentionCleanupStatus.InProgress ? BuildMessage(cleanup) : null
-        };
+            createdCleanup = cleanup;
+            return new RetentionCleanupCreation
+            {
+                RetentionCleanupId = cleanup.Id,
+                Status = cleanup.Status,
+                FailureReason = cleanup.FailureReason,
+                IncludedReportScheduleIds = included.Select(r => r.ReportScheduleId).ToList(),
+                SkippedReportScheduleIds = skippedIds,
+                Request = cleanup.Status == RetentionCleanupStatus.InProgress ? BuildMessage(cleanup) : null
+            };
+        }, cancellationToken, verifySucceeded: token => _context.RetentionCleanup
+            .AsNoTracking().AnyAsync(cleanup => cleanup.Id == cleanupId, token));
+
+        if (createdCleanup is not null)
+            LogCreated(createdCleanup, request, result.SkippedReportScheduleIds.Count);
+
+        return result;
     }
 
     /// <inheritdoc />
@@ -163,67 +172,67 @@ public class RetentionCleanupManager : IRetentionCleanupManager
                                         nameof(completion));
         }
 
-        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
-
-        if (!await LockCleanupAsync(retentionCleanupId, cancellationToken))
+        return await _context.ExecuteInTransactionAsync(async token =>
         {
-            _logger.LogWarning(
-                "Ignored a retention completion from {ServiceName} for unknown cleanup {RetentionCleanupId}.",
-                completion.ServiceName.SanitizeForLog(),
-                retentionCleanupId);
+            if (!await LockCleanupAsync(retentionCleanupId, token))
+            {
+                _logger.LogWarning(
+                    "Ignored a retention completion from {ServiceName} for unknown cleanup {RetentionCleanupId}.",
+                    completion.ServiceName.SanitizeForLog(),
+                    retentionCleanupId);
 
-            return RetentionCompletionOutcome.UnknownCleanup;
-        }
+                return RetentionCompletionOutcome.UnknownCleanup;
+            }
 
-        var cleanup = await _context.RetentionCleanup
-            .Include(c => c.Reports)
-            .Include(c => c.Participants)
-            .ThenInclude(p => p.Results)
-            .AsSplitQuery()
-            .SingleAsync(c => c.Id == retentionCleanupId, cancellationToken);
+            var cleanup = await _context.RetentionCleanup
+                .Include(c => c.Reports)
+                .Include(c => c.Participants)
+                .ThenInclude(p => p.Results)
+                .AsSplitQuery()
+                .SingleAsync(c => c.Id == retentionCleanupId, token);
 
-        var participant = cleanup.Participants.SingleOrDefault(p =>
-            string.Equals(p.ServiceName, completion.ServiceName, StringComparison.OrdinalIgnoreCase));
+            var participant = cleanup.Participants.SingleOrDefault(p =>
+                string.Equals(p.ServiceName, completion.ServiceName, StringComparison.OrdinalIgnoreCase));
 
-        if (participant is null)
-        {
-            _logger.LogWarning(
-                "Ignored a retention completion for cleanup {RetentionCleanupId} from {ServiceName}, which is " +
-                "not one of its expected participants.",
-                retentionCleanupId,
-                completion.ServiceName.SanitizeForLog());
+            if (participant is null)
+            {
+                _logger.LogWarning(
+                    "Ignored a retention completion for cleanup {RetentionCleanupId} from {ServiceName}, which is " +
+                    "not one of its expected participants.",
+                    retentionCleanupId,
+                    completion.ServiceName.SanitizeForLog());
 
-            return RetentionCompletionOutcome.UnexpectedService;
-        }
+                return RetentionCompletionOutcome.UnexpectedService;
+            }
 
-        var tally = participant.Scope == RetentionParticipantScope.Cutoff
-            ? ApplySummary(participant, completion)
-            : ApplyReports(cleanup, participant, completion);
+            var tally = participant.Scope == RetentionParticipantScope.Cutoff
+                ? ApplySummary(participant, completion)
+                : ApplyReports(cleanup, participant, completion);
 
-        var now = _timeProvider.GetUtcNow();
-        var previousStatus = cleanup.Status;
-        RecalculateStatus(cleanup, now);
-        var scrubbed = ReportsReadyToScrub(cleanup);
+            var now = _timeProvider.GetUtcNow();
+            var previousStatus = cleanup.Status;
+            RecalculateStatus(cleanup, now);
+            var scrubbed = ReportsReadyToScrub(cleanup);
 
-        await _context.SaveChangesAsync(cancellationToken);
-        var scrubbedCount = await MarkScrubbedAsync(scrubbed, now, cancellationToken);
-        await transaction.CommitAsync(cancellationToken);
+            await _context.SaveChangesAsync(token);
+            var scrubbedCount = await MarkScrubbedAsync(scrubbed, now, token);
 
-        _logger.LogInformation(
-            "Applied the retention completion from {ServiceName} to cleanup {RetentionCleanupId}: {Changed} " +
-            "results changed, {Unchanged} unchanged, {Missing} missing and recorded Failed, {Unknown} unknown " +
-            "reports ignored. Status {PreviousStatus} -> {Status}; {ScrubbedCount} reports now Scrubbed.",
-            participant.ServiceName.SanitizeForLog(),
-            cleanup.Id.SanitizeForLog(),
-            tally.Changed,
-            tally.Unchanged,
-            tally.Missing,
-            tally.Unknown,
-            previousStatus,
-            cleanup.Status,
-            scrubbedCount);
+            _logger.LogInformation(
+                "Applied the retention completion from {ServiceName} to cleanup {RetentionCleanupId}: {Changed} " +
+                "results changed, {Unchanged} unchanged, {Missing} missing and recorded Failed, {Unknown} unknown " +
+                "reports ignored. Status {PreviousStatus} -> {Status}; {ScrubbedCount} reports now Scrubbed.",
+                participant.ServiceName.SanitizeForLog(),
+                cleanup.Id.SanitizeForLog(),
+                tally.Changed,
+                tally.Unchanged,
+                tally.Missing,
+                tally.Unknown,
+                previousStatus,
+                cleanup.Status,
+                scrubbedCount);
 
-        return RetentionCompletionOutcome.Applied;
+            return RetentionCompletionOutcome.Applied;
+        }, cancellationToken);
     }
 
     private static void Validate(RetentionCleanupRequest request)
@@ -305,13 +314,14 @@ public class RetentionCleanupManager : IRetentionCleanupManager
             .ToListAsync(cancellationToken);
     }
 
-    private RetentionCleanup BuildCleanup(RetentionCleanupRequest request,
+    private RetentionCleanup BuildCleanup(Guid cleanupId,
+                                          RetentionCleanupRequest request,
                                           List<RetentionCleanupRequestReport> reports,
                                           DateTimeOffset now)
     {
         var cleanup = new RetentionCleanup
         {
-            Id = Guid.NewGuid(),
+            Id = cleanupId,
             RunId = request.RunId,
             InitiatedBy = request.InitiatedBy,
             InitiatedDateTime = now,

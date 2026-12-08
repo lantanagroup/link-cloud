@@ -97,10 +97,12 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
                 // while the other request waits on the key.
                 var resources = await ResolveResourceTypesAsync(model.ResourceTypes, cancellationToken);
 
-                var operation = await ExecuteWithDeadlockRetryAsync(async () =>
+                var operationId = Guid.NewGuid();
+                var operation = await _database.ExecuteInTransactionAsync(async token =>
                 {
                     var created = new Operation()
                     {
+                        Id = operationId,
                         OperationType = model.OperationType,
                         OperationJson = model.OperationJson,
                         FacilityId = model.FacilityId,
@@ -111,22 +113,19 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
                         ModifyDate = null
                     };
 
-                    await using var transaction = await _database.BeginTransactionAsync(cancellationToken);
-                    await _database.Operations.AddAsync(created, cancellationToken);
-                    await _database.SaveChangesAsync(cancellationToken);
+                    await _database.Operations.AddAsync(created, token);
+                    await _database.SaveChangesAsync(token);
 
                     // Operation row first, then its resource types, then vendor presets.
-                    await _operationSequenceQueries.LockOperationAsync(created.Id, cancellationToken);
-                    await UpdateOperationResourceTypesForOperation(created.Id, resources, cancellationToken);
-                    await UpdateVendorPresetsForOperation(created.Id, model.VendorVersionIds, cancellationToken);
-                    await transaction.CommitAsync(cancellationToken);
+                    await _operationSequenceQueries.LockOperationAsync(created.Id, token);
+                    await UpdateOperationResourceTypesForOperation(created.Id, resources, token);
+                    await UpdateVendorPresetsForOperation(created.Id, model.VendorVersionIds, token);
                     return created;
-                }, cancellationToken);
+                }, cancellationToken, verifySucceeded: token => _database.Operations.AnyAsync(
+                    existing => existing.Id == operationId, token));
 
                 taskResult.IsSuccess = true;
-                taskResult.ObjectResult = await ExecuteWithDeadlockRetryAsync(
-                    () => _operationQueries.Get(operation.Id, operation.FacilityId, cancellationToken),
-                    cancellationToken);
+                taskResult.ObjectResult = await _operationQueries.Get(operation.Id, operation.FacilityId, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -162,86 +161,89 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
 
                 var resources = await ResolveResourceTypesAsync(resourceNames ?? model.ResourceTypes, cancellationToken);
 
-                await using var transaction = await _database.BeginTransactionAsync(cancellationToken);
-                if (resourceNames != null)
+                var updated = await _database.ExecuteInTransactionAsync<Operation?>(async token =>
                 {
-                    foreach (var resourceName in resourceNames)
+                    if (resourceNames != null)
                     {
-                        await _operationSequenceQueries.LockResourceTypeAsync(resourceName, cancellationToken);
+                        foreach (var resourceName in resourceNames)
+                        {
+                            await _operationSequenceQueries.LockResourceTypeAsync(resourceName, token);
+                        }
                     }
-                }
 
-                await _operationSequenceQueries.LockOperationAsync(model.Id, cancellationToken);
+                    await _operationSequenceQueries.LockOperationAsync(model.Id, token);
 
-                var operation = await _database.Operations.GetAsync(model.Id, cancellationToken);
-                if (operation == null)
-                {
-                    throw new InvalidOperationException($"No Operation Found for Id {model.Id}");
-                }
+                    var operation = await _database.Operations.GetAsync(model.Id, token);
+                    if (operation == null)
+                    {
+                        throw new InvalidOperationException($"No Operation Found for Id {model.Id}");
+                    }
 
-                var hasVendorPresets = await _database.VendorVersionOperationPresets.AnyAsync(
-                    preset => preset.OperationResourceType.OperationId == model.Id,
-                    cancellationToken);
-                if (!string.IsNullOrEmpty(operation.FacilityId) && (model.VendorVersionIds?.Any() ?? false))
-                {
-                    throw new InvalidOperationException("The operation for the provided Id is a facility operation, but the update model has provided vendor version IDs. A facility operation cannot also be a vendor operation or vice versa. Create a new Operation for the facility or vendor version(s).");
-                }
+                    var hasVendorPresets = await _database.VendorVersionOperationPresets.AnyAsync(
+                        preset => preset.OperationResourceType.OperationId == model.Id,
+                        token);
+                    if (!string.IsNullOrEmpty(operation.FacilityId) && (model.VendorVersionIds?.Any() ?? false))
+                    {
+                        throw new InvalidOperationException("The operation for the provided Id is a facility operation, but the update model has provided vendor version IDs. A facility operation cannot also be a vendor operation or vice versa. Create a new Operation for the facility or vendor version(s).");
+                    }
 
-                if (hasVendorPresets && !string.IsNullOrEmpty(model.FacilityId))
-                {
-                    throw new InvalidOperationException("The operation for the provided Id is a vendor operation, but the update model has provided a FacilityId. A facility operation cannot also be a vendor operation or vice versa. Create a new Operation for the facility or vendor(s).");
-                }
-                if (operation.OperationType == "HSLOCMap" && !string.IsNullOrEmpty(model.FacilityId) &&
-                    await _database.Operations.AnyAsync(existing => existing.FacilityId == model.FacilityId && existing.OperationType == "HSLOCMap" && existing.Id != model.Id, cancellationToken))
-                {
-                    taskResult.IsSuccess = false;
-                    taskResult.ObjectResult = null;
-                    taskResult.ErrorMessage = "Only one HSLOC Map operation is allowed per facility.";
+                    if (hasVendorPresets && !string.IsNullOrEmpty(model.FacilityId))
+                    {
+                        throw new InvalidOperationException("The operation for the provided Id is a vendor operation, but the update model has provided a FacilityId. A facility operation cannot also be a vendor operation or vice versa. Create a new Operation for the facility or vendor(s).");
+                    }
+                    if (operation.OperationType == "HSLOCMap" && !string.IsNullOrEmpty(model.FacilityId) &&
+                        await _database.Operations.AnyAsync(existing => existing.FacilityId == model.FacilityId && existing.OperationType == "HSLOCMap" && existing.Id != model.Id, token))
+                    {
+                        taskResult.IsSuccess = false;
+                        taskResult.ObjectResult = null;
+                        taskResult.ErrorMessage = "Only one HSLOC Map operation is allowed per facility.";
+                        return null;
+                    }
+
+                    operation.OperationResourceTypes = await _database.OperationResourceTypes.FindAsync(m => m.OperationId == model.Id, token);
+
+                    var result = await ValidateOperation(operation.OperationType.ToString(), model.OperationJson, resourceNames ?? model.ResourceTypes, token);
+
+                    if (!result.IsValid)
+                    {
+                        taskResult.IsSuccess = false;
+                        taskResult.ObjectResult = null;
+                        taskResult.ErrorMessage = result.ErrorMessage;
+
+                        return null;
+                    }
+
+                    var previousFacilityId = operation.FacilityId;
+                    operation.FacilityId = model.FacilityId;
+                    operation.Name = model.Name;
+                    operation.Description = model.Description;
+                    operation.OperationJson = model.OperationJson;
+                    operation.IsDisabled = model.IsDisabled;
+                    operation.ModifyDate = DateTime.UtcNow;
+
+                    var affectedFacilities = await _operationSequenceQueries.FacilitiesReferencingOperationAsync(model.Id, token);
+                    if (!string.IsNullOrEmpty(model.FacilityId))
+                    {
+                        affectedFacilities.Add(model.FacilityId);
+                    }
+
+                    if (!string.IsNullOrEmpty(previousFacilityId))
+                    {
+                        affectedFacilities.Add(previousFacilityId);
+                    }
+
+                    await _database.SaveChangesAsync(token);
+                    await UpdateOperationResourceTypesForOperation(model.Id, resources, token);
+                    await UpdateVendorPresetsForOperation(model.Id, model.VendorVersionIds, token);
+                    await _operationSequenceQueries.InvalidateFacilitiesAsync(affectedFacilities, token);
+                    return operation;
+                }, cancellationToken);
+
+                if (updated is null)
                     return taskResult;
-                }
-
-                operation.OperationResourceTypes = await _database.OperationResourceTypes.FindAsync(m => m.OperationId == model.Id, cancellationToken);
-
-                var result = await ValidateOperation(operation.OperationType.ToString(), model.OperationJson, resourceNames ?? model.ResourceTypes, cancellationToken);
-
-                if (!result.IsValid)
-                {
-                    taskResult.IsSuccess = false;
-                    taskResult.ObjectResult = null;
-                    taskResult.ErrorMessage = result.ErrorMessage;
-
-                    return taskResult;
-                }
-
-                var previousFacilityId = operation.FacilityId;
-                operation.FacilityId = model.FacilityId;
-                operation.Name = model.Name;
-                operation.Description = model.Description;
-                operation.OperationJson = model.OperationJson;
-                operation.IsDisabled = model.IsDisabled;
-                operation.ModifyDate = DateTime.UtcNow;
-
-                var affectedFacilities = await _operationSequenceQueries.FacilitiesReferencingOperationAsync(model.Id, cancellationToken);
-                if (!string.IsNullOrEmpty(model.FacilityId))
-                {
-                    affectedFacilities.Add(model.FacilityId);
-                }
-
-                if (!string.IsNullOrEmpty(previousFacilityId))
-                {
-                    affectedFacilities.Add(previousFacilityId);
-                }
-
-                await _database.SaveChangesAsync(cancellationToken);
-                await UpdateOperationResourceTypesForOperation(model.Id, resources, cancellationToken);
-                await UpdateVendorPresetsForOperation(model.Id, model.VendorVersionIds, cancellationToken);
-                await _operationSequenceQueries.InvalidateFacilitiesAsync(affectedFacilities, cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
 
                 taskResult.IsSuccess = true;
-                taskResult.ObjectResult = await ExecuteWithDeadlockRetryAsync(
-                    () => _operationQueries.Get(operation.Id, operation.FacilityId, cancellationToken),
-                    cancellationToken);
+                taskResult.ObjectResult = await _operationQueries.Get(updated.Id, updated.FacilityId, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -266,7 +268,7 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
             //additional validation for HSLOCMap operations: all target codes must match active HSLOC codes
             var operation = OperationHelper.GetOperation(operationType, operationJson) as HSLOCMapOperation;
             if(operation == null) return result;
-            
+
             var targetCodes = operation.CodeSystemMaps.SelectMany(map => map.CodeMaps.Values)
                 .Select(map => map.Code).Distinct(StringComparer.Ordinal).ToList();
             if (targetCodes.Count == 0)
@@ -296,32 +298,15 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
             }
 
             var resolvedVendorVersions = await _vendorVersionResolver.ResolveAsync(vendorVersionIds, cancellationToken);
-            var ownsTransaction = !_database.HasActiveTransaction;
-            var transaction = ownsTransaction ? await _database.BeginTransactionAsync(cancellationToken) : null;
-            try
-            {
-                await _operationSequenceQueries.LockOperationAsync(operationId, cancellationToken);
-                await SaveVendorPresetsAsync(operationId, vendorVersionIds, resolvedVendorVersions.Keys, cancellationToken);
-                if (transaction != null)
-                {
-                    await transaction.CommitAsync(cancellationToken);
-                }
-            }
-            catch
-            {
-                if (transaction != null)
-                {
-                    await transaction.RollbackAsync(cancellationToken);
-                }
+            if (_database.HasActiveTransaction)
+                await SaveAsync(cancellationToken);
+            else
+                await _database.ExecuteInTransactionAsync(SaveAsync, cancellationToken);
 
-                throw;
-            }
-            finally
+            async Task SaveAsync(CancellationToken token)
             {
-                if (transaction != null)
-                {
-                    await transaction.DisposeAsync();
-                }
+                await _operationSequenceQueries.LockOperationAsync(operationId, token);
+                await SaveVendorPresetsAsync(operationId, vendorVersionIds, resolvedVendorVersions.Keys, token);
             }
         }
 
@@ -403,87 +388,70 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
         public async Task UpdateOperationResourceTypesForOperation(Guid operationId, List<ResourceModel> resources, CancellationToken cancellationToken = default)
         {
             var ownsTransaction = !_database.HasActiveTransaction;
-            var transaction = ownsTransaction ? await _database.BeginTransactionAsync(cancellationToken) : null;
-            try
-            {
             if (ownsTransaction)
-            {
-                // CreateOperationSequences locks this operation before it inserts a sequence.
-                // Hold that lock before snapshotting sequences so a concurrent create cannot
-                // insert one and bump a facility that this delete then cascades away.
-                await _operationSequenceQueries.LockOperationAsync(operationId, cancellationToken);
-            }
+                await _database.ExecuteInTransactionAsync(UpdateAsync, cancellationToken);
+            else
+                await UpdateAsync(cancellationToken);
 
-            var operation = await _database.Operations.GetAsync(operationId, cancellationToken);
-            operation.OperationResourceTypes = await _database.OperationResourceTypes.FindAsync(m => m.OperationId == operationId, cancellationToken);
-            var affectedFacilities = new HashSet<string>(StringComparer.Ordinal);
-
-            //Delete any OperationResourceTypes that exist in the DB but not on the incoming model
-            foreach (var ort in operation.OperationResourceTypes)
+            async Task UpdateAsync(CancellationToken token)
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!resources.Any(r => r.ResourceTypeId == ort.ResourceTypeId))
+                if (ownsTransaction)
                 {
-                    var sequences = await _database.OperationSequences.FindAsync(os => os.OperationResourceTypeId == ort.Id, cancellationToken);
-                    foreach (var sequence in sequences)
+                    // CreateOperationSequences locks this operation before it inserts a sequence.
+                    // Hold that lock before snapshotting sequences so a concurrent create cannot
+                    // insert one and bump a facility that this delete then cascades away.
+                    await _operationSequenceQueries.LockOperationAsync(operationId, token);
+                }
+
+                var operation = await _database.Operations.GetAsync(operationId, token);
+                operation.OperationResourceTypes = await _database.OperationResourceTypes.FindAsync(m => m.OperationId == operationId, token);
+                var affectedFacilities = new HashSet<string>(StringComparer.Ordinal);
+
+                //Delete any OperationResourceTypes that exist in the DB but not on the incoming model
+                foreach (var ort in operation.OperationResourceTypes)
+                {
+                    token.ThrowIfCancellationRequested();
+                    if (!resources.Any(r => r.ResourceTypeId == ort.ResourceTypeId))
                     {
-                        if (!string.IsNullOrEmpty(sequence.FacilityId))
+                        var sequences = await _database.OperationSequences.FindAsync(os => os.OperationResourceTypeId == ort.Id, token);
+                        foreach (var sequence in sequences)
                         {
-                            affectedFacilities.Add(sequence.FacilityId);
+                            if (!string.IsNullOrEmpty(sequence.FacilityId))
+                            {
+                                affectedFacilities.Add(sequence.FacilityId);
+                            }
                         }
+
+                        sequences.ForEach(_database.OperationSequences.Remove);
+
+                        var vops = await _database.VendorVersionOperationPresets.FindAsync(vop => vop.OperationResourceTypeId == ort.Id, token);
+                        vops.ForEach(_database.VendorVersionOperationPresets.Remove);
+
+                        _database.OperationResourceTypes.Remove(ort);
                     }
-
-                    sequences.ForEach(_database.OperationSequences.Remove);
-
-                    var vops = await _database.VendorVersionOperationPresets.FindAsync(vop => vop.OperationResourceTypeId == ort.Id, cancellationToken);
-                    vops.ForEach(_database.VendorVersionOperationPresets.Remove);
-
-                    _database.OperationResourceTypes.Remove(ort);
                 }
-            }
 
-            //Create any OperationResourceTypes that exist on the incoming model but not in the DB
-            foreach (var resource in resources)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                if (!operation.OperationResourceTypes.Any(ort => ort.ResourceTypeId == resource.ResourceTypeId && ort.Operation.Id == operation.Id))
+                //Create any OperationResourceTypes that exist on the incoming model but not in the DB
+                foreach (var resource in resources)
                 {
-                    var ort = new OperationResourceType()
+                    token.ThrowIfCancellationRequested();
+                    if (!operation.OperationResourceTypes.Any(ort => ort.ResourceTypeId == resource.ResourceTypeId && ort.Operation.Id == operation.Id))
                     {
-                        OperationId = operation.Id,
-                        ResourceTypeId = resource.ResourceTypeId
-                    };
+                        var ort = new OperationResourceType()
+                        {
+                            OperationId = operation.Id,
+                            ResourceTypeId = resource.ResourceTypeId
+                        };
 
-                    operation.OperationResourceTypes.Add(ort);
-                    await _database.OperationResourceTypes.AddAsync(ort, cancellationToken);
-                }
-            }
-
-            await _database.SaveChangesAsync(cancellationToken);
-            if (affectedFacilities.Count > 0)
-            {
-                await _operationSequenceQueries.InvalidateFacilitiesAsync(affectedFacilities, cancellationToken);
-            }
-
-            if (transaction != null)
-            {
-                await transaction.CommitAsync(cancellationToken);
-            }
-            }
-            catch
-            {
-                if (transaction != null)
-                {
-                    await transaction.RollbackAsync(cancellationToken);
+                        operation.OperationResourceTypes.Add(ort);
+                        await _database.OperationResourceTypes.AddAsync(ort, token);
+                    }
                 }
 
-                throw;
-            }
-            finally
-            {
-                if (transaction != null)
+                await _database.SaveChangesAsync(token);
+                if (affectedFacilities.Count > 0)
                 {
-                    await transaction.DisposeAsync();
+                    await _operationSequenceQueries.InvalidateFacilitiesAsync(affectedFacilities, token);
                 }
             }
         }
@@ -512,21 +480,23 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
                 }
             }
 
-            var ownsTransaction = !_database.HasActiveTransaction;
-            var transaction = ownsTransaction ? await _database.BeginTransactionAsync(cancellationToken) : null;
-            var modifiedRecords = 0;
-            var affectedFacilities = new HashSet<string>(StringComparer.Ordinal);
-            if (!string.IsNullOrEmpty(model.FacilityId))
-            {
-                affectedFacilities.Add(model.FacilityId);
-            }
+            return _database.HasActiveTransaction
+                ? await DeleteAsync(cancellationToken)
+                : await _database.ExecuteInTransactionAsync(DeleteAsync, cancellationToken);
 
-            try
+            async Task<bool> DeleteAsync(CancellationToken token)
             {
+                var modifiedRecords = 0;
+                var affectedFacilities = new HashSet<string>(StringComparer.Ordinal);
                 if (!string.IsNullOrEmpty(model.FacilityId))
                 {
-                    await LockResourceTypesBeforeFacilityAsync(model.FacilityId, model.ResourceType, cancellationToken);
-                    await _operationSequenceQueries.LockFacilitySequenceWritesAsync(model.FacilityId, cancellationToken);
+                    affectedFacilities.Add(model.FacilityId);
+                }
+
+                if (!string.IsNullOrEmpty(model.FacilityId))
+                {
+                    await LockResourceTypesBeforeFacilityAsync(model.FacilityId, model.ResourceType, token);
+                    await _operationSequenceQueries.LockFacilitySequenceWritesAsync(model.FacilityId, token);
                 }
 
                 // One id query, not offset pages and not full operation graphs. A concurrent
@@ -538,22 +508,22 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
                     OperationId = model.OperationId,
                     ResourceType = model.ResourceType,
                     IncludeDisabled = true
-                }, cancellationToken);
+                }, token);
 
                 // SQL Server uniqueidentifier order is not .NET Guid order. Sequence writes sort
                 // every id with GuidComparer, so the delete must lock in that same order.
                 foreach (var operationId in operationIds.Distinct().OrderBy(id => id))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    await _operationSequenceQueries.LockOperationAsync(operationId, cancellationToken);
-                    var current = await _database.Operations.GetAsync(operationId, cancellationToken);
-                    if (current == null || !await OperationStillMatchesDeleteAsync(current, model, cancellationToken))
+                    token.ThrowIfCancellationRequested();
+                    await _operationSequenceQueries.LockOperationAsync(operationId, token);
+                    var current = await _database.Operations.GetAsync(operationId, token);
+                    if (current == null || !await OperationStillMatchesDeleteAsync(current, model, token))
                     {
                         continue;
                     }
 
                     modifiedRecords++;
-                    foreach (var facilityId in await _operationSequenceQueries.FacilitiesReferencingOperationAsync(operationId, cancellationToken))
+                    foreach (var facilityId in await _operationSequenceQueries.FacilitiesReferencingOperationAsync(operationId, token))
                     {
                         affectedFacilities.Add(facilityId);
                     }
@@ -564,48 +534,28 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
                         {
                             FacilityId = model.FacilityId,
                             OperationId = operationId,
-                        }, cancellationToken);
+                        }, token);
                     }
 
-                    var orts = await _database.OperationResourceTypes.FindAsync(ort => ort.OperationId == operationId, cancellationToken);
+                    var orts = await _database.OperationResourceTypes.FindAsync(ort => ort.OperationId == operationId, token);
                     orts.ForEach(_database.OperationResourceTypes.Remove);
 
-                    var vops = await _database.VendorVersionOperationPresets.FindAsync(vop => vop.OperationResourceType.OperationId == operationId, cancellationToken);
+                    var vops = await _database.VendorVersionOperationPresets.FindAsync(vop => vop.OperationResourceType.OperationId == operationId, token);
                     vops.ForEach(_database.VendorVersionOperationPresets.Remove);
 
-                    var op = await _database.Operations.GetAsync(operationId, cancellationToken);
+                    var op = await _database.Operations.GetAsync(operationId, token);
                     _database.Operations.Remove(op);
                 }
 
                 if (modifiedRecords > 0)
                 {
-                    await _database.SaveChangesAsync(cancellationToken);
-                    await _operationSequenceQueries.InvalidateFacilitiesAsync(affectedFacilities, cancellationToken);
-                    if (transaction != null)
-                    {
-                        await transaction.CommitAsync(cancellationToken);
-                    }
+                    await _database.SaveChangesAsync(token);
+                    await _operationSequenceQueries.InvalidateFacilitiesAsync(affectedFacilities, token);
 
                     return true;
                 }
 
                 return false;
-            }
-            catch
-            {
-                if (transaction != null)
-                {
-                    await transaction.RollbackAsync(cancellationToken);
-                }
-
-                throw;
-            }
-            finally
-            {
-                if (transaction != null)
-                {
-                    await transaction.DisposeAsync();
-                }
             }
         }
 
@@ -670,51 +620,49 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
                 resourceType = canonicalResourceType[0];
             }
 
-            return await ExecuteWithDeadlockRetryAsync(async () =>
+            await _database.ExecuteInTransactionAsync(async token =>
             {
-            await using var transaction = await _database.BeginTransactionAsync(cancellationToken);
-            await _operationSequenceQueries.LockResourceTypeAsync(resourceType, cancellationToken);
-            await _operationSequenceQueries.LockFacilitySequenceWritesAsync(facilityId, cancellationToken);
+                await _operationSequenceQueries.LockResourceTypeAsync(resourceType, token);
+                await _operationSequenceQueries.LockFacilitySequenceWritesAsync(facilityId, token);
 
-            var existingOperationIds = await _operationSequenceQueries.OperationsInFacilitySequencesAsync(facilityId, resourceType, cancellationToken);
-            foreach (var id in existingOperationIds.Append(operationId).Distinct().OrderBy(id => id))
-            {
-                await _operationSequenceQueries.LockOperationAsync(id, cancellationToken);
-            }
-
-            existingOperationIds = await _operationSequenceQueries.OperationsInFacilitySequencesAsync(facilityId, resourceType, cancellationToken);
-            if (!existingOperationIds.Contains(operationId))
-            {
-                var existing = await _database.OperationSequences.FindAsync(
-                    sequence => sequence.FacilityId == facilityId && sequence.OperationResourceType.ResourceType.Name == resourceType,
-                    cancellationToken);
-                var resource = await _database.ResourceTypes.SingleOrDefaultAsync(candidate => candidate.Name == resourceType, cancellationToken);
-                if (resource == null)
+                var existingOperationIds = await _operationSequenceQueries.OperationsInFacilitySequencesAsync(facilityId, resourceType, token);
+                foreach (var id in existingOperationIds.Append(operationId).Distinct().OrderBy(id => id))
                 {
-                    throw new InvalidOperationException("No Resource Found.");
+                    await _operationSequenceQueries.LockOperationAsync(id, token);
                 }
 
-                var operationResourceType = await _database.OperationResourceTypes.SingleAsync(
-                    candidate => candidate.OperationId == operationId && candidate.ResourceTypeId == resource.Id,
-                    cancellationToken);
-                var nextSequence = existing.Count == 0 ? 1 : existing.Max(sequence => sequence.Sequence ?? 0) + 1;
-                await _database.OperationSequences.AddAsync(new OperationSequence
+                existingOperationIds = await _operationSequenceQueries.OperationsInFacilitySequencesAsync(facilityId, resourceType, token);
+                if (!existingOperationIds.Contains(operationId))
                 {
-                    FacilityId = facilityId,
-                    OperationResourceTypeId = operationResourceType.Id,
-                    Sequence = nextSequence
-                }, cancellationToken);
-                await _database.SaveChangesAsync(cancellationToken);
-                await _operationSequenceQueries.InvalidateFacilityAsync(facilityId, cancellationToken);
-            }
+                    var existing = await _database.OperationSequences.FindAsync(
+                        sequence => sequence.FacilityId == facilityId && sequence.OperationResourceType.ResourceType.Name == resourceType,
+                        token);
+                    var resource = await _database.ResourceTypes.SingleOrDefaultAsync(candidate => candidate.Name == resourceType, token);
+                    if (resource == null)
+                    {
+                        throw new InvalidOperationException("No Resource Found.");
+                    }
 
-            await transaction.CommitAsync(cancellationToken);
+                    var operationResourceType = await _database.OperationResourceTypes.SingleAsync(
+                        candidate => candidate.OperationId == operationId && candidate.ResourceTypeId == resource.Id,
+                        token);
+                    var nextSequence = existing.Count == 0 ? 1 : existing.Max(sequence => sequence.Sequence ?? 0) + 1;
+                    await _database.OperationSequences.AddAsync(new OperationSequence
+                    {
+                        FacilityId = facilityId,
+                        OperationResourceTypeId = operationResourceType.Id,
+                        Sequence = nextSequence
+                    }, token);
+                    await _database.SaveChangesAsync(token);
+                    await _operationSequenceQueries.InvalidateFacilityAsync(facilityId, token);
+                }
+            }, cancellationToken);
+
             return await _operationSequenceQueries.Search(new OperationSequenceSearchModel
             {
                 FacilityId = facilityId,
                 ResourceType = resourceType
             }, false, cancellationToken);
-            }, cancellationToken);
         }
 
         public async Task<List<OperationSequenceModel>> CreateOperationSequences(CreateOperationSequencesModel model, CancellationToken cancellationToken = default)
@@ -753,80 +701,50 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
                 }
             }
 
-            return await ExecuteWithDeadlockRetryAsync(async () =>
+            await _database.ExecuteInTransactionAsync(async token =>
             {
-            await using var transaction = await _database.BeginTransactionAsync(cancellationToken);
-            await _operationSequenceQueries.LockResourceTypeAsync(model.ResourceType, cancellationToken);
-            await _operationSequenceQueries.LockFacilitySequenceWritesAsync(model.FacilityId, cancellationToken);
-            var existingOperationIds = await _operationSequenceQueries.OperationsInFacilitySequencesAsync(model.FacilityId, model.ResourceType, cancellationToken);
-            foreach (var operationId in existingOperationIds.Concat(model.OperationSequences.Select(sequence => sequence.OperationId)).Distinct().OrderBy(id => id))
-            {
-                await _operationSequenceQueries.LockOperationAsync(operationId, cancellationToken);
-            }
-
-            var existing = await _database.OperationSequences.FindAsync(s => s.FacilityId == model.FacilityId && s.OperationResourceType.ResourceType.Name == model.ResourceType, cancellationToken);
-
-            existing.ForEach(_database.OperationSequences.Remove);
-
-            var sequences = model.OperationSequences.OrderBy(s => s.Sequence).ToList();
-
-            var resource = await _database.ResourceTypes.SingleOrDefaultAsync(r => r.Name == model.ResourceType, cancellationToken);
-
-            if (resource == null)
-            {
-                throw new InvalidOperationException("No Resource Found.");
-            }
-
-            foreach (var sequence in sequences)
-            {   
-                var operation = await _database.Operations.SingleAsync(o => o.Id == sequence.OperationId, cancellationToken);
-                var operationResourceTypeMap = await _database.OperationResourceTypes.SingleAsync(ort => ort.OperationId == operation.Id && ort.ResourceTypeId == resource.Id, cancellationToken);
-                await _database.OperationSequences.AddAsync(new OperationSequence()
+                await _operationSequenceQueries.LockResourceTypeAsync(model.ResourceType, token);
+                await _operationSequenceQueries.LockFacilitySequenceWritesAsync(model.FacilityId, token);
+                var existingOperationIds = await _operationSequenceQueries.OperationsInFacilitySequencesAsync(model.FacilityId, model.ResourceType, token);
+                foreach (var operationId in existingOperationIds.Concat(model.OperationSequences.Select(sequence => sequence.OperationId)).Distinct().OrderBy(id => id))
                 {
-                    FacilityId = model.FacilityId,
-                    OperationResourceTypeId = operationResourceTypeMap.Id,
-                    Sequence = sequence.Sequence,
-                }, cancellationToken);
-            }
+                    await _operationSequenceQueries.LockOperationAsync(operationId, token);
+                }
 
-            await _database.SaveChangesAsync(cancellationToken);
-            await _operationSequenceQueries.InvalidateFacilityAsync(model.FacilityId, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+                var existing = await _database.OperationSequences.FindAsync(s => s.FacilityId == model.FacilityId && s.OperationResourceType.ResourceType.Name == model.ResourceType, token);
+
+                existing.ForEach(_database.OperationSequences.Remove);
+
+                var sequences = model.OperationSequences.OrderBy(s => s.Sequence).ToList();
+
+                var resource = await _database.ResourceTypes.SingleOrDefaultAsync(r => r.Name == model.ResourceType, token);
+
+                if (resource == null)
+                {
+                    throw new InvalidOperationException("No Resource Found.");
+                }
+
+                foreach (var sequence in sequences)
+                {
+                    var operation = await _database.Operations.SingleAsync(o => o.Id == sequence.OperationId, token);
+                    var operationResourceTypeMap = await _database.OperationResourceTypes.SingleAsync(ort => ort.OperationId == operation.Id && ort.ResourceTypeId == resource.Id, token);
+                    await _database.OperationSequences.AddAsync(new OperationSequence()
+                    {
+                        FacilityId = model.FacilityId,
+                        OperationResourceTypeId = operationResourceTypeMap.Id,
+                        Sequence = sequence.Sequence,
+                    }, token);
+                }
+
+                await _database.SaveChangesAsync(token);
+                await _operationSequenceQueries.InvalidateFacilityAsync(model.FacilityId, token);
+            }, cancellationToken);
 
             return await _operationSequenceQueries.Search(new OperationSequenceSearchModel()
             {
                 FacilityId = model.FacilityId,
                 ResourceType = model.ResourceType
             }, false, cancellationToken);
-            }, cancellationToken);
-        }
-
-        private async Task<T> ExecuteWithDeadlockRetryAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
-        {
-            for (var attempt = 1; ; attempt++)
-            {
-                try
-                {
-                    return await action();
-                }
-                catch (Exception ex) when (attempt < SqlDeadlock.MaxAttempts && SqlDeadlock.IsDeadlock(ex))
-                {
-                    if (_database.HasActiveTransaction)
-                    {
-                        try
-                        {
-                            await _database.RollbackTransactionAsync(cancellationToken);
-                        }
-                        catch (Exception)
-                        {
-                            // SQL Server already aborted the deadlock victim.
-                        }
-                    }
-
-                    _database.ClearChanges();
-                    await Task.Delay(TimeSpan.FromMilliseconds(Random.Shared.Next(25, 80) * attempt), cancellationToken);
-                }
-            }
         }
 
         public async Task<bool> DeleteOperationSequence(DeleteOperationSequencesModel model, CancellationToken cancellationToken = default)
@@ -847,31 +765,34 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
 
             var resourceType = model.ResourceType ?? string.Empty;
             var ownsTransaction = !_database.HasActiveTransaction;
-            var transaction = ownsTransaction ? await _database.BeginTransactionAsync(cancellationToken) : null;
-            try
+            return ownsTransaction
+                ? await _database.ExecuteInTransactionAsync(DeleteAsync, cancellationToken)
+                : await DeleteAsync(cancellationToken);
+
+            async Task<bool> DeleteAsync(CancellationToken token)
             {
                 if (ownsTransaction)
                 {
-                    await LockResourceTypesBeforeFacilityAsync(model.FacilityId, model.ResourceType, cancellationToken);
+                    await LockResourceTypesBeforeFacilityAsync(model.FacilityId, model.ResourceType, token);
                 }
 
-                await _operationSequenceQueries.LockFacilitySequenceWritesAsync(model.FacilityId, cancellationToken);
+                await _operationSequenceQueries.LockFacilitySequenceWritesAsync(model.FacilityId, token);
                 if (model.OperationId.HasValue)
                 {
-                    await _operationSequenceQueries.LockOperationAsync(model.OperationId.Value, cancellationToken);
+                    await _operationSequenceQueries.LockOperationAsync(model.OperationId.Value, token);
                 }
                 else
                 {
-                    var operationIds = await _operationSequenceQueries.OperationsInFacilitySequencesAsync(model.FacilityId, model.ResourceType, cancellationToken);
+                    var operationIds = await _operationSequenceQueries.OperationsInFacilitySequencesAsync(model.FacilityId, model.ResourceType, token);
                     foreach (var operationId in operationIds.OrderBy(id => id))
                     {
-                        await _operationSequenceQueries.LockOperationAsync(operationId, cancellationToken);
+                        await _operationSequenceQueries.LockOperationAsync(operationId, token);
                     }
                 }
 
                 var sequences = await _database.OperationSequences.FindAsync(s => s.FacilityId == model.FacilityId
                                             && (resourceType == string.Empty || s.OperationResourceType.ResourceType.Name.Equals(model.ResourceType))
-                                            && (model.OperationId == null || s.OperationResourceType.OperationId == model.OperationId), cancellationToken);
+                                            && (model.OperationId == null || s.OperationResourceType.OperationId == model.OperationId), token);
 
                 if (!sequences.Any())
                 {
@@ -879,26 +800,18 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
                 }
 
                 sequences.ForEach(_database.OperationSequences.Remove);
-                await _database.SaveChangesAsync(cancellationToken);
+                await _database.SaveChangesAsync(token);
                 // DeleteOperation joins this transaction and still has later operation locks to take.
                 // Bumping the facility revision here would lock that row first and deadlock with
                 // UpdateOperation, which locks the operation and then the revision. A joined caller
                 // invalidates the facility after those operation locks. A caller that owns this
                 // transaction has no later locks, so it bumps the revision before commit.
-                if (transaction != null)
+                if (ownsTransaction)
                 {
-                    await _operationSequenceQueries.InvalidateFacilityAsync(model.FacilityId, cancellationToken);
-                    await transaction.CommitAsync(cancellationToken);
+                    await _operationSequenceQueries.InvalidateFacilityAsync(model.FacilityId, token);
                 }
 
                 return true;
-            }
-            finally
-            {
-                if (transaction != null)
-                {
-                    await transaction.DisposeAsync();
-                }
             }
         }
     }

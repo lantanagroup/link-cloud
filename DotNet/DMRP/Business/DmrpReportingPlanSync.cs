@@ -34,6 +34,9 @@ namespace LantanaGroup.Link.DMRP.Business
         public static readonly DmrpSyncResult Nothing = new(0, 0, 0, 0);
     }
 
+    public sealed record DmrpReportingPlanSnapshot(string FacilityId, int Month, int Year,
+        IReadOnlyList<DmrpReportingPlanEntry> Entries);
+
     /// <summary>
     /// Brings Link's record of a facility's reporting plan into line with what the DMRP API says.
     /// </summary>
@@ -55,6 +58,11 @@ namespace LantanaGroup.Link.DMRP.Business
         /// <exception cref="DmrpApiException">The API could not be read; nothing is written.</exception>
         Task<DmrpSyncResult> SyncAsync(FacilityModel facility, int month, int year,
             CancellationToken cancellationToken = default);
+
+        Task<DmrpReportingPlanSnapshot> FetchAsync(FacilityModel facility, int month, int year,
+            CancellationToken cancellationToken);
+
+        Task<DmrpSyncResult> ApplyAsync(DmrpReportingPlanSnapshot snapshot, CancellationToken cancellationToken);
     }
 
     /// <summary>
@@ -103,21 +111,41 @@ namespace LantanaGroup.Link.DMRP.Business
                 cancellationToken);
         }
 
-        public Task<DmrpSyncResult> SyncAsync(FacilityModel facility, int month, int year,
+        public async Task<DmrpSyncResult> SyncAsync(FacilityModel facility, int month, int year,
             CancellationToken cancellationToken = default)
+        {
+            var snapshot = await FetchAsync(facility, month, year, cancellationToken);
+            return await ApplyAsync(snapshot, cancellationToken);
+        }
+
+        public Task<DmrpReportingPlanSnapshot> FetchAsync(FacilityModel facility, int month, int year,
+            CancellationToken cancellationToken)
         {
             ArgumentNullException.ThrowIfNull(facility);
             ArgumentException.ThrowIfNullOrWhiteSpace(facility.FacilityId);
 
-            return SyncAsync(facility.FacilityId, NhsnOrgIdResolver.Resolve(facility.NhsnOrgId, facility.FacilityId),
+            return FetchAsync(facility.FacilityId, NhsnOrgIdResolver.Resolve(facility.NhsnOrgId, facility.FacilityId),
                 month, year, cancellationToken);
         }
 
-        // DMRP knows the facility by its NHSN org id. The rows written stay keyed by the facility id.
         private async Task<DmrpSyncResult> SyncAsync(string facilityId, string nhsnOrgId, int month, int year,
             CancellationToken cancellationToken)
         {
+            var snapshot = await FetchAsync(facilityId, nhsnOrgId, month, year, cancellationToken);
+            return await ApplyAsync(snapshot, cancellationToken);
+        }
+
+        private async Task<DmrpReportingPlanSnapshot> FetchAsync(string facilityId, string nhsnOrgId, int month,
+            int year, CancellationToken cancellationToken)
+        {
             var entries = await _client.GetReportingPlanAsync(nhsnOrgId, month, year, cancellationToken);
+            return new DmrpReportingPlanSnapshot(facilityId, month, year, entries);
+        }
+
+        public async Task<DmrpSyncResult> ApplyAsync(DmrpReportingPlanSnapshot snapshot,
+            CancellationToken cancellationToken)
+        {
+            var (facilityId, month, year, entries) = snapshot;
 
             if (entries.Count == 0)
             {

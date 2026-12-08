@@ -214,14 +214,15 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
         public async Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken)
         {
-            using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            var scheduleId = model.Id == Guid.Empty ? Guid.NewGuid() : model.Id;
+            var createdAt = DateTime.UtcNow;
 
-            try
+            await _context.ExecuteInTransactionAsync(async token =>
             {
                 var entity = new ReportSchedule
                 {
-                    Id = model.Id == Guid.Empty ? Guid.NewGuid() : model.Id,
-                    CreateDate = DateTime.UtcNow,
+                    Id = scheduleId,
+                    CreateDate = createdAt,
                     FacilityId = model.FacilityId,
                     ReportStartDate = model.ReportStartDate,
                     ReportEndDate = model.ReportEndDate,
@@ -241,21 +242,15 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     entity.ReportTypes.Add(new ScheduleReportType { ReportType = type });
                 }
 
-                await _context.AddAsync(entity, cancellationToken);
-                await _context.SaveChangesAsync(cancellationToken);
+                await _context.AddAsync(entity, token);
+                await _context.SaveChangesAsync(token);
 
-                await _reportPopulationManager.AddWithReportScheduleAsync(model, cancellationToken);
+                await _reportPopulationManager.AddWithReportScheduleAsync(ReportScheduleModel.FromEntity(entity), token);
+                return scheduleId;
+            }, cancellationToken, verifySucceeded: token => _context.ReportSchedule
+                .AsNoTracking().AnyAsync(schedule => schedule.Id == scheduleId, token));
 
-                await transaction.CommitAsync();
-
-                return await SingleAsync(r => r.Id == entity.Id);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error adding new ReportSchedule");
-                await transaction.RollbackAsync();
-                throw;
-            }
+            return await SingleAsync(schedule => schedule.Id == scheduleId, cancellationToken);
         }
 
         public async Task<PagedConfigModel<ReportScheduleModel>> SearchAsync(

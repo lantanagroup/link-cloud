@@ -12,20 +12,6 @@ namespace LantanaGroup.Link.Report.Data
         IEntityRepository<GroupPopulation> GroupPopulationRepository { get; set; }
         IEntityRepository<MeasureReportPopulation> MeasureReportPopulationRepository { get; set; }
 
-        /// <summary>
-        /// Begins a new MongoDB multi-document transaction.
-        /// </summary>
-        Task BeginTransactionAsync(CancellationToken cancellationToken = default);
-
-        /// <summary>
-        /// Commits the current transaction.
-        /// </summary>
-        Task CommitTransactionAsync(CancellationToken cancellationToken = default);
-        /// <summary>
-        /// Rolls back the current transaction.
-        /// </summary>
-        Task RollbackTransactionAsync(CancellationToken cancellationToken = default);
-
         Task SaveChangesAsync(CancellationToken cancellationToken = default);
     }
 
@@ -56,30 +42,6 @@ namespace LantanaGroup.Link.Report.Data
             ReportResourceRepository = reportResourceRepository;
             GroupPopulationRepository = groupPopulationRepository;
             MeasureReportPopulationRepository = measureReportPopulationRepository;
-        }
-
-        /// <summary>
-        /// Begins a new MongoDB multi-document transaction.
-        /// </summary>
-        public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)
-        {
-            await DbContext.Database.BeginTransactionAsync(cancellationToken);
-        }
-
-        /// <summary>
-        /// Commits the current transaction.
-        /// </summary>
-        public async Task CommitTransactionAsync(CancellationToken cancellationToken = default)
-        {
-            await DbContext.Database.CommitTransactionAsync(cancellationToken);
-        }
-
-        /// <summary>
-        /// Rolls back the current transaction.
-        /// </summary>
-        public async Task RollbackTransactionAsync(CancellationToken cancellationToken = default)
-        {
-            await DbContext.Database.RollbackTransactionAsync(cancellationToken);
         }
 
         public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
