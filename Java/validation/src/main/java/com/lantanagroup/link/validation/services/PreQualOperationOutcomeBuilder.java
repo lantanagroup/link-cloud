@@ -161,13 +161,12 @@ public class PreQualOperationOutcomeBuilder {
             }
             addMeasureReportLocator(issue, measureReport);
             for (FindingDto finding : checkFindings) {
-                String locator = finding.getLocation() == null ? null : locators.get(finding.getLocation());
-                if (locator == null) {
+                String expression = rubricExpression(finding, locators);
+                if (expression == null) {
                     unlocated++;
                     continue;
                 }
-                issue.addExpression(InstanceAnchoredExpression.anchorOnLocator(
-                        locator, resourceType(finding.getLocation()), finding.getExpression()));
+                issue.addExpression(expression);
             }
         }
 
@@ -219,6 +218,23 @@ public class PreQualOperationOutcomeBuilder {
             case CONFORMANCE, COMPLETENESS -> OperationOutcome.IssueType.REQUIRED;
             case TERMINOLOGY, PLAUSIBILITY, CURRENCY -> OperationOutcome.IssueType.VALUE;
         };
+    }
+
+    /**
+     * The finding's expression anchored on the resource it names, or null when it names none in the bundle. A FHIRPath
+     * or value-set finding names its resource as {@code Type/id}. A FHIR conformance finding's location is HAPI's own
+     * path, and its expression is already anchored on the instance, so it is used as it stands.
+     */
+    private static String rubricExpression(FindingDto finding, Map<String, String> locators) {
+        String locator = finding.getLocation() == null ? null : locators.get(finding.getLocation());
+        if (locator != null) {
+            return InstanceAnchoredExpression.anchorOnLocator(
+                    locator, resourceType(finding.getLocation()), finding.getExpression());
+        }
+        if (InstanceAnchoredExpression.isInstanceAnchored(finding.getExpression())) {
+            return finding.getExpression();
+        }
+        return null;
     }
 
     /** The {@code Type} of a {@code Type/id} reference. */

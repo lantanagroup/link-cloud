@@ -69,8 +69,10 @@ public class Result {
     private String profile;
 
     /**
-     * The id of the rubric check that produced this finding, or null for a finding of the legacy validator. Rubric
-     * findings carry no category unless the category override is on, so their drill-down finds them by this id.
+     * The id of the rubric check that produced this finding when its stored count counted it (see
+     * {@code ReportedRubricFindings#isReported}); null for an unreported rubric finding and for every finding of the
+     * legacy validator. Rubric findings carry no category unless the category override is on, so their drill-down
+     * finds them by this id.
      */
     @Column(name = "check_id", length = 128)
     private String checkId;

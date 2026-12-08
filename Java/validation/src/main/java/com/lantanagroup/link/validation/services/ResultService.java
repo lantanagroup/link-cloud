@@ -14,7 +14,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Set;
 
 @Service
 public class ResultService {
@@ -25,13 +24,6 @@ public class ResultService {
     }
 
     private static final String UNCATEGORIZED_CATEGORY_ID = "uncategorized";
-
-    /**
-     * The severities a rubric finding is counted with ({@link ReportedRubricFindings#isReported}), so a check's
-     * drill-down and live count list what its stored count counted.
-     */
-    private static final Set<OperationOutcome.IssueSeverity> REPORTED_CHECK_SEVERITIES =
-            Set.of(OperationOutcome.IssueSeverity.ERROR, OperationOutcome.IssueSeverity.WARNING);
 
     /**
      * A page of a report's saved findings under one stored count: a legacy category, {@code uncategorized}, or a
@@ -45,13 +37,12 @@ public class ResultService {
         boolean uncategorized = UNCATEGORIZED_CATEGORY_ID.equalsIgnoreCase(categoryId);
         long checkCount = uncategorized
                 ? 0
-                : resultRepository.countByFacilityIdAndReportIdAndCheckIdAndSeverityIn(
-                        facilityId, reportId, categoryId, REPORTED_CHECK_SEVERITIES);
+                : resultRepository.countByFacilityIdAndReportIdAndCheckId(facilityId, reportId, categoryId);
         List<Result> page;
         long totalCount;
         if (checkCount > 0) {
-            page = resultRepository.findAllByFacilityIdAndReportIdAndCheckIdAndSeverityIn(
-                    facilityId, reportId, categoryId, REPORTED_CHECK_SEVERITIES, pageable);
+            page = resultRepository.findAllByFacilityIdAndReportIdAndCheckId(
+                    facilityId, reportId, categoryId, pageable);
             totalCount = checkCount;
         } else {
             page = uncategorized
@@ -217,6 +208,6 @@ public class ResultService {
     }
 
     private static boolean isReportedCheckResult(Result result) {
-        return result.getCheckId() != null && REPORTED_CHECK_SEVERITIES.contains(result.getSeverity());
+        return result.getCheckId() != null;
     }
 }

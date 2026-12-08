@@ -148,18 +148,57 @@ class ResultServiceJpaTest {
         return result;
     }
 
+    /** A rubric finding its check did not report, such as "not evaluated": saved without a check id. */
+    private Result unreportedRubricResult(String patientId, String message) {
+        Result result = result(patientId, message);
+        result.setCategories(List.of());
+        result.setSeverity(OperationOutcome.IssueSeverity.INFORMATION);
+        return result;
+    }
+
     @Test
-    void getCategoryIssuesPage_checkId_listsTheChecksReportedFindings() {
+    void getCategoryIssuesPage_checkId_listsEveryFindingSavedUnderTheCheck() {
         resultService.replacePatientResults(FACILITY_ID, REPORT_ID, "patient-1", List.of(
                 checkResult("patient-1", "first", OperationOutcome.IssueSeverity.ERROR),
-                checkResult("patient-1", "not evaluated", OperationOutcome.IssueSeverity.INFORMATION)));
+                unreportedRubricResult("patient-1", "not evaluated")));
         resultService.replacePatientResults(FACILITY_ID, REPORT_ID, "patient-2", List.of(
-                checkResult("patient-2", "second", OperationOutcome.IssueSeverity.ERROR)));
+                checkResult("patient-2", "second", OperationOutcome.IssueSeverity.ERROR),
+                checkResult("patient-2", "lowered by a category", OperationOutcome.IssueSeverity.INFORMATION)));
 
         CategoryIssuePage page = resultService.getCategoryIssuesPage(FACILITY_ID, REPORT_ID, CHECK_ID, 1, 10);
 
-        assertEquals(List.of("first", "second"), page.records().stream().map(CategoryIssueModel::getMessage).toList());
-        assertEquals(2, page.metadata().totalCount());
+        assertEquals(List.of("first", "second", "lowered by a category"),
+                page.records().stream().map(CategoryIssueModel::getMessage).toList());
+        assertEquals(3, page.metadata().totalCount());
+    }
+
+    @Test
+    void getCategoryIssuesPage_uncategorized_leavesOutFindingsSavedUnderACheck() {
+        resultService.replacePatientResults(FACILITY_ID, REPORT_ID, "patient-1", List.of(
+                checkResult("patient-1", "from a check", OperationOutcome.IssueSeverity.ERROR),
+                unreportedRubricResult("patient-1", "not evaluated")));
+
+        CategoryIssuePage page = resultService.getCategoryIssuesPage(FACILITY_ID, REPORT_ID, "uncategorized", 1, 10);
+
+        assertEquals(List.of("not evaluated"), page.records().stream().map(CategoryIssueModel::getMessage).toList());
+        assertEquals(1, page.metadata().totalCount());
+        assertEquals(1, resultService.getReportCategories(FACILITY_ID, REPORT_ID).stream()
+                .filter(summary -> summary.getCategoryId().equals("uncategorized"))
+                .findFirst().orElseThrow().getIssues(), "the live summary agrees with the drill-down");
+    }
+
+    @Test
+    void getCategoryIssuesPage_categoryId_leavesOutACategorizedFindingSavedUnderACheck() {
+        Result categorizedCheckFinding = checkResult("patient-1", "from a check", OperationOutcome.IssueSeverity.ERROR);
+        categorizedCheckFinding.setCategories(List.of(category));
+        resultService.replacePatientResults(FACILITY_ID, REPORT_ID, "patient-1", List.of(
+                result("patient-1", "categorized"),
+                categorizedCheckFinding));
+
+        CategoryIssuePage page = resultService.getCategoryIssuesPage(FACILITY_ID, REPORT_ID, "category-a", 1, 10);
+
+        assertEquals(List.of("categorized"), page.records().stream().map(CategoryIssueModel::getMessage).toList());
+        assertEquals(1, page.metadata().totalCount());
     }
 
     @Test
@@ -181,7 +220,7 @@ class ResultServiceJpaTest {
                 result("patient-1", "categorized"),
                 checkResult("patient-1", "error", OperationOutcome.IssueSeverity.ERROR),
                 warning,
-                checkResult("patient-1", "not evaluated", OperationOutcome.IssueSeverity.INFORMATION)));
+                unreportedRubricResult("patient-1", "not evaluated")));
 
         Map<String, CategorySummaryModel> live = resultService.getReportCategories(FACILITY_ID, REPORT_ID).stream()
                 .collect(Collectors.toMap(CategorySummaryModel::getCategoryId, summary -> summary));

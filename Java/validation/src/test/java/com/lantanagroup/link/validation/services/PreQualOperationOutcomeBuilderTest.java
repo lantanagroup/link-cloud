@@ -606,6 +606,41 @@ class PreQualOperationOutcomeBuilderTest {
     }
 
     @Test
+    void buildFromRubric_fhirConformanceFinding_keepsItsInstanceAnchoredExpression() {
+        String anchored = "Bundle.entry[2].resource.ofType(DiagnosticReport).where(id = 'dr-2').status";
+        OperationOutcome oo = buildFromRubric(List.of(
+                finding(CATEGORY_CHECK, Severity.ERROR, "Bundle.entry[2].resource.ofType(DiagnosticReport).status",
+                        anchored, PiqiDimension.CONFORMANCE)));
+
+        assertEquals(List.of(
+                        String.format(PreQualOperationOutcomeBuilder.MEASURE_REPORT_LOCATOR, 0, MEASURE_REPORT_ID),
+                        anchored),
+                expressionStrings(oo.getIssue().get(0)));
+    }
+
+    @Test
+    void buildFromRubric_fhirConformanceFindingWithoutAnId_hasNoExpression() {
+        OperationOutcome oo = buildFromRubric(List.of(
+                finding(CATEGORY_CHECK, Severity.ERROR, "Bundle.entry[2].resource.ofType(DiagnosticReport).status",
+                        "Bundle.entry[2].resource.ofType(DiagnosticReport).status", PiqiDimension.CONFORMANCE)));
+
+        assertEquals(1, oo.getIssue().get(0).getExpression().size());
+    }
+
+    @Test
+    void buildFromRubric_emittedSeverityDecides_evenWithoutOriginalSeverityInTheResponse() {
+        FindingDto lowered = finding(CATEGORY_CHECK, Severity.INFORMATION, "DiagnosticReport/dr-1");
+        lowered.setEmittedSeverity(Severity.ERROR);
+        FindingDto raised = finding(CODE_CHECK, Severity.ERROR, "DiagnosticReport/dr-1");
+        raised.setEmittedSeverity(Severity.INFORMATION);
+
+        OperationOutcome oo = buildFromRubric(List.of(lowered, raised));
+
+        assertEquals(1, oo.getIssue().size());
+        assertEquals(CATEGORY_CHECK, issueCategory(oo.getIssue().get(0)));
+    }
+
+    @Test
     void buildFromRubric_twoFindingsOnOneResource_keepBothExpressions() {
         OperationOutcome oo = buildFromRubric(List.of(
                 finding(CATEGORY_CHECK, Severity.ERROR, "DiagnosticReport/dr-1"),

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -390,6 +391,16 @@ class InstanceAnchoredExpressionTest {
 
         assertEquals("true", evaluate(bundle, passing).get(0).primitiveValue());
         assertEquals("false", evaluate(bundle, failing).get(0).primitiveValue());
+    }
+
+    @Test
+    void isInstanceAnchored_trueOnlyForAnEntrySelectedById() {
+        assertTrue(InstanceAnchoredExpression.isInstanceAnchored(DR_LOCATOR + ".status"));
+        assertTrue(InstanceAnchoredExpression.isInstanceAnchored(DR_LOCATOR));
+        assertFalse(InstanceAnchoredExpression.isInstanceAnchored(
+                "Bundle.entry[3].resource.ofType(DiagnosticReport).status"));
+        assertFalse(InstanceAnchoredExpression.isInstanceAnchored("DiagnosticReport.status"));
+        assertFalse(InstanceAnchoredExpression.isInstanceAnchored(null));
     }
 
     @Test

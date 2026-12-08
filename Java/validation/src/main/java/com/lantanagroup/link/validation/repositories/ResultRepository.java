@@ -40,30 +40,26 @@ public interface ResultRepository extends JpaRepository<Result, Long>, ResultPag
                               @Param("reportId") String reportId,
                               @Param("patientId") String patientId);
 
+    /** A finding saved under a rubric check counts under that check alone, so it is left out here. */
     @Query("select r from Result r join r.categories c where r.facilityId = :facilityId "
-            + "and r.reportId = :reportId and c.id = :categoryId")
+            + "and r.reportId = :reportId and c.id = :categoryId and r.checkId is null")
     List<Result> findCategoryResults(
             @Param("facilityId") String facilityId, @Param("reportId") String reportId,
             @Param("categoryId") String categoryId, Pageable pageable);
 
+    /** A finding saved under a rubric check counts under that check alone, so it is left out here. */
     @Query("select r from Result r where r.facilityId = :facilityId and r.reportId = :reportId "
-            + "and r.categories is empty")
+            + "and r.categories is empty and r.checkId is null")
     List<Result> findUncategorizedResults(
             @Param("facilityId") String facilityId, @Param("reportId") String reportId,
             Pageable pageable);
 
-    List<Result> findAllByFacilityIdAndReportIdAndCheckIdAndSeverityIn(
-            String facilityId,
-            String reportId,
-            String checkId,
-            Collection<OperationOutcome.IssueSeverity> severities,
-            Pageable pageable);
+    List<Result> findAllByFacilityIdAndReportIdAndCheckId(String facilityId,
+                                                          String reportId,
+                                                          String checkId,
+                                                          Pageable pageable);
 
-    long countByFacilityIdAndReportIdAndCheckIdAndSeverityIn(
-            String facilityId,
-            String reportId,
-            String checkId,
-            Collection<OperationOutcome.IssueSeverity> severities);
+    long countByFacilityIdAndReportIdAndCheckId(String facilityId, String reportId, String checkId);
 
     List<Result> findAllByFacilityIdAndReportId(String facilityId, String reportId);
 

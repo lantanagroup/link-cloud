@@ -65,6 +65,18 @@ public final class InstanceAnchoredExpression {
     }
 
     /**
+     * True when {@code expression} already selects one bundle entry's resource by id, as {@link #anchor} leaves a
+     * HAPI validation location whose entry has a usable id.
+     */
+    public static boolean isInstanceAnchored(String expression) {
+        if (expression == null) {
+            return false;
+        }
+        Matcher matcher = ENTRY_PREFIX.matcher(expression);
+        return matcher.find() && expression.startsWith(ID_FILTER_OPEN, matcher.end());
+    }
+
+    /**
      * Anchors a rubric check's expression on a locator from {@link #locatorsByReference}, replacing the resource
      * type that starts each path with the locator: {@code Observation.code} on
      * {@code ...ofType(Observation).where(id = 'obs-1')} becomes {@code ...ofType(Observation).where(id =

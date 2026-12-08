@@ -97,8 +97,9 @@ the current rules on each load, did move.
 
 `ReadyForValidationConsumer.validate()` calls `recordPatientCounts` with every finding, saved or
 not, and then `ResultService.replacePatientResults` with the submitted ones. The bridge path calls
-`recordPatientCheckCounts` and then `replacePatientResults` with every finding, each saved with its
-`check_id`. Both replace the
+`recordPatientCheckCounts` and then `replacePatientResults` with every finding. Only a counted
+finding is saved with its `check_id`, so a finding that has one is exactly one its check's count
+counted, even when the category override moved its severity. Both replace the
 patient's earlier rows instead of adding to them: `replacePatientResults` deletes the patient's
 saved findings and their category links, then saves the new list, in one transaction. It runs
 even when the list is empty, so a patient validated again with no submitted findings keeps none.
@@ -167,12 +168,14 @@ which.
 **Drill-down:**
 `GET /api/validation/facilities/{facilityId}/reports/{reportId}/categories/{categoryId}/issues` lists
 a category's saved findings through their category link. Rubric findings carry no category unless
-the category override is on, so when saved ERROR or WARNING findings carry the id as their
-`check_id`, it lists those instead, using the `(facility_id, report_id, check_id)` index.
+the category override is on, so when saved findings carry the id as their `check_id`, it lists
+those instead, using the `(facility_id, report_id, check_id)` index. A finding saved with a
+`check_id` belongs to that check alone: the `uncategorized` and category drill-downs leave it out,
+as the live count below does.
 
 The older `GET /api/validation/result/{facilityId}/{reportId}/category` still counts the saved
-findings live, loading every one of them. A reported rubric finding is counted there under its
-check id and nowhere else, matching its stored count. Nothing in the Admin UI calls it. The E2E check below
+findings live, loading every one of them. A finding saved with a `check_id` is counted there under
+its check and nowhere else, matching its stored count. Nothing in the Admin UI calls it. The E2E check below
 uses it as the independent count.
 
 ## Retention

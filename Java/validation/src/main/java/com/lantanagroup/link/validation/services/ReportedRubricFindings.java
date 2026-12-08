@@ -22,9 +22,13 @@ public final class ReportedRubricFindings {
     }
 
     /**
-     * What the check emitted, before any category override moved it.
+     * What the check emitted, before any category override moved it. The response field {@code originalSeverity}
+     * is only a fallback, as a response setting can leave it out.
      */
     public static Severity emittedSeverity(FindingDto finding) {
+        if (finding.getEmittedSeverity() != null) {
+            return finding.getEmittedSeverity();
+        }
         return finding.getOriginalSeverity() != null ? finding.getOriginalSeverity() : finding.getSeverity();
     }
 
