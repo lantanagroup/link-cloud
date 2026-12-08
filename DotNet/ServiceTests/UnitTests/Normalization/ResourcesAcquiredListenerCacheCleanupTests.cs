@@ -5,7 +5,6 @@ using LantanaGroup.Link.Normalization.Application.Services.Operations;
 using LantanaGroup.Link.Normalization.Application.Settings;
 using LantanaGroup.Link.Normalization.Domain.Managers;
 using LantanaGroup.Link.Normalization.Listeners;
-using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces;
@@ -59,9 +58,6 @@ public class ResourcesAcquiredListenerCacheCleanupTests
         var purger = new Mock<IResourceCachePurger>();
         var transientHandler = new Mock<ITransientExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>>();
         var resourceCache = new Mock<IResourceCache>();
-        resourceCache
-            .Setup(item => item.GetImplementation(It.IsAny<ResourceCacheType>()))
-            .Throws(new TransientException("cache is unreachable"));
 
         var listener = BuildListener(purger, transientHandler: transientHandler, resourceCache: resourceCache);
 
@@ -82,9 +78,6 @@ public class ResourcesAcquiredListenerCacheCleanupTests
         var purger = new Mock<IResourceCachePurger>();
         var transientHandler = new Mock<ITransientExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>>();
         var resourceCache = new Mock<IResourceCache>();
-        resourceCache
-            .Setup(item => item.GetImplementation(It.IsAny<ResourceCacheType>()))
-            .Throws(new InvalidOperationException("boom"));
 
         var listener = BuildListener(purger, transientHandler: transientHandler, resourceCache: resourceCache);
 
@@ -106,9 +99,6 @@ public class ResourcesAcquiredListenerCacheCleanupTests
         var purger = new Mock<IResourceCachePurger>();
         var metrics = new Mock<INormalizationServiceMetrics>();
         var resourceCache = new Mock<IResourceCache>();
-        resourceCache
-            .Setup(item => item.GetImplementation(It.IsAny<ResourceCacheType>()))
-            .Throws(new TransientException("cache is unreachable"));
 
         var listener = BuildListener(purger, resourceCache: resourceCache, metrics: metrics);
 
@@ -198,7 +188,6 @@ public class ResourcesAcquiredListenerCacheCleanupTests
                     QueryType = "Initial",
                     ReportableEvent = "Adhoc",
                     ScheduledReports = new List<ScheduledReport> { new() { ReportTrackingId = "tracking-1" } },
-                    CacheType = ResourceCacheType.Redis,
                     CacheKeys = new List<string> { $"{CorrelationId}:Patient" }
                 }
             }

@@ -10,6 +10,5 @@
     }
   ],
   "ReportableEvent": "Discharge",
-  "CacheType": "Redis",
   "CacheKeys": [ "corr-001:Patient", "corr-001:Encounter" ]
 }
