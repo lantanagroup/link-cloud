@@ -56,12 +56,16 @@ public class ReportStatusManager(ReportDbContext dbContext, IReportScheduledMana
         var occurredAt = statusUpdate.Timestamp.UtcDateTime;
         var nextStatus = determineNextStatus(statusUpdate, reportEntry.EnableSubmission);
         var isTerminal = ReportEntryTerminalStatuses.PatientReporting.Contains(nextStatus);
+        // Validation publishes success before ValidationComplete. A terminal failure to publish
+        // ValidationComplete can therefore arrive after the entry has advanced to Submission.
+        var latestAllowedStage = !statusUpdate.IsSuccess && statusUpdate.Status == PatientReportingStatus.Validation
+            ? PatientReportingStatus.Submission
+            : statusUpdate.Status;
         // Preserve handling for a failure reported without a recognized active stage.
-        var allowedCurrentStages = AllowedCurrentStages.GetValueOrDefault(statusUpdate.Status, ActiveStagesInOrder);
+        var allowedCurrentStages = AllowedCurrentStages.GetValueOrDefault(latestAllowedStage, ActiveStagesInOrder);
         await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
 
-        // The event reports the stage that completed. Only update entries at that stage or earlier,
-        // checking the current state in SQL so a concurrent update cannot cause a regression.
+        // Check the current stage in SQL so a concurrent update cannot cause a regression.
         var changedEntries = await dbContext.ReportEntry
             .Where(entry => entry.Id == reportEntryId &&
                 (!entry.PatientReportingStatus.HasValue ||

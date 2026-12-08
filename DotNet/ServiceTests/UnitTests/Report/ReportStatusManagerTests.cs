@@ -181,6 +181,68 @@ public class ReportStatusManagerTests
     }
 
     [Theory]
+    [InlineData(PatientReportingStatus.Validation, PatientReportingStatus.Failed)]
+    [InlineData(PatientReportingStatus.SupplementalEvaluation, PatientReportingStatus.Submission)]
+    public async Task UpdateReportEntryStatusAsync_HandlesStageFailureAfterAdvancingToSubmission(
+        PatientReportingStatus failedStage, PatientReportingStatus expectedStatus)
+    {
+        var cancellationToken = CancellationToken.None;
+        await using var connection = new SqliteConnection("Data Source=:memory:");
+        await connection.OpenAsync(cancellationToken);
+        var options = new DbContextOptionsBuilder<ReportDbContext>().UseSqlite(connection).Options;
+        await using var dbContext = new ReportDbContext(options);
+        await dbContext.Database.EnsureCreatedAsync(cancellationToken);
+
+        var schedule = new ReportSchedule { FacilityId = "facility-a", EnableSubmission = true };
+        var entry = new ReportEntry
+        {
+            FacilityId = schedule.FacilityId,
+            PatientId = "patient-a",
+            ReportSchedule = schedule,
+            PatientReportingStatus = PatientReportingStatus.Validation
+        };
+        dbContext.ReportEntry.Add(entry);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        dbContext.ChangeTracker.Clear();
+
+        var manager = new ReportStatusManager(dbContext, CreateScheduleManager(dbContext));
+        var validatedAt = new DateTimeOffset(2026, 12, 2, 12, 0, 0, TimeSpan.Zero);
+        await manager.UpdateReportEntryStatusAsync(new ReportStatusUpdatedValue
+        {
+            ReportScheduleId = schedule.Id.ToString(),
+            PatientId = entry.PatientId,
+            CorrelationId = "correlation-a",
+            Status = PatientReportingStatus.Validation,
+            Timestamp = validatedAt,
+            IsSuccess = true
+        }, cancellationToken);
+
+        var afterValidation = await dbContext.ReportEntry.AsNoTracking().SingleAsync(cancellationToken);
+        Assert.Equal(PatientReportingStatus.Submission, afterValidation.PatientReportingStatus);
+
+        var failedAt = validatedAt.AddMinutes(1);
+        const string errorMessage = "Stage could not complete.";
+        await manager.UpdateReportEntryStatusAsync(new ReportStatusUpdatedValue
+        {
+            ReportScheduleId = schedule.Id.ToString(),
+            PatientId = entry.PatientId,
+            CorrelationId = "correlation-a",
+            Status = failedStage,
+            Timestamp = failedAt,
+            IsSuccess = false,
+            ErrorMessage = errorMessage
+        }, cancellationToken);
+
+        var current = await dbContext.ReportEntry.AsNoTracking().SingleAsync(cancellationToken);
+        var failureAccepted = expectedStatus == PatientReportingStatus.Failed;
+        Assert.Equal(expectedStatus, current.PatientReportingStatus);
+        Assert.Equal((failureAccepted ? failedAt : validatedAt).UtcDateTime, current.PatientReportingStatusUpdatedOn);
+        Assert.Equal(failureAccepted ? errorMessage : null, current.ErrorMessage);
+        Assert.Equal(failureAccepted ? 1 : 0,
+            await dbContext.ReportScheduleStatusRefreshRequest.CountAsync(cancellationToken));
+    }
+
+    [Theory]
     [InlineData(true, true)]
     [InlineData(true, false)]
     [InlineData(false, null)]
