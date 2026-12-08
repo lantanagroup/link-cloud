@@ -42,9 +42,6 @@ variables:
   value: 'DotNet/MockDmrpApi'
 
 steps:
-  - checkout: self
-    fetchDepth: 0
-    fetchTags: true
   - template: templates/resolve-release-version.yml
   - task: DotNetCoreCLI@2
     displayName: Restore

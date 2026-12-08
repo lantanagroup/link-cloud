@@ -81,7 +81,7 @@ def write_dotnet_version_props(project_dir: str,
                                test_mode: bool = False) -> None:
     """Write a Directory.Build.props that stamps the assembly, file and informational versions."""
     if not re.match(r'^\d+\.\d+\.\d+\.\d+$', assembly_version):
-        print(f"ERROR: ASSEMBLY_VERSION '{assembly_version}' is not in the format X.Y.Z.N")
+        print(f"ERROR: ASSEMBLY_VERSION '{assembly_version}' is not a four-part version such as 0.9.1.0")
         sys.exit(1)
 
     properties = [

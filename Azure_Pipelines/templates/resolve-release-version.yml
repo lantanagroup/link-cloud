@@ -1,11 +1,9 @@
 # On a release/X.Y.Z build, sets the variables Scripts/set_service_info.py stamps into each service:
-#   ASSEMBLY_VERSION  X.Y.Z.N, where N is the number of commits since the previous release's tag
-#   PRODUCT_VERSION   vX.Y.Z.N-YYYYMMDD-HHMM, the build time in Eastern clock time
+#   ASSEMBLY_VERSION  X.Y.Z.0
+#   PRODUCT_VERSION   vX.Y.Z-YYYYMMDD-HHMM, the build time in Eastern clock time
 # X.Y.Z comes from the branch name. When Build_And_Push_All triggered the build, the time is that run's,
-# so every service in one full build carries the same stamp. Other branches are left as committed.
-# Nothing is tagged: the gold vX.Y.Z tag stays manual.
-#
-# The pipeline's checkout must fetch full history and tags (`fetchDepth: 0`, `fetchTags: true`).
+# so every service in one full build carries the same stamp. Other branches, and a release branch whose
+# name cannot be used as a version, are left as committed. Nothing is tagged: the gold vX.Y.Z tag stays manual.
 
 steps:
 - task: Bash@3
@@ -25,26 +23,17 @@ steps:
 
       XYZ="${BUILD_SOURCEBRANCHNAME}"
       if [[ ! "${XYZ}" =~ ^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$ ]]; then
-        echo "##vso[task.logissue type=error]Release branch name ${XYZ} is not in the format X.Y.Z."
-        exit 1
-      fi
-
-      # Counted from the previous release, never this one, so the gold vX.Y.Z tag does not reset N
-      # on a rebuild of the gold commit. Pre-release tags (any with a hyphen) are not releases.
-      PREVIOUS=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*-*' \
-        --exclude "v${XYZ}" --exclude "v${XYZ}.*" HEAD 2>/dev/null || true)
-      if [ -z "${PREVIOUS}" ]; then
-        echo "##vso[task.logissue type=warning]No earlier release tag is reachable; using build number 0."
-        N=0
-      else
-        N=$(git rev-list --count "${PREVIOUS}..HEAD")
+        echo "##vso[task.logissue type=warning]Release branch name ${XYZ} is not in the format X.Y.Z;" \
+          "versions are left as committed."
+        exit 0
       fi
 
       # Each part of an assembly or file version is a 16-bit number, and the compiler rejects 65535.
-      for PART in ${XYZ//./ } ${N}; do
+      for PART in ${XYZ//./ }; do
         if (( 10#${PART} > 65534 )); then
-          echo "##vso[task.logissue type=error]Version ${XYZ}.${N} has a part above 65534."
-          exit 1
+          echo "##vso[task.logissue type=warning]Release ${XYZ} has a part above 65534;" \
+            "versions are left as committed."
+          exit 0
         fi
       done
 
@@ -56,6 +45,6 @@ steps:
         SOURCE="this build"
       fi
 
-      echo "Release ${XYZ}, ${N} commits since ${PREVIOUS:-the start}, stamped with the time of ${SOURCE}."
-      echo "##vso[task.setvariable variable=ASSEMBLY_VERSION]${XYZ}.${N}"
-      echo "##vso[task.setvariable variable=PRODUCT_VERSION]v${XYZ}.${N}-${STAMP}"
+      echo "Release ${XYZ}, stamped with the time of ${SOURCE}."
+      echo "##vso[task.setvariable variable=ASSEMBLY_VERSION]${XYZ}.0"
+      echo "##vso[task.setvariable variable=PRODUCT_VERSION]v${XYZ}-${STAMP}"
