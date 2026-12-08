@@ -24,7 +24,7 @@ steps:
       fi
 
       XYZ="${BUILD_SOURCEBRANCHNAME}"
-      if [[ ! "${XYZ}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+      if [[ ! "${XYZ}" =~ ^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$ ]]; then
         echo "##vso[task.logissue type=error]Release branch name ${XYZ} is not in the format X.Y.Z."
         exit 1
       fi
