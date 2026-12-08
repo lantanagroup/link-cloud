@@ -931,6 +931,10 @@ namespace LantanaGroup.Link.Report.Migrations
                     b.Property<DateTime?>("ModifyDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("NhsnOrgId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("PayloadRootUri")
                         .HasMaxLength(1024)
                         .HasColumnType("nvarchar(1024)");

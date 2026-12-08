@@ -1,8 +1,9 @@
 import { test, expect } from '../support/test';
 import { ApiMock } from '../support/api-mock';
 import { ReportsDashboardPage } from '../support/pages/reports-dashboard.page';
+import { NavPage } from '../support/pages/nav.page';
 import { pagedReportSchedules, reportSchedules } from '../fixtures/report-summaries';
-import { facilityLookup } from '../fixtures/facilities';
+import { facilityLookup, facilitySearch, testFacilities } from '../fixtures/facilities';
 import { IPagedReportSchedule, IReportSchedule } from '../../src/app/interfaces/report/report-schedule.interface';
 
 const RESTORE_BLOCKED = 'Reports deleted mid flight cannot be restored.';
@@ -13,10 +14,16 @@ function deletedReport(id: string, facilityId: string, status: string): IReportS
 
 const SUMMARIES = '/api/aggregate/reports/summaries';
 
-/** The dashboard's own load, plus the lookup behind the facility autocomplete. */
-function mockReports(api: ApiMock, paged: IPagedReportSchedule = pagedReportSchedules()): void {
+/**
+ * The dashboard's own load, the lookup behind the facility autocomplete, and the per-facility search
+ * the grid uses to label each facility.
+ */
+function mockReports(api: ApiMock,
+                     paged: IPagedReportSchedule = pagedReportSchedules(),
+                     facilities = testFacilities): void {
   api.mock(`GET ${SUMMARIES}`, paged);
-  api.mock('GET /api/facility/list', facilityLookup());
+  api.mock('GET /api/facility/list', facilityLookup(facilities));
+  api.mock('GET /api/facility', facilitySearch(facilities));
 }
 
 /** More records than a page, so the paginator has somewhere to go. */
@@ -42,6 +49,16 @@ test('renders report schedules from the summaries API', async ({ page, api }) =>
     'NHSNdQMAcuteCareHospitalInitialPopulation',
   );
   await expect(reports.rows.filter({ hasText: 'TestFacility02' })).toContainText('Monthly');
+});
+
+test('labels a facility by its NHSN Org ID and name when it has an org id', async ({ page, api }) => {
+  mockReports(api, pagedReportSchedules(), [{ ...testFacilities[0], nhsnOrgId: '17150' }, testFacilities[1]]);
+
+  const reports = new ReportsDashboardPage(page);
+  await reports.goto();
+
+  await expect(reports.rows.filter({ hasText: '17150 / General Hospital One' })).not.toHaveCount(0);
+  await expect(reports.rows.filter({ hasText: 'TestFacility02' })).not.toHaveCount(0);
 });
 
 test('shows the empty state without errors when there are no reports', async ({ page, api }) => {
@@ -125,7 +142,8 @@ test('sorting maps the column to its API field and returns to the first page', a
   const reports = new ReportsDashboardPage(page);
   await reports.goto();
 
-  await reports.sortHeader('Facility ID').click();
+  // Headed "Facility" since it shows the NHSN Org ID and name; it still sorts by the facility id.
+  await reports.sortHeader('Facility').click();
 
   await expect.poll(() => lastQuery(api).get('sortBy')).toBe('FacilityId');
   expect(lastQuery(api).get('sortOrder')).toBe('0'); // first click is ascending
@@ -169,6 +187,100 @@ test('showing deleted reports refetches with includeDeleted and reveals the Dele
 
   await expect.poll(() => lastQuery(api).get('includeDeleted')).toBe('true');
   await expect(reports.table.getByRole('columnheader', { name: 'Deleted' })).toBeVisible();
+});
+
+test('Stuck only refetches with the stuck filter, reveals the Stuck Since column and can be cleared', async ({ page, api }) => {
+  const stuck = { ...reportSchedules[1], status: 'EndOfPeriod', stuckSince: '2026-07-07T23:59:59Z' };
+  mockReports(api, pagedReportSchedules([stuck]));
+
+  const reports = new ReportsDashboardPage(page);
+  await reports.goto();
+  await expect.poll(() => lastQuery(api).get('stuck')).toBeNull();
+  await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toHaveCount(0);
+
+  await reports.stuckOnlyCheckbox.check();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBe('true');
+  await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toBeVisible();
+  // The address carries the filter, so the list of stuck reports can be bookmarked or shared.
+  await expect(page).toHaveURL(/\/reports\?stuck=true$/);
+
+  await reports.clearFiltersButton.click();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBeNull();
+  await expect(reports.stuckOnlyCheckbox).not.toBeChecked();
+  await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/reports$/);
+});
+
+// A deleted report is never stuck, so the two filters cannot both apply.
+test('Stuck only clears and disables Show deleted', async ({ page, api }) => {
+  mockReports(api);
+
+  const reports = new ReportsDashboardPage(page);
+  await reports.goto();
+  await reports.showDeletedCheckbox.check();
+  await expect.poll(() => lastQuery(api).get('includeDeleted')).toBe('true');
+
+  await reports.stuckOnlyCheckbox.check();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBe('true');
+  expect(lastQuery(api).get('includeDeleted')).toBe('false');
+  await expect(reports.showDeletedCheckbox).not.toBeChecked();
+  await expect(reports.showDeletedCheckbox).toBeDisabled();
+  await expect(reports.table.getByRole('columnheader', { name: 'Deleted' })).toHaveCount(0);
+
+  await reports.stuckOnlyCheckbox.uncheck();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBeNull();
+  await expect(reports.showDeletedCheckbox).toBeEnabled();
+  await expect(reports.showDeletedCheckbox).not.toBeChecked();
+});
+
+test('opening the stuck list by its address loads it once, already filtered', async ({ page, api }) => {
+  mockReports(api);
+
+  await page.goto('/reports?stuck=true');
+  const reports = new ReportsDashboardPage(page);
+  await reports.header.waitFor();
+
+  await expect(reports.stuckOnlyCheckbox).toBeChecked();
+  await expect(reports.rows).toHaveCount(reportSchedules.length);
+  const calls = api.callsTo('GET', SUMMARIES);
+  expect(calls).toHaveLength(1);
+  expect(new URL(calls[0].url).searchParams.get('stuck')).toBe('true');
+});
+
+// Angular keeps the screen when only the query string changes, so the filter has to follow the address.
+test('going to Reports from the stuck list shows every report again', async ({ page, api }) => {
+  mockReports(api);
+
+  await page.goto('/reports?stuck=true');
+  const reports = new ReportsDashboardPage(page);
+  await reports.header.waitFor();
+  await expect(reports.stuckOnlyCheckbox).toBeChecked();
+
+  await new NavPage(page).clickNav('Reports');
+
+  await expect(page).toHaveURL(/\/reports$/);
+  await expect(reports.stuckOnlyCheckbox).not.toBeChecked();
+  await expect.poll(() => lastQuery(api).get('stuck')).toBeNull();
+  await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toHaveCount(0);
+});
+
+test('ticking Stuck only loads the list once', async ({ page, api }) => {
+  mockReports(api);
+
+  const reports = new ReportsDashboardPage(page);
+  await reports.goto();
+  await expect(reports.rows).toHaveCount(reportSchedules.length);
+  const before = api.callsTo('GET', SUMMARIES).length;
+
+  await reports.stuckOnlyCheckbox.check();
+
+  await expect(page).toHaveURL(/\/reports\?stuck=true$/);
+  await expect.poll(() => lastQuery(api).get('stuck')).toBe('true');
+  expect(api.callsTo('GET', SUMMARIES).length - before).toBe(1);
 });
 
 test('Clear All Filters shows only while filters are active and resets the query', async ({ page, api }) => {

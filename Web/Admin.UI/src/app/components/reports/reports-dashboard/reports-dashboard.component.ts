@@ -59,10 +59,17 @@ export class ReportsDashboardComponent extends ReportScheduleGridBase implements
   filteredFacilities: Observable<{ facilityId: string; facilityName: string }[]> = of([]);
   private showDeletedSubject = new BehaviorSubject<boolean>(false);
 
+  /** Show only stuck reports. Set from the dashboard warning's link (?stuck=true) or the checkbox. */
+  stuckOnly = false;
+
   protected override pageSizeStorageKey = 'reportsDashboardPageSize';
 
   protected get facilityFilter(): string | undefined {
     return this.selectedFacilityId || this.facilityInputControl.value || undefined;
+  }
+
+  protected override get stuckFilter(): boolean {
+    return this.stuckOnly;
   }
 
   constructor(
@@ -73,6 +80,7 @@ export class ReportsDashboardComponent extends ReportScheduleGridBase implements
 
   ngOnInit(): void {
     this.initPagination();
+    this.stuckOnly = this.route.snapshot.queryParamMap.get('stuck') === 'true';
 
     this.filteredFacilities = combineLatest([
       this.facilityInputControl.valueChanges.pipe(
@@ -95,16 +103,65 @@ export class ReportsDashboardComponent extends ReportScheduleGridBase implements
 
     this.watchReportIdFilter();
     this.loadReportSchedules();
+
+    // Angular keeps this component when only the query string changes, for example when "Reports" in the
+    // nav bar is clicked while ?stuck=true is showing. The first value and the one the checkbox writes
+    // back both equal stuckOnly, so neither loads the list a second time.
+    this.subscription = this.route.queryParamMap.subscribe(params => {
+      const stuck = params.get('stuck') === 'true';
+      if (stuck !== this.stuckOnly) {
+        this.stuckOnly = stuck;
+        this.clearShowDeletedWhileStuck();
+        this.applyFilters();
+      }
+    });
   }
 
   override clearFilters(): void {
     this.facilityInputControl.setValue('', { emitEvent: false });
     this.selectedFacilityId = null;
+    this.stuckOnly = false;
+    this.syncStuckQueryParam();
     super.clearFilters();
   }
 
   override hasActiveFilters(): boolean {
-    return !!(this.selectedFacilityId || this.facilityInputControl.value) || super.hasActiveFilters();
+    return this.stuckOnly || !!(this.selectedFacilityId || this.facilityInputControl.value) || super.hasActiveFilters();
+  }
+
+  /** The stuck date is only meaningful while the list is limited to stuck reports. */
+  override getColumns(): string[] {
+    const cols = super.getColumns();
+    if (this.stuckOnly) {
+      cols.splice(cols.indexOf('status') + 1, 0, 'stuckSince');
+    }
+    return cols;
+  }
+
+  onStuckOnlyChange(): void {
+    this.clearShowDeletedWhileStuck();
+    this.syncStuckQueryParam();
+    this.applyFilters();
+  }
+
+  // A deleted report is never stuck, so "Show deleted" has nothing to add while "Stuck only" is on: it
+  // is cleared here and disabled in the template. The facility autocomplete follows the deleted toggle,
+  // so it is told too. The caller reloads the list.
+  private clearShowDeletedWhileStuck(): void {
+    if (this.stuckOnly && this.showDeleted) {
+      this.showDeleted = false;
+      this.showDeletedSubject.next(false);
+    }
+  }
+
+  // Keeps the address in step with the checkbox, so a reload or a copied link shows the same list.
+  private syncStuckQueryParam(): void {
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { stuck: this.stuckOnly ? 'true' : null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true
+    });
   }
 
   // The autocomplete list respects the deleted toggle, so it has to be told about it too.

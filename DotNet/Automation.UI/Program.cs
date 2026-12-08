@@ -17,7 +17,7 @@ using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using MongoDB.Driver;
 using System.Reflection;
 
@@ -315,7 +315,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
         | ForwardedHeaders.XForwardedHost;
 
     // In container/cloud proxy scenarios, allow forwarded headers from the front-end proxy.
-    options.KnownNetworks.Clear();
+    options.KnownIPNetworks.Clear();
     options.KnownProxies.Clear();
 });
 
@@ -414,6 +414,7 @@ builder.Services.AddSingleton<IRunExportService, RunExportService>();
 
 AutomationSerilog.Use(builder);
 
+builder.Services.AddApiProblemDetails("/api");
 var app = builder.Build();
 
 TestRailStartupReport.Log(app.Logger, app.Services.GetRequiredService<IOptions<TestRailOptions>>().Value);
@@ -423,6 +424,10 @@ app.Services.GetRequiredService<MongoIndexManager>().EnsureAllIndexes();
 
 // -- Respect reverse-proxy forwarded headers before redirect/auth logic --
 app.UseForwardedHeaders();
+
+app.UseWhen(
+    ctx => ctx.Request.Path.StartsWithSegments("/api"),
+    api => api.UseApiProblemDetails());
 
 // -- Anonymous-access guard --
 // When Authentication:EnableAnonymousAccess is false (the default), the UI must
@@ -445,6 +450,9 @@ if (!allowAnonymousAccess)
         }
 
         context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        if (context.Request.Path.StartsWithSegments("/api"))
+            return;
+
         context.Response.ContentType = "text/plain; charset=utf-8";
         await context.Response.WriteAsync(
             "Link Automation UI is not configured to serve requests in this environment. " +
@@ -457,11 +465,6 @@ else
         "Authentication:EnableAnonymousAccess is true. The UI is accessible anonymously; " +
         "upstream authentication is assumed to be in place.");
 }
-
-// -- Middleware --
-app.UseWhen(
-    ctx => ctx.Request.Path.StartsWithSegments("/api"),
-    api => api.UseExceptionHandler());
 
 if (!app.Environment.IsDevelopment())
 {

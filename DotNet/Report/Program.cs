@@ -40,7 +40,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Serilog;
 using Serilog.Enrichers.Span;
 using Serilog.Exceptions;
@@ -50,6 +50,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
 
 RegisterServices(builder);
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 SetupMiddleware(app);
 
@@ -179,6 +180,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IReportResourceManager, ReportResourceManager>();
     builder.Services.AddTransient<IReportEntryMappingOutcomeManager, ReportEntryMappingOutcomeManager>();
     builder.Services.TryAddSingleton(TimeProvider.System);
+    builder.Services.TryAddSingleton(StuckReportSettings.FromConfiguration(builder.Configuration));
     builder.Services.AddTransient<IRetentionCleanupManager, RetentionCleanupManager>();
     builder.Services.AddTransient<IRetentionEligibilityQuery, RetentionEligibilityQuery>();
 
@@ -222,19 +224,9 @@ static void RegisterServices(WebApplicationBuilder builder)
                 Scheme = JwtBearerDefaults.AuthenticationScheme
             });
 
-            c.AddSecurityRequirement(new OpenApiSecurityRequirement
+            c.AddSecurityRequirement(document => new OpenApiSecurityRequirement
             {
-                {
-                    new OpenApiSecurityScheme
-                    {
-                        Reference = new OpenApiReference
-                        {
-                            Id = "Bearer",
-                            Type = ReferenceType.SecurityScheme
-                        }
-                    },
-                    new List<string>()
-                }
+                [new OpenApiSecuritySchemeReference("Bearer", document)] = []
             });
         }
 
@@ -308,16 +300,12 @@ static void RegisterServices(WebApplicationBuilder builder)
 
 static void SetupMiddleware(WebApplication app)
 {
+    app.UseApiProblemDetails();
+
     app.AutoMigrateEF<ReportDbContext>();
 
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
-        app.UseExceptionHandler();
-    }
+    // Report still starts with an invalid threshold; the stuck report warning then uses the default.
+    app.Services.GetRequiredService<StuckReportSettings>().LogIfInvalid(app.Logger);
 
     app.ConfigureSwagger();
     app.MapHealthChecks("/health", new HealthCheckOptions

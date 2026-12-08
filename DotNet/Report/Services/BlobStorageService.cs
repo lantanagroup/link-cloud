@@ -26,8 +26,33 @@ namespace LantanaGroup.Link.Report.Services
             }
         }
 
+        /// <summary>
+        /// Names a new report's folder after the facility's NHSN org id (or its facility id when it has
+        /// none). Called once, when the schedule is created; the result is persisted as
+        /// <see cref="ReportScheduleModel.PayloadRootUri"/>.
+        /// </summary>
+        public string CreateReportName(ReportScheduleModel reportSchedule, string nhsnOrgId)
+        {
+            return ReportHelpers.GetReportName(
+                reportSchedule.Id,
+                nhsnOrgId,
+                reportSchedule.ReportTypes,
+                reportSchedule.ReportStartDate.UtcDateTime);
+        }
+
+        /// <summary>
+        /// Returns the name of an existing report's folder. It is read back from the persisted
+        /// <see cref="ReportScheduleModel.PayloadRootUri"/> rather than recomputed, so setting or changing a
+        /// facility's NHSN org id mid-report cannot split one report across two folders. Only a schedule
+        /// with no persisted URI falls back to the facility id.
+        /// </summary>
         public string GetReportName(ReportScheduleModel reportSchedule)
         {
+            if (TryGetReportNameFromUri(reportSchedule.PayloadRootUri, out var reportName))
+            {
+                return reportName;
+            }
+
             return ReportHelpers.GetReportName(
                 reportSchedule.Id,
                 reportSchedule.FacilityId,
@@ -110,6 +135,23 @@ namespace LantanaGroup.Link.Report.Services
             await FhirNdjsonWriter.WriteAsync(stream, resources, cancellationToken);
 
             return blobClient.Uri;
+        }
+
+        private static bool TryGetReportNameFromUri(string? payloadRootUri, out string reportName)
+        {
+            reportName = string.Empty;
+
+            if (string.IsNullOrWhiteSpace(payloadRootUri) ||
+                !Uri.TryCreate(payloadRootUri, UriKind.Absolute, out var uri))
+            {
+                return false;
+            }
+
+            // The URI is GetUri(reportName), so its blob name is the report name, under BlobRoot when one is set.
+            var blobName = new BlobUriBuilder(uri).BlobName.TrimEnd('/');
+            reportName = blobName[(blobName.LastIndexOf('/') + 1)..];
+
+            return reportName.Length > 0;
         }
     }
 }

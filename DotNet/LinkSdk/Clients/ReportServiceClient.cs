@@ -37,8 +37,20 @@ public class ReportServiceClient : LinkApiClientBase, IReportServiceClient
         return SendAsync<List<ReportScheduleApiModel>>(() => r.GetAsync(cancellationToken: cancellationToken));
     }
 
-    public Task<LinkApiResponse<PagedConfigModel<ReportScheduleApiModel>>> SearchSchedulesAsync(string reportId, CancellationToken cancellationToken = default) =>
-        SendAsync<PagedConfigModel<ReportScheduleApiModel>>(() => Request("/schedules/search").SetQueryParam("id", reportId).SetQueryParam("pageSize", 10).SetQueryParam("pageNumber", 1).GetAsync(cancellationToken: cancellationToken));
+    // stuck comes after the token, as allowInProgress does below, so existing positional calls still compile.
+    public Task<LinkApiResponse<PagedConfigModel<ReportScheduleApiModel>>> SearchSchedulesAsync(string reportId, CancellationToken cancellationToken = default, bool stuck = false)
+    {
+        var request = Request("/schedules/search")
+            .SetQueryParam("id", reportId)
+            .SetQueryParam("pageSize", 10)
+            .SetQueryParam("pageNumber", 1);
+
+        // Left out when false, so the request is the one this method has always sent. Written as text because
+        // Flurl would send a bool as "True".
+        if (stuck) request = request.SetQueryParam("stuck", "true");
+
+        return SendAsync<PagedConfigModel<ReportScheduleApiModel>>(() => request.GetAsync(cancellationToken: cancellationToken));
+    }
 
     public Task<LinkApiResponse<PagedConfigModel<ReportSummaryApiModel>>> GetReportSummariesAsync(
         string? facilityId = null,

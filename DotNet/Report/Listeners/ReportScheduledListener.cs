@@ -13,15 +13,17 @@ using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using LantanaGroup.Link.Shared.Application.Services;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using LantanaGroup.Link.Shared.Settings;
 using System.Text;
 
 namespace LantanaGroup.Link.Report.Listeners
 {
-    public class ReportScheduledListener : BackgroundService
+    public class ReportScheduledListener : KafkaListenerService<string, ReportScheduledValue>
     {
         private readonly ILogger<ReportScheduledListener> _logger;
         private readonly IKafkaConsumerFactory<string, ReportScheduledValue> _kafkaConsumerFactory;
@@ -43,6 +45,7 @@ namespace LantanaGroup.Link.Report.Listeners
             BlobStorageService blobStorageService,
             ServiceInformation serviceInformation,
             IExceptionLogger<ReportScheduledListener> exceptionLogger)
+            : base(logger, nameof(KafkaTopic.ReportScheduled))
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _kafkaConsumerFactory = kafkaConsumerFactory ?? throw new ArgumentException(nameof(kafkaConsumerFactory));
@@ -60,12 +63,10 @@ namespace LantanaGroup.Link.Report.Listeners
             _exceptionLogger = exceptionLogger ?? throw new ArgumentNullException(nameof(exceptionLogger));
         }
 
-        protected override Task ExecuteAsync(CancellationToken stoppingToken)
-        {
-            return Task.Run(() => StartConsumerLoop(stoppingToken), stoppingToken);
-        }
-
-        private async Task StartConsumerLoop(CancellationToken cancellationToken)
+        /// <summary>
+        /// Creates the Report consumer for the ReportScheduled topic.
+        /// </summary>
+        protected override IConsumer<string, ReportScheduledValue> CreateConsumer()
         {
             var config = new ConsumerConfig()
             {
@@ -73,51 +74,48 @@ namespace LantanaGroup.Link.Report.Listeners
                 EnableAutoCommit = false
             };
 
-            using var consumer = _kafkaConsumerFactory.CreateConsumer(config);
-            try
+            return _kafkaConsumerFactory.CreateConsumer(config);
+        }
+
+        /// <summary>
+        /// Consumes one message and hands it to the listener's message handling.
+        /// </summary>
+        protected override async Task ConsumeOnceAsync(IConsumer<string, ReportScheduledValue> consumer,
+                                                       CancellationToken cancellationToken)
+        {
+            await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
             {
-                consumer.Subscribe(nameof(KafkaTopic.ReportScheduled));
-                _logger.LogInformation("{Name}: Started consumer for topic '{Topic}' at {StartTime}", nameof(ReportScheduledListener), nameof(KafkaTopic.ReportScheduled), DateTime.UtcNow);
+                await ProcessMessageAsync(result, consumeCancellationToken);
+                consumer.SafeCommit(result, _logger);
+            }, cancellationToken);
+        }
 
-                while (!cancellationToken.IsCancellationRequested)
-                {
-                    string facilityId = string.Empty;
-                    try
-                    {
-                        await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
-                        {
-                            await ProcessMessageAsync(result, consumeCancellationToken);
-                            consumer.SafeCommit(result, _logger);
-                        }, cancellationToken);
-
-                    }
-                    catch (ConsumeException ex)
-                    {
-                        _exceptionLogger.Handle(ex, "Error consuming message for topics", LogLevel.Error, facilityId, new { Topics = string.Join(", ", consumer.Subscription) });
-
-                        if (ex.Error.Code == ErrorCode.UnknownTopicOrPart)
-                        {
-                            throw new OperationCanceledException(ex.Error.Reason, ex);
-                        }
-
-                        facilityId = GetFacilityIdFromHeader(ex.ConsumerRecord.Message.Headers);
-
-                        _deadLetterExceptionHandler.HandleConsumeException(ex, facilityId);
-
-                        var offset = ex.ConsumerRecord?.TopicPartitionOffset;
-                        consumer.SafeCommit(offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset }, _logger);
-                    }
-                    catch (Exception ex)
-                    {
-                        _exceptionLogger.Handle(ex, "Error encountered in ReportScheduledListener", LogLevel.Error);
-                    }
-                }
-            }
-            catch (OperationCanceledException oce)
+        /// <summary>
+        /// Sends a record that could not be consumed to the error topic and commits its offset; logs anything else.
+        /// </summary>
+        protected override Task HandleLoopErrorAsync(IConsumer<string, ReportScheduledValue> consumer,
+                                                     Exception exception,
+                                                     CancellationToken cancellationToken)
+        {
+            if (exception is not ConsumeException consumeException)
             {
-                _exceptionLogger.Handle(oce, "Operation Canceled", LogLevel.Error);
-                consumer.Close();
+                _exceptionLogger.Handle(exception, "Error encountered in ReportScheduledListener", LogLevel.Error);
+                return Task.CompletedTask;
             }
+
+            _exceptionLogger.Handle(consumeException,
+                                    "Error consuming message for topics",
+                                    LogLevel.Error,
+                                    string.Empty,
+                                    new { Topics = string.Join(", ", consumer.Subscription) });
+
+            var facilityId = GetFacilityIdFromHeader(consumeException.ConsumerRecord.Message.Headers);
+            _deadLetterExceptionHandler.HandleConsumeException(consumeException, facilityId);
+
+            var offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
+            var offsets = offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset };
+            consumer.SafeCommit(offsets, _logger);
+            return Task.CompletedTask;
         }
 
         public async Task ProcessMessageAsync(ConsumeResult<string, ReportScheduledValue> result, CancellationToken cancellationToken)
@@ -184,7 +182,13 @@ namespace LantanaGroup.Link.Report.Listeners
                     CreateDate = DateTime.UtcNow
                 };
 
-                var reportName = _blobStorageService.GetReportName(reportSchedule);
+                var nhsnOrgId = await NhsnOrgIdLookup.ResolveAsync(
+                    scope.ServiceProvider.GetRequiredService<ITenantApiService>(),
+                    facilityId,
+                    _logger,
+                    cancellationToken);
+                reportSchedule.NhsnOrgId = nhsnOrgId;
+                var reportName = _blobStorageService.CreateReportName(reportSchedule, nhsnOrgId);
                 reportSchedule.PayloadRootUri = _blobStorageService.GetUri(reportName)?.ToString();
 
                 reportSchedule = await reportScheduleManager.AddAsync(reportSchedule, cancellationToken);

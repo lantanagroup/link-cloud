@@ -5,6 +5,7 @@ using LantanaGroup.Link.DMRP.Scheduling;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using LantanaGroup.Link.Shared.Application.Services.Security;
+using LantanaGroup.Link.Shared.Application.Utilities;
 using LantanaGroup.Link.DMRP.Data.Entities;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
 
@@ -88,7 +89,7 @@ namespace LantanaGroup.Link.DMRP.Business
                 if (!string.IsNullOrWhiteSpace(facility.FacilityId))
                 {
                     var period = _facilityReportingPeriodResolver.Resolve(facility.FacilityId, facility.TimeZone);
-                    await _sync.SyncAsync(facility.FacilityId, period.Month, period.Year, cancellationToken);
+                    await _sync.SyncAsync(facility, period.Month, period.Year, cancellationToken);
                 }
 
                 facility.ScheduledReports = await BuildScheduleAsync(facility, cancellationToken);
@@ -116,11 +117,44 @@ namespace LantanaGroup.Link.DMRP.Business
 
             RejectCallerSuppliedSchedule(updatedFacility);
 
-            // The period is read from the timezone being saved, not the one on record, so a facility
-            // that moves timezone in the same request is scheduled against the period it moved to.
-            updatedFacility.ScheduledReports = await BuildScheduleAsync(updatedFacility, cancellationToken);
+            var facilityId = updatedFacility.FacilityId ?? existingFacility.FacilityId ?? string.Empty;
+            var orgIdChanged = !string.IsNullOrWhiteSpace(facilityId) &&
+                               NhsnOrgIdResolver.Resolve(existingFacility.NhsnOrgId, facilityId) !=
+                               NhsnOrgIdResolver.Resolve(updatedFacility.NhsnOrgId, facilityId);
 
-            await _hostImplementation.UpdateAsync(existingFacility, updatedFacility, cancellationToken);
+            if (!orgIdChanged)
+            {
+                // The period is read from the timezone being saved, not the one on record, so a facility
+                // that moves timezone in the same request is scheduled against the period it moved to.
+                updatedFacility.ScheduledReports = await BuildScheduleAsync(updatedFacility, cancellationToken);
+
+                await _hostImplementation.UpdateAsync(existingFacility, updatedFacility, cancellationToken);
+
+                await EnsureZoneJobAsync(updatedFacility, cancellationToken);
+                return;
+            }
+
+            // The plans on record were fetched under the old org id, so DMRP is asked again under the new
+            // one before the schedule is derived. Same unit and fail-closed rule as CreateAsync.
+            await _reportingPlanRepository.StartTransactionAsync(cancellationToken);
+
+            try
+            {
+                var period = _facilityReportingPeriodResolver.Resolve(facilityId, updatedFacility.TimeZone);
+                var syncTarget = new FacilityModel { FacilityId = facilityId, NhsnOrgId = updatedFacility.NhsnOrgId };
+                await _sync.SyncAsync(syncTarget, period.Month, period.Year, cancellationToken);
+
+                updatedFacility.ScheduledReports = await BuildScheduleAsync(updatedFacility, cancellationToken);
+
+                await _hostImplementation.UpdateAsync(existingFacility, updatedFacility, cancellationToken);
+
+                await _reportingPlanRepository.CommitTransactionAsync(cancellationToken);
+            }
+            catch
+            {
+                await RollbackQuietlyAsync("update", facilityId, cancellationToken);
+                throw;
+            }
 
             await EnsureZoneJobAsync(updatedFacility, cancellationToken);
         }

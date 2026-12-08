@@ -34,7 +34,7 @@ using Microsoft.AspNetCore.Http.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Compliance.Classification;
 using Microsoft.Extensions.Compliance.Redaction;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Serilog;
 using Serilog.Enrichers.Span;
 using System.Reflection;
@@ -48,6 +48,7 @@ builder.Configuration.AddStandardEnvironmentConfiguration();
 // For instructions on how to configure Kestrel and gRPC clients on macOS, visit https://go.microsoft.com/fwlink/?linkid=2099682
 
 RegisterServices(builder);
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 SetupMiddleware(app);
 
@@ -215,19 +216,9 @@ static void RegisterServices(WebApplicationBuilder builder)
                 Scheme = JwtBearerDefaults.AuthenticationScheme
             });
 
-            c.AddSecurityRequirement(new OpenApiSecurityRequirement
+            c.AddSecurityRequirement(document => new OpenApiSecurityRequirement
             {
-                {
-                    new OpenApiSecurityScheme
-                    {
-                        Reference = new OpenApiReference
-                        {
-                            Id = "Bearer",
-                            Type = ReferenceType.SecurityScheme
-                        }
-                    },
-                    new List<string>()
-                }
+                [new OpenApiSecuritySchemeReference("Bearer", document)] = []
             });
 
             #endregion
@@ -296,16 +287,9 @@ static void RegisterServices(WebApplicationBuilder builder)
 
 static void SetupMiddleware(WebApplication app)
 {
-    app.AutoMigrateEF<AccountDbContext>();
+    app.UseApiProblemDetails();
 
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
-        app.UseExceptionHandler();
-    }
+    app.AutoMigrateEF<AccountDbContext>();
 
     // Configure swagger
     app.ConfigureSwagger();
@@ -324,10 +308,11 @@ static void SetupMiddleware(WebApplication app)
 
     // Register endpoints
     var apis = app.Services.GetServices<IApi>();
+    var apiRoutes = app.MapGroup("").WithApiProblemDetails();
     foreach (var api in apis)
     {
         if (api is null) throw new InvalidProgramException("No Endpoints were registered.");
-        api.RegisterEndpoints(app);
+        api.RegisterEndpoints(apiRoutes);
     }
 
     //map health check middleware and info endpoint

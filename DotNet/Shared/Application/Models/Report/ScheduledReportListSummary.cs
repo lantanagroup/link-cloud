@@ -21,6 +21,12 @@ public class ScheduledReportListSummary
     public string? PayloadRootUri { get; set; }
     public DateTime? CreateDate { get; set; }
     public ScheduleStatus? Status { get; set; }
+
+    /// <summary>
+    /// When the report became stuck, in UTC. Null when it is not stuck. Filled by the list, not by the single
+    /// summary. See <c>ReportScheduleApiModel.StuckSince</c>.
+    /// </summary>
+    public DateTimeOffset? StuckSince { get; set; }
 }
 
 public class ScheduledReportMetrics

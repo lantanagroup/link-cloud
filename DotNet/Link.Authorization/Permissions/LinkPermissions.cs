@@ -3,7 +3,6 @@
     public enum LinkSystemPermissions
     {
         CanViewLogs,
-        CanViewNotifications,
         CanViewTenantConfigurations,
         CanEditTenantConfigurations,
         CanAdministerAllTenants,

@@ -26,9 +26,18 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
         Task<string> SoftDeleteAsync(string facilityId, CancellationToken cancellationToken = default);
         Task<string> RestoreAsync(string facilityId, CancellationToken cancellationToken = default);
         Task MeasureDefinitionExists(string reportType);
+
+        /// <summary>
+        /// Returns why a facility's NHSN org id can't be saved, or null when it can: not five digits, or the
+        /// value the facility would submit under is already another facility's.
+        /// </summary>
+        Task<string?> FindNhsnOrgIdProblemAsync(Guid? id,
+                                                string? facilityId,
+                                                string? nhsnOrgId,
+                                                CancellationToken cancellationToken = default);
     }
 
-    public class FacilityManager : IFacilityManager
+    public partial class FacilityManager : IFacilityManager
     {
         private readonly ILogger<FacilityManager> _logger;
         private readonly HttpClient _httpClient;
@@ -77,7 +86,10 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
 
             using (ServiceActivitySource.Instance.StartActivity("Validate the Facility Configuration"))
             {
+                newFacility.NhsnOrgId = NormalizeNhsnOrgId(newFacility.NhsnOrgId);
+
                 ValidateFacility(newFacility);
+                await ThrowOnNhsnOrgIdProblemAsync(null, newFacility, cancellationToken);
 
                 var facility =
                     await _repository.FirstOrDefaultAsync(f => f.FacilityId == newFacility.FacilityId,
@@ -137,7 +149,10 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             {
                 existingFacility = await _repository.GetAsync(id, cancellationToken);
 
+                newFacility.NhsnOrgId = NormalizeNhsnOrgId(newFacility.NhsnOrgId);
+
                 ValidateFacility(newFacility);
+                await ThrowOnNhsnOrgIdProblemAsync(id, newFacility, cancellationToken);
 
                 var foundFacility =
                     await _repository.FirstOrDefaultAsync(f => f.FacilityId == newFacility.FacilityId,
@@ -168,6 +183,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                         }
 
                         existingFacility.FacilityName = newFacility.FacilityName;
+                        existingFacility.NhsnOrgId = newFacility.NhsnOrgId;
                         existingFacility.TimeZone = newFacility.TimeZone;
                         existingFacility.VendorVersionId = newFacility.VendorVersionId;
                         existingFacility.ScheduledReports.Daily = newFacility.ScheduledReports.Daily;
@@ -418,6 +434,11 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 validationErrors.AppendLine("FacilityName must be entered.");
             }
 
+            if (facility.NhsnOrgId is not null && !FiveDigitNhsnOrgId().IsMatch(facility.NhsnOrgId))
+            {
+                validationErrors.AppendLine("NHSN Org ID must be exactly 5 digits.");
+            }
+
             // Checked here rather than left to the lookup below. An absent timezone reaches
             // FindSystemTimeZoneById as "" or null, which answers with "Timezone Not Found: " or an
             // ArgumentNullException the caller sees as a 500 - neither of which names the field.
@@ -480,6 +501,59 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             {
                 await MeasureDefinitionExists(reportType);
             }
+        }
+
+        public async Task<string?> FindNhsnOrgIdProblemAsync(Guid? id,
+                                                             string? facilityId,
+                                                             string? nhsnOrgId,
+                                                             CancellationToken cancellationToken = default)
+        {
+            nhsnOrgId = NormalizeNhsnOrgId(nhsnOrgId);
+
+            if (nhsnOrgId is not null && !FiveDigitNhsnOrgId().IsMatch(nhsnOrgId))
+            {
+                return "NHSN Org ID must be exactly 5 digits.";
+            }
+
+            // What the facility submits under: its org id, or its facility id when it has none. Two
+            // facilities resolving to the same value would submit, and enroll in DMRP, as one.
+            var submitsAs = nhsnOrgId ?? facilityId;
+            if (string.IsNullOrWhiteSpace(submitsAs))
+            {
+                return null;
+            }
+
+            var taken = await _repository.AnyAsync(f => f.Id != id &&
+                                                        ((f.NhsnOrgId != null && f.NhsnOrgId == submitsAs) ||
+                                                         (f.NhsnOrgId == null && f.FacilityId == submitsAs)),
+                                                   cancellationToken);
+
+            return taken
+                ? $"Another facility already submits under NHSN Org ID {submitsAs}."
+                : null;
+        }
+
+        private async Task ThrowOnNhsnOrgIdProblemAsync(Guid? id, Facility facility, CancellationToken cancellationToken)
+        {
+            var problem = await FindNhsnOrgIdProblemAsync(id, facility.FacilityId, facility.NhsnOrgId, cancellationToken);
+            if (problem is not null)
+            {
+                throw new ApplicationException(problem);
+            }
+        }
+
+        // [0-9] rather than \d, which also matches non-ASCII digits.
+        [System.Text.RegularExpressions.GeneratedRegex("^[0-9]{5}$")]
+        private static partial System.Text.RegularExpressions.Regex FiveDigitNhsnOrgId();
+
+        private static string? NormalizeNhsnOrgId(string? nhsnOrgId)
+        {
+            if (string.IsNullOrWhiteSpace(nhsnOrgId))
+            {
+                return null;
+            }
+
+            return nhsnOrgId.Trim();
         }
 
         private static HashSet<string> FindDuplicates(List<string> list)
