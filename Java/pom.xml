@@ -131,6 +131,17 @@
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
+            <!--
+              Maven already applies netty.version through Boot's BOM. Imported here too because Snyk's PR check
+              does not apply that override and reports the older netty azure-core-http-netty declares.
+            -->
+            <dependency>
+                <groupId>io.netty</groupId>
+                <artifactId>netty-bom</artifactId>
+                <version>${netty.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>at.yawk.lz4</groupId>
                 <artifactId>lz4-java</artifactId>
