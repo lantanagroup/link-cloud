@@ -3,6 +3,7 @@ using Automation.UI.Services.ApiHealth.TestSuites;
 using FluentAssertions;
 using LantanaGroup.Link.Sdk.ApiClient;
 using LantanaGroup.Link.Sdk.Clients;
+using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
@@ -108,6 +109,7 @@ public class ReportServiceTestSuiteTests
                 It.IsAny<string?>(),
                 It.IsAny<int>(),
                 It.IsAny<int>(),
+                It.IsAny<SortOrder?>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(new LinkApiResponse<PagedConfigModel<ReportEntryApiModel>>
             {
