@@ -31,6 +31,14 @@ namespace LantanaGroup.Link.Shared.Application.Models.Tenant
         [JsonPropertyName("isDeleted")]
         public bool? IsDeleted { get; set; }
 
+        /// <summary>
+        /// Test (automation) facility. Omitted on update keeps the current value.
+        /// Omitted on create means false.
+        /// </summary>
+        [DataMember]
+        [JsonPropertyName("isTest")]
+        public bool? IsTest { get; set; }
+
         [JsonPropertyName("vendor")]
         public VendorModel? Vendor { get; set; }
 

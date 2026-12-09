@@ -366,6 +366,47 @@ namespace LantanaGroup.Link.Report.Controllers
             }
         }
 
+        /// <summary>
+        /// Status totals and reports created per UTC day. The facility set, when present, is a POST body.
+        /// </summary>
+        [HttpPost("counts")]
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ReportActivityCounts))]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<ActionResult<ReportActivityCounts>> Counts(
+            [FromBody] ReportActivityCountRequest? request,
+            CancellationToken cancellationToken)
+        {
+            request ??= new ReportActivityCountRequest();
+            if (!AggregateCountLimits.TryDays(request.Days, out var daysError))
+                return BadRequest(daysError);
+
+            if (request.FacilityIds is not null && request.ExcludeFacilityIds is not null)
+                return BadRequest("Provide facilityIds or excludeFacilityIds, not both.");
+
+            if (!AggregateCountLimits.TryFacilityIds(request.FacilityIds, out var include, out var includeError))
+                return BadRequest(includeError);
+            if (!AggregateCountLimits.TryFacilityIds(request.ExcludeFacilityIds, out var exclude, out var excludeError))
+                return BadRequest(excludeError);
+
+            try
+            {
+                var counts = await _reportScheduledManager.GetActivityCountsAsync(
+                    request.Days,
+                    DateTime.UtcNow,
+                    include,
+                    exclude,
+                    cancellationToken);
+                return Ok(counts);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(new EventId(ReportConstants.LoggingIds.SearchPerformed, "Counts"), ex,
+                    "An exception occurred while counting report schedules");
+                throw;
+            }
+        }
+
         [HttpGet("summaries")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedConfigModel<ReportSummaryApiModel>))]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
