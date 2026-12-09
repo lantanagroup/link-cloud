@@ -37,6 +37,7 @@ variables:
   value: 'DotNet/Admin.BFF'
 
 steps:
+  - template: templates/resolve-release-version.yml
   - task: DotNetCoreCLI@2
     displayName: Restore
     inputs:

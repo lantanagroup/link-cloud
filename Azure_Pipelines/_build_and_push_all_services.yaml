@@ -7,5 +7,14 @@ pr: none
 pool:
     vmImage: ubuntu-latest
 
+# Every CD pipeline triggers on this one completing. The run's build number becomes the Eastern clock
+# time it ran, YYYYMMDD-HHMM, and templates/resolve-release-version.yml reads it, so every service in
+# one full build of a release branch carries the same stamp.
 steps:
-    - script: echo "Hello World!"
+    - checkout: none
+
+    - script: |
+          STAMP=$(TZ=America/New_York date +%Y%m%d-%H%M)
+          echo "##vso[build.updatebuildnumber]${STAMP}"
+          echo "Build stamp: ${STAMP}"
+      displayName: Set the build stamp
