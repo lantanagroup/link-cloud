@@ -50,14 +50,22 @@ public class LinkUiConfigurationLabelTests
     }
 
     [Fact]
-    public void Startup_UsesServiceNameOnlyAsTheAppConfigurationLabel()
+    public void Startup_ReadsServiceNameOnce_AndTelemetryReadsServiceConfigName()
     {
         var program = File.ReadAllText(RepoFile("DotNet/Link.UI/Program.cs"));
 
-        program.Should().Contain("GetSection(\"ServiceInformation:ServiceName\")");
+        CountLiteral(program, "ServiceInformation:ServiceName").Should().Be(1);
+        program.Should().Contain(".GetSection(\"ServiceInformation:ServiceName\")");
         program.Should().Contain("?? \"Link Automation UI\"");
-        program.Should().Contain(
-            "options.ServiceName = builder.Configuration[\"ServiceInformation:ServiceConfigName\"] ?? \"LinkUI\"");
+
+        var telemetryAt = program.IndexOf("builder.Services.AddLinkTelemetry(", StringComparison.Ordinal);
+        telemetryAt.Should().BeGreaterThanOrEqualTo(0);
+        var telemetry = program[telemetryAt..];
+        var close = telemetry.IndexOf("});", StringComparison.Ordinal);
+        close.Should().BeGreaterThan(0);
+        var call = telemetry[..(close + 3)];
+        call.Should().Contain("ServiceInformation:ServiceConfigName");
+        call.Should().NotContain("ServiceInformation:ServiceName");
     }
 
     [Fact]
@@ -84,6 +92,19 @@ public class LinkUiConfigurationLabelTests
         }
 
         count.Should().Be(2);
+    }
+
+    private static int CountLiteral(string text, string value)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+
+        return count;
     }
 
     private static string LokiComponent(string path)
