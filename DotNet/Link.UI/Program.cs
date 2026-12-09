@@ -25,9 +25,12 @@ var externalConfigSource = builder.Configuration
 
 if (!string.IsNullOrEmpty(externalConfigSource))
 {
+    // App Configuration label only. OpenTelemetry, the Loki component label, and
+    // ServiceConfigName stay "LinkUI", so this host stays distinct from Automation.UI.
+    // Both hosts select "Link Automation UI".
     var serviceName = builder.Configuration
         .GetSection("ServiceInformation:ServiceName")
-        .Get<string>() ?? "Link UI";
+        .Get<string>() ?? "Link Automation UI";
 
     // Tenant validates facility ids from FacilityIdSettings:NumericOnlyFacilityId.
     // An unlabeled row is already loaded for every service. This adds the Tenant

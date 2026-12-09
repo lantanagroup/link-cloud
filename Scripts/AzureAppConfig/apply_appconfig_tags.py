@@ -20,10 +20,11 @@ changing what some service actually resolves.
 Tags are inert: neither provider selects on them, so adding one cannot change what any service
 reads. That is what makes this a documentation change rather than a configuration change.
 
-A labeled row is attributed to the single service that selects that label, not to every
+A labeled row is attributed to the services that select that label, not to every
 consumer of the key. `ConnectionStrings:DatabaseConnection [Account]` is Account's override
 and the other ten readers of that key never see it; tagging it with all eleven would state the
-opposite of the resolution rules.
+opposite of the resolution rules. When two services select the same label, both are
+attributed, because both load that row.
 
 Usage:
     python Scripts/AzureAppConfig/apply_appconfig_tags.py --env dev            # show the plan
@@ -55,16 +56,23 @@ INVENTORY_HINT = ("Generate it first:\n"
                   "    python Scripts/AzureAppConfig/extract_config_keys.py")
 
 
-def label_owners(catalog_path: str) -> Dict[str, str]:
-    """Map each App Configuration label back to the service that selects it."""
+def label_owners(catalog_path: str) -> Dict[str, Set[str]]:
+    """Map each App Configuration label to every service that selects it.
+
+    More than one service may select the same label. Those services all load the
+    labeled rows, so a tag for that label has to name each of them.
+    """
     with open(catalog_path, "r", encoding="utf-8") as handle:
         meta = (yaml.safe_load(handle) or {}).get("serviceMeta") or {}
-    return {info["label"]: name for name, info in meta.items()
-            if isinstance(info, dict) and info.get("label")}
+    owners: Dict[str, Set[str]] = {}
+    for name, info in meta.items():
+        if isinstance(info, dict) and info.get("label"):
+            owners.setdefault(info["label"], set()).add(name)
+    return owners
 
 
 def consumers_for_row(item: Dict[str, Any], inventory: List[Dict[str, Any]],
-                      owners: Dict[str, str]) -> Set[str]:
+                      owners: Dict[str, Set[str]]) -> Set[str]:
     """The services that read this specific row.
 
     Matching runs through the same rules the check and the reconciler use, so a row for
@@ -93,15 +101,15 @@ def consumers_for_row(item: Dict[str, Any], inventory: List[Dict[str, Any]],
 
     label = item.get("label")
     if label:
-        owner = owners.get(label)
+        selected_by = owners.get(label)
         # An unrecognised label means no service fetches the row at all. Leave it untagged
         # rather than inventing a consumer; check_required_config already reports it.
-        return {owner} & readers if owner else set()
+        return selected_by & readers if selected_by else set()
     return readers
 
 
 def plan_for(items: List[Dict[str, Any]], inventory: List[Dict[str, Any]],
-             owners: Dict[str, str]) -> List[Dict[str, Any]]:
+             owners: Dict[str, Set[str]]) -> List[Dict[str, Any]]:
     """Rows whose consumers tag is missing or out of date."""
     plan: List[Dict[str, Any]] = []
     for position, item in enumerate(items):
@@ -130,7 +138,7 @@ def apply_plan(items: List[Dict[str, Any]], plan: List[Dict[str, Any]]) -> None:
 
 
 def process(env: str, config_dir: str, inventory: List[Dict[str, Any]],
-            owners: Dict[str, str], write: bool, hint: Optional[str] = None) -> int:
+            owners: Dict[str, Set[str]], write: bool, hint: Optional[str] = None) -> int:
     path = os.path.join(config_dir, f"app-config.{env}.json")
     document = findings_mod.load_json_file(path, hint=hint)
     items = document.get("items", [])

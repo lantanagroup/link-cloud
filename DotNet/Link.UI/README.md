@@ -15,6 +15,8 @@ Default URL: `http://localhost:5280`
 
 Health: `GET /health`
 
+Link.UI selects the Azure App Configuration label `Link Automation UI`, the same label Automation.UI selects. The OpenTelemetry service name and the Loki `component` label stay `LinkUI`.
+
 Development profile sets `Authentication:EnableAnonymousAccess=true` so the shell is browsable without a proxy.
 Use the `docker` launch profile (or compose later) when Tenant + Admin.BFF are up and Link bearer tokens are configured.
 

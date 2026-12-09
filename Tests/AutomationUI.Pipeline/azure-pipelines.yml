@@ -34,6 +34,7 @@
 #  2. Which suites to run
 #     - Five boolean parameters control the suites. Defaults are all true.
 #     - Uncheck any suite you want to skip for a particular run.
+#     - testRailEnabled (default true) adds the TestRail link to the Slack report. False omits the link; the run still completes.
 #
 #  3. Scheduling
 #     - Edit the "schedules" section below. The current entry runs weekdays
@@ -131,6 +132,11 @@ parameters:
     displayName: "Max minutes to wait per suite"
     type: number
     default: 45
+
+  - name: testRailEnabled
+    displayName: "Include the TestRail link in the Slack report"
+    type: boolean
+    default: true
 
 variables:
   # Link.UI base URL. Canonical env keys come from Normalize-EnvironmentName
@@ -952,7 +958,10 @@ stages:
                 $lines += "*Overall Status:* $icon $overall"
                 if ($commit) { $lines += "*Commit:* $commit" }
                 $lines += "*Pipeline:* <$adoUrl|View ADO build>"
-                $lines += "*TestRail:* <$(TESTRAIL_RUN_URL)|Open TestRail Run>"
+                # testRailEnabled is a pipeline parameter. Azure DevOps inserts True or False.
+                if ("${{ parameters.testRailEnabled }}" -eq "True" -or "${{ parameters.testRailEnabled }}" -eq "true") {
+                  $lines += "*TestRail:* <$(TESTRAIL_RUN_URL)|Open TestRail Run>"
+                }
                 $lines += ""
                 $lines += "*Suite Results:*"
 

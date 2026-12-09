@@ -219,6 +219,7 @@ def is_satisfied(key: str, runtime: str, index: Dict[str, Set[str]],
     service-scoped entry is satisfied by an unlabeled row, which every service loads, or by a
     row carrying that service's own label - mirroring the two Select() calls each service
     issues. Another service's label does not count, because this service never fetches it.
+    A label selected by two services counts for both of them.
     """
     labels = resolve(key, runtime, index)
     if labels is None:

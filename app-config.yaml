@@ -37,8 +37,9 @@ required:
 #           (DotNet/Shared/Application/Extensions/ExternalConfigurationExtension.cs:61)
 #   Java  - the label-filter in bootstrap.yml, e.g. ',MeasureEval'
 #           (Java/measureeval/src/main/resources/bootstrap.yml:9)
-# Each service selects unlabeled keys first, then its own label, so a labeled row
-# overrides an unlabeled one for that service only. Changing a label requires a redeploy.
+# Each service selects unlabeled keys first, then the label in serviceMeta, so a labeled
+# row overrides an unlabeled one for every service that selects that label. Link.UI and
+# Automation.UI both select "Link Automation UI". Changing a label requires a redeploy.
 # The environments every required: true key must be present in. Each key is the suffix of its
 # export file, so `qa2` means app-config.qa2.json. Those exports are in the private link-cac
 # repository, not this one; the tooling defaults to a sibling clone at ../link-cac/Config. A
@@ -60,7 +61,7 @@ serviceMeta:
   AdminBFF:              { label: "LinkAdminBFF",          runtime: "dotnet" }
   Audit:                 { label: "Audit",                 runtime: "dotnet" }
   AutomationUI:          { label: "Link Automation UI",    runtime: "dotnet" }
-  LinkUI:                { label: "Link UI",               runtime: "dotnet" }
+  LinkUI:                { label: "Link Automation UI",    runtime: "dotnet" }
   Census:                { label: "Census",                runtime: "dotnet" }
   DataAcquisition:       { label: "DataAcquisition",       runtime: "dotnet" }
   DataAcquisitionWorker: { label: "DataAcquisitionWorker", runtime: "dotnet" }
@@ -594,7 +595,7 @@ services:
       required: false
       defaultValue: "false"
     - key: "Automation:TestRail:Enabled"
-      description: "Master switch for publishing Automation.UI scenario and API Health results to TestRail: true or false. The code default is false. An environment publishes by setting this key to true in its App Configuration store; the service does not check the environment name. A value that is not true or false leaves publishing off and logs a warning at startup."
+      description: "Master switch for publishing Automation.UI scenario and API Health results to TestRail: true or false. The key is false by default and should be left false in environments that have no TestRail access. An environment publishes by setting this key to true in its App Configuration store; the service does not check the environment name. A value that is not true or false leaves publishing off and logs a warning at startup."
       required: false
       defaultValue: "false"
     - key: "Automation:TestRail:BaseUrl"
@@ -739,11 +740,11 @@ services:
       required: false
       defaultValue: "120"
     - key: "Automation:TestRail:Enabled"
-      description: "Master switch for publishing Automation.UI and Link.UI scenario and API Health results to TestRail: true or false. The code default is false. An environment publishes by setting this key to true in its App Configuration store; the service does not check the environment name. A value that is not true or false leaves publishing off and logs a warning at startup."
+      description: "Master switch for publishing Automation.UI and Link.UI scenario and API Health results to TestRail: true or false. The key is false by default and should be left false in environments that have no TestRail access. An environment publishes by setting this key to true in its App Configuration store; the service does not check the environment name. A value that is not true or false leaves publishing off and logs a warning at startup."
       required: false
       defaultValue: "false"
     - key: "Automation:TestRail:BaseUrl"
-      description: "TestRail site address, for example https://<organization>.testrail.io. A trailing /index.php?/api/v2 is accepted and removed. Publishing stays off until this is set together with the user, API key, and project. Automation.UI and Link.UI each read the row for their own label."
+      description: "TestRail site address, for example https://<organization>.testrail.io. A trailing /index.php?/api/v2 is accepted and removed. Publishing stays off until this is set together with the user, API key, and project. Automation.UI and Link.UI both select the shared Link Automation UI label, so they read the same labeled row."
       required: false
     - key: "Automation:TestRail:Username"
       description: "Email address of the TestRail user that owns the API key. Publishing stays off until this is set."
@@ -1238,7 +1239,7 @@ $defs:
     properties:
       label:
         type: "string"
-        description: "The App Configuration label this service selects at startup. Hardcoded per service (a compile-time constant in .NET, the bootstrap.yml label-filter in Java, or the provider module in Node), so it cannot be changed without a redeploy. Must match exactly, including case and spaces."
+        description: "The App Configuration label this service selects at startup. Hardcoded per service (a compile-time constant in .NET, the bootstrap.yml label-filter in Java, or the provider module in Node), so it cannot be changed without a redeploy. Must match exactly, including case and spaces. More than one service may select the same label. Link.UI and Automation.UI both select Link Automation UI."
       runtime:
         type: "string"
         enum: ["dotnet", "java", "node"]
