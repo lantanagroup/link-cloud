@@ -292,13 +292,14 @@ public class TailMessageRecoveryJobTests
     {
         _fixture.ResourcesAcquiredProducerMock.Reset();
         _fixture.StatusProducerMock.Reset();
+        var reportId = Guid.NewGuid();
         if (failPublication)
             _fixture.StatusProducerMock.Setup(p => p.ProduceAsync(It.IsAny<string>(),
-                    It.IsAny<Message<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>(), It.IsAny<CancellationToken>()))
+                    It.Is<Message<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>(m =>
+                        m.Key.ReportId == reportId.ToString()), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new InvalidOperationException("broker unavailable"));
         var facility = $"Status_{Guid.NewGuid():N}";
         var correlation = Guid.NewGuid().ToString();
-        var reportId = Guid.NewGuid();
         long failedLogId;
         using (var scope = _fixture.ServiceProvider.CreateScope())
         {
