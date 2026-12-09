@@ -70,9 +70,21 @@ springdoc:
 
 spring:
 
+  # Loads Azure App Configuration as a config source; "optional:" lets local runs start with it switched off.
+  config:
+    import: "optional:azureAppConfiguration"
+
   cloud:
     discovery:
       enabled: false
+    azure:
+      appconfiguration:
+        # Off for local runs; deployed pods switch it on and set the store endpoint through environment variables.
+        enabled: false
+        stores:
+          - selects:
+              - key-filter: '/'
+                label-filter: ',MeasureEval'
 
   application:
     name: measureeval
