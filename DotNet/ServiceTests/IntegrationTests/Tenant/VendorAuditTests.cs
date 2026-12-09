@@ -122,10 +122,13 @@ public class VendorAuditTests : IDisposable
     {
         var created = await AVendor();
 
+        //unique, because the fixture's database is shared and a name another vendor has is refused.
+        var renamed = $"Renamed-{Guid.NewGuid():N}";
+
         await _endpoint.RunAsync<VendorModel>(nameof(VendorController.Put), "id", created.Id!.Value.ToString(),
             () => _endpoint.Controller.Put(created.Id!.Value.ToString(), new UpdateVendorModel
             {
-                Name = "Renamed Vendor"
+                Name = renamed
             }));
 
         var published = Assert.Single(VendorEvents()).Value;
@@ -136,7 +139,26 @@ public class VendorAuditTests : IDisposable
         var name = Assert.Single(published.PropertyChanges!,
             change => change.PropertyName == nameof(VendorModel.Name));
         Assert.Equal(created.Name, name.InitialPropertyValue);
-        Assert.Equal("Renamed Vendor", name.NewPropertyValue);
+        Assert.Equal(renamed, name.NewPropertyValue);
+    }
+
+    /// <summary>
+    /// A rename to a name another vendor already has is refused with 409, and a refused write is
+    /// not recorded as having been made.
+    /// </summary>
+    [Fact]
+    public async Task PutVendor_RefusedForADuplicateName_PublishesNothing()
+    {
+        var taken = await AVendor();
+        var created = await AVendor();
+
+        await _endpoint.RunAsync<VendorModel>(nameof(VendorController.Put), "id", created.Id!.Value.ToString(),
+            () => _endpoint.Controller.Put(created.Id!.Value.ToString(), new UpdateVendorModel
+            {
+                Name = taken.Name
+            }));
+
+        Assert.Empty(VendorEvents());
     }
 
     [Fact]

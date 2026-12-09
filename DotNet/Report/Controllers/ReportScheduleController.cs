@@ -1,6 +1,8 @@
 ﻿using LantanaGroup.Link.Report.Application;
+using LantanaGroup.Link.Report.Application.Options;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
+using LantanaGroup.Link.Report.Domain;
 using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Report.KafkaProducers;
 using LantanaGroup.Link.Report.Models;
@@ -31,14 +33,19 @@ namespace LantanaGroup.Link.Report.Controllers
         private readonly IDatabase _database;
         private readonly IReportScheduledManager _reportScheduledManager;
         private readonly ReportManifestProducer _reportManifestProducer;
+        private readonly StuckReportSettings _stuckReportSettings;
+        private readonly TimeProvider _timeProvider;
 
         public ReportScheduleController(ILogger<ReportScheduleController> logger, IDatabase database,
-            IReportScheduledManager reportScheduledManager, ReportManifestProducer reportManifestProducer)
+            IReportScheduledManager reportScheduledManager, ReportManifestProducer reportManifestProducer,
+            StuckReportSettings stuckReportSettings, TimeProvider timeProvider)
         {
             _logger = logger;
             _database = database;
             _reportScheduledManager = reportScheduledManager;
             _reportManifestProducer = reportManifestProducer;
+            _stuckReportSettings = stuckReportSettings;
+            _timeProvider = timeProvider;
         }
 
         /// <summary>
@@ -273,6 +280,11 @@ namespace LantanaGroup.Link.Report.Controllers
         /// <param name="sortOrder">Optional sort order (Ascending or Descending)</param>
         /// <param name="pageSize">Number of records per page (default: 10)</param>
         /// <param name="pageNumber">Page number (default: 1)</param>
+        /// <param name="stuck">
+        /// When true, returns only stuck reports: not finished, not soft-deleted (whatever
+        /// <paramref name="includeDeleted"/> says), and past Report:StuckReportThreshold since the later of the
+        /// reporting period end and the creation date. Each record's <c>stuckSince</c> is filled either way.
+        /// </param>
         [HttpGet("search")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedConfigModel<ReportScheduleApiModel>))]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -290,10 +302,15 @@ namespace LantanaGroup.Link.Report.Controllers
             int pageSize = 10,
             int pageNumber = 1,
             DateOnly? createDate = null,
-            string? id = null)
+            string? id = null,
+            bool stuck = false)
         {
             try
             {
+                // Read once, so the filter and each record's stuck date agree on what "now" is.
+                var now = _timeProvider.GetUtcNow();
+                var threshold = _stuckReportSettings.Threshold;
+
                 if (pageSize < 1 || pageSize > 100)
                 {
                     pageSize = 10;
@@ -323,12 +340,19 @@ namespace LantanaGroup.Link.Report.Controllers
                     pageNumber,
                     cancellationToken: HttpContext.RequestAborted,
                     createDate: createDate,
-                    id: parsedId);
+                    id: parsedId,
+                    stuckBefore: stuck ? StuckReportRule.Cutoff(now, threshold) : null);
 
                 Response.Headers.Append("X-Pagination", JsonSerializer.Serialize(result.Metadata));
 
                 var apiResult = new PagedConfigModel<ReportScheduleApiModel>(
-                    result.Records.Select(s => s.ToApiModel()).ToList(),
+                    result.Records.Select(s =>
+                    {
+                        var apiModel = s.ToApiModel();
+                        apiModel.StuckSince = StuckReportRule.StuckSince(
+                            s.Status, s.IsDeleted, s.CreateDate, s.ReportEndDate, threshold, now);
+                        return apiModel;
+                    }).ToList(),
                     result.Metadata);
 
                 return Ok(apiResult);
@@ -338,6 +362,47 @@ namespace LantanaGroup.Link.Report.Controllers
                 _logger.LogError(new EventId(ReportConstants.LoggingIds.SearchPerformed, "Search"), ex,
                     "An exception occurred while attempting to search Report Schedule records");
 
+                throw;
+            }
+        }
+
+        /// <summary>
+        /// Status totals and reports created per UTC day. The facility set, when present, is a POST body.
+        /// </summary>
+        [HttpPost("counts")]
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(ReportActivityCounts))]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<ActionResult<ReportActivityCounts>> Counts(
+            [FromBody] ReportActivityCountRequest? request,
+            CancellationToken cancellationToken)
+        {
+            request ??= new ReportActivityCountRequest();
+            if (!AggregateCountLimits.TryDays(request.Days, out var daysError))
+                return BadRequest(daysError);
+
+            if (request.FacilityIds is not null && request.ExcludeFacilityIds is not null)
+                return BadRequest("Provide facilityIds or excludeFacilityIds, not both.");
+
+            if (!AggregateCountLimits.TryFacilityIds(request.FacilityIds, out var include, out var includeError))
+                return BadRequest(includeError);
+            if (!AggregateCountLimits.TryFacilityIds(request.ExcludeFacilityIds, out var exclude, out var excludeError))
+                return BadRequest(excludeError);
+
+            try
+            {
+                var counts = await _reportScheduledManager.GetActivityCountsAsync(
+                    request.Days,
+                    DateTime.UtcNow,
+                    include,
+                    exclude,
+                    cancellationToken);
+                return Ok(counts);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(new EventId(ReportConstants.LoggingIds.SearchPerformed, "Counts"), ex,
+                    "An exception occurred while counting report schedules");
                 throw;
             }
         }
