@@ -289,6 +289,8 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         var copiedKeys = new List<string>(cacheKeys.Count);
 
         var mappingOutcomes = new MappingOutcomeAccumulator();
+        var normalizedResources = 0;
+        var failedOperations = 0;
 
         await RegisterConfiguredCodeMapsAsync(
             scope, result.Message.Key.FacilityId, mappingOutcomes, cancellationToken);
@@ -316,6 +318,8 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                         $"Resource cache key '{cacheKey.SanitizeForLog()}' was listed on ResourcesAcquired but contained no resources. " +
                         $"CacheType={result.Message.Value.CacheType}, FacilityId={result.Message.Key.FacilityId.SanitizeForLog()}.");
                 }
+
+                normalizedResources += resources.Count;
 
                 if (sequences == null || sequences.Count == 0)
                 {
@@ -384,6 +388,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                             else
                             {
                                 stepSummaries.Add($"{sequence.Sequence}:{operation.OperationType}:{operation.Name}:Failure");
+                                failedOperations++;
                                 if (operation is CodeMapOperation codeMapOperation)
                                 {
                                     mappingOutcomes.AddFailure(codeMapOperation); 
@@ -450,6 +455,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         await _statusPublisher.PublishAsync(result.Message.Key, result.Message.Value, result.Message.Headers,
             true, stopwatch.ElapsedMilliseconds, null, cancellationToken);
         await ProduceResourcesNormalizedMessage(result, result.Message.Key.FacilityId, correlationId, cancellationToken);
+        await RecordReportActivityAsync(scope, result.Message.Value, result.Message.Key.FacilityId, correlationId, normalizedResources, failedOperations, cancellationToken);
 
         // Deliberately after ResourcesNormalized. A ResourcesNormalized failure throws, so the whole
         // ResourcesAcquired message is redelivered and reprocessed; produced first, the outcome would
@@ -479,6 +485,27 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
             // could ultimately report a false stage failure; expiration will release these source keys.
             _logger.LogError(ex, "Failed to release acquisition cache after normalization for correlation {CorrelationId}.",
                 correlationId.SanitizeForLog());
+        }
+    }
+
+    // Per-report counts for the report page. Best effort: a failed count write never holds up the pipeline.
+    private async Task RecordReportActivityAsync(IServiceScope scope, ResourcesAcquiredValue value, string facilityId, string correlationId, int resources, int failures, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var store = scope.ServiceProvider.GetService<LantanaGroup.Link.Normalization.Application.Services.ReportActivity.INormalizationReportActivityStore>();
+            if (store is null)
+                return;
+            var reportIds = (value.ScheduledReports ?? []).Select(s => s.ReportTrackingId).Where(id => !string.IsNullOrWhiteSpace(id));
+            await store.RecordAsync(facilityId, reportIds, correlationId, value.QueryType ?? "", resources, failures, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not record report normalization counts for FacilityId={FacilityId}, CorrelationId={CorrelationId}.", facilityId.SanitizeForLog(), correlationId.SanitizeForLog());
         }
     }
 
