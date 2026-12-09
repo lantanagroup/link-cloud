@@ -25,7 +25,15 @@ public class Facility
     [Required]
     public string TimeZone { get; set; } = "";
 
-    public bool IsDeleted { get; set; } 
+    public bool IsDeleted { get; set; }
+
+    /// <summary>
+    /// Test (automation) facility. The column is non-null and existing rows default to false.
+    /// An omitted isTest on the API is defined on
+    /// <see cref="LantanaGroup.Link.Shared.Application.Models.Tenant.FacilityModel"/>:
+    /// an update keeps the stored value, and a create stores false.
+    /// </summary>
+    public bool IsTest { get; set; }
 
     public DateTime CreateDate { get; set; }
 

@@ -214,6 +214,31 @@ namespace UnitTests.Tenant
             _mockRepository.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task UpdateAsync_IsTest_CopiesOntoTheExistingFacility(bool isTest)
+        {
+            var id = Guid.NewGuid();
+            var existingFacility = CreateValidFacility(id);
+            existingFacility.IsTest = !isTest;
+            var newFacility = CreateValidFacility(id);
+            newFacility.IsTest = isTest;
+
+            _mockRepository.Setup(r => r.GetAsync(id, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(existingFacility);
+            _mockRepository.Setup(r => r.FirstOrDefaultAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Facility, bool>>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(existingFacility);
+            _mockRepository.Setup(r => r.Update(It.IsAny<Facility>()));
+            _mockRepository.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
+                .Returns(Task.CompletedTask);
+            _mockMeasureConfig.Setup(c => c.Value).Returns(new MeasureConfig { CheckIfMeasureExists = false });
+
+            await _facilityManager.UpdateAsync(id, newFacility);
+
+            Assert.Equal(isTest, existingFacility.IsTest);
+        }
+
         [Fact]
         public async Task UpdateAsync_FacilityNotFound_ThrowsApplicationException()
         {
