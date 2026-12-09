@@ -15,9 +15,7 @@ import com.lantanagroup.link.shared.exceptions.ValidationException;
 import com.lantanagroup.link.shared.kafka.Properties;
 import com.lantanagroup.link.shared.kafka.Topics;
 import com.lantanagroup.link.shared.kafka.records.ResourceKey;
-import io.opentelemetry.instrumentation.kafkaclients.v2_6.TracingConsumerInterceptor;
-import io.opentelemetry.instrumentation.kafkaclients.v2_6.TracingProducerInterceptor;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
+import io.opentelemetry.instrumentation.kafkaclients.v2_6.KafkaTelemetry;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.header.Headers;
@@ -141,9 +139,10 @@ public class KafkaConfig {
             KafkaProperties properties,
             ObjectProvider<SslBundles> sslBundles,
             Deserializer<?> keyDeserializer,
-            Deserializer<?> valueDeserializer) {
+            Deserializer<?> valueDeserializer,
+            KafkaTelemetry kafkaTelemetry) {
         Map<String, Object> consumerProperties = properties.buildConsumerProperties(sslBundles.getIfAvailable());
-        consumerProperties.put(ConsumerConfig.INTERCEPTOR_CLASSES_CONFIG, TracingConsumerInterceptor.class.getName());
+        consumerProperties.putAll(kafkaTelemetry.consumerInterceptorConfigProperties());
         return new DefaultKafkaConsumerFactory<>(consumerProperties, keyDeserializer, valueDeserializer);
     }
 
@@ -185,9 +184,15 @@ public class KafkaConfig {
             KafkaProperties properties,
             ObjectProvider<SslBundles> sslBundles,
             Serializer<K> keySerializer,
-            Serializer<V> valueSerializer) {
+            Serializer<V> valueSerializer,
+            KafkaTelemetry kafkaTelemetry) {
 
-        return producerFactoryWithOverrides(properties, sslBundles, keySerializer, valueSerializer, Collections.emptyMap());
+        return producerFactoryWithOverrides(properties,
+                                            sslBundles,
+                                            keySerializer,
+                                            valueSerializer,
+                                            kafkaTelemetry,
+                                            Collections.emptyMap());
     }
 
 
@@ -196,11 +201,12 @@ public class KafkaConfig {
             ObjectProvider<SslBundles> sslBundles,
             Serializer<K> keySerializer,
             Serializer<V> valueSerializer,
+            KafkaTelemetry kafkaTelemetry,
             Map<String, Object> customOverrides) {
 
         Map<String, Object> producerProperties = new HashMap<>(properties.buildProducerProperties(sslBundles.getIfAvailable()));
         producerProperties.putAll(customOverrides);
-        producerProperties.put(ProducerConfig.INTERCEPTOR_CLASSES_CONFIG, TracingProducerInterceptor.class.getName());
+        producerProperties.putAll(kafkaTelemetry.producerInterceptorConfigProperties());
 
         return new DefaultKafkaProducerFactory<>(producerProperties, keySerializer, valueSerializer);
     }
@@ -210,11 +216,17 @@ public class KafkaConfig {
     public KafkaTemplate<?, ?> compressedKafkaTemplate(KafkaProperties properties,
                                                        ObjectProvider<SslBundles> sslBundles,
                                                        Serializer<?> keySerializer,
-                                                       Serializer<?> valueSerializer) {
+                                                       Serializer<?> valueSerializer,
+                                                       KafkaTelemetry kafkaTelemetry) {
 
         Map<String, Object> overrides = new HashMap<>();
         overrides.put(ProducerConfig.COMPRESSION_TYPE_CONFIG,"zstd");
-        return new KafkaTemplate<>(producerFactoryWithOverrides(properties, sslBundles, keySerializer, valueSerializer, overrides));
+        return new KafkaTemplate<>(producerFactoryWithOverrides(properties,
+                                                                sslBundles,
+                                                                keySerializer,
+                                                                valueSerializer,
+                                                                kafkaTelemetry,
+                                                                overrides));
     }
 
     /*
@@ -226,13 +238,19 @@ public class KafkaConfig {
     public KafkaTemplate<String, String> healthKafkaTemplate(KafkaProperties properties,
                                                              ObjectProvider<SslBundles> sslBundles,
                                                              Serializer<String> keySerializer,
-                                                             Serializer<String> valueSerializer) {
+                                                             Serializer<String> valueSerializer,
+                                                             KafkaTelemetry kafkaTelemetry) {
 
         Map<String, Object> overrides = new HashMap<>();
         overrides.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, Properties.MAX_BLOCK_MS_CONFIG);
         overrides.put(ProducerConfig.RETRIES_CONFIG, 0);
 
-        return new KafkaTemplate<>(producerFactoryWithOverrides(properties, sslBundles, keySerializer, valueSerializer, overrides));
+        return new KafkaTemplate<>(producerFactoryWithOverrides(properties,
+                                                                sslBundles,
+                                                                keySerializer,
+                                                                valueSerializer,
+                                                                kafkaTelemetry,
+                                                                overrides));
     }
 
     // Delay + termination are driven by the custom recoverer; this config only provisions

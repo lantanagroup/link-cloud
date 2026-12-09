@@ -17,9 +17,7 @@ import com.lantanagroup.link.validation.records.ShadowCompareEvent;
 import com.lantanagroup.link.validation.records.ValidationComplete;
 import com.lantanagroup.link.validation.services.RetentionCompletionProducer;
 import com.lantanagroup.link.validation.services.ShadowValidationConsumer;
-import io.opentelemetry.instrumentation.kafkaclients.v2_6.TracingConsumerInterceptor;
-import io.opentelemetry.instrumentation.kafkaclients.v2_6.TracingProducerInterceptor;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
+import io.opentelemetry.instrumentation.kafkaclients.v2_6.KafkaTelemetry;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.*;
@@ -107,9 +105,10 @@ public class KafkaConfig {
             KafkaProperties properties,
             ObjectProvider<SslBundles> sslBundles,
             Deserializer<?> keyDeserializer,
-            Deserializer<?> valueDeserializer) {
+            Deserializer<?> valueDeserializer,
+            KafkaTelemetry kafkaTelemetry) {
         Map<String, Object> consumerProperties = properties.buildConsumerProperties(sslBundles.getIfAvailable());
-        consumerProperties.put(ConsumerConfig.INTERCEPTOR_CLASSES_CONFIG, TracingConsumerInterceptor.class.getName());
+        consumerProperties.putAll(kafkaTelemetry.consumerInterceptorConfigProperties());
         return new DefaultKafkaConsumerFactory<>(consumerProperties, keyDeserializer, valueDeserializer);
     }
 
@@ -154,10 +153,11 @@ public class KafkaConfig {
             ObjectProvider<SslBundles> sslBundles,
             Serializer<K> keySerializer,
             Serializer<V> valueSerializer,
+            KafkaTelemetry kafkaTelemetry,
             Map<String, Object> customProperties) {
         Map<String, Object> producerProperties = new HashMap<>(properties.buildProducerProperties(sslBundles.getIfAvailable()));
         producerProperties.putAll(customProperties);
-        producerProperties.put(ProducerConfig.INTERCEPTOR_CLASSES_CONFIG, TracingProducerInterceptor.class.getName());
+        producerProperties.putAll(kafkaTelemetry.producerInterceptorConfigProperties());
         return new DefaultKafkaProducerFactory<>(producerProperties, keySerializer, valueSerializer);
     }
 
@@ -166,8 +166,9 @@ public class KafkaConfig {
             KafkaProperties properties,
             ObjectProvider<SslBundles> sslBundles,
             Serializer<?> keySerializer,
-            Serializer<?> valueSerializer) {
-        return getProducerFactory(properties, sslBundles, keySerializer, valueSerializer, Map.of());
+            Serializer<?> valueSerializer,
+            KafkaTelemetry kafkaTelemetry) {
+        return getProducerFactory(properties, sslBundles, keySerializer, valueSerializer, kafkaTelemetry, Map.of());
     }
 
     @Bean
@@ -175,10 +176,16 @@ public class KafkaConfig {
             KafkaProperties properties,
             ObjectProvider<SslBundles> sslBundles,
             Serializer<?> keySerializer,
-            Serializer<?> valueSerializer) {
+            Serializer<?> valueSerializer,
+            KafkaTelemetry kafkaTelemetry) {
         Map<String, Object> overrides = new HashMap<>();
         overrides.put(ProducerConfig.COMPRESSION_TYPE_CONFIG, "zstd");
-        return new KafkaTemplate<>(getProducerFactory(properties, sslBundles, keySerializer, valueSerializer, overrides));
+        return new KafkaTemplate<>(getProducerFactory(properties,
+                                                      sslBundles,
+                                                      keySerializer,
+                                                      valueSerializer,
+                                                      kafkaTelemetry,
+                                                      overrides));
     }
 
     @Bean
@@ -186,8 +193,14 @@ public class KafkaConfig {
             KafkaProperties properties,
             ObjectProvider<SslBundles> sslBundles,
             Serializer<?> keySerializer,
-            Serializer<?> valueSerializer) {
-        return new KafkaTemplate<>(getProducerFactory(properties, sslBundles, keySerializer, valueSerializer, Map.of()));
+            Serializer<?> valueSerializer,
+            KafkaTelemetry kafkaTelemetry) {
+        return new KafkaTemplate<>(getProducerFactory(properties,
+                                                      sslBundles,
+                                                      keySerializer,
+                                                      valueSerializer,
+                                                      kafkaTelemetry,
+                                                      Map.of()));
     }
 
     @Bean
@@ -195,10 +208,17 @@ public class KafkaConfig {
             KafkaProperties properties,
             ObjectProvider<SslBundles> sslBundles,
             Serializer<String> keySerializer,
-            Serializer<String> valueSerializer) {
-        return new KafkaTemplate<>(getProducerFactory(properties, sslBundles, keySerializer, valueSerializer, Map.of(
-                ProducerConfig.MAX_BLOCK_MS_CONFIG, Properties.MAX_BLOCK_MS_CONFIG,
-                ProducerConfig.RETRIES_CONFIG, 0)));
+            Serializer<String> valueSerializer,
+            KafkaTelemetry kafkaTelemetry) {
+        return new KafkaTemplate<>(getProducerFactory(properties,
+                                                      sslBundles,
+                                                      keySerializer,
+                                                      valueSerializer,
+                                                      kafkaTelemetry,
+                                                      Map.of(ProducerConfig.MAX_BLOCK_MS_CONFIG,
+                                                             Properties.MAX_BLOCK_MS_CONFIG,
+                                                             ProducerConfig.RETRIES_CONFIG,
+                                                             0)));
     }
 
     // ============================== Retry Infrastructure ==============================

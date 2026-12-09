@@ -7,14 +7,15 @@ import io.opentelemetry.context.propagation.ContextPropagators;
 import io.opentelemetry.context.propagation.TextMapPropagator;
 import io.opentelemetry.exporter.otlp.metrics.OtlpGrpcMetricExporter;
 import io.opentelemetry.exporter.otlp.trace.OtlpGrpcSpanExporter;
-import io.opentelemetry.instrumentation.runtimemetrics.java17.RuntimeMetrics;
+import io.opentelemetry.instrumentation.kafkaclients.v2_6.KafkaTelemetry;
+import io.opentelemetry.instrumentation.runtimetelemetry.RuntimeTelemetry;
 import io.opentelemetry.sdk.OpenTelemetrySdk;
 import io.opentelemetry.sdk.metrics.SdkMeterProvider;
 import io.opentelemetry.sdk.metrics.export.PeriodicMetricReader;
 import io.opentelemetry.sdk.resources.Resource;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.export.BatchSpanProcessor;
-import io.opentelemetry.semconv.ResourceAttributes;
+import io.opentelemetry.semconv.ServiceAttributes;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,7 +37,7 @@ public class OpenTelemetryConfig {
 
   @Bean
   public OpenTelemetry openTelemetry () {
-    Resource resource = Resource.getDefault().toBuilder().put(ResourceAttributes.SERVICE_NAME, serviceName).build();
+    Resource resource = Resource.getDefault().toBuilder().put(ServiceAttributes.SERVICE_NAME, serviceName).build();
 
     // An empty endpoint turns telemetry off, as it does in Validation; the exporters refuse one outright.
     if (this.telemetryConfig == null || this.telemetryConfig.getExporterEndpoint() == null || this.telemetryConfig.getExporterEndpoint().isBlank()) {
@@ -68,10 +69,16 @@ public class OpenTelemetryConfig {
             .setPropagators(ContextPropagators.create(TextMapPropagator.composite(W3CTraceContextPropagator.getInstance())))
             .buildAndRegisterGlobal();
 
-    RuntimeMetrics.builder(openTelemetrySdk).enableAllFeatures().build();
+    RuntimeTelemetry.create(openTelemetrySdk);
 
     Runtime.getRuntime().addShutdownHook(new Thread(sdkTracerProvider::close));
 
     return openTelemetrySdk;
+  }
+
+  // Traces Kafka produce and consume through the interceptors KafkaConfig adds to each client.
+  @Bean
+  public KafkaTelemetry kafkaTelemetry(OpenTelemetry openTelemetry) {
+    return KafkaTelemetry.create(openTelemetry);
   }
 }
