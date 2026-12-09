@@ -2,7 +2,6 @@
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.SerDes;
 using LantanaGroup.Link.Shared.Application.Enums.Reporting;
-using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 
 namespace LantanaGroup.Link.Shared.Application.Models.Report;
 
