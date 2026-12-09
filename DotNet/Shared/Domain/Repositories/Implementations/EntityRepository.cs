@@ -195,40 +195,6 @@ namespace LantanaGroup.Link.Shared.Domain.Repositories.Implementations
             return (results, metadata);
         }
 
-        // Transaction Management
-        public Task StartTransactionAsync()
-        {
-            return StartTransactionAsync(CancellationToken.None);
-        }
-
-        public async Task StartTransactionAsync(CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-        }
-
-        public Task CommitTransactionAsync()
-        {
-            return CommitTransactionAsync(CancellationToken.None);
-        }
-
-        public async Task CommitTransactionAsync(CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            await _dbContext.Database.CommitTransactionAsync(cancellationToken);
-        }
-
-        public Task RollbackTransactionAsync()
-        {
-            return RollbackTransactionAsync(CancellationToken.None);
-        }
-
-        public async Task RollbackTransactionAsync(CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            await _dbContext.Database.RollbackTransactionAsync(cancellationToken);
-        }
-
         public Task SaveChangesAsync()
         {
             return SaveChangesAsync(CancellationToken.None);

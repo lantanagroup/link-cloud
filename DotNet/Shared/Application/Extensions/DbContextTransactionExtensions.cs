@@ -1,5 +1,7 @@
+using System.Data;
 using System.Runtime.ExceptionServices;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace LantanaGroup.Link.Shared.Application.Extensions;
 
@@ -18,11 +20,18 @@ public static class DbContextTransactionExtensions
         this DbContext context,
         Func<CancellationToken, Task> operation,
         CancellationToken cancellationToken = default)
+        => context.ExecuteInTransactionAsync(operation, cancellationToken, isolationLevel: null);
+
+    public static Task ExecuteInTransactionAsync(
+        this DbContext context,
+        Func<CancellationToken, Task> operation,
+        CancellationToken cancellationToken,
+        IsolationLevel? isolationLevel)
         => context.ExecuteInTransactionAsync(async token =>
         {
             await operation(token);
             return true;
-        }, cancellationToken);
+        }, cancellationToken, isolationLevel: isolationLevel);
 
     /// <summary>Runs a database operation and returns its result after committing.</summary>
     /// <param name="context">The context that owns the transaction.</param>
@@ -30,20 +39,26 @@ public static class DbContextTransactionExtensions
     /// <param name="cancellationToken">Cancellation for the operation and retry delays.</param>
     /// <param name="verifySucceeded">Optional database check for a write unique to this operation,
     /// used when the execution strategy cannot determine whether the commit succeeded.</param>
+    /// <param name="isolationLevel">Isolation level for each attempt. Null uses the provider default.</param>
     public static async Task<TResult> ExecuteInTransactionAsync<TResult>(
         this DbContext context,
         Func<CancellationToken, Task<TResult>> operation,
         CancellationToken cancellationToken = default,
-        Func<CancellationToken, Task<bool>>? verifySucceeded = null)
+        Func<CancellationToken, Task<bool>>? verifySucceeded = null,
+        IsolationLevel? isolationLevel = null)
     {
         var strategy = context.Database.CreateExecutionStrategy();
         if (verifySucceeded is not null)
         {
-            return await strategy.ExecuteInTransactionAsync(async token =>
+            return isolationLevel is { } level
+                ? await strategy.ExecuteInTransactionAsync(ExecuteAttemptAsync, verifySucceeded, level, cancellationToken)
+                : await strategy.ExecuteInTransactionAsync(ExecuteAttemptAsync, verifySucceeded, cancellationToken);
+
+            Task<TResult> ExecuteAttemptAsync(CancellationToken token)
             {
                 context.ChangeTracker.Clear();
-                return await operation(token);
-            }, verifySucceeded, cancellationToken);
+                return operation(token);
+            }
         }
 
         var outcome = await strategy.ExecuteAsync(async token =>
@@ -53,7 +68,9 @@ public static class DbContextTransactionExtensions
             var committing = false;
             try
             {
-                await using var transaction = await context.Database.BeginTransactionAsync(token);
+                await using var transaction = isolationLevel is { } level
+                    ? await context.Database.BeginTransactionAsync(level, token)
+                    : await context.Database.BeginTransactionAsync(token);
                 var result = await operation(token);
                 committing = true;
                 await transaction.CommitAsync(token);

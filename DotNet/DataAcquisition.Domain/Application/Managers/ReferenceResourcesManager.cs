@@ -1,4 +1,5 @@
-﻿using DataAcquisition.Domain.Application.Models;
+﻿using LantanaGroup.Link.Shared.Application.Extensions;
+using DataAcquisition.Domain.Application.Models;
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Context;
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -43,55 +44,40 @@ public class ReferenceResourcesManager : IReferenceResourcesManager
             var resourceType = group.Key.ResourceType;
             var batch = group.ToList();
 
-            var strategy = _dbContext.Database.CreateExecutionStrategy();
-            await strategy.ExecuteAsync(async (ct) =>
+            await _dbContext.ExecuteInTransactionAsync(async ct =>
             {
-                _dbContext.ChangeTracker.Clear();
-
-                await using var transaction = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
-
                 await AcquireLockAsync($"ReferenceResources:{facilityId}:{resourceType}", ct);
 
-                try
-                {
-                    var now = DateTime.UtcNow;
-                    var resourceIds = batch.Select(m => m.ResourceId).Distinct().ToList();
+                var now = DateTime.UtcNow;
+                var resourceIds = batch.Select(m => m.ResourceId).Distinct().ToList();
 
-                    var existingKeys = await GetExistingResourceIdsAsync(facilityId, resourceType, resourceIds, ct);
+                var existingKeys = await GetExistingResourceIdsAsync(facilityId, resourceType, resourceIds, ct);
 
-                    var toInsert = batch
-                        .Where(m => !existingKeys.Contains(m.ResourceId))
-                        .Select(m => new ReferenceResources
-                        {
-                            FacilityId = m.FacilityId,
-                            ResourceId = m.ResourceId,
-                            ResourceType = m.ResourceType,
-                            ReferenceResource = m.ReferenceResource,
-                            QueryPhase = m.QueryPhase,
-                            CreateDate = now,
-                            ModifyDate = now
-                        })
-                        .ToList();
-
-                    if (toInsert.Count > 0)
+                var toInsert = batch
+                    .Where(m => !existingKeys.Contains(m.ResourceId))
+                    .Select(m => new ReferenceResources
                     {
-                        foreach (var chunk in Chunk(toInsert, InsertChunkSize))
-                        {
-                            _dbContext.ReferenceResources.AddRange(chunk);
-                            await _dbContext.SaveChangesAsync(ct);
-                        }
-                    }
+                        FacilityId = m.FacilityId,
+                        ResourceId = m.ResourceId,
+                        ResourceType = m.ResourceType,
+                        ReferenceResource = m.ReferenceResource,
+                        QueryPhase = m.QueryPhase,
+                        CreateDate = now,
+                        ModifyDate = now
+                    })
+                    .ToList();
 
-                    _dbContext.ChangeTracker.Clear();
-
-                    await transaction.CommitAsync(ct);
-                }
-                catch
+                if (toInsert.Count > 0)
                 {
-                    await transaction.RollbackAsync(cancellationToken);
-                    throw;
+                    foreach (var chunk in Chunk(toInsert, InsertChunkSize))
+                    {
+                        _dbContext.ReferenceResources.AddRange(chunk);
+                        await _dbContext.SaveChangesAsync(ct);
+                    }
                 }
-            }, cancellationToken);
+
+                _dbContext.ChangeTracker.Clear();
+            }, cancellationToken, IsolationLevel.ReadCommitted);
         }
     }
 
