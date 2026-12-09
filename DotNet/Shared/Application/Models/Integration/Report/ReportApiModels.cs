@@ -1,5 +1,6 @@
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.SerDes;
 using System.Text.Json.Serialization;
 using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
@@ -39,6 +40,17 @@ public class ReportScheduleApiModel
     /// Report:StuckReportThreshold. Null when the report is not stuck. Filled only by the schedule search.
     /// </summary>
     public DateTimeOffset? StuckSince { get; set; }
+
+    /// <summary>
+    /// Where the report stands in data retention. Once it is <see cref="ReportRetentionStatus.PendingDeletion"/>
+    /// or <see cref="ReportRetentionStatus.Scrubbed"/>, the report's clinical data may no longer be
+    /// downloaded and the report may not be rerun. The report itself and its history remain.
+    /// </summary>
+    // On the property as well as the enum: a property attribute outranks a converter registered on the
+    // serializer options, and the SDK client registers the stock enum converter, which throws on a name it
+    // does not know.
+    [JsonConverter(typeof(ReportRetentionStatusJsonConverter))]
+    public ReportRetentionStatus RetentionStatus { get; set; }
 }
 
 public class ReportEntryApiModel

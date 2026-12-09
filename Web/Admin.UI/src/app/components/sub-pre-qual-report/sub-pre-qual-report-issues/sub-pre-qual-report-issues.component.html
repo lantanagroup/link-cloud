@@ -43,11 +43,17 @@
       }
       <div>Reported issues: {{issueCount | number}}</div>
     }
+    @if (retentionMessage) {
+      <!-- Says why there is nothing to list, so an empty table is not read as "no issues". -->
+      <p class="counts-warning" role="status" data-testid="retention-notice">{{ retentionMessage }} The issues behind the reported count are no longer available.</p>
+    } @else {
     <div>Available saved issues: {{availableCount | number}}</div>
     @if (!isLoading && !loadError && availableCount === 0) {
       <p>No saved issues are available for this category. Reported counts can include findings that were not saved or have been deleted.</p>
     }
+    }
   </div>
+  @if (!retentionMessage) {
   <div class="sub-pre-qual-report--tables" style="margin-top: 1rem !important">
     @if (isLoading) {
       <p role="status">Loading validation issues…</p>
@@ -56,5 +62,6 @@
     }
     <app-sub-pre-qual-report-issues-table [reportIssues]="reportIssues" [totalCount]="availableCount" [pageIndex]="pageIndex" [pageSize]="pageSize" (pageChange)="changePage($event)"></app-sub-pre-qual-report-issues-table>
   </div>
+  }
   }
 </div>

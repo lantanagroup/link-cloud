@@ -112,6 +112,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
                     SoftDeletedDate = r.SoftDeletedDate,
+                    RetentionStatus = r.RetentionStatus,
                     ReportTypes = r.ReportTypes.Select(rt => rt.ReportType).ToList()
                 })
                 .FirstOrDefaultAsync(cancellationToken);
@@ -141,6 +142,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
                     SoftDeletedDate = r.SoftDeletedDate,
+                    RetentionStatus = r.RetentionStatus,
                     ReportTypes = r.ReportTypes.Select(rt => rt.ReportType).ToList()
                 })
                 .ToListAsync(cancellationToken);
@@ -176,6 +178,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
                     SoftDeletedDate = r.SoftDeletedDate,
+                    RetentionStatus = r.RetentionStatus,
                     ReportTypes = r.ReportTypes.Select(rt => rt.ReportType).ToList()
                 })
                 .SingleOrDefaultAsync(cancellationToken);
@@ -367,6 +370,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
                     SoftDeletedDate = r.SoftDeletedDate,
+                    RetentionStatus = r.RetentionStatus,
                     ReportTypes = r.ReportTypes.Select(rt => rt.ReportType).ToList()
                 });
 
