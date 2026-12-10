@@ -18,10 +18,12 @@ namespace UnitTests.Shared;
 [Trait("Category", "UnitTests")]
 public class SqlServerEntraRetryTests
 {
-    [Fact]
-    public async Task TransientTokenFailure_RetriesTheOpenAndRecovers()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TransientTokenFailure_RetriesTheOpenAndRecovers(bool aggregate)
     {
-        var failure = CreateSqlException(await SimulateEntraTransportFailureAsync());
+        var failure = CreateSqlException(await SimulateEntraTransportFailureAsync(aggregate));
         var openings = new ConnectionOpenFault(failure, failingAttempts: 1);
         using var warnings = new RetryWarnings();
         using var loggerFactory = LoggerFactory.Create(builder => builder.AddProvider(warnings));
@@ -81,22 +83,25 @@ public class SqlServerEntraRetryTests
         return new DbContext(options);
     }
 
-    private static async Task<AuthenticationFailedException> SimulateEntraTransportFailureAsync()
+    private static async Task<AuthenticationFailedException> SimulateEntraTransportFailureAsync(bool aggregate = false)
     {
-        using var http = new HttpClient(new ResetTokenRequest());
+        using var handler = new ResetTokenRequest(aggregate);
+        using var http = new HttpClient(handler);
         var options = new ClientSecretCredentialOptions
         {
             DisableInstanceDiscovery = true,
             Transport = new HttpClientTransport(http),
-            Retry = { MaxRetries = 0 }
+            Retry = { MaxRetries = aggregate ? 1 : 0, Mode = RetryMode.Fixed, Delay = TimeSpan.FromMilliseconds(1) }
         };
         var credential = new ClientSecretCredential(Guid.NewGuid().ToString(), Guid.NewGuid().ToString(),
             "unused-test-secret", options);
 
-        return await Assert.ThrowsAsync<AuthenticationFailedException>(async () =>
+        var failure = await Assert.ThrowsAsync<AuthenticationFailedException>(async () =>
         {
             await credential.GetTokenAsync(new TokenRequestContext(["https://database.windows.net/.default"]));
         });
+        Assert.Equal(aggregate ? 2 : 1, handler.Attempts);
+        return failure;
     }
 
     internal static SqlException CreateSqlException(Exception cause, string procedure = "AcquireToken", int number = 0)
@@ -114,11 +119,14 @@ public class SqlServerEntraRetryTests
         return (SqlException)exceptionConstructor.Invoke([cause.Message, errors, cause, Guid.NewGuid()]);
     }
 
-    private sealed class ResetTokenRequest : HttpMessageHandler
+    private sealed class ResetTokenRequest(bool aggregate) : HttpMessageHandler
     {
+        public int Attempts { get; private set; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-            => Task.FromException<HttpResponseMessage>(new HttpRequestException("Simulated connection reset.",
-                new SocketException((int)SocketError.ConnectionReset)));
+            => Task.FromException<HttpResponseMessage>(++Attempts == 1 && aggregate
+                ? new HttpRequestException("Simulated connection error without a socket cause.")
+                : new HttpRequestException("Simulated connection reset.", new SocketException((int)SocketError.ConnectionReset)));
     }
 
     private sealed class ConnectionOpenFault(SqlException failure, int failingAttempts = int.MaxValue)

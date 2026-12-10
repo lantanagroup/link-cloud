@@ -32,8 +32,16 @@ internal sealed class LinkSqlServerRetryingExecutionStrategy(ExecutionStrategyDe
             return false;
         }
 
-        for (var cause = exception.InnerException; cause is not null; cause = cause.InnerException)
+        return HasTransientSocketFailure(exception.InnerException);
+    }
+
+    private static bool HasTransientSocketFailure(Exception? cause)
+    {
+        for (; cause is not null; cause = cause.InnerException)
         {
+            if (cause is AggregateException aggregate)
+                return aggregate.InnerExceptions.Any(HasTransientSocketFailure);
+
             if (cause is SocketException socketException &&
                 socketException.SocketErrorCode is SocketError.TryAgain or SocketError.WouldBlock
                     or SocketError.TimedOut or SocketError.ConnectionReset or SocketError.ConnectionAborted

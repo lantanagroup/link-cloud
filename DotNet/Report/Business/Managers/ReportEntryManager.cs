@@ -9,6 +9,7 @@ using LantanaGroup.Link.Report.Domain;
 using LantanaGroup.Link.Report.Models;
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Enums.Reporting;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using LinqKit;
@@ -608,12 +609,12 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 entities.Add(entity);
             }
 
-            await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-            await _dbContext.ReportEntry.AddRangeAsync(entities, cancellationToken);
-            _reportScheduledManager.RequestStatusRefresh(entities.Select(entry => entry.ReportScheduleId).Distinct().ToArray());
-            var facilityId = entities[0].FacilityId;
-            await PersistAsync(facilityId, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await _dbContext.ExecuteInTransactionAsync(async token =>
+            {
+                await _dbContext.ReportEntry.AddRangeAsync(entities, token);
+                _reportScheduledManager.RequestStatusRefresh(entities.Select(entry => entry.ReportScheduleId).Distinct().ToArray());
+                await PersistAsync(entities[0].FacilityId, token);
+            }, cancellationToken);
 
             var entityArray = entities.ToArray();
             int index = 0;

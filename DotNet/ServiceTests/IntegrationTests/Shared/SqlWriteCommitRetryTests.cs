@@ -59,6 +59,31 @@ public class SqlWriteCommitRetryTests(NormalizationSqlServerFixture sqlServer)
     }
 
     [Fact]
+    public async Task AddRoleClaim_LostCommitAcknowledgement_LeavesOneRevocableClaim()
+    {
+        var options = new DbContextOptionsBuilder<AccountDbContext>()
+            .UseSqlServer(NewDatabaseConnectionString(), sql => sql.EnableLinkSqlServerRetry()).Options;
+        await using var setup = new AccountDbContext(options);
+        await setup.Database.EnsureCreatedAsync();
+        var role = new LinkRole { Id = Guid.NewGuid(), Name = "retry-test" };
+        setup.Roles.Add(role);
+        await setup.SaveChangesAsync();
+
+        var failure = new FailFirstCommit(beforeCommit: false);
+        await using var writer = new AccountDbContext(new DbContextOptionsBuilder<AccountDbContext>(options)
+            .AddInterceptors(failure).Options);
+        var repository = new RoleRepository(writer);
+        var claim = new Claim("permission", "test-grant");
+
+        await Assert.ThrowsAsync<TimeoutException>(() => repository.AddClaimAsync(role.Id, claim));
+        Assert.Equal(1, failure.AttemptCount);
+        Assert.True(await new RoleRepository(setup).AddClaimAsync(role.Id, claim));
+        Assert.Equal(1, await setup.Set<LinkRoleClaim>().CountAsync(item => item.RoleId == role.Id));
+        Assert.True(await new RoleRepository(setup).RemoveClaimAsync(role.Id, claim));
+        Assert.False(await setup.Set<LinkRoleClaim>().AnyAsync(item => item.RoleId == role.Id));
+    }
+
+    [Fact]
     public async Task SaveQueryDispatchConfig_LostCommitAcknowledgement_PreservesNewerSchedule()
     {
         var options = new DbContextOptionsBuilder<QueryDispatchDbContext>()

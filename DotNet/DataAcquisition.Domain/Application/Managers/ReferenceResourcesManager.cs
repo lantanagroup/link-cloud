@@ -79,7 +79,7 @@ public class ReferenceResourcesManager : IReferenceResourcesManager
                 _dbContext.ChangeTracker.Clear();
                 return true;
             }, cancellationToken, verifySucceeded: async ct =>
-                (await GetExistingResourceIdsAsync(facilityId, resourceType, resourceIds, ct)).Count == resourceIds.Count,
+                (await GetExistingResourceIdsAsync(facilityId, resourceType, resourceIds, ct)).SetEquals(resourceIds),
                 isolationLevel: IsolationLevel.ReadCommitted);
         }
     }

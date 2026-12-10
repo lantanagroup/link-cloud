@@ -1,13 +1,30 @@
-using ServiceTests.TestHelpers;
+using Confluent.Kafka;
+using LantanaGroup.Link.Report.Application.Options;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Domain.Managers;
+using LantanaGroup.Link.Report.Jobs;
+using LantanaGroup.Link.Report.Listeners;
 using LantanaGroup.Link.Report.Models;
+using LantanaGroup.Link.Report.Services;
+using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
+using LantanaGroup.Link.Shared.Application.Error.Exceptions;
+using LantanaGroup.Link.Shared.Application.Error.Handlers;
+using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
+using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using LantanaGroup.Link.Shared.Application.Services;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using Moq;
+using Quartz;
+using ServiceTests.TestHelpers;
 using Task = System.Threading.Tasks.Task;
 
 namespace IntegrationTests.Report.Managers;
@@ -16,6 +33,92 @@ namespace IntegrationTests.Report.Managers;
 [Trait("Category", "IntegrationTests")]
 public class ReportScheduleCommitRetryTests(ReportSqlServerIntegrationTestFixture fixture)
 {
+    [Fact]
+    public async Task CreateEntries_UpdatePatientStatus_AndRollUpSchedule_WithSqlRetriesEnabled()
+    {
+        using var scope = fixture.ScopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var schedules = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+        var entries = scope.ServiceProvider.GetRequiredService<IReportEntryManager>();
+        var schedule = await schedules.AddAsync(new ReportScheduleModel
+        {
+            FacilityId = Guid.NewGuid().ToString(), ReportStartDate = DateTimeOffset.UtcNow.AddDays(-1),
+            ReportEndDate = DateTimeOffset.UtcNow, EndOfReportPeriodJobHasRun = true, ReportTypes = ["test-report-type"]
+        }, CancellationToken.None);
+        var entry = new ReportEntryModel { ReportScheduleId = schedule.Id, FacilityId = schedule.FacilityId, PatientId = "patient" };
+        await entries.AddRangeAsync([entry], CancellationToken.None);
+        Assert.NotEqual(Guid.Empty, entry.Id);
+        Assert.Equal(1, await context.ReportScheduleStatusRefreshRequest.CountAsync(row => row.ReportScheduleId == schedule.Id));
+
+        await new ReportStatusManager(context, schedules).UpdateReportEntryStatusAsync(new ReportStatusUpdatedValue
+        {
+            ReportScheduleId = schedule.Id.ToString(), PatientId = entry.PatientId, CorrelationId = "correlation",
+            Status = PatientReportingStatus.InitialEvaluation, IsSuccess = true, Reportable = false, Timestamp = DateTimeOffset.UtcNow
+        }, CancellationToken.None);
+        Assert.Equal(PatientReportingStatus.NotReportable, await context.ReportEntry.AsNoTracking().Where(row => row.Id == entry.Id)
+            .Select(row => row.PatientReportingStatus).SingleAsync());
+        Assert.Equal(2, await context.ReportScheduleStatusRefreshRequest.CountAsync(row => row.ReportScheduleId == schedule.Id));
+
+        await new ReportScheduleStatusRollupJob(context, NullLogger<ReportScheduleStatusRollupJob>.Instance)
+            .Execute(Mock.Of<IJobExecutionContext>());
+        Assert.False(await context.ReportScheduleStatusRefreshRequest.AnyAsync(row => row.ReportScheduleId == schedule.Id));
+        Assert.Equal(ReportStatus.Completed, await context.ReportSchedule.AsNoTracking().Where(row => row.Id == schedule.Id)
+            .Select(row => row.ReportStatus).SingleAsync());
+    }
+
+    [Fact]
+    public async Task ReportScheduledRedelivery_AfterLostCommitAcknowledgement_EnsuresOneCloseJob()
+    {
+        var quartz = new Mock<IQuartzJobHelper>();
+        var transient = new Mock<ITransientExceptionHandler<ReportScheduledListener, string, ReportScheduledValue>>();
+        var deadLetter = new Mock<IDeadLetterExceptionHandler<ReportScheduledListener, string, ReportScheduledValue>>();
+        var failure = new FailFirstCommit(beforeCommit: false);
+        var reportId = Guid.NewGuid();
+        var facilityId = Guid.NewGuid().ToString();
+        var endDate = DateTimeOffset.UtcNow.AddDays(1);
+        var enqueueJob = quartz.SetupSequence(helper => helper.ScheduleJob<EndOfReportPeriodJob>(
+            It.Is<IDictionary<string, object>>(data => Equals(data["ReportScheduleId"], reportId)), endDate,
+            reportId.ToString(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()));
+        enqueueJob.Returns(Task.CompletedTask).Throws(new ObjectAlreadyExistsException("Close job already scheduled."));
+
+        var services = new ServiceCollection();
+        services.AddDbContext<ReportDbContext>(options => options
+            .UseSqlServer(fixture.ConnectionString, sql => sql.EnableLinkSqlServerRetry()).AddInterceptors(failure));
+        services.AddScoped<IReportScheduledManager>(sp => new ReportScheduledManager(sp.GetRequiredService<ReportDbContext>(),
+            NullLogger<ReportScheduledManager>.Instance, quartz.Object, sp.GetRequiredService<IReportPopulationManager>()));
+        services.AddScoped<IReportPopulationManager>(sp => new ReportPopulationManager(sp.GetRequiredService<ReportDbContext>(),
+            NullLogger<ReportPopulationManager>.Instance));
+        services.AddSingleton(Mock.Of<ITenantApiService>());
+        await using var provider = services.BuildServiceProvider();
+        var listener = new ReportScheduledListener(NullLogger<ReportScheduledListener>.Instance,
+            Mock.Of<IKafkaConsumerFactory<string, ReportScheduledValue>>(), quartz.Object, transient.Object, deadLetter.Object,
+            provider.GetRequiredService<IServiceScopeFactory>(), new BlobStorageService(Options.Create(new BlobStorageSettings())),
+            new ServiceInformation(), Mock.Of<IExceptionLogger<ReportScheduledListener>>());
+        var message = new ConsumeResult<string, ReportScheduledValue>
+        {
+            Message = new Message<string, ReportScheduledValue>
+            {
+                Key = facilityId,
+                Value = new ReportScheduledValue
+                {
+                    ReportTrackingId = reportId, StartDate = endDate.AddDays(-2), EndDate = endDate,
+                    Frequency = Frequency.Monthly, ReportTypes = ["test-report-type"]
+                }
+            }
+        };
+
+        await listener.ProcessMessageAsync(message, CancellationToken.None);
+        await listener.ProcessMessageAsync(message, CancellationToken.None);
+        await listener.ProcessMessageAsync(message, CancellationToken.None);
+
+        transient.Verify(handler => handler.HandleException(message, It.Is<TransientException>(e => e.InnerException is TimeoutException), facilityId), Times.Once);
+        transient.Verify(handler => handler.HandleException(message, It.IsAny<Exception>(), facilityId), Times.Never);
+        deadLetter.Verify(handler => handler.HandleException(message, It.IsAny<DeadLetterException>(), facilityId), Times.Never);
+        quartz.Verify(helper => helper.ScheduleJob<EndOfReportPeriodJob>(It.IsAny<IDictionary<string, object>>(), endDate,
+            reportId.ToString(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        Assert.Equal(1, failure.AttemptCount);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
