@@ -43,7 +43,7 @@ class ReportClinicalDataDeletionPerfTest {
     private final int batchSize = Integer.getInteger("retention.perf.batch-size", 500);
 
     @Test
-    void largestCleanup() {
+    void largestCleanup() throws Exception {
         String uri = System.getProperty("retention.perf.uri");
         if (uri != null) {
             measure(new MongoTestDatabase(uri));
@@ -55,8 +55,9 @@ class ReportClinicalDataDeletionPerfTest {
         }
     }
 
-    private void measure(MongoTestDatabase database) {
-        try (database) {
+    private void measure(MongoTestDatabase database) throws Exception {
+        // Drops the database even on a failure, because an external one would keep it. Runs before the client closes.
+        try (database; AutoCloseable drop = database::drop) {
             database.drop();
             new IndexCreator(database.template).contextRefreshed();
             List<String> reportIds = seed(database);
@@ -80,7 +81,6 @@ class ReportClinicalDataDeletionPerfTest {
             logger.info("Deleted {} resources of {} reports in {} (batch size {}, throttled {} times)",
                     deleted, reports, elapsed, batchSize, throttled);
             assertEquals((long) reports * correlations * resources, deleted);
-            database.drop();
         }
     }
 
