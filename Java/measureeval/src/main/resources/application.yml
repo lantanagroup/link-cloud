@@ -150,6 +150,13 @@ link:
   reportability-predicate: com.lantanagroup.link.measureeval.reportability.IsInInitialPopulation
   cql-debug: false
 
+  # How data retention paces its deletes on Cosmos DB; see dev-docs/retention-measureeval.md.
+  retention:
+    delete-batch-size: 500
+    correlation-page-size: 100
+    throttle-max-attempts: 10
+    throttle-max-backoff: PT30S
+
   report:
     base-url: http://localhost:5110
     routes:

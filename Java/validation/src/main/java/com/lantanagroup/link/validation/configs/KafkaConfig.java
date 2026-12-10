@@ -14,10 +14,12 @@ import com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdat
 import com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdatedKey;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckComplete;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckRequested;
+import com.lantanagroup.link.shared.kafka.retention.RetentionCompletionProducer;
+import com.lantanagroup.link.shared.kafka.retention.RetentionParticipantRecoverers;
 import com.lantanagroup.link.validation.records.ReadyForValidation;
 import com.lantanagroup.link.validation.records.ShadowCompareEvent;
 import com.lantanagroup.link.validation.records.ValidationComplete;
-import com.lantanagroup.link.validation.services.RetentionCompletionProducer;
+import com.lantanagroup.link.validation.services.RetentionCheckRequestedConsumer;
 import com.lantanagroup.link.validation.services.ShadowValidationConsumer;
 import com.lantanagroup.link.validation.services.ValidationStageFailurePublisher;
 import io.opentelemetry.instrumentation.kafkaclients.v2_6.KafkaTelemetry;
@@ -294,15 +296,15 @@ public class KafkaConfig {
         );
     }
 
-    /**
-     * Routes a retention request that failed as a whole to {@code -Retry}, and to {@code -Error} once retries run
-     * out or it can never succeed. Before the request goes to {@code -Error} the hook replies with every report
-     * Failed: Report must get one completion for every request, and being dead-lettered never replaces it. The
-     * reply comes first so that a request is never on {@code -Error} unanswered. If the reply cannot be sent, the
-     * request is not dead-lettered and not acknowledged, and is redelivered. The hook runs only for failures
-     * thrown while processing. A request that cannot be deserialized is dead-lettered on the container thread, by
-     * {@code defaultErrorHandler}, and gets no reply.
-     */
+    @Bean
+    public RetentionCompletionProducer retentionCompletionProducer(
+            @Qualifier("defaultKafkaTemplate") KafkaTemplate<String, RetentionCheckComplete> template) {
+        return new RetentionCompletionProducer(
+                RetentionCheckRequestedConsumer.SERVICE_NAME,
+                RetentionCheckRequestedConsumer.FAILURE_DESCRIPTION,
+                template);
+    }
+
     @Bean
     public ConsumerRecordRecoverer retentionCheckRequestedRecoverer(
             @Qualifier("compressedKafkaTemplate")
@@ -310,14 +312,7 @@ public class KafkaConfig {
             KafkaRetryConfig retryConfig,
             RetentionCompletionProducer completionProducer) {
 
-        return RetryTopicRecovererFactory.create(
-                kafkaTemplate,
-                Topics.RETENTION_CHECK_REQUESTED_RETRY,
-                Topics.RETENTION_CHECK_REQUESTED_ERROR,
-                retryConfig,
-                NON_RETRYABLE,
-                completionProducer::sendAllFailed,
-                null);
+        return RetentionParticipantRecoverers.create(kafkaTemplate, retryConfig, NON_RETRYABLE, completionProducer);
     }
 
     @Bean
