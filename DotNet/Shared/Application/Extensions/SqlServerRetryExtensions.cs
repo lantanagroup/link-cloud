@@ -3,20 +3,24 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 
 namespace LantanaGroup.Link.Shared.Application.Extensions;
 
 public static class SqlServerRetryExtensions
 {
-    public static void EnableLinkSqlServerRetry(this SqlServerDbContextOptionsBuilder options)
+    public static void EnableLinkSqlServerRetry(this SqlServerDbContextOptionsBuilder options, IConfiguration? configuration = null)
     {
-        options.ExecutionStrategy(dependencies => new LinkSqlServerRetryingExecutionStrategy(dependencies));
+        var maxRetryCount = configuration?.GetValue<int?>("SqlServerRetry:MaxRetryCount") ?? 5;
+        var maxRetryDelay = TimeSpan.FromSeconds(configuration?.GetValue<int?>("SqlServerRetry:MaxRetryDelaySeconds") ?? 10);
+        options.ExecutionStrategy(dependencies => new LinkSqlServerRetryingExecutionStrategy(dependencies, maxRetryCount, maxRetryDelay));
     }
 }
 
-internal sealed class LinkSqlServerRetryingExecutionStrategy(ExecutionStrategyDependencies dependencies)
-    : SqlServerRetryingExecutionStrategy(dependencies, 5, TimeSpan.FromSeconds(10), errorNumbersToAdd: null)
+internal sealed class LinkSqlServerRetryingExecutionStrategy(
+    ExecutionStrategyDependencies dependencies, int maxRetryCount, TimeSpan maxRetryDelay)
+    : SqlServerRetryingExecutionStrategy(dependencies, maxRetryCount, maxRetryDelay, errorNumbersToAdd: null)
 {
     protected override bool ShouldRetryOn(Exception exception)
     {

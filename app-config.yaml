@@ -77,6 +77,16 @@ serviceMeta:
   Validation:            { label: "Validation",            runtime: "java" }
 
 global:
+  - key: "SqlServerRetry:MaxRetryCount"
+    description: "Maximum number of retries after the initial EF Core SQL Server attempt. Zero disables retries."
+    required: false
+    defaultValue: "5"
+    consumers: ["Account", "Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
+  - key: "SqlServerRetry:MaxRetryDelaySeconds"
+    description: "Maximum delay between EF Core SQL Server retry attempts, in whole seconds."
+    required: false
+    defaultValue: "10"
+    consumers: ["Account", "Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "KafkaConnection:BootstrapServers"
     description: "Comma-separated list of Kafka bootstrap servers for event messaging."
     required: true

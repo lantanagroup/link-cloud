@@ -117,13 +117,13 @@ static void RegisterServices(WebApplicationBuilder builder)
         if (querySettings != null && querySettings.EnableEnhancedQueryLogging)
         {
             var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
-            options.UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry())
+            options.UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry(builder.Configuration))
                    .UseLoggerFactory(loggerFactory)
                    .EnableSensitiveDataLogging();
         }
         else
         {
-            options.UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry());
+            options.UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry(builder.Configuration));
         }
     });
 

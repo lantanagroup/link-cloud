@@ -167,7 +167,7 @@ static void RegisterServices(WebApplicationBuilder builder)
                     throw new InvalidOperationException("Database connection string is null or empty.");
 
                 options
-                    .UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry())
+                    .UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry(builder.Configuration))
                     .AddInterceptors(updateBaseEntityInterceptor);
 
                 break;

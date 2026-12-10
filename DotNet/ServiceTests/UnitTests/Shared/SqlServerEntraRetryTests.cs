@@ -9,6 +9,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Storage;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Task = System.Threading.Tasks.Task;
@@ -18,6 +19,30 @@ namespace UnitTests.Shared;
 [Trait("Category", "UnitTests")]
 public class SqlServerEntraRetryTests
 {
+    [Theory]
+    [InlineData(null, null, 5, 10)]
+    [InlineData("0", null, 0, 10)]
+    [InlineData(null, "2", 5, 2)]
+    [InlineData("3", "0", 3, 0)]
+    public void RetrySettingsOverrideDefaultsIndependently(string? count, string? delay, int expectedCount, int expectedDelay)
+    {
+        var settings = new Dictionary<string, string?>();
+        if (count is not null)
+            settings["SqlServerRetry:MaxRetryCount"] = count;
+        if (delay is not null)
+            settings["SqlServerRetry:MaxRetryDelaySeconds"] = delay;
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+        var options = new DbContextOptionsBuilder()
+            .UseSqlServer("Server=unused.invalid;Integrated Security=True;", sql => sql.EnableLinkSqlServerRetry(configuration))
+            .Options;
+        using var context = new DbContext(options);
+
+        var strategy = Assert.IsAssignableFrom<ExecutionStrategy>(context.Database.CreateExecutionStrategy());
+        Assert.Equal(expectedCount, strategy.MaxRetryCount);
+        Assert.Equal(TimeSpan.FromSeconds(expectedDelay), strategy.MaxRetryDelay);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

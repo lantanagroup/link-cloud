@@ -17,7 +17,7 @@ namespace Submission.Data
 
             services.AddDbContext<SubmissionContext>((sp, options) =>
             {
-                options.UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry());
+                options.UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry(configuration));
             });
         }
     }

@@ -169,7 +169,7 @@ public static class GeneralStartupExtensions
                     if (string.IsNullOrEmpty(connectionString))
                         throw new InvalidOperationException("Database connection string is null or empty.");
 
-                    options.UseSqlServer(connectionString, sqlOptions => sqlOptions.EnableLinkSqlServerRetry())
+                    options.UseSqlServer(connectionString, sqlOptions => sqlOptions.EnableLinkSqlServerRetry(builder.Configuration))
                        .AddInterceptors(updateBaseEntityInterceptor);
 
                     break;
