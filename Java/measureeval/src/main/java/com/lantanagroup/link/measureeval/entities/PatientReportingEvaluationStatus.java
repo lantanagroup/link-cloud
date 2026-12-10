@@ -47,5 +47,11 @@ public class PatientReportingEvaluationStatus {
         private Boolean reportable;
         private String frequency;
         private String reportTrackingId;
+
+        /**
+         * When data retention removed this report's clinical data, or null if it has not. The correlation's stored
+         * resources are shared by every report listed here, so they are deleted only once every entry has a date.
+         */
+        private Date clinicalDataRemovedDate;
     }
 }
