@@ -19,7 +19,7 @@ import {useNotifications} from '../../../notifications/NotificationProvider';
 import type {StepProps} from '../../flow';
 import {useOnboarding, useStepValidator} from '../../OnboardingProvider';
 import {useStableCallback, useStepChrome} from '../../StepChrome';
-import type {LocationIdentifierEntry, LocationOrgDraft, LocationTypeEntry} from '../../types';
+import type {LocationIdentifierEntry, LocationTypeEntry} from '../../types';
 import {
   findDuplicateLocationIdentifierIndexes,
   findDuplicateLocationTypeIndexes,
@@ -72,9 +72,9 @@ export function LocationOrgStep({onNext, onBack}: StepProps) {
   const locationTypes = locationOrg.locationTypes ?? [];
   const locationIdentifiers = locationOrg.locationIdentifiers ?? [];
 
-  // Only the active method's rows can block Continue - a different method's rows just sit hidden
-  // in the draft, unrelated to what's being configured right now (same reasoning as `activeMethod`
-  // itself only ever showing one method's fields at a time).
+  // Only the active method's rows can block Continue - a different method's rows are kept in the
+  // draft, parked and unrelated to what's being configured right now (same reasoning as
+  // `activeMethod` itself only ever showing one method's fields at a time).
   const incompleteRowIndexes =
     activeMethod === 'location-type'
       ? findIncompleteLocationTypeIndexes(locationTypes)
@@ -158,47 +158,14 @@ export function LocationOrgStep({onNext, onBack}: StepProps) {
     });
   }
 
-  // Advancing is deferred a render when inactive tabs were just cleared, so that patch is in the
-  // draft the provider saves - `onNext` saves the draft it was rendered with (same as FhirStep).
-  const [readyToAdvance, setReadyToAdvance] = useState(false);
-  useEffect(() => {
-    if (readyToAdvance) {
-      setReadyToAdvance(false);
-      onNext();
-    }
-  }, [readyToAdvance, onNext]);
-
   /**
-   * Only the active method is ever saved - the BFF turns it alone into Data Acquisition's
-   * conditions and rebuilds this section from those on the next load - so whatever sits in the
-   * other tabs is unsaved and would otherwise linger in memory (an abandoned incomplete row coming
-   * back on the next visit). Continuing drops it, leaving the draft matching what was saved.
-   * Limited to the tabs this vendor offers: a method only the other vendor offers is hidden, not
-   * abandoned, so switching vendor never costs that data.
+   * The rows under the other methods are left exactly as they are. Only the active method becomes
+   * Data Acquisition's conditions, but the BFF keeps the whole section with the draft and gives the
+   * parked rows back on the next load - so switching method never costs the facility what it had
+   * already entered, and switching back finds it again.
    */
-  function discardInactiveTabs(): boolean {
-    const cleared: Partial<LocationOrgDraft> = {};
-    methods.forEach(method => {
-      const field = METHOD_FIELDS[method];
-      const value = locationOrg[field];
-      if (method !== activeMethod && (Array.isArray(value) ? value.length > 0 : Boolean(value))) {
-        Object.assign(cleared, {[field]: field === 'customFhirPath' ? undefined : []});
-      }
-    });
-    if (Object.keys(cleared).length === 0) {
-      return false;
-    }
-    patch('locationOrg', cleared);
-    return true;
-  }
-
   function handleContinue() {
-    if (!validateStep()) {
-      return;
-    }
-    if (discardInactiveTabs()) {
-      setReadyToAdvance(true);
-    } else {
+    if (validateStep()) {
       onNext();
     }
   }
@@ -211,7 +178,11 @@ export function LocationOrgStep({onNext, onBack}: StepProps) {
 
   function handleMethodChange(method: LocationMethod) {
     setEditedRowIndex(null);
-    mirror('locationOrg', {method});
+    // A patch, not a mirror: choosing a method is a change to save. Mirrored, a switch to a method
+    // whose rows were kept from earlier would leave nothing dirty, Continue would save nothing, and
+    // Data Acquisition would go on resolving with the method the facility had just switched away
+    // from.
+    patch('locationOrg', {method});
   }
 
   async function handleSearch() {
@@ -577,14 +548,6 @@ interface CandidateTableProps {
   emptyLabel: string;
   caption: string;
 }
-
-/** The draft field each method's tab edits. */
-const METHOD_FIELDS: Record<LocationMethod, keyof Omit<LocationOrgDraft, 'method'>> = {
-  'managing-org': 'managingOrganizationIds',
-  'location-identifier': 'locationIdentifiers',
-  'location-type': 'locationTypes',
-  'custom-fhir-path': 'customFhirPath'
-};
 
 /** Multi-select over search results. Columns match the POC's Cerner site-location table. */
 function CandidateTable({

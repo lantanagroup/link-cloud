@@ -507,7 +507,11 @@ public sealed class OnboardingWriteService : IOnboardingWriteService
 
             "reporting-plan" => state with { ReportingPlan = new ReportingPlanWorkflowState { Reviewed = draft.ReportingPlan.Reviewed } },
 
-            // welcome, facility-info, location-org, hsloc, mrn-intake, complete: no
+            // Every method's rows, not only the selected one's: Data Acquisition is sent the
+            // selected method alone, so this is the only place the others survive a reload.
+            "location-org" => state with { LocationOrg = LocationOrgDraftMerge.ToWorkflowState(draft.LocationOrg) },
+
+            // welcome, facility-info, hsloc, mrn-intake, complete: no
             // workflow slice of their own. Their data is configuration, or a BFF table written
             // through its own endpoint.
             _ => state
