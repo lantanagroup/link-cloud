@@ -70,6 +70,18 @@ a.vd-btn {
     svg path {
       stroke: $vd-primary-700;
     }
+
+    // The disabled colours above are a pale blue fill with paler blue text, made for the solid
+    // button. On an outline button they all but vanish into the page, so a disabled one keeps its
+    // outline and turns grey instead. Hover is listed because it still matches a disabled button
+    // and would otherwise paint it as the enabled hover state.
+    &:disabled,
+    &:disabled:hover {
+      background: transparent;
+      border-color: $vd-neutral-500;
+      color: $vd-neutral-700;
+      opacity: 1;
+    }
   }
 
   &--outline-neutral {

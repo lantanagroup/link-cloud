@@ -272,7 +272,10 @@ public class AcquisitionProcessorBackgroundServiceTests
         }
 
         Assert.Equal(RequestStatus.NotReportable, status);
-        Assert.True(tailProduced, "Expected the tail ResourcesAcquired message to be produced.");
+        Assert.True(tailProduced, "Expected the tail ResourcesAcquired message to be produced. Worker logs:"
+            + Environment.NewLine + string.Join(Environment.NewLine, loggerMock.Invocations
+                .Where(invocation => invocation.Method.Name == nameof(ILogger.Log))
+                .Select(invocation => $"{invocation.Arguments[0]}: {invocation.Arguments[2]} {invocation.Arguments[3]}")));
         _fixture.ResourcesAcquiredProducerMock.Verify(
             p => p.ProduceAsync(
                 It.IsAny<string>(),

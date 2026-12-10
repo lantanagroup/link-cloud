@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using System.Text;
 using Hl7.Fhir.Model;
 using LantanaGroup.Link.Report.Application;
+using LantanaGroup.Link.Report.Application.Options;
 using LantanaGroup.Link.Report.Controllers;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
@@ -11,6 +12,7 @@ using LantanaGroup.Link.Report.Models;
 using LantanaGroup.Link.Shared.Application.Enums;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Task = System.Threading.Tasks.Task;
@@ -256,7 +258,9 @@ public class ReportScheduleControllerManifestTests
                 Mock.Of<ILogger<ReportScheduleController>>(),
                 Mock.Of<IDatabase>(),
                 ScheduleManager.Object,
-                Producer.Object)
+                Producer.Object,
+                StuckReportSettings.FromConfiguration(new ConfigurationBuilder().Build()),
+                TimeProvider.System)
             {
                 ControllerContext = new ControllerContext { HttpContext = HttpContext }
             };

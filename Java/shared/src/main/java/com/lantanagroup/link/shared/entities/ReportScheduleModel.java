@@ -25,4 +25,11 @@ public class ReportScheduleModel {
     private String payloadRootUri;
     private String status;
 
+    /**
+     * Where the report stands in data retention: {@code None}, {@code PendingDeletion} or {@code Scrubbed}.
+     * Null when Report predates the field. Kept as text so that a status this build does not know cannot
+     * fail the evaluation path, which also reads this model.
+     */
+    private String retentionStatus;
+
 }

@@ -257,7 +257,8 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
             resourceCache.Object,
             Mock.Of<IResourceCachePurger>(),
             telemetrySettings.Object,
-            new Mock<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>>().Object);
+            new Mock<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>>().Object,
+            Mock.Of<INormalizationStatusPublisher>());
     }
 
     private static ConsumeResult<ResourceKey, ResourcesAcquiredValue> BuildConsumeResult(string queryType)

@@ -1,4 +1,7 @@
-﻿using LantanaGroup.Link.Shared.Application.Enums;
+﻿using System.Text.Json.Serialization;
+using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.SerDes;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 
 namespace LantanaGroup.Link.Shared.Application.Models.Report;
 
@@ -21,6 +24,21 @@ public class ScheduledReportListSummary
     public string? PayloadRootUri { get; set; }
     public DateTime? CreateDate { get; set; }
     public ScheduleStatus? Status { get; set; }
+
+    /// <summary>
+    /// When the report became stuck, in UTC. Null when it is not stuck. Filled by the list, not by the single
+    /// summary. See <c>ReportScheduleApiModel.StuckSince</c>.
+    /// </summary>
+    public DateTimeOffset? StuckSince { get; set; }
+    public ReportStatus? ReportStatus { get; set; }
+
+    /// <summary>
+    /// Where the report stands in data retention. Filled by both the list and the single summary. See
+    /// <c>ReportScheduleApiModel.RetentionStatus</c>.
+    /// </summary>
+    // On the property as well as the enum: see ReportScheduleApiModel.RetentionStatus.
+    [JsonConverter(typeof(ReportRetentionStatusJsonConverter))]
+    public ReportRetentionStatus RetentionStatus { get; set; }
 }
 
 public class ScheduledReportMetrics

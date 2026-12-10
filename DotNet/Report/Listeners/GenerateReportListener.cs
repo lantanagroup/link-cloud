@@ -222,7 +222,7 @@ namespace LantanaGroup.Link.Report.Listeners
 
                 var reportSchedule = new ReportScheduleModel
                 {
-                    Id = value.AdhocReportId,
+                    Id = value.AdhocReportId == Guid.Empty ? Guid.NewGuid() : value.AdhocReportId,
                     FacilityId = facilityId,
                     ReportStartDate = startDate.Value,
                     ReportEndDate = endDate.Value,
@@ -242,8 +242,6 @@ namespace LantanaGroup.Link.Report.Listeners
                 reportSchedule.NhsnOrgId = nhsnOrgId;
                 var reportName = _blobStorageService.CreateReportName(reportSchedule, nhsnOrgId);
                 reportSchedule.PayloadRootUri = _blobStorageService.GetUri(reportName)?.ToString();
-
-                await reportScheduledManager.AddAsync(reportSchedule, cancellationToken);
 
                 var newEntries = new List<ReportEntryModel>();
 
@@ -316,6 +314,14 @@ namespace LantanaGroup.Link.Report.Listeners
                         newEntries.Add(newEntry);
                     }
                 }
+
+                if (newEntries.Count == 0)
+                {
+                    // The period is already closed and no patient can trigger a status refresh.
+                    reportScheduledManager.RequestStatusRefresh(reportSchedule.Id);
+                }
+
+                await reportScheduledManager.AddAsync(reportSchedule, cancellationToken);
 
                 if (newEntries.Count > 0)
                 {

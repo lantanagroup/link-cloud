@@ -1,11 +1,14 @@
 import { test, expect } from '../support/test';
 import { ApiMock } from '../support/api-mock';
 import { ReportsDashboardPage } from '../support/pages/reports-dashboard.page';
+import { NavPage } from '../support/pages/nav.page';
 import { pagedReportSchedules, reportSchedules } from '../fixtures/report-summaries';
 import { facilityLookup, facilitySearch, testFacilities } from '../fixtures/facilities';
 import { IPagedReportSchedule, IReportSchedule } from '../../src/app/interfaces/report/report-schedule.interface';
 
 const RESTORE_BLOCKED = 'Reports deleted mid flight cannot be restored.';
+const RERUN_BLOCKED_SCRUBBED = 'This report cannot be rerun: its clinical data has been removed.';
+const RERUN_BLOCKED_PENDING = 'This report cannot be rerun: its clinical data is pending deletion.';
 
 function deletedReport(id: string, facilityId: string, status: string): IReportSchedule {
   return { ...reportSchedules[0], id, facilityId, status, isDeleted: true };
@@ -188,6 +191,100 @@ test('showing deleted reports refetches with includeDeleted and reveals the Dele
   await expect(reports.table.getByRole('columnheader', { name: 'Deleted' })).toBeVisible();
 });
 
+test('Stuck only refetches with the stuck filter, reveals the Stuck Since column and can be cleared', async ({ page, api }) => {
+  const stuck = { ...reportSchedules[1], status: 'EndOfPeriod', stuckSince: '2026-07-07T23:59:59Z' };
+  mockReports(api, pagedReportSchedules([stuck]));
+
+  const reports = new ReportsDashboardPage(page);
+  await reports.goto();
+  await expect.poll(() => lastQuery(api).get('stuck')).toBeNull();
+  await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toHaveCount(0);
+
+  await reports.stuckOnlyCheckbox.check();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBe('true');
+  await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toBeVisible();
+  // The address carries the filter, so the list of stuck reports can be bookmarked or shared.
+  await expect(page).toHaveURL(/\/reports\?stuck=true$/);
+
+  await reports.clearFiltersButton.click();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBeNull();
+  await expect(reports.stuckOnlyCheckbox).not.toBeChecked();
+  await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/reports$/);
+});
+
+// A deleted report is never stuck, so the two filters cannot both apply.
+test('Stuck only clears and disables Show deleted', async ({ page, api }) => {
+  mockReports(api);
+
+  const reports = new ReportsDashboardPage(page);
+  await reports.goto();
+  await reports.showDeletedCheckbox.check();
+  await expect.poll(() => lastQuery(api).get('includeDeleted')).toBe('true');
+
+  await reports.stuckOnlyCheckbox.check();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBe('true');
+  expect(lastQuery(api).get('includeDeleted')).toBe('false');
+  await expect(reports.showDeletedCheckbox).not.toBeChecked();
+  await expect(reports.showDeletedCheckbox).toBeDisabled();
+  await expect(reports.table.getByRole('columnheader', { name: 'Deleted' })).toHaveCount(0);
+
+  await reports.stuckOnlyCheckbox.uncheck();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBeNull();
+  await expect(reports.showDeletedCheckbox).toBeEnabled();
+  await expect(reports.showDeletedCheckbox).not.toBeChecked();
+});
+
+test('opening the stuck list by its address loads it once, already filtered', async ({ page, api }) => {
+  mockReports(api);
+
+  await page.goto('/reports?stuck=true');
+  const reports = new ReportsDashboardPage(page);
+  await reports.header.waitFor();
+
+  await expect(reports.stuckOnlyCheckbox).toBeChecked();
+  await expect(reports.rows).toHaveCount(reportSchedules.length);
+  const calls = api.callsTo('GET', SUMMARIES);
+  expect(calls).toHaveLength(1);
+  expect(new URL(calls[0].url).searchParams.get('stuck')).toBe('true');
+});
+
+// Angular keeps the screen when only the query string changes, so the filter has to follow the address.
+test('going to Reports from the stuck list shows every report again', async ({ page, api }) => {
+  mockReports(api);
+
+  await page.goto('/reports?stuck=true');
+  const reports = new ReportsDashboardPage(page);
+  await reports.header.waitFor();
+  await expect(reports.stuckOnlyCheckbox).toBeChecked();
+
+  await new NavPage(page).clickNav('Reports');
+
+  await expect(page).toHaveURL(/\/reports$/);
+  await expect(reports.stuckOnlyCheckbox).not.toBeChecked();
+  await expect.poll(() => lastQuery(api).get('stuck')).toBeNull();
+  await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toHaveCount(0);
+});
+
+test('ticking Stuck only loads the list once', async ({ page, api }) => {
+  mockReports(api);
+
+  const reports = new ReportsDashboardPage(page);
+  await reports.goto();
+  await expect(reports.rows).toHaveCount(reportSchedules.length);
+  const before = api.callsTo('GET', SUMMARIES).length;
+
+  await reports.stuckOnlyCheckbox.check();
+
+  await expect(page).toHaveURL(/\/reports\?stuck=true$/);
+  await expect.poll(() => lastQuery(api).get('stuck')).toBe('true');
+  expect(api.callsTo('GET', SUMMARIES).length - before).toBe(1);
+});
+
 test('Clear All Filters shows only while filters are active and resets the query', async ({ page, api }) => {
   mockReports(api);
 
@@ -309,4 +406,37 @@ test('restore is enabled only for deleted reports that had not started or had fi
   await expect(page.getByRole('dialog')).toContainText('Are you sure you want to restore this report');
   await page.getByRole('button', { name: 'Cancel' }).click();
   expect(api.callsTo('PATCH', `/api/aggregate/reports/${scheduled.id}/restore`)).toHaveLength(0);
+});
+
+// LEGLINK-1216: the report stays in the list with its status; only its clinical data is going or gone.
+test('a report whose clinical data is going or gone says so and cannot be rerun', async ({ page, api }) => {
+  const scrubbed: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000031', facilityId: 'RetentionScrubbed', retentionStatus: 'Scrubbed' };
+  const pending: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000032', facilityId: 'RetentionPending', retentionStatus: 'PendingDeletion' };
+  const untouched: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000033', facilityId: 'RetentionNone', retentionStatus: 'None' };
+  mockReports(api, pagedReportSchedules([scrubbed, pending, untouched]));
+
+  const reports = new ReportsDashboardPage(page);
+  await reports.goto();
+
+  const scrubbedRow = reports.rows.filter({ hasText: 'RetentionScrubbed' });
+  const pendingRow = reports.rows.filter({ hasText: 'RetentionPending' });
+  const untouchedRow = reports.rows.filter({ hasText: 'RetentionNone' });
+
+  // The schedule status is still there, with the retention badge beside it.
+  await expect(scrubbedRow).toContainText('Submitted');
+  await expect(scrubbedRow.getByTestId('retention-status')).toHaveText('Clinical data removed');
+  await expect(pendingRow.getByTestId('retention-status')).toHaveText('Clinical data pending deletion');
+  await expect(untouchedRow.getByTestId('retention-status')).toHaveCount(0);
+
+  await expect(scrubbedRow.getByRole('button', { name: RERUN_BLOCKED_SCRUBBED })).toBeDisabled();
+  await expect(pendingRow.getByRole('button', { name: RERUN_BLOCKED_PENDING })).toBeDisabled();
+  await expect(untouchedRow.getByRole('button', { name: /Rerun/ })).toBeEnabled();
+  await expect(untouchedRow.getByTestId('rerun-control')).not.toHaveAttribute('tabindex');
+
+  // The button is disabled, so the reason is on the wrapper, which a keyboard user can focus.
+  const wrapper = scrubbedRow.getByTestId('rerun-control');
+  await expect(wrapper).toHaveAttribute('tabindex', '0');
+  await expect(wrapper).toHaveAttribute('aria-label', RERUN_BLOCKED_SCRUBBED);
+  await wrapper.hover();
+  await expect(page.locator('.mat-mdc-tooltip-surface')).toHaveText(RERUN_BLOCKED_SCRUBBED);
 });

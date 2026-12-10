@@ -1,0 +1,157 @@
+using LantanaGroup.Link.Report.Application.Options;
+using LantanaGroup.Link.Report.Controllers;
+using LantanaGroup.Link.Report.Data;
+using LantanaGroup.Link.Report.Domain.Managers;
+using LantanaGroup.Link.Report.Models;
+using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
+using LantanaGroup.Link.Shared.Application.Models.Responses;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
+using Moq;
+using Task = System.Threading.Tasks.Task;
+
+namespace UnitTests.Report;
+
+/// <summary>
+/// The <c>stuck</c> parameter of <c>GET api/schedules/search</c>, and the <c>stuckSince</c> it returns.
+///
+/// The controller owns the clock and the threshold: it turns them into the cutoff the manager filters on
+/// and into each record's stuck date. The filtering itself is covered against SQL Server in
+/// ReportScheduledManagerTests.
+/// </summary>
+[Trait("Category", "UnitTests")]
+public class ReportScheduleControllerStuckSearchTests
+{
+    private static readonly DateTimeOffset Now = new(2027, 4, 20, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset PeriodEnd = new(2027, 3, 31, 23, 59, 59, TimeSpan.Zero);
+    private static readonly DateTime Created = new(2027, 3, 1, 0, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public async Task Search_Stuck_FiltersOnNowMinusTheThreshold()
+    {
+        var harness = new Harness("P2D");
+
+        await harness.Controller.Search(stuck: true);
+
+        Assert.Equal(Now - TimeSpan.FromDays(2), harness.StuckBefore);
+    }
+
+    [Fact]
+    public async Task Search_NotStuck_DoesNotFilter()
+    {
+        var harness = new Harness("P2D");
+
+        await harness.Controller.Search();
+
+        Assert.True(harness.Searched);
+        Assert.Null(harness.StuckBefore);
+    }
+
+    [Fact]
+    public async Task Search_ThresholdNotConfigured_UsesSevenDays()
+    {
+        var harness = new Harness(threshold: null);
+
+        await harness.Controller.Search(stuck: true);
+
+        Assert.Equal(Now - TimeSpan.FromDays(7), harness.StuckBefore);
+    }
+
+    // The Reports screen can then mark a stuck report without asking for the stuck list.
+    [Fact]
+    public async Task Search_ReturnsStuckSinceForEachStuckRecord_WhateverTheFilter()
+    {
+        var harness = new Harness("P7D");
+        var stuck = Schedule(ScheduleStatus.EndOfPeriod);
+        var finished = Schedule(ScheduleStatus.Submitted);
+        var deleted = Schedule(ScheduleStatus.EndOfPeriod, isDeleted: true);
+        var recent = Schedule(ScheduleStatus.New, created: Now.UtcDateTime.AddDays(-1));
+        harness.Returns(stuck, finished, deleted, recent);
+
+        var page = await harness.SearchAsync(stuck: false);
+
+        Assert.Equal(PeriodEnd + TimeSpan.FromDays(7), page.Records.Single(r => r.Id == stuck.Id).StuckSince);
+        Assert.Null(page.Records.Single(r => r.Id == finished.Id).StuckSince);
+        Assert.Null(page.Records.Single(r => r.Id == deleted.Id).StuckSince);
+        Assert.Null(page.Records.Single(r => r.Id == recent.Id).StuckSince);
+    }
+
+    private static ReportScheduleModel Schedule(ScheduleStatus status, bool isDeleted = false, DateTime? created = null)
+    {
+        return new ReportScheduleModel
+        {
+            Id = Guid.NewGuid(),
+            FacilityId = "facility-a",
+            Status = status,
+            IsDeleted = isDeleted,
+            CreateDate = created ?? Created,
+            ReportStartDate = PeriodEnd.AddMonths(-1),
+            ReportEndDate = PeriodEnd
+        };
+    }
+
+    private sealed class Harness
+    {
+        private readonly Mock<IReportScheduledManager> _manager = new();
+        private List<ReportScheduleModel> _records = [];
+
+        public Harness(string? threshold)
+        {
+            var values = new Dictionary<string, string?>();
+            if (threshold is not null)
+            {
+                values[StuckReportSettings.ThresholdKey] = threshold;
+            }
+
+            _manager
+                .Setup(m => m.SearchAsync(
+                    It.IsAny<string?>(), It.IsAny<Frequency?>(), It.IsAny<string?>(),
+                    It.IsAny<DateTime?>(), It.IsAny<DateTime?>(),
+                    It.IsAny<ScheduleStatus[]?>(), It.IsAny<bool?>(),
+                    It.IsAny<bool>(), It.IsAny<string?>(), It.IsAny<SortOrder?>(),
+                    It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>(),
+                    It.IsAny<DateOnly?>(), It.IsAny<Guid?>(), It.IsAny<DateTimeOffset?>()))
+                .Returns((string? _, Frequency? _, string? _, DateTime? _, DateTime? _, ScheduleStatus[]? _,
+                          bool? _, bool _, string? _, SortOrder? _, int pageSize, int pageNumber,
+                          CancellationToken _, DateOnly? _, Guid? _, DateTimeOffset? stuckBefore) =>
+                {
+                    Searched = true;
+                    StuckBefore = stuckBefore;
+                    return Task.FromResult(new PagedConfigModel<ReportScheduleModel>(
+                        _records, new PaginationMetadata(pageSize, pageNumber, _records.Count)));
+                });
+
+            Controller = new ReportScheduleController(
+                Mock.Of<ILogger<ReportScheduleController>>(),
+                Mock.Of<IDatabase>(),
+                _manager.Object,
+                ManifestProducerMocks.Create().Object,
+                StuckReportSettings.FromConfiguration(new ConfigurationBuilder().AddInMemoryCollection(values).Build()),
+                new FakeTimeProvider(Now))
+            {
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+            };
+        }
+
+        public ReportScheduleController Controller { get; }
+
+        public bool Searched { get; private set; }
+
+        public DateTimeOffset? StuckBefore { get; private set; }
+
+        public void Returns(params ReportScheduleModel[] records) => _records = [.. records];
+
+        public async Task<PagedConfigModel<ReportScheduleApiModel>> SearchAsync(bool stuck)
+        {
+            var result = await Controller.Search(stuck: stuck);
+            var ok = Assert.IsType<OkObjectResult>(result.Result);
+
+            return Assert.IsType<PagedConfigModel<ReportScheduleApiModel>>(ok.Value);
+        }
+    }
+}

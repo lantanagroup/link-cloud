@@ -20,6 +20,7 @@ using LantanaGroup.Link.Shared.Domain.Repositories.Interceptors;
 using LantanaGroup.Link.Shared.Jobs;
 using LantanaGroup.Link.Shared.Settings;
 using LantanaGroup.Link.Submission.Application.Config;
+using LantanaGroup.Link.Submission.Application.Error;
 using LantanaGroup.Link.Submission.Application.Interfaces;
 using LantanaGroup.Link.Submission.Application.Middleware;
 using LantanaGroup.Link.Submission.Application.Services;
@@ -28,7 +29,7 @@ using LantanaGroup.Link.Submission.Listeners;
 using LantanaGroup.Link.Submission.Settings;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Serilog;
 using Serilog.Enrichers.Span;
 using Serilog.Exceptions;
@@ -39,6 +40,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
 
 RegisterServices(builder);
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 SetupMiddleware(app);
 
@@ -67,7 +69,6 @@ static void RegisterServices(WebApplicationBuilder builder)
     });
 
     //Add problem details
-    builder.Services.AddProblemDetails();
 
     //Add Settings
     builder.Services.Configure<ServiceRegistry>(builder.Configuration.GetSection(ServiceRegistry.ConfigSectionName));
@@ -76,8 +77,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.Configure<ConsumerSettings>(builder.Configuration.GetRequiredSection(nameof(ConsumerSettings)));
     builder.Services.Configure<CorsSettings>(builder.Configuration.GetSection(ConfigurationConstants.AppSettings.CORS));
     builder.Services.Configure<LinkTokenServiceSettings>(builder.Configuration.GetSection(ConfigurationConstants.AppSettings.LinkTokenService));
-    builder.Services.Configure<InternalBlobStorageSettings>(builder.Configuration.GetSection(InternalBlobStorageSettings.Key));
-    builder.Services.Configure<ExternalBlobStorageSettings>(builder.Configuration.GetSection(ExternalBlobStorageSettings.Key));
+    builder.Services.AddBlobStorageSettings(builder.Configuration);
 
     // Add services to the container.
     builder.Services.AddHttpClient();
@@ -112,19 +112,9 @@ static void RegisterServices(WebApplicationBuilder builder)
                 Scheme = JwtBearerDefaults.AuthenticationScheme
             });
 
-            c.AddSecurityRequirement(new OpenApiSecurityRequirement
+            c.AddSecurityRequirement(document => new OpenApiSecurityRequirement
             {
-                {
-                    new OpenApiSecurityScheme
-                    {
-                        Reference = new OpenApiReference
-                        {
-                            Id = "Bearer",
-                            Type = ReferenceType.SecurityScheme
-                        }
-                    },
-                    new List<string>()
-                }
+                [new OpenApiSecuritySchemeReference("Bearer", document)] = []
             });
 
             #endregion
@@ -190,10 +180,19 @@ static void RegisterServices(WebApplicationBuilder builder)
     var auditableEventOccurredProducer = new KafkaProducerFactory<string, AuditEventMessage>(kafkaConnection).CreateProducer(auditableEventOccurredConfig);
     builder.Services.AddSingleton(auditableEventOccurredProducer);
 
+    // CreateProducer overwrites ClientId from the connection. It leaves Partitioner as set here.
+    var reportStatusUpdatedProducer = new KafkaProducerFactory<ReportStatusUpdatedKey, ReportStatusUpdatedValue>(kafkaConnection)
+        .CreateProducer(ReportStatusUpdatedProducer.CreateConfig());
+    builder.Services.AddSingleton(reportStatusUpdatedProducer);
+    builder.Services.AddSingleton<ReportStatusUpdatedProducer>();
+    builder.Services.AddSingleton<SubmissionPatientStatusPublisher>();
+
     #region Exception Handling
     builder.Services.AddSingleton(typeof(IExceptionLogger<>), typeof(ExceptionLogger<>));
     builder.Services.AddSingleton(typeof(ITransientExceptionHandler<,,>), typeof(TransientExceptionHandler<,,>));
     builder.Services.AddSingleton(typeof(IDeadLetterExceptionHandler<,,>), typeof(DeadLetterExceptionHandler<,,>));
+    builder.Services.AddSingleton<DeadLetterExceptionHandler<RetryListener, string, string>>();
+    builder.Services.AddSingleton<IDeadLetterExceptionHandler<RetryListener, string, string>, SubmitPayloadRetryDeadLetterHandler>();
     #endregion
 
     // Logging using Serilog
@@ -232,18 +231,11 @@ static void RegisterServices(WebApplicationBuilder builder)
 
 static void SetupMiddleware(WebApplication app)
 {
+    app.UseApiProblemDetails();
+
     app.AutoMigrateEF<SubmissionContext>();
 
     app.ConfigureSwagger();
-
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
-        app.UseExceptionHandler();
-    }
 
     app.UseRouting();
     app.UseMiddleware<ConditionalEndpoint>();

@@ -108,6 +108,7 @@ public class ResourcesAcquiredListenerLoopErrorTests
             Mock.Of<IResourceCache>(),
             Mock.Of<IResourceCachePurger>(),
             Mock.Of<IOptionsMonitor<TelemetrySettings>>(),
-            Mock.Of<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>>());
+            Mock.Of<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>>(),
+            Mock.Of<INormalizationStatusPublisher>());
     }
 }

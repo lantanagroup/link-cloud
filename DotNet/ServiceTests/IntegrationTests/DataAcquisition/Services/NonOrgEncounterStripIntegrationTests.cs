@@ -9,6 +9,7 @@ using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Mapping;
 using LantanaGroup.Link.Shared.Application.Services.ResourceCache;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
+using Link.LocalDev;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -49,7 +50,7 @@ public class NonOrgEncounterStripIntegrationTests : IAsyncLifetime
         "type.coding.where(system='http://terminology.hl7.org/CodeSystem/v3-RoleCode' and code='ICU').exists()";
 
     private readonly DataAcquisitionIntegrationTestFixture _fixture;
-    private readonly RedisContainer _redis = new RedisBuilder().WithImage("redis:latest").Build();
+    private readonly RedisContainer _redis = new RedisBuilder().WithImage(DevStackImages.Redis.Reference).Build();
 
     private RedisConnectionPoolManager _pool = null!;
     private IRedisDatabase _redisDatabase = null!;
