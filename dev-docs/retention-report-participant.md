@@ -50,8 +50,8 @@ A report that no longer exists is answered `Completed` with 0.
 
 ## Answering a request
 
-`RetentionCheckRequestedListener` commits a request only after it has been answered, sent to `-Retry`, or found
-to need no answer:
+`RetentionCheckRequestedListener` commits a request only after Kafka has acknowledged its reply, or its copy on
+`-Retry` or `-Error`, or after finding that it needs neither:
 
 | Situation | What Report does |
 |---|---|
@@ -60,10 +60,10 @@ to need no answer:
 | One report fails, for example because storage refuses to delete a file | Answers that report `Failed`, with the number of files deleted before the failure, and carries on. No retry. |
 | Storage or the database is unreachable, throttled or timing out | Stops, and sends the whole request to `RetentionCheckRequested-Retry`. No reply yet. |
 | The same, and no retries are left | Replies with every report `Failed`, then sends the request to `RetentionCheckRequested-Error`. |
-| The reply cannot be sent | Does not commit. Reads the same request again after 30 seconds, until the reply goes through. |
+| The reply, or the copy for `-Retry` or `-Error`, cannot be sent | Does not commit. Reads the same request again after 30 seconds, until it goes through. Later requests on that partition wait. |
 | Report is stopped part way through | Does not reply or commit. The request is read again after the restart. |
 | A report id is missing or is not a UUID | Leaves that report out of the reply, with a warning. |
-| The cleanup id is not a UUID, the mode is unknown, or there are no reports | Sends the request to `-Error` without a reply. |
+| The request cannot be read, the cleanup id is not a UUID, the mode is unknown, or there are no reports | Sends the request to `-Error` without a reply. |
 
 `RetentionParticipantRules` decides which failures stop the whole request, and whether a retry is left. The
 retries are Report's usual ones, `ConsumerSettings:ConsumerRetryDuration`. The rule must match the shared

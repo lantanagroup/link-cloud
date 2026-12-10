@@ -41,12 +41,14 @@ public sealed class RetentionCheckRequestedListenerTests : IDisposable
     private readonly Mock<IReportRetentionScrubber> _scrubber = new();
     private readonly CapturingLogger<RetentionCheckRequestedListener> _logger = new();
     private readonly Queue<Exception> _replyFailures = new();
+    private readonly HashSet<string> _failingTopics = [];
 
     // Everything the listener did to Kafka, in order.
     private readonly List<string> _actions = [];
     private readonly List<RetentionCheckCompleteValue> _replies = [];
     private readonly List<Message<string, RetentionCheckRequestedValue>> _republished = [];
     private ConsumerConfig? _consumerConfig;
+    private Func<CancellationToken, Task> _whilePublishing = _ => Task.CompletedTask;
 
     public RetentionCheckRequestedListenerTests()
     {
@@ -271,6 +273,72 @@ public sealed class RetentionCheckRequestedListenerTests : IDisposable
     }
 
     [Fact]
+    public async Task Request_RetryIsNotDelivered_IsReadAgainAndNotCommitted()
+    {
+        Fails(_reportA, Outage(0));
+        _failingTopics.Add(RetryTopic);
+
+        await RunAsync(Request(_reportA));
+
+        Assert.Equal(["seek 0"], _actions);
+        Assert.Empty(_replies);
+    }
+
+    [Fact]
+    public async Task Request_OutOfRetriesAndTheErrorTopicFails_IsAnsweredButReadAgainAndNotCommitted()
+    {
+        Fails(_reportA, Outage(0));
+        _failingTopics.Add(ErrorTopic);
+        var request = Request(_reportA);
+        AddHeader(request, "X-Retry-Count", "3");
+
+        await RunAsync(request);
+
+        Assert.Equal([CompleteTopic, "seek 0"], _actions);
+    }
+
+    [Fact]
+    public async Task Request_MalformedAndTheErrorTopicFails_IsReadAgainAndNotCommitted()
+    {
+        _failingTopics.Add(ErrorTopic);
+
+        await RunAsync(Request());
+
+        Assert.Equal(["seek 0"], _actions);
+    }
+
+    [Fact]
+    public async Task Record_CannotBeDeserializedAndTheErrorTopicFails_IsReadAgainAndNotCommitted()
+    {
+        _failingTopics.Add(ErrorTopic);
+        _consumer.ThenThrow(ScriptedConsumer<string, RetentionCheckRequestedValue>.UndeserializableRecord(
+            "RetentionCheckRequested", 4));
+
+        await RunAsync();
+
+        Assert.Equal(["seek 4"], _actions);
+    }
+
+    [Fact]
+    public async Task Request_ServiceStopsDuringTheRetryPublish_IsNotCommitted()
+    {
+        using var stop = new CancellationTokenSource();
+        Fails(_reportA, Outage(0));
+        _consumer.ThenReturn(Request(_reportA));
+        _whilePublishing = async token =>
+        {
+            await stop.CancelAsync();
+            await Task.Delay(Timeout.InfiniteTimeSpan, token);
+        };
+        using var listener = CreateListener();
+
+        await listener.StartAsync(stop.Token);
+        await listener.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Empty(_actions);
+    }
+
+    [Fact]
     public async Task Request_ServiceStopsPartWay_IsNeitherAnsweredNorCommitted()
     {
         using var stop = new CancellationTokenSource();
@@ -388,13 +456,22 @@ public sealed class RetentionCheckRequestedListenerTests : IDisposable
     {
         var producer = new Mock<IProducer<string, TValue>>();
         producer
-            .Setup(p => p.Produce(It.IsAny<string>(),
-                                  It.IsAny<Message<string, TValue>>(),
-                                  It.IsAny<Action<DeliveryReport<string, TValue>>>()))
-            .Callback((string topic, Message<string, TValue> message, Action<DeliveryReport<string, TValue>> _) =>
+            .Setup(p => p.ProduceAsync(It.IsAny<string>(),
+                                       It.IsAny<Message<string, TValue>>(),
+                                       It.IsAny<CancellationToken>()))
+            .Returns(async (string topic, Message<string, TValue> message, CancellationToken token) =>
             {
+                await _whilePublishing(token);
+
+                if (_failingTopics.Contains(topic))
+                {
+                    throw new ProduceException<string, TValue>(new Error(ErrorCode.Local_MsgTimedOut),
+                                                               new DeliveryResult<string, TValue>());
+                }
+
                 _actions.Add(topic);
                 record(message);
+                return new DeliveryResult<string, TValue>();
             });
 
         var factory = new Mock<IKafkaProducerFactory<string, TValue>>();

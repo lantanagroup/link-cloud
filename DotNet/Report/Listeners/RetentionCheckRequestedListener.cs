@@ -25,9 +25,9 @@ namespace LantanaGroup.Link.Report.Listeners;
 /// See dev-docs/retention-report-participant.md.
 /// </summary>
 /// <remarks>
-/// A request's offset is committed only once it has been answered, sent to <c>-Retry</c>, or found to need no
-/// answer. If none of those can be done, the listener goes back and reads the request again. Processing a
-/// request twice is harmless, so it never checks whether a cleanup id was seen before.
+/// A request's offset is committed only once Kafka has its reply or its copy on <c>-Retry</c> or <c>-Error</c>,
+/// or it was found to need neither. If that cannot be done, the listener goes back and reads the request again.
+/// Processing a request twice is harmless, so it never checks whether a cleanup id was seen before.
 /// </remarks>
 public class RetentionCheckRequestedListener : KafkaListenerService<string, RetentionCheckRequestedValue>
 {
@@ -88,8 +88,8 @@ public class RetentionCheckRequestedListener : KafkaListenerService<string, Rete
     }
 
     /// <summary>
-    /// How long to wait before reading a request again when it could be neither answered nor retried. Tests
-    /// set it to zero.
+    /// How long to wait before reading a request again when its reply, or its copy for <c>-Retry</c> or
+    /// <c>-Error</c>, could not be sent. Tests set it to zero.
     /// </summary>
     public TimeSpan RedeliveryDelay { get; init; } = TimeSpan.FromSeconds(30);
 
@@ -134,14 +134,12 @@ public class RetentionCheckRequestedListener : KafkaListenerService<string, Rete
             {
                 _logger.LogError(
                     ex,
-                    "Retention cleanup {RetentionCleanupId} could be neither answered nor retried; reading the " +
-                    "request again in {Delay}.",
+                    "Retention cleanup {RetentionCleanupId} could not be answered, or sent to the retry or error " +
+                    "topic; reading the request again in {Delay}.",
                     result.Message.Value?.RetentionCleanupId.SanitizeForLog(),
                     RedeliveryDelay);
 
-                // Consuming on would let the next commit pass this request, and it would never be answered.
-                consumer.Seek(result.TopicPartitionOffset);
-                await Task.Delay(RedeliveryDelay, consumeCancellationToken);
+                await GoBackAsync(consumer, result.TopicPartitionOffset, consumeCancellationToken);
                 return;
             }
 
@@ -151,20 +149,46 @@ public class RetentionCheckRequestedListener : KafkaListenerService<string, Rete
 
     /// <summary>
     /// Sends a record that could not be deserialized to the error topic and commits past it. It gets no
-    /// reply, because its cleanup id cannot be read.
+    /// reply, because its cleanup id cannot be read. Goes back to the record when the error topic cannot take it.
     /// </summary>
-    protected override Task HandleLoopErrorAsync(IConsumer<string, RetentionCheckRequestedValue> consumer,
-                                                 Exception exception,
-                                                 CancellationToken cancellationToken)
+    protected override async Task HandleLoopErrorAsync(IConsumer<string, RetentionCheckRequestedValue> consumer,
+                                                       Exception exception,
+                                                       CancellationToken cancellationToken)
     {
         if (exception is not ConsumeException { ConsumerRecord: { Message: not null } record } consumeException)
         {
-            return base.HandleLoopErrorAsync(consumer, exception, cancellationToken);
+            await base.HandleLoopErrorAsync(consumer, exception, cancellationToken);
+            return;
         }
 
-        _consumeExceptionHandler.HandleConsumeException(consumeException, NoFacility);
+        try
+        {
+            await _consumeExceptionHandler.HandleConsumeExceptionAsync(consumeException, NoFacility, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Thrown from here, it would stop the whole service.
+            _logger.LogError(
+                ex,
+                "The unreadable retention request at {Offset} could not be sent to the error topic; reading it again " +
+                "in {Delay}.",
+                record.TopicPartitionOffset,
+                RedeliveryDelay);
+
+            await GoBackAsync(consumer, record.TopicPartitionOffset, cancellationToken);
+            return;
+        }
+
         consumer.SafeCommit([new TopicPartitionOffset(record.TopicPartition, record.Offset + 1)], _logger);
-        return Task.CompletedTask;
+    }
+
+    // Consuming on instead would let the next commit pass this record, and it would be lost.
+    private async Task GoBackAsync(IConsumer<string, RetentionCheckRequestedValue> consumer,
+                                   TopicPartitionOffset offset,
+                                   CancellationToken cancellationToken)
+    {
+        consumer.Seek(offset);
+        await Task.Delay(RedeliveryDelay, cancellationToken);
     }
 
     private async Task HandleAsync(ConsumeResult<string, RetentionCheckRequestedValue> result,
@@ -188,11 +212,12 @@ public class RetentionCheckRequestedListener : KafkaListenerService<string, Rete
             !Guid.TryParse(request.RetentionCleanupId, out _) ||
             !Enum.IsDefined(request.Mode))
         {
-            _deadLetterExceptionHandler.HandleException(
+            await _deadLetterExceptionHandler.HandleExceptionAsync(
                 result,
                 new DeadLetterException("Invalid RetentionCheckRequested message: it needs a RetentionCleanupId " +
                                         "that is a UUID, a Mode of Scrub or Purge, and at least one report."),
-                NoFacility);
+                NoFacility,
+                cancellationToken);
             return;
         }
 
@@ -290,7 +315,10 @@ public class RetentionCheckRequestedListener : KafkaListenerService<string, Rete
         if (!RetentionParticipantRules.IsLastAttempt(result.Message.Headers, _consumerSettings.Value))
         {
             // A new exception with the safe message: the handler copies the message and stack trace to headers.
-            _transientExceptionHandler.HandleException(result, new TransientException(errorMessage), NoFacility);
+            await _transientExceptionHandler.HandleExceptionAsync(result,
+                                                                  new TransientException(errorMessage),
+                                                                  NoFacility,
+                                                                  cancellationToken);
             return;
         }
 
@@ -310,7 +338,10 @@ public class RetentionCheckRequestedListener : KafkaListenerService<string, Rete
             request.RetentionCleanupId.SanitizeForLog(),
             failed.Count);
 
-        _deadLetterExceptionHandler.HandleException(result, new DeadLetterException(errorMessage), NoFacility);
+        await _deadLetterExceptionHandler.HandleExceptionAsync(result,
+                                                               new DeadLetterException(errorMessage),
+                                                               NoFacility,
+                                                               cancellationToken);
     }
 
     /// <summary>
