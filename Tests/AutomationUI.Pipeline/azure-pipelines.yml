@@ -585,7 +585,7 @@ stages:
                 if ($suites.Count -eq 0) {
                   Write-Host "No suites selected. Nothing to execute."
                   Write-Host "##vso[task.setvariable variable=SUITE_RESULTS_JSON][]"
-                  Write-Host "##vso[task.setvariable variable=OVERALL_STATUS]Succeeded"
+                  Write-Host "##vso[task.setvariable variable=OVERALL_STATUS]Skipped (no suites selected)"
                   exit 0
                 }
 
@@ -881,6 +881,7 @@ stages:
                   "Cancelled" { ":warning:" }
                   "TimedOut"  { ":hourglass:" }
                   "NotRun - suites did not run; see the ADO build for the failing step" { ":x:" }
+                  "Skipped (no suites selected)" { ":grey_question:" }
                   default     { ":grey_question:" }
                 }
 
@@ -898,9 +899,17 @@ stages:
                 if ($resultsJson) {
                   try {
                     $suites = $resultsJson | ConvertFrom-Json
-                    # ConvertFrom-Json on array of objects may yield a single object when Count==1
-                    if ($suites -isnot [System.Array]) { $suites = @($suites) }
+                    # ConvertFrom-Json on array of objects may yield a single object when Count==1.
+                    # An empty array can also come back as null. Do not wrap null: @($null) has one element.
+                    if ($null -eq $suites) {
+                      $suites = @()
+                    } elseif ($suites -isnot [System.Array]) {
+                      $suites = @($suites)
+                    }
 
+                    if (@($suites).Count -eq 0) {
+                      $lines += "Suites did not run."
+                    } else {
                     foreach ($s in $suites) {
                       $sIcon = switch ($s.Status) {
                         "Succeeded" { ":white_check_mark:" }
@@ -924,6 +933,7 @@ stages:
                         $extra = $s.Extra
                         $lines += "    Endpoints: $($extra.PassedEndpoints)/$($extra.TotalEndpoints) passed, $($extra.FailedEndpoints) failed, $($extra.SkippedEndpoints) skipped"
                       }
+                    }
                     }
                   } catch {
                     $lines += "_Failed to parse suite results: ${_}_"
@@ -990,10 +1000,18 @@ stages:
                 if ($resultsJson) {
                   try {
                     $suites = $resultsJson | ConvertFrom-Json
-                    if ($suites -isnot [System.Array]) { $suites = @($suites) }
+                    if ($null -eq $suites) {
+                      $suites = @()
+                    } elseif ($suites -isnot [System.Array]) {
+                      $suites = @($suites)
+                    }
+                    if (@($suites).Count -eq 0) {
+                      Write-Host "Suites did not run."
+                    } else {
                     foreach ($s in $suites) {
                       Write-Host ("  [{0}] {1}  status={2}  duration={3}  runId={4}" -f $s.Type, $s.SuiteName, $s.Status, $s.Duration, $s.RunId)
                       if ($s.Error) { Write-Host "      error: $($s.Error)" }
+                    }
                     }
                   } catch {
                     Write-Host "  (could not parse SUITE_RESULTS_JSON)"
