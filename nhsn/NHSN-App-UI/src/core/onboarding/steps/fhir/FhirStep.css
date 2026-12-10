@@ -108,6 +108,21 @@
   font-size: 14px;
 }
 
+/* The message with, on a failure, the reason the server gave beneath it. */
+.fhir-server-info .fhir-test-result .result-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* Server text, so it keeps its own line breaks and must not push the layout wide. */
+.fhir-server-info .fhir-test-result .result-detail {
+  font-weight: 400;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 .fhir-server-info .result-icon {
   display: inline-flex;
   align-items: center;
