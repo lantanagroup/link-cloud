@@ -447,12 +447,24 @@ public class ReportScheduledManagerTests
         var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
 
         var facilityId = Guid.NewGuid().ToString();
-        await SeedAsync(context, CreateReport(facilityId, ScheduleStatus.CompletedNotSubmitted));
+        var report = CreateReport(facilityId, ScheduleStatus.CompletedNotSubmitted);
+        var lifecycleStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus.CompletedNotSubmitted;
+        report.ReportStatus = lifecycleStatus;
+        await SeedAsync(context, report);
 
         var result = await sut.GetReportSummaries(facilityId, null, null, null, 10, 1);
 
         var summary = Assert.Single(result.Records);
         Assert.Equal(ReportStatus.Completed, summary.Status);
+        Assert.Equal(lifecycleStatus, summary.ReportStatus);
+        var detail = await sut.GetReportSummary(report.Id.ToString());
+        Assert.NotNull(detail);
+        Assert.Equal(lifecycleStatus, detail.ReportStatus);
+
+        var schedules = await sut.FindAsync(r => r.Id == report.Id);
+        var schedule = Assert.Single(schedules).ToApiModel();
+        Assert.Equal(ScheduleStatus.CompletedNotSubmitted, schedule.Status);
+        Assert.Equal(lifecycleStatus, schedule.ReportStatus);
     }
 
     /// <summary>
@@ -988,6 +1000,61 @@ public class ReportScheduledManagerTests
             manager => manager.RestoreByReportTrackingIdAsync(report.Id));
 
         Assert.Equal(ReportRetentionStatus.PendingDeletion, status);
+    }
+
+    // Every read the schedule endpoints use must return the status, or the Admin UI shows a scrubbed report
+    // as an ordinary one and the downloads stay open (LEGLINK-1216).
+    [Theory]
+    [InlineData(ReportRetentionStatus.PendingDeletion)]
+    [InlineData(ReportRetentionStatus.Scrubbed)]
+    public async Task EveryRead_ReturnsTheReportsRetentionStatus(ReportRetentionStatus retentionStatus)
+    {
+        var report = CreateReport(Guid.NewGuid().ToString(), ScheduleStatus.Submitted);
+        report.RetentionStatus = retentionStatus;
+        var untouched = CreateReport(report.FacilityId, ScheduleStatus.Submitted);
+
+        using var scope = _scopeFactory.CreateScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+        await SeedAsync(scope.ServiceProvider.GetRequiredService<ReportDbContext>(), report, untouched);
+
+        var byFacilityAndId = await manager.GetReportSchedule(report.FacilityId, report.Id);
+        var found = await manager.FindAsync(r => r.FacilityId == report.FacilityId);
+        var single = await manager.SingleOrDefaultAsync(r => r.Id == report.Id);
+        var searched = await manager.SearchAsync(
+            report.FacilityId, null, null, null, null, null, null,
+            includeDeleted: false, sortBy: null, sortOrder: null, pageSize: 10, pageNumber: 1);
+
+        Assert.Equal(retentionStatus, byFacilityAndId!.RetentionStatus);
+        Assert.Equal(retentionStatus, found.Single(r => r.Id == report.Id).RetentionStatus);
+        Assert.Equal(ReportRetentionStatus.None, found.Single(r => r.Id == untouched.Id).RetentionStatus);
+        Assert.Equal(retentionStatus, single!.RetentionStatus);
+        Assert.Equal(retentionStatus, searched.Records.Single(r => r.Id == report.Id).RetentionStatus);
+        Assert.Equal(ReportRetentionStatus.None, searched.Records.Single(r => r.Id == untouched.Id).RetentionStatus);
+    }
+
+    // Saving a schedule through the manager must not undo a cleanup's claim on the report.
+    [Fact]
+    public async Task UpdateAsync_DoesNotWriteTheRetentionStatusBack()
+    {
+        var report = CreateReport(Guid.NewGuid().ToString(), ScheduleStatus.Submitted);
+        report.RetentionStatus = ReportRetentionStatus.Scrubbed;
+
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var manager = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+        await SeedAsync(context, report);
+
+        var model = await manager.SingleAsync(r => r.Id == report.Id);
+        model.RetentionStatus = ReportRetentionStatus.None;
+        var saved = await manager.UpdateAsync(model, CancellationToken.None);
+
+        Assert.Equal(ReportRetentionStatus.Scrubbed, saved.RetentionStatus);
+        using var verificationScope = _scopeFactory.CreateScope();
+        var stored = await verificationScope.ServiceProvider.GetRequiredService<ReportDbContext>().ReportSchedule
+            .Where(r => r.Id == report.Id)
+            .Select(r => r.RetentionStatus)
+            .SingleAsync();
+        Assert.Equal(ReportRetentionStatus.Scrubbed, stored);
     }
 
     // Loads the report into the manager's context, has a retention cleanup claim it from another context, then

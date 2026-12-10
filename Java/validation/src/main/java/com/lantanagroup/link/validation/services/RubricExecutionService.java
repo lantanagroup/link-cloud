@@ -100,6 +100,14 @@ public class RubricExecutionService {
         return evaluate(rubricId, semver, subject, null, resource, null, persist, correlationId, requestedAt);
     }
 
+    /**
+     * The live checks of one rubric version, from the same cached snapshot an evaluation reads, so a caller holding
+     * an envelope can look up the checks behind its findings. Detached: never save them.
+     */
+    public List<RubricCheck> resolveChecks(String rubricId, String semver) {
+        return versionResolver.resolve(rubricId, semver, false).checks();
+    }
+
     private ValidationResultEnvelope evaluate(
             String rubricId, String semver, SubjectDto subject, Map<String, Object> requestContext,
             IBaseResource resource, JsonNode rawPayload, boolean persist, String correlationId,

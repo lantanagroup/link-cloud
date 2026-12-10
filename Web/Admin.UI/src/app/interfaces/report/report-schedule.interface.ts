@@ -18,6 +18,11 @@ export interface IReportSchedule {
   initialPopulationCount: number;
   /** When the report became stuck, as an ISO-8601 date, or null/absent when it is not stuck. Filled by the list only. */
   stuckSince?: string | null;
+  /**
+   * Where the report stands in data retention: None, PendingDeletion or Scrubbed. Absent from a Report
+   * service that predates the field. See interfaces/report/retention-status.ts.
+   */
+  retentionStatus?: string | null;
 }
 
 export interface IPagedReportSchedule {

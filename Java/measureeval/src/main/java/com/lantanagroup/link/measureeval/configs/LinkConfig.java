@@ -6,6 +6,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.lantanagroup.link.shared.auth.JwtService;
 import com.lantanagroup.link.shared.serdes.MultiDateDeserializer;
 import com.lantanagroup.link.shared.services.ReportClient;
+import com.lantanagroup.link.shared.services.ReportRetentionGuard;
 import lombok.Getter;
 import lombok.Setter;
 import org.hl7.fhir.r4.model.MeasureReport;
@@ -42,6 +43,11 @@ public class LinkConfig {
     @ConfigurationProperties("link.report")
     public ReportClient reportClient(JwtService jwtService, RestClient restClient) {
         return new ReportClient(jwtService, restClient);
+    }
+
+    @Bean
+    public ReportRetentionGuard reportRetentionGuard(ReportClient reportClient) {
+        return new ReportRetentionGuard(reportClient);
     }
 
     @Bean

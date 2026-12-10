@@ -65,3 +65,53 @@ test('counts outages still show an error', async ({ page, api }) => {
   await expect(page.getByRole('alert')).toContainText('Unable to load');
   await expect(page.getByText('Counts are unavailable', { exact: false })).toHaveCount(0);
 });
+
+// LEGLINK-1216: the stored counts are kept; the findings behind them are going or gone.
+for (const [retentionStatus, notice, reason] of [
+  ['Scrubbed', "This report's clinical data has been removed", "Unavailable: this report's clinical data has been removed."],
+  ['PendingDeletion', "This report's clinical data is pending deletion", "Unavailable: this report's clinical data is pending deletion."],
+]) {
+  test(`${retentionStatus}: the counts stay, the download is disabled with the reason`, async ({ page, api }) => {
+    api.mock(`GET /api/schedules/${report.id}`, { ...report, retentionStatus });
+    api.mock(`GET ${countsPath}`, { reportScheduleId: report.id, facilityId: report.facilityId,
+      reportStatus: 'Submitted', inProgress: false, lastUpdated: '', categories: [category] });
+    await page.goto(path);
+
+    await expect(page.getByTestId('retention-notice')).toContainText(notice);
+    await expect(page.getByTestId('retention-notice')).toContainText('The report and its history are kept.');
+    await expect(page.getByRole('link', { name: category.title })).toBeVisible();
+
+    await expect(page.getByRole('button', { name: 'Download Pre-Qual Report' })).toBeDisabled();
+    const control = page.getByTestId('download-pre-qual-control');
+    await expect(control).toHaveAttribute('tabindex', '0');
+    await expect(control).toHaveAttribute('aria-label', reason);
+    await control.hover();
+    await expect(page.locator('.mat-mdc-tooltip-surface')).toHaveText(reason);
+  });
+
+  // The findings request is left unmocked on purpose: asking for them would fail this test.
+  test(`${retentionStatus}: a category says why it lists nothing and does not ask for findings`, async ({ page, api }) => {
+    api.mock(`GET /api/schedules/${report.id}`, { ...report, retentionStatus });
+    api.mock(`GET ${countsPath}`, { reportScheduleId: report.id, facilityId: report.facilityId,
+      reportStatus: 'Submitted', inProgress: false, lastUpdated: '', categories: [category] });
+    await page.goto(`${path}/category-1`);
+
+    await expect(page.getByTestId('retention-notice')).toContainText(notice);
+    await expect(page.getByText('Reported issues: 42')).toBeVisible();
+    await expect(page.getByText('Available saved issues', { exact: false })).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    expect(api.callsTo('GET', issuesPath)).toHaveLength(0);
+  });
+}
+
+test('a report that has never been in a cleanup shows no retention notice', async ({ page, api }) => {
+  api.mock(`GET /api/schedules/${report.id}`, { ...report, retentionStatus: 'None' });
+  api.mock(`GET ${countsPath}`, { reportScheduleId: report.id, facilityId: report.facilityId,
+    reportStatus: 'Submitted', inProgress: false, lastUpdated: '', categories: [category] });
+  await page.goto(path);
+
+  await expect(page.getByRole('link', { name: category.title })).toBeVisible();
+  await expect(page.getByTestId('retention-notice')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Download Pre-Qual Report' })).toBeEnabled();
+  await expect(page.getByTestId('download-pre-qual-control')).not.toHaveAttribute('tabindex');
+});

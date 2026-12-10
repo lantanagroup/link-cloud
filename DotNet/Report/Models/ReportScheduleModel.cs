@@ -2,6 +2,7 @@
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 
 namespace LantanaGroup.Link.Report.Models;
 
@@ -26,9 +27,15 @@ public class ReportScheduleModel
     /// </summary>
     public string? NhsnOrgId { get; set; }
     public ScheduleStatus Status { get; set; } = ScheduleStatus.New;
+    public LifecycleReportStatus? ReportStatus { get; set; }
     public bool? IsDeleted { get; set; } = false;
     public DateTimeOffset? CompletedDate { get; set; }
     public DateTimeOffset? SoftDeletedDate { get; set; }
+
+    /// <summary>
+    /// Where the report stands in data retention. Read from the report; never written back from this model.
+    /// </summary>
+    public ReportRetentionStatus RetentionStatus { get; set; }
 
     public List<string> ReportTypes { get; set; } = new();
 
@@ -49,11 +56,13 @@ public class ReportScheduleModel
             PayloadRootUri = reportSchedule.PayloadRootUri,
             NhsnOrgId = reportSchedule.NhsnOrgId,
             Status = reportSchedule.Status,
+            ReportStatus = reportSchedule.ReportStatus,
             SubmitReportDateTime = reportSchedule.SubmitReportDateTime,
             CreateDate = reportSchedule.CreateDate,
             ModifyDate = reportSchedule.ModifyDate,
             CompletedDate = reportSchedule.CompletedDate,
             SoftDeletedDate = reportSchedule.SoftDeletedDate,
+            RetentionStatus = reportSchedule.RetentionStatus,
         };
     }
 
@@ -69,6 +78,7 @@ public class ReportScheduleModel
             ReportEndDate = ReportEndDate.UtcDateTime,
             SubmitReportDateTime = SubmitReportDateTime,
             Status = Status,
+            ReportStatus = IsDeleted == true ? LifecycleReportStatus.Canceled : ReportStatus,
             AdHocType = AdHocType,
             EndOfReportPeriodJobHasRun = EndOfReportPeriodJobHasRun,
             EnableSubmission = EnableSubmission,
@@ -77,6 +87,7 @@ public class ReportScheduleModel
             IsDeleted = IsDeleted,
             CompletedDate = CompletedDate,
             SoftDeletedDate = SoftDeletedDate,
+            RetentionStatus = RetentionStatus,
         };
     }
 }

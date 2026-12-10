@@ -312,14 +312,15 @@ class RetryTopicRecovererDecisionTest {
 
         var recoverer = new KafkaConfig().resourceNormalizedRecoverer(
                 template, retryConfig(3, false),
-                new com.lantanagroup.link.measureeval.services.ResourceCacheCleanup(redis, null));
+                new com.lantanagroup.link.measureeval.services.ResourceCacheCleanup(redis, null),
+                mock(com.lantanagroup.link.measureeval.services.ReportStatusUpdatedProducer.class));
         recoverer.accept(record, exception);
     }
 
     private static ConsumerRecord<String, Object> resourceRecord(String cacheKey) {
         var value = new com.lantanagroup.link.measureeval.records.ResourcesNormalized();
         value.setCacheKey(cacheKey);
-        value.setCacheType(com.lantanagroup.link.measureeval.entities.CacheType.REDIS);
+        // CacheType deliberately not set: ignored since LEGLINK-1279, cleanup covers both stores.
         return new ConsumerRecord<>("ResourcesNormalized", 0, 0L, "key", value);
     }
 

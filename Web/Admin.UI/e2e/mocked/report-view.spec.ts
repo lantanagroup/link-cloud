@@ -1,0 +1,97 @@
+import { test, expect } from '../support/test';
+import { ApiMock } from '../support/api-mock';
+import { reportSchedules } from '../fixtures/report-summaries';
+import { IReportEntry, IReportEntrySummary } from '../../src/app/interfaces/report/report-entry.interface';
+
+const report = reportSchedules[0];
+const path = `/tenant/facility/${report.facilityId}/report/${report.id}`;
+
+const emptyEntrySummary: IReportEntrySummary = {
+  reportTypeCounts: {},
+  reportingStatusCounts: {},
+  submissionStatusCounts: {},
+};
+
+/** One evaluated patient, enough for the patient dialog to open. */
+const patientEntry: IReportEntry = {
+  id: 'cccccccc-0000-0000-0000-000000000001',
+  createDate: new Date('2026-06-01T00:00:00Z'),
+  facilityId: report.facilityId,
+  reportScheduleId: report.id,
+  patientId: 'test-patient-1',
+  reportingStatus: 3,
+  submissionStatus: 2,
+  aggregateReportUri: '',
+  aggregateReportBlobName: '',
+  measureReports: [{
+    measureReportId: 'dddddddd-0000-0000-0000-000000000001',
+    status: 2,
+    reportType: report.reportTypes[0],
+    measureReportUri: '',
+    measureReportFileName: '',
+    resourceCount: { Patient: 1 },
+  }],
+};
+
+/** Everything the report view requests on load — nothing else, so the tripwire stays meaningful. */
+function mockReportView(api: ApiMock, retentionStatus?: string, entries: IReportEntry[] = []): void {
+  api.mock(`GET /api/aggregate/reports/summaries/${report.id}`, { ...report, retentionStatus });
+  api.mock('GET /api/entries/search', {
+    records: entries,
+    metadata: { pageSize: 10, pageNumber: 1, totalCount: entries.length, totalPages: 1 },
+  });
+  api.mock(`GET /api/entries/schedules/${report.id}/summary`, emptyEntrySummary);
+}
+
+// LEGLINK-1216: the report is still there, with its status and history; only its clinical data is going or gone.
+for (const [retentionStatus, notice, badge] of [
+  ['Scrubbed', "This report's clinical data has been removed under the data retention policy. The report and its history are kept.", 'Clinical data removed'],
+  ['PendingDeletion', "This report's clinical data is pending deletion and can no longer be downloaded. The report and its history are kept.", 'Clinical data pending deletion'],
+]) {
+  test(`${retentionStatus}: the report says what happened to its clinical data and keeps its status`, async ({ page, api }) => {
+    mockReportView(api, retentionStatus);
+    await page.goto(path);
+
+    await expect(page.getByTestId('retention-notice')).toHaveText(notice);
+    await expect(page.getByTestId('retention-notice')).toHaveAttribute('role', 'status');
+    await expect(page.getByTestId('retention-status')).toHaveText(badge);
+    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+  });
+}
+
+test('a report that has never been in a cleanup shows no retention notice or badge', async ({ page, api }) => {
+  mockReportView(api, 'None');
+  await page.goto(path);
+
+  await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+  await expect(page.getByTestId('retention-notice')).toHaveCount(0);
+  await expect(page.getByTestId('retention-status')).toHaveCount(0);
+});
+
+// The patient dialog has no schedule of its own: it knows the status only because the report view passes it.
+test('the patient dialog disables the evaluation input download once the clinical data has been removed', async ({ page, api }) => {
+  const reason = "Unavailable: this report's clinical data has been removed.";
+  mockReportView(api, 'Scrubbed', [patientEntry]);
+  await page.goto(path);
+
+  await page.getByRole('button', { name: 'View Details' }).click();
+
+  const control = page.getByTestId('download-measure-eval-input-control');
+  await expect(control.getByRole('button')).toBeDisabled();
+  await expect(control.getByRole('button')).toHaveAccessibleName(reason);
+  await expect(control).toHaveAttribute('tabindex', '0');
+  await expect(control).toHaveAttribute('aria-label', reason);
+  await control.hover();
+  await expect(page.locator('.mat-mdc-tooltip-surface')).toHaveText(reason);
+});
+
+test('the patient dialog offers the evaluation input download for a report that has never been in a cleanup', async ({ page, api }) => {
+  mockReportView(api, 'None', [patientEntry]);
+  await page.goto(path);
+
+  await page.getByRole('button', { name: 'View Details' }).click();
+
+  const control = page.getByTestId('download-measure-eval-input-control');
+  await expect(control.getByRole('button', { name: 'Download Measure Eval Input' })).toBeEnabled();
+  await expect(control).not.toHaveAttribute('tabindex');
+});
