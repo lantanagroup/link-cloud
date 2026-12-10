@@ -8,11 +8,14 @@ using LantanaGroup.Link.Report.Domain.Models;
 using LantanaGroup.Link.Report.Domain;
 using LantanaGroup.Link.Report.Models;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using LinqKit;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using SqlClientException = Microsoft.Data.SqlClient.SqlException;
 using System.Diagnostics;
 using System.Linq.Expressions;
 
@@ -32,6 +35,8 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         Task<ReportEntryModel> UpdateAsync(ReportEntryModel model, CancellationToken cancellationToken);
 
         Task<ReportEntryModel> AddAsync(ReportEntryModel model, CancellationToken cancellationToken);
+
+        Task<ReportEntryModel> GetOrCreateAsync(ReportEntryModel model, CancellationToken cancellationToken);
 
         Task AddRangeAsync(IEnumerable<ReportEntryModel> models, CancellationToken cancellationToken);
 
@@ -83,12 +88,15 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         private readonly ReportDbContext _dbContext;
         private readonly IReportServiceMetrics _metrics;
         private readonly ILogger<ReportEntryManager> _logger;
+        private readonly IReportScheduledManager _reportScheduledManager;
 
-        public ReportEntryManager(ReportDbContext dbContext, IReportServiceMetrics metrics, ILogger<ReportEntryManager> logger)
+        public ReportEntryManager(ReportDbContext dbContext, IReportServiceMetrics metrics,
+            ILogger<ReportEntryManager> logger, IReportScheduledManager reportScheduledManager)
         {
             _dbContext = dbContext;
             _metrics = metrics;
             _logger = logger;
+            _reportScheduledManager = reportScheduledManager;
         }
 
         private record ReportEntryProjection(
@@ -100,6 +108,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             string PatientId,
             ReportingStatus ReportingStatus,
             SubmissionStatus? SubmissionStatus,
+            PatientReportingStatus? PatientReportingStatus,
+            DateTime? PatientReportingStatusUpdatedOn,
+            bool? ValidationPassed,
+            long? ValidationMessageCount,
+            DateTime? ValidationResultUpdatedOn,
             DateTime? SubmitReportDateTime,
             string? AggregateReportUri,
             string? AggregateReportBlobName,
@@ -152,6 +165,15 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 PatientId = proj.PatientId,
                 ReportingStatus = proj.ReportingStatus,
                 SubmissionStatus = proj.SubmissionStatus,
+                PatientReportingStatus = proj.PatientReportingStatus,
+                PatientReportingStatusUpdatedOn = proj.PatientReportingStatusUpdatedOn is { } statusUpdatedOn
+                    ? DateTime.SpecifyKind(statusUpdatedOn, DateTimeKind.Utc)
+                    : null,
+                ValidationPassed = proj.ValidationPassed,
+                ValidationMessageCount = proj.ValidationMessageCount,
+                ValidationResultUpdatedOn = proj.ValidationResultUpdatedOn is { } validationUpdatedOn
+                    ? DateTime.SpecifyKind(validationUpdatedOn, DateTimeKind.Utc)
+                    : null,
                 SubmitReportDateTime = proj.SubmitReportDateTime,
                 AggregateReportUri = proj.AggregateReportUri,
                 AggregateReportBlobName = proj.AggregateReportBlobName,
@@ -211,6 +233,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 PatientId = entry.PatientId,
                 ReportingStatus = entry.ReportingStatus,
                 SubmissionStatus = entry.SubmissionStatus,
+                PatientReportingStatus = entry.PatientReportingStatus,
+                PatientReportingStatusUpdatedOn = entry.PatientReportingStatusUpdatedOn,
+                ValidationPassed = entry.ValidationPassed,
+                ValidationMessageCount = entry.ValidationMessageCount,
+                ValidationResultUpdatedOn = entry.ValidationResultUpdatedOn,
                 SubmitReportDateTime = entry.SubmitReportDateTime,
                 AggregateReportUri = entry.AggregateReportUri,
                 AggregateReportBlobName = entry.AggregateReportBlobName,
@@ -281,6 +308,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     e.PatientId,
                     e.ReportingStatus,
                     e.SubmissionStatus,
+                    e.PatientReportingStatus,
+                    e.PatientReportingStatusUpdatedOn,
+                    e.ValidationPassed,
+                    e.ValidationMessageCount,
+                    e.ValidationResultUpdatedOn,
                     e.SubmitReportDateTime,
                     e.AggregateReportUri,
                     e.AggregateReportBlobName,
@@ -322,6 +354,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     e.PatientId,
                     e.ReportingStatus,
                     e.SubmissionStatus,
+                    e.PatientReportingStatus,
+                    e.PatientReportingStatusUpdatedOn,
+                    e.ValidationPassed,
+                    e.ValidationMessageCount,
+                    e.ValidationResultUpdatedOn,
                     e.SubmitReportDateTime,
                     e.AggregateReportUri,
                     e.AggregateReportBlobName,
@@ -363,6 +400,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     e.PatientId,
                     e.ReportingStatus,
                     e.SubmissionStatus,
+                    e.PatientReportingStatus,
+                    e.PatientReportingStatusUpdatedOn,
+                    e.ValidationPassed,
+                    e.ValidationMessageCount,
+                    e.ValidationResultUpdatedOn,
                     e.SubmitReportDateTime,
                     e.AggregateReportUri,
                     e.AggregateReportBlobName,
@@ -476,7 +518,6 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             foreach (var orphan in existingMeasureReports)
                 entity.MeasureReports.Remove(orphan);
 
-            _dbContext.Update(entity);
             await PersistAsync(entity.FacilityId, cancellationToken);
             if (reportingFrom != null && reportingTo != null)
                 _metrics.IncrementStatusTransition(entity.FacilityId, reportingFrom, reportingTo);
@@ -489,6 +530,33 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         {
             await AddRangeAsync(new[] { model }, cancellationToken);
             return model;
+        }
+
+        public async Task<ReportEntryModel> GetOrCreateAsync(ReportEntryModel model, CancellationToken cancellationToken)
+        {
+            var existing = await GetEntry(model.ReportScheduleId, model.PatientId, cancellationToken);
+            if (existing != null)
+            {
+                return existing;
+            }
+
+            try
+            {
+                return await AddAsync(model, cancellationToken);
+            }
+            catch (DbUpdateException exception) when (IsSchedulePatientUniqueConstraintViolation(exception))
+            {
+                // The failed insert remains tracked as Added; clear it before loading the winning row.
+                _dbContext.ChangeTracker.Clear();
+
+                var concurrentEntry = await GetEntry(model.ReportScheduleId, model.PatientId, cancellationToken);
+                if (concurrentEntry == null)
+                {
+                    throw;
+                }
+
+                return concurrentEntry;
+            }
         }
 
         public async Task AddRangeAsync(IEnumerable<ReportEntryModel> models, CancellationToken cancellationToken)
@@ -540,9 +608,12 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 entities.Add(entity);
             }
 
+            await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
             await _dbContext.ReportEntry.AddRangeAsync(entities, cancellationToken);
+            _reportScheduledManager.RequestStatusRefresh(entities.Select(entry => entry.ReportScheduleId).Distinct().ToArray());
             var facilityId = entities[0].FacilityId;
             await PersistAsync(facilityId, cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
 
             var entityArray = entities.ToArray();
             int index = 0;
@@ -550,6 +621,32 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             {
                 model.Id = entityArray[index++].Id;
             }
+        }
+
+        private static bool IsSchedulePatientUniqueConstraintViolation(DbUpdateException exception)
+        {
+            for (Exception? current = exception; current != null; current = current.InnerException)
+            {
+                if (current is SqlClientException { Number: 2601 } sqlException
+                    && sqlException.Message.Contains("IX_ReportEntries_Schedule_Patient", StringComparison.Ordinal))
+                {
+                    return true;
+                }
+
+                if (current is SqliteException
+                    {
+                        SqliteErrorCode: 19,
+                        SqliteExtendedErrorCode: 2067
+                    } sqliteException
+                    && sqliteException.Message.Contains(
+                        "ReportEntry.ReportScheduleId, ReportEntry.PatientId",
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private async Task PersistAsync(string facilityId, CancellationToken cancellationToken)
@@ -568,28 +665,21 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         public async Task<ReportEntryModel> UpdateAsyncWithConsumerResult(MeasureReportGeneratedValue consumerValue, CancellationToken cancellationToken = default)
         {
             var scheduleId = Guid.Parse(consumerValue.ReportTrackingId);
-            var model = await GetEntry(scheduleId, consumerValue.PatientId, cancellationToken);
-
             // It's possible to receive a MeasureReportGenerated event for a
             // (schedule, patient) combination that does not yet have a
             // ReportEntry record — for example when a patient only has a
             // Discharge event (handled by QueryDispatch) without an Admit event
             // ever being processed by the Report service's PatientEventListener.
             // In that case create a new entry rather than failing the message.
-            if (model == null)
+            var model = await GetOrCreateAsync(new ReportEntryModel
             {
-                model = new ReportEntryModel
-                {
-                    PatientId = consumerValue.PatientId,
-                    FacilityId = consumerValue.FacilityId,
-                    ReportScheduleId = scheduleId,
-                    ReportingStatus = ReportingStatus.PatientIdentified,
-                    CreateDate = DateTime.UtcNow,
-                    MeasureReports = new List<EntryMeasureReportModel>()
-                };
-
-                await AddAsync(model, cancellationToken);
-            }
+                PatientId = consumerValue.PatientId,
+                FacilityId = consumerValue.FacilityId,
+                ReportScheduleId = scheduleId,
+                ReportingStatus = ReportingStatus.PatientIdentified,
+                CreateDate = DateTime.UtcNow,
+                MeasureReports = new List<EntryMeasureReportModel>()
+            }, cancellationToken);
 
             var measureEntry = model.MeasureReports.FirstOrDefault(x => x.ReportType == consumerValue.ReportType);
             if (measureEntry == null)
@@ -778,6 +868,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 e.PatientId,
                 e.ReportingStatus,
                 e.SubmissionStatus,
+                e.PatientReportingStatus,
+                e.PatientReportingStatusUpdatedOn,
+                e.ValidationPassed,
+                e.ValidationMessageCount,
+                e.ValidationResultUpdatedOn,
                 e.SubmitReportDateTime,
                 e.AggregateReportUri,
                 e.AggregateReportBlobName,
@@ -821,7 +916,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         {
             var entries = await _dbContext.ReportEntry
                 .Where(x => x.ReportScheduleId == reportScheduleId)
-                .Select(e => new { e.ReportingStatus, e.SubmissionStatus, e.MeasureReports })
+                .Select(e => new { e.ReportingStatus, e.SubmissionStatus, e.PatientReportingStatus, e.MeasureReports })
                 .ToListAsync(cancellationToken);
 
             var summary = new ReportEntrySummary();
@@ -842,6 +937,13 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     summary.SubmissionStatusCounts[submissionStatusKey] = summary.SubmissionStatusCounts.GetValueOrDefault(submissionStatusKey) + 1;
                 else
                     summary.SubmissionStatusCounts[submissionStatusKey] = 1;
+
+                if (entry.PatientReportingStatus is { } patientReportingStatus)
+                {
+                    var statusKey = patientReportingStatus.ToString();
+                    summary.PatientReportingStatusCounts[statusKey] =
+                        summary.PatientReportingStatusCounts.GetValueOrDefault(statusKey) + 1;
+                }
 
                 if (entry.SubmissionStatus != SubmissionStatus.NotEligable)
                 {

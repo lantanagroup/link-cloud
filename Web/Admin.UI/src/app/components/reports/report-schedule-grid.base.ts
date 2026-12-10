@@ -22,6 +22,11 @@ import {
   scheduleStatusBadgeClass,
   scheduleStatusLabel
 } from '../../interfaces/report/schedule-status';
+import {
+  rerunBlockedReason,
+  retentionStatusBadgeClass,
+  retentionStatusLabel
+} from '../../interfaces/report/retention-status';
 import { PaginationMetadata } from '../../models/pagination-metadata.model';
 import { AggregationService } from '../../services/gateway/aggregation/aggregation.service';
 import { ReportService } from '../../services/gateway/report/report.service';
@@ -81,6 +86,9 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
   readonly canCleanUp = canCleanUpScheduleStatus;
   readonly canRestore = canRestoreScheduleStatus;
   readonly restoreBlockedReason = RESTORE_BLOCKED_REASON;
+  readonly retentionLabel = retentionStatusLabel;
+  readonly retentionBadgeClass = retentionStatusBadgeClass;
+  readonly rerunBlockedReason = rerunBlockedReason;
   readonly frequencyOptions = ['Monthly', 'Weekly', 'Daily', 'Adhoc'];
 
   currentSortBy = 'CreateDate';

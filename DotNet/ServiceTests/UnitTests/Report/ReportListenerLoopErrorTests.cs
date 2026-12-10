@@ -27,9 +27,8 @@ using Task = System.Threading.Tasks.Task;
 namespace UnitTests.Report;
 
 /// <summary>
-/// Covers how each Report listener handles an error outside message handling: a record that can't be consumed goes
-/// to the error topic for the facility its headers or key name, and its offset is committed. The loop itself is
-/// covered by KafkaListenerServiceTests.
+/// Covers Report listener startup configuration and how listeners handle errors outside message handling.
+/// The shared loop itself is covered by KafkaListenerServiceTests.
 /// </summary>
 [Trait("Category", "UnitTests")]
 public class ReportListenerLoopErrorTests
@@ -43,6 +42,52 @@ public class ReportListenerLoopErrorTests
     });
 
     private static readonly ServiceInformation Report = new() { ServiceConfigName = "Report" };
+
+    [Fact]
+    public async Task ReportStatusUpdated_StartsFromEarliestWhenPartitionHasNoCommittedOffset()
+    {
+        using var consumer = new ScriptedConsumer<ReportStatusUpdatedKey, ReportStatusUpdatedValue>();
+        var factory = new Mock<IKafkaConsumerFactory<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>();
+        factory.Setup(mock => mock.CreateConsumer(It.IsAny<ConsumerConfig>(), null, null))
+            .Returns(consumer.Mock.Object);
+        using var listener = new ReportStatusUpdatedListener(
+            factory.Object,
+            Mock.Of<IDeadLetterExceptionHandler<ReportStatusUpdatedListener, ReportStatusUpdatedKey, ReportStatusUpdatedValue>>(),
+            Mock.Of<ITransientExceptionHandler<ReportStatusUpdatedListener, ReportStatusUpdatedKey, ReportStatusUpdatedValue>>(),
+            Report,
+            Mock.Of<IServiceScopeFactory>(),
+            Mock.Of<ILogger<ReportStatusUpdatedListener>>());
+
+        await consumer.RunAsync(listener);
+
+        factory.Verify(mock => mock.CreateConsumer(
+            It.Is<ConsumerConfig>(config => config.AutoOffsetReset == AutoOffsetReset.Earliest), null, null), Times.Once);
+        consumer.Mock.Verify(mock => mock.Subscribe(nameof(KafkaTopic.ReportStatusUpdated)), Times.Once);
+    }
+
+    [Fact]
+    public async Task ReportStatusUpdated_RecordCannotBeConsumed_DeadLettersWithoutFacilityAndCommitsNextOffset()
+    {
+        using var consumer = new ScriptedConsumer<ReportStatusUpdatedKey, ReportStatusUpdatedValue>();
+        var deadLetter = new Mock<IDeadLetterExceptionHandler<ReportStatusUpdatedListener, ReportStatusUpdatedKey, ReportStatusUpdatedValue>>();
+        var topic = nameof(KafkaTopic.ReportStatusUpdated);
+        var unreadable = WithFacilityHeader<ReportStatusUpdatedKey, ReportStatusUpdatedValue>(topic, 3);
+        consumer.ThenThrow(unreadable);
+        using var listener = new ReportStatusUpdatedListener(
+            Factory(consumer),
+            deadLetter.Object,
+            Mock.Of<ITransientExceptionHandler<ReportStatusUpdatedListener, ReportStatusUpdatedKey, ReportStatusUpdatedValue>>(),
+            Report,
+            Mock.Of<IServiceScopeFactory>(),
+            Mock.Of<ILogger<ReportStatusUpdatedListener>>());
+
+        await consumer.RunAsync(listener);
+
+        deadLetter.Verify(handler => handler.HandleConsumeException(unreadable, string.Empty), Times.Once);
+        var nextOffset = new TopicPartitionOffset(topic, 0, 4);
+        consumer.Mock.Verify(mock => mock.Commit(It.Is<IEnumerable<TopicPartitionOffset>>(
+            offsets => offsets.Single().Equals(nextOffset))), Times.Once);
+    }
 
     [Fact]
     public async Task GenerateReport_RecordCannotBeConsumed_DeadLettersItForTheHeaderFacility()
