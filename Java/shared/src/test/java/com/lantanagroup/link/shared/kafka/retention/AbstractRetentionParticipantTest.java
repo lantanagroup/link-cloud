@@ -2,7 +2,7 @@ package com.lantanagroup.link.shared.kafka.retention;
 
 import com.lantanagroup.link.shared.config.KafkaRetryConfig;
 import com.lantanagroup.link.shared.exceptions.ValidationException;
-import com.lantanagroup.link.shared.kafka.RetryTopicRecovererFactory;
+import com.lantanagroup.link.shared.kafka.Headers;
 import com.lantanagroup.link.shared.kafka.Topics;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckComplete;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckRequested;
@@ -277,9 +277,8 @@ class AbstractRetentionParticipantTest {
 
         RetentionCompletionProducer realProducer =
                 new RetentionCompletionProducer(SERVICE_NAME, FAILURE_DESCRIPTION, replies);
-        TestParticipant wired = new TestParticipant(deletion, realProducer, RetryTopicRecovererFactory.create(
-                deadLetters, Topics.RETENTION_CHECK_REQUESTED_RETRY, Topics.RETENTION_CHECK_REQUESTED_ERROR,
-                threeAttempts, Set.of(ValidationException.class), realProducer::sendAllFailed, null));
+        TestParticipant wired = new TestParticipant(deletion, realProducer, RetentionParticipantRecoverers.create(
+                deadLetters, threeAttempts, Set.of(ValidationException.class), realProducer));
         ConsumerRecord<String, RetentionCheckRequested> lastAttempt =
                 record(request(RetentionMode.SCRUB, FIRST_REPORT, SECOND_REPORT, THIRD_REPORT));
         lastAttempt.headers().add(RetryTopicHeaders.DEFAULT_HEADER_ATTEMPTS,
@@ -329,6 +328,32 @@ class AbstractRetentionParticipantTest {
 
         verify(deletion).delete(FACILITY_ID, FIRST_REPORT, RetentionMode.SCRUB);
         verify(completionProducer).send(anyString(), anyList());
+    }
+
+    @Test
+    void retryThatAnotherServiceAskedFor_isIgnored_withNoReply() {
+        // Its participants were never narrowed, so only the header says whose retry it is.
+        participant.process(retry(request(RetentionMode.SCRUB, FIRST_REPORT), "Validation"));
+        participant.process(retry(null, "Validation"));
+
+        verifyNoInteractions(deletion);
+        verifyNothingSent();
+    }
+
+    @Test
+    void retryThatThisServiceAskedFor_isProcessed() {
+        participant.process(retry(request(RetentionMode.SCRUB, FIRST_REPORT), SERVICE_NAME));
+
+        verify(deletion).delete(FACILITY_ID, FIRST_REPORT, RetentionMode.SCRUB);
+        verify(completionProducer).send(anyString(), anyList());
+    }
+
+    private static ConsumerRecord<String, RetentionCheckRequested> retry(
+            RetentionCheckRequested request, String exceptionService) {
+        ConsumerRecord<String, RetentionCheckRequested> record =
+                new ConsumerRecord<>(Topics.RETENTION_CHECK_REQUESTED_RETRY, 0, 0L, CLEANUP_ID, request);
+        record.headers().add(Headers.EXCEPTION_SERVICE, Headers.getBytes(exceptionService));
+        return record;
     }
 
     @Test

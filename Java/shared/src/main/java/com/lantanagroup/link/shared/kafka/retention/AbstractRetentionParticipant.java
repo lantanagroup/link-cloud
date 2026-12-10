@@ -28,6 +28,8 @@ import java.util.concurrent.CancellationException;
  * <p>The rules it follows are the contract's (dev-docs/retention-events.md links it):
  * <ul>
  *   <li>A request whose {@code Participants} list names other services is ignored, with no reply.</li>
+ *   <li>A retry that another service asked for is ignored too. All participants read the same {@code -Retry} topic;
+ *       see {@link RetentionRetryRouting}.</li>
  *   <li>A request is never skipped because its cleanup id was seen before. Re-sends and retries reuse the id, and a
  *       report already finished deletes nothing and is reported Completed with 0.</li>
  *   <li>One report failing does not stop the others. It is reported Failed with the count deleted before the
@@ -81,6 +83,10 @@ public abstract class AbstractRetentionParticipant extends AbstractAsyncConsumer
 
     @Override
     protected final void process(ConsumerRecord<String, RetentionCheckRequested> record) {
+        if (RetentionRetryRouting.isForeignRetry(record, completionProducer.getServiceName())) {
+            logger.debug("Ignoring a retention retry that another service asked for");
+            return;
+        }
         RetentionCheckRequested request = record.value();
         if (request == null) {
             throw new ValidationException("The retention request has no value");
