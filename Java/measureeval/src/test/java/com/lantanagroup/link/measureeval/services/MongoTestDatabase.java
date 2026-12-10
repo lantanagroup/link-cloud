@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit;
  * behave like Cosmos DB: it never throttles, and it accepts compound indexes over arrays, which Cosmos DB does not.
  */
 class MongoTestDatabase implements AutoCloseable {
-    private static final String NAME = "measureeval-test";
+    static final String NAME = "measureeval-test";
 
     final MongoTemplate template;
 
@@ -27,9 +27,12 @@ class MongoTestDatabase implements AutoCloseable {
     private final List<String> commands = new CopyOnWriteArrayList<>();
 
     MongoTestDatabase(GenericContainer<?> mongo) {
+        this("mongodb://%s:%d".formatted(mongo.getHost(), mongo.getMappedPort(27017)));
+    }
+
+    MongoTestDatabase(String uri) {
         client = MongoClients.create(MongoClientSettings.builder()
-                .applyConnectionString(new ConnectionString(
-                        "mongodb://%s:%d".formatted(mongo.getHost(), mongo.getMappedPort(27017))))
+                .applyConnectionString(new ConnectionString(uri))
                 .applyToClusterSettings(cluster -> cluster.serverSelectionTimeout(5, TimeUnit.SECONDS))
                 .addCommandListener(new CommandListener() {
                     @Override
@@ -50,8 +53,12 @@ class MongoTestDatabase implements AutoCloseable {
 
     void reset() {
         stopFailing();
-        client.getDatabase(NAME).drop();
+        drop();
         commands.clear();
+    }
+
+    void drop() {
+        client.getDatabase(NAME).drop();
     }
 
     long commandCount(String name) {
