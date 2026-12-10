@@ -120,11 +120,15 @@ public class ReportScheduleCommitRetryTests(ReportSqlServerIntegrationTestFixtur
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task CreateWithGeneratedId_TransientCommitFailure_ReturnsTheOneCommittedSchedule(bool beforeCommit, bool requestStatusRefresh)
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, true)]
+    [InlineData(false, true, true)]
+    [InlineData(true, true, true)]
+    public async Task CreateWithGeneratedId_TransientCommitFailure_ReturnsTheOneCommittedSchedule(
+        bool beforeCommit, bool requestStatusRefresh, bool preallocateId)
     {
         var interceptor = new FailFirstCommit(beforeCommit);
         var options = new DbContextOptionsBuilder<ReportDbContext>()
@@ -142,12 +146,24 @@ public class ReportScheduleCommitRetryTests(ReportSqlServerIntegrationTestFixtur
             ReportTypes = ["test-report-type"]
         };
 
+        if (preallocateId)
+        {
+            // The ad hoc listener assigns the ID before constructing the storage path and patient entries.
+            model.EnsureCreationId();
+            var generatedId = model.Id;
+            Assert.NotEqual(Guid.Empty, generatedId);
+            model.EnsureCreationId();
+            Assert.Equal(generatedId, model.Id);
+        }
+
         var result = requestStatusRefresh
             ? await manager.AddWithStatusRefreshAsync(model, CancellationToken.None)
             : await manager.AddAsync(model, CancellationToken.None);
 
         Assert.Equal(beforeCommit ? 2 : 1, interceptor.AttemptCount);
         Assert.NotEqual(Guid.Empty, result.Id);
+        if (preallocateId)
+            Assert.Equal(model.Id, result.Id);
 
         await using var readContext = new ReportDbContext(options);
         var schedule = await readContext.ReportSchedule.Include(item => item.ReportTypes)
@@ -184,6 +200,10 @@ public class ReportScheduleCommitRetryTests(ReportSqlServerIntegrationTestFixtur
             ReportEndDate = DateTimeOffset.UtcNow,
             ReportTypes = ["test-report-type"]
         };
+
+        var suppliedId = model.Id;
+        model.EnsureCreationId();
+        Assert.Equal(suppliedId, model.Id);
 
         await Assert.ThrowsAsync<TimeoutException>(() => requestStatusRefresh
             ? manager.AddWithStatusRefreshAsync(model, CancellationToken.None)
