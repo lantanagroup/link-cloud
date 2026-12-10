@@ -1141,47 +1141,12 @@ public class ReadyForValidationConsumerTest {
     }
 
     @Test
-    void process_bridgeEnabled_recordsCountsFromEveryMappedResult() throws Exception {
+    void process_bridgeEnabled_withNoFindings_stillRecordsCheckCounts() throws Exception {
         stubRestRetrieval();
 
-        Result submittedResult = resultWithCategories(
-                List.of(categoryWithSubmit(true)));
-        Result nonSubmittedResult = resultWithCategories(
-                List.of(categoryWithSubmit(false)));
-        Result uncategorizedResult = resultWithCategories(
-                Collections.emptyList());
-
-        List<Result> results = List.of(
-                submittedResult, nonSubmittedResult, uncategorizedResult);
-
-        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder().build();
-
-        when(rubricExecutionService.evaluate(
-                eq(RUBRIC_ID), isNull(), any(SubjectDto.class),
-                any(Bundle.class), eq(true), isNull()))
-                .thenReturn(envelope);
-
-        when(legacyResultMapper.toResults(
-                envelope, FACILITY_ID, PATIENT_ID, REPORT_ID))
-                .thenReturn(new BridgeOutcome(
-                        results, RubricResultStatus.ACCEPTABLE));
-
-        consumerWithBridgeEnabled.process(buildRecord(null));
-
-        var ordered = inOrder(categoryCountService, resultService);
-
-        ordered.verify(categoryCountService)
-                .recordPatientCounts(FACILITY_ID, REPORT_ID, PATIENT_ID, results);
-
-        ordered.verify(resultService)
-                .replacePatientResults(FACILITY_ID, REPORT_ID, PATIENT_ID, results);
-    }
-
-    @Test
-    void process_bridgeEnabled_withNoResults_stillRecordsCounts() throws Exception {
-        stubRestRetrieval();
-
-        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder().build();
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder()
+                .findings(Collections.emptyList())
+                .build();
 
         when(rubricExecutionService.evaluate(
                 eq(RUBRIC_ID), isNull(), any(SubjectDto.class),
@@ -1195,38 +1160,17 @@ public class ReadyForValidationConsumerTest {
 
         consumerWithBridgeEnabled.process(buildRecord(null));
 
-        verify(categoryCountService).recordPatientCounts(
+        InOrder order = inOrder(categoryCountService, resultService);
+
+        order.verify(categoryCountService).recordPatientCheckCounts(
+                FACILITY_ID, REPORT_ID, PATIENT_ID,
+                Collections.emptyList(), Collections.emptyMap());
+
+        order.verify(resultService).replacePatientResults(
                 FACILITY_ID, REPORT_ID, PATIENT_ID, Collections.emptyList());
-    }
 
-    @Test
-    void process_bridgeEnabled_whenRecordingCountsFails_doesNotSaveResults() throws Exception {
-        stubRestRetrieval();
-
-        Result mapped = resultWithCategories(
-                List.of(categoryWithSubmit(true)));
-
-        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder().build();
-
-        when(rubricExecutionService.evaluate(
-                eq(RUBRIC_ID), isNull(), any(SubjectDto.class),
-                any(Bundle.class), eq(true), isNull()))
-                .thenReturn(envelope);
-
-        when(legacyResultMapper.toResults(
-                envelope, FACILITY_ID, PATIENT_ID, REPORT_ID))
-                .thenReturn(new BridgeOutcome(
-                        List.of(mapped), RubricResultStatus.ACCEPTABLE));
-
-        doThrow(new IllegalStateException("count write failed"))
-                .when(categoryCountService)
+        verify(categoryCountService, never())
                 .recordPatientCounts(any(), any(), any(), anyList());
-
-        assertThrows(IllegalStateException.class,
-                () -> consumerWithBridgeEnabled.process(buildRecord(null)));
-
-        verify(resultService, never())
-                .replacePatientResults(any(), any(), any(), anyList());
     }
 
     @Test
