@@ -93,7 +93,7 @@ namespace LantanaGroup.Link.DataAcquisition.Domain.Application.Services
             catch (HttpRequestException ex)
             {
                 _logger.LogError(ex, "Unable to connect to FHIR server {FhirServerUrl}", metadataUrl.SanitizeForLog());
-                throw new FhirConnectionFailedException($"Unable to connect to the FHIR server at {metadataUrl}.", ex);
+                throw new FhirConnectionFailedException(DescribeTransportFailure(metadataUrl, ex.HttpRequestError), ex);
             }
 
             if (!isSuccessStatusCode)
@@ -133,6 +133,28 @@ namespace LantanaGroup.Link.DataAcquisition.Domain.Application.Services
             }
 
             return new FhirServerConnectionResult(true);
+        }
+
+        /// <summary>
+        /// Says which kind of transport failure stopped the request, where the runtime knows. A
+        /// mistyped host, a blocked or stopped server and a certificate problem are each fixed by
+        /// someone different, and the person reading this is filling in an onboarding form. The
+        /// text is fixed copy: the underlying exception message stays in the log.
+        /// </summary>
+        private static string DescribeTransportFailure(string metadataUrl, HttpRequestError error)
+        {
+            var failure = $"Unable to connect to the FHIR server at {metadataUrl}";
+
+            return error switch
+            {
+                HttpRequestError.NameResolutionError =>
+                    $"{failure}: the host name could not be found. Check the URL for a typo.",
+                HttpRequestError.ConnectionError =>
+                    $"{failure}: the server could not be reached. It may be stopped, or a firewall may be blocking the connection.",
+                HttpRequestError.SecureConnectionError =>
+                    $"{failure}: a secure (TLS) connection could not be established. Check the server's certificate.",
+                _ => $"{failure}."
+            };
         }
     }
 }
