@@ -144,6 +144,8 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IKafkaConsumerFactory<ResourceKey, MappingOutcomeEvaluatedValue>, KafkaConsumerFactory<ResourceKey, MappingOutcomeEvaluatedValue>>();
     builder.Services.AddTransient<IKafkaConsumerFactory<string, RetentionCheckCompleteValue>,
                                   KafkaConsumerFactory<string, RetentionCheckCompleteValue>>();
+    builder.Services.AddTransient<IKafkaConsumerFactory<string, RetentionCheckRequestedValue>,
+                                  KafkaConsumerFactory<string, RetentionCheckRequestedValue>>();
 
     builder.Services.AddTransient<IRetryModelFactory, RetryModelFactory>();
 
@@ -170,6 +172,10 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IKafkaProducerFactory<string, RetentionCheckCompleteValue>,
                                   KafkaProducerFactory<string, RetentionCheckCompleteValue>>();
 
+    // Republishes a failed RetentionCheckRequested onto its -Error and -Retry topics.
+    builder.Services.AddTransient<IKafkaProducerFactory<string, RetentionCheckRequestedValue>,
+                                  KafkaProducerFactory<string, RetentionCheckRequestedValue>>();
+
     builder.Services.AddTransient<IEntityRepository<ReportSchedule>, EntityRepository<ReportSchedule, ReportDbContext>>();
     builder.Services.AddTransient<IEntityRepository<ReportEntry>, EntityRepository<ReportEntry, ReportDbContext>>();
     builder.Services.AddTransient<IEntityRepository<ReportPopulation>, EntityRepository<ReportPopulation, ReportDbContext>>();
@@ -188,6 +194,14 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.TryAddSingleton(StuckReportSettings.FromConfiguration(builder.Configuration));
     builder.Services.AddTransient<IRetentionCleanupManager, RetentionCleanupManager>();
     builder.Services.AddTransient<IRetentionEligibilityQuery, RetentionEligibilityQuery>();
+
+    // Report's own part in a retention cleanup, as one of its participants.
+    builder.Services.AddSingleton(RetentionParticipantSettings.FromConfiguration(builder.Configuration));
+    builder.Services.AddTransient<IReportRetentionScrubber, ReportRetentionScrubber>();
+    builder.Services.AddSingleton<RetentionCheckCompleteProducer>();
+    builder.Services.AddSingleton(sp => sp
+        .GetRequiredService<IKafkaProducerFactory<string, RetentionCheckCompleteValue>>()
+        .CreateProducer(new ProducerConfig()));
 
     builder.Services.AddPipelineAbortRegistry(builder.Configuration);
 
@@ -260,6 +274,7 @@ static void RegisterServices(WebApplicationBuilder builder)
             KafkaTopic.ValidationCompleteRetry.GetStringValue(),
             KafkaTopic.MappingOutcomeEvaluatedRetry.GetStringValue(),
             KafkaTopic.RetentionCheckCompleteRetry.GetStringValue(),
+            KafkaTopic.RetentionCheckRequestedRetry.GetStringValue(),
         ]));
 
     // Reconcile the recurring jobs before RetryScheduleService starts the shared scheduler.
@@ -276,6 +291,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddHostedService<MeasureReportGeneratedListener>();
     builder.Services.AddHostedService<MappingOutcomeListener>();
     builder.Services.AddHostedService<RetentionCheckCompleteListener>();
+    builder.Services.AddHostedService<RetentionCheckRequestedListener>();
 
     builder.Services.AddTransient<PatientAggregator>();
     builder.Services.AddTransient<MeasureReportAggregator>();
@@ -285,6 +301,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<DataAcquisitionRequestedProducer>();
     builder.Services.AddTransient<ITenantApiService, TenantApiService>();
     builder.Services.AddSingleton<BlobStorageService>();
+    builder.Services.AddSingleton<IInternalReportStorage>(sp => sp.GetRequiredService<BlobStorageService>());
 
     builder.Services.AddTransient<AuditableEventOccurredProducer>();
 
@@ -318,6 +335,7 @@ static void SetupMiddleware(WebApplication app)
 
     // Report still starts with an invalid threshold; the stuck report warning then uses the default.
     app.Services.GetRequiredService<StuckReportSettings>().LogIfInvalid(app.Logger);
+    app.Services.GetRequiredService<RetentionParticipantSettings>().LogIfInvalid(app.Logger);
 
     app.ConfigureSwagger();
     app.MapHealthChecks("/health", new HealthCheckOptions
