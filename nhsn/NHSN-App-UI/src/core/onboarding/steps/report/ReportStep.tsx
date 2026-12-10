@@ -9,6 +9,7 @@ import {
   ChipMultiSelect,
   DateField,
   HeadingPause,
+  MessageContainer,
   NHSNLoadingIndicator,
   StepActions
 } from '../../../fields';
@@ -226,6 +227,14 @@ export function ReportStep({onNext, onBack}: StepProps) {
   return (
     <div className="report-generate">
           <p className="subtitle">{t('onboarding:report.subtitle')}</p>
+
+          {/* An empty list is a legitimate answer, not a load failure (that one raises a toast),
+              so it gets its own explanation rather than an unexplained empty picker. */}
+          {!measuresError && availableMeasures.length === 0 && (
+            <MessageContainer type="info" showIcon>
+              <p>{t('onboarding:report.messages.noMeasuresAvailable')}</p>
+            </MessageContainer>
+          )}
 
           <ChipMultiSelect
             id="reportMeasures"

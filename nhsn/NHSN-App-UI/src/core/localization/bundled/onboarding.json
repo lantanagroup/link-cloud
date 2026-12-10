@@ -485,7 +485,8 @@
       "incomplete": "Please complete all fields before continuing.",
       "requestError": "Unable to request the report.",
       "requested": "Report {{reportId}} requested.",
-      "measuresLoadError": "Your facility's available measures could not be retrieved."
+      "measuresLoadError": "Your facility's available measures could not be retrieved.",
+      "noMeasuresAvailable": "Your facility has no measures available to report on yet, so a test report cannot be generated."
     },
     "errors": {
       "measuresRequired": "Select at least one measure.",

@@ -20,5 +20,9 @@ public interface IReportingPlanGateway
     /// period, creating the measure mapping first if DMRP has none yet. Returns <c>false</c> (not
     /// an error) when the facility is already enrolled for this period.
     /// </summary>
+    /// <remarks>
+    /// The facility must already exist in Tenant: DMRP rejects a plan for a facility it cannot
+    /// find, and that rejection surfaces here as a failure.
+    /// </remarks>
     Task<bool> EnsureFacilityEnrolledInMeasureAsync(string facilityId, CancellationToken cancellationToken = default);
 }
