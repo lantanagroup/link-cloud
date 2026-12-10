@@ -1,6 +1,9 @@
-﻿using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.SerDes;
 using System.Text.Json.Serialization;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
+using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
 
 namespace LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 
@@ -15,6 +18,7 @@ public class ReportScheduleApiModel
     public DateTime ReportEndDate { get; set; }
     public DateTime? SubmitReportDateTime { get; set; }
     public ScheduleStatus Status { get; set; }
+    public LifecycleReportStatus? ReportStatus { get; set; }
     public AdHocType? AdHocType { get; set; }
     public bool EndOfReportPeriodJobHasRun { get; set; }
     public bool EnableSubmission { get; set; }
@@ -36,6 +40,17 @@ public class ReportScheduleApiModel
     /// Report:StuckReportThreshold. Null when the report is not stuck. Filled only by the schedule search.
     /// </summary>
     public DateTimeOffset? StuckSince { get; set; }
+
+    /// <summary>
+    /// Where the report stands in data retention. Once it is <see cref="ReportRetentionStatus.PendingDeletion"/>
+    /// or <see cref="ReportRetentionStatus.Scrubbed"/>, the report's clinical data may no longer be
+    /// downloaded and the report may not be rerun. The report itself and its history remain.
+    /// </summary>
+    // On the property as well as the enum: a property attribute outranks a converter registered on the
+    // serializer options, and the SDK client registers the stock enum converter, which throws on a name it
+    // does not know.
+    [JsonConverter(typeof(ReportRetentionStatusJsonConverter))]
+    public ReportRetentionStatus RetentionStatus { get; set; }
 }
 
 public class ReportEntryApiModel
@@ -47,6 +62,11 @@ public class ReportEntryApiModel
     public string PatientId { get; set; } = string.Empty;
     public ReportingStatus ReportingStatus { get; set; }
     public SubmissionStatus? SubmissionStatus { get; set; }
+    public PatientReportingStatus? PatientReportingStatus { get; set; }
+    public DateTime? PatientReportingStatusUpdatedOn { get; set; }
+    public bool? ValidationPassed { get; set; }
+    public long? ValidationMessageCount { get; set; }
+    public DateTime? ValidationResultUpdatedOn { get; set; }
     public List<EntryMeasureReportApiModel> MeasureReports { get; set; } = [];
 
     /// <summary>
@@ -224,6 +244,8 @@ public class ReportEntrySummaryApiModel
     public Dictionary<string, int> ReportTypeCounts { get; set; } = [];
     public Dictionary<string, int> ReportingStatusCounts { get; set; } = [];
     public Dictionary<string, int> SubmissionStatusCounts { get; set; } = [];
+    public Dictionary<string, int> PatientReportingStatusCounts { get; set; } = [];
+    public Dictionary<string, int> ResourceTypeCounts { get; set; } = [];
 }
 
 public enum ReportingStatus
@@ -315,6 +337,7 @@ public class ReportSummaryApiModel
     public DateTimeOffset ReportEndDate { get; set; }
     public List<string> ReportTypes { get; set; } = [];
     public ReportStatus Status { get; set; }
+    public LifecycleReportStatus? ReportStatus { get; set; }
     public int PatientCount { get; set; }
     public int InitialPopulationCount { get; set; }
     public DateTime? LastUpdatedDate { get; set; }

@@ -1,6 +1,8 @@
 ﻿using Confluent.Kafka;
+using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Domain.Enums;
 using LantanaGroup.Link.Report.Domain.Managers;
+using LantanaGroup.Link.Report.Jobs;
 using LantanaGroup.Link.Report.Listeners;
 using LantanaGroup.Link.Report.Models;
 using LantanaGroup.Link.Shared.Application.Enums;
@@ -9,7 +11,10 @@ using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Quartz;
+using ReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 using ReportingStatus = LantanaGroup.Link.Report.Domain.Enums.ReportingStatus;
 using Task = System.Threading.Tasks.Task;
 
@@ -264,6 +269,49 @@ public class GenerateReportListenerTests
                     m.Value.ScheduledReports[0].ReportTrackingId == adhocReportId.ToString()),
                 It.IsAny<Action<DeliveryReport<string, DataAcquisitionRequestedValue>>>()),
             Times.Exactly(2));
+    }
+
+    [Theory]
+    [InlineData(false, ReportStatus.Completed)]
+    [InlineData(true, ReportStatus.CompletedNotSubmitted)]
+    public async Task ProcessMessageAsync_RegenerateEmptyReport_QueuesLifecycleRollup(bool bypassSubmission, ReportStatus expectedStatus)
+    {
+        var cancellationToken = CancellationToken.None;
+        using var scope = _fixture.ScopeFactory.CreateScope();
+        var listener = scope.ServiceProvider.GetRequiredService<GenerateReportListener>();
+        var manager = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+        var original = await manager.AddAsync(new ReportScheduleModel
+        {
+            Id = Guid.NewGuid(),
+            FacilityId = "test-facility-regen-empty",
+            ReportStartDate = DateTimeOffset.UtcNow.AddDays(-60),
+            ReportEndDate = DateTimeOffset.UtcNow.AddDays(-30),
+            Frequency = Frequency.Monthly,
+            ReportTypes = { "DE-111" }
+        }, cancellationToken);
+        var regeneratedId = Guid.NewGuid();
+
+        await listener.ProcessMessageAsync(new ConsumeResult<string, GenerateReportValue>
+        {
+            Message = new Message<string, GenerateReportValue>
+            {
+                Key = original.FacilityId,
+                Value = new GenerateReportValue
+                {
+                    ReportId = original.Id,
+                    AdhocReportId = regeneratedId,
+                    Regenerate = true,
+                    BypassSubmission = bypassSubmission
+                }
+            }
+        }, cancellationToken);
+
+        var dbContext = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var job = new ReportScheduleStatusRollupJob(dbContext, NullLogger<ReportScheduleStatusRollupJob>.Instance);
+        await job.Execute(Mock.Of<IJobExecutionContext>());
+
+        var regenerated = await manager.SingleAsync(schedule => schedule.Id == regeneratedId, cancellationToken);
+        Assert.Equal(expectedStatus, regenerated.ReportStatus);
     }
 
     [Fact]

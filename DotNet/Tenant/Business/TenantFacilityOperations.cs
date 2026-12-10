@@ -57,6 +57,10 @@ namespace LantanaGroup.Link.Tenant.Business
                 throw new ArgumentException("The facility being updated has no database id.", nameof(existingFacility));
             }
 
+            // An omitted flag is not a clear. Callers that do not send isTest keep the stored value.
+            if (updatedFacility.IsTest is null)
+                updatedFacility.IsTest = existingFacility.IsTest;
+
             var oldEntity = ToEntity(existingFacility);
             var newEntity = ToEntity(updatedFacility);
 

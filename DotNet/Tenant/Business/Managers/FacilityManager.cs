@@ -190,6 +190,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                         existingFacility.FacilityName = newFacility.FacilityName;
                         existingFacility.NhsnOrgId = newFacility.NhsnOrgId;
                         existingFacility.TimeZone = newFacility.TimeZone;
+                        existingFacility.IsTest = newFacility.IsTest;
                         existingFacility.VendorVersionId = newFacility.VendorVersionId;
                         existingFacility.ScheduledReports.Daily = newFacility.ScheduledReports.Daily;
                         existingFacility.ScheduledReports.Weekly = newFacility.ScheduledReports.Weekly;

@@ -3,6 +3,7 @@ using LantanaGroup.Link.DMRP.Api;
 using LantanaGroup.Link.DMRP.Business;
 using LantanaGroup.Link.DMRP.Models.Exceptions;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
 using LantanaGroup.Link.Shared.Application.Auditing;
@@ -28,6 +29,7 @@ using OpenTelemetry.Trace;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
+using System.Text.Json;
 using static LantanaGroup.Link.Shared.Application.Extensions.Security.BackendAuthenticationServiceExtension;
 
 namespace LantanaGroup.Link.Tenant.Controllers
@@ -120,6 +122,10 @@ namespace LantanaGroup.Link.Tenant.Controllers
         private ObjectResult NotFoundProblem(string detail) => TenantProblem(
             HttpStatusCode.NotFound, "Not Found", TenantProblemTypes.NotFound, detail);
 
+        /// <summary>The resource exists, but its state does not allow the request. RFC 9110 section 15.5.10.</summary>
+        private ObjectResult ConflictProblem(string detail) => TenantProblem(
+            HttpStatusCode.Conflict, "Conflict", TenantProblemTypes.Conflict, detail);
+
         /// <summary>
         /// Get facilities
         /// </summary>
@@ -138,7 +144,7 @@ namespace LantanaGroup.Link.Tenant.Controllers
         [HttpGet(Name = "GetFacilities")]
         public async Task<ActionResult<PagedConfigModel<FacilityModel>>> GetFacilities(string? facilityId,
             string? facilityName, string? timeZone, VendorModel? vendor, string? sortBy, SortOrder? sortOrder,
-            int pageSize = 10, int pageNumber = 1, bool includeDeleted = false,
+            int pageSize = 10, int pageNumber = 1, bool includeDeleted = false, bool? isTest = null,
             CancellationToken cancellationToken = default)
         {
             facilityId = facilityId?.Sanitize();
@@ -151,7 +157,11 @@ namespace LantanaGroup.Link.Tenant.Controllers
                 pageNumber = 1;
             }
 
-            if (string.IsNullOrEmpty(facilityId) && string.IsNullOrEmpty(facilityName))
+            pageSize = FacilityPageSize.Clamp(pageSize);
+
+            if (string.IsNullOrEmpty(sortBy)
+                && string.IsNullOrEmpty(facilityId)
+                && string.IsNullOrEmpty(facilityName))
             {
                 sortBy = "FacilityId";
             }
@@ -170,7 +180,8 @@ namespace LantanaGroup.Link.Tenant.Controllers
                 // facility that the table underneath reported as "not found".
                 PartialMatch = true,
                 TimeZone = timeZone,
-                Vendor = vendor
+                Vendor = vendor,
+                IsTest = isTest
             };
             var pagedFacilityConfigModelDto = await _facilityQueries.PagedSearchAsync(searchModel, sortBy, sortOrder.Value, pageSize, pageNumber, includeDeleted, cancellationToken);
 
@@ -224,6 +235,84 @@ namespace LantanaGroup.Link.Tenant.Controllers
                 Activity.Current?.AddException(ex);
                 _logger.LogError(ex, "Exception Encountered in FacilityController.GetFacilityList");
                 return Problem("An error occurred while getting all facilities", null, 500);
+            }
+        }
+
+        /// <summary>
+        /// Facility id, name, and whether it is a test facility. One payload for a facility page.
+        /// </summary>
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<FacilitySummary>))]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        [HttpGet("summaries")]
+        public async Task<IActionResult> GetFacilitySummaries([FromQuery] string? search, bool includeDeleted = false, CancellationToken cancellationToken = default)
+        {
+            search = search?.Sanitize();
+            try
+            {
+                var summaries = await _facilityQueries.SummariesAsync(search, includeDeleted, cancellationToken);
+                return Ok(summaries);
+            }
+            catch (Exception ex)
+            {
+                Activity.Current?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                Activity.Current?.AddException(ex);
+                _logger.LogError(ex, "Exception Encountered in FacilityController.GetFacilitySummaries");
+                return Problem("An error occurred while getting facilities", null, 500);
+            }
+        }
+
+        /// <summary>
+        /// Per-page facility lookup for a set of facility ids: test flag, NHSN org id, and name.
+        /// Callers stamp a page they already loaded.
+        /// </summary>
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<FacilityFlag>))]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        [HttpPost("flags")]
+        public async Task<IActionResult> FacilityFlags([FromBody] FacilityFlagRequest? request, CancellationToken cancellationToken)
+        {
+            if (!AggregateCountLimits.TryFacilityIds(request?.FacilityIds, out var ids, out var error))
+                return BadRequest(error);
+
+            try
+            {
+                var flags = await _facilityQueries.FlagsAsync(ids ?? [], cancellationToken);
+                return Ok(flags);
+            }
+            catch (Exception ex)
+            {
+                Activity.Current?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                Activity.Current?.AddException(ex);
+                _logger.LogError(ex, "Exception Encountered in FacilityController.FacilityFlags");
+                return Problem("An error occurred while reading facility flags", null, 500);
+            }
+        }
+
+        /// <summary>
+        /// Counts facilities. An optional id set reports how many of those ids exist.
+        /// </summary>
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(FacilityCounts))]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        [HttpPost("counts")]
+        public async Task<IActionResult> CountFacilities(
+            [FromBody] FacilityCountRequest? request,
+            CancellationToken cancellationToken)
+        {
+            if (!AggregateCountLimits.TryFacilityIds(request?.FacilityIds, out var ids, out var error))
+                return BadRequest(error);
+
+            try
+            {
+                var counts = await _facilityQueries.CountAsync(ids, cancellationToken);
+                return Ok(counts);
+            }
+            catch (Exception ex)
+            {
+                Activity.Current?.SetStatus(ActivityStatusCode.Error, ex.Message);
+                Activity.Current?.AddException(ex);
+                _logger.LogError(ex, "Exception encountered in FacilityController.CountFacilities");
+                return Problem("An error occurred while counting facilities", null, 500);
             }
         }
 
@@ -638,16 +727,17 @@ namespace LantanaGroup.Link.Tenant.Controllers
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(GenerateAdhocReportResponse))]
         [ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ProblemDetails))]
         [ProducesResponseType(StatusCodes.Status404NotFound, Type = typeof(ProblemDetails))]
+        [ProducesResponseType(StatusCodes.Status409Conflict, Type = typeof(ProblemDetails))]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         [HttpPost("{facilityId}/RegenerateReport")]
-        public async Task<ActionResult<GenerateAdhocReportResponse>> RegenerateReport(string facilityId, RegenerateReportRequest request)
+        public async Task<ActionResult<GenerateAdhocReportResponse>> RegenerateReport(string facilityId, RegenerateReportRequest request, CancellationToken cancellationToken)
         {
             if (string.IsNullOrWhiteSpace(facilityId))
             {
                 return BadRequestProblem("FacilityId must be provided.");
             }
 
-            if (await _facilityQueries.GetAsync(facilityId, null, CancellationToken.None) == null)
+            if (await _facilityQueries.GetAsync(facilityId, null, cancellationToken) == null)
             {
                 return NotFoundProblem("Facility does not exist.");
             }
@@ -677,7 +767,10 @@ namespace LantanaGroup.Link.Tenant.Controllers
                     httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
                 }
 
-                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                // The 30 seconds bound the calls to Report. The caller's token is linked in, so a caller who has
+                // gone stops the lookup too, and nothing is produced for them.
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                cts.CancelAfter(TimeSpan.FromSeconds(30));
                 var response = await httpClient.GetAsync(requestUrl, cts.Token);
 
                 if (response.StatusCode == HttpStatusCode.NotFound)
@@ -688,7 +781,22 @@ namespace LantanaGroup.Link.Tenant.Controllers
                 if (!response.IsSuccessStatusCode)
                 {
                     throw new Exception(
-                        $"Report Service Call unsuccessful: StatusCode: {response.StatusCode} | Response: {await response.Content.ReadAsStringAsync(CancellationToken.None)} | Query URL: {requestUrl}");
+                        $"Report Service Call unsuccessful: StatusCode: {response.StatusCode} | Response: {await response.Content.ReadAsStringAsync(cts.Token)} | Query URL: {requestUrl}");
+                }
+
+                // A rerun reads the resources a retention cleanup deletes, so it is refused once the report is
+                // pending deletion or scrubbed. A schedule that carries no status has never been in a cleanup.
+                var scheduleJson = await response.Content.ReadAsStringAsync(cts.Token);
+                if (!string.IsNullOrWhiteSpace(scheduleJson))
+                {
+                    using var schedule = JsonDocument.Parse(scheduleJson);
+                    var retentionStatus = ReportRetentionStatusExtensions.ReadRetentionStatus(schedule.RootElement);
+                    if (retentionStatus.ClinicalDataUnavailableDetail() is { } unavailableDetail)
+                    {
+                        _logger.LogInformation("Refused to rerun report {ReportId}: retention status is {RetentionStatus}.",
+                            HtmlInputSanitizer.Sanitize(request.ReportId), retentionStatus);
+                        return ConflictProblem($"{unavailableDetail} The report cannot be rerun.");
+                    }
                 }
 
                 var producerConfig = new ProducerConfig();
@@ -709,7 +817,12 @@ namespace LantanaGroup.Link.Tenant.Controllers
                 };
 
                 await producer.ProduceAsync(KafkaTopic.GenerateReportRequested.ToString(), message,
-                    CancellationToken.None);
+                    cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                // The caller went away. That is not a server error; a timeout on Report still is.
+                throw;
             }
             catch (Exception ex)
             {

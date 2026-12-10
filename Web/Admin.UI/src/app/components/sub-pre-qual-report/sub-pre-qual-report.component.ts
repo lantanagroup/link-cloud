@@ -16,6 +16,7 @@ import {SubPreQualReportSummaryComponent} from './sub-pre-qual-report-summary/su
 import {catchError, forkJoin, of, Subscription, switchMap, tap, throwError} from 'rxjs';
 import {MatTabsModule} from '@angular/material/tabs';
 import {MatProgressSpinnerModule} from '@angular/material/progress-spinner';
+import {downloadBlockedReason, retentionStatusMessage} from '../../interfaces/report/retention-status';
 
 /**
  * Main component for the sub-pre-qual report view
@@ -93,7 +94,20 @@ export class SubPreQualReportComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** What happened to the report's clinical data, or an empty string when nothing has. */
+  get retentionMessage(): string {
+    return retentionStatusMessage(this.reportSummary?.retentionStatus);
+  }
+
+  /** Why the saved findings cannot be downloaded, or an empty string when they can. */
+  get downloadBlockedReason(): string {
+    return downloadBlockedReason(this.reportSummary?.retentionStatus);
+  }
+
   downloadReport(): void {
+    if (this.downloadBlockedReason) {
+      return;
+    }
     this.facilityViewService.downloadValidationResults(this.facilityId, this.submissionId);
   }
 

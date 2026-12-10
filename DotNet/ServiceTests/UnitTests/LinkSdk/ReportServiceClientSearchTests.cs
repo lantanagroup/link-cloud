@@ -67,6 +67,41 @@ public class ReportServiceClientSearchTests
         Assert.Equal(DateTimeOffset.Parse(StuckSince), record.StuckSince);
     }
 
+    [Fact]
+    public async Task SearchFacilitySchedulesAsync_Default_SendsNoStuckFilter()
+    {
+        using var http = new HttpTest();
+        http.RespondWith(() => new StringContent(PageJson, Encoding.UTF8, "application/json"));
+        using var client = CreateClient();
+
+        await client.SearchFacilitySchedulesAsync(new ReportScheduleSearch { FacilityId = "facility-1" });
+
+        var query = new Uri(Assert.Single(http.CallLog).Request.Url.ToString()).Query;
+        Assert.Contains("facilityId=facility-1", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("stuck", query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task SearchFacilitySchedulesAsync_Stuck_AsksForStuckReportsOnly()
+    {
+        using var http = new HttpTest();
+        http.RespondWith(() => new StringContent(PageJson, Encoding.UTF8, "application/json"));
+        using var client = CreateClient();
+
+        var response = await client.SearchFacilitySchedulesAsync(new ReportScheduleSearch
+        {
+            Stuck = true,
+            PageSize = 1,
+            PageNumber = 1
+        });
+
+        var query = new Uri(Assert.Single(http.CallLog).Request.Url.ToString()).Query;
+        Assert.Contains("pageSize=1", query, StringComparison.Ordinal);
+        Assert.Contains("stuck=true", query, StringComparison.Ordinal);
+        Assert.True(response.IsSuccessStatusCode);
+        Assert.Equal(DateTimeOffset.Parse(StuckSince), Assert.Single(response.Body!.Records).StuckSince);
+    }
+
     private static ReportServiceClient CreateClient() =>
         new(
             Options.Create(new ServiceRegistry { ReportServiceUrl = "http://link.test" }),
