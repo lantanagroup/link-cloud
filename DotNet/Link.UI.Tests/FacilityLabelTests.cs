@@ -192,6 +192,7 @@ public class FacilityLabelTests
             null!,
             new FacilityTestLookup(facilities, NullLogger<FacilityTestLookup>.Instance),
             features,
+            null!,
             null!);
 
         var result = await controller.Index(new ReportsListQuery { FacilityId = "17150" }, CancellationToken.None);

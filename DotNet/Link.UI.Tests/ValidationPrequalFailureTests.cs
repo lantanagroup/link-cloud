@@ -121,6 +121,7 @@ public class ValidationPrequalFailureTests
             null!,
             null!,
             Options.Create(new LinkUiFeatureOptions()),
+            null!,
             null!)
         {
             ControllerContext = new ControllerContext { HttpContext = http },

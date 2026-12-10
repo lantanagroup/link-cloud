@@ -53,6 +53,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Shared\Shared.csproj" />
+    <ProjectReference Include="..\Shared.KafkaAdmin\Shared.KafkaAdmin.csproj" />
   </ItemGroup>
 
 </Project>

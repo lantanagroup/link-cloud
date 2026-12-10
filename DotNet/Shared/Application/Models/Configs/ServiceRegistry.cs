@@ -48,6 +48,9 @@ namespace LantanaGroup.Link.Shared.Application.Models.Configs
                 return null;
             }
         }
+        /// <summary>Operations service (Kafka operations console). Optional: when empty the Admin BFF does not proxy /api/ops/kafka.</summary>
+        public string? OperationsServiceUrl { get; set; }
+        public string? PublicOperationsServiceUrl { get; set; }
 
         public string? TerminologyServiceApiUrl
         {
