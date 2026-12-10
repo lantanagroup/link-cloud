@@ -261,10 +261,10 @@ Open http://localhost:18090. The shell opens in BFF mode, with `/api` proxied to
 test profile in its sidebar: email, name, groups (such as `FACADMIN`) and facility id. The issuer, key
 id and private key are already filled in.
 
-Those three come from a key pair the AppHost makes on the first run and keeps under the temp directory
-(`link-aspire/nhsn-app-jwt`). The shell signs a token with the private key in the browser, and the BFF
-validates it against the pair's certificate, as it validates the NHSN gateway's tokens when deployed. No
-key is committed.
+Those three come from a private key the AppHost makes on the first run and keeps under the temp
+directory (`link-aspire/nhsn-app-jwt`). The shell signs a token with it in the browser, and the BFF
+validates it against the matching public key, as it validates the NHSN gateway's tokens when deployed.
+The key id is the key's JWK thumbprint; the BFF does not check it. No key is committed.
 
 - **A saved profile holds the key**, so it keeps working across restarts. If that temp folder is deleted,
   the next start makes a new pair, and the BFF answers a saved profile with 401. Edit the profile, or

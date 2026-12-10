@@ -8,7 +8,7 @@ This project is intentionally separate from the existing Link `Account` service.
 
 ## Core responsibilities
 
-- Validate incoming JWTs using a configured public certificate.
+- Validate incoming JWTs using the NHSN gateway's configured public key.
 - Require JWT bearer authentication for all authenticated NHSNLink operations.
 - Resolve the effective user from the authenticated JWT principal.
 - Persist minimal NHSNLink user-observation records in SQL Server for auditability and troubleshooting.
@@ -51,13 +51,29 @@ The initial SQL schema is intentionally small:
 
 ## JWT validation
 
-JWT validation is performed against a configured public certificate and issuer.
+JWT validation is performed against the NHSN gateway's public key and the configured issuer. Tokens
+must be ES256, so the key is a P-256 ECDSA public key.
 
-### Initial approach
-The public certificate can be stored in configuration (`appsettings.json`, `appsettings.Development.json`, or `appsettings.Docker.json`) using the `NhsnJwt:PublicCertificatePem` setting.
+`NhsnJwt:PublicKeyPem` holds the key as a PEM `PUBLIC KEY` (SubjectPublicKeyInfo) block. Deployed
+environments supply it from Azure App Configuration as a Key Vault reference; locally it comes from
+`docker-compose.yml` or the Aspire AppHost. Given the gateway's certificate, take the key out of it:
 
-### Future-ready design
-The configuration model is designed so the certificate source can later move to Azure App Configuration and/or Azure Key Vault without changing the authentication flow.
+```powershell
+openssl x509 -in nhsn-gateway.pem -pubkey -noout
+```
+
+The BFF rejects at startup anything else in that setting: a certificate, a private key, an RSA key or
+another curve.
+
+The key carries no `kid` the BFF matches on. A token's `kid`, if it has one, is ignored; the BFF logs
+its key's RFC 7638 JWK thumbprint as `SigningKeyId`.
+
+### Deprecated: `NhsnJwt:PublicCertificatePem`
+
+The BFF used to take a certificate. It only ever used the public key in it: the certificate's dates,
+chain and subject were never checked. `NhsnJwt:PublicCertificatePem` is still read, for a certificate
+or a public key, when `NhsnJwt:PublicKeyPem` is blank, and the BFF logs a warning at startup when it
+is. It is removed once every environment sets `NhsnJwt:PublicKeyPem`.
 
 ## Lower-environment signed JWT flow
 
@@ -157,10 +173,10 @@ Configuration under either no label or the exact service label `NHSNAppBFF`:
 | Setting | Docker Compose environment variable | Azure App Configuration key | Required |
 |---|---|---|---|
 | Accepted JWT issuer | `NhsnJwt__Issuer` | `NhsnJwt:Issuer` | Yes |
-| JWT signature validation certificate | `NhsnJwt__PublicCertificatePem` | `NhsnJwt:PublicCertificatePem` | Yes |
+| JWT signature validation public key | `NhsnJwt__PublicKeyPem` | `NhsnJwt:PublicKeyPem` | Yes (or the deprecated `NhsnJwt:PublicCertificatePem`) |
 
-`PublicCertificatePem` is the public certificate used to validate signatures, not the private key
-used by the test harness to sign JWTs.
+`PublicKeyPem` is the public key used to validate signatures, not the private key used by the test
+harness to sign JWTs.
 
 ### Azure App Configuration support
 
@@ -192,7 +208,7 @@ This allows the BFF to start with local file-based configuration and later move 
 - `SecretManagement:ManagerUri`
 
 #### JWT settings
-- `NhsnJwt:PublicCertificatePem`
+- `NhsnJwt:PublicKeyPem` (or the deprecated `NhsnJwt:PublicCertificatePem`)
 - `NhsnJwt:Issuer`
 - optional `NhsnJwt:Audience`
 - optional `NhsnJwt:MaxTokenAgeMinutes`
@@ -222,7 +238,7 @@ The repo guidance requires migrations for persisted EF entities, so schema chang
 ### Development
 1. Set `ConnectionStrings:DatabaseConnection`
 2. Optionally set `ExternalConfigurationSource=AzureAppConfiguration` and `ConnectionStrings:AzureAppConfiguration` if you want to use centralized configuration
-3. Ensure `NhsnJwt:Issuer` and `NhsnJwt:PublicCertificatePem` are configured
+3. Ensure `NhsnJwt:Issuer` and `NhsnJwt:PublicKeyPem` are configured
 4. Run the project
 5. Call `/api/nhsn-app-bff/userinfo` with a signed bearer JWT
 

@@ -42,7 +42,7 @@ BFF mode signs a real ES256 JWT in the browser from the active test profile, so 
 
 - email, name, groups (`FACADMIN`), facilityId
 - issuer matching `NhsnJwt:Issuer` in the BFF config
-- `kid` matching the BFF's signing certificate
+- optionally a `kid`; the BFF does not check it
 - the matching PKCS#8 private key PEM
 
 Change any of them to test the negative paths. Defaults can come from the shell runtime server via `/shell-config.js`:
