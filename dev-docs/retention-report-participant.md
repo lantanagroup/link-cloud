@@ -89,6 +89,10 @@ is addressed to processes it again. That is harmless, but it is wasted work.
 The request is processed between two polls, so `MaxPollIntervalMs` is raised to 15 minutes. If a request takes
 longer than that, Kafka gives it to another instance, and both reply. Both replies are correct.
 
+Report's `KafkaListenerHealth:MaxBusyTime` is `PT30M`, twice that. At the usual `PT10M`, `/health/live` would fail
+during a long request and Kubernetes would restart Report part way through it. The setting covers every listener in
+Report, so a stuck one is also noticed only after 30 minutes. A test checks that it stays above the poll interval.
+
 The listener starts from the earliest request when its group has no committed offset. Requests that Report
 published before this listener was first deployed are answered too, for as long as the topic keeps them.
 

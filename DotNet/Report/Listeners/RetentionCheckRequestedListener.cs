@@ -34,8 +34,12 @@ public class RetentionCheckRequestedListener : KafkaListenerService<string, Rete
     // A request covers several reports; the error handlers take a facility only for their headers.
     private const string NoFacility = "";
 
-    // The request is processed between two polls, so this has to outlast the slowest one.
-    private static readonly TimeSpan MaxPollInterval = TimeSpan.FromMinutes(15);
+    /// <summary>
+    /// How long Kafka lets this listener spend on one request before giving it to another instance. Report's
+    /// <c>KafkaListenerHealth:MaxBusyTime</c> must be longer, or the liveness check restarts Report during a
+    /// cleanup.
+    /// </summary>
+    public static readonly TimeSpan MaxPollInterval = TimeSpan.FromMinutes(15);
 
     private readonly ILogger<RetentionCheckRequestedListener> _logger;
     private readonly IKafkaConsumerFactory<string, RetentionCheckRequestedValue> _consumerFactory;

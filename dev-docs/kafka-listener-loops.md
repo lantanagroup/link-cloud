@@ -171,7 +171,9 @@ registration. It names each listener that has failed or has been busy past the l
 every listener's state. `MaxBusyTime` defaults to 10 minutes, twice Kafka's default `max.poll.interval.ms`:
 a handler busy longer than that has already been dropped from its consumer group. Set it per service
 under `KafkaListenerHealth:MaxBusyTime`, an ISO 8601 duration (for example `"PT15M"`), for a service whose
-messages legitimately take longer.
+messages legitimately take longer. Keep it above the `MaxPollIntervalMs` of every listener in the service, or the
+probe restarts a listener that Kafka still considers healthy. Report sets `PT30M`, because
+`RetentionCheckRequestedListener` raises its poll interval to 15 minutes.
 
 **Two endpoints.** A service registers the check with `AddKafkaListenersHealthCheck(configuration)` on its
 `AddHealthChecks()` chain and maps `MapLivenessHealthChecks(...)` next to its `/health`:

@@ -10,6 +10,7 @@ using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Retention;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -94,6 +95,19 @@ public sealed class RetentionCheckRequestedListenerTests : IDisposable
         Assert.False(_consumerConfig.EnableAutoCommit);
         Assert.Equal(AutoOffsetReset.Earliest, _consumerConfig.AutoOffsetReset);
         Assert.Equal(900_000, _consumerConfig.MaxPollIntervalMs);
+    }
+
+    [Fact]
+    public void ShippedAppsettings_MaxBusyTime_IsLongerThanTheSlowestRequestKafkaAllows()
+    {
+        var settings = new ConfigurationBuilder()
+            .AddJsonFile(ReportAppsettingsPath())
+            .Build()
+            .GetSection("KafkaListenerHealth")
+            .Get<KafkaListenerHealthSettings>();
+
+        Assert.NotNull(settings);
+        Assert.True(settings.GetMaxBusyTime() > RetentionCheckRequestedListener.MaxPollInterval);
     }
 
     [Fact]
@@ -384,6 +398,20 @@ public sealed class RetentionCheckRequestedListenerTests : IDisposable
         await RunAsync();
 
         Assert.Equal([ErrorTopic, "commit next 5"], _actions);
+    }
+
+    private static string ReportAppsettingsPath()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            var candidate = Path.Combine(dir.FullName, "DotNet", "Report", "appsettings.json");
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        throw new InvalidOperationException("Report's appsettings.json was not found from the test output directory.");
     }
 
     private async Task RunAsync(params ConsumeResult<string, RetentionCheckRequestedValue>[] requests)

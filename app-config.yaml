@@ -394,7 +394,7 @@ global:
     required: true
     consumers: ["Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Report", "Submission"]
   - key: "KafkaListenerHealth:MaxBusyTime"
-    description: "How long a Kafka listener may spend on one message before the liveness check at /health/live reports the service Unhealthy. An ISO 8601 duration such as PT10M. A listener waiting for messages is healthy however long it waits. See dev-docs/kafka-listener-loops.md."
+    description: "How long a Kafka listener may spend on one message before the liveness check at /health/live reports the service Unhealthy. An ISO 8601 duration such as PT10M. A listener waiting for messages is healthy however long it waits. Report ships PT30M, because it may spend 15 minutes on one retention request; a value set for Report must stay above that. See dev-docs/kafka-listener-loops.md."
     required: false
     defaultValue: "PT10M"
     consumers: ["Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission"]
