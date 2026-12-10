@@ -46,6 +46,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import(RubricGovernanceRepositoriesJpaTest.Config.class)
 class RubricGovernanceRepositoriesJpaTest {
 
+    private static final List<String> EXPECTED_EXECUTION_ERROR_CODES = List.of(
+            "check-execution-error",
+            "custom-check-not-found",
+            "custom-check-error",
+            "fhirpath-evaluation-error");
+
     @TestConfiguration
     static class Config {
         /** Required by MatcherConverter, which Hibernate resolves from the application context
@@ -362,7 +368,7 @@ class RubricGovernanceRepositoriesJpaTest {
     }
 
     @Test
-    void findResultIdsByCode_returnsDistinctMatchingResultIds() {
+    void findResultIdsByCodes_returnsDistinctMatchingResultIds() {
         persistRubric("piqi.core");
 
         RubricVersion version = persistVersion(
@@ -374,40 +380,52 @@ class RubricGovernanceRepositoriesJpaTest {
         RubricResult first = persistResult(version, "f1", "r1", "p1");
         RubricResult second = persistResult(version, "f1", "r1", "p2");
         RubricResult third = persistResult(version, "f1", "r1", "p3");
+        RubricResult fourth = persistResult(version, "f1", "r1", "p4");
+        RubricResult fifth = persistResult(version, "f1", "r1", "p5");
         RubricResult unrelated = persistResult(version, "f1", "r2", "p1");
 
         persistFinding(first, check,
                 "check-execution-error", Severity.ERROR);
 
         persistFinding(first, check,
-                "check-execution-error", Severity.WARNING);
+                "custom-check-error", Severity.WARNING);
 
         persistFinding(second, check,
                 "terminology-code-invalid", Severity.ERROR);
 
         persistFinding(third, check,
-                "check-execution-error", Severity.WARNING);
+                "custom-check-not-found", Severity.WARNING);
+
+        persistFinding(fourth, check,
+                "custom-check-error", Severity.ERROR);
+
+        persistFinding(fifth, check,
+                "fhirpath-evaluation-error", Severity.ERROR);
 
         persistFinding(unrelated, check,
                 "check-execution-error", Severity.ERROR);
 
         entityManager.clear();
 
-        List<Long> resultIds = findingRepository.findResultIdsByCode(
+        List<Long> resultIds = findingRepository.findResultIdsByCodes(
                 List.of(
                         first.getResultId(),
                         second.getResultId(),
-                        third.getResultId()),
-                "check-execution-error");
+                        third.getResultId(),
+                        fourth.getResultId(),
+                        fifth.getResultId()),
+                EXPECTED_EXECUTION_ERROR_CODES);
 
         assertThat(resultIds)
                 .containsExactlyInAnyOrder(
                         first.getResultId(),
-                        third.getResultId());
+                        third.getResultId(),
+                        fourth.getResultId(),
+                        fifth.getResultId());
     }
 
     @Test
-    void findResultIdsByCode_returnsEmptyWhenNoFindingsMatch() {
+    void findResultIdsByCodes_returnsEmptyWhenNoFindingsMatch() {
         persistRubric("piqi.core");
 
         RubricVersion version = persistVersion(
@@ -425,11 +443,11 @@ class RubricGovernanceRepositoriesJpaTest {
 
         entityManager.clear();
 
-        List<Long> resultIds = findingRepository.findResultIdsByCode(
+        List<Long> resultIds = findingRepository.findResultIdsByCodes(
                 List.of(
                         result.getResultId(),
                         resultWithoutFindings.getResultId()),
-                "check-execution-error");
+                EXPECTED_EXECUTION_ERROR_CODES);
 
         assertThat(resultIds).isEmpty();
     }

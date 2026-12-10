@@ -29,7 +29,9 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -41,6 +43,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 class RubricResultQueryServiceTest {
+
+    private static final Set<String> EXPECTED_EXECUTION_ERROR_CODES = Set.of(
+            "check-execution-error",
+            "custom-check-not-found",
+            "custom-check-error",
+            "fhirpath-evaluation-error");
 
     private final RubricResultRepository resultRepository = mock(RubricResultRepository.class);
     private final RubricFindingRepository findingRepository = mock(RubricFindingRepository.class);
@@ -253,8 +261,8 @@ class RubricResultQueryServiceTest {
                 "f1", "r1", pageable))
                 .thenReturn(new PageImpl<>(List.of(result), pageable, 1));
 
-        when(findingRepository.findResultIdsByCode(
-                List.of(1L), "check-execution-error"))
+        when(findingRepository.findResultIdsByCodes(
+                List.of(1L), EXPECTED_EXECUTION_ERROR_CODES))
                 .thenReturn(List.of());
 
         PagedData<RubricResultSummaryDto> response =
@@ -288,8 +296,8 @@ class RubricResultQueryServiceTest {
 
         assertThat(dto.isHasExecutionErrors()).isFalse();
 
-        verify(findingRepository).findResultIdsByCode(
-                List.of(1L), "check-execution-error");
+        verify(findingRepository).findResultIdsByCodes(
+                List.of(1L), EXPECTED_EXECUTION_ERROR_CODES);
 
         verifyNoMoreInteractions(findingRepository);
         verifyNoInteractions(checkRepository);
@@ -317,8 +325,8 @@ class RubricResultQueryServiceTest {
                 "f1", "r1", "p2", pageable))
                 .thenReturn(new PageImpl<>(List.of(result), pageable, 1));
 
-        when(findingRepository.findResultIdsByCode(
-                List.of(1L), "check-execution-error"))
+        when(findingRepository.findResultIdsByCodes(
+                List.of(1L), EXPECTED_EXECUTION_ERROR_CODES))
                 .thenReturn(List.of(1L));
 
         PagedData<RubricResultSummaryDto> response =
@@ -334,8 +342,8 @@ class RubricResultQueryServiceTest {
         verify(resultRepository).findByFacilityIdAndReportIdAndPatientId(
                 "f1", "r1", "p2", pageable);
 
-        verify(findingRepository).findResultIdsByCode(
-                List.of(1L), "check-execution-error");
+        verify(findingRepository).findResultIdsByCodes(
+                List.of(1L), EXPECTED_EXECUTION_ERROR_CODES);
 
         verifyNoMoreInteractions(findingRepository);
         verifyNoInteractions(checkRepository);
@@ -433,8 +441,8 @@ class RubricResultQueryServiceTest {
                         pageable,
                         3));
 
-        when(findingRepository.findResultIdsByCode(
-                List.of(1L, 2L, 3L), "check-execution-error"))
+        when(findingRepository.findResultIdsByCodes(
+                List.of(1L, 2L, 3L), EXPECTED_EXECUTION_ERROR_CODES))
                 .thenReturn(List.of(3L));
 
         PagedData<RubricResultSummaryDto> response =
@@ -459,8 +467,8 @@ class RubricResultQueryServiceTest {
                         RubricResultStatus.UNACCEPTABLE,
                         RubricResultStatus.UNACCEPTABLE);
 
-        verify(findingRepository).findResultIdsByCode(
-                List.of(1L, 2L, 3L), "check-execution-error");
+        verify(findingRepository).findResultIdsByCodes(
+                List.of(1L, 2L, 3L), EXPECTED_EXECUTION_ERROR_CODES);
 
         verifyNoMoreInteractions(findingRepository);
         verifyNoInteractions(checkRepository);

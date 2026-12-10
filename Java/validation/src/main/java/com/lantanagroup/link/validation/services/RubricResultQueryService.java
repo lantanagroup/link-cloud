@@ -37,7 +37,11 @@ import java.util.Set;
 @Slf4j
 public class RubricResultQueryService {
 
-    private static final String CHECK_EXECUTION_ERROR_CODE = "check-execution-error";
+    private static final Set<String> EXECUTION_ERROR_CODES = Set.of(
+            "check-execution-error",
+            "custom-check-not-found",
+            "custom-check-error",
+            "fhirpath-evaluation-error");
 
     private final RubricResultRepository rubricResultRepository;
     private final RubricFindingRepository rubricFindingRepository;
@@ -77,8 +81,8 @@ public class RubricResultQueryService {
                 .toList();
 
         Set<Long> executionErrorResultIds = new HashSet<>(
-                rubricFindingRepository.findResultIdsByCode(
-                        resultIds, CHECK_EXECUTION_ERROR_CODE));
+                rubricFindingRepository.findResultIdsByCodes(
+                        resultIds, EXECUTION_ERROR_CODES));
 
         return PagedData.from(
                 results,

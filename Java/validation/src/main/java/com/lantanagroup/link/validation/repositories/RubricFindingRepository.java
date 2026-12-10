@@ -19,9 +19,9 @@ public interface RubricFindingRepository extends JpaRepository<RubricFinding, Lo
             select distinct f.resultId
             from RubricFinding f
             where f.resultId in :resultIds
-              and f.code = :code
-            """)
-    List<Long> findResultIdsByCode(
+            and f.code in :codes
+        """)
+    List<Long> findResultIdsByCodes(
             @Param("resultIds") Collection<Long> resultIds,
-            @Param("code") String code);
+            @Param("codes") Collection<String> codes);
 }
