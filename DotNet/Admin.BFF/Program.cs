@@ -222,10 +222,10 @@ static void RegisterServices(WebApplicationBuilder builder)
 
     // Add header forwarding
     Log.Logger.Information("Registering Header Forwarding for the Link Admin API.");
-    builder.Services.Configure<ForwardedHeadersOptions>(options =>
-    {
-        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    });
+    var forwardedAllowedHosts = ForwardedHostTrust.AllowedHosts(builder.Configuration);
+    if (forwardedAllowedHosts.Length > 0)
+        Log.Logger.Information("X-Forwarded-Host is accepted for these hosts only: {AllowedHosts}", string.Join(", ", forwardedAllowedHosts));
+    builder.Services.Configure<ForwardedHeadersOptions>(options => ForwardedHostTrust.Apply(options, forwardedAllowedHosts));
 
     // Add Endpoints
     if (!allowAnonymousAccess)

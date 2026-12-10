@@ -529,6 +529,11 @@ services:
       description: "Request headers the Admin BFF accepts cross-origin, used because AllowAllHeaders is false under this label. Includes Authorization and Set-Cookie, which its cookie-based authentication needs."
       required: true
       consumers: ["AdminBFF"]
+    # Link.UI proxies sign-in to the BFF from its own host. See dev-docs/link-ui-sign-in.md.
+    - key: "ForwardedHeaders:AllowedHosts"
+      description: "Hosts whose X-Forwarded-Host header the Admin BFF applies, stored element by element (ForwardedHeaders:AllowedHosts:0, :1, ...). List each host that proxies sign-in to the BFF, such as the Link.UI host, so the OpenID Connect redirect URI and callback use that host. When unset, X-Forwarded-Host is ignored, as before. A host not listed is ignored. Each listed host also needs its /api/signin-oidc redirect URI registered with the identity provider."
+      required: false
+      consumers: ["AdminBFF"]
     - key: "Authentication:Schemas:OpenIdConnect:Authority"
       description: "The OpenID Connect authority the Admin BFF authenticates against. Stored as a Key Vault reference even though it is a URL, so it is flagged sensitive to match the store."
       required: true
