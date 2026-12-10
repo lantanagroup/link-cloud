@@ -82,6 +82,13 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         /// </summary>
         Task<bool> AreAllEntriesCompleteAsync(string facilityId, Guid reportScheduleId,
             CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Sums <see cref="ResourceCounts"/> for every measure report on this schedule, one row per
+        /// resource type. Shared resources are already counted once per patient when the rows are written.
+        /// </summary>
+        Task<IReadOnlyList<ResourceTypeCount>> GetSubmittedResourceCountsAsync(Guid reportScheduleId,
+            CancellationToken cancellationToken = default);
     }
 
     public class ReportEntryManager : IReportEntryManager
@@ -990,6 +997,30 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 .CountAsync(cancellationToken);
 
             return incompleteCount == 0;
+        }
+
+        public async Task<IReadOnlyList<ResourceTypeCount>> GetSubmittedResourceCountsAsync(Guid reportScheduleId,
+            CancellationToken cancellationToken = default)
+        {
+            var rows = await (
+                from count in _dbContext.ResourceCount.AsNoTracking()
+                join measureReport in _dbContext.EntryMeasureReport.AsNoTracking()
+                    on count.MeasureReportId equals measureReport.Id
+                join entry in _dbContext.ReportEntry.AsNoTracking()
+                    on measureReport.ReportEntryId equals entry.Id
+                where entry.ReportScheduleId == reportScheduleId
+                group count by count.ResourceType
+                into grouped
+                select new
+                {
+                    ResourceType = grouped.Key,
+                    Count = grouped.Sum(count => count.ResourceCount)
+                }).ToListAsync(cancellationToken);
+
+            return rows
+                .OrderBy(row => row.ResourceType, StringComparer.Ordinal)
+                .Select(row => new ResourceTypeCount(row.ResourceType, row.Count))
+                .ToList();
         }
     }
 }

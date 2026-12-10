@@ -1,4 +1,4 @@
-using Automation.UI.Services.Persistence;
+﻿using Automation.UI.Services.Persistence;
 using LantanaGroup.Link.Automation.Link.Helpers;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using Microsoft.Extensions.Options;
@@ -46,17 +46,26 @@ public sealed class RunMetricsSnapshotService : IRunMetricsSnapshotService
     // for Grafana; do not show an always-empty step here.
     internal static readonly StageQuery[] StageHistograms =
     [
-        new("acquisition", "link_data_acq_query_duration_milliseconds", null, null),
-        new("normalization", "link_normalization_duration_milliseconds", null, null),
-        new("measureeval", "link_measureeval_eval_duration_milliseconds", "link_measureeval_eval_count", "failure"),
-        new("validation", "link_validation_validate_duration_milliseconds", "link_validation_counter", "Failed"),
-        new("submission", "link_submission_upload_duration_milliseconds", "link_submission_upload_count", "failure")
+        new("acquisition", "link_data_acq_query_duration_milliseconds", null, null, null),
+        new("normalization", "link_normalization_duration_milliseconds", null, null, null),
+        new("measureeval", "link_measureeval_eval_duration_milliseconds", "link_measureeval_eval_count", "outcome", "failure"),
+        new("validation", "link_validation_validate_duration_milliseconds", "link_validation_counter", "validation_outcome", "Failed"),
+        new("submission", "link_submission_upload_duration_milliseconds", "link_submission_upload_count", "outcome", "failure")
     ];
 
+    /// <param name="Stage">The stage's key in the run document.</param>
+    /// <param name="HistogramBase">The exported duration histogram, without its _bucket/_count suffix.</param>
+    /// <param name="ErrorCounter">The counter that also counts failures, or null when the stage has none.</param>
+    /// <param name="ErrorLabel">
+    /// The exported label that carries the outcome. Not every service names it "outcome": Validation
+    /// tags its counter validation.outcome, and a filter on the wrong label matches nothing.
+    /// </param>
+    /// <param name="ErrorOutcome">The label value that marks a failure.</param>
     internal readonly record struct StageQuery(
         string Stage,
         string HistogramBase,
         string? ErrorCounter,
+        string? ErrorLabel,
         string? ErrorOutcome);
 
     internal enum ProcessRuntimeKind
@@ -72,6 +81,12 @@ public sealed class RunMetricsSnapshotService : IRunMetricsSnapshotService
         string ExportedJob,
         ProcessRuntimeKind Runtime);
 
+    /// <summary>
+    /// The job label MeasureEval's telemetry is exported under. Its process and cache-read queries
+    /// both filter on it, so they must agree.
+    /// </summary>
+    internal const string MeasureEvalExportedJob = "measureeval";
+
     // Process RSS/CPU is not facility-scoped. The lookback is the pipeline window
     // (report created → ABS submit), which is accurate when one metrics run is in flight.
     internal static readonly ProcessUtilizationQuery[] ProcessUtilizationQueries =
@@ -80,7 +95,7 @@ public sealed class RunMetricsSnapshotService : IRunMetricsSnapshotService
         new("acquisition-worker", "Data Acquisition worker", "FHIR query worker", "DataAcquisitionWorker", ProcessRuntimeKind.DotNet),
         new("normalization", "Normalization", "Cleaning and reshaping FHIR", "Normalization", ProcessRuntimeKind.DotNet),
         new("report", "Report", "Report store and schedule", "Report", ProcessRuntimeKind.DotNet),
-        new("measureeval", "Measure Evaluation", "Running the measure", "measureeval", ProcessRuntimeKind.Jvm),
+        new("measureeval", "Measure Evaluation", "Running the measure", MeasureEvalExportedJob, ProcessRuntimeKind.Jvm),
         new("validation", "Validation", "Checking the measure report", "ValidationService", ProcessRuntimeKind.Jvm),
         new("submission", "Submission", "Uploading the report package", "Submission", ProcessRuntimeKind.DotNet)
     ];
@@ -133,6 +148,7 @@ public sealed class RunMetricsSnapshotService : IRunMetricsSnapshotService
         var wait = ResolvePrometheusWait();
         var endpoint = _telemetry.PrometheusQueryEndpoint?.Trim();
         var stagesUnavailable = string.IsNullOrWhiteSpace(endpoint);
+        var resourceCache = new ResourceCacheSnapshot();
         var stages = StageHistograms.ToDictionary(
             s => s.Stage,
             _ => new StageLatencySnapshot { Unavailable = true },
@@ -192,6 +208,8 @@ public sealed class RunMetricsSnapshotService : IRunMetricsSnapshotService
                             input.RunId,
                             input.FacilityId);
                     }
+
+                    resourceCache = await QueryResourceCacheAsync(lookbackSeconds, evaluationTime, cancellationToken);
 
                     // Query at now (after the wait) with a lookback that still covers the run.
                     // Evaluating at FinishedAt misses OTEL samples that have not been scraped yet;
@@ -264,6 +282,7 @@ public sealed class RunMetricsSnapshotService : IRunMetricsSnapshotService
             },
             PrometheusWaitMs = (long)wait.TotalMilliseconds,
             Stages = stages,
+            ResourceCache = resourceCache,
             ProcessUtilization = utilization,
             ApiLatency = apiLatency,
             SlowestApiRoutes = slowestRoutes,
@@ -464,8 +483,48 @@ public sealed class RunMetricsSnapshotService : IRunMetricsSnapshotService
     internal static string StageQuantileQuery(string histogramBase, string facility, int windowSeconds, string quantile) =>
         $"histogram_quantile({quantile}, sum by (le) (increase({histogramBase}_bucket{{facility_id=\"{facility}\"}}[{windowSeconds}s])))";
 
-    internal static string StageErrorQuery(string errorCounter, string facility, string errorOutcome, int windowSeconds) =>
-        $"sum(increase({errorCounter}{{facility_id=\"{facility}\",outcome=\"{errorOutcome}\"}}[{windowSeconds}s]))";
+    internal static string StageErrorQuery(string errorCounter,
+                                           string errorLabel,
+                                           string facility,
+                                           string errorOutcome,
+                                           int windowSeconds) =>
+        $"sum(increase({PromCounter(errorCounter)}{{facility_id=\"{facility}\",{errorLabel}=\"{errorOutcome}\"}}[{windowSeconds}s]))";
+
+    /// <summary>
+    /// The name a counter is exported under: the instrument name plus <c>_total</c>.
+    /// </summary>
+    /// <remarks>
+    /// The collector's Prometheus exporter runs with <c>add_metric_suffixes</c> on, the same setting that
+    /// puts <c>_milliseconds</c> on the histograms, and it appends <c>_total</c> to every monotonic sum. A
+    /// query for the bare instrument name matches nothing, and an empty result reads as a confident zero.
+    /// </remarks>
+    internal static string PromCounter(string counter) =>
+        counter.EndsWith("_total", StringComparison.Ordinal) ? counter : counter + "_total";
+
+    // No facility filter: the resource cache is shared across facilities within a service and its
+    // instruments carry no facility tag, so the run window is the scope.
+    internal static string CacheReadCountQuery(string outcome, int windowSeconds) =>
+        $"sum(increase(link_resource_cache_read_duration_milliseconds_count{{cache_outcome=\"{outcome}\"}}[{windowSeconds}s]))";
+
+    /// <summary>One service's cache reads with the given outcome.</summary>
+    internal static string CacheReadCountQuery(string outcome, int windowSeconds, string exportedJob) =>
+        $"sum(increase(link_resource_cache_read_duration_milliseconds_count{{exported_job=\"{EscapePromLabel(exportedJob)}\",cache_outcome=\"{outcome}\"}}[{windowSeconds}s]))";
+
+    /// <summary>
+    /// One service's fallback reads for one reason, tagged <c>cache.fallback.reason</c>: miss,
+    /// partial or unavailable. Every reader in both runtimes emits it; the caller picks the service.
+    /// </summary>
+    internal static string CacheFallbackReasonCountQuery(string reason, int windowSeconds, string exportedJob) =>
+        $"sum(increase(link_resource_cache_read_duration_milliseconds_count{{exported_job=\"{EscapePromLabel(exportedJob)}\",cache_outcome=\"fallback\",cache_fallback_reason=\"{reason}\"}}[{windowSeconds}s]))";
+
+    internal static string CacheQuantileQuery(string histogramBase, string labels, int windowSeconds, string quantile) =>
+        $"histogram_quantile({quantile}, sum by (le) (increase({histogramBase}_bucket{labels}[{windowSeconds}s])))";
+
+    internal static string CacheCounterQuery(string counter, string outcome, int windowSeconds) =>
+        $"sum(increase({PromCounter(counter)}{{cache_outcome=\"{outcome}\"}}[{windowSeconds}s]))";
+
+    internal static string CachePeakQueueDepthQuery(int windowSeconds) =>
+        $"max(max_over_time(link_resource_cache_queue_depth[{windowSeconds}s]))";
 
     internal static string StageRawCountQuery(string histogramBase, string facility) =>
         $"sum({histogramBase}_count{{facility_id=\"{facility}\"}})";
@@ -476,11 +535,18 @@ public sealed class RunMetricsSnapshotService : IRunMetricsSnapshotService
     internal static string StageRawQuantileQuery(string histogramBase, string facility, string quantile) =>
         $"histogram_quantile({quantile}, sum by (le) ({histogramBase}_bucket{{facility_id=\"{facility}\"}}))";
 
-    internal static string StageRawErrorQuery(string errorCounter, string facility, string errorOutcome) =>
-        $"sum({errorCounter}{{facility_id=\"{facility}\",outcome=\"{errorOutcome}\"}})";
+    internal static string StageRawErrorQuery(string errorCounter,
+                                              string errorLabel,
+                                              string facility,
+                                              string errorOutcome) =>
+        $"sum({PromCounter(errorCounter)}{{facility_id=\"{facility}\",{errorLabel}=\"{errorOutcome}\"}})";
 
-    internal static string StageRawErrorOffsetQuery(string errorCounter, string facility, string errorOutcome, int windowSeconds) =>
-        $"sum({errorCounter}{{facility_id=\"{facility}\",outcome=\"{errorOutcome}\"}} offset {windowSeconds}s)";
+    internal static string StageRawErrorOffsetQuery(string errorCounter,
+                                                    string errorLabel,
+                                                    string facility,
+                                                    string errorOutcome,
+                                                    int windowSeconds) =>
+        $"sum({PromCounter(errorCounter)}{{facility_id=\"{facility}\",{errorLabel}=\"{errorOutcome}\"}} offset {windowSeconds}s)";
 
     internal readonly record struct StageCounterReading(double? Delta, double? Current, double? Before);
 
@@ -711,6 +777,80 @@ public sealed class RunMetricsSnapshotService : IRunMetricsSnapshotService
         };
     }
 
+    private async Task<ResourceCacheSnapshot> QueryResourceCacheAsync(
+        int windowSeconds,
+        DateTimeOffset evaluationTime,
+        CancellationToken cancellationToken)
+    {
+        async Task<double> Scalar(string query) =>
+            await _prometheus.QueryScalarAsync(query, evaluationTime, cancellationToken) ?? 0;
+
+        var hits = await Scalar(CacheReadCountQuery("hit", windowSeconds));
+        var fallbacks = await Scalar(CacheReadCountQuery("fallback", windowSeconds));
+        var empties = await Scalar(CacheReadCountQuery("empty", windowSeconds));
+
+        if (hits + fallbacks + empties <= 0)
+        {
+            // Either the run did not touch the cache, or telemetry export is off. Both look the
+            // same from here, so say unavailable rather than report a confident zero.
+            return new ResourceCacheSnapshot { Unavailable = true };
+        }
+
+        var served = hits + fallbacks;
+
+        var snapshot = new ResourceCacheSnapshot
+        {
+            Unavailable = false,
+            HitCount = hits,
+            FallbackCount = fallbacks,
+            EmptyCount = empties,
+            HitRatio = served > 0 ? hits / served : 0,
+            ReadP95Ms = await Scalar(CacheQuantileQuery("link_resource_cache_read_duration_milliseconds", string.Empty, windowSeconds, "0.95")),
+            DurableWriteP95Ms = await Scalar(CacheQuantileQuery("link_resource_cache_write_duration_milliseconds", "{cache_store=\"blob\"}", windowSeconds, "0.95")),
+            QueueWaitP95Ms = await Scalar(CacheQuantileQuery("link_resource_cache_queue_wait_duration_milliseconds", string.Empty, windowSeconds, "0.95")),
+            DrainWaitP50Ms = await Scalar(CacheQuantileQuery("link_resource_cache_drain_wait_duration_milliseconds", string.Empty, windowSeconds, "0.50")),
+            DrainWaitP95Ms = await Scalar(CacheQuantileQuery("link_resource_cache_drain_wait_duration_milliseconds", string.Empty, windowSeconds, "0.95")),
+            PeakQueueDepth = await Scalar(CachePeakQueueDepthQuery(windowSeconds)),
+            WriteRetryCount = await Scalar(CacheCounterQuery("link_resource_cache_write_retry_count", "retried", windowSeconds)),
+            WriteExhaustedCount = await Scalar(CacheCounterQuery("link_resource_cache_write_retry_count", "exhausted", windowSeconds))
+        };
+
+        await AddEvaluationReadsAsync(snapshot, Scalar, windowSeconds);
+        return snapshot;
+    }
+
+    /// <summary>
+    /// Fills in MeasureEval's own cache reads. The combined counts sum every service, and
+    /// Normalization reads keys moments after writing them, so its hits hide whether Redis serves
+    /// evaluation -- which is the question a Hybrid versus ABS-only comparison has to answer.
+    /// </summary>
+    private static async Task AddEvaluationReadsAsync(
+        ResourceCacheSnapshot snapshot,
+        Func<string, Task<double>> scalar,
+        int windowSeconds)
+    {
+        var hits = await scalar(CacheReadCountQuery("hit", windowSeconds, MeasureEvalExportedJob));
+        var fallbacks = await scalar(CacheReadCountQuery("fallback", windowSeconds, MeasureEvalExportedJob));
+        var empties = await scalar(CacheReadCountQuery("empty", windowSeconds, MeasureEvalExportedJob));
+
+        if (hits + fallbacks + empties <= 0)
+        {
+            // An image without the metric, or telemetry export off for MeasureEval, looks exactly
+            // like this. Leave it unrecorded rather than report 0% served from cache.
+            return;
+        }
+
+        var served = hits + fallbacks;
+
+        snapshot.EvaluationHitCount = hits;
+        snapshot.EvaluationFallbackCount = fallbacks;
+        snapshot.EvaluationEmptyCount = empties;
+        snapshot.EvaluationHitRatio = served > 0 ? hits / served : 0;
+        snapshot.EvaluationMissCount = await scalar(CacheFallbackReasonCountQuery("miss", windowSeconds, MeasureEvalExportedJob));
+        snapshot.EvaluationPartialCount = await scalar(CacheFallbackReasonCountQuery("partial", windowSeconds, MeasureEvalExportedJob));
+        snapshot.EvaluationUnavailableCount = await scalar(CacheFallbackReasonCountQuery("unavailable", windowSeconds, MeasureEvalExportedJob));
+    }
+
     private async Task<StageLatencySnapshot> QueryStageAsync(
         StageQuery stage,
         string facilityId,
@@ -737,13 +877,15 @@ public sealed class RunMetricsSnapshotService : IRunMetricsSnapshotService
             StageQuantile(stage.HistogramBase, facility, windowSeconds, "0.99", source), evaluationTime, cancellationToken);
 
         double errorCount = 0;
-        if (!string.IsNullOrWhiteSpace(stage.ErrorCounter) && !string.IsNullOrWhiteSpace(stage.ErrorOutcome))
+        if (!string.IsNullOrWhiteSpace(stage.ErrorCounter) &&
+            !string.IsNullOrWhiteSpace(stage.ErrorLabel) &&
+            !string.IsNullOrWhiteSpace(stage.ErrorOutcome))
         {
             var outcome = EscapePromLabel(stage.ErrorOutcome);
             var errors = await ReadCounterAsync(
-                StageErrorQuery(stage.ErrorCounter, facility, outcome, windowSeconds),
-                StageRawErrorQuery(stage.ErrorCounter, facility, outcome),
-                StageRawErrorOffsetQuery(stage.ErrorCounter, facility, outcome, windowSeconds),
+                StageErrorQuery(stage.ErrorCounter, stage.ErrorLabel, facility, outcome, windowSeconds),
+                StageRawErrorQuery(stage.ErrorCounter, stage.ErrorLabel, facility, outcome),
+                StageRawErrorOffsetQuery(stage.ErrorCounter, stage.ErrorLabel, facility, outcome, windowSeconds),
                 evaluationTime,
                 cancellationToken);
             errorCount = ObservedCount(errors, ChooseHistogram(errors));

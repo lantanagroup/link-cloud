@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using Census.Domain.Entities;
 using Confluent.Kafka;
 using LantanaGroup.Link.Census.Application.Interfaces;
@@ -31,7 +32,7 @@ public class CensusRetryRegressionTests
     [Fact]
     public async Task ExhaustedSqlRetriesAreTransientAtTheAdtListenerBoundary()
     {
-        var exhausted = new RetryLimitExceededException("SQL retries exhausted", new TimeoutException());
+        var exhausted = new RetryLimitExceededException("SQL retries exhausted", new SocketException((int)SocketError.ConnectionReset));
         var service = new Mock<IAdtEventService>();
         service.Setup(s => s.ProcessEvents("facility", It.IsAny<ADTAcquired>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(exhausted);

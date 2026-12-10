@@ -66,6 +66,13 @@ public interface IDataAcquisitionLogQueries
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Earliest and latest execution dates and the acquired-resource total for one report.
+    /// Does not read FHIR queries or completion times.
+    /// </summary>
+    Task<CompletedAcquisition> GetCompletedAcquisitionByReportAsync(string reportId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Counts completed acquired resources for a report, grouped by the log's patient id
     /// and the resource type prefix of <c>ResourceId</c>. One database query.
     /// </summary>
@@ -126,18 +133,16 @@ public class DataAcquisitionLogQueries : IDataAcquisitionLogQueries
     private readonly IDatabase _database;
     private readonly DataAcquisitionDbContext _dbContext;
     private readonly ILogger<DataAcquisitionLogQueries> _logger;
-    private readonly IResourceCache _resourceCache;
 
     // Logs whose resource ids are counted directly per statistics query batch; keeps each query a seek per log.
     private const int UncountedLogBatchSize = 1000;
 
     public DataAcquisitionLogQueries(IDatabase database, DataAcquisitionDbContext dbContext,
-        ILogger<DataAcquisitionLogQueries> logger, IResourceCache resourceCache)
+        ILogger<DataAcquisitionLogQueries> logger)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-        _resourceCache = resourceCache ?? throw new ArgumentNullException(nameof(resourceCache));
     }
 
     public async Task<List<string>> GetResourceIdsForReportPatient(string correlationId, string facilityId,
@@ -495,9 +500,9 @@ public class DataAcquisitionLogQueries : IDataAcquisitionLogQueries
                         ScheduledReports = first.ScheduledReport != null
                             ? new List<ScheduledReport> { first.ScheduledReport }
                             : new List<ScheduledReport>(),
-                        CacheType = await _resourceCache.GetCacheTypeForCorrelationIdAsync(
-                            group.CorrelationId ?? string.Empty,
-                            cancellationToken),
+                        // Constant since the cache stopped choosing between stores: every correlation is now
+                        // written to blob storage, so ABS is simply true. The field itself goes when LEGLINK-1279
+                        // removes it from the contract in both runtimes.
                         CacheKeys = acquiredResourceTypes
                             .Select(rt => $"{group.CorrelationId}:{rt}")
                             .Distinct()
@@ -846,6 +851,21 @@ public class DataAcquisitionLogQueries : IDataAcquisitionLogQueries
 
         statistics.TotalResourcesAcquired = statistics.ResourceTypeCounts.Values.Sum();
 
+        // Same completed, non-deleted logs as the resource total. A pending log can carry a future
+        // ExecutionDate; it must not widen the window. Min/Max over no rows is null, not a throw.
+        var executionWindow = await baseQuery
+            .Where(l => l.Status == RequestStatus.Completed && l.ExecutionDate != null)
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Earliest = g.Min(l => l.ExecutionDate),
+                Latest = g.Max(l => l.ExecutionDate)
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        statistics.EarliestExecutionDate = executionWindow?.Earliest;
+        statistics.LatestExecutionDate = executionWindow?.Latest;
+
         // Distinct patients where ALL logs are terminal (Completed, MaxRetriesReached, Skipped, Cancelled)
         var terminalStatuses = RequestStatusExtensions.TerminalStatuses;
         statistics.TotalCompletedPatients = await baseQuery
@@ -919,6 +939,63 @@ public class DataAcquisitionLogQueries : IDataAcquisitionLogQueries
         }
 
         return statistics;
+    }
+
+    public async Task<CompletedAcquisition> GetCompletedAcquisitionByReportAsync(string reportId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!Guid.TryParse(reportId, out var reportTrackingId))
+        {
+            throw new ArgumentException("Report ID must be a valid GUID.", nameof(reportId));
+        }
+
+        var completedLogs = _dbContext.DataAcquisitionLogs.AsNoTracking()
+            .Where(l => l.ReportTrackingId == reportTrackingId
+                        && !l.IsDeleted
+                        && l.Status == RequestStatus.Completed);
+
+        var executionWindow = await completedLogs
+            .Where(l => l.ExecutionDate != null)
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                Earliest = g.Min(l => l.ExecutionDate),
+                Latest = g.Max(l => l.ExecutionDate)
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var stored = await _dbContext.DataAcquisitionLogResourceTypeCounts
+            .AsNoTracking()
+            .Where(c =>
+                c.DataAcquisitionLog.ReportTrackingId == reportTrackingId
+                && !c.DataAcquisitionLog.IsDeleted
+                && c.DataAcquisitionLog.Status == RequestStatus.Completed)
+            .SumAsync(c => (int?)c.Count, cancellationToken) ?? 0;
+
+        var uncountedLogIds = await completedLogs
+            .Where(l => !_dbContext.DataAcquisitionLogResourceTypeCounts.Any(c => c.DataAcquisitionLogId == l.Id)
+                        && _dbContext.DataAcquisitionLogResourceIds.Any(r => r.DataAcquisitionLogId == l.Id))
+            .Select(l => l.Id)
+            .ToListAsync(cancellationToken);
+
+        var uncounted = 0;
+        foreach (var batch in uncountedLogIds.Chunk(UncountedLogBatchSize))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            uncounted += await _dbContext.DataAcquisitionLogResourceIds
+                .AsNoTracking()
+                .Where(r => r.DataAcquisitionLogId != null
+                            && batch.Contains(r.DataAcquisitionLogId.Value)
+                            && r.ResourceId != "")
+                .CountAsync(cancellationToken);
+        }
+
+        return new CompletedAcquisition
+        {
+            EarliestExecutionDate = executionWindow?.Earliest,
+            LatestExecutionDate = executionWindow?.Latest,
+            TotalResourcesAcquired = stored + uncounted
+        };
     }
 
     public async Task<List<AcquiredResourceCountByPatient>> GetAcquiredResourceCountsByPatientTypeAsync(

@@ -48,8 +48,7 @@ public class DataAcquisitionLogManagerTests
         var dbContext = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
         var queries = scope.ServiceProvider.GetRequiredService<IDataAcquisitionLogQueries>();
         var semaphoreProvider = CreateSemaphoreProviderMock();
-        var resourceCache = scope.ServiceProvider.GetRequiredService<IResourceCache>();
-        return new DataAcquisitionLogManager(logger, database, dbContext, queries, semaphoreProvider, resourceCache,
+        return new DataAcquisitionLogManager(logger, database, dbContext, queries, semaphoreProvider,
             scope.ServiceProvider.GetRequiredService<LantanaGroup.Link.DataAcquisition.Domain.Application.Services.IAcquisitionStatusPublisher>());
     }
 
@@ -221,6 +220,104 @@ public class DataAcquisitionLogManagerTests
 
         // Act & Assert
         await Assert.ThrowsAsync<DataAcquisitionLogNotFoundException>(() => manager.UpdateAsync(updateModel));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ResourceIdWriteFails_LeavesTheStatusUnchanged()
+    {
+        // The status write is what opens the tail gate, and TryCompleteTailAsync builds the
+        // ResourcesAcquired cache keys from DataAcquisitionLogResourceIds. Written after the status,
+        // the status becomes visible while the ids are not yet there, and a sibling completing in that
+        // window produces a tail that advertises every resource type except this log's -- losing a
+        // whole type for the patient with nothing logged anywhere. A failed id write leaving the status
+        // untouched is the observable proof that the ids are written first.
+        using var scope = _fixture.ServiceProvider.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+
+        var log = new DataAcquisitionLog
+        {
+            FacilityId = $"TestFacility_{Guid.NewGuid():N}",
+            CorrelationId = Guid.NewGuid().ToString(),
+            QueryPhase = QueryPhase.Supplemental,
+            SiblingCount = 2,
+            Status = RequestStatus.Processing
+        };
+        dbContext.DataAcquisitionLogs.Add(log);
+        await dbContext.SaveChangesAsync();
+
+        var manager = CreateManager(scope);
+
+        // ResourceId is nvarchar(512), so this insert is rejected by the database rather than by EF.
+        var updateModel = new UpdateDataAcquisitionLogModel
+        {
+            Id = log.Id,
+            Status = RequestStatus.Completed,
+            CompletionDate = DateTime.UtcNow,
+            ResourceAcquiredIds = ["Observation/" + new string('x', 600)]
+        };
+
+        await Assert.ThrowsAnyAsync<Exception>(() => manager.UpdateAsync(updateModel));
+
+        // A fresh context, because the failed attempt leaves the tracked entity holding the status it
+        // tried to write.
+        using var verifyScope = _fixture.ServiceProvider.CreateScope();
+        var verifyContext = verifyScope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+
+        var persisted = await verifyContext.DataAcquisitionLogs
+            .AsNoTracking()
+            .FirstAsync(l => l.Id == log.Id);
+
+        Assert.Equal(RequestStatus.Processing, persisted.Status);
+        Assert.Empty(await verifyContext.DataAcquisitionLogResourceIds
+            .AsNoTracking()
+            .Where(r => r.DataAcquisitionLogId == log.Id)
+            .ToListAsync());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_TerminalStatusAndResourceIds_PersistsBoth()
+    {
+        // The happy path of the same rule: once the status is terminal, the ids the tail will read are
+        // already there.
+        using var scope = _fixture.ServiceProvider.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+
+        var log = new DataAcquisitionLog
+        {
+            FacilityId = $"TestFacility_{Guid.NewGuid():N}",
+            CorrelationId = Guid.NewGuid().ToString(),
+            QueryPhase = QueryPhase.Supplemental,
+            SiblingCount = 2,
+            Status = RequestStatus.Processing
+        };
+        dbContext.DataAcquisitionLogs.Add(log);
+        await dbContext.SaveChangesAsync();
+
+        var manager = CreateManager(scope);
+
+        await manager.UpdateAsync(new UpdateDataAcquisitionLogModel
+        {
+            Id = log.Id,
+            Status = RequestStatus.Completed,
+            CompletionDate = DateTime.UtcNow,
+            ResourceAcquiredIds = ["Observation/obs-1", "Observation/obs-2"]
+        });
+
+        using var verifyScope = _fixture.ServiceProvider.CreateScope();
+        var verifyContext = verifyScope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+
+        var persisted = await verifyContext.DataAcquisitionLogs
+            .AsNoTracking()
+            .FirstAsync(l => l.Id == log.Id);
+
+        var ids = await verifyContext.DataAcquisitionLogResourceIds
+            .AsNoTracking()
+            .Where(r => r.DataAcquisitionLogId == log.Id)
+            .Select(r => r.ResourceId)
+            .ToListAsync();
+
+        Assert.Equal(RequestStatus.Completed, persisted.Status);
+        Assert.Equal(["Observation/obs-1", "Observation/obs-2"], ids.Order());
     }
 
     [Fact]
@@ -1296,8 +1393,9 @@ public class DataAcquisitionLogManagerTests
         Assert.True(logs[1].TailSent);
     }
 
+    // The cancellation now comes from publication only: tail completion no longer calls the resource
+    // cache, so nothing it depends on can be made to cancel after the claim.
     [Theory]
-    [InlineData(false)]
     [InlineData(true)]
     public async Task TailCancellation_ReleasesClaimBeforeRethrowing(bool cancelDuringPublication)
     {
@@ -1307,10 +1405,6 @@ public class DataAcquisitionLogManagerTests
         var logs = await SeedCompleteTailGroupAsync(db, $"CancelTail_{Guid.NewGuid():N}", correlation);
         using var callerCts = new CancellationTokenSource();
         var cancellation = new OperationCanceledException(callerCts.Token);
-        var resourceCache = new Mock<IResourceCache>();
-        resourceCache.Setup(c => c.GetCacheTypeForCorrelationIdAsync(correlation, callerCts.Token))
-            .Callback(() => callerCts.Cancel())
-            .ThrowsAsync(cancellation);
         var publisher = new Mock<IAcquisitionStatusPublisher>();
         publisher.Setup(p => p.PublishCompletionAsync(It.IsAny<TailCompletionResult>(),
                 It.IsAny<Headers>(), callerCts.Token))
@@ -1319,7 +1413,7 @@ public class DataAcquisitionLogManagerTests
         var manager = new DataAcquisitionLogManager(Mock.Of<ILogger<DataAcquisitionLogManager>>(),
             scope.ServiceProvider.GetRequiredService<IDatabase>(), db,
             scope.ServiceProvider.GetRequiredService<IDataAcquisitionLogQueries>(),
-            CreateSemaphoreProviderMock(), resourceCache.Object, publisher.Object);
+            CreateSemaphoreProviderMock(), publisher.Object);
 
         var thrown = cancelDuringPublication
             ? await Assert.ThrowsAsync<OperationCanceledException>(() => manager.UpdateStatusBatchAsync(
@@ -1404,7 +1498,6 @@ public class DataAcquisitionLogManagerTests
                 failingContext,
                 scope.ServiceProvider.GetRequiredService<IDataAcquisitionLogQueries>(),
                 CreateSemaphoreProviderMock(),
-                scope.ServiceProvider.GetRequiredService<IResourceCache>(),
                 scope.ServiceProvider.GetRequiredService<IAcquisitionStatusPublisher>());
 
             await Assert.ThrowsAsync<InvalidOperationException>(() => failingManager.UpdateAsync(
@@ -1488,7 +1581,6 @@ public class DataAcquisitionLogManagerTests
             recordingContext,
             scope.ServiceProvider.GetRequiredService<IDataAcquisitionLogQueries>(),
             CreateSemaphoreProviderMock(),
-            scope.ServiceProvider.GetRequiredService<IResourceCache>(),
             scope.ServiceProvider.GetRequiredService<LantanaGroup.Link.DataAcquisition.Domain.Application.Services.IAcquisitionStatusPublisher>());
 
         await manager.UpdateAsync(new UpdateDataAcquisitionLogModel

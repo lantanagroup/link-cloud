@@ -13,6 +13,7 @@
         public const string PatientId = "patient.id";
         public const string PatientEvent = "patient.event";
         public const string Phase = "phase";
+        public const string DeploymentEnvironmentName = "deployment.environment.name";
         public const string Resource = "resource";
         public const string ResourceType = "resource.type";
         public const string ResourceId = "resource.id";
@@ -68,6 +69,23 @@
         public const string AutomationPollerHttpCount = "link_automation_poller_http_count";
         public const string AutomationMetricsSnapshotMissing = "link_automation_metrics_snapshot_missing";
         public const string DataAcquisitionLegacyRouteRequests = "link_data_acq_legacy_route_requests";
+
+        public const string ResourceCacheReadDuration = "link_resource_cache_read_duration";
+        public const string ResourceCacheWriteDuration = "link_resource_cache_write_duration";
+        public const string ResourceCacheQueueWaitDuration = "link_resource_cache_queue_wait_duration";
+        public const string ResourceCacheDrainWaitDuration = "link_resource_cache_drain_wait_duration";
+        public const string ResourceCacheQueueDepth = "link_resource_cache_queue_depth";
+        public const string ResourceCacheWriteRetryCount = "link_resource_cache_write_retry_count";
+        public const string ResourceCacheDurableCountReadFailureCount = "link_resource_cache_durable_count_read_failure_count";
+
+        public const string CacheStore = "cache.store";
+        public const string CacheOutcome = "cache.outcome";
+
+        /// <summary>
+        /// Why the cache did not serve a read. MeasureEval emits the same key on the same instrument,
+        /// so one query shape covers every service that reads the resource cache.
+        /// </summary>
+        public const string CacheFallbackReason = "cache.fallback.reason";
 
         public static string NormalizePhase(string? phase)
         {

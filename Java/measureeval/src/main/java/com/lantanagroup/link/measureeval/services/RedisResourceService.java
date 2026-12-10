@@ -28,7 +28,23 @@ public class RedisResourceService {
     }
 
 
+    /**
+     * Field-name prefix reserved for cache metadata rather than FHIR resources. Resource fields are
+     * always {@code resourceType/resourceId}, so the two can never collide. Shared with the .NET
+     * writers; see dev-docs/resource-cache.md.
+     */
+    static final String METADATA_FIELD_PREFIX = "__";
+
     public List<Resource> readResources(String facilityId, String correlationId, String patientId) {
+        return readEntry(facilityId, correlationId, patientId).resources();
+    }
+
+    /**
+     * Reads the entry's resources and its recorded durable count in one HGETALL. Reading the count
+     * separately left a gap: an eviction between the two calls made a partial entry look count-less,
+     * so the reader trusted it.
+     */
+    public RedisCacheEntry readEntry(String facilityId, String correlationId, String patientId) {
         HashOperations<String, String, String> hashOps = redisTemplate.opsForHash();
 
         Map<String, String> fields;
@@ -49,16 +65,37 @@ public class RedisResourceService {
         if (fields.isEmpty()) {
             // Reached only when the cache was reachable: the key genuinely has no fields.
             logger.debug("No Redis entries for correlationId='{}' (cache reachable, key absent)", LogUtils.sanitize(correlationId));
-            return resources;
+            return new RedisCacheEntry(resources, null, false);
         }
 
         int malformedFields = 0;
         int unknownTypes = 0;
+        Integer durableCount = null;
+        boolean durableCountUnparseable = false;
 
         for (Map.Entry<String, String> entry : fields.entrySet()) {
             String field = entry.getKey();
             String json = entry.getValue();
             if (json == null || json.isEmpty()) {
+                continue;
+            }
+
+            // Cache metadata, not a resource. The writers share the entry with fields that describe
+            // it -- the durable resource count the .NET side records so a reader can tell an entry
+            // recreated by a partial append from a whole one -- and they are deliberately in the same
+            // hash so one TTL covers them and deleting the entry clears them with it. Skipped quietly:
+            // warning here would fire once per correlation read, on the hottest path there is.
+            // See dev-docs/resource-cache.md.
+            if (field.startsWith(METADATA_FIELD_PREFIX)) {
+                if (DURABLE_RESOURCE_COUNT_FIELD.equals(field)) {
+                    try {
+                        durableCount = Integer.parseInt(json.trim());
+                    } catch (NumberFormatException e) {
+                        logger.warn("Unparseable durable resource count '{}' on Redis key '{}'. Treating the count as unrecorded.",
+                                LogUtils.sanitize(json), LogUtils.sanitize(correlationId));
+                        durableCountUnparseable = true;
+                    }
+                }
                 continue;
             }
 
@@ -91,14 +128,28 @@ public class RedisResourceService {
             resources.add(resource);
         }
 
-        logger.debug("Read {} resources for correlationId='{}' (malformed={}, unknownTypes={})",
-                resources.size(), correlationId, malformedFields, unknownTypes);
-        return resources;
+        logger.debug("Read {} resources for correlationId='{}' (malformed={}, unknownTypes={}, durableCount={})",
+                resources.size(), correlationId, malformedFields, unknownTypes, durableCount);
+        return new RedisCacheEntry(resources, durableCount, durableCountUnparseable);
     }
 
+    /**
+     * Hash field the .NET durable writer records once a blob write for the entry has landed: the
+     * number of resources the durable store holds for it (LEGLINK-1276). It shares the entry's hash
+     * so one TTL covers both and deleting the entry clears it. The "__" prefix is reserved for
+     * metadata; a resource field is always {@code resourceType/resourceId}, so the two cannot
+     * collide. See dev-docs/resource-cache.md.
+     */
+    static final String DURABLE_RESOURCE_COUNT_FIELD = "__durableResourceCount";
 
     public void cleanup(String correlationId) {
-        redisTemplate.unlink(correlationId);
-        logger.debug("Cleaned up Redis key '{}'", correlationId);
+        // Only {correlationId}, the normalized entry MeasureEval reads. The acquisition keys
+        // ({correlationId}:{ResourceType}) belong to Normalization, which deletes them after producing
+        // ResourcesNormalized and purges them on every terminal failure; any it fails to delete expire
+        // with the TTL. One key per command is also what the OSS clustering policy of our Azure
+        // Managed Redis requires: a multi-key UNLINK spanning hash slots is rejected with CROSSSLOT.
+        Boolean unlinked = redisTemplate.unlink(correlationId);
+        logger.debug("Cleaned up Redis key for correlationId='{}' (present={})",
+                LogUtils.sanitize(correlationId), Boolean.TRUE.equals(unlinked));
     }
 }
