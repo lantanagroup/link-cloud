@@ -72,24 +72,28 @@ test.describe('MRN identifier intake step', () => {
     await onboarding.expectOnStep('mrn-intake');
   });
 
-  test('still demands a rule from a facility that says it has only one MRN', async ({page, onboarding}) => {
-    // Characterisation of a real inconsistency. Every other section is gated on its own answer —
-    // the identifier types, the user-facing name and the search question all appear only when
-    // multiple MRNs are declared — but `validateMrnIntake` requires `rules.length > 0`
-    // unconditionally. The section's own copy says rules identify the usable MRN "when multiple
-    // identifiers are present", so a facility that has just said it has one is asked to invent a
-    // disambiguation rule anyway.
+  test('asks no rule of a facility that says it has only one MRN', async ({page, onboarding}) => {
+    // A rule tells NHSN which of several MRN-like identifiers is the usable one — the section's
+    // own copy says "when multiple identifiers are present" — so a facility that has just said it
+    // has one has nothing to tell apart. Like every other section gated on that answer, the rule
+    // is no longer demanded of it (LEGLINK-1767).
     await answer(page, MULTIPLE_MRN, 'No');
     await answer(page, VARIES_BY_FACILITY, 'No');
     await answer(page, CHANGES_OVER_TIME, 'No');
 
     await page.getByRole('button', {name: 'Complete Enrollment'}).click();
 
-    // The rule is the *only* thing it is still waiting for — every question has an answer.
-    expect(await onboarding.alertTexts()).toEqual([
-      'Please add at least one rule.',
-      'Please complete all fields before continuing.'
-    ]);
+    await onboarding.expectOnStep('complete');
+  });
+
+  test('still demands a rule from a facility that declares multiple MRNs', async ({page, onboarding}) => {
+    await answer(page, MULTIPLE_MRN, 'Yes');
+    await answer(page, VARIES_BY_FACILITY, 'No');
+    await answer(page, CHANGES_OVER_TIME, 'No');
+
+    await page.getByRole('button', {name: 'Complete Enrollment'}).click();
+
+    expect(await onboarding.alertTexts()).toContain('Please add at least one rule.');
     await onboarding.expectOnStep('mrn-intake');
   });
 

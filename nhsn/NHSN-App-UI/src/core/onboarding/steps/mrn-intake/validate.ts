@@ -40,9 +40,19 @@ function ruleNeedsValue(rule: MrnIdentifierRule): boolean {
 }
 
 /**
+ * A rule tells NHSN which of several MRN-like identifiers is the usable one, so a facility that
+ * has said it has only one has nothing to tell apart and may finish without any. Still required
+ * while the question is unanswered: until then the facility has not said it has only one.
+ */
+export function isRuleRequired(draft: Pick<MrnIntakeDraft, 'hasMultipleMrn'>): boolean {
+  return draft.hasMultipleMrn !== false;
+}
+
+/**
  * Mirrors the POC's `validateMrnIntakeFields` (`index.html:5601-5644`) — same fields, same
  * conditional visibility, same "Question 2" (user-facing identifier) section gated on
- * `hasMultipleMrn === true`.
+ * `hasMultipleMrn === true`. One departure: the POC demanded a rule whatever the answers were,
+ * and this asks for one only where `isRuleRequired` says so (LEGLINK-1767).
  */
 export function validateMrnIntake(draft: MrnIntakeDraft): FieldErrors {
   const errors: FieldErrors = {};
@@ -74,8 +84,12 @@ export function validateMrnIntake(draft: MrnIntakeDraft): FieldErrors {
   }
 
   if (draft.rules.length === 0) {
-    errors.rules = 'onboarding:mrnIntake.errors.addAtLeastOneRule';
+    if (isRuleRequired(draft)) {
+      errors.rules = 'onboarding:mrnIntake.errors.addAtLeastOneRule';
+    }
   } else if (draft.rules.some(rule => ruleNeedsValue(rule) && !rule.value.trim())) {
+    // Whether or not a rule was required: one the facility chose to add is saved, so it has to
+    // be whole.
     errors.ruleValues = 'onboarding:mrnIntake.errors.ruleValueRequired';
   }
 

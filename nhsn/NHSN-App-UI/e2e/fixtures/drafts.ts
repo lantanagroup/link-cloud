@@ -124,8 +124,8 @@ export function reportResultsAcknowledged(): FacilityDraft['reportResults'] {
  * questions. `isMrnIntakeComplete` reads this mirror, so without it the final step is not legal
  * and a deep link to it falls back to MRN Intake.
  *
- * One rule, because the step requires one whatever the answers are — see
- * `mrn-intake-step.spec.ts`.
+ * One rule, though a facility answering No to the first question no longer needs any — see
+ * `mrn-intake-step.spec.ts`. Kept so the fixture also looks like a facility that added one.
  */
 export function mrnIntakeComplete(): FacilityDraft['mrnIntake'] {
   return {

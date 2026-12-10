@@ -1,5 +1,12 @@
 import {describe, expect, it} from 'vitest';
-import {defaultMrnIntake, isMrnIntakeComplete, toMrnIntake, validateMrnIntake, type MrnIntakeDraft} from './validate';
+import {
+  defaultMrnIntake,
+  isMrnIntakeComplete,
+  isRuleRequired,
+  toMrnIntake,
+  validateMrnIntake,
+  type MrnIntakeDraft
+} from './validate';
 
 function withRule(draft: MrnIntakeDraft): MrnIntakeDraft {
   return {...draft, rules: [{ordinal: 0, element: 'system', rule: 'equals', value: 'http://example.org'}]};
@@ -74,9 +81,43 @@ describe('validateMrnIntake', () => {
     expect(validateMrnIntake(draft).otherTermUsed).toBe('onboarding:mrnIntake.errors.describeOtherTerm');
   });
 
-  it('requires at least one rule, then a value on every rule that needs one', () => {
+  it('requires at least one rule of a facility with multiple MRNs', () => {
+    const multiple = withRule({
+      ...defaultMrnIntake(),
+      hasMultipleMrn: true,
+      multipleMrnTypes: ['empi'],
+      userFacingIdentifierNames: ['empi'],
+      isCalledMrn: true,
+      canSearchByIdentifier: true,
+      variesByFacility: false,
+      changesOverTime: false
+    });
+    expect(validateMrnIntake(multiple)).toEqual({});
+
+    expect(validateMrnIntake({...multiple, rules: []})).toEqual({rules: 'onboarding:mrnIntake.errors.addAtLeastOneRule'});
+  });
+
+  it('asks no rule of a facility that has only one MRN', () => {
+    const single = {...minimalNoDraft(), rules: []};
+
+    expect(validateMrnIntake(single)).toEqual({});
+    expect(isMrnIntakeComplete(single)).toBe(true);
+  });
+
+  it('still asks for a rule while the multiple-MRN question is unanswered', () => {
+    const unanswered = {...minimalNoDraft(), hasMultipleMrn: undefined, rules: []};
+
+    expect(validateMrnIntake(unanswered).rules).toBe('onboarding:mrnIntake.errors.addAtLeastOneRule');
+  });
+
+  it('says a rule is required unless the facility has said it has one MRN', () => {
+    expect(isRuleRequired({hasMultipleMrn: true})).toBe(true);
+    expect(isRuleRequired({hasMultipleMrn: undefined})).toBe(true);
+    expect(isRuleRequired({hasMultipleMrn: false})).toBe(false);
+  });
+
+  it('requires a value on every rule that needs one, whether or not a rule was required', () => {
     const noRules = minimalNoDraft();
-    expect(validateMrnIntake({...noRules, rules: []}).rules).toBe('onboarding:mrnIntake.errors.addAtLeastOneRule');
 
     const missingValue = {
       ...noRules,
