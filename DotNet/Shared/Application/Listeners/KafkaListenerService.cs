@@ -6,10 +6,10 @@ namespace LantanaGroup.Link.Shared.Application.Listeners;
 
 /// <summary>
 /// Base for a Kafka listener. Owns the consume loop, so the loop waits on a missing topic, stops the service on
-/// anything it can't recover from, and never ends quietly while the service keeps running.
-/// See dev-docs/kafka-listener-loops.md.
+/// anything it can't recover from, and never ends quietly while the service keeps running. It also reports what
+/// the loop is doing, for the listener health check. See dev-docs/kafka-listener-loops.md.
 /// </summary>
-public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
+public abstract class KafkaListenerService<TKey, TValue> : BackgroundService, IKafkaListenerStatusSource
 {
     private readonly ILogger _logger;
 
@@ -22,12 +22,23 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
 
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         TopicName = topicName;
+        Status = new KafkaListenerStatus(GetType().Name, topicName, TimeProvider.System.GetUtcNow());
     }
 
     /// <summary>
     /// How long the loop waits before consuming again while its topic does not exist. Tests set it to zero.
     /// </summary>
     public TimeSpan MissingTopicRetryDelay { get; init; } = MissingTopicWaiter.DefaultRetryDelay;
+
+    /// <summary>
+    /// The clock the loop stamps its status with. Tests set a fake one.
+    /// </summary>
+    public TimeProvider TimeProvider { get; init; } = TimeProvider.System;
+
+    /// <summary>
+    /// What the loop is doing, and since when.
+    /// </summary>
+    public KafkaListenerStatus Status { get; }
 
     /// <summary>
     /// The topic this listener consumes.
@@ -86,7 +97,7 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            LogStopped();
+            MarkStopped();
             return;
         }
         catch (Exception ex) when (stoppingToken.IsCancellationRequested)
@@ -97,11 +108,12 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
                                "Kafka listener {Listener} on topic {Topic} failed while the service was stopping.",
                                ListenerName,
                                TopicName);
-            LogStopped();
+            MarkStopped();
             return;
         }
         catch (Exception ex)
         {
+            SetStatus(KafkaListenerState.Failed);
             _logger.LogCritical(ex,
                                 "Kafka listener {Listener} on topic {Topic} failed and stopped consuming; " +
                                 "stopping the service so that it is restarted.",
@@ -111,7 +123,7 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
         }
 
         // The loop only returns once the host is stopping; every other exit throws.
-        LogStopped();
+        MarkStopped();
     }
 
     private static bool IsUnrecoverable(Exception exception)
@@ -141,7 +153,8 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
 
     private async Task RunConsumerLoopAsync(CancellationToken stoppingToken)
     {
-        using var consumer = CreateConsumer();
+        SetStatus(KafkaListenerState.Starting);
+        using var consumer = new StatusTrackingConsumer<TKey, TValue>(CreateConsumer(), Status, TimeProvider);
         var missingTopic = new MissingTopicWaiter(_logger, ListenerName, TopicName, MissingTopicRetryDelay);
 
         try
@@ -169,6 +182,7 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
                 }
                 catch (ConsumeException ex) when (MissingTopicWaiter.IsMissingTopic(ex))
                 {
+                    SetStatus(KafkaListenerState.WaitingForTopic);
                     await missingTopic.WaitAsync(stoppingToken);
                 }
                 catch (Exception ex) when (IsUnrecoverable(ex))
@@ -177,6 +191,8 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
                 }
                 catch (Exception ex)
                 {
+                    // Handling an error can block too (a dead-letter produce, a commit), so it counts as busy.
+                    SetStatus(KafkaListenerState.Busy);
                     await HandleLoopErrorAsync(consumer, ex, stoppingToken);
                 }
             }
@@ -201,6 +217,17 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService
                                ListenerName,
                                TopicName);
         }
+    }
+
+    private void SetStatus(KafkaListenerState state)
+    {
+        Status.Set(state, TimeProvider.GetUtcNow());
+    }
+
+    private void MarkStopped()
+    {
+        SetStatus(KafkaListenerState.Stopped);
+        LogStopped();
     }
 
     private void LogStopped()

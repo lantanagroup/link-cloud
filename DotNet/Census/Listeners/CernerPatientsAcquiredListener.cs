@@ -6,6 +6,7 @@ using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Models;
 using System.Threading;
 using LantanaGroup.Link.Census.Application.Services;
+using LantanaGroup.Link.Shared.Application.Error;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
@@ -86,6 +87,10 @@ namespace LantanaGroup.Link.Census.Listeners
                 catch (OperationCanceledException ex)
                 {
                     _transientExceptionHandler.HandleException(result, new TransientException("Operation canceled (non-shutdown): " + ex.Message, ex), facilityId);
+                }
+                catch (Exception ex) when (DatabaseTransientFailure.IsTransient(ex))
+                {
+                    _transientExceptionHandler.HandleException(result, new TransientException(ClassName + " Exception thrown: " + ex.Message, ex), facilityId);
                 }
                 catch (Exception ex)
                 {

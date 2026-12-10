@@ -21,7 +21,6 @@ using RequestStatus = LantanaGroup.Link.Shared.Application.Models.Integration.Da
 using QueryPhase = LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition.QueryPhase;
 using ResourceType = Hl7.Fhir.Model.ResourceType;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
-using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using Confluent.Kafka;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Services;
@@ -86,18 +85,16 @@ public class DataAcquisitionLogManager : IDataAcquisitionLogManager
     private readonly DataAcquisitionDbContext _dbContext;
     private readonly IDataAcquisitionLogQueries _logQueries;
     private readonly IDistributedSemaphoreProvider _distributedSemaphoreProvider;
-    private readonly IResourceCache _resourceCache;
     private readonly IAcquisitionStatusPublisher _statusPublisher;
     private readonly ICacheService? _cache;
 
-    public DataAcquisitionLogManager(ILogger<DataAcquisitionLogManager> logger, IDatabase database, DataAcquisitionDbContext dbContext, IDataAcquisitionLogQueries logQueries, IDistributedSemaphoreProvider distributedSemaphoreProvider, IResourceCache resourceCache, IAcquisitionStatusPublisher statusPublisher, ICacheService? cache = null)
+    public DataAcquisitionLogManager(ILogger<DataAcquisitionLogManager> logger, IDatabase database, DataAcquisitionDbContext dbContext, IDataAcquisitionLogQueries logQueries, IDistributedSemaphoreProvider distributedSemaphoreProvider, IAcquisitionStatusPublisher statusPublisher, ICacheService? cache = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _database = database ?? throw new ArgumentNullException(nameof(database));
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
         _logQueries = logQueries;
         _distributedSemaphoreProvider = distributedSemaphoreProvider ?? throw new ArgumentNullException(nameof(distributedSemaphoreProvider));
-        _resourceCache = resourceCache ?? throw new ArgumentNullException(nameof(resourceCache));
         _statusPublisher = statusPublisher ?? throw new ArgumentNullException(nameof(statusPublisher));
         _cache = cache;
     }
@@ -1093,9 +1090,6 @@ public class DataAcquisitionLogManager : IDataAcquisitionLogManager
                     ReportableEvent = representative.ReportableEvent ?? default,
                     ScheduledReports = group.Where(l => l.ScheduledReport != null)
                         .Select(l => l.ScheduledReport!).DistinctBy(r => r.ReportTrackingId).ToList(),
-                    CacheType = failedLogIds.Count > 0 ? default : await _resourceCache.GetCacheTypeForCorrelationIdAsync(
-                        groupInfo.CorrelationId ?? string.Empty,
-                        cancellationToken),
                     CacheKeys = acquiredResourceTypes
                         .Select(rt => $"{groupInfo.CorrelationId}:{rt}")
                         .Distinct()

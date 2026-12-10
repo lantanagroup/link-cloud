@@ -34,6 +34,9 @@
             public const string IndividualMeasureReportProfileUrl = "http://hl7.org/fhir/us/davinci-deqm/StructureDefinition/indv-measurereport-deqm";
             public const string LinkDeviceVersionCodeSystem = "http://www.cdc.gov/nhsn/fhirportal/dqm/ig/CodeSystem/codesystem-link-device-version";
             public const string MainSystem = "https://nhsnlink.org";
+            public const string FacilityIdSystem = MainSystem + "/facility-id";
+            public const string ReportScheduleIdSystem = MainSystem + "/report-schedule-id";
+            public const string SubmissionProvenanceExtensionUrl = MainSystem + "/StructureDefinition/submission-provenance";
             public const string NationalProviderIdentifierSystemUrl = "http://hl7.org.fhir/sid/us-npi";
             public const string OrganizationTypeSystem = "http://terminology.hl7.org/CodeSystem/organization-type";
             public const string ReportBundleProfileUrl = "https://www.cdc.gov/nhsn/nhsn-measures/StructureDefinition/nhsn-measurereport-bundle";

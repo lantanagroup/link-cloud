@@ -226,7 +226,8 @@ static void RegisterServices(WebApplicationBuilder builder)
     var kafkaHealthOptions = new KafkaHealthCheckConfiguration(kafkaConnection, serviceInformation.ServiceConfigName).GetHealthCheckOptions();
     builder.Services.AddHealthChecks()
         .AddCheck<DatabaseHealthCheck<ReportDbContext>>(HealthCheckNames.SqlServerDatabase)
-        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString());
+        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString())
+        .AddKafkaListenersHealthCheck(builder.Configuration);
 
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen(c =>
@@ -300,6 +301,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<ReadyForValidationProducer>();
     builder.Services.AddTransient<DataAcquisitionRequestedProducer>();
     builder.Services.AddTransient<ITenantApiService, TenantApiService>();
+    builder.Services.AddTransient<IDataAcquisitionSummaryClient, DataAcquisitionSummaryClient>();
     builder.Services.AddSingleton<BlobStorageService>();
     builder.Services.AddSingleton<IInternalReportStorage>(sp => sp.GetRequiredService<BlobStorageService>());
 
@@ -342,6 +344,7 @@ static void SetupMiddleware(WebApplication app)
     {
         ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse
     });
+    app.MapLivenessHealthChecks(UIResponseWriter.WriteHealthCheckUIResponse);
     app.MapInfo(Assembly.GetExecutingAssembly(), app.Configuration, "report");
 
     app.UseRouting();

@@ -14,7 +14,8 @@ public enum MetricsDeltaWording
 {
     Duration,
     Amount,
-    Throughput
+    Throughput,
+    Ratio
 }
 
 public readonly record struct MetricsChange(MetricsChangeKind Kind, string Text, string CssClass)
@@ -84,6 +85,7 @@ public static class MetricsCompareClassifier
             MetricsDeltaWording.Throughput => increased
                 ? $"{amount}% more throughput"
                 : $"{amount}% less throughput",
+            MetricsDeltaWording.Ratio => increased ? $"{amount}% higher" : $"{amount}% lower",
             _ => increased ? $"{amount}% more" : $"{amount}% less"
         };
 

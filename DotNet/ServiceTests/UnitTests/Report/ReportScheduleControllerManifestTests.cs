@@ -150,6 +150,16 @@ public class ReportScheduleControllerManifestTests
     }
 
     [Fact]
+    public async Task GetManifest_DataAcquisitionUnavailable_Returns502()
+    {
+        var harness = new Harness(generateThrows: new DataAcquisitionUnavailableException("down"));
+
+        var result = await harness.Controller.GetManifest(harness.Schedule.Id.ToString());
+
+        AssertProblem(result, StatusCodes.Status502BadGateway);
+    }
+
+    [Fact]
     public async Task GetManifest_UnexpectedFailure_Rethrows()
     {
         var harness = new Harness(generateThrows: new ApplicationException("boom"));
@@ -271,5 +281,5 @@ public class ReportScheduleControllerManifestTests
 internal static class ManifestProducerMocks
 {
     public static Mock<ReportManifestProducer> Create() =>
-        new(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!);
+        new(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!);
 }

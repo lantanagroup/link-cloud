@@ -4,6 +4,7 @@ using LantanaGroup.Link.Census.Application.Models;
 using LantanaGroup.Link.Census.Application.Models.Messages;
 using LantanaGroup.Link.Census.Application.Services;
 using LantanaGroup.Link.Census.Application.Settings;
+using LantanaGroup.Link.Shared.Application.Error;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
@@ -13,7 +14,6 @@ using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Settings;
-using Microsoft.Data.SqlClient;
 using System.Text;
 
 namespace LantanaGroup.Link.Census.Listeners;
@@ -134,13 +134,17 @@ public class PatientListsAcquiredListener : KafkaListenerService<string, Patient
                         else
                             await _eventProducerService.ProduceEventsAsync(facilityId, responseMessages, consumeCancellationToken);
                     }
-                    catch (SqlException ex)
+                    catch (Exception ex) when (DatabaseTransientFailure.IsTransient(ex))
                     {
                         throw new TransientException("DB Error processing message: " + ex.Message, ex);
                     }
                     catch (ProduceException<string, List<PatientListItem>> ex)
                     {
                         throw new TransientException("Error producing message: " + ex.Message, ex);
+                    }
+                    catch (Exception ex) when (DatabaseTransientFailure.IsPermanentDatabaseFailure(ex))
+                    {
+                        throw new DeadLetterException("Error processing message: " + ex.Message, ex);
                     }
                     catch (Exception ex)
                     {

@@ -314,7 +314,7 @@ public class KafkaConfig {
                         statusProducer.publishFinalFailure(record, exception);
                     } finally {
                         if (record.value() instanceof AbstractResourceRecord resourceRecord) {
-                            cacheCleanup.cleanup(resourceRecord.getCacheKey(), resourceRecord.getCacheType());
+                            cacheCleanup.cleanup(resourceRecord.getCacheKey());
                         }
                     }
                 });

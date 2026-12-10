@@ -1,5 +1,7 @@
-﻿using Azure.Storage.Blobs;
+﻿using Azure;
+using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
+using System.Runtime.CompilerServices;
 using Azure.Storage.Blobs.Specialized;
 using Hl7.Fhir.Model;
 using LantanaGroup.Link.Report.Application.Interfaces;
@@ -246,6 +248,131 @@ namespace LantanaGroup.Link.Report.Services
             }
         }
 
+        /// <summary>
+        /// Content-Length of each existing <c>patient-{id}.ndjson</c> in the report folder.
+        /// Lengths come from a paged listing of that folder, which is the same folder the patient
+        /// files are written to. A patient with no listed file is omitted. A listed patient file
+        /// with no content length, and any storage failure including a missing container, is thrown
+        /// so the manifest is not written with those lengths silently dropped.
+        /// </summary>
+        public virtual async Task<IReadOnlyList<PatientFileLength>> GetPatientFileLengthsAsync(
+            ReportScheduleModel reportSchedule,
+            IEnumerable<string> patientIds,
+            CancellationToken cancellationToken = default)
+        {
+            if (_containerClient == null)
+            {
+                throw new InvalidOperationException("ABS Container Client is null when attempting to read patient file lengths");
+            }
+
+            var expectedNames = patientIds
+                .Where(id => !string.IsNullOrWhiteSpace(id))
+                .Distinct(StringComparer.Ordinal)
+                .Select(id => $"patient-{id}.ndjson")
+                .ToHashSet(StringComparer.Ordinal);
+
+            if (expectedNames.Count == 0)
+            {
+                return [];
+            }
+
+            // Trailing slash keeps the list inside this report folder. Without it, a sibling
+            // folder that shares the name as a prefix would be included.
+            var prefix = GetBlobName(GetReportName(reportSchedule)).TrimEnd('/') + "/";
+            var found = new Dictionary<string, long>(StringComparer.Ordinal);
+
+            cancellationToken.ThrowIfCancellationRequested();
+            await foreach (var page in ListReportFolderPages(prefix, cancellationToken))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                foreach (var blob in page)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!TryReadListedPatientFile(prefix, blob, expectedNames, out var name, out var length))
+                    {
+                        continue;
+                    }
+
+                    found[name] = length;
+                }
+            }
+
+            return found
+                .Select(pair => new PatientFileLength(pair.Key, pair.Value))
+                .OrderBy(file => file.Name, StringComparer.Ordinal)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Pages of blobs under <paramref name="prefix"/>. The caller checks
+        /// <paramref name="cancellationToken"/> between pages.
+        /// </summary>
+        protected virtual async IAsyncEnumerable<IReadOnlyList<ListedReportBlob>> ListReportFolderPages(
+            string prefix,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            if (_containerClient == null)
+            {
+                throw new InvalidOperationException("ABS Container Client is null when attempting to read patient file lengths");
+            }
+
+            await foreach (var page in _containerClient
+                               .GetBlobsAsync(BlobTraits.None, BlobStates.None, prefix, cancellationToken)
+                               .AsPages())
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var listed = new List<ListedReportBlob>(page.Values.Count);
+                foreach (var blob in page.Values)
+                {
+                    listed.Add(new ListedReportBlob(blob.Name, blob.Properties.ContentLength));
+                }
+
+                yield return listed;
+            }
+        }
+
+        /// <summary>
+        /// A blob from the report-folder listing. <paramref name="ContentLength"/> is null when
+        /// the listing did not carry one.
+        /// </summary>
+        protected readonly record struct ListedReportBlob(string Name, long? ContentLength);
+
+        /// <summary>
+        /// True when <paramref name="blob"/> is one of the requested patient files directly in
+        /// <paramref name="prefix"/>. Anything else in the listing, including the manifest, is ignored.
+        /// A requested file with no content length throws.
+        /// </summary>
+        private static bool TryReadListedPatientFile(
+            string prefix,
+            ListedReportBlob blob,
+            HashSet<string> expectedNames,
+            out string name,
+            out long length)
+        {
+            name = string.Empty;
+            length = 0;
+
+            if (string.IsNullOrEmpty(blob.Name) || !blob.Name.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            var relative = blob.Name[prefix.Length..];
+            if (!expectedNames.Contains(relative))
+            {
+                return false;
+            }
+
+            if (blob.ContentLength is not long bytes)
+            {
+                throw new InvalidOperationException($"Patient file '{blob.Name}' was listed without a content length.");
+            }
+
+            name = relative;
+            length = bytes;
+            return true;
+        }
+
         private static bool TryGetReportNameFromUri(string? payloadRootUri, out string reportName)
         {
             reportName = string.Empty;
@@ -263,4 +390,10 @@ namespace LantanaGroup.Link.Report.Services
             return reportName.Length > 0;
         }
     }
+
+    /// <summary>
+    /// File name as it appears in the manifest (<c>patient-{id}.ndjson</c>, not the folder path)
+    /// and the blob's Content-Length.
+    /// </summary>
+    public readonly record struct PatientFileLength(string Name, long ContentLength);
 }
