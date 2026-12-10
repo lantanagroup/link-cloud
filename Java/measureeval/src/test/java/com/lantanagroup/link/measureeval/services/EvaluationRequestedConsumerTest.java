@@ -6,6 +6,7 @@ import com.lantanagroup.link.measureeval.records.DataAcquisitionRequested;
 import com.lantanagroup.link.measureeval.records.EvaluationRequested;
 import com.lantanagroup.link.measureeval.repositories.PatientReportingEvaluationStatusRepository;
 import com.lantanagroup.link.measureeval.repositories.ResourceRepository;
+import com.lantanagroup.link.shared.exceptions.ValidationException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.MeasureReport;
@@ -20,6 +21,8 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.ConsumerRecordRecoverer;
 
 import java.util.Collections;
+import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 
@@ -120,6 +123,46 @@ class EvaluationRequestedConsumerTest {
                 () -> consumer.process(buildRecord("facility-1", value)));
 
         verifyNoInteractions(evaluateMeasureService);
+    }
+
+    @Test
+    void process_previousReportsClinicalDataRemoved_isRefused_andNothingIsWritten() {
+        EvaluationRequested value = new EvaluationRequested();
+        value.setPatientId("patient-1");
+        value.setPreviousReportId("report-1");
+        value.setReportTrackingId("tracking-1");
+        PatientReportingEvaluationStatus patientStatus = buildPatientStatus("facility-1", "patient-1", "report-1");
+        patientStatus.getReports().get(0).setClinicalDataRemovedDate(new Date());
+        when(patientStatusRepository.findByFacilityIdAndPatientIdAndReportsReportTrackingId(
+                "facility-1", "patient-1", "report-1"))
+                .thenReturn(Optional.of(patientStatus));
+
+        // ValidationException is in the recoverer's non-retryable set, so this goes straight to -Error.
+        assertThrows(ValidationException.class, () -> consumer.process(buildRecord("facility-1", value)));
+
+        verifyNoInteractions(patientStatusBundler, evaluateMeasureService, measureReportGeneratedProducer);
+        verify(patientStatusRepository, never()).insert(any(PatientReportingEvaluationStatus.class));
+    }
+
+    @Test
+    void process_anotherReportsClinicalDataRemoved_isStillEvaluated() {
+        // The correlation is shared, and its resources are kept for the report being regenerated.
+        EvaluationRequested value = new EvaluationRequested();
+        value.setPatientId("patient-1");
+        value.setPreviousReportId("report-1");
+        value.setReportTrackingId("tracking-1");
+        PatientReportingEvaluationStatus patientStatus = buildPatientStatus("facility-1", "patient-1", "report-1");
+        PatientReportingEvaluationStatus.Report removed = new PatientReportingEvaluationStatus.Report();
+        removed.setReportTrackingId("report-2");
+        removed.setClinicalDataRemovedDate(new Date());
+        patientStatus.setReports(List.of(removed, patientStatus.getReports().get(0)));
+        when(patientStatusRepository.findByFacilityIdAndPatientIdAndReportsReportTrackingId(
+                "facility-1", "patient-1", "report-1"))
+                .thenReturn(Optional.of(patientStatus));
+        when(patientStatusBundler.createBundle("facility-1", "correlation-1")).thenReturn(new Bundle());
+
+        assertDoesNotThrow(() -> consumer.process(buildRecord("facility-1", value)));
+        verify(patientStatusBundler).createBundle("facility-1", "correlation-1");
     }
 
     @Test

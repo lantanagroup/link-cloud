@@ -8,6 +8,7 @@ import com.lantanagroup.link.measureeval.records.DataAcquisitionRequested;
 import com.lantanagroup.link.measureeval.records.EvaluationRequested;
 import com.lantanagroup.link.measureeval.repositories.PatientReportingEvaluationStatusRepository;
 import com.lantanagroup.link.measureeval.repositories.ResourceRepository;
+import com.lantanagroup.link.shared.exceptions.ValidationException;
 import com.lantanagroup.link.shared.kafka.AbstractAsyncConsumer;
 import com.lantanagroup.link.shared.kafka.Headers;
 import com.lantanagroup.link.shared.kafka.Topics;
@@ -95,6 +96,7 @@ public class EvaluationRequestedConsumer extends AbstractAsyncConsumer<String, E
             var patientReportStatus = patientStatusRepository.findByFacilityIdAndPatientIdAndReportsReportTrackingId(facilityId, record.value().getPatientId(), record.value().getPreviousReportId()).orElse(null);
 
             if (patientReportStatus != null) {
+                requireClinicalData(patientReportStatus, record.value().getPreviousReportId());
                 var bundle = patientStatusBundler.createBundle(facilityId, patientReportStatus.getCorrelationId());
                 evaluateMeasures(correlationId, record.value(), patientReportStatus, bundle, record.headers());
             } else {
@@ -105,6 +107,20 @@ public class EvaluationRequestedConsumer extends AbstractAsyncConsumer<String, E
             reportStatusUpdatedProducer.noteFailedAttempt(record,
                     TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
             throw ex;
+        }
+    }
+
+    /**
+     * Refuses to evaluate from a report whose clinical data was removed by data retention. Its resources are gone, or
+     * kept only for another report, and evaluating nothing would overwrite the results with "not reportable". It can
+     * never succeed, so it goes straight to the -Error topic.
+     */
+    private static void requireClinicalData(PatientReportingEvaluationStatus patientStatus, String previousReportId) {
+        boolean removed = patientStatus.getReports().stream()
+                .filter(report -> StringUtils.equals(report.getReportTrackingId(), previousReportId))
+                .anyMatch(report -> report.getClinicalDataRemovedDate() != null);
+        if (removed) {
+            throw new ValidationException("The previous report's clinical data was removed by data retention");
         }
     }
 
