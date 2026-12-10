@@ -145,6 +145,38 @@ class EvaluationRequestedConsumerTest {
     }
 
     @Test
+    void process_clinicalDataRemovedWhileTheResourcesWereRead_isRefused_andNothingIsWritten() {
+        PatientReportingEvaluationStatus removed = buildPatientStatus("facility-1", "patient-1", "report-1");
+        removed.getReports().get(0).setClinicalDataRemovedDate(new Date());
+
+        assertRefusedWhenStatusBecomes(Optional.of(removed));
+    }
+
+    @Test
+    void process_reportPurgedWhileTheResourcesWereRead_isRefused_andNothingIsWritten() {
+        assertRefusedWhenStatusBecomes(Optional.empty());
+    }
+
+    /** The status document is unmarked before the resources are read, and like this after. */
+    private void assertRefusedWhenStatusBecomes(Optional<PatientReportingEvaluationStatus> after) {
+        EvaluationRequested value = new EvaluationRequested();
+        value.setPatientId("patient-1");
+        value.setPreviousReportId("report-1");
+        value.setReportTrackingId("tracking-1");
+        when(patientStatusRepository.findByFacilityIdAndPatientIdAndReportsReportTrackingId(
+                "facility-1", "patient-1", "report-1"))
+                .thenReturn(Optional.of(buildPatientStatus("facility-1", "patient-1", "report-1")))
+                .thenReturn(after);
+        when(patientStatusBundler.createBundle("facility-1", "correlation-1")).thenReturn(new Bundle());
+
+        assertThrows(ValidationException.class, () -> consumer.process(buildRecord("facility-1", value)));
+
+        verify(patientStatusBundler).createBundle("facility-1", "correlation-1");
+        verifyNoInteractions(evaluateMeasureService, measureReportGeneratedProducer, blobStorageService);
+        verify(patientStatusRepository, never()).insert(any(PatientReportingEvaluationStatus.class));
+    }
+
+    @Test
     void process_anotherReportsClinicalDataRemoved_isStillEvaluated() {
         // The correlation is shared, and its resources are kept for the report being regenerated.
         EvaluationRequested value = new EvaluationRequested();

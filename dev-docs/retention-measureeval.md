@@ -59,7 +59,7 @@ A run that stops anywhere can be repeated, and the next one finishes the job.
 Regenerating evaluates the previous report's stored resources, so a report that was cleaned up cannot be
 regenerated. The Admin UI disables the button. If a request arrives anyway, MeasureEval refuses it and it
 goes to `EvaluationRequested-Error`. Without that check it would evaluate nothing and record the patient as
-not reportable.
+not reportable. It checks again after reading the resources, in case a cleanup started in between.
 
 A regenerated report stores no resources of its own: it was evaluated from the original's. Its results stay
 when the original is cleaned up, and cleaning up the regenerated report deletes 0 resources.

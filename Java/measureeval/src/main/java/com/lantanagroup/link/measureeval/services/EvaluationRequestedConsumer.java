@@ -30,6 +30,7 @@ import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.stereotype.Service;
 
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
@@ -93,11 +94,12 @@ public class EvaluationRequestedConsumer extends AbstractAsyncConsumer<String, E
             String facilityId = record.key();
             Attributes attributes = Attributes.builder().put(stringKey(DiagnosticNames.FACILITY_ID), facilityId).build();
             measureEvalMetrics.IncrementRecordsReceivedCounter(attributes);
-            var patientReportStatus = patientStatusRepository.findByFacilityIdAndPatientIdAndReportsReportTrackingId(facilityId, record.value().getPatientId(), record.value().getPreviousReportId()).orElse(null);
+            var patientReportStatus = findPreviousStatus(facilityId, record.value()).orElse(null);
 
             if (patientReportStatus != null) {
                 requireClinicalData(patientReportStatus, record.value().getPreviousReportId());
                 var bundle = patientStatusBundler.createBundle(facilityId, patientReportStatus.getCorrelationId());
+                requireClinicalDataStillThere(facilityId, record.value());
                 evaluateMeasures(correlationId, record.value(), patientReportStatus, bundle, record.headers());
             } else {
                 logger.warn("Patient status not found for facilityId: {}, patientId: {}, reportTrackingId: {}. EvaluationRequested event not fully processed.", facilityId, record.value().getPatientId(), record.value().getPreviousReportId());
@@ -110,6 +112,22 @@ public class EvaluationRequestedConsumer extends AbstractAsyncConsumer<String, E
         }
     }
 
+    private Optional<PatientReportingEvaluationStatus> findPreviousStatus(String facilityId, EvaluationRequested value) {
+        return patientStatusRepository.findByFacilityIdAndPatientIdAndReportsReportTrackingId(
+                facilityId, value.getPatientId(), value.getPreviousReportId());
+    }
+
+    /**
+     * Refuses a report that data retention started on while its resources were being read, since some may have been
+     * missed. Retention records the removal before it deletes anything, so if none is recorded now, all were read. A
+     * purge leaves no status document to find.
+     */
+    private void requireClinicalDataStillThere(String facilityId, EvaluationRequested value) {
+        PatientReportingEvaluationStatus current = findPreviousStatus(facilityId, value)
+                .orElseThrow(EvaluationRequestedConsumer::clinicalDataRemoved);
+        requireClinicalData(current, value.getPreviousReportId());
+    }
+
     /**
      * Refuses to evaluate from a report whose clinical data was removed by data retention. Its resources are gone, or
      * kept only for another report, and evaluating nothing would overwrite the results with "not reportable". It can
@@ -120,8 +138,12 @@ public class EvaluationRequestedConsumer extends AbstractAsyncConsumer<String, E
                 .filter(report -> StringUtils.equals(report.getReportTrackingId(), previousReportId))
                 .anyMatch(report -> report.getClinicalDataRemovedDate() != null);
         if (removed) {
-            throw new ValidationException("The previous report's clinical data was removed by data retention");
+            throw clinicalDataRemoved();
         }
+    }
+
+    private static ValidationException clinicalDataRemoved() {
+        return new ValidationException("The previous report's clinical data was removed by data retention");
     }
 
     private void evaluateMeasures (String correlationId, EvaluationRequested value, PatientReportingEvaluationStatus patientStatus, Bundle bundle) {
