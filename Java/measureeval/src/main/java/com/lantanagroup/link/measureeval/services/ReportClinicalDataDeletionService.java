@@ -26,9 +26,11 @@ import java.util.concurrent.CancellationException;
 import java.util.function.Function;
 
 import static com.mongodb.client.model.Filters.and;
+import static com.mongodb.client.model.Filters.elemMatch;
 import static com.mongodb.client.model.Filters.eq;
 import static com.mongodb.client.model.Filters.gt;
 import static com.mongodb.client.model.Filters.in;
+import static com.mongodb.client.model.Filters.ne;
 import static com.mongodb.client.model.Projections.include;
 import static com.mongodb.client.model.Sorts.ascending;
 import static com.mongodb.client.model.Updates.pull;
@@ -217,14 +219,12 @@ public class ReportClinicalDataDeletionService {
         private void purge(Object statusId, List<Document> reports) {
             boolean hasOthers = reports.stream().anyMatch(report -> !reportId.equals(report.get(REPORT_TRACKING_ID)));
             if (hasOthers) {
-                Document left = statuses(collection -> collection.findOneAndUpdate(
-                        eq(ID, statusId),
+                // Another instance may have purged the others since the document was read, so the update checks again.
+                // Without that it could leave a document that lists no report, which no later run would find.
+                hasOthers = null != statuses(collection -> collection.findOneAndUpdate(
+                        and(eq(ID, statusId), elemMatch(REPORTS, ne(REPORT_TRACKING_ID, reportId))),
                         pull(REPORTS, new Document(REPORT_TRACKING_ID, reportId)),
-                        new FindOneAndUpdateOptions()
-                                .projection(include(REPORTS_TRACKING_ID))
-                                .returnDocument(ReturnDocument.AFTER)));
-                // Empty only if the other reports were purged by another instance at the same time.
-                hasOthers = left == null || !left.getList(REPORTS, Document.class).isEmpty();
+                        new FindOneAndUpdateOptions().projection(include(ID))));
             }
             if (!hasOthers) {
                 // Deleted while it still lists the report, so that a run stopped before this finds it again.

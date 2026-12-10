@@ -239,6 +239,33 @@ class ReportClinicalDataDeletionServiceMongoTest {
         assertNull(status("a-1"));
     }
 
+    /**
+     * Purges report B between report A reading their shared status document and taking itself off it, then stops A
+     * before it can delete the document.
+     */
+    @Test
+    void purgesOfASharedCorrelationAtOnce_stoppedBeforeTheDocumentIsDeleted_areFinishedByTheNextRun() {
+        store(FACILITY, "shared", 3, REPORT_A, REPORT_B);
+        RetentionSettings settings = new RetentionSettings(500, 100, 3, Duration.ofSeconds(30));
+        CosmosThrottle purgeBWhileWaiting = new CosmosThrottle(settings, millis -> {
+            database.stopFailing();
+            assertEquals(3, purge(REPORT_B));
+            database.failAfter("delete", 0, UNAUTHORIZED);
+        });
+        ReportClinicalDataDeletionService purgeA =
+                new ReportClinicalDataDeletionService(database.template, purgeBWhileWaiting, settings);
+        database.failAfter("findAndModify", 1, THROTTLED);
+
+        assertThrows(ReportDataDeletionException.class,
+                () -> purgeA.deleteReportData(FACILITY, REPORT_A, RetentionMode.PURGE));
+        assertEquals(List.of(REPORT_A), status("shared").getReports().stream()
+                .map(PatientReportingEvaluationStatus.Report::getReportTrackingId).toList());
+
+        database.stopFailing();
+        assertEquals(1, purge(REPORT_A));
+        assertNull(status("shared"));
+    }
+
     // ---- Batches, throttling and failure
 
     @Test

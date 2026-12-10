@@ -50,7 +50,9 @@ For each of the report's status documents:
 1. Set `clinicalDataRemovedDate` on the report's entries that have none, and read the document back in the
    same operation. If two reports that share it are cleaned up at once, the second sees both dates.
 2. If every entry has a date, delete the correlation's resources, a batch at a time, until none are left.
-3. On a purge, delete the document, or remove the report's entries if it lists another report.
+3. On a purge, remove the report's entries if the document still lists another report, and otherwise delete
+   the document. The last report is never removed on its own: a document that lists none could not be found
+   again.
 
 A run that stops anywhere can be repeated, and the next one finishes the job.
 
