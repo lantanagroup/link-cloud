@@ -1,4 +1,4 @@
-package com.lantanagroup.link.validation.services;
+package com.lantanagroup.link.shared.kafka.retention;
 
 import com.lantanagroup.link.shared.kafka.Topics;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckComplete;
@@ -7,8 +7,6 @@ import com.lantanagroup.link.shared.kafka.records.retention.RetentionMode;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionReport;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionReportResult;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionResultStatus;
-import com.lantanagroup.link.validation.exceptions.ReportResultsDeletionException;
-import com.lantanagroup.link.validation.exceptions.RetentionRequestFailedException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +48,9 @@ class RetentionCompletionProducerTest {
 
     @BeforeEach
     void setUp() {
-        producer = new RetentionCompletionProducer(template);
+        // Validation's name and description, so the exact strings below are the ones that service has always sent.
+        producer = new RetentionCompletionProducer(
+                "Validation", "Deleting the report's validation results failed", template);
     }
 
     @Test
@@ -84,7 +84,7 @@ class RetentionCompletionProducerTest {
     @Test
     void sendAllFailed_listsEveryReportAsFailedWithTheSameMessage() {
         acknowledgeSends();
-        Exception failure = new ReportResultsDeletionException(0,
+        Exception failure = new ReportDataDeletionException(0,
                 new CannotCreateTransactionException("Could not open JPA EntityManager for transaction"));
 
         producer.sendAllFailed(deadLettered(request(CLEANUP_ID, FIRST_REPORT, SECOND_REPORT)), failure);
@@ -107,7 +107,7 @@ class RetentionCompletionProducerTest {
     void sendAllFailed_reportsWhatTheFailedAttemptDeleted() {
         acknowledgeSends();
         Exception failure = new RetentionRequestFailedException(Map.of(FIRST_REPORT, 1000L),
-                new ReportResultsDeletionException(1000,
+                new ReportDataDeletionException(1000,
                         new CannotCreateTransactionException("Could not open JPA EntityManager for transaction")));
 
         producer.sendAllFailed(deadLettered(request(CLEANUP_ID, FIRST_REPORT, SECOND_REPORT)), failure);
@@ -139,17 +139,17 @@ class RetentionCompletionProducerTest {
 
     @Test
     void errorMessage_namesTheFailureType_andNeverQuotesTheException() {
-        String fromDelete = RetentionCompletionProducer.errorMessage(new ReportResultsDeletionException(5,
+        String fromDelete = producer.errorMessage(new ReportDataDeletionException(5,
                 new IllegalStateException("could not delete finding for patient 12345")));
-        String fromAnythingElse = RetentionCompletionProducer.errorMessage(
+        String fromAnythingElse = producer.errorMessage(
                 new IllegalStateException("patient 12345"));
 
         assertEquals("Deleting the report's validation results failed: IllegalStateException", fromDelete);
         assertEquals("Processing the retention request failed: IllegalStateException", fromAnythingElse);
-        assertEquals(fromDelete, RetentionCompletionProducer.errorMessage(new RetentionRequestFailedException(
-                Map.of(), new ReportResultsDeletionException(5,
+        assertEquals(fromDelete, producer.errorMessage(new RetentionRequestFailedException(
+                Map.of(), new ReportDataDeletionException(5,
                         new IllegalStateException("could not delete finding for patient 12345")))));
-        assertEquals(fromAnythingElse, RetentionCompletionProducer.errorMessage(new RetentionRequestFailedException(
+        assertEquals(fromAnythingElse, producer.errorMessage(new RetentionRequestFailedException(
                 Map.of(), new IllegalStateException("patient 12345"))));
         assertFalse(fromDelete.contains("12345"));
         assertFalse(fromAnythingElse.contains("12345"));
