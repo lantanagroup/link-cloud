@@ -6,6 +6,7 @@ import com.lantanagroup.link.measureeval.records.DataAcquisitionRequested;
 import com.lantanagroup.link.measureeval.records.EvaluationRequested;
 import com.lantanagroup.link.measureeval.repositories.PatientReportingEvaluationStatusRepository;
 import com.lantanagroup.link.measureeval.repositories.ResourceRepository;
+import com.lantanagroup.link.shared.exceptions.ValidationException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.MeasureReport;
@@ -20,6 +21,8 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.ConsumerRecordRecoverer;
 
 import java.util.Collections;
+import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
 
@@ -61,6 +64,8 @@ class EvaluationRequestedConsumerTest {
     @Mock
     private FhirContext fhirContext;
 
+    @Mock private ReportStatusUpdatedProducer reportStatusUpdatedProducer;
+
     private AutoCloseable mocks;
     private EvaluationRequestedConsumer consumer;
 
@@ -78,11 +83,12 @@ class EvaluationRequestedConsumerTest {
                 blobStorageService,
                 evaluateMeasureService,
                 recoverer,
-                fhirContext);
+                fhirContext, reportStatusUpdatedProducer);
     }
 
     @AfterEach
     void tearDown() throws Exception {
+        consumer.close();
         mocks.close();
     }
 
@@ -117,6 +123,78 @@ class EvaluationRequestedConsumerTest {
                 () -> consumer.process(buildRecord("facility-1", value)));
 
         verifyNoInteractions(evaluateMeasureService);
+    }
+
+    @Test
+    void process_previousReportsClinicalDataRemoved_isRefused_andNothingIsWritten() {
+        EvaluationRequested value = new EvaluationRequested();
+        value.setPatientId("patient-1");
+        value.setPreviousReportId("report-1");
+        value.setReportTrackingId("tracking-1");
+        PatientReportingEvaluationStatus patientStatus = buildPatientStatus("facility-1", "patient-1", "report-1");
+        patientStatus.getReports().get(0).setClinicalDataRemovedDate(new Date());
+        when(patientStatusRepository.findByFacilityIdAndPatientIdAndReportsReportTrackingId(
+                "facility-1", "patient-1", "report-1"))
+                .thenReturn(Optional.of(patientStatus));
+
+        // ValidationException is in the recoverer's non-retryable set, so this goes straight to -Error.
+        assertThrows(ValidationException.class, () -> consumer.process(buildRecord("facility-1", value)));
+
+        verifyNoInteractions(patientStatusBundler, evaluateMeasureService, measureReportGeneratedProducer);
+        verify(patientStatusRepository, never()).insert(any(PatientReportingEvaluationStatus.class));
+    }
+
+    @Test
+    void process_clinicalDataRemovedWhileTheResourcesWereRead_isRefused_andNothingIsWritten() {
+        PatientReportingEvaluationStatus removed = buildPatientStatus("facility-1", "patient-1", "report-1");
+        removed.getReports().get(0).setClinicalDataRemovedDate(new Date());
+
+        assertRefusedWhenStatusBecomes(Optional.of(removed));
+    }
+
+    @Test
+    void process_reportPurgedWhileTheResourcesWereRead_isRefused_andNothingIsWritten() {
+        assertRefusedWhenStatusBecomes(Optional.empty());
+    }
+
+    /** The status document is unmarked before the resources are read, and like this after. */
+    private void assertRefusedWhenStatusBecomes(Optional<PatientReportingEvaluationStatus> after) {
+        EvaluationRequested value = new EvaluationRequested();
+        value.setPatientId("patient-1");
+        value.setPreviousReportId("report-1");
+        value.setReportTrackingId("tracking-1");
+        when(patientStatusRepository.findByFacilityIdAndPatientIdAndReportsReportTrackingId(
+                "facility-1", "patient-1", "report-1"))
+                .thenReturn(Optional.of(buildPatientStatus("facility-1", "patient-1", "report-1")))
+                .thenReturn(after);
+        when(patientStatusBundler.createBundle("facility-1", "correlation-1")).thenReturn(new Bundle());
+
+        assertThrows(ValidationException.class, () -> consumer.process(buildRecord("facility-1", value)));
+
+        verify(patientStatusBundler).createBundle("facility-1", "correlation-1");
+        verifyNoInteractions(evaluateMeasureService, measureReportGeneratedProducer, blobStorageService);
+        verify(patientStatusRepository, never()).insert(any(PatientReportingEvaluationStatus.class));
+    }
+
+    @Test
+    void process_anotherReportsClinicalDataRemoved_isStillEvaluated() {
+        // The correlation is shared, and its resources are kept for the report being regenerated.
+        EvaluationRequested value = new EvaluationRequested();
+        value.setPatientId("patient-1");
+        value.setPreviousReportId("report-1");
+        value.setReportTrackingId("tracking-1");
+        PatientReportingEvaluationStatus patientStatus = buildPatientStatus("facility-1", "patient-1", "report-1");
+        PatientReportingEvaluationStatus.Report removed = new PatientReportingEvaluationStatus.Report();
+        removed.setReportTrackingId("report-2");
+        removed.setClinicalDataRemovedDate(new Date());
+        patientStatus.setReports(List.of(removed, patientStatus.getReports().get(0)));
+        when(patientStatusRepository.findByFacilityIdAndPatientIdAndReportsReportTrackingId(
+                "facility-1", "patient-1", "report-1"))
+                .thenReturn(Optional.of(patientStatus));
+        when(patientStatusBundler.createBundle("facility-1", "correlation-1")).thenReturn(new Bundle());
+
+        assertDoesNotThrow(() -> consumer.process(buildRecord("facility-1", value)));
+        verify(patientStatusBundler).createBundle("facility-1", "correlation-1");
     }
 
     @Test
@@ -173,6 +251,42 @@ class EvaluationRequestedConsumerTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void consume_statusPublicationFailureAcknowledgesRegenerationWithoutRetryingEvaluation() {
+        var value = new EvaluationRequested();
+        value.setPatientId("patient-1");
+        value.setPreviousReportId("report-1");
+        value.setReportTrackingId("tracking-1");
+        var patientStatus = buildPatientStatus("facility-1", "patient-1", "report-1");
+        when(patientStatusRepository.findByFacilityIdAndPatientIdAndReportsReportTrackingId(
+                "facility-1", "patient-1", "report-1")).thenReturn(Optional.of(patientStatus));
+        var bundle = new Bundle();
+        bundle.addEntry().setResource(new Patient().setId("patient-1"));
+        when(patientStatusBundler.createBundle("facility-1", "correlation-1")).thenReturn(bundle);
+        when(evaluateMeasureService.evaluateMeasure(any(), any(), any())).thenReturn(new MeasureReport());
+        when(reportabilityPredicate.test(any())).thenReturn(true);
+        KafkaTemplate<com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdatedKey,
+                com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdated> statusTemplate =
+                mock(KafkaTemplate.class);
+        when(statusTemplate.send(any(org.apache.kafka.clients.producer.ProducerRecord.class)))
+                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new RuntimeException("status unavailable")));
+        org.springframework.test.util.ReflectionTestUtils.setField(consumer, "reportStatusUpdatedProducer",
+                new ReportStatusUpdatedProducer(statusTemplate, patientStatusRepository));
+        var record = buildRecord("facility-1", value);
+        record.headers().add(com.lantanagroup.link.shared.kafka.Headers.CORRELATION_ID,
+                com.lantanagroup.link.shared.kafka.Headers.getBytes("new-correlation"));
+        var acknowledgment = mock(org.springframework.kafka.support.Acknowledgment.class);
+
+        consumer.consume(record, acknowledgment);
+
+        verify(acknowledgment, timeout(2000)).acknowledge();
+        verify(evaluateMeasureService).evaluateMeasure(any(), any(), any());
+        verify(blobStorageService).storePatientInBlobStorage(any(), any(), any(), any());
+        verify(statusTemplate, times(2)).send(any(org.apache.kafka.clients.producer.ProducerRecord.class));
+        verifyNoInteractions(recoverer);
+    }
+
+    @Test
     void process_patientStatusFound_nonEmptyBundle_reportable_callsBlobStorage() {
         EvaluationRequested value = new EvaluationRequested();
         value.setPatientId("patient-1");
@@ -199,5 +313,11 @@ class EvaluationRequestedConsumerTest {
 
         verify(blobStorageService).storePatientInBlobStorage(any(), any(), eq(measureReport), any());
         verifyNoInteractions(measureReportGeneratedProducer);
+        var order = inOrder(blobStorageService, reportStatusUpdatedProducer);
+        order.verify(blobStorageService).storePatientInBlobStorage(any(), any(), eq(measureReport), any());
+        order.verify(reportStatusUpdatedProducer).publishSuccess(any(),
+                eq(com.lantanagroup.link.measureeval.entities.QueryType.INITIAL), anyLong(), any());
+        order.verify(reportStatusUpdatedProducer).publishSuccess(any(),
+                eq(com.lantanagroup.link.measureeval.entities.QueryType.SUPPLEMENTAL), anyLong(), any());
     }
 }

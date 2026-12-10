@@ -10,16 +10,22 @@ import com.lantanagroup.link.shared.kafka.Properties;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecoverer;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecovererFactory;
 import com.lantanagroup.link.shared.kafka.Topics;
+import com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdated;
+import com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdatedKey;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckComplete;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckRequested;
+import com.lantanagroup.link.shared.kafka.retention.RetentionCompletionProducer;
+import com.lantanagroup.link.shared.kafka.retention.RetentionParticipantRecoverers;
 import com.lantanagroup.link.validation.records.ReadyForValidation;
 import com.lantanagroup.link.validation.records.ShadowCompareEvent;
 import com.lantanagroup.link.validation.records.ValidationComplete;
-import com.lantanagroup.link.validation.services.RetentionCompletionProducer;
+import com.lantanagroup.link.validation.services.RetentionCheckRequestedConsumer;
 import com.lantanagroup.link.validation.services.ShadowValidationConsumer;
+import com.lantanagroup.link.validation.services.ValidationStageFailurePublisher;
 import io.opentelemetry.instrumentation.kafkaclients.v2_6.TracingConsumerInterceptor;
 import io.opentelemetry.instrumentation.kafkaclients.v2_6.TracingProducerInterceptor;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.*;
@@ -43,6 +49,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -118,6 +125,7 @@ public class KafkaConfig {
         Map<Class<?>, Serializer<?>> serializers = Map.of(
                 String.class, new StringSerializer(),
                 ReadyForValidation.Key.class, getJsonSerializer(objectMapper, ReadyForValidation.Key.class),
+                ReportStatusUpdatedKey.class, getJsonSerializer(objectMapper, ReportStatusUpdatedKey.class),
                 // A record whose key fails to deserialize carries raw bytes, and those bytes are what the
                 // dead-letter publisher must write. Without this delegate the publication throws and the
                 // container redelivers the record forever, blocking the partition.
@@ -131,6 +139,7 @@ public class KafkaConfig {
         Map<Class<?>, Serializer<?>> serializers = Map.of(
                 String.class, new StringSerializer(),
                 ValidationComplete.class, getJsonSerializer(objectMapper, ValidationComplete.class),
+                ReportStatusUpdated.class, getJsonSerializer(objectMapper, ReportStatusUpdated.class),
                 ReadyForValidation.class, getJsonSerializer(objectMapper, ReadyForValidation.class),
                 ShadowCompareEvent.class, getJsonSerializer(objectMapper, ShadowCompareEvent.class),
                 RetentionCheckComplete.class, getJsonSerializer(objectMapper, RetentionCheckComplete.class),
@@ -218,8 +227,10 @@ public class KafkaConfig {
             KafkaTemplate<?, ?> kafkaTemplate,
             String retryTopic,
             String errorTopic,
-            KafkaRetryConfig retryConfig) {
-        return RetryTopicRecovererFactory.create(kafkaTemplate, retryTopic, errorTopic, retryConfig, NON_RETRYABLE);
+            KafkaRetryConfig retryConfig,
+            BiConsumer<ConsumerRecord<?, ?>, Exception> onDeadLetter) {
+        return RetryTopicRecovererFactory.create(
+                kafkaTemplate, retryTopic, errorTopic, retryConfig, NON_RETRYABLE, onDeadLetter);
     }
 
     // Shadow comparison runs on its own container and consumer group, so its pace, lag, and failures
@@ -250,25 +261,30 @@ public class KafkaConfig {
     public ConsumerRecordRecoverer readyForValidationRecoverer(
             @Qualifier("compressedKafkaTemplate")
             KafkaTemplate<?, ?> kafkaTemplate,
-            KafkaRetryConfig retryConfig) {
+            KafkaRetryConfig retryConfig,
+            ValidationStageFailurePublisher validationStageFailurePublisher) {
 
+        // onDeadLetter runs only after a durable publish to ReadyForValidation-Error.
+        // Deserialization failures use deadLetterPublishingRecoverer instead and have no report or
+        // patient id, so they do not publish a status event.
         return createRetryTopicRecoverer(
                 kafkaTemplate,
                 Topics.READY_FOR_VALIDATION_RETRY,
                 Topics.READY_FOR_VALIDATION_ERROR,
-                retryConfig
+                retryConfig,
+                validationStageFailurePublisher::publishFinalFailure
         );
     }
 
-    /**
-     * Routes a retention request that failed as a whole to {@code -Retry}, and to {@code -Error} once retries run
-     * out or it can never succeed. Before the request goes to {@code -Error} the hook replies with every report
-     * Failed: Report must get one completion for every request, and being dead-lettered never replaces it. The
-     * reply comes first so that a request is never on {@code -Error} unanswered. If the reply cannot be sent, the
-     * request is not dead-lettered and not acknowledged, and is redelivered. The hook runs only for failures
-     * thrown while processing. A request that cannot be deserialized is dead-lettered on the container thread, by
-     * {@code defaultErrorHandler}, and gets no reply.
-     */
+    @Bean
+    public RetentionCompletionProducer retentionCompletionProducer(
+            @Qualifier("defaultKafkaTemplate") KafkaTemplate<String, RetentionCheckComplete> template) {
+        return new RetentionCompletionProducer(
+                RetentionCheckRequestedConsumer.SERVICE_NAME,
+                RetentionCheckRequestedConsumer.FAILURE_DESCRIPTION,
+                template);
+    }
+
     @Bean
     public ConsumerRecordRecoverer retentionCheckRequestedRecoverer(
             @Qualifier("compressedKafkaTemplate")
@@ -276,14 +292,7 @@ public class KafkaConfig {
             KafkaRetryConfig retryConfig,
             RetentionCompletionProducer completionProducer) {
 
-        return RetryTopicRecovererFactory.create(
-                kafkaTemplate,
-                Topics.RETENTION_CHECK_REQUESTED_RETRY,
-                Topics.RETENTION_CHECK_REQUESTED_ERROR,
-                retryConfig,
-                NON_RETRYABLE,
-                completionProducer::sendAllFailed,
-                null);
+        return RetentionParticipantRecoverers.create(kafkaTemplate, retryConfig, NON_RETRYABLE, completionProducer);
     }
 
     @Bean

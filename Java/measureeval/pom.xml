@@ -164,6 +164,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Provides InMemoryMetricReader, so metric tests assert on what is actually exported -->
+        <dependency>
+            <groupId>io.opentelemetry</groupId>
+            <artifactId>opentelemetry-sdk-testing</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- Provides @EmbeddedKafka / org.springframework.kafka.test.* for retry-topic tests -->
         <dependency>
             <groupId>org.springframework.kafka</groupId>
@@ -174,6 +181,13 @@
         <dependency>
             <groupId>org.mockito</groupId>
             <artifactId>mockito-core</artifactId>
+            <scope>test</scope>
+        </dependency>
+
+        <!-- Runs the data retention delete against a real MongoDB. Those tests need Docker. -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>junit-jupiter</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

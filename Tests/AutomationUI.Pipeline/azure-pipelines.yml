@@ -1,7 +1,7 @@
 # =========================================
-#  Azure DevOps - Link.UI Multi-Suite Smoke Pipeline
+#  Azure DevOps - Automation.UI Multi-Suite Smoke Pipeline
 #
-#  Triggers one or more Link.UI system sanity suites via HTTP after
+#  Triggers one or more Automation.UI system sanity suites via HTTP after
 #  deployments (or on a schedule / manual run), polls each to completion,
 #  and posts a consolidated result to the testautomation Slack channel.
 #
@@ -24,12 +24,9 @@
 #       Services:  dev-scale | scale-test | scale-qa | scale-qa2 | scale-qa3
 #     - These are normalized internally to canonical keys (dev / test / qa / qa2 / qa3)
 #       for base-URL lookup. To add a new environment:
-#         a. Add LINK_UI_BASE_URL_<canonical> under variables.
+#         a. Add AUTOMATION_UI_BASE_URL_<canonical> under variables.
 #         b. Add the K8s-style name to the targetEnvironment values list.
 #         c. Extend Normalize-EnvironmentName if the name needs aliasing.
-#       Host override for one run: set LINK_UI_BASE_URL (pipeline variable,
-#       variable group, or queue-time). Do not add that name to this file.
-#       See the variables block for the full precedence.
 #
 #  2. Which suites to run
 #     - Five boolean parameters control the suites. Defaults are all true.
@@ -57,7 +54,7 @@
 #     - App Config may store a Key Vault reference JSON; the fetch step
 #       resolves it to the https webhook URL before notifying Slack.
 #     - Results include per-suite status, duration, error (if any), and deep
-#       links into Link.UI (/Automation/Runs/{id} for scenarios, /ApiHealth for
+#       links into Automation.UI (Runs/Details for scenarios, ApiHealth for
 #       the stability suite). Failed suites are called out explicitly.
 #
 #  6. Timeouts / polling
@@ -139,61 +136,21 @@ parameters:
     default: true
 
 variables:
-  # Link.UI base URL. Canonical env keys come from Normalize-EnvironmentName
+  # Per-environment Automation.UI base URL.
+  # Keys are the *canonical* names produced by Normalize-EnvironmentName
   # (dev-scale → dev, scale-test → test, scale-qa → qa, scale-qa2 → qa2, scale-qa3 → qa3).
-  #
-  # Precedence, first non-empty wins. The resolve step reads these before it
-  # publishes anything, then sets LINK_UI_BASE_URL to the winner for later
-  # steps. It does not copy AUTOMATION_UI_BASE_URL_<env> into
-  # AUTOMATION_UI_BASE_URL: that runtime variable would hide the Link.UI host.
-  #
-  # 1. LINK_UI_BASE_URL
-  #    Not defined in this file. A pipeline variable, variable group, or
-  #    queue-time value is therefore visible to the script. A YAML value
-  #    outranks both a queue-time value and a variable group of the same name,
-  #    so this override has to stay out of the file.
-  # 2. LINK_UI_BASE_URL_<canonical> below.
-  #    Because these are defined here, a variable group or queue-time value of
-  #    the same name does not replace them. Set LINK_UI_BASE_URL to point a
-  #    run at a different host.
-  # 3. AUTOMATION_UI_BASE_URL
-  #    Only when that unsuffixed name is already set (pipeline variable,
-  #    variable group, or queue-time). The AUTOMATION_UI_BASE_URL_<env>
-  #    entries are not a fallback.
-  #
-  # Token, same shape. An already-set LINK_UI_API_ACCESS_TOKEN is kept and
-  # acquisition is skipped. Otherwise the acquire step requests a token for
-  # LINK_UI_API_AUDIENCE when that is non-empty, else AUTOMATION_UI_API_AUDIENCE,
-  # and publishes it as LINK_UI_API_ACCESS_TOKEN (secret). The execute step
-  # uses that token, then AUTOMATION_UI_API_ACCESS_TOKEN when the new name is
-  # empty. LINK_UI_API_AUDIENCE is not defined here. Set it on the pipeline
-  # when the deployed Link.UI app registration differs. This file does not
-  # invent an audience.
-  #
-  # API Health status (/api/api-health-runs/{id}/status) is not a bearer
-  # route. That poll needs anonymous access enabled behind the proxy, as with
-  # Automation.UI today. /api/runs/{id}/status and the start routes are
-  # bearer routes.
-  LINK_UI_BASE_URL_test: "https://test-link.nhsnlink.org"
-  LINK_UI_BASE_URL_dev:  "https://dev-link.nhsnlink.org"
-  LINK_UI_BASE_URL_qa:   "https://qa-link.nhsnlink.org"
-  LINK_UI_BASE_URL_qa2:  "https://qa2-link.nhsnlink.org"
-  LINK_UI_BASE_URL_qa3:  "https://qa3-link.nhsnlink.org"
-
-  # Previous Automation.UI hosts. Resolution does not read these names.
-  # They remain so an older variable group that still sets them has the
-  # YAML default underneath it until that group is updated.
+  # Hosts follow Deploy All: https://<canonical>-automation.nhsnlink.org
   AUTOMATION_UI_BASE_URL_test: "https://test-automation.nhsnlink.org"
   AUTOMATION_UI_BASE_URL_dev:  "https://dev-automation.nhsnlink.org"
   AUTOMATION_UI_BASE_URL_qa:   "https://qa-automation.nhsnlink.org"
   AUTOMATION_UI_BASE_URL_qa2:  "https://qa2-automation.nhsnlink.org"
   AUTOMATION_UI_BASE_URL_qa3:  "https://qa3-automation.nhsnlink.org"
 
-  # Audience used when LINK_UI_API_AUDIENCE is not set. The acquire step
-  # requests an app-only token for "{audience}/.default".
+  # Automation.UI API audience (App Registration expose API URI).
+  # The pipeline acquires an app-only token for "{audience}/.default".
   AUTOMATION_UI_API_AUDIENCE: "api://4250b90e-2740-41e1-b6e4-b90ccc2bed5a"
 
-  # System scenario IDs are deterministic and seeded by Link.UI's
+  # System scenario IDs are deterministic and seeded by Automation.UI's
   # ScenarioSeedService -- same value in every environment.
   SCENARIO_ID_AdHocReport:            "00000000-0000-0000-0000-000000000001"
   SCENARIO_ID_AdHocDailyAchReport:    "00000000-0000-0000-0000-000000000009"
@@ -213,7 +170,7 @@ variables:
 
 stages:
   - stage: TriggerAutomationSuites
-    displayName: "Trigger Link.UI suites"
+    displayName: "Trigger Automation.UI suites"
     jobs:
       - job: Trigger
         displayName: "Start selected suites, poll, notify Slack"
@@ -229,9 +186,20 @@ stages:
             displayName: "Resolve target & gate on Deploy_All_Services"
             env:
               SYSTEM_ACCESSTOKEN: $(System.AccessToken)
+              # Empty on manual and scheduled runs. Read it here so an
+              # undefined resource variable is not expanded inside the script.
+              DEPLOY_ALL_RUN_ID: $(resources.pipeline.DeployAll.runID)
             inputs:
               targetType: "inline"
               script: |
+                function Get-PipelineValue([string]$Value) {
+                  if ([string]::IsNullOrWhiteSpace($Value)) { return $null }
+                  $trimmed = $Value.Trim()
+                  $unresolvedPrefix = '$' + '('
+                  if ($trimmed.StartsWith($unresolvedPrefix)) { return $null }
+                  return $trimmed
+                }
+
                 $envNameRaw = "${{ parameters.targetEnvironment }}"
 
                 function Normalize-EnvironmentName([string]$value) {
@@ -249,45 +217,17 @@ stages:
                 $envName = Normalize-EnvironmentName $envNameRaw
                 Write-Host "Selected environment : $envNameRaw  (canonical: $envName)"
 
-                # Base URL precedence. Read env inputs before any setvariable in this
-                # step, and publish the winner as LINK_UI_BASE_URL. Do not set
-                # AUTOMATION_UI_BASE_URL here: later steps would treat that as the host.
-                function Get-DefinedValue([string]$Name) {
-                  $item = Get-Item -Path "env:$Name" -ErrorAction SilentlyContinue
-                  if (-not $item) { return $null }
-                  $value = [string]$item.Value
-                  if ([string]::IsNullOrWhiteSpace($value)) { return $null }
-                  return $value.Trim()
-                }
-
-                $base = $null
-                $baseSource = $null
-                $explicitLink = Get-DefinedValue "LINK_UI_BASE_URL"
-                if ($explicitLink) {
-                  $base = $explicitLink
-                  $baseSource = "LINK_UI_BASE_URL"
-                } else {
-                  $perEnvName = "LINK_UI_BASE_URL_$envName"
-                  $perEnvLink = Get-DefinedValue $perEnvName
-                  if ($perEnvLink) {
-                    $base = $perEnvLink
-                    $baseSource = $perEnvName
-                  } else {
-                    $legacyOverride = Get-DefinedValue "AUTOMATION_UI_BASE_URL"
-                    if ($legacyOverride) {
-                      $base = $legacyOverride
-                      $baseSource = "AUTOMATION_UI_BASE_URL"
-                    }
-                  }
-                }
+                # Per-env base URL lookup (avoid macro expansion against undefined names)
+                $baseVar = "AUTOMATION_UI_BASE_URL_$envName"
+                $base    = (Get-Item -Path "env:$baseVar" -ErrorAction SilentlyContinue).Value
 
                 if (-not $base) {
-                  Write-Error "No Link.UI base URL for '$envNameRaw' (canonical '$envName'). Set LINK_UI_BASE_URL, or LINK_UI_BASE_URL_$envName. An explicit AUTOMATION_UI_BASE_URL override is also accepted."
+                  Write-Error "Variable '$baseVar' is not defined. Add the base URL for environment '$envNameRaw' (canonical '$envName')."
                   exit 1
                 }
 
-                Write-Host "Target base URL : $base (from $baseSource)"
-                Write-Host "##vso[task.setvariable variable=LINK_UI_BASE_URL]$base"
+                Write-Host "Target base URL : $base"
+                Write-Host "##vso[task.setvariable variable=AUTOMATION_UI_BASE_URL]$base"
                 Write-Host "##vso[task.setvariable variable=TARGET_ENV_RAW]$envNameRaw"
                 Write-Host "##vso[task.setvariable variable=TARGET_ENV_CANONICAL]$envName"
 
@@ -307,7 +247,8 @@ stages:
                 $shouldRun     = $false
                 $commitSha     = ""
                 $buildReason   = "$(Build.Reason)"
-                $resourceRunId = "$(resources.pipeline.DeployAll.runID)"
+                $resourceRunId = Get-PipelineValue $env:DEPLOY_ALL_RUN_ID
+                if (-not $resourceRunId) { $resourceRunId = "" }
 
                 Write-Host "Build reason: $buildReason"
                 Write-Host "DeployAll resource run id: $resourceRunId"
@@ -388,33 +329,20 @@ stages:
                 Write-Host "  Scheduled Report       : ${{ parameters.runScheduledReportSuite }}"
 
           # -------------------------------------------------------------
-          # Acquire an app-only AAD token for the Link.UI API.
+          # Acquire an app-only AAD token for Automation.UI API.
           # Uses the Azure DevOps service connection identity.
-          # Macro names are split below so a defined value is not compared
-          # with a second expansion of itself.
           # -------------------------------------------------------------
           - task: AzureCLI@2
-            displayName: "Acquire Link.UI API access token"
+            displayName: "Acquire Automation.UI API access token"
             condition: and(succeeded(), ne(variables.SKIP_RUN, 'true'))
             inputs:
               azureSubscription: "$(AZURE_SERVICE_CONNECTION)"
               scriptType: "pscore"
               scriptLocation: "inlineScript"
               inlineScript: |
-                $unsetLinkToken = '$' + '(LINK_UI_API_ACCESS_TOKEN)'
-                $unsetLinkAudience = '$' + '(LINK_UI_API_AUDIENCE)'
-                $presetToken = "$(LINK_UI_API_ACCESS_TOKEN)"
-                if (-not [string]::IsNullOrWhiteSpace($presetToken) -and $presetToken -ne $unsetLinkToken) {
-                  Write-Host "LINK_UI_API_ACCESS_TOKEN is already set. Skipping token acquisition."
-                  exit 0
-                }
-
-                $audience = "$(LINK_UI_API_AUDIENCE)"
-                if ([string]::IsNullOrWhiteSpace($audience) -or $audience -eq $unsetLinkAudience) {
-                  $audience = "$(AUTOMATION_UI_API_AUDIENCE)"
-                }
-                if ([string]::IsNullOrWhiteSpace($audience)) {
-                  Write-Error "LINK_UI_API_AUDIENCE and AUTOMATION_UI_API_AUDIENCE are not set."
+                $audience = "$(AUTOMATION_UI_API_AUDIENCE)"
+                if (-not $audience) {
+                  Write-Error "AUTOMATION_UI_API_AUDIENCE variable is not set or empty."
                   exit 1
                 }
 
@@ -431,7 +359,7 @@ stages:
                 }
 
                 $accessToken = $rawOutput.Trim()
-                Write-Host "Successfully acquired Link.UI access token."
+                Write-Host "Successfully acquired Automation.UI access token."
 
                 # --- Immediate verification & diagnostics ---
                 function Get-JwtPayloadObject {
@@ -475,18 +403,30 @@ stages:
                   Write-Warning "Acquired token but could not decode JWT payload for diagnostics."
                 }
 
-                Write-Host "##vso[task.setvariable variable=LINK_UI_API_ACCESS_TOKEN;issecret=true]$accessToken"
+                Write-Host "##vso[task.setvariable variable=AUTOMATION_UI_API_ACCESS_TOKEN;issecret=true]$accessToken"
 
           # -------------------------------------------------------------
           # Execute every selected suite sequentially, collect results.
           # -------------------------------------------------------------
           - task: PowerShell@2
-            displayName: "Execute selected Link.UI suites"
+            displayName: "Execute selected Automation.UI suites"
             condition: and(succeeded(), ne(variables.SKIP_RUN, 'true'))
+            env:
+              AUTOMATION_UI_BASE_URL: $(AUTOMATION_UI_BASE_URL)
+              AUTOMATION_UI_API_ACCESS_TOKEN: $(AUTOMATION_UI_API_ACCESS_TOKEN)
+              COMMIT_SHORT: $(COMMIT_SHORT)
             inputs:
               targetType: "inline"
               script: |
                 $ErrorActionPreference = "Stop"
+
+                function Get-PipelineValue([string]$Value) {
+                  if ([string]::IsNullOrWhiteSpace($Value)) { return $null }
+                  $trimmed = $Value.Trim()
+                  $unresolvedPrefix = '$' + '('
+                  if ($trimmed.StartsWith($unresolvedPrefix)) { return $null }
+                  return $trimmed
+                }
 
                 function Get-JwtPayloadObject {
                   param([Parameter(Mandatory=$true)][string]$Jwt)
@@ -571,37 +511,17 @@ stages:
                   }
                 }
 
-                # The resolve step already collapsed tiers 1-3 into LINK_UI_BASE_URL.
-                # The unsuffixed legacy names are only a fallback if that publish
-                # did not happen. Markers are split so a defined value is not
-                # compared with a second expansion of itself.
-                $unsetLinkBase = '$' + '(LINK_UI_BASE_URL)'
-                $unsetLegacyBase = '$' + '(AUTOMATION_UI_BASE_URL)'
-                $unsetLinkToken = '$' + '(LINK_UI_API_ACCESS_TOKEN)'
-                $unsetLegacyToken = '$' + '(AUTOMATION_UI_API_ACCESS_TOKEN)'
-
-                $base = "$(LINK_UI_BASE_URL)"
-                if ([string]::IsNullOrWhiteSpace($base) -or $base -eq $unsetLinkBase) {
-                  $base = "$(AUTOMATION_UI_BASE_URL)"
-                }
-                if ([string]::IsNullOrWhiteSpace($base) -or $base -eq $unsetLegacyBase) {
-                  Write-Error "LINK_UI_BASE_URL is missing and AUTOMATION_UI_BASE_URL is not set."
-                  exit 1
-                }
-                $base = $base.Trim().TrimEnd('/')
-
-                $token = "$(LINK_UI_API_ACCESS_TOKEN)"
-                if ([string]::IsNullOrWhiteSpace($token) -or $token -eq $unsetLinkToken) {
-                  $token = "$(AUTOMATION_UI_API_ACCESS_TOKEN)"
-                }
-                if ([string]::IsNullOrWhiteSpace($token) -or $token -eq $unsetLegacyToken) {
-                  Write-Error "LINK_UI_API_ACCESS_TOKEN is missing and AUTOMATION_UI_API_ACCESS_TOKEN is not set."
-                  exit 1
-                }
-                $commitShort = "$(COMMIT_SHORT)"
+                $base = Get-PipelineValue $env:AUTOMATION_UI_BASE_URL
+                $token = Get-PipelineValue $env:AUTOMATION_UI_API_ACCESS_TOKEN
+                $commitShort = Get-PipelineValue $env:COMMIT_SHORT
+                if (-not $commitShort) { $commitShort = "" }
                 $envName     = "${{ parameters.targetEnvironment }}"
                 $pollSeconds = ${{ parameters.pollIntervalSeconds }}
                 $timeoutMin  = ${{ parameters.completionTimeoutMinutes }}
+
+                if (-not $base) { Write-Error "AUTOMATION_UI_BASE_URL is missing."; exit 1 }
+                $base = $base.TrimEnd('/')
+                if (-not $token) { Write-Error "AUTOMATION_UI_API_ACCESS_TOKEN is missing."; exit 1 }
 
                 # Quick token diagnostics
                 $claims = Get-JwtPayloadObject -Jwt $token
@@ -623,7 +543,7 @@ stages:
                     Type     = "ApiHealth"
                     ScenarioId = $null
                     StartPath  = "/api/api-health-runs/start-all-for-pipeline"
-                    StatusPathTemplate = "/api/api-health-runs/{0}/status" # not a bearer route; needs anonymous access
+                    StatusPathTemplate = "/api/api-health-runs/{0}/status"
                     DetailsPathTemplate = "/ApiHealth"   # UI landing page for API Health
                   }
                 }
@@ -634,7 +554,7 @@ stages:
                     ScenarioId = "$(SCENARIO_ID_AdHocReport)"
                     StartPath  = "/api/runs/start"
                     StatusPathTemplate = "/api/runs/{0}/status"
-                    DetailsPathTemplate = "/Automation/Runs/{0}"
+                    DetailsPathTemplate = "/Runs/Details/{0}"
                   }
                 }
                 if ("${{ parameters.runAdHocDailyAchReportSuite }}" -eq "True") {
@@ -644,7 +564,7 @@ stages:
                     ScenarioId = "$(SCENARIO_ID_AdHocDailyAchReport)"
                     StartPath  = "/api/runs/start"
                     StatusPathTemplate = "/api/runs/{0}/status"
-                    DetailsPathTemplate = "/Automation/Runs/{0}"
+                    DetailsPathTemplate = "/Runs/Details/{0}"
                   }
                 }
                 if ("${{ parameters.runRegenerateReportSuite }}" -eq "True") {
@@ -654,7 +574,7 @@ stages:
                     ScenarioId = "$(SCENARIO_ID_RegenerateReport)"
                     StartPath  = "/api/runs/start"
                     StatusPathTemplate = "/api/runs/{0}/status"
-                    DetailsPathTemplate = "/Automation/Runs/{0}"
+                    DetailsPathTemplate = "/Runs/Details/{0}"
                   }
                 }
                 if ("${{ parameters.runScheduledReportSuite }}" -eq "True") {
@@ -664,14 +584,14 @@ stages:
                     ScenarioId = "$(SCENARIO_ID_ScheduledReport)"
                     StartPath  = "/api/runs/start"
                     StatusPathTemplate = "/api/runs/{0}/status"
-                    DetailsPathTemplate = "/Automation/Runs/{0}"
+                    DetailsPathTemplate = "/Runs/Details/{0}"
                   }
                 }
 
                 if ($suites.Count -eq 0) {
                   Write-Host "No suites selected. Nothing to execute."
                   Write-Host "##vso[task.setvariable variable=SUITE_RESULTS_JSON][]"
-                  Write-Host "##vso[task.setvariable variable=OVERALL_STATUS]Succeeded"
+                  Write-Host "##vso[task.setvariable variable=OVERALL_STATUS]Skipped (no suites selected)"
                   exit 0
                 }
 
@@ -919,11 +839,24 @@ stages:
               OVERALL_STATUS: $(OVERALL_STATUS)
               COMMIT_SHORT: $(COMMIT_SHORT)
               SKIP_RUN: $(SKIP_RUN)
+              AUTOMATION_UI_BASE_URL: $(AUTOMATION_UI_BASE_URL)
               SLACK_WEBHOOK_URL: $(SLACK_WEBHOOK_URL)
             inputs:
               targetType: "inline"
               script: |
-                $webhook = $env:SLACK_WEBHOOK_URL
+                # Runtime values arrive through env:. An undefined pipeline
+                # variable is left as its macro text. Build that prefix here
+                # so this script does not contain a macro for a name that may
+                # be unset, and treat that text as unset.
+                function Get-PipelineValue([string]$Value) {
+                  if ([string]::IsNullOrWhiteSpace($Value)) { return $null }
+                  $trimmed = $Value.Trim()
+                  $unresolvedPrefix = '$' + '('
+                  if ($trimmed.StartsWith($unresolvedPrefix)) { return $null }
+                  return $trimmed
+                }
+
+                $webhook = Get-PipelineValue $env:SLACK_WEBHOOK_URL
                 if (-not $webhook) {
                   Write-Host "SLACK_WEBHOOK_URL not set; skipping Slack notification."
                   exit 0
@@ -934,21 +867,27 @@ stages:
                 }
 
                 $envName   = "${{ parameters.targetEnvironment }}"
-                $commit    = "$env:COMMIT_SHORT"
-                $skipped   = "$env:SKIP_RUN"
-                $overall   = "$env:OVERALL_STATUS"
+                $commit    = Get-PipelineValue $env:COMMIT_SHORT
+                $skipped   = Get-PipelineValue $env:SKIP_RUN
+                $overall   = Get-PipelineValue $env:OVERALL_STATUS
                 $adoUrl    = "$(System.TeamFoundationCollectionUri)$(System.TeamProject)/_build/results?buildId=$(Build.BuildId)"
+                $automationRaw = Get-PipelineValue $env:AUTOMATION_UI_BASE_URL
+                $automation = if ($automationRaw) { $automationRaw.TrimEnd('/') } else { "" }
 
                 if ($skipped -eq "true") {
                   $overall = "Skipped (no Deploy_All_Services build)"
                 }
-                if (-not $overall) { $overall = "NotStarted" }
+                if (-not $overall) {
+                  $overall = "NotRun - suites did not run; see the ADO build for the failing step"
+                }
 
                 $icon = switch ($overall) {
                   "Succeeded" { ":white_check_mark:" }
                   "Failed"    { ":x:" }
                   "Cancelled" { ":warning:" }
                   "TimedOut"  { ":hourglass:" }
+                  "NotRun - suites did not run; see the ADO build for the failing step" { ":x:" }
+                  "Skipped (no suites selected)" { ":grey_question:" }
                   default     { ":grey_question:" }
                 }
 
@@ -965,13 +904,21 @@ stages:
                 $lines += ""
                 $lines += "*Suite Results:*"
 
-                $resultsJson = $env:SUITE_RESULTS_JSON
+                $resultsJson = Get-PipelineValue $env:SUITE_RESULTS_JSON
                 if ($resultsJson) {
                   try {
                     $suites = $resultsJson | ConvertFrom-Json
-                    # ConvertFrom-Json on array of objects may yield a single object when Count==1
-                    if ($suites -isnot [System.Array]) { $suites = @($suites) }
+                    # ConvertFrom-Json on array of objects may yield a single object when Count==1.
+                    # An empty array can also come back as null. Do not wrap null: @($null) has one element.
+                    if ($null -eq $suites) {
+                      $suites = @()
+                    } elseif ($suites -isnot [System.Array]) {
+                      $suites = @($suites)
+                    }
 
+                    if (@($suites).Count -eq 0) {
+                      $lines += "Suites did not run."
+                    } else {
                     foreach ($s in $suites) {
                       $sIcon = switch ($s.Status) {
                         "Succeeded" { ":white_check_mark:" }
@@ -985,7 +932,7 @@ stages:
                       $lines += $line
 
                       if ($s.DetailsUrl) {
-                        $lines += "    <$($s.DetailsUrl)|Open in Link.UI>"
+                        $lines += "    <$($s.DetailsUrl)|Open in Automation.UI>"
                       }
                       if ($s.Error) {
                         $errPreview = if ($s.Error.Length -gt 300) { $s.Error.Substring(0,300) + "..." } else { $s.Error }
@@ -996,11 +943,12 @@ stages:
                         $lines += "    Endpoints: $($extra.PassedEndpoints)/$($extra.TotalEndpoints) passed, $($extra.FailedEndpoints) failed, $($extra.SkippedEndpoints) skipped"
                       }
                     }
+                    }
                   } catch {
                     $lines += "_Failed to parse suite results: ${_}_"
                   }
                 } else {
-                  $lines += "_No suite results recorded._"
+                  $lines += "Suites did not run."
                 }
 
                 $payload = @{ text = ($lines -join "`n") } | ConvertTo-Json -Compress
@@ -1025,11 +973,29 @@ stages:
             inputs:
               targetType: "inline"
               script: |
-                Write-Host "##[section]Link.UI multi-suite run summary"
+                function Get-PipelineValue([string]$Value) {
+                  if ([string]::IsNullOrWhiteSpace($Value)) { return $null }
+                  $trimmed = $Value.Trim()
+                  $unresolvedPrefix = '$' + '('
+                  if ($trimmed.StartsWith($unresolvedPrefix)) { return $null }
+                  return $trimmed
+                }
+
+                $overall = Get-PipelineValue $env:OVERALL_STATUS
+                $commit  = Get-PipelineValue $env:COMMIT_SHORT
+                $skipped = Get-PipelineValue $env:SKIP_RUN
+                if ($skipped -eq "true") {
+                  $overall = "Skipped (no Deploy_All_Services build)"
+                }
+                elseif (-not $overall) {
+                  $overall = "NotRun - suites did not run; see the ADO build for the failing step"
+                }
+
+                Write-Host "##[section]Automation.UI multi-suite run summary"
                 Write-Host "Environment : ${{ parameters.targetEnvironment }}"
-                Write-Host "Overall     : $env:OVERALL_STATUS"
-                Write-Host "Commit      : $env:COMMIT_SHORT"
-                Write-Host "Skipped     : $env:SKIP_RUN"
+                Write-Host "Overall     : $overall"
+                Write-Host "Commit      : $commit"
+                Write-Host "Skipped     : $skipped"
                 Write-Host ""
                 Write-Host "Suite flags:"
                 Write-Host "  API Stability          : ${{ parameters.runApiStabilitySuite }}"
@@ -1039,18 +1005,26 @@ stages:
                 Write-Host "  Scheduled Report       : ${{ parameters.runScheduledReportSuite }}"
                 Write-Host ""
 
-                $resultsJson = $env:SUITE_RESULTS_JSON
+                $resultsJson = Get-PipelineValue $env:SUITE_RESULTS_JSON
                 if ($resultsJson) {
                   try {
                     $suites = $resultsJson | ConvertFrom-Json
-                    if ($suites -isnot [System.Array]) { $suites = @($suites) }
+                    if ($null -eq $suites) {
+                      $suites = @()
+                    } elseif ($suites -isnot [System.Array]) {
+                      $suites = @($suites)
+                    }
+                    if (@($suites).Count -eq 0) {
+                      Write-Host "Suites did not run."
+                    } else {
                     foreach ($s in $suites) {
                       Write-Host ("  [{0}] {1}  status={2}  duration={3}  runId={4}" -f $s.Type, $s.SuiteName, $s.Status, $s.Duration, $s.RunId)
                       if ($s.Error) { Write-Host "      error: $($s.Error)" }
+                    }
                     }
                   } catch {
                     Write-Host "  (could not parse SUITE_RESULTS_JSON)"
                   }
                 } else {
-                  Write-Host "  (no suite results)"
+                  Write-Host "Suites did not run."
                 }

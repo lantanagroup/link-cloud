@@ -6,10 +6,12 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.lantanagroup.link.shared.auth.JwtService;
 import com.lantanagroup.link.shared.serdes.MultiDateDeserializer;
 import com.lantanagroup.link.shared.services.ReportClient;
+import com.lantanagroup.link.shared.services.ReportRetentionGuard;
 import lombok.Getter;
 import lombok.Setter;
 import org.hl7.fhir.r4.model.MeasureReport;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -22,6 +24,7 @@ import java.util.function.Predicate;
 @Setter
 @Configuration
 @ConfigurationProperties("link")
+@EnableConfigurationProperties(RetentionSettings.class)
 public class LinkConfig {
     private String reportabilityPredicate;
     private boolean cqlDebug = false;
@@ -42,6 +45,11 @@ public class LinkConfig {
     @ConfigurationProperties("link.report")
     public ReportClient reportClient(JwtService jwtService, RestClient restClient) {
         return new ReportClient(jwtService, restClient);
+    }
+
+    @Bean
+    public ReportRetentionGuard reportRetentionGuard(ReportClient reportClient) {
+        return new ReportRetentionGuard(reportClient);
     }
 
     @Bean

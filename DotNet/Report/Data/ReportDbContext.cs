@@ -4,6 +4,7 @@ using AppAny.Quartz.EntityFrameworkCore.Migrations;
 using AppAny.Quartz.EntityFrameworkCore.Migrations.SqlServer;
 using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Domain.Enums;
+using LantanaGroup.Link.Shared.Application.Enums;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -44,6 +45,7 @@ public partial class ReportDbContext : DbContext
     public virtual DbSet<RetentionCleanupParticipant> RetentionCleanupParticipant { get; set; }
 
     public virtual DbSet<RetentionCleanupResult> RetentionCleanupResult { get; set; }
+    public virtual DbSet<ReportScheduleStatusRefreshRequest> ReportScheduleStatusRefreshRequest { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -80,6 +82,9 @@ public partial class ReportDbContext : DbContext
 
             entity.Property(e => e.ReportingStatus).HasConversion<string>().HasMaxLength(50);
             entity.Property(e => e.SubmissionStatus).HasConversion<string>().HasMaxLength(50);
+            entity.Property(e => e.PatientReportingStatus).HasConversion<string>().HasMaxLength(50);
+            entity.HasIndex(e => new { e.ReportScheduleId, e.PatientReportingStatus })
+                .HasDatabaseName("IX_ReportEntries_Schedule_PatientReportingStatus");
 
             entity.HasOne(d => d.ReportSchedule).WithMany(p => p.ReportEntries)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -140,6 +145,7 @@ public partial class ReportDbContext : DbContext
             entity.Property(e => e.AdHocType).HasConversion<string>().HasMaxLength(50);
             entity.Property(e => e.Frequency).HasConversion<string>().HasMaxLength(50);
             entity.Property(e => e.Status).HasConversion<string>().HasMaxLength(50);
+            entity.Property(e => e.ReportStatus).HasConversion<string>().HasMaxLength(50);
             entity.Property(e => e.RetentionStatus)
                 .HasConversion<string>()
                 .HasMaxLength(50)

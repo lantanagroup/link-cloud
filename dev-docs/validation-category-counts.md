@@ -67,6 +67,28 @@ with at least one `submit = true` category
 with only non-submitted categories, are counted but never saved. A drill-down into such a category
 finds no findings to list.
 
+### Rubric checks in place of categories
+
+When the VaaS bridge is on, the rubric engine validates the patient and its checks stand in for
+categories. `CategoryCountService.recordPatientCheckCounts` writes them to the same tables, with the
+same replace-per-patient logic and lock:
+
+- The findings counted are the ones the pre-qualification OperationOutcome reports
+  (`ReportedRubricFindings.isReported`): a check id, and ERROR or WARNING as the check emitted it.
+  INFORMATION findings, including those a check could not evaluate, are not counted.
+- `category_id` and `title` are the check id. Checks have no title, and the failure message is too
+  long for the 255-character `title`.
+- `acceptable` is true when the check's severity is WARNING, so the screen's two tables split the
+  checks the way the bridge judges pass and fail. `submit` is always true.
+- `guidance` holds the check's `failureMessage`. It is the only column a legacy category leaves
+  null: its guidance is read from the category when the counts are served.
+
+The checks come from the exact rubric version that ran. If they can't be loaded, the counts are
+still written, titled with the check id, without guidance.
+
+A report validated partly with the bridge off and partly with it on holds both legacy categories
+and check ids.
+
 The counts are fixed when each patient is validated. A later change to a category's rules, title
 or flags does not move them. The screen's old live view, which re-categorized every finding with
 the current rules on each load, did move.
@@ -74,7 +96,10 @@ the current rules on each load, did move.
 ## Writing a patient's counts
 
 `ReadyForValidationConsumer.validate()` calls `recordPatientCounts` with every finding, saved or
-not, and then `ResultService.replacePatientResults` with the submitted ones. Both replace the
+not, and then `ResultService.replacePatientResults` with the submitted ones. The bridge path calls
+`recordPatientCheckCounts` and then `replacePatientResults` with every finding. Only a counted
+finding is saved with its `check_id`, so a finding that has one is exactly one its check's count
+counted, even when the category override moved its severity. Both replace the
 patient's earlier rows instead of adding to them: `replacePatientResults` deletes the patient's
 saved findings and their category links, then saves the new list, in one transaction. It runs
 even when the list is empty, so a patient validated again with no submitted findings keeps none.
@@ -125,7 +150,8 @@ per-patient rows, so a repeat of that patient can't be detected and would be cou
 
 The BFF looks up the report schedule's facility in Report, calls the validation endpoint, and adds
 each category's current `guidance` and `severity` from validation's category list, matched by id
-case-insensitively.
+case-insensitively. A rubric check matches no category, so it keeps the `guidance` validation
+stored and has no `severity`.
 
 It also returns the schedule's `reportStatus` and an `inProgress` flag, because only Report knows
 when a report's last patient is done. `inProgress` is `true` until the schedule reaches `Submitted`
@@ -139,8 +165,17 @@ guidance and a warning is logged. The handler returns `400` for an id that isn't
 when the report schedule doesn't exist or has no stored counts, with the Problem detail saying
 which.
 
+**Drill-down:**
+`GET /api/validation/facilities/{facilityId}/reports/{reportId}/categories/{categoryId}/issues` lists
+a category's saved findings through their category link. Rubric findings carry no category unless
+the category override is on, so when saved findings carry the id as their `check_id`, it lists
+those instead, using the `(facility_id, report_id, check_id)` index. A finding saved with a
+`check_id` belongs to that check alone: the `uncategorized` and category drill-downs leave it out,
+as the live count below does.
+
 The older `GET /api/validation/result/{facilityId}/{reportId}/category` still counts the saved
-findings live, loading every one of them. Nothing in the Admin UI calls it. The E2E check below
+findings live, loading every one of them. A finding saved with a `check_id` is counted there under
+its check and nowhere else, matching its stored count. Nothing in the Admin UI calls it. The E2E check below
 uses it as the independent count.
 
 ## Retention
@@ -201,7 +236,8 @@ Never deleted:
 
 ### Answering a cleanup request
 
-1. `RetentionCheckRequestedConsumer` reads a `RetentionCheckRequested` message.
+1. `RetentionCheckRequestedConsumer` reads a `RetentionCheckRequested` message. How it handles the
+   request is in `AbstractRetentionParticipant`, which it shares with MeasureEval.
 2. It runs the delete for each report in the request.
 3. `RetentionCompletionProducer` sends one `RetentionCheckComplete`. Its key is the cleanup id and
    its `ServiceName` is `Validation`.
@@ -212,6 +248,7 @@ links. This is what validation does in each situation:
 | Situation | What validation does |
 |---|---|
 | `Participants` lists services, and `Validation` is not one of them | Ignores the request. No reply. An empty or missing list means every service. |
+| The message is a retry that another service asked for | Ignores it. No reply. See *Retries* in [retention-events.md](retention-events.md#retries). |
 | The cleanup id was seen before (a re-send or a retry) | Processes it again. A report already cleaned up deletes nothing and is `Completed` with 0. |
 | One report fails | Carries on with the other reports. That report is `Failed`, with the rows deleted before the failure. The request is not retried. |
 | The database cannot be reached, or the reply cannot be sent | Retries the whole request through `RetentionCheckRequested-Retry`. No reply is sent while retries remain. |
@@ -260,8 +297,9 @@ Two situations get no useful reply. Report re-sends a request that is not answer
 - `ReportResultsDeletionServiceJpaTest` covers the retention delete, also on H2 in MSSQL mode. It
   uses real transactions and a schema with its foreign keys, so it catches a wrong delete order
   and a batch that fails part way.
-- `RetentionCheckRequestedConsumerTest` and `RetentionCompletionProducerTest` cover the situations
-  under *Answering a cleanup request*.
+- `AbstractRetentionParticipantTest` and `RetentionCompletionProducerTest`, in `Java/shared`, cover the
+  situations under *Answering a cleanup request*. `RetentionCheckRequestedConsumerTest` covers what is
+  validation's own.
 - `KafkaConfigTest` checks that validation can read a request on each of the three request topics
   and write the reply. The request samples are the ones the .NET contract test uses.
 - `GetReportValidationCategoryCountsTests` covers the BFF handler.

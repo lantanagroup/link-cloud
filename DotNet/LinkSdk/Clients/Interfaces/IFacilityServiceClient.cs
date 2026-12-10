@@ -52,5 +52,10 @@ public interface IFacilityServiceClient
     /// <summary>Facility totals, and how many of an optional id set exist: <c>POST /api/Facility/counts</c>.</summary>
     Task<LinkApiResponse<FacilityCounts>> GetFacilityCountsAsync(FacilityCountRequest request, CancellationToken cancellationToken = default);
     Task<LinkApiResponse<GenerateAdhocReportResponseApiModel>> GenerateAdhocReportAsync(string facilityId, AdHocReportRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Reruns a report from its cached data. Answers 409, with the reason on the Problem Details, when the
+    /// report's clinical data is pending deletion or has been removed by a retention cleanup.
+    /// </summary>
     Task<LinkApiResponse<GenerateAdhocReportResponseApiModel>> RegenerateReportAsync(string facilityId, RegenerateReportRequest request, CancellationToken cancellationToken = default);
 }

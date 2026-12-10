@@ -105,18 +105,18 @@ The "tail" is now an internal completion gate, not a marker message. A single `D
 
 From there the whole correlation is processed as one unit at each hop — there are **no per-resource Kafka messages and no `AcquisitionComplete`/`Resource=null` marker** on these topics:
 
-- **`ResourcesAcquired`** (`ResourcesAcquiredValue`) carries `CacheType` + `CacheKeys` (the `correlationId:type` keys). `Normalization.ResourcesAcquiredListener` rehydrates each key from the cache, applies the facility's operation sequences per resource, writes the results back to the cache, and produces **one** `ResourcesNormalized`.
-- **`ResourcesNormalized`** (`ResourcesNormalizedValue`) carries `CacheType` + `CacheKey = correlationId`. `MeasureEval`'s `AbstractResourceConsumer.process` (Java) reads **all** resources for that correlation from the cache in one shot, builds a single `Bundle`, runs **CQL once**, then bulk-upserts the resources to MongoDB (deterministic `_id = uuid(facilityId:correlationId:resourceType:resourceId)`). On an INITIAL pass that turns out reportable, the Mongo write and cache cleanup are deliberately skipped so the SUPPLEMENTAL pass can reuse the cached resources.
+- **`ResourcesAcquired`** (`ResourcesAcquiredValue`) carries `CacheKeys` (the `correlationId:type` keys). No message names a store: every service reads Redis first and falls back to blob storage (LEGLINK-1118). `Normalization.ResourcesAcquiredListener` rehydrates each key from the cache, applies the facility's operation sequences per resource, writes the results back to the cache, and produces **one** `ResourcesNormalized`.
+- **`ResourcesNormalized`** (`ResourcesNormalizedValue`) carries `CacheKey = correlationId`. `MeasureEval`'s `AbstractResourceConsumer.process` (Java) reads **all** resources for that correlation from the cache in one shot, builds a single `Bundle`, runs **CQL once**, then bulk-upserts the resources to MongoDB (deterministic `_id = uuid(facilityId:correlationId:resourceType:resourceId)`). On an INITIAL pass that turns out reportable, the Mongo write and cache cleanup are deliberately skipped so the SUPPLEMENTAL pass can reuse the cached resources.
 
 #### MongoDB usage
 
-**`MeasureEval` and `Automation.UI` use MongoDB, in separate databases.** MeasureEval's collections: `Resource` (one document per FHIR resource; `_id` is a deterministic UUID derived from `facilityId:correlationId:resourceType:resourceId` — `patientId` is stored as a field but is **not** part of the document identity) and `PatientReportingEvaluationStatus` (one per (facility, correlationId), with an inner `Report` per evaluated measure). Documents are written by MeasureEval's bulk-upsert as it consumes `ResourcesNormalized` (see *Resource transport* above). **Regenerate depends on these documents still existing**; retention policy interacts with regenerate-capability.
+**`MeasureEval` and `Automation.UI` use MongoDB, in separate databases.** MeasureEval's collections: `Resource` (one document per FHIR resource; `_id` is a deterministic UUID derived from `facilityId:correlationId:resourceType:resourceId` — `patientId` is stored as a field but is **not** part of the document identity) and `PatientReportingEvaluationStatus` (one per (facility, correlationId), with an inner `Report` per evaluated measure). Documents are written by MeasureEval's bulk-upsert as it consumes `ResourcesNormalized` (see *Resource transport* above). **Regenerate depends on these documents still existing**: data retention deletes a report's `Resource` documents, and MeasureEval then refuses to regenerate from it. Reports whose periods overlap share a correlation's resources, so those go only when the last of them is cleaned up. See **[dev-docs/retention-measureeval.md](dev-docs/retention-measureeval.md)**.
 
 Every other service is SQL Server. `Automation.UI` is not a pipeline service: it is the test-automation host, and its database is addressed separately — `MongoDB:ConnectionString` shared and unlabeled, `MongoDB:DatabaseName` under the `Link Automation UI` label — holding the API-health and automation-run collections (`api_health_runs`, `automation_runs`, `automation_query_plan_templates`, and others) plus its Data Protection keyring. It shares the server, not the database, and nothing in the pipeline reads those collections. `Shared` carries a `MongoDB.Driver` package reference but no Mongo code path.
 
 #### Internal vs external blob containers — the trust boundary
 
-Two separate Azure Blob containers (Azurite locally; different storage accounts in prod). `internal/` is working storage written by `MeasureEval` and `Report.PatientAggregator`, read by `Validation` and `Submission`. `external/` is submission output — **only `Submission.SubmitPayloadListener` writes here**, and the `internal → external` upload IS the submission act. **There is no HTTP POST to NHSN, no SFTP, no FHIR `$submit-data`** — anything downstream of `external/` lives outside this codebase. A file in `external/` ⟺ one `PayloadSubmitted` event was emitted for it.
+Two separate Azure Blob containers (Azurite locally; different storage accounts in prod). `internal/` is working storage written by `MeasureEval` and `Report.PatientAggregator`, read by `Validation` and `Submission`. `external/` is submission output — **only `Submission.SubmitPayloadListener` writes here**, and the `internal → external` upload IS the submission act. **There is no HTTP POST to NHSN, no SFTP, no FHIR `$submit-data`** — anything downstream of `external/` lives outside this codebase. A file in `external/` has one `PayloadSubmitted` event. The reverse does not hold for the manifest when `ExternalBlobStorage:SuppressManifest` is on: `SubmitPayloadListener` still emits `PayloadSubmitted` and does not write that external file.
 
 #### Convergent completion (no central coordinator)
 
@@ -126,6 +126,8 @@ Two separate Azure Blob containers (Azurite locally; different storage accounts 
 
 Both topics carry a `PayloadType` enum: `MeasureReportSubmissionEntry` (per patient, source = `patient-{id}.ndjson`) and `ReportSchedule` (per report, source = `manifest.ndjson`). `Submission` handles both uniformly. `Report.PayloadSubmittedListener` branches: per-patient flips `ReportEntry.SubmissionStatus`; per-report sets `ReportSchedule.Status = Submitted` (terminal).
 
+`ExternalBlobStorage:SuppressManifest` skips that external copy of manifest.ndjson only. The internal manifest is still written, patient files are still copied, and the schedule still reaches Submitted.
+
 #### Three listener styles coexist
 
 - **.NET `BaseListener<T,K1,V1,K2,V2>` derived** (`DotNet/Shared/Application/BaseListener.cs`) — subclasses override `ExecuteListenerAsync`. Used by `DataAcquisition`.
@@ -134,7 +136,7 @@ Both topics carry a `PayloadType` enum: `MeasureReportSubmissionEntry` (per pati
 
 All commit Kafka offsets manually (`EnableAutoCommit = false`); per-message handlers must be idempotent.
 
-A .NET listener loop must never end quietly while its service keeps running: it waits on a missing topic and stops the host on anything it can't recover from. Every single-topic listener, `BaseListener` included, derives from `KafkaListenerService<TKey, TValue>`, which owns the consume loop and enforces this. The shared `RetryListener`, which subscribes to several topics, keeps a loop of its own. See [dev-docs/kafka-listener-loops.md](dev-docs/kafka-listener-loops.md).
+A .NET listener loop must never end quietly while its service keeps running: it waits on a missing topic and stops the host on anything it can't recover from. Every single-topic listener, `BaseListener` included, derives from `KafkaListenerService<TKey, TValue>`, which owns the consume loop and enforces this. The shared `RetryListener`, which subscribes to several topics, keeps a loop of its own. The base class also reports what each loop is doing, so a listener stuck on one message fails the `/health/live` liveness check. See [dev-docs/kafka-listener-loops.md](dev-docs/kafka-listener-loops.md).
 
 #### Kafka key strategy is intentional per topic
 

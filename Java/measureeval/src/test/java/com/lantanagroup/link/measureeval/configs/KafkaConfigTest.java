@@ -1,18 +1,32 @@
 package com.lantanagroup.link.measureeval.configs;
 
 import ca.uhn.fhir.parser.DataFormatException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lantanagroup.link.measureeval.exceptions.DatabaseThrottledException;
 import com.lantanagroup.link.measureeval.exceptions.ResourceCacheUnavailableException;
 import com.lantanagroup.link.shared.config.KafkaRetryConfig;
 import com.lantanagroup.link.shared.exceptions.FhirParseException;
 import com.lantanagroup.link.shared.exceptions.ValidationException;
+import com.lantanagroup.link.shared.kafka.Headers;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecoverer;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecovererFactory;
+import com.lantanagroup.link.shared.kafka.Topics;
 import com.lantanagroup.link.shared.kafka.records.ResourceKey;
+import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckComplete;
+import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckRequested;
+import com.lantanagroup.link.shared.kafka.records.retention.RetentionMode;
+import com.lantanagroup.link.shared.kafka.records.retention.RetentionReportResult;
+import com.lantanagroup.link.shared.kafka.retention.ReportDataDeletionException;
+import com.lantanagroup.link.shared.kafka.retention.RetentionCompletionProducer;
+import com.lantanagroup.link.shared.kafka.retention.RetentionRequestFailedException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.Node;
 import org.apache.kafka.common.PartitionInfo;
+import org.apache.kafka.common.header.internals.RecordHeaders;
+import org.apache.kafka.common.serialization.Deserializer;
 import org.apache.kafka.common.serialization.Serializer;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -20,18 +34,27 @@ import org.opencds.cqf.cql.engine.exception.CqlException;
 import org.opencds.cqf.cql.engine.exception.InvalidOperatorArgument;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.ListenerExecutionFailedException;
+import org.springframework.kafka.retrytopic.RetryTopicConfiguration;
 import org.springframework.kafka.retrytopic.RetryTopicHeaders;
 import org.springframework.kafka.support.serializer.DelegatingByTypeSerializer;
 import org.springframework.kafka.support.serializer.DeserializationException;
 import org.springframework.messaging.MessageHandlingException;
 import org.springframework.messaging.support.GenericMessage;
 
+import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -40,6 +63,29 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 
 class KafkaConfigTest {
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void statusSerializersUseCanonicalWireContract() throws Exception {
+        var config = new KafkaConfig();
+        var mapper = new LinkConfig().objectMapper(new org.springframework.http.converter.json.Jackson2ObjectMapperBuilder());
+        var keySerializer = (Serializer<Object>) config.keySerializer(mapper);
+        var valueSerializer = (Serializer<Object>) config.valueSerializer(mapper);
+        var key = new com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdatedKey("report-1", "patient-1");
+        assertEquals("{\"reportId\":\"report-1\",\"patientId\":\"patient-1\"}",
+                new String(keySerializer.serialize("ReportStatusUpdated", key), java.nio.charset.StandardCharsets.UTF_8));
+        var timestamp = java.time.OffsetDateTime.parse("2026-11-10T20:00:00Z");
+        var event = com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdated.builder()
+                .reportScheduleId("report-1").patientId("patient-1").correlationId("correlation-1")
+                .status(com.lantanagroup.link.shared.kafka.records.reportstatus.PatientReportingStatus.INITIAL_EVALUATION)
+                .success(true).reportable(false).timestamp(timestamp).build();
+        var json = mapper.readTree(valueSerializer.serialize("ReportStatusUpdated", event));
+        assertEquals("InitialEvaluation", json.get("status").asText());
+        assertTrue(json.get("isSuccess").asBoolean());
+        assertFalse(json.get("reportable").asBoolean());
+        assertEquals(timestamp, java.time.OffsetDateTime.parse(json.get("timestamp").asText()));
+        assertFalse(json.has("validationResult"));
+    }
 
     @Test
     void keySerializer_ShouldHandleResourceKey() {
@@ -300,5 +346,142 @@ class KafkaConfigTest {
         stampAttempts(record, 1);
         assertEquals(RETRY_TOPIC,
                 routedTopic(retryConfig(3, false), record, new RuntimeException("still failing")));
+    }
+
+    // ---- Retention (LEGLINK-1214). The request is read on three topics, from the request Report really writes: the
+    //      fixtures shared with the .NET contract test, which are PascalCase. Read with the wrong mapper, every field
+    //      comes back null with no error.
+
+    private static final Path RETENTION_FIXTURES = Path.of("..", "shared", "src", "test", "resources", "retention");
+
+    private static final List<String> RETENTION_REQUEST_TOPICS = List.of(
+            Topics.RETENTION_CHECK_REQUESTED,
+            Topics.RETENTION_CHECK_REQUESTED_RETRY,
+            Topics.RETENTION_CHECK_REQUESTED_ERROR);
+
+    /** The service's ObjectMapper bean, over a builder configured as application.yml configures Spring's. */
+    private static ObjectMapper serviceMapper() {
+        return new LinkConfig().objectMapper(new Jackson2ObjectMapperBuilder().featuresToEnable(
+                MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES, MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS));
+    }
+
+    private static Object deserialize(Deserializer<?> deserializer, String topic, byte[] data) {
+        RecordHeaders headers = new RecordHeaders();
+        Object value = deserializer.deserialize(topic, headers, data);
+        // ErrorHandlingDeserializer reports a failure in a header instead of throwing.
+        assertFalse(headers.iterator().hasNext(), "deserialization failed on " + topic);
+        return value;
+    }
+
+    private static RetentionCheckRequested scheduledRequest(String topic) throws IOException {
+        byte[] scheduled = Files.readAllBytes(RETENTION_FIXTURES.resolve("retention-check-requested-scheduled.json"));
+        return (RetentionCheckRequested) deserialize(
+                new KafkaConfig().valueDeserializer(serviceMapper()), topic, scheduled);
+    }
+
+    @Test
+    void retentionRequest_isReadAsReportWritesIt_onEveryRetentionTopic() throws IOException {
+        Deserializer<?> keys = new KafkaConfig().keyDeserializer(serviceMapper());
+        for (String topic : RETENTION_REQUEST_TOPICS) {
+            RetentionCheckRequested request = scheduledRequest(topic);
+            assertNotNull(request.getRetentionCleanupId(), topic);
+            assertEquals(RetentionMode.SCRUB, request.getMode(), topic);
+            assertFalse(request.getReports().isEmpty(), topic);
+            assertNotNull(request.getReports().get(0).getFacilityId(), topic);
+            assertNotNull(request.getReports().get(0).getReportScheduleId(), topic);
+            assertEquals("cleanup-1",
+                    deserialize(keys, topic, "cleanup-1".getBytes(StandardCharsets.UTF_8)), topic);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void retentionRequestAndReply_canBeWritten() throws IOException {
+        // Both serializers, as the service starts them: the key serializer changes the shared mapper's date format.
+        ObjectMapper mapper = serviceMapper();
+        KafkaConfig config = new KafkaConfig();
+        config.keySerializer(mapper);
+        Serializer<Object> serializer = (Serializer<Object>) config.valueSerializer(mapper);
+        RetentionCheckRequested request = scheduledRequest(Topics.RETENTION_CHECK_REQUESTED);
+
+        byte[] republished = serializer.serialize(Topics.RETENTION_CHECK_REQUESTED_RETRY, request);
+        assertEquals(request, deserialize(
+                config.valueDeserializer(mapper), Topics.RETENTION_CHECK_REQUESTED_RETRY, republished));
+
+        JsonNode reply = mapper.readTree(serializer.serialize(Topics.RETENTION_CHECK_COMPLETE,
+                RetentionCheckComplete.builder()
+                        .serviceName("MeasureEval")
+                        .completedDateTime(OffsetDateTime.parse("2026-10-01T06:12:30Z"))
+                        .reports(List.of(RetentionCompletionProducer.failed("report-1", 7, "failed")))
+                        .build()));
+        assertEquals("2026-10-01T06:12:30Z", reply.get("completedDateTime").asText());
+        assertEquals("Failed", reply.get("reports").get(0).get("status").asText());
+        assertEquals(7, reply.get("reports").get(0).get("recordsAffected").asLong());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void everyRetriedTopic_isInTheOneRetryConfiguration() {
+        RetryTopicConfiguration retryTopics = new KafkaConfig().measureEvalRetryTopics(mock(KafkaTemplate.class));
+
+        for (String topic : List.of(
+                Topics.RESOURCES_NORMALIZED, Topics.EVALUATION_REQUESTED, Topics.RETENTION_CHECK_REQUESTED)) {
+            assertTrue(retryTopics.hasConfigurationForTopics(new String[] {topic}), topic);
+        }
+    }
+
+    /** Drives the production recoverer bean, and returns what it sent, in order: replies and republished requests. */
+    @SuppressWarnings("unchecked")
+    private static List<ProducerRecord<?, ?>> recoverRetentionRequest(int earlierAttempts, Exception failure)
+            throws IOException {
+        List<ProducerRecord<?, ?>> sent = new ArrayList<>();
+        KafkaTemplate<Object, Object> template = mock(KafkaTemplate.class);
+        when(template.send(any(ProducerRecord.class))).thenAnswer(invocation -> {
+            sent.add(invocation.getArgument(0));
+            return CompletableFuture.completedFuture(null);
+        });
+        KafkaTemplate<String, RetentionCheckComplete> replies = (KafkaTemplate<String, RetentionCheckComplete>)
+                (KafkaTemplate<?, ?>) template;
+        ConsumerRecord<String, Object> record = new ConsumerRecord<>(
+                Topics.RETENTION_CHECK_REQUESTED, 0, 0L, "key", scheduledRequest(Topics.RETENTION_CHECK_REQUESTED));
+        stampAttempts(record, earlierAttempts);
+
+        KafkaConfig config = new KafkaConfig();
+        config.retentionCheckRequestedRecoverer(
+                template, retryConfig(3, false), config.retentionCompletionProducer(replies)).accept(record, failure);
+        return sent;
+    }
+
+    private static void assertAddressedToMeasureEval(ProducerRecord<?, ?> republished) {
+        assertEquals(List.of("MeasureEval"), ((RetentionCheckRequested) republished.value()).getParticipants());
+        assertEquals("MeasureEval",
+                Headers.getString(republished.headers().lastHeader(Headers.EXCEPTION_SERVICE).value()));
+    }
+
+    @Test
+    void throttledRetentionRequest_isRetriedByMeasureEvalAlone_withNoReply() throws IOException {
+        List<ProducerRecord<?, ?>> sent = recoverRetentionRequest(0, new RetentionRequestFailedException(
+                Map.of(), new ReportDataDeletionException(3, new DatabaseThrottledException(10, null))));
+
+        assertEquals(1, sent.size());
+        assertEquals(Topics.RETENTION_CHECK_REQUESTED_RETRY, sent.get(0).topic());
+        assertAddressedToMeasureEval(sent.get(0));
+    }
+
+    @Test
+    void retentionRequestOutOfRetries_isAnsweredForEveryReport_beforeItIsMovedToError() throws IOException {
+        List<ProducerRecord<?, ?>> sent = recoverRetentionRequest(2, new RetentionRequestFailedException(
+                Map.of(), new ReportDataDeletionException(3, new DatabaseThrottledException(10, null))));
+
+        assertEquals(List.of(Topics.RETENTION_CHECK_COMPLETE, Topics.RETENTION_CHECK_REQUESTED_ERROR),
+                sent.stream().map(ProducerRecord::topic).toList());
+        RetentionCheckComplete reply = (RetentionCheckComplete) sent.get(0).value();
+        assertEquals("MeasureEval", reply.getServiceName());
+        assertEquals(scheduledRequest(Topics.RETENTION_CHECK_REQUESTED).getReports().size(), reply.getReports().size());
+        for (RetentionReportResult result : reply.getReports()) {
+            assertEquals("Deleting the report's stored resources failed: DatabaseThrottledException",
+                    result.getErrorMessage());
+        }
+        assertAddressedToMeasureEval(sent.get(1));
     }
 }

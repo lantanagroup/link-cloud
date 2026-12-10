@@ -21,7 +21,7 @@ import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.enums.RubricVersionStatus;
 import com.lantanagroup.link.validation.enums.Severity;
-import com.lantanagroup.link.validation.exceptions.ReportResultsDeletionException;
+import com.lantanagroup.link.shared.kafka.retention.ReportDataDeletionException;
 import com.lantanagroup.link.validation.repositories.CategoryRepository;
 import com.lantanagroup.link.validation.repositories.LegacyShadowFindingRepository;
 import com.lantanagroup.link.validation.repositories.LegacyShadowResultRepository;
@@ -256,7 +256,7 @@ class ReportResultsDeletionServiceJpaTest {
                 + " FOREIGN KEY (result_id) REFERENCES rubric_result (result_id))");
         jdbcTemplate.update("INSERT INTO retention_blocker SELECT result_id FROM rubric_result");
 
-        ReportResultsDeletionException failure = assertThrows(ReportResultsDeletionException.class,
+        ReportDataDeletionException failure = assertThrows(ReportDataDeletionException.class,
                 () -> service.deleteReportResults(FACILITY_ID, REPORT_ID, RetentionMode.SCRUB));
 
         // The 2 results, their 2 category links, the patient count and the 2 rubric findings were committed
@@ -283,7 +283,7 @@ class ReportResultsDeletionServiceJpaTest {
                 + " FOREIGN KEY (result_id) REFERENCES result (id))");
         jdbcTemplate.update("INSERT INTO retention_blocker SELECT id FROM result");
 
-        ReportResultsDeletionException failure = assertThrows(ReportResultsDeletionException.class,
+        ReportDataDeletionException failure = assertThrows(ReportDataDeletionException.class,
                 () -> service.deleteReportResults(FACILITY_ID, REPORT_ID, RetentionMode.SCRUB));
 
         // The links were deleted in the same transaction as the results, so they came back with them.

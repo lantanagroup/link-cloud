@@ -5,6 +5,8 @@ using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Api.QueryLog;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Api.Requests;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Exceptions;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Queries;
+using LantanaGroup.Link.DataAcquisition.Domain.Application.Services;
+using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Domain;
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure;
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Context;
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Entities;
@@ -16,6 +18,8 @@ using LantanaGroup.Link.Shared.Application.Interfaces;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
+using Confluent.Kafka;
+using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using FhirQueryType = LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition.FhirQueryType;
 using QueryPhase = LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition.QueryPhase;
 using RequestStatus = LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition.RequestStatus;
@@ -43,8 +47,8 @@ public class DataAcquisitionLogManagerTests
         var dbContext = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
         var queries = scope.ServiceProvider.GetRequiredService<IDataAcquisitionLogQueries>();
         var semaphoreProvider = CreateSemaphoreProviderMock();
-        var resourceCache = scope.ServiceProvider.GetRequiredService<IResourceCache>();
-        return new DataAcquisitionLogManager(logger, database, dbContext, queries, semaphoreProvider, resourceCache);
+        return new DataAcquisitionLogManager(logger, database, dbContext, queries, semaphoreProvider,
+            scope.ServiceProvider.GetRequiredService<LantanaGroup.Link.DataAcquisition.Domain.Application.Services.IAcquisitionStatusPublisher>());
     }
 
     private static IDistributedSemaphoreProvider CreateSemaphoreProviderMock()
@@ -215,6 +219,104 @@ public class DataAcquisitionLogManagerTests
 
         // Act & Assert
         await Assert.ThrowsAsync<DataAcquisitionLogNotFoundException>(() => manager.UpdateAsync(updateModel));
+    }
+
+    [Fact]
+    public async Task UpdateAsync_ResourceIdWriteFails_LeavesTheStatusUnchanged()
+    {
+        // The status write is what opens the tail gate, and TryCompleteTailAsync builds the
+        // ResourcesAcquired cache keys from DataAcquisitionLogResourceIds. Written after the status,
+        // the status becomes visible while the ids are not yet there, and a sibling completing in that
+        // window produces a tail that advertises every resource type except this log's -- losing a
+        // whole type for the patient with nothing logged anywhere. A failed id write leaving the status
+        // untouched is the observable proof that the ids are written first.
+        using var scope = _fixture.ServiceProvider.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+
+        var log = new DataAcquisitionLog
+        {
+            FacilityId = $"TestFacility_{Guid.NewGuid():N}",
+            CorrelationId = Guid.NewGuid().ToString(),
+            QueryPhase = QueryPhase.Supplemental,
+            SiblingCount = 2,
+            Status = RequestStatus.Processing
+        };
+        dbContext.DataAcquisitionLogs.Add(log);
+        await dbContext.SaveChangesAsync();
+
+        var manager = CreateManager(scope);
+
+        // ResourceId is nvarchar(512), so this insert is rejected by the database rather than by EF.
+        var updateModel = new UpdateDataAcquisitionLogModel
+        {
+            Id = log.Id,
+            Status = RequestStatus.Completed,
+            CompletionDate = DateTime.UtcNow,
+            ResourceAcquiredIds = ["Observation/" + new string('x', 600)]
+        };
+
+        await Assert.ThrowsAnyAsync<Exception>(() => manager.UpdateAsync(updateModel));
+
+        // A fresh context, because the failed attempt leaves the tracked entity holding the status it
+        // tried to write.
+        using var verifyScope = _fixture.ServiceProvider.CreateScope();
+        var verifyContext = verifyScope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+
+        var persisted = await verifyContext.DataAcquisitionLogs
+            .AsNoTracking()
+            .FirstAsync(l => l.Id == log.Id);
+
+        Assert.Equal(RequestStatus.Processing, persisted.Status);
+        Assert.Empty(await verifyContext.DataAcquisitionLogResourceIds
+            .AsNoTracking()
+            .Where(r => r.DataAcquisitionLogId == log.Id)
+            .ToListAsync());
+    }
+
+    [Fact]
+    public async Task UpdateAsync_TerminalStatusAndResourceIds_PersistsBoth()
+    {
+        // The happy path of the same rule: once the status is terminal, the ids the tail will read are
+        // already there.
+        using var scope = _fixture.ServiceProvider.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+
+        var log = new DataAcquisitionLog
+        {
+            FacilityId = $"TestFacility_{Guid.NewGuid():N}",
+            CorrelationId = Guid.NewGuid().ToString(),
+            QueryPhase = QueryPhase.Supplemental,
+            SiblingCount = 2,
+            Status = RequestStatus.Processing
+        };
+        dbContext.DataAcquisitionLogs.Add(log);
+        await dbContext.SaveChangesAsync();
+
+        var manager = CreateManager(scope);
+
+        await manager.UpdateAsync(new UpdateDataAcquisitionLogModel
+        {
+            Id = log.Id,
+            Status = RequestStatus.Completed,
+            CompletionDate = DateTime.UtcNow,
+            ResourceAcquiredIds = ["Observation/obs-1", "Observation/obs-2"]
+        });
+
+        using var verifyScope = _fixture.ServiceProvider.CreateScope();
+        var verifyContext = verifyScope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+
+        var persisted = await verifyContext.DataAcquisitionLogs
+            .AsNoTracking()
+            .FirstAsync(l => l.Id == log.Id);
+
+        var ids = await verifyContext.DataAcquisitionLogResourceIds
+            .AsNoTracking()
+            .Where(r => r.DataAcquisitionLogId == log.Id)
+            .Select(r => r.ResourceId)
+            .ToListAsync();
+
+        Assert.Equal(RequestStatus.Completed, persisted.Status);
+        Assert.Equal(["Observation/obs-1", "Observation/obs-2"], ids.Order());
     }
 
     [Fact]
@@ -1102,6 +1204,148 @@ public class DataAcquisitionLogManagerTests
         Assert.False(logs[0].TailSent);
     }
 
+    [Theory]
+    [InlineData(RequestStatus.MaxRetriesReached)]
+    [InlineData(RequestStatus.ConfigurationMissing)]
+    [InlineData(RequestStatus.Cancelled)]
+    [InlineData(RequestStatus.AccessDenied)]
+    public async Task TryCompleteTailAsync_ReturnsFailedLogIdsAndStableOccurrenceAcrossRecovery(RequestStatus failedStatus)
+    {
+        using var scope = _fixture.ServiceProvider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+        var facility = $"Failure_{Guid.NewGuid():N}";
+        var correlation = Guid.NewGuid().ToString();
+        var logs = await SeedCompleteTailGroupAsync(db, facility, correlation);
+        logs[0].Status = failedStatus;
+        // A prior retry's completion time must not replace the later terminal status time.
+        logs[0].CompletionDate = logs[0].ModifyDate!.Value.AddMinutes(-1);
+        logs[0].CompletionTimeMilliseconds = 12;
+        logs[1].CompletionTimeMilliseconds = 30;
+        await db.SaveChangesAsync();
+        var occurredAt = logs.Max(l => l.ModifyDate!.Value);
+        var manager = CreateManager(scope);
+
+        var first = await manager.TryCompleteTailAsync(logs[0].Id);
+        Assert.NotNull(first);
+        Assert.False(first.IsSuccess);
+        Assert.Equal(new[] { logs[0].Id }, first.FailedLogIds);
+        Assert.Equal(42L, first.ProcessingTime);
+        Assert.Equal(new DateTimeOffset(DateTime.SpecifyKind(occurredAt, DateTimeKind.Utc)), first.Timestamp);
+
+        await manager.RevertTailSentAsync(facility, correlation, QueryPhase.Initial);
+        var recovered = await manager.TryCompleteTailAsync(logs[1].Id);
+        Assert.NotNull(recovered);
+        Assert.Equal(first.Timestamp, recovered.Timestamp);
+        Assert.Equal(first.ProcessingTime, recovered.ProcessingTime);
+        Assert.Equal(first.FailedLogIds, recovered.FailedLogIds);
+    }
+
+    [Theory]
+    [InlineData("bulk", false)]
+    [InlineData("filter", false)]
+    [InlineData("atomic", false)]
+    [InlineData("batch", false)]
+    [InlineData("terminal", false)]
+    [InlineData("bulk", true)]
+    public async Task FinalTerminalTransition_ReportsPreviouslyFailedReferenceWithoutWaitingForRecovery(string path, bool failSend)
+    {
+        _fixture.StatusProducerMock.Reset();
+        using var scope = _fixture.ServiceProvider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+        var facility = $"ReferenceFailure_{Guid.NewGuid():N}";
+        var correlation = Guid.NewGuid().ToString();
+        var reportId = Guid.NewGuid();
+        db.ScheduledReports.Add(new ScheduledReportEntity
+        {
+            ReportTrackingId = reportId, StartDate = DateTime.UtcNow.AddDays(-1), EndDate = DateTime.UtcNow
+        });
+        var logs = await SeedCompleteTailGroupAsync(db, facility, correlation);
+        logs[0].Status = RequestStatus.MaxRetriesReached;
+        logs[0].ReferenceResourceType = "Location";
+        logs[1].Status = RequestStatus.Pending;
+        foreach (var log in logs) log.ReportTrackingId = reportId;
+        await db.SaveChangesAsync();
+        var manager = CreateManager(scope);
+        // The reference worker cannot complete the phase while its dependent sibling is still active.
+        Assert.Null(await manager.TryCompleteTailAsync(logs[0].Id));
+        if (failSend)
+            _fixture.StatusProducerMock.Setup(p => p.ProduceAsync(It.IsAny<string>(),
+                    It.IsAny<Message<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new InvalidOperationException("broker unavailable"));
+
+        switch (path)
+        {
+            case "bulk": await manager.CancelBulkAsync([logs[1].Id], 0); break;
+            case "filter": await manager.CancelByFilterAsync(new SearchDataAcquisitionLogRequest { FacilityId = facility }, 0); break;
+            case "atomic": await manager.TrySetLogStatusAsync(logs[1].Id, [RequestStatus.Pending], RequestStatus.Cancelled); break;
+            case "batch": await manager.UpdateStatusBatchAsync([logs[1].Id], RequestStatus.MaxRetriesReached, CancellationToken.None); break;
+            case "terminal": await manager.SetMaxRetriesReachedWithNoteBatchAsync([logs[1].Id], "Exhausted retries"); break;
+        }
+
+        var invocation = Assert.Single(_fixture.StatusProducerMock.Invocations);
+        var message = Assert.IsType<Message<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>(invocation.Arguments[1]);
+        Assert.Equal("ReportStatusUpdated", invocation.Arguments[0]);
+        Assert.Equal(reportId.ToString(), message.Key.ReportId);
+        Assert.Equal(LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus.InitialAcquisition, message.Value.Status);
+        Assert.False(message.Value.IsSuccess);
+        Assert.Equal($"Acquisition failed for log ID(s): {logs[0].Id}, {logs[1].Id}.", message.Value.ErrorMessage);
+        var persisted = await db.DataAcquisitionLogs.AsNoTracking().Where(l => l.CorrelationId == correlation).ToListAsync();
+        Assert.All(persisted, log => Assert.Equal(!failSend, log.TailSent));
+        if (failSend)
+        {
+            Assert.All(persisted, log => Assert.Null(log.TailClaimedAt));
+            // Publication failure does not undo the durable cancellation or block eventual recovery.
+            Assert.Equal(RequestStatus.Cancelled, persisted.Single(l => l.Id == logs[1].Id).Status);
+            Assert.NotNull(await manager.TryCompleteTailAsync(logs[1].Id));
+        }
+        else
+        {
+            Assert.Null(await manager.TryCompleteTailAsync(logs[1].Id));
+            await manager.CancelBulkAsync([logs[1].Id], 0);
+            Assert.Single(_fixture.StatusProducerMock.Invocations);
+        }
+        _fixture.StatusProducerMock.Reset();
+    }
+
+    [Fact]
+    public async Task TryCompleteTailAsync_IncludesEveryScheduledReportServedByTheGroup()
+    {
+        using var scope = _fixture.ServiceProvider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+        var logs = await SeedCompleteTailGroupAsync(db, $"Multi_{Guid.NewGuid():N}", Guid.NewGuid().ToString());
+        var reportIds = new[] { Guid.NewGuid(), Guid.NewGuid() };
+        for (var i = 0; i < logs.Count; i++)
+        {
+            db.ScheduledReports.Add(new ScheduledReportEntity
+            {
+                ReportTrackingId = reportIds[i], StartDate = DateTime.UtcNow.AddDays(-1), EndDate = DateTime.UtcNow
+            });
+            logs[i].ReportTrackingId = reportIds[i];
+        }
+        await db.SaveChangesAsync();
+
+        var tail = await CreateManager(scope).TryCompleteTailAsync(logs[0].Id);
+
+        Assert.NotNull(tail);
+        Assert.True(tail.IsSuccess);
+        Assert.Equal(reportIds.Select(id => id.ToString()).OrderBy(id => id),
+            tail.ResourcesAcquired.ScheduledReports.Select(r => r.ReportTrackingId).OrderBy(id => id));
+    }
+
+    [Theory]
+    [InlineData(RequestStatus.Failed)]
+    [InlineData(RequestStatus.Pending)]
+    [InlineData(RequestStatus.Processing)]
+    public async Task TryCompleteTailAsync_DoesNotReportWhileRetryableOrActiveSiblingRemains(RequestStatus status)
+    {
+        using var scope = _fixture.ServiceProvider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+        var logs = await SeedCompleteTailGroupAsync(db, $"Active_{Guid.NewGuid():N}", Guid.NewGuid().ToString());
+        logs[0].Status = status;
+        await db.SaveChangesAsync();
+        Assert.Null(await CreateManager(scope).TryCompleteTailAsync(logs[1].Id));
+    }
+
     [Fact]
     public async Task TryCompleteTailAsync_WhenClaimIsStale_Reclaims()
     {
@@ -1146,6 +1390,45 @@ public class DataAcquisitionLogManagerTests
         await dbContext.Entry(logs[1]).ReloadAsync();
         Assert.True(logs[0].TailSent);
         Assert.True(logs[1].TailSent);
+    }
+
+    // The cancellation now comes from publication only: tail completion no longer calls the resource
+    // cache, so nothing it depends on can be made to cancel after the claim.
+    [Theory]
+    [InlineData(true)]
+    public async Task TailCancellation_ReleasesClaimBeforeRethrowing(bool cancelDuringPublication)
+    {
+        using var scope = _fixture.ServiceProvider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+        var correlation = Guid.NewGuid().ToString();
+        var logs = await SeedCompleteTailGroupAsync(db, $"CancelTail_{Guid.NewGuid():N}", correlation);
+        using var callerCts = new CancellationTokenSource();
+        var cancellation = new OperationCanceledException(callerCts.Token);
+        var publisher = new Mock<IAcquisitionStatusPublisher>();
+        publisher.Setup(p => p.PublishCompletionAsync(It.IsAny<TailCompletionResult>(),
+                It.IsAny<Headers>(), callerCts.Token))
+            .Callback(() => callerCts.Cancel())
+            .ThrowsAsync(cancellation);
+        var manager = new DataAcquisitionLogManager(Mock.Of<ILogger<DataAcquisitionLogManager>>(),
+            scope.ServiceProvider.GetRequiredService<IDatabase>(), db,
+            scope.ServiceProvider.GetRequiredService<IDataAcquisitionLogQueries>(),
+            CreateSemaphoreProviderMock(), publisher.Object);
+
+        var thrown = cancelDuringPublication
+            ? await Assert.ThrowsAsync<OperationCanceledException>(() => manager.UpdateStatusBatchAsync(
+                logs.Select(l => l.Id), RequestStatus.MaxRetriesReached, callerCts.Token))
+            : await Assert.ThrowsAsync<OperationCanceledException>(() => manager.TryCompleteTailAsync(
+                logs[0].Id, callerCts.Token));
+
+        Assert.Same(cancellation, thrown);
+        var persisted = await db.DataAcquisitionLogs.AsNoTracking()
+            .Where(l => l.CorrelationId == correlation).ToListAsync();
+        Assert.All(persisted, log =>
+        {
+            Assert.False(log.TailSent);
+            Assert.Null(log.TailClaimedAt);
+        });
+        Assert.NotNull(await CreateManager(scope).TryCompleteTailAsync(logs[0].Id));
     }
 
     private static async Task<List<DataAcquisitionLog>> SeedCompleteTailGroupAsync(
@@ -1214,7 +1497,7 @@ public class DataAcquisitionLogManagerTests
                 failingContext,
                 scope.ServiceProvider.GetRequiredService<IDataAcquisitionLogQueries>(),
                 CreateSemaphoreProviderMock(),
-                scope.ServiceProvider.GetRequiredService<IResourceCache>());
+                scope.ServiceProvider.GetRequiredService<IAcquisitionStatusPublisher>());
 
             await Assert.ThrowsAsync<InvalidOperationException>(() => failingManager.UpdateAsync(
                 new UpdateDataAcquisitionLogModel { Id = log.Id, ResourceAcquiredIds = ["Observation/1"] }));
@@ -1297,7 +1580,7 @@ public class DataAcquisitionLogManagerTests
             recordingContext,
             scope.ServiceProvider.GetRequiredService<IDataAcquisitionLogQueries>(),
             CreateSemaphoreProviderMock(),
-            scope.ServiceProvider.GetRequiredService<IResourceCache>());
+            scope.ServiceProvider.GetRequiredService<LantanaGroup.Link.DataAcquisition.Domain.Application.Services.IAcquisitionStatusPublisher>());
 
         await manager.UpdateAsync(new UpdateDataAcquisitionLogModel
         {

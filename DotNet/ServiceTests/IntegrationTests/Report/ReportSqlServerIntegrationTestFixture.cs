@@ -2,6 +2,7 @@
 using Link.LocalDev;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Domain.Managers;
+using LantanaGroup.Link.Shared.Application.Utilities;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -99,6 +100,9 @@ public class ReportSqlServerIntegrationTestFixture : IAsyncLifetime
         builder.Services.AddDbContext<ReportDbContext>(options => options.UseSqlServer(connectionString));
         builder.Services.AddScoped<IReportEntryMappingOutcomeManager, ReportEntryMappingOutcomeManager>();
         builder.Services.AddSingleton(Mock.Of<IReportServiceMetrics>());
+        builder.Services.AddSingleton(Mock.Of<IQuartzJobHelper>());
+        builder.Services.AddScoped<IReportPopulationManager, ReportPopulationManager>();
+        builder.Services.AddScoped<IReportScheduledManager, ReportScheduledManager>();
         builder.Services.AddScoped<IReportEntryManager, ReportEntryManager>();
 
         _host = builder.Build();

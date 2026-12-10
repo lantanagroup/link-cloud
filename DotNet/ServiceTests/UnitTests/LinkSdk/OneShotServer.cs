@@ -68,14 +68,11 @@ internal sealed class OneShotServer : IDisposable
 
     public void Dispose()
     {
-        if (_listener.IsListening)
-        {
-            _listener.Stop();
-        }
-
+        // Close alone, without Stop first. Stop frees the port, and Close after it binds the port again
+        // to remove the prefix, which throws when another test has taken it in between.
         _listener.Close();
 
-        // Stopping the listener faults the accept loop; observe it so it isn't unhandled.
+        // Closing the listener faults the accept loop; observe it so it isn't unhandled.
         _ = _requestTask.ContinueWith(
             static task => _ = task.Exception,
             TaskContinuationOptions.OnlyOnFaulted);
