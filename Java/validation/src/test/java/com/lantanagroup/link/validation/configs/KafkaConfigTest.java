@@ -18,8 +18,8 @@ import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckReques
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionMode;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionReportResult;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionResultStatus;
-import com.lantanagroup.link.validation.exceptions.RetentionRequestFailedException;
-import com.lantanagroup.link.validation.services.RetentionCompletionProducer;
+import com.lantanagroup.link.shared.kafka.retention.RetentionCompletionProducer;
+import com.lantanagroup.link.shared.kafka.retention.RetentionRequestFailedException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.Node;
@@ -470,8 +470,9 @@ class KafkaConfigTest {
             return CompletableFuture.completedFuture(null);
         });
 
-        return new KafkaConfig().retentionCheckRequestedRecoverer(
-                template, retryConfig(3, false), new RetentionCompletionProducer(replies));
+        KafkaConfig config = new KafkaConfig();
+        return config.retentionCheckRequestedRecoverer(
+                template, retryConfig(3, false), config.retentionCompletionProducer(replies));
     }
 
     @Test

@@ -14,10 +14,11 @@ import com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdat
 import com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdatedKey;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckComplete;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckRequested;
+import com.lantanagroup.link.shared.kafka.retention.RetentionCompletionProducer;
 import com.lantanagroup.link.validation.records.ReadyForValidation;
 import com.lantanagroup.link.validation.records.ShadowCompareEvent;
 import com.lantanagroup.link.validation.records.ValidationComplete;
-import com.lantanagroup.link.validation.services.RetentionCompletionProducer;
+import com.lantanagroup.link.validation.services.RetentionCheckRequestedConsumer;
 import com.lantanagroup.link.validation.services.ShadowValidationConsumer;
 import com.lantanagroup.link.validation.services.ValidationStageFailurePublisher;
 import io.opentelemetry.instrumentation.kafkaclients.v2_6.TracingConsumerInterceptor;
@@ -272,6 +273,15 @@ public class KafkaConfig {
                 retryConfig,
                 validationStageFailurePublisher::publishFinalFailure
         );
+    }
+
+    @Bean
+    public RetentionCompletionProducer retentionCompletionProducer(
+            @Qualifier("defaultKafkaTemplate") KafkaTemplate<String, RetentionCheckComplete> template) {
+        return new RetentionCompletionProducer(
+                RetentionCheckRequestedConsumer.SERVICE_NAME,
+                RetentionCheckRequestedConsumer.FAILURE_DESCRIPTION,
+                template);
     }
 
     /**
