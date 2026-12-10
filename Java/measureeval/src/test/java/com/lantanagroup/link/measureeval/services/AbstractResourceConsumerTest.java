@@ -44,6 +44,8 @@ class AbstractResourceConsumerTest {
     @Mock private AbsResourceService absResourceService;
     @Mock private MongoOperations mongoOperations;
 
+    @Mock private ReportStatusUpdatedProducer reportStatusUpdatedProducer;
+
     private AutoCloseable mocks;
     private ResourcesNormalizedConsumer consumer;
 
@@ -52,6 +54,8 @@ class AbstractResourceConsumerTest {
         mocks = MockitoAnnotations.openMocks(this);
         // Since LEGLINK-1279 ABS is the durable source and its bean is required at boot, so the
         // consumer is always wired with both stores.
+        when(dataAcquisitionRequestedTemplate.send(any(ProducerRecord.class)))
+                .thenReturn(java.util.concurrent.CompletableFuture.completedFuture(null));
         consumer = new ResourcesNormalizedConsumer(
                 patientStatusRepository,
                 reportabilityPredicate,
@@ -64,11 +68,12 @@ class AbstractResourceConsumerTest {
                 measureReportGeneratedProducer,
                 redisResourceService,
                 absResourceService,
-                mongoOperations);
+                mongoOperations, reportStatusUpdatedProducer);
     }
 
     @AfterEach
     void tearDown() throws Exception {
+        consumer.close();
         mocks.close();
     }
 
@@ -420,6 +425,108 @@ class AbstractResourceConsumerTest {
         verify(redisResourceService, never()).cleanup(anyString());
         verify(absResourceService, never()).cleanup(anyString());
         verifyNoInteractions(mongoOperations);
+    }
+
+    @Test
+    void process_waitsForInitialHandoffBeforeReportingSuccess() throws Exception {
+        var record = prepareInitialRecord();
+        var handoff = new java.util.concurrent.CompletableFuture<org.springframework.kafka.support.SendResult<String, DataAcquisitionRequested>>();
+        when(dataAcquisitionRequestedTemplate.send(any(ProducerRecord.class))).thenReturn(handoff);
+        var processing = java.util.concurrent.CompletableFuture.runAsync(() -> consumer.process(record));
+        try {
+            verify(dataAcquisitionRequestedTemplate, timeout(2000)).send(any(ProducerRecord.class));
+            verifyNoInteractions(reportStatusUpdatedProducer);
+            handoff.complete(null);
+            processing.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            verify(reportStatusUpdatedProducer).publishSuccess(any(), eq(QueryType.INITIAL), anyLong(), eq(record.headers()));
+        } finally {
+            handoff.complete(null);
+        }
+    }
+
+    @Test
+    void process_failedInitialHandoffDoesNotReportSuccessOrDeleteCache() {
+        var record = prepareInitialRecord();
+        when(dataAcquisitionRequestedTemplate.send(any(ProducerRecord.class)))
+                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new RuntimeException("broker unavailable")));
+        assertThrows(RuntimeException.class, () -> consumer.process(record));
+        verify(reportStatusUpdatedProducer, never()).publishSuccess(any(), any(), anyLong(), any());
+        verify(reportStatusUpdatedProducer).noteFailedAttempt(eq(record), anyLong());
+        verify(redisResourceService, never()).cleanup(anyString());
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(QueryType.class)
+    @SuppressWarnings("unchecked")
+    void consume_statusPublicationFailureAcknowledgesWithoutRetryingEvaluation(QueryType phase) {
+        var record = prepareInitialRecord();
+        record.value().setQueryType(phase);
+        KafkaTemplate<com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdatedKey,
+                com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdated> statusTemplate =
+                mock(KafkaTemplate.class);
+        when(statusTemplate.send(any(ProducerRecord.class)))
+                .thenReturn(java.util.concurrent.CompletableFuture.failedFuture(new RuntimeException("status unavailable")));
+        ReflectionTestUtils.setField(consumer, "reportStatusUpdatedProducer",
+                new ReportStatusUpdatedProducer(statusTemplate, patientStatusRepository));
+        var acknowledgment = mock(org.springframework.kafka.support.Acknowledgment.class);
+
+        consumer.consume(record, acknowledgment);
+
+        verify(acknowledgment, timeout(2000)).acknowledge();
+        verify(evaluateMeasureService).evaluateMeasure(anyString(), any(), any(), any());
+        verify(statusTemplate).send(any(ProducerRecord.class));
+        verifyNoInteractions(recoverer);
+        if (phase == QueryType.INITIAL) {
+            verify(dataAcquisitionRequestedTemplate).send(any(ProducerRecord.class));
+            verify(redisResourceService, never()).cleanup(anyString());
+        } else {
+            verify(blobStorageService).storePatientInBlobStorage(any(), any(), any(), any());
+            verify(redisResourceService).cleanup("correlation-1");
+        }
+    }
+
+    @Test
+    void process_supplementalReportsSuccessAfterBlobHandoff() {
+        var record = prepareInitialRecord();
+        record.value().setQueryType(QueryType.SUPPLEMENTAL);
+        consumer.process(record);
+        var order = inOrder(blobStorageService, reportStatusUpdatedProducer);
+        order.verify(blobStorageService).storePatientInBlobStorage(any(), any(), any(), any());
+        order.verify(reportStatusUpdatedProducer).publishSuccess(any(), eq(QueryType.SUPPLEMENTAL), anyLong(), eq(record.headers()));
+        verify(redisResourceService).cleanup("correlation-1");
+    }
+
+    @Test
+    void process_supplementalBlobFailureDoesNotReportSuccess() {
+        var record = prepareInitialRecord();
+        record.value().setQueryType(QueryType.SUPPLEMENTAL);
+        doThrow(new RuntimeException("blob unavailable")).when(blobStorageService)
+                .storePatientInBlobStorage(any(), any(), any(), any());
+        assertThrows(RuntimeException.class, () -> consumer.process(record));
+        verify(reportStatusUpdatedProducer, never()).publishSuccess(any(), any(), anyLong(), any());
+        verify(reportStatusUpdatedProducer).noteFailedAttempt(eq(record), anyLong());
+    }
+
+    private ConsumerRecord<ResourceKey, ResourcesNormalized> prepareInitialRecord() {
+        var value = buildValue("correlation-1");
+        var patient = new PatientReportingEvaluationStatus();
+        patient.setFacilityId("facility-1");
+        patient.setPatientId("patient-1");
+        patient.setCorrelationId("correlation-1");
+        var report = new PatientReportingEvaluationStatus.Report();
+        report.setReportTrackingId("tracking-1");
+        report.setReportable(true);
+        patient.setReports(List.of(report));
+        when(patientStatusRepository.findByFacilityIdAndCorrelationId("facility-1", "correlation-1"))
+                .thenReturn(Optional.of(patient));
+        when(redisResourceService.readEntry(anyString(), anyString(), anyString()))
+                .thenReturn(new RedisCacheEntry(List.of(), null, false));
+        var bundle = new Bundle();
+        bundle.addEntry().setResource(nonEmptyPatient());
+        when(patientStatusBundler.createBundleFromResources(anyList())).thenReturn(bundle);
+        when(evaluateMeasureService.evaluateMeasure(anyString(), any(), any(), any())).thenReturn(new MeasureReport());
+        when(reportabilityPredicate.test(any())).thenReturn(true);
+        return buildConsumerRecord("facility-1", "patient-1", value);
     }
 
     // ------------------------------------------------------------------ helpers

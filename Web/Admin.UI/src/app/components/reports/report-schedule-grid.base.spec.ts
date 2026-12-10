@@ -70,6 +70,15 @@ describe('ReportScheduleGridBase facility labels', () => {
     expect(ReportScheduleGridBase.labelFor(noOrgId)).toBe('facility-b');
   });
 
+  // LEGLINK-1216: both report lists read these from the base, so neither can show one without the other.
+  it('gives both report lists the retention badge and the reason a rerun is blocked', () => {
+    expect(grid.retentionLabel('Scrubbed')).toBe('Clinical data removed');
+    expect(grid.retentionBadgeClass('PendingDeletion')).toBe('retention-status-pendingDeletion');
+    expect(grid.rerunBlockedReason('PendingDeletion')).toBe('This report cannot be rerun: its clinical data is pending deletion.');
+    expect(grid.retentionLabel('None')).toBe('');
+    expect(grid.rerunBlockedReason(undefined)).toBe('');
+  });
+
   it('labels a facility the page already has without asking Tenant', () => {
     grid.remember(henryFord);
 

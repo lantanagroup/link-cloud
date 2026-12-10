@@ -77,6 +77,11 @@ public enum KafkaTopic
     RetentionCheckCompleteRetry,
     [StringValue("RetentionCheckComplete-Error")]
     RetentionCheckCompleteError,
+    ReportStatusUpdated,
+    [StringValue("ReportStatusUpdated-Retry")]
+    ReportStatusUpdatedRetry,
+    [StringValue("ReportStatusUpdated-Error")]
+    ReportStatusUpdatedError,
     ADTAcquired,
     [StringValue("ADTAcquired-Retry")]
     ADTAcquiredRetry,

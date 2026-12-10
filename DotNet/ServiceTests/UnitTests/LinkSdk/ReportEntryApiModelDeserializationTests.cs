@@ -1,6 +1,10 @@
 using System.Text.Json;
+using LantanaGroup.Link.Report.Application.Serialization;
+using LantanaGroup.Link.Report.Models;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
+using LegacyReportingStatus = LantanaGroup.Link.Report.Domain.Enums.ReportingStatus;
 
 namespace UnitTests.LinkSdk;
 
@@ -19,6 +23,34 @@ public class ReportEntryApiModelDeserializationTests
 {
     private static readonly JsonSerializerOptions Options =
         new() { PropertyNameCaseInsensitive = true };
+
+    [Fact]
+    public void PatientLifecycleAndLegacyStatusesSurviveTheServiceResponse()
+    {
+        var serviceOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        serviceOptions.Converters.Add(new JsonNullableDateTimeConverter());
+        var response = new ReportEntryDetailModel
+        {
+            ReportingStatus = LegacyReportingStatus.PatientIdentified,
+            PatientReportingStatus = PatientReportingStatus.Validation,
+            PatientReportingStatusUpdatedOn = new DateTime(2026, 12, 7, 10, 0, 0, DateTimeKind.Utc),
+            ValidationPassed = false,
+            ValidationMessageCount = 0,
+            ValidationResultUpdatedOn = new DateTime(2026, 12, 7, 11, 0, 0, DateTimeKind.Utc)
+        };
+
+        var json = JsonSerializer.Serialize(response, serviceOptions);
+        using var document = JsonDocument.Parse(json);
+        Assert.Equal("Validation", document.RootElement.GetProperty("patientReportingStatus").GetString());
+
+        var entry = JsonSerializer.Deserialize<ReportEntryDetailApiModel>(json, Options)!;
+        Assert.Equal(ReportingStatus.PatientIdentified, entry.ReportingStatus);
+        Assert.Equal(response.PatientReportingStatus, entry.PatientReportingStatus);
+        Assert.Equal(response.PatientReportingStatusUpdatedOn, entry.PatientReportingStatusUpdatedOn);
+        Assert.Equal(response.ValidationPassed, entry.ValidationPassed);
+        Assert.Equal(response.ValidationMessageCount, entry.ValidationMessageCount);
+        Assert.Equal(response.ValidationResultUpdatedOn, entry.ValidationResultUpdatedOn);
+    }
 
     private const string DetailPayload = """
         {

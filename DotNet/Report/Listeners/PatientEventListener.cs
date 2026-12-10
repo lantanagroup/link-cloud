@@ -167,20 +167,14 @@ namespace LantanaGroup.Link.Report.Listeners
                             scope.ServiceProvider, _logger, Name, facilityId, scheduledReport.Id.ToString(), cancellationToken))
                         continue;
 
-                    var entry = await reportEntryManager.SingleOrDefaultAsync(e => e.ReportScheduleId == scheduledReport.Id && e.PatientId == value.PatientId, cancellationToken);
-
-                    if (entry == null)
+                    var entry = await reportEntryManager.GetOrCreateAsync(new ReportEntryModel
                     {
-                        entry = new ReportEntryModel()
-                        {
-                            PatientId = value.PatientId,
-                            FacilityId = scheduledReport.FacilityId,
-                            CreateDate = DateTime.Now,
-                            ReportingStatus = ReportingStatus.PatientIdentified,
-                            ReportScheduleId = scheduledReport.Id
-                        };
-                        await reportEntryManager.AddAsync(entry, cancellationToken);
-                    }
+                        PatientId = value.PatientId,
+                        FacilityId = scheduledReport.FacilityId,
+                        CreateDate = DateTime.Now,
+                        ReportingStatus = ReportingStatus.PatientIdentified,
+                        ReportScheduleId = scheduledReport.Id
+                    }, cancellationToken);
 
                     foreach (var reportType in scheduledReport.ReportTypes)
                     {

@@ -17,7 +17,7 @@ namespace LantanaGroup.Link.Report.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "8.0.27")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 128);
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
@@ -633,8 +633,9 @@ namespace LantanaGroup.Link.Report.Migrations
                     b.HasKey("Id")
                         .HasName("PK__GroupPop__3214EC0792FCF5E1");
 
-                    b.HasIndex(new[] { "ReportPopulationId", "PopulationId" }, "IX_GroupPopulation_Population_PopulationId")
-                        .IsUnique();
+                    b.HasIndex("ReportPopulationId", "PopulationId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_GroupPopulation_Population_PopulationId");
 
                     b.ToTable("GroupPopulation");
                 });
@@ -684,6 +685,9 @@ namespace LantanaGroup.Link.Report.Migrations
                     b.Property<DateTime>("CreateDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("ErrorMessage")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("FacilityId")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -696,6 +700,13 @@ namespace LantanaGroup.Link.Report.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PatientReportingStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime?>("PatientReportingStatusUpdatedOn")
+                        .HasColumnType("datetime2");
 
                     b.Property<Guid>("ReportScheduleId")
                         .HasColumnType("uniqueidentifier");
@@ -712,8 +723,20 @@ namespace LantanaGroup.Link.Report.Migrations
                     b.Property<DateTime?>("SubmitReportDateTime")
                         .HasColumnType("datetime2");
 
+                    b.Property<long?>("ValidationMessageCount")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool?>("ValidationPassed")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("ValidationResultUpdatedOn")
+                        .HasColumnType("datetime2");
+
                     b.HasKey("Id")
                         .HasName("PK__ReportEn__3214EC0798E7BCE5");
+
+                    b.HasIndex("ReportScheduleId", "PatientReportingStatus")
+                        .HasDatabaseName("IX_ReportEntries_Schedule_PatientReportingStatus");
 
                     b.HasIndex(new[] { "CreateDate" }, "IX_ReportEntries_CreateDate")
                         .IsDescending();
@@ -726,7 +749,8 @@ namespace LantanaGroup.Link.Report.Migrations
 
                     b.HasIndex(new[] { "ReportingStatus", "SubmissionStatus" }, "IX_ReportEntries_Reporting_Submission");
 
-                    b.HasIndex(new[] { "ReportScheduleId", "PatientId" }, "IX_ReportEntries_Schedule_Patient");
+                    b.HasIndex(new[] { "ReportScheduleId", "PatientId" }, "IX_ReportEntries_Schedule_Patient")
+                        .IsUnique();
 
                     b.HasIndex(new[] { "ReportScheduleId", "ReportingStatus" }, "IX_ReportEntries_Schedule_Status");
 
@@ -945,6 +969,10 @@ namespace LantanaGroup.Link.Report.Migrations
                     b.Property<DateTimeOffset>("ReportStartDate")
                         .HasColumnType("datetimeoffset(7)");
 
+                    b.Property<string>("ReportStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<string>("RetentionStatus")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -978,6 +1006,22 @@ namespace LantanaGroup.Link.Report.Migrations
                     b.HasIndex(new[] { "Status" }, "IX_ReportSchedules_Status");
 
                     b.ToTable("ReportSchedule");
+                });
+
+            modelBuilder.Entity("LantanaGroup.Link.Report.Data.Entities.ReportScheduleStatusRefreshRequest", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ReportScheduleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ReportScheduleStatusRefreshRequest");
                 });
 
             modelBuilder.Entity("LantanaGroup.Link.Report.Data.Entities.ResourceCounts", b =>
