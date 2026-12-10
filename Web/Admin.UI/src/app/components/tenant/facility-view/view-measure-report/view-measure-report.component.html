@@ -32,10 +32,18 @@
       <div class="data-label">
         Patient
         <span class="data-value selectable-value">{{measureReport.patientId}}
-          <button class="link-button primary" (click)="downloadReport()">
-            <fa-icon [icon]="faDownload"></fa-icon>
-            Download Measure Eval Input
-          </button></span>
+          <!-- A disabled button leaves the tab order, so the wrapper takes focus and carries the reason when
+               the report's clinical data is pending deletion or has been removed. -->
+          <span style="display: inline-block;" data-testid="download-measure-eval-input-control"
+                [attr.tabindex]="downloadBlockedReason ? '0' : null"
+                [attr.aria-label]="downloadBlockedReason || null"
+                [matTooltip]="downloadBlockedReason">
+            <button type="button" class="link-button primary" [disabled]="!!downloadBlockedReason"
+                    [attr.aria-label]="downloadBlockedReason || null" (click)="downloadReport()">
+              <fa-icon [icon]="faDownload"></fa-icon>
+              Download Measure Eval Input
+            </button>
+          </span></span>
       </div>
 
       <div class="data-label">

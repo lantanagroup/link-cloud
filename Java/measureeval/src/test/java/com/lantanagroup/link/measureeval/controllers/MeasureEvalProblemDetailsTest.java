@@ -81,7 +81,7 @@ class MeasureEvalProblemDetailsTest {
         var measures = new MeasureDefinitionController(repository, validator,
                 mock(MeasureEvaluatorCache.class), validationService);
         var patients = new PatientController(mock(PatientReportingEvaluationStatusRepository.class),
-                mock(PatientStatusBundler.class));
+                mock(PatientStatusBundler.class), mock(com.lantanagroup.link.shared.services.ReportRetentionGuard.class));
         var fhirModule = new JacksonConfig().fhirModule(FhirContext.forR4Cached());
         var mapper = new LinkConfig().objectMapper(Jackson2ObjectMapperBuilder.json().modulesToInstall(fhirModule));
         var conversion = new DefaultFormattingConversionService();

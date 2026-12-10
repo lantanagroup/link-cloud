@@ -42,6 +42,16 @@ internal sealed class TestKafkaListener : KafkaListenerService<string, string>
     /// </summary>
     public Exception? HandleLoopErrorThrows { get; init; }
 
+    /// <summary>
+    /// The loop's state each time <c>Consume</c> returned a message to the listener.
+    /// </summary>
+    public List<KafkaListenerState> StatesAfterConsume { get; } = [];
+
+    /// <summary>
+    /// The loop's state each time it passed an exception to <see cref="HandleLoopErrorAsync"/>.
+    /// </summary>
+    public List<KafkaListenerState> StatesInHandleLoopError { get; } = [];
+
     protected override IConsumer<string, string> CreateConsumer()
     {
         ConsumersCreated++;
@@ -51,6 +61,7 @@ internal sealed class TestKafkaListener : KafkaListenerService<string, string>
     protected override Task ConsumeOnceAsync(IConsumer<string, string> consumer, CancellationToken cancellationToken)
     {
         consumer.Consume(cancellationToken);
+        StatesAfterConsume.Add(Status.Current.State);
         return Task.CompletedTask;
     }
 
@@ -59,6 +70,7 @@ internal sealed class TestKafkaListener : KafkaListenerService<string, string>
                                                        CancellationToken cancellationToken)
     {
         HandledErrors.Add(exception);
+        StatesInHandleLoopError.Add(Status.Current.State);
 
         if (HandleLoopErrorThrows is not null)
         {

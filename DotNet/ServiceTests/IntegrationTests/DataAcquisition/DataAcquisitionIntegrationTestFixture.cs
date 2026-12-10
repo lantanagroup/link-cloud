@@ -56,6 +56,7 @@ namespace IntegrationTests.DataAcquisition
 
         public Mock<IProducer<long, ReadyToAcquire>> ReadyToAcquireProducerMock { get; private set; }
         public Mock<IProducer<ResourceKey, ResourcesAcquired>> ResourcesAcquiredProducerMock { get; private set; }
+        public Mock<IProducer<ReportStatusUpdatedKey, ReportStatusUpdatedValue>> StatusProducerMock { get; } = new();
         public Mock<IResourceCache> ResourceCacheMock { get; } = new Mock<IResourceCache>();
         public Mock<IPatientDataService> PatientDataServiceMock { get; } = new Mock<IPatientDataService>();
 
@@ -183,6 +184,8 @@ namespace IntegrationTests.DataAcquisition
             builder.Services.AddScoped<IEncounterMappingQueries, EncounterMappingQueries>();
             builder.Services.AddTransient<ILocationMappingService, LocationMappingService>();
             builder.Services.AddTransient<IResourcesAcquiredTailFinalizer, ResourcesAcquiredTailFinalizer>();
+            builder.Services.AddTransient<IAcquisitionStatusPublisher, AcquisitionStatusPublisher>();
+            builder.Services.AddSingleton(StatusProducerMock.Object);
 
             // In-memory cache used by LocationMappingService (read) and invalidated by
             // OrganizationLocationConfigurationManager (write).
@@ -203,14 +206,8 @@ namespace IntegrationTests.DataAcquisition
             builder.Services.AddSingleton<IProducer<long, ReadyToAcquire>>(ReadyToAcquireProducerMock.Object);
             builder.Services.AddSingleton<IProducer<ResourceKey, ResourcesAcquired>>(ResourcesAcquiredProducerMock.Object);
             ResourceCacheMock
-                .Setup(c => c.GetImplementation(It.IsAny<ResourceCacheType>()))
-                .Returns(ResourceCacheMock.Object);
-            ResourceCacheMock
                 .Setup(c => c.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new List<DomainResource>());
-            ResourceCacheMock
-                .Setup(c => c.GetCacheTypeForCorrelationIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-                .ReturnsAsync(ResourceCacheType.Redis);
             ResourceCacheMock
                 .Setup(c => c.HasResourcesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(false);

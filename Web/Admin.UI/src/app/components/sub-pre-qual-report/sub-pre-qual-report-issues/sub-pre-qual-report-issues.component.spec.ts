@@ -38,6 +38,28 @@ describe('SubPreQualReportIssuesComponent', () => {
     expect(reports.getReportCategoryCounts).toHaveBeenCalledTimes(1);
   });
 
+  // LEGLINK-1216: Validation refuses these findings, so asking would only produce an error to explain away.
+  ['Scrubbed', 'PendingDeletion'].forEach(retentionStatus => {
+    it(`does not ask for findings once the clinical data is ${retentionStatus}, and reports no failure`, () => {
+      reports.getReportSummary.and.returnValue(of({id: 'r', retentionStatus} as any));
+      component.ngOnInit();
+      expect(reports.getCategoryIssuesPage).not.toHaveBeenCalled();
+      expect(component.retentionMessage).toContain('clinical data');
+      expect(component.isLoading).toBeFalse();
+      expect(component.loadError).toBeUndefined();
+      expect(component.issueCount).toBe(1000);
+      expect(component.reportIssues).toEqual([]);
+      expect(reports.getReportSummary).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('asks for findings when the report has never been in a cleanup', () => {
+    reports.getReportSummary.and.returnValue(of({id: 'r', retentionStatus: 'None'} as any));
+    component.ngOnInit();
+    expect(reports.getCategoryIssuesPage).toHaveBeenCalledOnceWith('f', 'r', 'c', 1, 25);
+    expect(component.retentionMessage).toBe('');
+  });
+
   it('stops the spinner and displays an error on failure', () => {
     reports.getCategoryIssuesPage.and.returnValue(throwError(() => ({status: 503})));
     component.ngOnInit();
@@ -78,6 +100,29 @@ describe('SubPreQualReportIssuesComponent', () => {
     expect(reports.getCategoryIssuesPage).toHaveBeenCalledWith('f', 'another-report', 'another-category', 1, 25);
     expect(component.pageIndex).toBe(0);
     expect(component.pageSize).toBe(25);
+  });
+
+  // Findings wait for the report to be read, so the page request no longer marks the load as started.
+  it('shows the next category as loading, with no stale error, while its report is being read', () => {
+    reports.getCategoryIssuesPage.and.returnValue(throwError(() => ({status: 503})));
+    component.ngOnInit();
+    expect(component.isLoading).toBeFalse();
+    expect(component.loadError).toBeDefined();
+
+    const summary = new Subject<any>();
+    reports.getReportSummary.and.returnValue(summary);
+    routeParams.next({facilityId: 'f', submissionId: 'another-report', categoryId: 'another-category'});
+
+    expect(component.isLoading).toBeTrue();
+    expect(component.loadError).toBeUndefined();
+    expect(reports.getCategoryIssuesPage).toHaveBeenCalledTimes(1);
+
+    reports.getCategoryIssuesPage.and.returnValue(of({records: [], metadata: {pageNumber: 1, pageSize: 25, totalCount: 0, totalPages: 0}}));
+    summary.next({id: 'another-report'});
+    summary.complete();
+
+    expect(component.isLoading).toBeFalse();
+    expect(reports.getCategoryIssuesPage).toHaveBeenCalledTimes(2);
   });
 
   it('can load another page after a failed issue request without reloading metadata', () => {

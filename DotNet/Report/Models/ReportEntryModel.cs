@@ -1,4 +1,5 @@
 ﻿using LantanaGroup.Link.Report.Domain.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 
 namespace LantanaGroup.Link.Report.Models;
 public class ReportEntryModel
@@ -11,6 +12,11 @@ public class ReportEntryModel
     public string PatientId { get; set; } = string.Empty;
     public ReportingStatus ReportingStatus { get; set; }
     public SubmissionStatus? SubmissionStatus { get; set; }
+    public PatientReportingStatus? PatientReportingStatus { get; set; }
+    public DateTime? PatientReportingStatusUpdatedOn { get; set; }
+    public bool? ValidationPassed { get; set; }
+    public long? ValidationMessageCount { get; set; }
+    public DateTime? ValidationResultUpdatedOn { get; set; }
     public DateTime? SubmitReportDateTime { get; set; }
     public string AggregateReportUri { get; set; } = string.Empty;
     public string AggregateReportBlobName { get; set; } = string.Empty;

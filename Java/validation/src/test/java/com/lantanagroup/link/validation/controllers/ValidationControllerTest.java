@@ -2,7 +2,7 @@ package com.lantanagroup.link.validation.controllers;
 
 import ca.uhn.fhir.context.FhirContext;
 import com.lantanagroup.link.shared.http.ApiProblems;
-import com.lantanagroup.link.shared.services.ReportClient;
+import com.lantanagroup.link.shared.services.ReportRetentionGuard;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.models.ValidationResultEnvelope;
 import com.lantanagroup.link.validation.repositories.ResultRepository;
@@ -48,7 +48,7 @@ class ValidationControllerTest {
     private MockMvc mockMvc;
 
     @MockBean
-    private ReportClient reportClient;
+    private ReportRetentionGuard retentionGuard;
 
     @MockBean
     private FhirContext fhirContext;

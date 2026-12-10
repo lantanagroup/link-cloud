@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.controllers;
 
+import com.lantanagroup.link.shared.services.ReportRetentionGuard;
 import com.lantanagroup.link.validation.services.ResultCsvExportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -17,23 +18,33 @@ import java.util.UUID;
 @SecurityRequirement(name = "bearer-key")
 public class ResultCsvController {
     private final ResultCsvExportService export;
+    private final ReportRetentionGuard reportRetentionGuard;
 
-    public ResultCsvController(ResultCsvExportService export) {
+    public ResultCsvController(ResultCsvExportService export, ReportRetentionGuard reportRetentionGuard) {
         this.export = export;
+        this.reportRetentionGuard = reportRetentionGuard;
     }
 
     @Operation(summary = "Downloads saved report findings and their categories as CSV",
             description = "Streams bounded batches in finding-id order, one row per finding/category pair. "
-                    + "Findings without categories have blank category columns. Empty reports produce a header-only CSV. "
+                    + "Findings without categories have blank category columns. A rubric engine finding its check "
+                    + "reported (ERROR or WARNING as emitted) names the check in checkId, with the check's "
+                    + "failureMessage when the report's count for it records one. "
+                    + "Empty reports produce a header-only CSV. "
                     + "Only saved findings are included. Concurrent updates/deletes may affect the export; "
                     + "new ids above the initial upper bound are excluded. A failure after streaming starts "
-                    + "terminates the download; it cannot be replaced with a Problem Details response.")
+                    + "terminates the download; it cannot be replaced with a Problem Details response. "
+                    + "A report whose clinical data is pending deletion or has been removed is refused.")
     @ApiResponse(responseCode = "200", description = "UTF-8 CSV attachment")
     @ApiResponse(responseCode = "400", description = "Invalid report UUID; Problem Details")
+    @ApiResponse(responseCode = "409", description = "The report's clinical data is pending deletion or has been removed; Problem Details")
     @ApiResponse(responseCode = "500", description = "Failure before streaming starts; Problem Details")
+    @ApiResponse(responseCode = "503", description = "The report's retention status could not be checked; Problem Details")
     @GetMapping(value = "/{reportId}/results.csv", produces = "text/csv")
     public void download(@PathVariable String facilityId, @PathVariable UUID reportId, HttpServletResponse response) throws IOException {
         String id = reportId.toString();
+        // Before any header is set: once streaming starts, a refusal can no longer be a Problem Details response.
+        reportRetentionGuard.requireClinicalData(id);
         Long upperBound = export.upperBound(facilityId, id);
         response.setContentType("text/csv");
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());

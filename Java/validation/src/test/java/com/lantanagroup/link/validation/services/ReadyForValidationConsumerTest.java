@@ -10,8 +10,12 @@ import com.lantanagroup.link.shared.services.ReportClient;
 import com.lantanagroup.link.validation.configs.PreQualificationConfig;
 import com.lantanagroup.link.validation.entities.Category;
 import com.lantanagroup.link.validation.entities.Result;
+import com.lantanagroup.link.validation.entities.RubricCheck;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
+import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.SubjectDto;
+import com.lantanagroup.link.validation.models.FindingDto;
+import com.lantanagroup.link.validation.models.RubricCheckInfo;
 import com.lantanagroup.link.validation.models.ValidationResultEnvelope;
 import com.lantanagroup.link.validation.records.BridgeOutcome;
 import com.lantanagroup.link.validation.records.ReadyForValidation;
@@ -24,10 +28,13 @@ import com.lantanagroup.link.validation.repositories.ResultRepository;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.OperationOutcome;
+import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -37,6 +44,7 @@ import org.springframework.kafka.support.SendResult;
 import java.io.InputStream;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -71,6 +79,8 @@ public class ReadyForValidationConsumerTest {
     @Mock private LegacyResultMapper legacyResultMapper;
     @Mock private KafkaTemplate<String, ShadowCompareEvent> shadowCompareEventTemplate;
     @Mock private ShadowFindingsStore shadowFindingsStore;
+    @Mock private ReportStatusUpdatedProducer reportStatusUpdatedProducer;
+    @Mock private ValidationStageFailurePublisher validationStageFailurePublisher;
 
     private static final String RUBRIC_ID = "measure-report-submission-v1";
 
@@ -114,7 +124,7 @@ public class ReadyForValidationConsumerTest {
                 false,
                 RUBRIC_ID,
                 false,
-                recoverer);
+                reportStatusUpdatedProducer, validationStageFailurePublisher, recoverer);
 
         consumerWithoutBlobStorage = new ReadyForValidationConsumer(
                 fhirContext,
@@ -136,7 +146,7 @@ public class ReadyForValidationConsumerTest {
                 false,
                 RUBRIC_ID,
                 false,
-                recoverer);
+                reportStatusUpdatedProducer, validationStageFailurePublisher, recoverer);
 
         consumerWithBridgeEnabled = new ReadyForValidationConsumer(
                 fhirContext,
@@ -158,7 +168,7 @@ public class ReadyForValidationConsumerTest {
                 true,
                 RUBRIC_ID,
                 false,
-                recoverer);
+                reportStatusUpdatedProducer, validationStageFailurePublisher, recoverer);
 
         consumerWithShadowEnabled = new ReadyForValidationConsumer(
                 fhirContext,
@@ -180,7 +190,7 @@ public class ReadyForValidationConsumerTest {
                 false,
                 RUBRIC_ID,
                 true,
-                recoverer);
+                reportStatusUpdatedProducer, validationStageFailurePublisher, recoverer);
 
         consumerWithBridgeAndShadowEnabled = new ReadyForValidationConsumer(
                 fhirContext,
@@ -202,7 +212,7 @@ public class ReadyForValidationConsumerTest {
                 true,
                 RUBRIC_ID,
                 true,
-                recoverer);
+                reportStatusUpdatedProducer, validationStageFailurePublisher, recoverer);
 
         bundle = new Bundle();
 
@@ -494,7 +504,8 @@ public class ReadyForValidationConsumerTest {
                 fhirContext, reportClient, validationService, realCategorizationService, resultService,
                 categoryCountService, validationCompleteTemplate, validationMetrics, Optional.of(blobStorageService),
                 preQualificationConfig, preQualOperationOutcomeBuilder, rubricExecutionService,
-                legacyResultMapper, objectMapper, shadowCompareEventTemplate, shadowFindingsStore, false, RUBRIC_ID, false, recoverer);
+                legacyResultMapper, objectMapper, shadowCompareEventTemplate, shadowFindingsStore, false, RUBRIC_ID,
+                false, reportStatusUpdatedProducer, validationStageFailurePublisher, recoverer);
 
         Result inactiveResult = new Result();
         inactiveResult.setMessage("The concept '423666004' has a status of inactive and its use should be reviewed.");
@@ -617,6 +628,160 @@ public class ReadyForValidationConsumerTest {
                 () -> consumer.process(buildRecord(null)));
 
         assertTrue(thrown.getMessage().contains("Failed to produce ValidationComplete message"));
+        verify(reportStatusUpdatedProducer).publishSuccess(
+                eq(REPORT_ID), eq(PATIENT_ID), any(), anyLong(), eq(true), eq(0L), any());
+        verify(reportStatusUpdatedProducer, never()).publishFailure(
+                any(), any(), any(), any(), any(), any());
+        verify(validationStageFailurePublisher).noteFailedAttempt(anyLong());
+    }
+
+    @Test
+    void process_publishesStatusBeforeValidationComplete() throws Exception {
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());
+
+        consumer.process(buildRecord(null, true));
+
+        InOrder order = inOrder(reportStatusUpdatedProducer, validationCompleteTemplate);
+        order.verify(reportStatusUpdatedProducer).publishSuccess(
+                eq(REPORT_ID), eq(PATIENT_ID), eq(CORRELATION_ID), anyLong(), eq(true), eq(0L), any());
+        order.verify(validationCompleteTemplate).send(any(ProducerRecord.class));
+    }
+
+    @Test
+    void process_statusSendFails_doesNotSendValidationComplete() throws Exception {
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());
+        doThrow(new RuntimeException("broker down")).when(reportStatusUpdatedProducer).publishSuccess(
+                any(), any(), any(), anyLong(), anyBoolean(), anyLong(), any());
+
+        RuntimeException thrown = assertThrows(RuntimeException.class,
+                () -> consumer.process(buildRecord(null, true)));
+
+        assertEquals("broker down", thrown.getMessage());
+        verify(validationCompleteTemplate, never()).send(any(ProducerRecord.class));
+        verify(reportStatusUpdatedProducer, never()).publishFailure(
+                any(), any(), any(), any(), any(), any());
+        verify(validationStageFailurePublisher).noteFailedAttempt(anyLong());
+    }
+
+    // -------------------------------------------------------------------------
+    // ReportStatusUpdated
+    // -------------------------------------------------------------------------
+
+    @Test
+    void process_allAcceptableCategories_publishesPassedStatus() throws Exception {
+        Result acceptable = resultWithCategories(List.of(categoryWithAcceptable(true)));
+        Result uncategorized = new Result();
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID))
+                .thenReturn(List.of(acceptable, uncategorized));
+
+        consumer.process(buildRecord(null, true));
+
+        verify(reportStatusUpdatedProducer).publishSuccess(
+                eq(REPORT_ID),
+                eq(PATIENT_ID),
+                eq(CORRELATION_ID),
+                anyLong(),
+                eq(true),
+                eq(2L),
+                any());
+    }
+
+    @Test
+    void process_mixedCategories_publishesFailedOutcomeAndCountsEveryResult() throws Exception {
+        Result acceptable = resultWithCategories(List.of(categoryWithAcceptable(true)));
+        Result unacceptable = resultWithCategories(List.of(categoryWithAcceptable(false)));
+        Result uncategorized = new Result();
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID))
+                .thenReturn(List.of(acceptable, unacceptable, uncategorized));
+
+        consumer.process(buildRecord(null, true));
+
+        // Uncategorized results do not fail the legacy gate, but an unacceptable category does.
+        // messageCount still includes the acceptable, unacceptable, and uncategorized results.
+        verify(reportStatusUpdatedProducer).publishSuccess(
+                eq(REPORT_ID),
+                eq(PATIENT_ID),
+                eq(CORRELATION_ID),
+                anyLong(),
+                eq(false),
+                eq(3L),
+                any());
+    }
+
+    @Test
+    void process_blankCorrelationHeader_usesCorrelationIdFromTheKey() throws Exception {
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());
+        ConsumerRecord<ReadyForValidation.Key, ReadyForValidation> record = buildRecord(null, false);
+        record.headers().add(Headers.CORRELATION_ID, Headers.getBytes("   "));
+        record.key().setCorrelationId(CORRELATION_ID);
+
+        consumer.process(record);
+
+        verify(reportStatusUpdatedProducer).publishSuccess(
+                eq(REPORT_ID), eq(PATIENT_ID), eq(CORRELATION_ID), anyLong(), eq(true), eq(0L), any());
+    }
+
+    @Test
+    void process_missingCorrelationHeader_usesCorrelationIdFromTheKey() throws Exception {
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());
+        ConsumerRecord<ReadyForValidation.Key, ReadyForValidation> record = buildRecord(null, false);
+        record.key().setCorrelationId(CORRELATION_ID);
+
+        consumer.process(record);
+
+        verify(reportStatusUpdatedProducer).publishSuccess(
+                eq(REPORT_ID), eq(PATIENT_ID), eq(CORRELATION_ID), anyLong(), eq(true), eq(0L), any());
+    }
+
+    @Test
+    void process_noResults_publishesPassedStatusWithZeroMessages() throws Exception {
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID)).thenReturn(Collections.emptyList());
+
+        consumer.process(buildRecord(null, true));
+
+        verify(reportStatusUpdatedProducer).publishSuccess(
+                eq(REPORT_ID), eq(PATIENT_ID), eq(CORRELATION_ID), anyLong(), eq(true), eq(0L), any());
+    }
+
+    @Test
+    void process_validationThrows_publishesNothingAndRethrows() throws Exception {
+        stubRestRetrieval();
+        when(validationService.validate(bundle, FACILITY_ID, REPORT_ID))
+                .thenThrow(new IllegalStateException("database unavailable"));
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> consumer.process(buildRecord(null, true)));
+
+        assertEquals("database unavailable", thrown.getMessage());
+        verify(reportStatusUpdatedProducer, never()).publishFailure(
+                any(), any(), any(), any(), any(), any());
+        verify(reportStatusUpdatedProducer, never()).publishSuccess(
+                any(), any(), any(), anyLong(), anyBoolean(), anyLong(), any());
+        verify(validationCompleteTemplate, never()).send(any(ProducerRecord.class));
+        verify(validationStageFailurePublisher).noteFailedAttempt(anyLong());
+    }
+
+    @Test
+    void process_bridgeUnacceptable_publishesPassedFalseEvenWhenCategoriesAreAcceptable() throws Exception {
+        stubRestRetrieval();
+        Result mapped = resultWithCategories(List.of(categoryWithAcceptable(true)));
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder().build();
+        when(rubricExecutionService.evaluate(eq(RUBRIC_ID), isNull(), any(SubjectDto.class), eq(bundle), eq(true), eq(CORRELATION_ID)))
+                .thenReturn(envelope);
+        when(legacyResultMapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID))
+                .thenReturn(new BridgeOutcome(List.of(mapped), RubricResultStatus.UNACCEPTABLE));
+
+        consumerWithBridgeEnabled.process(buildRecord(null, true));
+
+        verify(reportStatusUpdatedProducer).publishSuccess(
+                eq(REPORT_ID), eq(PATIENT_ID), eq(CORRELATION_ID), anyLong(), eq(false), eq(1L), any());
     }
 
     // -------------------------------------------------------------------------
@@ -899,6 +1064,56 @@ public class ReadyForValidationConsumerTest {
         verify(resultService).replacePatientResults(FACILITY_ID, REPORT_ID, PATIENT_ID, List.of(mapped));
     }
 
+    @Test
+    void process_bridgeEnabled_recordsCheckCountsBeforeSavingResults() throws Exception {
+        stubRestRetrieval();
+        List<FindingDto> findings = List.of(FindingDto.builder()
+                .checkId("diagnosticreport-category-required")
+                .severity(Severity.ERROR)
+                .build());
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder()
+                .rubricId("bare-minimum-requirements")
+                .rubricVersion("1.3.1")
+                .findings(findings)
+                .build();
+        RubricCheck check = new RubricCheck();
+        check.setCheckLocalId("diagnosticreport-category-required");
+        check.setSeverityOverride(Severity.ERROR);
+        check.setParametersJson("{\"failureMessage\":\"Missing category.\"}");
+        when(rubricExecutionService.evaluate(
+                eq(RUBRIC_ID), isNull(), any(SubjectDto.class), any(Bundle.class), eq(true), isNull()))
+                .thenReturn(envelope);
+        when(rubricExecutionService.resolveChecks("bare-minimum-requirements", "1.3.1")).thenReturn(List.of(check));
+        when(legacyResultMapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID))
+                .thenReturn(new BridgeOutcome(Collections.emptyList(), RubricResultStatus.UNACCEPTABLE));
+
+        consumerWithBridgeEnabled.process(buildRecord(null));
+
+        InOrder order = inOrder(categoryCountService, resultService);
+        order.verify(categoryCountService).recordPatientCheckCounts(FACILITY_ID, REPORT_ID, PATIENT_ID, findings,
+                Map.of("diagnosticreport-category-required", new RubricCheckInfo(Severity.ERROR, "Missing category.")));
+        order.verify(resultService).replacePatientResults(FACILITY_ID, REPORT_ID, PATIENT_ID, Collections.emptyList());
+        verify(categoryCountService, never()).recordPatientCounts(any(), any(), any(), anyList());
+    }
+
+    @Test
+    void process_bridgeEnabled_whenRecordingCheckCountsFails_doesNotSaveResults() throws Exception {
+        stubRestRetrieval();
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder().build();
+        when(rubricExecutionService.evaluate(
+                eq(RUBRIC_ID), isNull(), any(SubjectDto.class), any(Bundle.class), eq(true), isNull()))
+                .thenReturn(envelope);
+        when(legacyResultMapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID))
+                .thenReturn(new BridgeOutcome(Collections.emptyList(), RubricResultStatus.ACCEPTABLE));
+        doThrow(new IllegalStateException("count write failed"))
+                .when(categoryCountService)
+                .recordPatientCheckCounts(any(), any(), any(), any(), any());
+
+        assertThrows(IllegalStateException.class, () -> consumerWithBridgeEnabled.process(buildRecord(null)));
+
+        verify(resultService, never()).replacePatientResults(any(), any(), any(), anyList());
+    }
+
     // -------------------------------------------------------------------------
     // Rubric bridge: isValid derived from the rubric interpretation
     // -------------------------------------------------------------------------
@@ -1148,5 +1363,102 @@ public class ReadyForValidationConsumerTest {
 
         // An appended event could still point at the blob, so it is left for the lifecycle rule.
         verify(shadowFindingsStore, never()).delete(any());
+    }
+
+    // -------------------------------------------------------------------------
+    // Rubric bridge: the pre-qual OperationOutcome is grouped by rubric check
+    // -------------------------------------------------------------------------
+
+    private static final String BRIDGE_RUBRIC_ID = "bare-minimum-requirements";
+    private static final String BRIDGE_RUBRIC_VERSION = "1.3.1";
+    private static final String BRIDGE_CHECK_ID = "diagnosticreport-category-required";
+
+    /**
+     * Runs the bridge with the pre-qual flag on and one failed finding for {@link #BRIDGE_CHECK_ID}, and returns
+     * the OperationOutcome handed to the encoder for the append.
+     */
+    private OperationOutcome captureBridgeOperationOutcome() throws Exception {
+        preQualificationConfig.setWritePreQualOperationOutcome(true);
+        stubBlobDownload();
+        IParser jsonParser = mock(IParser.class);
+        when(fhirContext.newJsonParser()).thenReturn(jsonParser);
+        ArgumentCaptor<IBaseResource> encoded = ArgumentCaptor.forClass(IBaseResource.class);
+        when(jsonParser.encodeResourceToString(encoded.capture()))
+                .thenReturn("{\"resourceType\":\"OperationOutcome\"}");
+
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder()
+                .rubricId(BRIDGE_RUBRIC_ID)
+                .rubricVersion(BRIDGE_RUBRIC_VERSION)
+                .findings(List.of(FindingDto.builder()
+                        .checkId(BRIDGE_CHECK_ID)
+                        .severity(Severity.ERROR)
+                        .location("DiagnosticReport/dr-1")
+                        .build()))
+                .build();
+        when(rubricExecutionService.evaluate(eq(RUBRIC_ID), isNull(), any(SubjectDto.class), any(Bundle.class), eq(true), isNull()))
+                .thenReturn(envelope);
+        when(legacyResultMapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID))
+                .thenReturn(new BridgeOutcome(Collections.emptyList(), RubricResultStatus.UNACCEPTABLE));
+
+        consumerWithBridgeEnabled.process(buildRecord(PAYLOAD_URI));
+
+        verify(blobStorageService).appendResource("myfile.ndjson", "{\"resourceType\":\"OperationOutcome\"}");
+        return (OperationOutcome) encoded.getValue();
+    }
+
+    @Test
+    void process_bridgeEnabledFlagOn_appendsOperationOutcomeGroupedByRubricCheck() throws Exception {
+        RubricCheck check = new RubricCheck();
+        check.setCheckLocalId(BRIDGE_CHECK_ID);
+        check.setSeverityOverride(Severity.ERROR);
+        check.setParametersJson("{\"expression\":\"DiagnosticReport.category.exists()\",\"failureMessage\":\"Missing category.\"}");
+        when(rubricExecutionService.resolveChecks(BRIDGE_RUBRIC_ID, BRIDGE_RUBRIC_VERSION)).thenReturn(List.of(check));
+
+        OperationOutcome oo = captureBridgeOperationOutcome();
+
+        assertEquals(1, oo.getIssue().size());
+        OperationOutcome.OperationOutcomeIssueComponent issue = oo.getIssue().get(0);
+        assertEquals(BRIDGE_CHECK_ID, issue.getExtensionByUrl(PreQualOperationOutcomeBuilder.PQ_ISSUE_CAT_URL)
+                .getValue().primitiveValue());
+        assertEquals("Missing category.", issue.getDetails().getText());
+        verify(categorizationService, never()).categorize(any());
+        verify(rubricExecutionService).resolveChecks(BRIDGE_RUBRIC_ID, BRIDGE_RUBRIC_VERSION);
+    }
+
+    @Test
+    void process_bridgeEnabledFlagOn_rubricDetailsOff_appendsWithoutDetails() throws Exception {
+        RubricCheck check = new RubricCheck();
+        check.setCheckLocalId(BRIDGE_CHECK_ID);
+        check.setParametersJson("{\"failureMessage\":\"Missing category.\"}");
+        when(rubricExecutionService.resolveChecks(BRIDGE_RUBRIC_ID, BRIDGE_RUBRIC_VERSION)).thenReturn(List.of(check));
+        preQualificationConfig.setWriteRubricDetailsInOperationOutcome(false);
+
+        OperationOutcome oo = captureBridgeOperationOutcome();
+
+        assertEquals(1, oo.getIssue().size());
+        assertFalse(oo.getIssue().get(0).hasDetails());
+    }
+
+    @Test
+    void process_bridgeEnabledFlagOn_checksCannotBeLoaded_stillAppendsWithoutDetails() throws Exception {
+        when(rubricExecutionService.resolveChecks(BRIDGE_RUBRIC_ID, BRIDGE_RUBRIC_VERSION))
+                .thenThrow(new IllegalStateException("cache unavailable"));
+
+        OperationOutcome oo = captureBridgeOperationOutcome();
+
+        assertEquals(1, oo.getIssue().size());
+        assertFalse(oo.getIssue().get(0).hasDetails());
+    }
+
+    @Test
+    void process_bridgeEnabledFlagOn_unreadableCheckParameters_stillAppendsWithoutDetails() throws Exception {
+        RubricCheck check = new RubricCheck();
+        check.setCheckLocalId(BRIDGE_CHECK_ID);
+        check.setParametersJson("{not json");
+        when(rubricExecutionService.resolveChecks(BRIDGE_RUBRIC_ID, BRIDGE_RUBRIC_VERSION)).thenReturn(List.of(check));
+
+        OperationOutcome oo = captureBridgeOperationOutcome();
+
+        assertFalse(oo.getIssue().get(0).hasDetails());
     }
 }

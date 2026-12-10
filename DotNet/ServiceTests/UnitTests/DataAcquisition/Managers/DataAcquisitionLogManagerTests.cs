@@ -3,6 +3,7 @@ using LantanaGroup.Link.DataAcquisition.Domain.Application.Managers;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Exceptions;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Queries;
+using LantanaGroup.Link.DataAcquisition.Domain.Application.Services;
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure;
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Context;
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Entities;
@@ -27,7 +28,6 @@ public class DataAcquisitionLogManagerTests
     private readonly Mock<IDataAcquisitionLogQueries> _queries = new();
     private readonly Mock<IEntityRepository<DataAcquisitionLog>> _logRepo = new();
     private readonly Mock<IDistributedSemaphoreProvider> _semaphoreProvider = new();
-    private readonly Mock<IResourceCache> _resourceCache = new();
     private readonly DataAcquisitionDbContext _dbContext;
 
     public DataAcquisitionLogManagerTests()
@@ -52,7 +52,8 @@ public class DataAcquisitionLogManagerTests
     }
 
     private DataAcquisitionLogManager CreateManager() =>
-        new(_logger.Object, _database.Object, _dbContext, _queries.Object, _semaphoreProvider.Object, _resourceCache.Object);
+        new(_logger.Object, _database.Object, _dbContext, _queries.Object, _semaphoreProvider.Object,
+            Mock.Of<IAcquisitionStatusPublisher>());
 
     [Fact]
     public async Task CreateAsync_NullModel_ThrowsArgumentNull()
