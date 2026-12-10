@@ -8,7 +8,7 @@ This project is intentionally separate from the existing Link `Account` service.
 
 ## Core responsibilities
 
-- Validate incoming JWTs using the NHSN gateway's configured public key.
+- Validate incoming JWTs (RS256 or ES256) using the NHSN gateway's configured public key.
 - Require JWT bearer authentication for all authenticated NHSNLink operations.
 - Resolve the effective user from the authenticated JWT principal.
 - Persist minimal NHSNLink user-observation records in SQL Server for auditability and troubleshooting.
@@ -51,8 +51,16 @@ The initial SQL schema is intentionally small:
 
 ## JWT validation
 
-JWT validation is performed against the NHSN gateway's public key and the configured issuer. Tokens
-must be ES256, so the key is a P-256 ECDSA public key.
+JWT validation is performed against the NHSN gateway's public key and the configured issuer. The key
+fixes the one algorithm a token may use:
+
+| Key | Accepted algorithm | Used by |
+|---|---|---|
+| RSA, 2048 bits or more | RS256 only | The NHSN gateway |
+| P-256 ECDSA | ES256 only | The NHSN App UI's test harness, in lower environments and locally |
+
+A token cannot choose its own algorithm: an RSA key never accepts PS256 or HS256, and an EC key never
+accepts RS256.
 
 `NhsnJwt:PublicKeyPem` holds the key as a PEM `PUBLIC KEY` (SubjectPublicKeyInfo) block. Deployed
 environments supply it from Azure App Configuration as a Key Vault reference; locally it comes from
@@ -62,8 +70,8 @@ environments supply it from Azure App Configuration as a Key Vault reference; lo
 openssl x509 -in nhsn-gateway.pem -pubkey -noout
 ```
 
-The BFF rejects at startup anything else in that setting: a certificate, a private key, an RSA key or
-another curve.
+The BFF rejects at startup anything else in that setting: a certificate, a private key, an RSA key
+under 2048 bits, or an EC key on another curve. The error names what it found.
 
 The key carries no `kid` the BFF matches on. A token's `kid`, if it has one, is ignored; the BFF logs
 its key's RFC 7638 JWK thumbprint as `SigningKeyId`.

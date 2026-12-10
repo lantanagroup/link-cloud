@@ -2345,8 +2345,8 @@
         "type": "Project",
         "dependencies": {
           "LinkSdk": "[1.0.0, )",
-          "LinqKit.Core": "[1.2.11, )",
-          "Quartz": "[3.18.1, )",
+          "LinqKit.Core": "(, )",
+          "Quartz": "(, )",
           "com.lantanagroup.link.Shared": "[0.4.0, )"
         }
       },

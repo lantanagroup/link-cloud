@@ -14,8 +14,8 @@ public class NhsnJwtSettings
     public string FacilityIdClaimType { get; set; } = "facility";
     public string FacilityNameClaimType { get; set; } = "facilityName";
     /// <summary>
-    /// The NHSN gateway's P-256 ECDSA public key, as a PEM <c>PUBLIC KEY</c> block, that ES256 JWT
-    /// signatures are validated with.
+    /// The public key, as a PEM <c>PUBLIC KEY</c> block, that JWT signatures are validated with: the NHSN
+    /// gateway's RSA key (RS256 only), or a P-256 ECDSA key (ES256 only) for the UI's test harness.
     /// </summary>
     public string PublicKeyPem { get; set; } = string.Empty;
 
