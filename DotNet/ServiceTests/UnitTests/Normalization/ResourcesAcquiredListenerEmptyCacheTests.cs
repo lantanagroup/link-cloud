@@ -9,7 +9,6 @@ using LantanaGroup.Link.Normalization.Application.Settings;
 using LantanaGroup.Link.Normalization.Domain.Queries;
 using LantanaGroup.Link.Normalization.Domain.Managers;
 using LantanaGroup.Link.Normalization.Listeners;
-using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces;
@@ -47,14 +46,17 @@ public class ResourcesAcquiredListenerEmptyCacheTests
     {
         var resourceCache = new Mock<IResourceCache>();
         resourceCache
-            .Setup(item => item.GetImplementation(ResourceCacheType.ABS))
-            .Returns(resourceCache.Object);
-        resourceCache
             .Setup(item => item.GetResourceTypeByCacheKey(PatientCacheKey))
             .Returns(FhirResourceType.Patient);
         resourceCache
             .Setup(item => item.GetAsync(PatientCacheKey, It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
+
+        // An empty correlation entry too, so this is a producer defect rather than a redelivery of a
+        // message that was already normalized (see ResourcesAcquiredListenerRedeliveryTests).
+        resourceCache
+            .Setup(item => item.HasResourcesAsync(CorrelationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
 
         var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
         var listener = BuildListener(resourceCache, producer);
@@ -68,7 +70,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
             item => item.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()),
             Times.Never);
         resourceCache.Verify(
-            item => item.UpdateCorrelationCacheAsync(
+            item => item.AppendResourcesAsync(
                 It.IsAny<string>(),
                 It.IsAny<List<DomainResource>>(),
                 It.IsAny<FhirResourceType>(),
@@ -88,16 +90,13 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         var patient = new Patient { Id = "patient-1" };
         var resourceCache = new Mock<IResourceCache>();
         resourceCache
-            .Setup(item => item.GetImplementation(ResourceCacheType.ABS))
-            .Returns(resourceCache.Object);
-        resourceCache
             .Setup(item => item.GetResourceTypeByCacheKey(PatientCacheKey))
             .Returns(FhirResourceType.Patient);
         resourceCache
             .Setup(item => item.GetAsync(PatientCacheKey, It.IsAny<CancellationToken>()))
             .ReturnsAsync([patient]);
         resourceCache
-            .Setup(item => item.UpdateCorrelationCacheAsync(
+            .Setup(item => item.AppendResourcesAsync(
                 CorrelationId,
                 It.IsAny<List<DomainResource>>(),
                 FhirResourceType.Patient,
@@ -120,7 +119,7 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         await listener.ProcessMessageAsync(BuildConsumeResult([PatientCacheKey]), CancellationToken.None);
 
         resourceCache.Verify(
-            item => item.UpdateCorrelationCacheAsync(
+            item => item.AppendResourcesAsync(
                 CorrelationId,
                 It.Is<List<DomainResource>>(resources => resources.Count == 1),
                 FhirResourceType.Patient,
@@ -145,9 +144,6 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         var patient = new Patient { Id = "patient-1" };
         var resourceCache = new Mock<IResourceCache>();
         resourceCache
-            .Setup(item => item.GetImplementation(ResourceCacheType.ABS))
-            .Returns(resourceCache.Object);
-        resourceCache
             .Setup(item => item.GetResourceTypeByCacheKey(PatientCacheKey))
             .Returns(FhirResourceType.Patient);
         resourceCache
@@ -159,6 +155,9 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         resourceCache
             .Setup(item => item.GetAsync(EncounterCacheKey, It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
+        resourceCache
+            .Setup(item => item.HasResourcesAsync(CorrelationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
 
         var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
         var listener = BuildListener(resourceCache, producer);
@@ -184,9 +183,6 @@ public class ResourcesAcquiredListenerEmptyCacheTests
     public async Task ProcessMessageAsync_NoCacheKeys_ProducesWithoutRetry()
     {
         var resourceCache = new Mock<IResourceCache>();
-        resourceCache
-            .Setup(item => item.GetImplementation(ResourceCacheType.ABS))
-            .Returns(resourceCache.Object);
         resourceCache
             .Setup(item => item.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
@@ -256,7 +252,6 @@ public class ResourcesAcquiredListenerEmptyCacheTests
             .Callback(() => order.Add("downstream"))
             .ReturnsAsync(new DeliveryResult<ResourceKey, ResourcesNormalizedValue>());
         var cache = new Mock<IResourceCache>();
-        cache.Setup(c => c.GetImplementation(It.IsAny<ResourceCacheType>())).Returns(cache.Object);
         cache.Setup(c => c.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()))
             .Callback(() => order.Add("delete"))
             .Returns(Task.CompletedTask);
@@ -276,7 +271,6 @@ public class ResourcesAcquiredListenerEmptyCacheTests
                 It.IsAny<Headers>(), true, It.IsAny<long?>(), null, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("status broker unavailable"));
         var cache = new Mock<IResourceCache>();
-        cache.Setup(c => c.GetImplementation(It.IsAny<ResourceCacheType>())).Returns(cache.Object);
         cache.Setup(c => c.GetResourceTypeByCacheKey(PatientCacheKey)).Returns(FhirResourceType.Patient);
         cache.Setup(c => c.GetAsync(PatientCacheKey, It.IsAny<CancellationToken>()))
             .ReturnsAsync([new Patient { Id = PatientId }]);
@@ -295,7 +289,6 @@ public class ResourcesAcquiredListenerEmptyCacheTests
     {
         var status = new Mock<INormalizationStatusPublisher>();
         var cache = new Mock<IResourceCache>();
-        cache.Setup(c => c.GetImplementation(It.IsAny<ResourceCacheType>())).Returns(cache.Object);
         cache.Setup(c => c.GetResourceTypeByCacheKey(PatientCacheKey)).Returns(FhirResourceType.Patient);
         if (terminal)
             cache.Setup(c => c.GetAsync(PatientCacheKey, It.IsAny<CancellationToken>())).ReturnsAsync([]);
@@ -325,7 +318,6 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
         var cache = new Mock<IResourceCache>();
-        cache.Setup(c => c.GetImplementation(It.IsAny<ResourceCacheType>())).Returns(cache.Object);
         cache.Setup(c => c.GetResourceTypeByCacheKey(PatientCacheKey)).Returns(FhirResourceType.Patient);
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             BuildListener(cache, new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>(), statusPublisher: status.Object)
@@ -338,7 +330,6 @@ public class ResourcesAcquiredListenerEmptyCacheTests
     {
         var status = new Mock<INormalizationStatusPublisher>();
         var cache = new Mock<IResourceCache>();
-        cache.Setup(c => c.GetImplementation(It.IsAny<ResourceCacheType>())).Returns(cache.Object);
         cache.Setup(c => c.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("cache unavailable"));
         var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
@@ -458,7 +449,6 @@ public class ResourcesAcquiredListenerEmptyCacheTests
                     QueryType = "Initial",
                     ReportableEvent = "Adhoc",
                     ScheduledReports = new List<ScheduledReport> { new() { ReportTrackingId = "tracking-1" } },
-                    CacheType = ResourceCacheType.ABS,
                     CacheKeys = cacheKeys
                 }
             }

@@ -268,6 +268,65 @@ public class ReportEntryManagerTests
     }
 
     [Fact]
+    public async Task GetSubmittedResourceCountsAsync_SumsThisScheduleOnly()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportEntryManager>();
+
+        var scheduleId = Guid.NewGuid();
+        var otherScheduleId = Guid.NewGuid();
+        var facilityId = Guid.NewGuid().ToString();
+        await SeedReportScheduleAsync(context, scheduleId, facilityId);
+        await SeedReportScheduleAsync(context, otherScheduleId, facilityId);
+
+        var patientOne = CreateEntryModel(facilityId: facilityId, reportScheduleId: scheduleId, patientId: "patient-1");
+        patientOne.MeasureReports.Add(new EntryMeasureReportModel
+        {
+            ReportType = "type-a",
+            Status = MeasureReportStatus.EntryCreated,
+            ResourceCount = new Dictionary<string, int> { ["Patient"] = 2, ["Encounter"] = 1 }
+        });
+        patientOne.MeasureReports.Add(new EntryMeasureReportModel
+        {
+            ReportType = "type-b",
+            Status = MeasureReportStatus.EntryCreated,
+            ResourceCount = new Dictionary<string, int> { ["Patient"] = 3, ["Observation"] = 4 }
+        });
+
+        var patientTwo = CreateEntryModel(facilityId: facilityId, reportScheduleId: scheduleId, patientId: "patient-2");
+        patientTwo.MeasureReports.Add(new EntryMeasureReportModel
+        {
+            ReportType = "type-a",
+            Status = MeasureReportStatus.EntryCreated,
+            ResourceCount = new Dictionary<string, int> { ["Encounter"] = 2 }
+        });
+
+        var otherSchedule = CreateEntryModel(facilityId: facilityId, reportScheduleId: otherScheduleId, patientId: "patient-9");
+        otherSchedule.MeasureReports.Add(new EntryMeasureReportModel
+        {
+            ReportType = "type-a",
+            Status = MeasureReportStatus.EntryCreated,
+            ResourceCount = new Dictionary<string, int> { ["Patient"] = 9 }
+        });
+
+        await sut.AddAsync(patientOne, default);
+        await sut.AddAsync(patientTwo, default);
+        await sut.AddAsync(otherSchedule, default);
+
+        var counts = await sut.GetSubmittedResourceCountsAsync(scheduleId, default);
+
+        Assert.Equal(
+            new[] { ("Encounter", 3), ("Observation", 4), ("Patient", 5) },
+            counts.Select(count => (count.ResourceType, count.Count)).ToArray());
+
+        var other = await sut.GetSubmittedResourceCountsAsync(otherScheduleId, default);
+        var otherRow = Assert.Single(other);
+        Assert.Equal("Patient", otherRow.ResourceType);
+        Assert.Equal(9, otherRow.Count);
+    }
+
+    [Fact]
     public async Task FindAsync_ReturnsMeasureReportsAndResourceCounts()
     {
         using var scope = _scopeFactory.CreateScope();
