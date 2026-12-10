@@ -1,4 +1,5 @@
 ﻿using Automation.UI.Services;
+using Link.LocalDev;
 using Automation.UI.Services.Persistence;
 using Automation.UI.Services.TestRail;
 using LantanaGroup.Automation.Generation;
@@ -28,9 +29,9 @@ namespace IntegrationTests.AutomationUI;
 /// </summary>
 public sealed class AutomationUIIntegrationTestFixture : IAsyncLifetime, IDisposable
 {
-    // Pin an LTS image tag so CI caching is stable and pulls are deterministic.
+    // The same MongoDB image the local compose stack uses.
     private readonly MongoDbContainer _mongo = new MongoDbBuilder()
-        .WithImage("mongo:7.0")
+        .WithImage(DevStackImages.Mongo.Reference)
         .Build();
 
     private MongoClient? _client;
@@ -53,6 +54,9 @@ public sealed class AutomationUIIntegrationTestFixture : IAsyncLifetime, IDispos
 
     public MongoSnapshotStore CreateStore() =>
         new(Database, NullLogger<MongoSnapshotStore>.Instance);
+
+    public MongoFacilityTemplateStore CreateFacilityTemplateStore() =>
+        new(Database);
 
     public MongoIndexManager CreateIndexManager() =>
         new(Database, NullLogger<MongoIndexManager>.Instance);
@@ -130,6 +134,7 @@ public sealed class AutomationUIIntegrationTestFixture : IAsyncLifetime, IDispos
         await DropCollectionIfExistsAsync("automation_snapshots");
         await DropCollectionIfExistsAsync("automation_logs");
         await DropCollectionIfExistsAsync("automation_log_sequences");
+        await DropCollectionIfExistsAsync(MongoFacilityTemplateStore.CollectionName);
     }
 
     private async Task DropCollectionIfExistsAsync(string collectionName)

@@ -207,7 +207,7 @@ class RubricControllerManagementTest {
         void refusesUnknownSort() throws Exception {
             mockMvc.perform(get(BASE).param("sort", "checksum,asc"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.message").value(containsString("Cannot sort by 'checksum'")));
+                    .andExpect(jsonPath("$.detail").value(containsString("Cannot sort by 'checksum'")));
 
             verify(registry, never()).searchRubrics(any(), any());
         }
@@ -603,7 +603,7 @@ class RubricControllerManagementTest {
                             .content(validJson("piqi.core", "1.0.0")))
                     .andExpect(status().isPreconditionFailed())
                     .andExpect(jsonPath("$.status").value(412))
-                    .andExpect(jsonPath("$.message").value(containsString("has been changed since it was read")));
+                    .andExpect(jsonPath("$.detail").value(containsString("has been changed since it was read")));
         }
     }
 
@@ -649,7 +649,7 @@ class RubricControllerManagementTest {
 
             mockMvc.perform(delete(BASE + "/piqi.core/versions/1.0.0"))
                     .andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.message").value("Cannot delete piqi.core v1.0.0: status is PUBLISHED"));
+                    .andExpect(jsonPath("$.detail").value("Cannot delete piqi.core v1.0.0: status is PUBLISHED"));
         }
 
         @Test

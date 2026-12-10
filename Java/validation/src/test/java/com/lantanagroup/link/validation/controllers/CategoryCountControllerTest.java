@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.controllers;
 
+import com.lantanagroup.link.shared.http.ApiProblems;
 import com.lantanagroup.link.validation.models.CategoryCountModel;
 import com.lantanagroup.link.validation.models.ReportCategoryCountsModel;
 import com.lantanagroup.link.validation.services.CategoryCountService;
@@ -102,6 +103,7 @@ class CategoryCountControllerTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(500))
                 .andExpect(jsonPath("$.title").value("Internal Server Error"))
-                .andExpect(jsonPath("$.detail").value("An unexpected error occurred"));
+                .andExpect(jsonPath("$.detail").value(ApiProblems.SERVER_ERROR_DETAIL))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
     }
 }

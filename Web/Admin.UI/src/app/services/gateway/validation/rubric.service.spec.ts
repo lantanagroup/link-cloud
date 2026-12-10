@@ -386,9 +386,10 @@ describe('RubricService', () => {
 
     it('carries the list of errors when the service gave one', () => {
       const error = failure(() => http.expectOne(`${BASE}/nope`).flush(
-        { status: 400, message: 'Invalid rubric definition', errors: ['semver: must not be blank'] },
+        { status: 400, title: 'Bad Request', detail: 'Invalid rubric definition', errors: ['semver: must not be blank'] },
         { status: 400, statusText: 'Bad Request' }));
 
+      expect(error.message).toBe('Invalid rubric definition');
       expect(error.errors).toEqual(['semver: must not be blank']);
       expect(error.notFound).toBeFalse();
     });

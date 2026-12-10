@@ -2,6 +2,7 @@ package com.lantanagroup.link.validation.configs;
 
 import com.lantanagroup.link.shared.auth.JwtService;
 import com.lantanagroup.link.shared.services.ReportClient;
+import com.lantanagroup.link.shared.services.ReportRetentionGuard;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
@@ -22,6 +23,11 @@ public class LinkConfig {
     @ConfigurationProperties("link.report")
     public ReportClient reportClient(JwtService jwtService, RestClient restClient) {
         return new ReportClient(jwtService, restClient);
+    }
+
+    @Bean
+    public ReportRetentionGuard reportRetentionGuard(ReportClient reportClient) {
+        return new ReportRetentionGuard(reportClient);
     }
 
     /**

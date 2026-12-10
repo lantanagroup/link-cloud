@@ -24,7 +24,7 @@ builder.Services.AddLinkAuditing<TenantDbContext>();
 
 The interceptor that captures property changes is registered by that call but **attached by you**,
 inside your own `AddDbContext`, alongside whichever `UpdateBaseEntityInterceptor` your service uses.
-There is no single place to do this for you: Account, Audit and Notification each keep their own copy
+There is no single place to do this for you: Account and Audit each keep their own copy
 of `UpdateBaseEntityInterceptor`, and Report and Submission register the shared one without ever
 attaching it, although both persist through Entity Framework.
 

@@ -3,6 +3,7 @@ import re
 import sys
 import json
 import yaml
+from typing import Optional
 from xml.sax.saxutils import escape
 
 def update_java_config(yaml_path, commit, build=None, product_version=None, test_mode=False):
@@ -77,7 +78,7 @@ def update_dotnet_config(json_path, commit, build=None, product_version=None, te
 
 def write_dotnet_version_props(project_dir: str,
                                assembly_version: str,
-                               informational_version: str | None = None,
+                               informational_version: Optional[str] = None,
                                test_mode: bool = False) -> None:
     """Write a Directory.Build.props that stamps the assembly, file and informational versions."""
     if not re.match(r'^\d+\.\d+\.\d+\.\d+$', assembly_version):

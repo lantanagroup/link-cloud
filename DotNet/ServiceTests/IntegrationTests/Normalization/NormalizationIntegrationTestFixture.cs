@@ -1,4 +1,5 @@
 ﻿using Azure.Storage.Blobs;
+using Link.LocalDev;
 using Confluent.Kafka;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Kafka;
 using LantanaGroup.Link.Normalization.Application.Models.Messages;
@@ -59,6 +60,7 @@ namespace IntegrationTests.Normalization
         public Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, string>> ConsumeExceptionHandlerMock { get; } = new();
         public Mock<IProducer<ResourceKey, ResourcesNormalizedValue>> ResourcesNormalizedProducerMock { get; } = new();
         public Mock<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>> MappingOutcomeProducerMock { get; } = new();
+        public Mock<IProducer<ReportStatusUpdatedKey, ReportStatusUpdatedValue>> StatusProducerMock { get; } = new();
         public Mock<IVendorVersionResolver> VendorVersionResolverMock { get; } = new();
 
         public string AzuriteConnectionString => _azuriteContainer.GetConnectionString();
@@ -66,11 +68,11 @@ namespace IntegrationTests.Normalization
 
         private IHost _host;
         private readonly AzuriteContainer _azuriteContainer = new AzuriteBuilder()
-            .WithImage("mcr.microsoft.com/azure-storage/azurite:latest")
+            .WithImage(DevStackImages.Azurite.Reference)
             .WithCommand("--skipApiVersionCheck")
             .Build();
         private readonly RedisContainer _redisContainer = new RedisBuilder()
-            .WithImage("redis:latest") 
+            .WithImage(DevStackImages.Redis.Reference)
             .Build();
 
         private async Task InitializeDatabase(IResourceManager resourceManager)
@@ -115,6 +117,11 @@ namespace IntegrationTests.Normalization
             };
 
             builder.Services.AddSingleton(serviceInformation);
+            builder.Services.AddSingleton<INormalizationStatusPublisher, NormalizationStatusPublisher>();
+            StatusProducerMock.Setup(p => p.ProduceAsync(It.IsAny<string>(),
+                    It.IsAny<Message<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new DeliveryResult<ReportStatusUpdatedKey, ReportStatusUpdatedValue>());
+            builder.Services.AddSingleton(StatusProducerMock.Object);
             builder.Services.AddScoped<IEntityRepository<Operation>, OperationRepository>();
             builder.Services.AddScoped<IEntityRepository<OperationSequence>, OperationSequenceRepository>();
             builder.Services.AddScoped<IEntityRepository<ResourceType>, ResourceTypeRepository>();

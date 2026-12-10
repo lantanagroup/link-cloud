@@ -70,12 +70,17 @@ public sealed class GenerationManifestSnapshot
     public IReadOnlyDictionary<string, string> TemplateCacheKeyByPatient { get; init; }
         = new Dictionary<string, string>(StringComparer.Ordinal);
 
+    /// <summary>The saved report manifest. Set on the copy keyed by report id; null on run-keyed copies.</summary>
+    public ReportManifestSection? Report { get; init; }
+
     /// <summary>
     /// Per-patient origin: <c>Generated</c> or <c>Uploaded</c>.
     /// Null on snapshots written before this field existed.
     /// </summary>
     public IReadOnlyDictionary<string, string>? PatientOriginByPatient { get; init; }
 
+    public Guid? AppliedQueryPlanTemplateId { get; init; }
+    public string? AppliedQueryPlanName { get; init; }
     public Guid? AppliedNormalizationSuiteId { get; init; }
     public string? AppliedNormalizationSuiteName { get; init; }
     public Guid? AppliedOrganizationResourceMapTemplateId { get; init; }

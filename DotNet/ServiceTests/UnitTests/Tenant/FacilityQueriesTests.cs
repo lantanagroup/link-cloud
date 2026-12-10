@@ -1,4 +1,6 @@
-﻿using LantanaGroup.Link.Shared.Application.Enums;
+﻿using System.Text.Json;
+using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
 using LantanaGroup.Link.Tenant.Business.Models;
 using LantanaGroup.Link.Tenant.Business.Queries;
@@ -79,6 +81,63 @@ namespace UnitTests.Tenant
 
             _context.Facilities.AddRange(_sampleFacilities);
             _context.SaveChanges();
+        }
+
+        [Fact]
+        public async Task IsTest_defaults_false_and_round_trips()
+        {
+            var untouched = await _queries.GetAsync("FAC001");
+            Assert.NotNull(untouched);
+            Assert.Equal(false, untouched!.IsTest);
+
+            var marked = new Facility
+            {
+                Id = Guid.NewGuid(),
+                FacilityId = "TEST1",
+                FacilityName = "Test Facility",
+                TimeZone = "UTC",
+                IsTest = true,
+                ScheduledReports = new ScheduledReportModel
+                {
+                    Daily = Array.Empty<string>(),
+                    Weekly = Array.Empty<string>(),
+                    Monthly = Array.Empty<string>()
+                },
+                CreateDate = DateTime.UtcNow
+            };
+            _context.Facilities.Add(marked);
+            await _context.SaveChangesAsync();
+
+            var loaded = await _queries.GetAsync("TEST1");
+            Assert.NotNull(loaded);
+            Assert.Equal(true, loaded!.IsTest);
+
+            var flags = await _queries.FlagsAsync(["FAC001", "TEST1", "missing"], CancellationToken.None);
+            Assert.Contains(flags, flag => flag.FacilityId == "TEST1" && flag.IsTest);
+            Assert.Contains(flags, flag => flag.FacilityId == "FAC001" && !flag.IsTest);
+            Assert.DoesNotContain(flags, flag => flag.FacilityId == "missing");
+
+            var onlyTest = await _queries.PagedSearchAsync(new FacilitySearchModel { IsTest = true }, pageSize: 20);
+            Assert.Contains(onlyTest.Records, record => record.FacilityId == "TEST1");
+            Assert.DoesNotContain(onlyTest.Records, record => record.FacilityId == "FAC001");
+        }
+
+        [Fact]
+        public void FacilityModel_json_leaves_a_missing_is_test_unset()
+        {
+            var omitted = JsonSerializer.Deserialize<FacilityModel>("{}");
+            Assert.NotNull(omitted);
+            Assert.Null(omitted!.IsTest);
+
+            var cleared = JsonSerializer.Deserialize<FacilityModel>("{\"isTest\":false}");
+            Assert.Equal(false, cleared!.IsTest);
+
+            var json = JsonSerializer.Serialize(new FacilityModel { FacilityId = "TEST1", IsTest = true });
+            Assert.Contains("\"isTest\":true", json, StringComparison.Ordinal);
+            var roundTrip = JsonSerializer.Deserialize<FacilityModel>(json);
+            Assert.NotNull(roundTrip);
+            Assert.Equal(true, roundTrip!.IsTest);
+            Assert.Equal("TEST1", roundTrip.FacilityId);
         }
 
         [Fact]
@@ -316,6 +375,119 @@ namespace UnitTests.Tenant
             Assert.Equal(facility.Id, model.Id);
             Assert.Equal(facility.FacilityId, model.FacilityId);
             Assert.Equal(facility.FacilityName, model.FacilityName);
+        }
+
+        [Fact]
+        public async Task PagedSearchAsync_TiedNames_PagesStablyById()
+        {
+            var first = Guid.Parse("00000000-0000-0000-0000-000000000001");
+            var second = Guid.Parse("00000000-0000-0000-0000-000000000002");
+            var third = Guid.Parse("00000000-0000-0000-0000-000000000003");
+            Add(first, "tie-c", "Same Name", nhsnOrgId: null);
+            Add(third, "tie-a", "Same Name", nhsnOrgId: null);
+            Add(second, "tie-b", "Same Name", nhsnOrgId: null);
+            await _context.SaveChangesAsync();
+
+            var search = new FacilitySearchModel { FacilityName = "Same Name", PartialMatch = true };
+            var page1 = await _queries.PagedSearchAsync(search, sortBy: "FacilityName", sortOrder: SortOrder.Ascending, pageSize: 2, pageNumber: 1);
+            var rest = await _queries.PagedSearchAsync(search, sortBy: "FacilityName", sortOrder: SortOrder.Ascending, pageSize: 2, pageNumber: 2);
+            var descending = await _queries.PagedSearchAsync(search, sortBy: "FacilityName", sortOrder: SortOrder.Descending, pageSize: 2, pageNumber: 1);
+
+            Assert.Equal(3, page1.Metadata.TotalCount);
+            Assert.Equal(new[] { "tie-c", "tie-b" }, page1.Records.Select(row => row.FacilityId).ToArray());
+            Assert.Equal(new[] { "tie-a" }, rest.Records.Select(row => row.FacilityId).ToArray());
+            var seen = page1.Records.Select(row => row.FacilityId).Concat(rest.Records.Select(row => row.FacilityId)).ToArray();
+            Assert.Equal(3, seen.Distinct(StringComparer.Ordinal).Count());
+            // The id tie-breaker stays ascending when the name sort is reversed.
+            Assert.Equal(new[] { "tie-c", "tie-b" }, descending.Records.Select(row => row.FacilityId).ToArray());
+        }
+
+        [Fact]
+        public async Task PagedSearchAsync_TiedOrgIds_SortsAscendingAndDescendingThenById()
+        {
+            var low = Guid.Parse("00000000-0000-0000-0000-00000000000a");
+            var high = Guid.Parse("00000000-0000-0000-0000-00000000000b");
+            Add(low, "org-null-low", "Org Sort", nhsnOrgId: null);
+            Add(high, "org-null-high", "Org Sort", nhsnOrgId: null);
+            Add(Guid.Parse("00000000-0000-0000-0000-00000000000c"), "org-10000", "Org Sort", nhsnOrgId: "10000");
+            Add(Guid.Parse("00000000-0000-0000-0000-00000000000d"), "org-20000", "Org Sort", nhsnOrgId: "20000");
+            await _context.SaveChangesAsync();
+
+            var search = new FacilitySearchModel { FacilityName = "Org Sort", PartialMatch = true };
+            var ascending = await _queries.PagedSearchAsync(search, sortBy: "NhsnOrgId", sortOrder: SortOrder.Ascending, pageSize: 10, pageNumber: 1);
+            var descending = await _queries.PagedSearchAsync(search, sortBy: "NhsnOrgId", sortOrder: SortOrder.Descending, pageSize: 10, pageNumber: 1);
+
+            Assert.Equal(new[] { "org-null-low", "org-null-high", "org-10000", "org-20000" }, ascending.Records.Select(row => row.FacilityId).ToArray());
+            Assert.Equal(new[] { "org-20000", "org-10000", "org-null-low", "org-null-high" }, descending.Records.Select(row => row.FacilityId).ToArray());
+        }
+
+        [Fact]
+        public async Task PagedSearchAsync_OrgIdFragment_FindsTheFacility()
+        {
+            Add(Guid.NewGuid(), "org-match", "General", nhsnOrgId: "17150");
+            Add(Guid.NewGuid(), "org-other", "General Other", nhsnOrgId: "99999");
+            await _context.SaveChangesAsync();
+
+            var result = await _queries.PagedSearchAsync(
+                new FacilitySearchModel { FacilityName = "715", PartialMatch = true },
+                pageSize: 10,
+                pageNumber: 1);
+
+            Assert.Equal("org-match", Assert.Single(result.Records).FacilityId);
+        }
+
+        [Fact]
+        public async Task PagedSearchAsync_IncludeDeletedAndIsTest_FilterThePage()
+        {
+            Add(Guid.NewGuid(), "live-real", "Filter Row", isDeleted: false, isTest: false);
+            Add(Guid.NewGuid(), "live-test", "Filter Row", isDeleted: false, isTest: true);
+            Add(Guid.NewGuid(), "gone-real", "Filter Row", isDeleted: true, isTest: false);
+            await _context.SaveChangesAsync();
+
+            var search = new FacilitySearchModel { FacilityName = "Filter Row", PartialMatch = true };
+            var active = await _queries.PagedSearchAsync(search, pageSize: 10, includeDeleted: false);
+            var withDeleted = await _queries.PagedSearchAsync(search, pageSize: 10, includeDeleted: true);
+            var tests = await _queries.PagedSearchAsync(new FacilitySearchModel { FacilityName = "Filter Row", PartialMatch = true, IsTest = true }, pageSize: 10);
+
+            Assert.DoesNotContain(active.Records, row => row.FacilityId == "gone-real");
+            Assert.Contains(withDeleted.Records, row => row.FacilityId == "gone-real");
+            Assert.Equal("live-test", Assert.Single(tests.Records).FacilityId);
+        }
+
+        [Fact]
+        public async Task FlagsAsync_ReturnsOrgIdAndName_AndSkipsAMissingId()
+        {
+            Add(Guid.NewGuid(), "flagged", "Flagged Hospital", nhsnOrgId: "17150", isTest: true);
+            await _context.SaveChangesAsync();
+
+            var flags = await _queries.FlagsAsync(["flagged", "missing"], CancellationToken.None);
+
+            var flag = Assert.Single(flags);
+            Assert.Equal("flagged", flag.FacilityId);
+            Assert.True(flag.IsTest);
+            Assert.Equal("17150", flag.NhsnOrgId);
+            Assert.Equal("Flagged Hospital", flag.FacilityName);
+        }
+
+        private void Add(Guid id, string facilityId, string name, string? nhsnOrgId = null, bool isDeleted = false, bool isTest = false)
+        {
+            _context.Facilities.Add(new Facility
+            {
+                Id = id,
+                FacilityId = facilityId,
+                FacilityName = name,
+                NhsnOrgId = nhsnOrgId,
+                IsDeleted = isDeleted,
+                IsTest = isTest,
+                TimeZone = "UTC",
+                ScheduledReports = new ScheduledReportModel
+                {
+                    Daily = Array.Empty<string>(),
+                    Weekly = Array.Empty<string>(),
+                    Monthly = Array.Empty<string>()
+                },
+                CreateDate = DateTime.UtcNow
+            });
         }
     }
 }

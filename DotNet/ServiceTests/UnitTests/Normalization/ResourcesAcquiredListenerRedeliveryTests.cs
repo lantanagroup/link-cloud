@@ -354,7 +354,8 @@ public class ResourcesAcquiredListenerRedeliveryTests
             resourceCache.Object,
             purger ?? Mock.Of<IResourceCachePurger>(),
             telemetrySettings.Object,
-            Mock.Of<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>>());
+            Mock.Of<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>>(),
+            Mock.Of<INormalizationStatusPublisher>());
     }
 
     private static ConsumeResult<ResourceKey, ResourcesAcquiredValue> BuildConsumeResult(List<string> cacheKeys)

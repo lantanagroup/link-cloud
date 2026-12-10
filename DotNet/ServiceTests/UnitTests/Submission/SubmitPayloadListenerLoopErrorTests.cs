@@ -1,6 +1,7 @@
 using Confluent.Kafka;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Submission.Application.Config;
 using LantanaGroup.Link.Submission.Application.Interfaces;
@@ -93,6 +94,9 @@ public class SubmitPayloadListenerLoopErrorTests
             Mock.Of<IStorageService>(),
             Mock.Of<ISubmissionServiceMetrics>(),
             new PayloadSubmittedProducer(Mock.Of<IProducer<PayloadSubmittedKey, PayloadSubmittedValue>>()),
+            new SubmissionPatientStatusPublisher(
+                new ReportStatusUpdatedProducer(Mock.Of<IProducer<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>()),
+                Mock.Of<ILogger<SubmissionPatientStatusPublisher>>()),
             new AuditableEventOccurredProducer(Mock.Of<ILogger<AuditableEventOccurredProducer>>(),
                                                Mock.Of<IProducer<string, AuditEventMessage>>()),
             Options.Create(new ExternalBlobStorageSettings()))

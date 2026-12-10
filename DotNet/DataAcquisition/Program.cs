@@ -23,7 +23,7 @@ using LantanaGroup.Link.Shared.Application.Utilities;
 using LantanaGroup.Link.Shared.Settings;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using System.Reflection;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.DataProtection;
@@ -35,6 +35,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
 
 RegisterServices(builder);
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 SetupMiddleware(app);
 
@@ -68,9 +69,8 @@ static void RegisterServices(WebApplicationBuilder builder)
     // Add services to the container.
     // Additional configuration is required to successfully run gRPC on macOS.
     // For instructions on how to configure Kestrel and gRPC clients on macOS, visit https://go.microsoft.com/fwlink/?linkid=2099682
-    builder.Services.AddControllers(
-        options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true
-        ).AddJsonOptions(options =>
+    builder.Services.AddControllers(options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true)
+        .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
         options.JsonSerializerOptions.PropertyNameCaseInsensitive = true;
@@ -126,19 +126,9 @@ static void RegisterServices(WebApplicationBuilder builder)
                 Scheme = JwtBearerDefaults.AuthenticationScheme
             });
 
-            c.AddSecurityRequirement(new OpenApiSecurityRequirement
+            c.AddSecurityRequirement(document => new OpenApiSecurityRequirement
             {
-                {
-                    new OpenApiSecurityScheme
-                    {
-                        Reference = new OpenApiReference
-                        {
-                            Id = "Bearer",
-                            Type = ReferenceType.SecurityScheme
-                        }
-                    },
-                    new List<string>()
-                }
+                [new OpenApiSecuritySchemeReference("Bearer", document)] = []
             });
             #endregion
         }
@@ -175,18 +165,11 @@ static void RegisterServices(WebApplicationBuilder builder)
 
 static void SetupMiddleware(WebApplication app)
 {
+    app.UseApiProblemDetails();
+
     app.ConfigureSwagger();
 
     app.AutoMigrateEF<DataAcquisitionDbContext>();
-
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
-        app.UseExceptionHandler();
-    }
 
     app.UseRoutingWithLegacyRoutePrefix();
     app.UseCors(CorsSettings.DefaultCorsPolicyName);
@@ -204,11 +187,17 @@ static void SetupMiddleware(WebApplication app)
 
     // Antiforgery token endpoint for browser-based callers (Admin.UI via YARP proxy).
     // Returns the request token in the response body and sets the cookie token automatically.
-    app.MapGet("/api/data-acquisition/antiforgery-token", (IAntiforgery antiforgery, HttpContext context) =>
+    // A parameterless RequireAuthorization() is the default authenticated-user policy. With
+    // Authentication:EnableAnonymousAccess the host registers no authentication scheme, so that
+    // challenge fails with 500 before this handler runs. The controllers stay reachable in that
+    // mode because their IsLinkAdmin policy is an allow-all assertion. Match that here.
+    var antiforgeryToken = app.MapGet("/api/data-acquisition/antiforgery-token", (IAntiforgery antiforgery, HttpContext context) =>
     {
         var tokens = antiforgery.GetAndStoreTokens(context);
         return Results.Ok(new { token = tokens.RequestToken, headerName = "X-Link-AntiForgery" });
-    }).RequireAuthorization();
+    });
+    if (!allowAnonymousAccess)
+        antiforgeryToken.RequireAuthorization();
 
     //map health check middleware and info endpoint
     app.MapHealthChecks("/health", new HealthCheckOptions

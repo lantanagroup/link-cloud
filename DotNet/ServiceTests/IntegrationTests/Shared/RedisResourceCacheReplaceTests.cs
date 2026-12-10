@@ -2,6 +2,7 @@
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Services.ResourceCache;
 using LantanaGroup.Link.Shared.Application.Models.ResourceCache;
+using Link.LocalDev;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -37,7 +38,7 @@ public class RedisResourceCacheReplaceTests : IAsyncLifetime
 {
     private const int CacheEntryTtlDays = 7;
 
-    private readonly RedisContainer _redis = new RedisBuilder().WithImage("redis:latest").Build();
+    private readonly RedisContainer _redis = new RedisBuilder().WithImage(DevStackImages.Redis.Reference).Build();
 
     private RedisConnectionPoolManager _pool = null!;
     private IRedisDatabase _database = null!;

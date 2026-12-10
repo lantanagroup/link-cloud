@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # See https://aka.ms/containerfastmode to understand how Visual Studio uses this Dockerfile to build your images for faster debugging.
 
-FROM mcr.microsoft.com/dotnet/aspnet:8.0-jammy-amd64 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-amd64 AS base
 # curl is for the compose health checks.
 RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
 USER 1654
@@ -37,6 +37,11 @@ COPY ["DotNet/Automation/", "DotNet/Automation/"]
 COPY ["DotNet/Automation.Link/", "DotNet/Automation.Link/"]
 COPY ["DotNet/Normalization.Engine/", "DotNet/Normalization.Engine/"]
 COPY ["DotNet/Automation.UI/", "DotNet/Automation.UI/"]
+COPY ["DotNet/Link.UI/Engine/", "DotNet/Link.UI/Engine/"]
+COPY ["DotNet/Link.UI/Services/AutomationRules.cs", "DotNet/Link.UI/Services/AutomationRules.cs"]
+COPY ["DotNet/Link.UI/Models/AutomationModels.cs", "DotNet/Link.UI/Models/AutomationModels.cs"]
+COPY ["DotNet/Link.UI/Models/AdminBffUser.cs", "DotNet/Link.UI/Models/AdminBffUser.cs"]
+COPY ["DotNet/Link.UI/Services/AdminBffUserService.cs", "DotNet/Link.UI/Services/AdminBffUserService.cs"]
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release

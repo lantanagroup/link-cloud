@@ -14,6 +14,8 @@ import {FileDownloadService} from "../../../core/file-downlaod/file-download.ser
 import {AppConfigService} from "../../../../services/app-config.service";
 import {MatSnackBar} from "@angular/material/snack-bar";
 import { IReportEntry, ReportingStatus, SubmissionStatus } from '../../../../interfaces/report/report-entry.interface';
+import { MatTooltipModule } from '@angular/material/tooltip';
+import { downloadBlockedReason } from '../../../../interfaces/report/retention-status';
 
 @Component({
   selector: 'app-view-measure-report',
@@ -21,6 +23,7 @@ import { IReportEntry, ReportingStatus, SubmissionStatus } from '../../../../int
     FontAwesomeModule,
     FormsModule,
     MatPaginatorModule,
+    MatTooltipModule,
     DonutChartComponent
   ],
   templateUrl: './view-measure-report.component.html',
@@ -41,7 +44,9 @@ export class ViewMeasureReportComponent implements OnInit {
     @Inject(MAT_DIALOG_DATA) public data: {
       dialogTitle: string,
       facilityId: string,
-      measureReport: IReportEntry
+      measureReport: IReportEntry,
+      /** The retention status of the report the patient belongs to, when the opener knows it. */
+      retentionStatus?: string | null
     },
     private fileService: FileDownloadService, private appConfigService: AppConfigService, private snackBar: MatSnackBar) {
   }
@@ -74,7 +79,15 @@ export class ViewMeasureReportComponent implements OnInit {
     return aggregated;
   }
 
+  /** Why the evaluation input cannot be downloaded, or an empty string when it can. */
+  get downloadBlockedReason(): string {
+    return downloadBlockedReason(this.data?.retentionStatus);
+  }
+
   downloadReport() {
+    if (this.downloadBlockedReason) {
+      return;
+    }
     this.fileService.downloadFileFromJson(`${this.appConfigService.config?.baseApiUrl}/measureeval/patient/${this.facilityId}/${this.measureReport?.reportScheduleId}/${this.measureReport?.patientId}`)
       .subscribe({
         next: () => console.log('Download started'),
