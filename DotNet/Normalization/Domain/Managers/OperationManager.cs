@@ -98,6 +98,7 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
                 var resources = await ResolveResourceTypesAsync(model.ResourceTypes, cancellationToken);
 
                 var operationId = Guid.NewGuid();
+                // A concurrent delete can erase the operation before verification of an uncertain commit.
                 var operation = await _database.ExecuteInTransactionAsync(async token =>
                 {
                     var created = new Operation()
@@ -121,8 +122,7 @@ namespace LantanaGroup.Link.Normalization.Domain.Managers
                     await UpdateOperationResourceTypesForOperation(created.Id, resources, token);
                     await UpdateVendorPresetsForOperation(created.Id, model.VendorVersionIds, token);
                     return created;
-                }, cancellationToken, verifySucceeded: token => _database.Operations.AnyAsync(
-                    existing => existing.Id == operationId, token));
+                }, cancellationToken);
 
                 taskResult.IsSuccess = true;
                 taskResult.ObjectResult = await _operationQueries.Get(operation.Id, operation.FacilityId, cancellationToken);

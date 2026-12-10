@@ -11,9 +11,11 @@ using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using ServiceTests.TestHelpers;
 using Testcontainers.MsSql;
 using Xunit;
 using ResourceType = LantanaGroup.Link.Normalization.Domain.Entities.ResourceType;
@@ -35,6 +37,90 @@ public class OperationSequenceSqlServerTests
     public OperationSequenceSqlServerTests(NormalizationSqlServerFixture fixture)
     {
         _fixture = fixture;
+    }
+
+    [Fact]
+    public async Task DeleteFacilityMappings_LostCommitAcknowledgement_PreservesReplacement()
+    {
+        var facilityId = Guid.NewGuid().ToString();
+        await using var other = _fixture.Open();
+        var location = new FacilityLocation { FacilityId = facilityId, LocationId = "location" };
+        other.Context.FacilityLocations.Add(location);
+        other.Context.FacilityLocationLocalCodeMappings.Add(new FacilityLocationLocalCodeMapping
+        {
+            FacilityLocation = location, LocalCodeSystem = "test", LocalCode = "original"
+        });
+        await other.Context.SaveChangesAsync();
+        var failure = new FailFirstCommit(beforeCommit: false, async token =>
+        {
+            other.Context.FacilityLocationLocalCodeMappings.Add(new FacilityLocationLocalCodeMapping
+            {
+                FacilityLocationId = location.Id, LocalCodeSystem = "test", LocalCode = "replacement"
+            });
+            await other.Context.SaveChangesAsync(token);
+        });
+        await using var writer = _fixture.Open(failure);
+        var manager = new FacilityLocationLocalCodeMappingManager(writer.Context, Mock.Of<IFacilityLocationManager>(),
+            Mock.Of<IFacilityLocationLocalCodeMappingQueries>(), Mock.Of<IHSLOCQueries>(),
+            NullLogger<FacilityLocationLocalCodeMappingManager>.Instance);
+
+        await Assert.ThrowsAsync<TimeoutException>(() => manager.DeleteForFacility(facilityId));
+
+        Assert.Equal(1, failure.AttemptCount);
+        var remaining = await other.Context.FacilityLocationLocalCodeMappings.AsNoTracking()
+            .SingleAsync(mapping => mapping.FacilityLocationId == location.Id);
+        Assert.Equal("replacement", remaining.LocalCode);
+    }
+
+    [Fact]
+    public async Task CreateOperation_LostCommitAcknowledgement_DoesNotRestoreDeletedOperation()
+    {
+        var facilityId = Guid.NewGuid().ToString();
+        await using var other = _fixture.Open();
+        await other.SeedAsync(Guid.NewGuid().ToString(), "Seed");
+        var failure = new FailFirstCommit(beforeCommit: false, async token =>
+        {
+            var deleted = await other.Context.Operations.Where(operation => operation.FacilityId == facilityId)
+                .ExecuteDeleteAsync(token);
+            Assert.Equal(1, deleted);
+        });
+        await using var writer = _fixture.Open(failure);
+
+        var result = await writer.Manager.CreateOperation(new CreateOperationModel
+        {
+            FacilityId = facilityId, Name = "Operation", OperationType = "CopyProperty",
+            OperationJson = CopyJson, ResourceTypes = ["Patient"]
+        });
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains("acknowledgement", result.ErrorMessage);
+        Assert.Equal(1, failure.AttemptCount);
+        Assert.False(await other.Context.Operations.AnyAsync(operation => operation.FacilityId == facilityId));
+    }
+
+    [Fact]
+    public async Task CreateVendorPreset_LostCommitAcknowledgement_DoesNotRestoreDeletedPreset()
+    {
+        await using var other = _fixture.Open();
+        var operationId = await other.SeedAsync(Guid.NewGuid().ToString(), "Preset operation");
+        var resourceTypeId = await other.Context.OperationResourceTypes.Where(mapping => mapping.OperationId == operationId)
+            .Select(mapping => mapping.Id).SingleAsync();
+        var vendorVersionId = Guid.NewGuid();
+        var failure = new FailFirstCommit(beforeCommit: false, async token =>
+        {
+            var deleted = await other.Context.VendorVersionOperationPresets.Where(preset => preset.VendorVersionId == vendorVersionId)
+                .ExecuteDeleteAsync(token);
+            Assert.Equal(1, deleted);
+        });
+        await using var writer = _fixture.Open(failure);
+
+        await Assert.ThrowsAsync<TimeoutException>(() => writer.PresetManager.Create(new CreateVendorVersionOperationPresetModel
+        {
+            OperationResourceTypeId = resourceTypeId, VendorVersionId = vendorVersionId
+        }));
+
+        Assert.Equal(1, failure.AttemptCount);
+        Assert.False(await other.Context.VendorVersionOperationPresets.AnyAsync(preset => preset.VendorVersionId == vendorVersionId));
     }
 
     [Fact]
@@ -211,7 +297,7 @@ public sealed class NormalizationSqlServerFixture : IAsyncLifetime
         }
     }
 
-    public Session Open() => new(ConnectionString);
+    public Session Open(params IInterceptor[] interceptors) => new(ConnectionString, interceptors);
 
     public async Task<string> CreateEmptySnapshotDatabaseAsync(string databaseName)
     {
@@ -285,10 +371,10 @@ public sealed class NormalizationSqlServerFixture : IAsyncLifetime
     {
         private readonly MemoryCache _cache = new(new MemoryCacheOptions());
 
-        public Session(string connectionString)
+        public Session(string connectionString, params IInterceptor[] interceptors)
         {
             var options = new DbContextOptionsBuilder<NormalizationDbContext>()
-                .UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry()).Options;
+                .UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry()).AddInterceptors(interceptors).Options;
             Context = new NormalizationDbContext(options);
             var database = new Database(
                 Context,
@@ -314,12 +400,15 @@ public sealed class NormalizationSqlServerFixture : IAsyncLifetime
                 new ResourceManager(database, resources, Queries, NullLogger<ResourceManager>.Instance),
                 resolver.Object,
                 Mock.Of<IHSLOCQueries>());
+            PresetManager = new VendorVersionOperationPresetManager(database, Manager,
+                Mock.Of<IVendorVersionOperationPresetQueries>(), resolver.Object, Queries);
         }
 
         public NormalizationDbContext Context { get; }
         public OperationSequenceQueries Queries { get; }
         public OperationQueries OperationQueries { get; }
         public OperationManager Manager { get; }
+        public VendorVersionOperationPresetManager PresetManager { get; }
 
         public async Task<Guid> SeedAsync(string facilityId, string name)
         {

@@ -4,25 +4,34 @@ using Task = System.Threading.Tasks.Task;
 
 namespace ServiceTests.TestHelpers;
 
-internal sealed class FailFirstCommit(bool beforeCommit) : DbTransactionInterceptor
+internal sealed class FailFirstCommit(bool beforeCommit, Func<CancellationToken, Task>? beforeThrow = null) : DbTransactionInterceptor
 {
     public int AttemptCount { get; private set; }
 
-    public override ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction,
+    public override async ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction,
         TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
     {
         if (++AttemptCount == 1 && beforeCommit)
+        {
+            if (beforeThrow is not null)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                await beforeThrow(cancellationToken);
+            }
             throw new TimeoutException("The transaction did not commit.");
+        }
 
-        return ValueTask.FromResult(result);
+        return result;
     }
 
-    public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
+    public override async Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
         CancellationToken cancellationToken = default)
     {
         if (AttemptCount == 1 && !beforeCommit)
+        {
+            if (beforeThrow is not null)
+                await beforeThrow(cancellationToken);
             throw new TimeoutException("The database committed before the client got an acknowledgement.");
-
-        return Task.CompletedTask;
+        }
     }
 }

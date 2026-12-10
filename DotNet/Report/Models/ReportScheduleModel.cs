@@ -39,6 +39,17 @@ public class ReportScheduleModel
 
     public List<string> ReportTypes { get; set; } = new();
 
+    internal Guid? GeneratedCreationId { get; private set; }
+
+    internal void EnsureCreationId()
+    {
+        if (Id == Guid.Empty)
+        {
+            Id = Guid.NewGuid();
+            GeneratedCreationId = Id;
+        }
+    }
+
     internal static ReportScheduleModel FromEntity(ReportSchedule reportSchedule)
     {
         return new ReportScheduleModel

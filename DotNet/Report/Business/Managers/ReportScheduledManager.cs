@@ -256,6 +256,10 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         {
             var scheduleId = model.Id == Guid.Empty ? Guid.NewGuid() : model.Id;
             var createdAt = DateTime.UtcNow;
+            // An ID from the incoming request could also be used by a competing creation.
+            Func<CancellationToken, Task<bool>>? verifySucceeded = model.Id == Guid.Empty || model.GeneratedCreationId == scheduleId
+                ? token => _context.ReportSchedule.AsNoTracking().AnyAsync(schedule => schedule.Id == scheduleId, token)
+                : null;
 
             await _context.ExecuteInTransactionAsync(async token =>
             {
@@ -289,8 +293,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
                 await _reportPopulationManager.AddWithReportScheduleAsync(ReportScheduleModel.FromEntity(entity), token);
                 return scheduleId;
-            }, cancellationToken, verifySucceeded: token => _context.ReportSchedule
-                .AsNoTracking().AnyAsync(schedule => schedule.Id == scheduleId, token));
+            }, cancellationToken, verifySucceeded: verifySucceeded);
 
             return await SingleAsync(schedule => schedule.Id == scheduleId, cancellationToken);
         }

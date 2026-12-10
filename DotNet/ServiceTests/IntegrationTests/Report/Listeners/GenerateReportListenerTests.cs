@@ -159,8 +159,10 @@ public class GenerateReportListenerTests
             Times.AtLeastOnce);
     }
 
-    [Fact]
-    public async Task ProcessMessageAsync_NewAdHocManual_WithPatientIds_CreatesScheduleEntriesAndProducesDataAcquisition()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProcessMessageAsync_NewAdHocManual_WithPatientIds_CreatesScheduleEntriesAndProducesDataAcquisition(bool suppliedId)
     {
         _fixture.DataAcquisitionRequestedKafkaProducerMock.Reset();
 
@@ -169,8 +171,8 @@ public class GenerateReportListenerTests
         var reportScheduledManager = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
         var reportEntryManager = scope.ServiceProvider.GetRequiredService<IReportEntryManager>();
 
-        var facilityId = "test-facility-adhoc-manual";
-        var adhocReportId = Guid.NewGuid();
+        var facilityId = $"test-facility-adhoc-manual-{suppliedId}";
+        var adhocReportId = suppliedId ? Guid.NewGuid() : Guid.Empty;
         var reportTypes = new List<string> { "DE-111", "DE-222" };
         var patientIds = new List<string> { "pat-001", "pat-002" };
 
@@ -196,14 +198,17 @@ public class GenerateReportListenerTests
 
         await listener.ProcessMessageAsync(consumeResult, CancellationToken.None);
 
-        var schedule = await reportScheduledManager.SingleOrDefaultAsync(x => x.Id == adhocReportId);
+        var schedule = await reportScheduledManager.SingleOrDefaultAsync(x => x.FacilityId == facilityId);
         Assert.NotNull(schedule);
+        Assert.NotEqual(Guid.Empty, schedule.Id);
+        if (suppliedId)
+            Assert.Equal(adhocReportId, schedule.Id);
         Assert.Equal(facilityId, schedule.FacilityId);
         Assert.Equal(Frequency.Adhoc, schedule.Frequency);
         Assert.Equal(AdHocType.Manual, schedule.AdHocType);
         Assert.Equal(reportTypes, schedule.ReportTypes);
 
-        var entries = await reportEntryManager.FindAsync(e => e.ReportScheduleId == adhocReportId);
+        var entries = await reportEntryManager.FindAsync(e => e.ReportScheduleId == schedule.Id);
         Assert.Equal(2, entries.Count());
 
         _fixture.DataAcquisitionRequestedKafkaProducerMock.Verify(
@@ -212,7 +217,7 @@ public class GenerateReportListenerTests
                 It.Is<Message<string, DataAcquisitionRequestedValue>>(m =>
                     m.Key == facilityId &&
                     m.Value.ScheduledReports.Count == 1 &&
-                    m.Value.ScheduledReports[0].ReportTrackingId == adhocReportId.ToString()),
+                    m.Value.ScheduledReports[0].ReportTrackingId == schedule.Id.ToString()),
                 It.IsAny<Action<DeliveryReport<string, DataAcquisitionRequestedValue>>>()),
             Times.Exactly(2));
     }

@@ -222,7 +222,7 @@ namespace LantanaGroup.Link.Report.Listeners
 
                 var reportSchedule = new ReportScheduleModel
                 {
-                    Id = value.AdhocReportId == Guid.Empty ? Guid.NewGuid() : value.AdhocReportId,
+                    Id = value.AdhocReportId,
                     FacilityId = facilityId,
                     ReportStartDate = startDate.Value,
                     ReportEndDate = endDate.Value,
@@ -233,6 +233,7 @@ namespace LantanaGroup.Link.Report.Listeners
                     EnableSubmission = !value.BypassSubmission,
                     CreateDate = DateTime.UtcNow
                 };
+                reportSchedule.EnsureCreationId();
 
                 var nhsnOrgId = await NhsnOrgIdLookup.ResolveAsync(
                     scope.ServiceProvider.GetRequiredService<ITenantApiService>(),

@@ -57,6 +57,7 @@ public class VendorVersionOperationPresetManager : IVendorVersionOperationPreset
         await _vendorVersionResolver.ResolveAsync([model.VendorVersionId], cancellationToken);
 
         var presetId = Guid.NewGuid();
+        // A concurrent delete can erase the preset before verification of an uncertain commit.
         await _database.ExecuteInTransactionAsync(async token =>
         {
             await _operationSequenceQueries.LockOperationAsync(operation.Id, token);
@@ -80,8 +81,7 @@ public class VendorVersionOperationPresetManager : IVendorVersionOperationPreset
                 await _operationSequenceQueries.FacilitiesReferencingOperationAsync(operation.Id, token),
                 token);
             return presetId;
-        }, cancellationToken, verifySucceeded: token => _database.VendorVersionOperationPresets.AnyAsync(
-            candidate => candidate.Id == presetId, token));
+        }, cancellationToken);
 
         return (await _presetQueries.Get(presetId, cancellationToken))!;
     }
