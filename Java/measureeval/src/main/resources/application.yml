@@ -70,6 +70,12 @@ server:
 telemetry:
   exporterEndpoint: http://localhost:55690
 
+otel:
+  instrumentation:
+    # OpenTelemetryConfig registers the JVM runtime metrics; the starter would register them a second time.
+    runtime-telemetry:
+      enabled: false
+
 loki:
   enabled: true
   url: http://localhost:3100
