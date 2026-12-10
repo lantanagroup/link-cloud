@@ -128,3 +128,46 @@ picked up when that wait ends: anything produced in the meantime, up to 30 secon
 
 Create a new topic before deploying the service that consumes it, and before anything produces to it.
 Topics come from `topics.txt`.
+
+## Liveness: catching a stuck listener
+
+A loop that ends stops its service, so Kubernetes restarts the container without a probe. What the rule
+above cannot catch is a loop that is still running but never comes back from one message: a handler waiting
+on a call with no timeout, or a producer flush that never finishes. The base class reports what each loop is
+doing, and a health check turns that into a liveness signal.
+
+**What the loop reports.** `KafkaListenerService` hands its listener a wrapped consumer
+(`StatusTrackingConsumer`), so every `Consume` call updates the listener's `KafkaListenerStatus`:
+
+| State | When | Liveness |
+|-------|------|----------|
+| `Starting` | Before the loop first asks for a message | Healthy |
+| `Waiting` | Inside `Consume`, waiting for a message | Healthy, however long it waits |
+| `WaitingForTopic` | The topic does not exist and the loop is waiting to consume again | Healthy: a restart would not create the topic |
+| `Busy` | From the moment `Consume` returns a message until the loop asks for the next one, and while `HandleLoopErrorAsync` runs | Healthy until `KafkaListenerHealth:MaxBusyTime`, then Unhealthy |
+| `Stopped` | The loop ended because the service is stopping | Healthy |
+| `Failed` | The loop ended on a failure it could not recover from | Unhealthy |
+
+An idle loop blocks inside `Consume` until a message arrives, so there is no "last polled" time to check.
+That is why only the busy time has a limit.
+
+**The check.** `KafkaListenersHealthCheck` finds the running listeners among the service's hosted services
+(every `KafkaListenerService` implements `IKafkaListenerStatusSource`), so a listener needs no extra
+registration. It names each listener that has failed or has been busy past the limit, and its `data` lists
+every listener's state. `MaxBusyTime` defaults to 10 minutes, twice Kafka's default `max.poll.interval.ms`:
+a handler busy longer than that has already been dropped from its consumer group. Set it per service
+under `KafkaListenerHealth:MaxBusyTime`, an ISO 8601 duration (for example `"PT15M"`), for a service whose
+messages legitimately take longer.
+
+**Two endpoints.** A service registers the check with `AddKafkaListenersHealthCheck(configuration)` on its
+`AddHealthChecks()` chain and maps `MapLivenessHealthChecks(...)` next to its `/health`:
+
+- `/health` runs every check: SQL Server, Kafka and the listeners. The Admin UI reads it, and it suits a
+  readiness probe.
+- `/health/live` runs only checks tagged `live` (`HealthCheckTags.Liveness`), which today is the listener
+  check alone. Point a Kubernetes liveness probe here, never at `/health`: a liveness probe on `/health`
+  would restart every pod whenever the database or broker is unreachable, and a restart fixes neither.
+
+Only a check that a restart can fix belongs under the `live` tag.
+
+The shared `RetryListener` is not on the base class, so it reports no status and the check does not cover it.

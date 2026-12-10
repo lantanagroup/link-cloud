@@ -32,5 +32,10 @@ namespace LantanaGroup.Link.Shared.Application.Models
         /// (Redis)" would say a service caches in Redis when it may be configured for blob storage.
         /// </summary>
         public const string ResourceCache = "Resource Cache (Redis/ABS)";
+
+        /// <summary>
+        /// The service's Kafka listener loops: whether any has failed or been busy on one message for too long.
+        /// </summary>
+        public const string KafkaListeners = "Kafka Listeners";
     }
 }

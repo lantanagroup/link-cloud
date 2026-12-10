@@ -23,8 +23,6 @@ namespace LantanaGroup.Link.LinkAdmin.BFF.Application.Clients;
 /// </remarks>
 public static class SpringServiceHealth
 {
-    private const string HealthUp = "UP";
-
     /// <summary>The entry a report carries when the service's own health could not be read.</summary>
     public const string ReadEntry = "Health check";
 
@@ -95,9 +93,7 @@ public static class SpringServiceHealth
             var report = new LinkServiceHealthReport
             {
                 Service = service,
-                Status = health?.Status?.Equals(HealthUp, StringComparison.OrdinalIgnoreCase) == true
-                    ? HealthStatus.Healthy
-                    : HealthStatus.Unhealthy,
+                Status = SpringHealthStatusMap.ToHealthStatus(health?.Status),
                 TotalDuration = stopwatch.Elapsed
             };
 
@@ -107,9 +103,7 @@ public static class SpringServiceHealth
                 {
                     var details = component.Value?.Details;
 
-                    var status = component.Value?.Status?.ToUpperInvariant() == HealthUp
-                        ? HealthStatus.Healthy
-                        : HealthStatus.Unhealthy;
+                    var status = SpringHealthStatusMap.ToHealthStatus(component.Value?.Status);
 
                     report.Entries[component.Key] = new LinkServiceHealthReportEntry
                     {

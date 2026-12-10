@@ -18,6 +18,7 @@ using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
+using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Services;
 using LantanaGroup.Link.Shared.Application.Utilities;
@@ -54,6 +55,7 @@ namespace IntegrationTests.Report
         public Mock<IProducer<string, AuditEventMessage>> AuditableEventKafkaProducerMock { get; private set; } = new();
 
         public Mock<ITenantApiService> TenantApiServiceMock { get; } = new();
+        public Mock<IDataAcquisitionSummaryClient> DataAcquisitionSummaryClientMock { get; } = new();
         public Mock<IHttpClientFactory> HttpClientFactoryMock { get; } = new();
         public Mock<IQuartzJobHelper> QuartzJobHelperMock { get; } = new();
         public Mock<IKafkaConsumerFactory<string, ReportScheduledValue>> ReportScheduledConsumerFactoryMock { get; } = new();
@@ -155,12 +157,17 @@ namespace IntegrationTests.Report
             builder.Services.AddTransient<DataAcquisitionRequestedProducer>(sp =>
                 new DataAcquisitionRequestedProducer(sp.GetRequiredService<IServiceScopeFactory>(), DataAcquisitionRequestedKafkaProducerMock.Object));
 
+            DataAcquisitionSummaryClientMock
+                .Setup(c => c.GetCompletedAcquisitionAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new DataAcquisitionCompletedAcquisitionApiModel());
+
             builder.Services.AddTransient<ReportManifestProducer>(sp =>
                 new ReportManifestProducer(
                     new Mock<ILogger<ReportManifestProducer>>().Object,
                     sp.GetRequiredService<IServiceScopeFactory>(),
                     new MeasureReportAggregator(new Mock<ILogger<MeasureReportAggregator>>().Object, sp.GetRequiredService<IReportPopulationManager>()),
                     TenantApiServiceMock.Object,
+                    DataAcquisitionSummaryClientMock.Object,
                     sp.GetRequiredService<BlobStorageService>(),
                     sp.GetRequiredService<SubmitPayloadProducer>(),
                     sp.GetRequiredService<AuditableEventOccurredProducer>(),
