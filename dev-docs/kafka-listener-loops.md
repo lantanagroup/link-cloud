@@ -119,7 +119,7 @@ Measured on 12-02-2026 against a local Kafka 3.4 broker with topic auto-creation
 
 ## Messages produced before the listener picks the topic up
 
-The listeners set no `AutoOffsetReset`, so a consumer group that has no committed offset on a topic starts
+Most listeners set no `AutoOffsetReset`, so a consumer group that has no committed offset on a topic starts
 at the latest offset. A newly created topic has no committed offset, so anything produced between the
 topic's creation and the listener's pickup is never consumed. For a single-topic loop that window is the 3
 to 6 seconds above, but only once the listener is consuming again. A consumer takes up a new topic's
