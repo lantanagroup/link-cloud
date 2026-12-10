@@ -71,6 +71,7 @@ springdoc:
 spring:
 
   # Loads Azure App Configuration as a config source; "optional:" lets local runs start with it switched off.
+  # Deployed environments set SPRING_CONFIG_IMPORT=azureAppConfiguration, so an unreachable store stops startup.
   config:
     import: "optional:azureAppConfiguration"
 

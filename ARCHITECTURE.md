@@ -48,7 +48,7 @@ It is deliberately *not* exhaustive. `docs/config-key-inventory.md` is the compl
 
 Common config flows: env vars → `appsettings.{Environment}.json` → `Program.cs` registration. Services read DB provider from `DatabaseProvider`, JWT authority from `Authentication:Schemas:LinkBearer:Authority`, Kafka brokers from `KafkaConnection:BootstrapServers`.
 
-**Azure App Configuration outranks environment variables** in both runtimes — Java via `overrideSystemProperties=true`, .NET because `AddAzureAppConfiguration` is appended after the env-var source. Setting an env var on a pod is silently ignored for any key the store defines. Java keys are stored slash-separated (`/spring/datasource/url`) and catalogued dotted (`spring.datasource.url`); see `Config/README.md` in `link-cac`.
+**In .NET, Azure App Configuration outranks environment variables**, because `AddAzureAppConfiguration` is appended after the env-var source: setting an env var on a pod is silently ignored for any key the store defines. **In Java, environment variables outrank the store**: MeasureEval and Validation load it through `spring.config.import: "optional:azureAppConfiguration"` in `application.yml`, and Spring Boot ranks OS environment variables above imported config data. Deployed environments set `SPRING_CONFIG_IMPORT=azureAppConfiguration` (no `optional:`), so a store that cannot be reached stops the service at startup; locally the store is switched off and the optional import is skipped. Java keys are stored slash-separated (`/spring/datasource/url`) and catalogued dotted (`spring.datasource.url`); see `Config/README.md` in `link-cac`.
 
 ### Automation / E2E test architecture
 
