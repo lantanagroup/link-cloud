@@ -34,6 +34,20 @@ record is read again. Only a Kafka client error, which leaves no record behind, 
 The Census and Report listeners and `BaseListener` keep the handling they had before the shared loop: they
 log such an error and consume again.
 
+## Waiting for the retry or dead-letter publish
+
+A listener must not commit a record until its copy is on `-Retry` or `-Error`. The shared handlers offer two
+ways to publish that copy:
+
+| Methods | When the delivery fails |
+|---------|-------------------------|
+| `HandleException`, `HandleConsumeException` | The listener is not told, so it commits and the record is lost. |
+| `HandleExceptionAsync`, `HandleConsumeExceptionAsync` | They wait for the broker's acknowledgement and throw. They also stop waiting when the service shuts down. |
+
+Use the async methods in new listeners. Do not commit when one throws: seek back to the record and wait before
+consuming again, as `RetentionCheckRequestedListener` does, or let the exception stop the service. Only
+`RetentionCheckRequestedListener` uses them so far. Both kinds publish the same message and headers.
+
 ## Using the base class 
 
 The base class owns the loop. A listener supplies three things:
