@@ -1,4 +1,5 @@
-﻿using Census.Domain.Entities;
+using System.Runtime.ExceptionServices;
+using Census.Domain.Entities;
 using LantanaGroup.Link.Census.Application.Interfaces;
 using LantanaGroup.Link.Census.Application.Models;
 using LantanaGroup.Link.Census.Application.Models.Exceptions;
@@ -71,7 +72,7 @@ public class CensusConfigManager : ICensusConfigManager
         var newId = Guid.NewGuid().ToString();
         try
         {
-            var (saved, created) = await _patienteventQueries.ExecuteInTransactionAsync(async token =>
+            return await _patienteventQueries.ExecuteSerializableAsync(async token =>
             {
                 var existing = await _censusConfigRepository.SingleOrDefaultAsync(
                     config => config.FacilityID == entity.FacilityId, token);
@@ -89,31 +90,23 @@ public class CensusConfigManager : ICensusConfigManager
                     };
 
                     await _censusConfigRepository.AddAsync(config, token);
-                    return (config, true);
+                    if (config.Enabled == true)
+                        await ApplyScheduleAsync(config, token);
+                    return config;
                 }
 
                 existing.ScheduledTrigger = entity.ScheduledTrigger;
                 existing.ModifyDate = now;
                 existing.Enabled = entity.Enabled ?? true;
                 await _censusConfigRepository.UpdateAsync(existing, token);
-                return (existing, existing.Id == newId);
+                await ApplyScheduleAsync(existing, token);
+                return existing;
             }, cancellationToken);
-
-            // Quartz uses its own connection. Reconcile its jobs only after the configuration commits.
-            var scheduler = await _schedulerFactory.GetScheduler(cancellationToken);
-            if (saved.Enabled == true)
-            {
-                if (created)
-                    await _censusSchedulingRepo.AddJobForFacility(saved, scheduler);
-                else
-                    await _censusSchedulingRepo.UpdateJobsForFacility(saved, scheduler);
-            }
-            else if (!created)
-            {
-                await _censusSchedulingRepo.DeleteJobsForFacility(saved.FacilityID, scheduler);
-            }
-
-            return saved;
+        }
+        catch (ScheduleUpdateException ex)
+        {
+            ex.Cause.Throw();
+            throw;
         }
         catch (Exception ex)
         {
@@ -132,26 +125,22 @@ public class CensusConfigManager : ICensusConfigManager
     {
         try
         {
-            var config = await _patienteventQueries.ExecuteInTransactionAsync(async token =>
+            await _patienteventQueries.ExecuteInTransactionAsync(async token =>
             {
                 var existing = await _censusConfigRepository.SingleOrDefaultAsync(c => c.FacilityID == facilityId, token);
                 if (existing is null)
-                    return null;
+                    return;
 
                 existing.Enabled = enabled;
                 existing.ModifyDate = DateTime.UtcNow;
                 await _censusConfigRepository.UpdateAsync(existing, token);
-                return existing;
+                await ApplyScheduleAsync(existing, token);
             }, cancellationToken);
-
-            if (config is null)
-                return;
-
-            var scheduler = await _schedulerFactory.GetScheduler(cancellationToken);
-            if (enabled)
-                await _censusSchedulingRepo.AddJobForFacility(config, scheduler);
-            else
-                await _censusSchedulingRepo.DeleteJobsForFacility(facilityId, scheduler);
+        }
+        catch (ScheduleUpdateException ex)
+        {
+            ex.Cause.Throw();
+            throw;
         }
         catch (Exception ex)
         {
@@ -159,5 +148,32 @@ public class CensusConfigManager : ICensusConfigManager
                 enabled, facilityId.SanitizeAndRemove());
             throw;
         }
+    }
+
+    private async Task ApplyScheduleAsync(CensusConfigEntity config, CancellationToken cancellationToken)
+    {
+        // The SQL write lock orders competing requests. Keep Quartz as the last operation before commit.
+        // A Quartz failure must abort the request without being classified as a retryable SQL failure.
+        try
+        {
+            var scheduler = await _schedulerFactory.GetScheduler(cancellationToken);
+            if (config.Enabled == true)
+                await _censusSchedulingRepo.UpdateJobsForFacility(config, scheduler);
+            else
+                await _censusSchedulingRepo.DeleteJobsForFacility(config.FacilityID, scheduler);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            throw new ScheduleUpdateException(exception);
+        }
+    }
+
+    private sealed class ScheduleUpdateException(Exception cause) : Exception("Quartz scheduling failed.", cause)
+    {
+        public ExceptionDispatchInfo Cause { get; } = ExceptionDispatchInfo.Capture(cause);
     }
 }

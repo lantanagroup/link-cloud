@@ -18,7 +18,7 @@ namespace LantanaGroup.Link.Tenant.Business
     /// module off this type is the whole implementation and nothing about the behavior differs from
     /// calling the manager inline.
     /// </remarks>
-    public sealed class TenantFacilityOperations : IFacilityOperations
+    public sealed class TenantFacilityOperations : IFacilityOperations, IFacilityDeletePreparation
     {
         private readonly IFacilityManager _facilityManager;
         private readonly IFacilityQueries _facilityQueries;
@@ -80,6 +80,15 @@ namespace LantanaGroup.Link.Tenant.Business
             {
                 await _scheduleService.DeleteJobsForFacility(facilityId, cancellationToken: cancellationToken);
             }
+        }
+
+        public async Task<Func<CancellationToken, Task>> PrepareDeleteAsync(string facilityId, CancellationToken cancellationToken)
+        {
+            var facility = await _facilityQueries.GetAsync(facilityId, null, cancellationToken, includeDeleted: true);
+            if (facility?.Id is not { } id)
+                throw new ApplicationException($"Facility with Id: {facilityId} Not Found");
+
+            return token => _facilityManager.DeleteAsync(facilityId, id, token);
         }
 
         public async Task SoftDeleteAsync(string facilityId, CancellationToken cancellationToken = default)

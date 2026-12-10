@@ -25,6 +25,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         Task<ReportScheduleModel> UpdateAsync(ReportScheduleModel model, CancellationToken cancellationToken);
 
         Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken);
+        Task<ReportScheduleModel> AddWithStatusRefreshAsync(ReportScheduleModel model, CancellationToken cancellationToken);
 
         /// <summary>Stages a status refresh request for each supplied schedule ID for the caller to persist with its changes.</summary>
         void RequestStatusRefresh(params Guid[] reportScheduleIds);
@@ -244,7 +245,14 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 new ReportScheduleStatusRefreshRequest { ReportScheduleId = scheduleId }));
         }
 
-        public async Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken)
+        public Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken)
+            => AddAsync(model, requestStatusRefresh: false, cancellationToken);
+
+        public Task<ReportScheduleModel> AddWithStatusRefreshAsync(ReportScheduleModel model, CancellationToken cancellationToken)
+            => AddAsync(model, requestStatusRefresh: true, cancellationToken);
+
+        private async Task<ReportScheduleModel> AddAsync(
+            ReportScheduleModel model, bool requestStatusRefresh, CancellationToken cancellationToken)
         {
             var scheduleId = model.Id == Guid.Empty ? Guid.NewGuid() : model.Id;
             var createdAt = DateTime.UtcNow;
@@ -275,6 +283,8 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 }
 
                 await _context.AddAsync(entity, token);
+                if (requestStatusRefresh)
+                    RequestStatusRefresh(scheduleId);
                 await _context.SaveChangesAsync(token);
 
                 await _reportPopulationManager.AddWithReportScheduleAsync(ReportScheduleModel.FromEntity(entity), token);

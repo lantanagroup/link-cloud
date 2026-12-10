@@ -2,6 +2,11 @@ using LantanaGroup.Link.Shared.Application.Models.Tenant;
 
 namespace LantanaGroup.Link.DMRP.Business
 {
+    public interface IFacilityDeletePreparation
+    {
+        Task<Func<CancellationToken, Task>> PrepareDeleteAsync(string facilityId, CancellationToken cancellationToken);
+    }
+
     /// <summary>
     /// The facility operations that change state. The host registers an implementation performing its
     /// own persistence and job scheduling; when the DMRP module is enabled it decorates that

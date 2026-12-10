@@ -1,4 +1,4 @@
-using System.Data.Common;
+using ServiceTests.TestHelpers;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Domain.Managers;
@@ -6,7 +6,6 @@ using LantanaGroup.Link.Report.Models;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Task = System.Threading.Tasks.Task;
@@ -40,7 +39,7 @@ public class ReportScheduleCommitRetryTests(ReportSqlServerIntegrationTestFixtur
             ReportTypes = ["test-report-type"]
         };
 
-        var result = await manager.AddAsync(model, CancellationToken.None);
+        var result = await manager.AddWithStatusRefreshAsync(model, CancellationToken.None);
 
         Assert.Equal(beforeCommit ? 2 : 1, interceptor.AttemptCount);
         Assert.NotEqual(Guid.Empty, result.Id);
@@ -51,6 +50,7 @@ public class ReportScheduleCommitRetryTests(ReportSqlServerIntegrationTestFixtur
         var schedule = await readContext.ReportSchedule.Include(item => item.ReportTypes)
             .SingleAsync(item => item.FacilityId == model.FacilityId);
         Assert.Equal(result.Id, schedule.Id);
+        Assert.Equal(1, await readContext.ReportScheduleStatusRefreshRequest.CountAsync(request => request.ReportScheduleId == schedule.Id));
         Assert.Equal("test-report-type", Assert.Single(schedule.ReportTypes).ReportType);
         var population = await readContext.ReportPopulation.Include(item => item.GroupPopulations)
             .SingleAsync(item => item.FacilityId == model.FacilityId);
@@ -84,28 +84,5 @@ public class ReportScheduleCommitRetryTests(ReportSqlServerIntegrationTestFixtur
 
         Assert.Equal(1, interceptor.AttemptCount);
         Assert.Equal(1, await context.ReportSchedule.CountAsync(item => item.FacilityId == facilityId));
-    }
-
-    private sealed class FailFirstCommit(bool beforeCommit) : DbTransactionInterceptor
-    {
-        public int AttemptCount { get; private set; }
-
-        public override ValueTask<InterceptionResult> TransactionCommittingAsync(DbTransaction transaction,
-            TransactionEventData eventData, InterceptionResult result, CancellationToken cancellationToken = default)
-        {
-            if (++AttemptCount == 1 && beforeCommit)
-                throw new TimeoutException("The transaction did not commit.");
-
-            return ValueTask.FromResult(result);
-        }
-
-        public override Task TransactionCommittedAsync(DbTransaction transaction, TransactionEndEventData eventData,
-            CancellationToken cancellationToken = default)
-        {
-            if (AttemptCount == 1 && !beforeCommit)
-                throw new TimeoutException("The database committed before the client got an acknowledgement.");
-
-            return Task.CompletedTask;
-        }
     }
 }

@@ -153,10 +153,13 @@ namespace LantanaGroup.Link.DMRP.Business
         /// </remarks>
         public async Task DeleteAsync(string facilityId, CancellationToken cancellationToken = default)
         {
+            var delete = _hostImplementation is IFacilityDeletePreparation preparation
+                ? await preparation.PrepareDeleteAsync(facilityId, cancellationToken)
+                : token => _hostImplementation.DeleteAsync(facilityId, token);
             var removed = 0;
             await _executeInTransaction(async token =>
             {
-                await _hostImplementation.DeleteAsync(facilityId, token);
+                await delete(token);
                 removed = await _reportingPlanManager.DeleteForFacilityAsync(facilityId, token);
             }, cancellationToken);
 

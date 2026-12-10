@@ -136,6 +136,28 @@ namespace UnitTests.DMRP
                 Times.Exactly(refreshes));
         }
 
+        [Fact]
+        public async Task Delete_reuses_the_prepared_delete_and_leaves_replacement_plans_intact()
+        {
+            var preparation = _inner.As<IFacilityDeletePreparation>();
+            var preparedAttempts = 0;
+            var replacement = new ApplicationException("The facility identity changed.");
+            preparation.Setup(p => p.PrepareDeleteAsync(FacilityId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync((CancellationToken _) =>
+                    ++preparedAttempts == 1 ? Task.CompletedTask : Task.FromException(replacement));
+            _planManager.Setup(m => m.DeleteForFacilityAsync(FacilityId, It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new TimeoutException("Transient cleanup failure."));
+            var operations = CreateOperations(async (operation, token) =>
+            {
+                await Assert.ThrowsAsync<TimeoutException>(() => operation(token));
+                await operation(token);
+            });
+
+            Assert.Same(replacement, await Assert.ThrowsAsync<ApplicationException>(() => operations.DeleteAsync(FacilityId)));
+            preparation.Verify(p => p.PrepareDeleteAsync(FacilityId, It.IsAny<CancellationToken>()), Times.Once);
+            _planManager.Verify(m => m.DeleteForFacilityAsync(FacilityId, It.IsAny<CancellationToken>()), Times.Once);
+        }
+
         private static FacilityModel Facility(TenantScheduledReportConfig? scheduledReports = null,
             string timeZone = "UTC") => new()
             {

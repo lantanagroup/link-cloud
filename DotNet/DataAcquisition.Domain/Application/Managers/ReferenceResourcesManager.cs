@@ -44,12 +44,12 @@ public class ReferenceResourcesManager : IReferenceResourcesManager
             var resourceType = group.Key.ResourceType;
             var batch = group.ToList();
 
+            var resourceIds = batch.Select(model => model.ResourceId).Distinct().ToList();
             await _dbContext.ExecuteInTransactionAsync(async ct =>
             {
                 await AcquireLockAsync($"ReferenceResources:{facilityId}:{resourceType}", ct);
 
                 var now = DateTime.UtcNow;
-                var resourceIds = batch.Select(m => m.ResourceId).Distinct().ToList();
 
                 var existingKeys = await GetExistingResourceIdsAsync(facilityId, resourceType, resourceIds, ct);
 
@@ -77,7 +77,10 @@ public class ReferenceResourcesManager : IReferenceResourcesManager
                 }
 
                 _dbContext.ChangeTracker.Clear();
-            }, cancellationToken, IsolationLevel.ReadCommitted);
+                return true;
+            }, cancellationToken, verifySucceeded: async ct =>
+                (await GetExistingResourceIdsAsync(facilityId, resourceType, resourceIds, ct)).Count == resourceIds.Count,
+                isolationLevel: IsolationLevel.ReadCommitted);
         }
     }
 

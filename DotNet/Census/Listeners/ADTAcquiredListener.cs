@@ -158,7 +158,8 @@ public class ADTAcquiredListener : KafkaListenerService<string, ADTAcquired>
             var messages = await adtEventService.ProcessEvents(result.Message.Key, result.Message.Value, cancellationToken);
             await _eventProducerService.ProduceEventsAsync(result.Message.Key, messages, cancellationToken);
         }
-        catch (Exception ex) when (ex is SqlException or DbUpdateException or TimeoutException or KafkaException)
+        catch (Exception ex) when (ex is SqlException or DbUpdateException
+            or Microsoft.EntityFrameworkCore.Storage.RetryLimitExceededException or TimeoutException or KafkaException)
         {
             throw new TransientException("Error processing ADTAcquired event: " + ex.Message, ex);
         }

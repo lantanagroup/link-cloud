@@ -24,6 +24,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
         Task CreateAsync(Facility newFacility, CancellationToken cancellationToken = default);
         Task<string> UpdateAsync(System.Guid id, Facility newFacility, CancellationToken cancellationToken = default);
         Task<string> DeleteAsync(string facilityId, CancellationToken cancellationToken = default);
+        Task<string> DeleteAsync(string facilityId, Guid expectedId, CancellationToken cancellationToken);
         Task<string> SoftDeleteAsync(string facilityId, CancellationToken cancellationToken = default);
         Task<string> RestoreAsync(string facilityId, CancellationToken cancellationToken = default);
         Task MeasureDefinitionExists(string reportType);
@@ -124,7 +125,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                     await _repository.SaveChangesAsync(cancellationToken);
                 }
             }
-            catch (Exception ex) when (ExecutionStrategy.Current is null)
+            catch (Exception ex) when (ExecutionStrategy.Current is null || IsConstraintViolation(ex))
             {
                 Activity.Current?.SetStatus(ActivityStatusCode.Error);
                 Activity.Current?.AddException(ex, new TagList {
@@ -204,7 +205,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                     }
                 }
             }
-            catch (Exception ex) when (ExecutionStrategy.Current is null)
+            catch (Exception ex) when (ExecutionStrategy.Current is null || IsConstraintViolation(ex))
             {
                 Activity.Current?.SetStatus(ActivityStatusCode.Error);
                 Activity.Current?.AddException(ex, new TagList
@@ -220,7 +221,13 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             return id.ToString();
         }
 
-        public async Task<string> DeleteAsync(string facilityId, CancellationToken cancellationToken = default)
+        public Task<string> DeleteAsync(string facilityId, CancellationToken cancellationToken = default)
+            => DeleteAsync(facilityId, expectedId: null, cancellationToken);
+
+        public Task<string> DeleteAsync(string facilityId, Guid expectedId, CancellationToken cancellationToken)
+            => DeleteAsync(facilityId, (Guid?)expectedId, cancellationToken);
+
+        private async Task<string> DeleteAsync(string facilityId, Guid? expectedId, CancellationToken cancellationToken)
         {
             Facility? existingFacility;
 
@@ -236,7 +243,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 existingFacility =
                     await _repository.FirstOrDefaultAsync(f => f.FacilityId == facilityId, cancellationToken);
 
-                if (existingFacility is null)
+                if (existingFacility is null || (expectedId.HasValue && existingFacility.Id != expectedId))
                 {
                     _logger.LogError("Facility with Id: {FacilityId} Not Found",
                         HtmlInputSanitizer.Sanitize(facilityId));
@@ -252,7 +259,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                     await _repository.SaveChangesAsync(cancellationToken);
                 }
             }
-            catch (Exception ex) when (ExecutionStrategy.Current is null)
+            catch (Exception ex) when (ExecutionStrategy.Current is null || IsConstraintViolation(ex))
             {
                 Activity.Current?.SetStatus(ActivityStatusCode.Error);
                 Activity.Current?.AddException(ex, new TagList
@@ -267,6 +274,10 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
 
             return facilityId;
         }
+
+        private static bool IsConstraintViolation(Exception exception) =>
+            exception is Microsoft.EntityFrameworkCore.DbUpdateException
+            { InnerException: Microsoft.Data.SqlClient.SqlException { Number: 547 or 2601 or 2627 } };
 
         public Task MeasureDefinitionExists(string reportType)
             => MeasureDefinitionExists(reportType, CancellationToken.None);

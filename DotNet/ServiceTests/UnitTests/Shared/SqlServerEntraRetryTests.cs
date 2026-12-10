@@ -99,14 +99,14 @@ public class SqlServerEntraRetryTests
         });
     }
 
-    private static SqlException CreateSqlException(Exception cause, string procedure = "AcquireToken")
+    internal static SqlException CreateSqlException(Exception cause, string procedure = "AcquireToken", int number = 0)
     {
         // SqlClient builds this wrapper after fed-auth fails. Its exception constructors are internal.
         const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
         var errorConstructor = typeof(SqlError).GetConstructor(flags, binder: null,
             [typeof(int), typeof(byte), typeof(byte), typeof(string), typeof(string), typeof(string),
                 typeof(int), typeof(Exception)], modifiers: null)!;
-        var error = errorConstructor.Invoke([0, (byte)0, (byte)20, "local-test", cause.Message, procedure, 0, null]);
+        var error = errorConstructor.Invoke([number, (byte)0, (byte)20, "local-test", cause.Message, procedure, 0, null]);
         var errors = (SqlErrorCollection)Activator.CreateInstance(typeof(SqlErrorCollection), nonPublic: true)!;
         typeof(SqlErrorCollection).GetMethod("Add", flags)!.Invoke(errors, [error]);
         var exceptionConstructor = typeof(SqlException).GetConstructor(flags, binder: null,

@@ -318,13 +318,11 @@ namespace LantanaGroup.Link.Report.Listeners
                 if (newEntries.Count == 0)
                 {
                     // The period is already closed and no patient can trigger a status refresh.
-                    reportScheduledManager.RequestStatusRefresh(reportSchedule.Id);
+                    await reportScheduledManager.AddWithStatusRefreshAsync(reportSchedule, cancellationToken);
                 }
-
-                await reportScheduledManager.AddAsync(reportSchedule, cancellationToken);
-
-                if (newEntries.Count > 0)
+                else
                 {
+                    await reportScheduledManager.AddAsync(reportSchedule, cancellationToken);
                     await reportEntryManager.AddRangeAsync(newEntries, cancellationToken);
                 }
 

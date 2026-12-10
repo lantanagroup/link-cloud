@@ -48,6 +48,7 @@ namespace LantanaGroup.Link.Census.Application.Services
 
                 foreach (var admitPatient in admittedPatients)
                 {
+                    token.ThrowIfCancellationRequested();
                     string admitPatientIdentifier = admitPatient.GetIdentifierByType(SourceType.SFTP_FHIR).Identifier;
 
                     if (cernerEventValue.PatientEncounters.Any(x => x.PatientId == admitPatientIdentifier))
@@ -89,6 +90,7 @@ namespace LantanaGroup.Link.Census.Application.Services
                     var admittedPatients = await _patientEncounterQueries.GetAdmittedPatientsByFacility(facilityId, token);
                     foreach (var eventEncounter in cernerEventValue.PatientEncounters)
                     {
+                        token.ThrowIfCancellationRequested();
                         var foundPatientEncounter = admittedPatients.FirstOrDefault(
                             x => x.MedicalRecordNumber == eventEncounter.MRN &&
                             x.PatientIdentifiers.Any(

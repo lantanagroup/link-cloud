@@ -125,6 +125,42 @@ namespace UnitTests.Tenant
         }
 
         [Fact]
+        public async Task CreateAsync_PermanentConstraintFailureInStrategy_PreservesValidationException()
+        {
+            await using var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var options = new DbContextOptionsBuilder()
+                .UseSqlite(connection, sql => sql.ExecutionStrategy(dependencies =>
+                    new SqlServerRetryingExecutionStrategy(dependencies)))
+                .Options;
+            await using var context = new DbContext(options);
+            _mockMeasureConfig.Setup(c => c.Value).Returns(new MeasureConfig { CheckIfMeasureExists = false });
+            _mockRepository.Setup(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new DbUpdateException("Duplicate facility.",
+                    UnitTests.Shared.SqlServerEntraRetryTests.CreateSqlException(
+                        new InvalidOperationException("Duplicate key."), number: 2627)));
+
+            await Assert.ThrowsAsync<ApplicationException>(() =>
+                context.ExecuteInTransactionAsync(token => _facilityManager.CreateAsync(CreateValidFacility(), token)));
+            _mockRepository.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        }
+
+        [Fact]
+        public async Task DeleteAsync_WithOriginalIdentity_DoesNotDeleteReplacementFacility()
+        {
+            var replacement = CreateValidFacility(Guid.NewGuid());
+            _mockRepository.Setup(r => r.FirstOrDefaultAsync(
+                It.IsAny<System.Linq.Expressions.Expression<Func<Facility, bool>>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(replacement);
+
+            await Assert.ThrowsAsync<ApplicationException>(() =>
+                _facilityManager.DeleteAsync(replacement.FacilityId, Guid.NewGuid(), CancellationToken.None));
+
+            _mockRepository.Verify(r => r.Remove(It.IsAny<Facility>()), Times.Never);
+            _mockRepository.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+        }
+
+        [Fact]
         public async Task CreateAsync_DuplicateFacility_ThrowsApplicationException()
         {
             var facility = CreateValidFacility();

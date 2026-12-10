@@ -382,6 +382,8 @@ public class ReferenceResourceService : IReferenceResourceService
         List<CreateResourceReferenceTypeModel> resourceReferenceTypes,
         CancellationToken cancellationToken)
     {
+        long attemptedLogId = 0;
+        List<string> appendedIds = [];
         var result = await _dbContext.ExecuteInTransactionAsync(async ct =>
         {
             var created = false;
@@ -509,8 +511,25 @@ public class ReferenceResourceService : IReferenceResourceService
                 pendingReferenceIdsAdded = toInsert.Count;
             }
 
+            attemptedLogId = referenceLogId;
+            appendedIds = toInsert.Select(row => row.ResourceId).Distinct().ToList();
             return (created, referenceLogId, pendingReferenceIdsAdded);
-        }, cancellationToken, isolationLevel: IsolationLevel.ReadCommitted);
+        }, cancellationToken, verifySucceeded: async ct =>
+        {
+            if (!await _dbContext.DataAcquisitionLogs.AnyAsync(log => log.Id == attemptedLogId, ct))
+                return false;
+
+            var pending = await _dbContext.PendingReferenceIds
+                .Where(row => row.DataAcquisitionLogId == attemptedLogId)
+                .Select(row => row.ResourceId)
+                .ToListAsync(ct);
+            var acquired = await _dbContext.DataAcquisitionLogResourceIds
+                .Where(row => row.DataAcquisitionLogId == attemptedLogId && row.ResourceId.StartsWith(resourceType + "/"))
+                .Select(row => row.ResourceId)
+                .ToListAsync(ct);
+            var persisted = pending.Concat(acquired.Select(id => id.SplitReference())).ToHashSet(StringComparer.Ordinal);
+            return appendedIds.All(persisted.Contains);
+        }, isolationLevel: IsolationLevel.ReadCommitted);
 
         if (result.created)
         {

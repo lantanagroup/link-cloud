@@ -56,6 +56,7 @@ public interface IPatientEventQueries
 
     Task ExecuteInTransactionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken);
     Task<TResult> ExecuteInTransactionAsync<TResult>(Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken);
+    Task<TResult> ExecuteSerializableAsync<TResult>(Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken);
 }
 
 public class PatientEventQueries : IPatientEventQueries
@@ -195,6 +196,10 @@ public class PatientEventQueries : IPatientEventQueries
 
     public Task<TResult> ExecuteInTransactionAsync<TResult>(Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken)
         => _context.ExecuteInTransactionAsync(operation, cancellationToken);
+
+    public Task<TResult> ExecuteSerializableAsync<TResult>(Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken)
+        => _context.ExecuteInTransactionAsync(operation, cancellationToken,
+            isolationLevel: _context.Database.IsSqlServer() ? System.Data.IsolationLevel.Serializable : null);
 
     public async Task<PatientEventModel> GetPatientEventById(string id, CancellationToken cancellationToken)
     {
