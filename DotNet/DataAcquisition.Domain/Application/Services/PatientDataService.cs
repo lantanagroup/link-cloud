@@ -23,6 +23,7 @@ using LantanaGroup.Link.DataAcquisition.Domain.Models;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
+using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models.Telemetry;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using Medallion.Threading;
@@ -75,6 +76,7 @@ public class PatientDataService : IPatientDataService
     private readonly IScheduledReportManager _scheduledReportManager;
     private readonly IDataAcquisitionServiceMetrics _metrics;
     private readonly IOptionsMonitor<TelemetrySettings> _telemetrySettings;
+    private readonly IResourceCache _resourceCache;
 
     public PatientDataService(
         IDatabase database,
@@ -93,9 +95,11 @@ public class PatientDataService : IPatientDataService
         IPatientCensusService patientCensusService,
         IScheduledReportManager scheduledReportManager,
         IDataAcquisitionServiceMetrics metrics,
-        IOptionsMonitor<TelemetrySettings> telemetrySettings)
+        IOptionsMonitor<TelemetrySettings> telemetrySettings,
+        IResourceCache resourceCache)
     {
         _database = database ?? throw new ArgumentNullException(nameof(database));
+        _resourceCache = resourceCache ?? throw new ArgumentNullException(nameof(resourceCache));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _fhirQueryQueries = fhirQueryQueries;
         _queryPlanQueries = queryPlanQueries;
@@ -852,6 +856,27 @@ public class PatientDataService : IPatientDataService
         {
             newNotes.AddRange(log.Notes);
         }
+
+        // The durability barrier, and it has to precede the status write rather than follow
+        // it: once this log is terminal any pod can complete the tail and advertise the keys
+        // below, and the durable writes for them are still on this pod's background queue.
+        // Only this path persists ResourceAcquiredIds, so only this path can newly advertise
+        // a key -- the failure paths carry ids a previous successful pass already made durable.
+        //
+        // Scoped to the keys this log wrote, and to the resources it wrote into them. Sibling
+        // logs that return the same type share a key, and a hand-off can merge their writes
+        // into one, so a failure on the key may be this log's or a sibling's. Passing this
+        // log's own ids means it is failed exactly when its resources did not land. Acquired
+        // ids are "ResourceType/resourceId", which is what both the cache key and the writer's
+        // failure record are built from.
+        var logCacheKeys = result.ResourceIds
+            .Select(acquiredId => acquiredId.Split('/')[0])
+            .Where(resourceTypeName => !string.IsNullOrWhiteSpace(resourceTypeName))
+            .Distinct(StringComparer.Ordinal)
+            .Select(resourceTypeName => $"{log.CorrelationId}:{resourceTypeName}")
+            .ToList();
+
+        await _resourceCache.WaitForDurableAsync(logCacheKeys, result.ResourceIds, cancellationToken);
 
         await _dataAcquisitionLogManager.UpdateAsync(new UpdateDataAcquisitionLogModel
         {

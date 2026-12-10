@@ -130,6 +130,44 @@ class LegacyResultMapperTest {
     }
 
     @Test
+    void toResults_reportedFinding_keepsItsCheckId() {
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder()
+                .findings(List.of(finding().checkId("diagnosticreport-category-required").build()))
+                .build();
+
+        Result result = mapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID).results().get(0);
+
+        assertEquals("diagnosticreport-category-required", result.getCheckId());
+    }
+
+    @Test
+    void toResults_informationFinding_isSavedWithoutACheckId() {
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder()
+                .findings(List.of(finding().checkId("location-type").severity(Severity.INFORMATION).build()))
+                .build();
+
+        Result result = mapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID).results().get(0);
+
+        assertNull(result.getCheckId());
+    }
+
+    @Test
+    void toResults_checkIdFollowsTheEmittedSeverity_notACategoryOverride() {
+        FindingDto lowered = finding().checkId("lowered").severity(Severity.INFORMATION)
+                .emittedSeverity(Severity.ERROR).build();
+        FindingDto raised = finding().checkId("raised").severity(Severity.ERROR)
+                .emittedSeverity(Severity.INFORMATION).build();
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder()
+                .findings(List.of(lowered, raised))
+                .build();
+
+        List<Result> results = mapper.toResults(envelope, FACILITY_ID, PATIENT_ID, REPORT_ID).results();
+
+        assertEquals("lowered", results.get(0).getCheckId());
+        assertNull(results.get(1).getCheckId());
+    }
+
+    @Test
     void toResults_setsFacilityPatientReportIds() {
         ValidationResultEnvelope envelope = ValidationResultEnvelope.builder()
                 .findings(List.of(finding().build()))

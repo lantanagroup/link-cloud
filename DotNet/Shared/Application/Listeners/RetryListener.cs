@@ -1,5 +1,6 @@
 ﻿using Confluent.Kafka;
 using Confluent.Kafka.Extensions.Diagnostics;
+using LantanaGroup.Link.Shared.Application.Error;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces;
@@ -13,6 +14,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Quartz;
 using System.Text;
+using System.Xml;
 
 namespace LantanaGroup.Link.Shared.Application.Listeners
 {
@@ -29,6 +31,10 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
         private readonly RetryListenerSettings _retryListenerSettings;
         private readonly ServiceInformation _serviceInformation;
         private readonly IServiceScopeFactory _serviceScopeFactory;
+        private readonly object _resumeLock = new();
+        private Timer? _resumeTimer;
+        private IConsumer<string, string>? _pausedConsumer;
+        private List<TopicPartition> _pausedPartitions = [];
 
         public RetryListener(ILogger<RetryListener> logger,
             IKafkaConsumerFactory<string, string> kafkaConsumerFactory,
@@ -81,6 +87,7 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
                         await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
                         {
                             consumeResult = result;
+                            var commitResult = true;
 
                             try
                             {
@@ -111,9 +118,9 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
 
                                 var scheduler = await _schedulerFactory.GetScheduler(consumeCancellationToken);
 
-                                _logger.LogInformation("Scheduling retry for {Topic}-{Id} at {ScheduledTrigger}, Retry Count: {RetryCount}", retryModel.Topic, retryModel.Id, retryModel.ScheduledTrigger, retryModel.RetryCount);
-
                                 await RetryScheduleService.CreateJobAndTrigger(retryModel, scheduler, consumeCancellationToken);
+
+                                _logger.LogInformation("Scheduling retry for {Topic}-{Id} at {ScheduledTrigger}, Retry Count: {RetryCount}", retryModel.Topic, retryModel.Id, retryModel.ScheduledTrigger, retryModel.RetryCount);
                             }
                             catch (DeadLetterException ex)
                             {
@@ -125,13 +132,24 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
                             {
                                 throw;
                             }
+                            catch (Exception ex) when (DatabaseTransientFailure.IsTransient(ex))
+                            {
+                                // Scheduling never started, so this attempt does not count. Leave the
+                                // offset uncommitted and pause. Seek stays on this thread; one timer
+                                // resumes the assignment after the first configured duration.
+                                commitResult = false;
+                                if (consumeResult != null)
+                                {
+                                    DeferForDatabaseOutage(consumer, consumeResult, ex);
+                                }
+                            }
                             catch (Exception ex)
                             {
                                 _logger.LogError(ex, "Error in {ServiceName} retry consumer for topics: [{Topics}] at {Timestamp}", _serviceInformation.ServiceConfigName, string.Join(", ", consumer.Subscription), DateTime.UtcNow);
                             }
                             finally
                             {
-                                if (!consumeCancellationToken.IsCancellationRequested)
+                                if (commitResult && !consumeCancellationToken.IsCancellationRequested)
                                     consumer.Commit(consumeResult);
                             }
 
@@ -154,7 +172,104 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
                 consumer.Close();
                 consumer.Dispose();
             }
+            finally
+            {
+                DisposeResumeTimer();
+            }
 
+        }
+
+        /// <summary>
+        /// Puts the failed record back and pauses this consumer until the first configured retry duration elapses.
+        /// </summary>
+        private void DeferForDatabaseOutage(IConsumer<string, string> consumer, ConsumeResult<string, string> result, Exception failure)
+        {
+            var delay = FirstConfiguredDelay();
+            consumer.Seek(result.TopicPartitionOffset);
+
+            var paused = consumer.Assignment?.ToList() ?? [];
+            var consumed = result.TopicPartition;
+            if (!paused.Any(partition => partition.Topic == consumed.Topic && partition.Partition == consumed.Partition))
+            {
+                paused.Add(consumed);
+            }
+
+            try
+            {
+                consumer.Pause(paused);
+            }
+            catch (KafkaException ex)
+            {
+                _logger.LogWarning(ex, "Retry consumer could not pause assigned partitions during a database outage.");
+            }
+
+            lock (_resumeLock)
+            {
+                _pausedConsumer = consumer;
+                _pausedPartitions = paused;
+                _resumeTimer ??= new Timer(_ => ResumeAfterDatabaseOutage(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                _resumeTimer.Change(delay, Timeout.InfiniteTimeSpan);
+            }
+
+            _logger.LogWarning(
+                failure,
+                "Database unavailable while scheduling a retry for {Topic} at offset {Offset}. The message stays uncommitted and consumption pauses for {Delay}.",
+                result.Topic,
+                result.Offset.Value,
+                delay);
+        }
+
+        /// <summary>
+        /// Resumes the partitions paused for a database outage. Runs on the timer thread.
+        /// </summary>
+        private void ResumeAfterDatabaseOutage()
+        {
+            lock (_resumeLock)
+            {
+                if (_pausedConsumer == null || _pausedPartitions.Count == 0)
+                {
+                    return;
+                }
+
+                try
+                {
+                    _pausedConsumer.Resume(_pausedPartitions);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "Retry consumer resume after a database outage did not complete.");
+                }
+            }
+        }
+
+        private TimeSpan FirstConfiguredDelay()
+        {
+            var durations = _consumerSettings.Value?.ConsumerRetryDuration;
+            if (durations == null || durations.Count == 0)
+            {
+                return TimeSpan.FromSeconds(20);
+            }
+
+            try
+            {
+                var parsed = XmlConvert.ToTimeSpan(durations[0]);
+                return parsed > TimeSpan.Zero ? parsed : TimeSpan.FromSeconds(20);
+            }
+            catch (FormatException)
+            {
+                return TimeSpan.FromSeconds(20);
+            }
+        }
+
+        private void DisposeResumeTimer()
+        {
+            lock (_resumeLock)
+            {
+                _resumeTimer?.Dispose();
+                _resumeTimer = null;
+                _pausedConsumer = null;
+                _pausedPartitions = [];
+            }
         }
 
         private static string GetStringValueFromHeader(Headers headers, string key)

@@ -7,12 +7,14 @@ using Hl7.FhirPath;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Managers;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Exceptions;
+using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Factory;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Queries;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Serializers;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Mapping;
+using LantanaGroup.Link.Shared.Application.Models.ResourceCache;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using Microsoft.Data.SqlClient;
@@ -519,9 +521,11 @@ public class LocationMappingService(
         // describes. Nothing cached means nothing was acquired for this patient in this correlation, which
         // is not a failure to resolve — there was nothing to resolve.
         var cacheKey = $"{correlationId}:{ResourceType.Encounter}";
-        var cachedEncounters = await _resourceCache.GetAsync(cacheKey, cancellationToken);
+        var read = await _resourceCache.GetWithSourceAsync(cacheKey, cancellationToken);
+        var cachedEncounters = read.Resources;
         if (cachedEncounters.Count == 0)
         {
+            await DropCachedEncountersAsync(read, cacheKey, cancellationToken);
             return NotApplicableOutcome;
         }
 
@@ -547,6 +551,7 @@ public class LocationMappingService(
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         if (nonOrgEncounterIds.Count == 0)
         {
+            await DropCachedEncountersAsync(read, cacheKey, cancellationToken);
             return outcome;
         }
 
@@ -557,23 +562,57 @@ public class LocationMappingService(
         var strippedCount = cachedEncounters.Count - orgEncounters.Count;
         if (strippedCount == 0)
         {
+            await DropCachedEncountersAsync(read, cacheKey, cancellationToken);
             return outcome;
         }
 
-        // UpdateCorrelationCacheAsync is an additive HashSet, so removing entries requires deleting the key
-        // and rewriting it with only the org encounters. When none remain the key is left empty, so
-        // Normalization/MeasureEval rehydrate no qualifying encounter for this correlation.
-        await _resourceCache.DeleteAsync([cacheKey], cancellationToken);
-        if (orgEncounters.Count > 0)
-        {
-            await _resourceCache.UpdateCorrelationCacheAsync(cacheKey, orgEncounters, ResourceType.Encounter, cancellationToken);
-        }
+        // A replace, not a delete and a rewrite. The cache write merges, so removing entries means
+        // replacing the key -- and done as two steps the key is briefly empty, and a delete whose
+        // failure is tolerated leaves the non-org encounters in place for the rewrite to merge back
+        // in. Verifying afterwards does not close that either: the check reads through the same cache
+        // that just failed and is tolerated there too, so an unreachable cache fails the delete and
+        // then reports the key as clear.
+        //
+        // The replace clears and repopulates the cache atomically and raises any failure, so this
+        // either applies or does not happen. Failing reverts the tail claim and the recovery poller
+        // runs the strip again. When no org encounters remain the key is removed, so nothing
+        // downstream rehydrates an encounter for this correlation.
+        await _resourceCache.ReplaceResourcesAsync(
+            cacheKey, orgEncounters, ResourceType.Encounter, cancellationToken);
 
         _logger.LogDebug(
             "Stripped {StrippedCount} non-org encounter(s) from cache key {CacheKey} for facility {FacilityId} (patient {PatientId}); {RemainingCount} org encounter(s) remain.",
             strippedCount, cacheKey.SanitizeForLog(), facilityId.SanitizeForLog(), patientId.SanitizeForLog(), orgEncounters.Count);
 
         return outcome;
+    }
+
+    /// <summary>
+    /// Removes the cached copy of the encounter key before a strip exits without replacing it, when the
+    /// strip's read did not come from that copy.
+    /// </summary>
+    /// <remarks>
+    /// The strip's read falls through to durable storage when the cache cannot be reached. A strip that
+    /// replaced durable storage and then failed on the cache is retried, and if its retry reads durable
+    /// storage it finds nothing left to strip and exits here -- while the cache still holds the
+    /// encounters from before the strip, which is what Normalization reads once the cache recovers.
+    /// Dropping the cached copy sends that read to durable storage instead. A failed drop fails the
+    /// strip, so the tail is retried rather than produced over a cache that may still hold them.
+    /// <para>
+    /// A copy the cache served is exactly what the strip checked, so it is kept. Durable storage can be
+    /// behind it: a log that ends without succeeding does not wait for its queued writes.
+    /// </para>
+    /// </remarks>
+    private async Task DropCachedEncountersAsync(ResourceCacheRead read,
+                                                 string cacheKey,
+                                                 CancellationToken cancellationToken)
+    {
+        if (read.ServedFromCache)
+        {
+            return;
+        }
+
+        await _resourceCache.DropCachedCopyAsync(cacheKey, cancellationToken);
     }
 
     /// <summary>

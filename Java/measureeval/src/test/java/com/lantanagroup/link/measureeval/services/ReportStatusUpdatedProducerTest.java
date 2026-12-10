@@ -237,7 +237,7 @@ class ReportStatusUpdatedProducerTest {
                 .thenReturn(CompletableFuture.failedFuture(new RuntimeException("offline")));
         assertDoesNotThrow(() -> recoverer.accept(record, new RuntimeException("terminal")));
         assertFalse(records(1).get(0).value().isSuccess());
-        verify(cleanup).cleanup("correlation-1", CacheType.REDIS);
+        verify(cleanup).cleanup("correlation-1");
     }
 
     private List<ProducerRecord<ReportStatusUpdatedKey, ReportStatusUpdated>> records(int count) {
@@ -265,7 +265,6 @@ class ReportStatusUpdatedProducerTest {
         var value = new ResourcesNormalized();
         value.setQueryType(phase);
         value.setCacheKey("correlation-1");
-        value.setCacheType(CacheType.REDIS);
         var scheduled = new AbstractResourceRecord.ScheduledReport();
         scheduled.setReportTrackingId("report-1");
         value.setScheduledReports(List.of(scheduled, scheduled));

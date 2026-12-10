@@ -1,0 +1,50 @@
+# On a release/X.Y.Z build, sets the variables Scripts/set_service_info.py stamps into each service:
+#   ASSEMBLY_VERSION  X.Y.Z.0
+#   PRODUCT_VERSION   vX.Y.Z-YYYYMMDD-HHMM, the build time in Eastern clock time
+# X.Y.Z comes from the branch name. When Build_And_Push_All triggered the build, the time is that run's,
+# so every service in one full build carries the same stamp. Other branches, and a release branch whose
+# name cannot be used as a version, are left as committed. Nothing is tagged: the gold vX.Y.Z tag stays manual.
+
+steps:
+- task: Bash@3
+  displayName: Resolve release version
+  env:
+    # Read through env, not $(...) in the script: unresolved, $(...) would run as a shell command.
+    TRIGGER_RUN_NAME: $(resources.pipeline.pipeline-trigger.runName)
+  inputs:
+    targetType: inline
+    script: |
+      set -euo pipefail
+
+      if [[ "${BUILD_SOURCEBRANCH}" != refs/heads/release/* ]]; then
+        echo "Not a release branch build; versions are left as committed."
+        exit 0
+      fi
+
+      XYZ="${BUILD_SOURCEBRANCHNAME}"
+      if [[ ! "${XYZ}" =~ ^[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}$ ]]; then
+        echo "##vso[task.logissue type=warning]Release branch name ${XYZ} is not in the format X.Y.Z;" \
+          "versions are left as committed."
+        exit 0
+      fi
+
+      # Each part of an assembly or file version is a 16-bit number, and the compiler rejects 65535.
+      for PART in ${XYZ//./ }; do
+        if (( 10#${PART} > 65534 )); then
+          echo "##vso[task.logissue type=warning]Release ${XYZ} has a part above 65534;" \
+            "versions are left as committed."
+          exit 0
+        fi
+      done
+
+      if [ "${BUILD_REASON}" = "ResourceTrigger" ] && [[ "${TRIGGER_RUN_NAME}" =~ ^[0-9]{8}-[0-9]{4}$ ]]; then
+        STAMP="${TRIGGER_RUN_NAME}"
+        SOURCE="the Build_And_Push_All run"
+      else
+        STAMP=$(TZ=America/New_York date +%Y%m%d-%H%M)
+        SOURCE="this build"
+      fi
+
+      echo "Release ${XYZ}, stamped with the time of ${SOURCE}."
+      echo "##vso[task.setvariable variable=ASSEMBLY_VERSION]${XYZ}.0"
+      echo "##vso[task.setvariable variable=PRODUCT_VERSION]v${XYZ}-${STAMP}"
