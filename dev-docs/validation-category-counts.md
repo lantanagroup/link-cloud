@@ -201,7 +201,8 @@ Never deleted:
 
 ### Answering a cleanup request
 
-1. `RetentionCheckRequestedConsumer` reads a `RetentionCheckRequested` message.
+1. `RetentionCheckRequestedConsumer` reads a `RetentionCheckRequested` message. How it handles the
+   request is in `AbstractRetentionParticipant`, which it shares with MeasureEval.
 2. It runs the delete for each report in the request.
 3. `RetentionCompletionProducer` sends one `RetentionCheckComplete`. Its key is the cleanup id and
    its `ServiceName` is `Validation`.
@@ -212,6 +213,7 @@ links. This is what validation does in each situation:
 | Situation | What validation does |
 |---|---|
 | `Participants` lists services, and `Validation` is not one of them | Ignores the request. No reply. An empty or missing list means every service. |
+| The message is a retry that another service asked for | Ignores it. No reply. See *Retries* in [retention-events.md](retention-events.md#retries). |
 | The cleanup id was seen before (a re-send or a retry) | Processes it again. A report already cleaned up deletes nothing and is `Completed` with 0. |
 | One report fails | Carries on with the other reports. That report is `Failed`, with the rows deleted before the failure. The request is not retried. |
 | The database cannot be reached, or the reply cannot be sent | Retries the whole request through `RetentionCheckRequested-Retry`. No reply is sent while retries remain. |
@@ -260,8 +262,9 @@ Two situations get no useful reply. Report re-sends a request that is not answer
 - `ReportResultsDeletionServiceJpaTest` covers the retention delete, also on H2 in MSSQL mode. It
   uses real transactions and a schema with its foreign keys, so it catches a wrong delete order
   and a batch that fails part way.
-- `RetentionCheckRequestedConsumerTest` and `RetentionCompletionProducerTest` cover the situations
-  under *Answering a cleanup request*.
+- `AbstractRetentionParticipantTest` and `RetentionCompletionProducerTest`, in `Java/shared`, cover the
+  situations under *Answering a cleanup request*. `RetentionCheckRequestedConsumerTest` covers what is
+  validation's own.
 - `KafkaConfigTest` checks that validation can read a request on each of the three request topics
   and write the reply. The request samples are the ones the .NET contract test uses.
 - `GetReportValidationCategoryCountsTests` covers the BFF handler.
