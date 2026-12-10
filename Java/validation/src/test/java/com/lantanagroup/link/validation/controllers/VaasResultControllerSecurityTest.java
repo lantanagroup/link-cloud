@@ -1,6 +1,7 @@
 
 package com.lantanagroup.link.validation.controllers;
 
+import com.lantanagroup.link.shared.services.ReportRetentionGuard;
 import com.lantanagroup.link.validation.configs.MethodSecurityConfig;
 import com.lantanagroup.link.validation.records.PagedData;
 import com.lantanagroup.link.validation.services.RubricResultQueryService;
@@ -66,6 +67,9 @@ class VaasResultControllerSecurityTest {
         @MockBean
         private RubricResultQueryService resultQueryService;
 
+        @MockBean
+        private ReportRetentionGuard reportRetentionGuard;
+
         @AfterEach
         void signOut() {
             SecurityContextHolder.clearContext();
@@ -90,6 +94,8 @@ class VaasResultControllerSecurityTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.content").isEmpty());
 
+            verify(reportRetentionGuard).requireClinicalData("r1");
+
             verify(resultQueryService).findByReport(
                     "f1", "r1", null, pageable);
         }
@@ -105,7 +111,7 @@ class VaasResultControllerSecurityTest {
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.status").value(403));
 
-            verifyNoInteractions(resultQueryService);
+            verifyNoInteractions(reportRetentionGuard, resultQueryService);
         }
 
         @Test
@@ -118,7 +124,7 @@ class VaasResultControllerSecurityTest {
                             .param("reportId", "r1"))
                     .andExpect(status().isForbidden());
 
-            verifyNoInteractions(resultQueryService);
+            verifyNoInteractions(reportRetentionGuard, resultQueryService);
         }
 
         @Test
@@ -130,7 +136,7 @@ class VaasResultControllerSecurityTest {
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.status").value(401));
 
-            verifyNoInteractions(resultQueryService);
+            verifyNoInteractions(reportRetentionGuard, resultQueryService);
         }
 
         @Test
@@ -147,6 +153,7 @@ class VaasResultControllerSecurityTest {
                     .andExpect(status().isNotFound());
 
             verify(resultQueryService).findByRequestId(requestId);
+            verifyNoInteractions(reportRetentionGuard);
         }
     }
 
@@ -163,6 +170,9 @@ class VaasResultControllerSecurityTest {
 
         @MockBean
         private RubricResultQueryService resultQueryService;
+
+        @MockBean
+        private ReportRetentionGuard reportRetentionGuard;
 
         @AfterEach
         void signOut() {
@@ -185,6 +195,8 @@ class VaasResultControllerSecurityTest {
                             .param("reportId", "r1"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.content").isEmpty());
+
+            verify(reportRetentionGuard).requireClinicalData("r1");
 
             verify(resultQueryService).findByReport(
                     "f1", "r1", null, pageable);

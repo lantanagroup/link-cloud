@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.controllers;
 
+import com.lantanagroup.link.shared.services.ReportRetentionGuard;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.models.RubricResultDto;
 import com.lantanagroup.link.validation.models.RubricResultSummaryDto;
@@ -8,6 +9,9 @@ import com.lantanagroup.link.validation.records.PagedData;
 import com.lantanagroup.link.validation.services.RubricResultQueryService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -16,6 +20,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -24,6 +30,8 @@ import java.util.List;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -40,6 +48,9 @@ class VaasResultControllerTest {
 
     @MockBean
     private RubricResultQueryService resultQueryService;
+
+    @MockBean
+    private ReportRetentionGuard reportRetentionGuard;
 
     @Test
     @DisplayName("GET a known request id returns 200 with the mapped result DTO")
@@ -118,6 +129,13 @@ class VaasResultControllerTest {
                 .andExpect(jsonPath("$.size").value(20))
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.totalPages").value(1));
+
+        InOrder order = inOrder(reportRetentionGuard, resultQueryService);
+
+        order.verify(reportRetentionGuard).requireClinicalData("r1");
+
+        order.verify(resultQueryService).findByReport(
+                "f1", "r1", null, pageable);
     }
 
     @Test
@@ -217,7 +235,7 @@ class VaasResultControllerTest {
                         .param("reportId", "r1"))
                 .andExpect(status().isBadRequest());
 
-        verifyNoInteractions(resultQueryService);
+        verifyNoInteractions(reportRetentionGuard, resultQueryService);
     }
 
     @Test
@@ -226,7 +244,7 @@ class VaasResultControllerTest {
                         .param("facilityId", "f1"))
                 .andExpect(status().isBadRequest());
 
-        verifyNoInteractions(resultQueryService);
+        verifyNoInteractions(reportRetentionGuard, resultQueryService);
     }
 
     @Test
@@ -234,36 +252,102 @@ class VaasResultControllerTest {
         mockMvc.perform(get(BASE)
                         .param("facilityId", " ")
                         .param("reportId", "r1"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(
+                        MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail")
+                        .value("facilityId must not be blank"))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
 
         mockMvc.perform(get(BASE)
                         .param("facilityId", "f1")
                         .param("reportId", " "))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(
+                        MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail")
+                        .value("reportId must not be blank"))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
 
+        verifyNoInteractions(reportRetentionGuard, resultQueryService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "page, -1, page must be at least 0",
+            "size, 0, size must be between 1 and 100",
+            "size, 101, size must be between 1 and 100"
+    })
+    void rejectsInvalidPagination(
+            String parameter, String value, String expectedDetail)
+            throws Exception {
+
+        mockMvc.perform(get(BASE)
+                        .param("facilityId", "f1")
+                        .param("reportId", "r1")
+                        .param(parameter, value))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(
+                        MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value(expectedDetail))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
+
+        verifyNoInteractions(reportRetentionGuard, resultQueryService);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "The report's clinical data is pending deletion.",
+            "The report's clinical data has been removed."
+    })
+    void rejectsReportsWithUnavailableClinicalData(String reason)
+            throws Exception {
+
+        String expectedDetail =
+                reason + " " + ReportRetentionGuard.DOWNLOAD_REFUSED;
+
+        doThrow(new ResponseStatusException(
+                HttpStatus.CONFLICT, expectedDetail))
+                .when(reportRetentionGuard).requireClinicalData("r1");
+
+        mockMvc.perform(get(BASE)
+                        .param("facilityId", "f1")
+                        .param("reportId", "r1"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(
+                        MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.detail").value(expectedDetail))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
+
+        verify(reportRetentionGuard).requireClinicalData("r1");
         verifyNoInteractions(resultQueryService);
     }
 
     @Test
-    void rejectsInvalidPagination() throws Exception {
-        mockMvc.perform(get(BASE)
-                        .param("facilityId", "f1")
-                        .param("reportId", "r1")
-                        .param("page", "-1"))
-                .andExpect(status().isBadRequest());
+    void rejectsRequestWhenRetentionStatusCannotBeChecked()
+            throws Exception {
+
+        doThrow(new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                ReportRetentionGuard.STATUS_UNAVAILABLE_DETAIL))
+                .when(reportRetentionGuard).requireClinicalData("r1");
 
         mockMvc.perform(get(BASE)
                         .param("facilityId", "f1")
-                        .param("reportId", "r1")
-                        .param("size", "0"))
-                .andExpect(status().isBadRequest());
+                        .param("reportId", "r1"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(content().contentTypeCompatibleWith(
+                        MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.detail").value(
+                        ReportRetentionGuard.STATUS_UNAVAILABLE_DETAIL))
+                .andExpect(jsonPath("$.traceId").isNotEmpty());
 
-        mockMvc.perform(get(BASE)
-                        .param("facilityId", "f1")
-                        .param("reportId", "r1")
-                        .param("size", "101"))
-                .andExpect(status().isBadRequest());
-
+        verify(reportRetentionGuard).requireClinicalData("r1");
         verifyNoInteractions(resultQueryService);
     }
 }
