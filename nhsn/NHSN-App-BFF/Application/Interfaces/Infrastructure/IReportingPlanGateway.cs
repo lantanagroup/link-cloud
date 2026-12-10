@@ -9,6 +9,14 @@ namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Infrastructure;
 public interface IReportingPlanGateway
 {
     /// <summary>
+    /// The facility's reporting plan for the current period and the five after it, as DMRP holds
+    /// it. Periods with no plan on record are projected from the current enrollment and flagged.
+    /// A facility with no plan at all, or one Tenant does not know yet, answers no rows -- not an
+    /// error. This is a read: it never asks DMRP to refresh.
+    /// </summary>
+    Task<ReportingPlan> GetReportingPlanAsync(string facilityId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// A facility whose reporting plan measures are all unsupported in MeasureEval (or has no
     /// plan at all) answers an empty list -- not an error. Zero available measures is the honest
     /// state a facility can be in, not a failure to resolve one.

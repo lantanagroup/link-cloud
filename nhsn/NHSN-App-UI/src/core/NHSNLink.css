@@ -857,6 +857,19 @@
   padding: 2px 0;
 }
 
+/* Under the month name, so a projected period reads as one without a fourth column. */
+.nhsn-link__reporting-plan-projected {
+  display: block;
+  font-size: 11.5px;
+  color: var(--kendo-color-app-text-subtle, #5a5f69);
+}
+
+.nhsn-link__reporting-plan-note {
+  margin: 0 0 20px;
+  font-size: 12.5px;
+  color: var(--kendo-color-app-text-subtle, #5a5f69);
+}
+
 /* ---------------------------------------------- complete step summary list */
 
 .nhsn-link__summary-list {

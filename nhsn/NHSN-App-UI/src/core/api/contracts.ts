@@ -497,12 +497,18 @@ export interface AcquisitionLogEntry {
 
 // ---------------------------------------------------------------- reporting plan
 
+/** One reporting period of the facility's plan, as DMRP holds it. */
 export interface ReportingPlanRow {
-  month: string;
   year: number;
+  /** 1-12, as DMRP read the period in the facility's timezone. */
+  month: number;
+  /** The NHSN measures the facility reports in the period. Never empty. */
   measures: string[];
+  /** True when DMRP has no plan on record for the period and derived it from the current enrollment. */
+  projected: boolean;
 }
 
+/** Chronological. Empty when the facility has no plan on record yet. */
 export interface ReportingPlan {
   rows: ReportingPlanRow[];
 }

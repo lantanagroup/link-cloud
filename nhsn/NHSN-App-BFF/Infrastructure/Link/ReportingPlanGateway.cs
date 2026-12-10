@@ -20,6 +20,9 @@ internal sealed class ReportingPlanGateway : IReportingPlanGateway
     // periods, not an open-ended collection.
     private const int MaxPeriodsPageSize = 100;
 
+    // The Reporting Plan step's look-ahead: the current period and the five after it.
+    private const int LookAheadMonths = 6;
+
     // Matches Scripts/seed_data/seed-facility-105-monthly.ps1's fixed values.
     private const string AchMonthlyMeasureName = "NHSN Acute Care Hospital Monthly Initial Population";
     private const string AchMonthlyDqm = "NHSNAcuteCareHospitalMonthlyInitialPopulation";
@@ -42,6 +45,33 @@ internal sealed class ReportingPlanGateway : IReportingPlanGateway
         _dmrpClient = dmrpClient;
         _measureEvalClient = measureEvalClient;
         _logger = logger;
+    }
+
+    public async Task<ReportingPlan> GetReportingPlanAsync(string facilityId, CancellationToken cancellationToken = default)
+    {
+        // The window bounds the answer to LookAheadMonths periods, so one page of that size holds
+        // all of it. No refresh: that writes, and fails for a facility Tenant has not created yet --
+        // which is where a new facility is when it first reaches the Reporting Plan step.
+        var periodsResponse = await _dmrpClient.GetFacilityReportingPlanPeriodsAsync(
+            facilityId, monthsAhead: LookAheadMonths, pageSize: LookAheadMonths, cancellationToken: cancellationToken);
+        var periods = LinkResponseHandler.Require(periodsResponse, DmrpServiceName, nameof(GetReportingPlanAsync));
+
+        var rows = periods.Records
+            .Select(period => new ReportingPlanRow
+            {
+                Year = period.ReportingYear,
+                Month = period.ReportingMonth,
+                Measures = period.Measures
+                    .Where(measure => measure.IsReporting && !string.IsNullOrWhiteSpace(measure.Measure))
+                    .Select(measure => measure.Measure!)
+                    .Distinct(StringComparer.Ordinal)
+                    .ToList(),
+                Projected = period.IsProjected
+            })
+            .Where(row => row.Measures.Count > 0)
+            .ToList();
+
+        return new ReportingPlan {Rows = rows};
     }
 
     public async Task<IReadOnlyList<AvailableMeasure>> GetAvailableMeasuresAsync(string facilityId, CancellationToken cancellationToken = default)

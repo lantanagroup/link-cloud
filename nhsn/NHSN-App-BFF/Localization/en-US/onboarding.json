@@ -44,14 +44,10 @@
       "november": "November",
       "december": "December"
     },
-    "measures": {
-      "adultSepsis": "Adult Sepsis Bacteria & Fungemia",
-      "antimicrobialUseResistance": "Antimicrobial Use and Resistance (AU/AR)",
-      "cDifficile": "C. Difficile Infection",
-      "glycemicControl": "Glycemic Control",
-      "respiratoryPathogens": "Respiratory Pathogens Surveillance (RPS)"
-    },
-    "scheduleUnavailable": "The reporting plan schedule could not be retrieved. Enrollment cannot be completed until it is available."
+    "projected": "Projected",
+    "projectedNote": "Projected months assume your facility's current enrollment continues. They are not yet on record in your NHSN reporting plan.",
+    "noPlanOnRecord": "No reporting plan is on record for your facility yet. It will appear here once your facility is enrolled in NHSN measures. You can continue with onboarding.",
+    "scheduleUnavailable": "The reporting plan could not be retrieved. You can continue with onboarding and return to this step later."
   },
   "facilityInfo": {
     "title": "Facility Information",
