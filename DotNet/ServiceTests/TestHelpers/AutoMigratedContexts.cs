@@ -1,3 +1,4 @@
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Account.Persistence;
 using LantanaGroup.Link.Audit.Persistance;
 using LantanaGroup.Link.Census.Domain.Context;
@@ -27,8 +28,8 @@ public static class AutoMigratedContexts
             ["DataAcquisition"] = connectionString =>
                 new DataAcquisitionDbContext(Options<DataAcquisitionDbContext>(connectionString)),
             ["MockDmrpApi"] = connectionString =>
-                new ReportingPlanDbContext(Options<ReportingPlanDbContext>(connectionString)),
-            ["NhsnApp"] = connectionString => new NhsnAppDbContext(Options<NhsnAppDbContext>(connectionString)),
+                new ReportingPlanDbContext(Options<ReportingPlanDbContext>(connectionString, enableRetry: false)),
+            ["NhsnApp"] = connectionString => new NhsnAppDbContext(Options<NhsnAppDbContext>(connectionString, enableRetry: false)),
             ["Normalization"] = connectionString =>
                 new NormalizationDbContext(Options<NormalizationDbContext>(connectionString)),
             ["QueryDispatch"] = connectionString =>
@@ -51,10 +52,14 @@ public static class AutoMigratedContexts
         return Factories[name](connectionString);
     }
 
-    private static DbContextOptions<TContext> Options<TContext>(string connectionString) where TContext : DbContext
+    private static DbContextOptions<TContext> Options<TContext>(string connectionString, bool enableRetry = true) where TContext : DbContext
     {
         return new DbContextOptionsBuilder<TContext>()
-            .UseSqlServer(connectionString)
+            .UseSqlServer(connectionString, sql =>
+            {
+                if (enableRetry)
+                    sql.EnableLinkSqlServerRetry();
+            })
             .Options;
     }
 }

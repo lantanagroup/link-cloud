@@ -191,7 +191,7 @@ public sealed class NormalizationSqlServerFixture : IAsyncLifetime
             InitialCatalog = databaseName
         };
         ConnectionString = builder.ConnectionString;
-        var options = new DbContextOptionsBuilder<NormalizationDbContext>().UseSqlServer(ConnectionString).Options;
+        var options = new DbContextOptionsBuilder<NormalizationDbContext>().UseSqlServer(ConnectionString, sql => sql.EnableLinkSqlServerRetry()).Options;
         await using (var context = new NormalizationDbContext(options))
         {
             await context.Database.MigrateAsync();
@@ -225,7 +225,7 @@ public sealed class NormalizationSqlServerFixture : IAsyncLifetime
         }
 
         var side = SideConnectionString(databaseName);
-        var options = new DbContextOptionsBuilder<NormalizationDbContext>().UseSqlServer(side).Options;
+        var options = new DbContextOptionsBuilder<NormalizationDbContext>().UseSqlServer(side, sql => sql.EnableLinkSqlServerRetry()).Options;
         await using (var context = new NormalizationDbContext(options))
         {
             await context.Database.MigrateAsync();
