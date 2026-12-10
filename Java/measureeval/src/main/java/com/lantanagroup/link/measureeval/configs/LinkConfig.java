@@ -11,6 +11,7 @@ import lombok.Getter;
 import lombok.Setter;
 import org.hl7.fhir.r4.model.MeasureReport;
 import org.springframework.boot.context.properties.ConfigurationProperties;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -23,6 +24,7 @@ import java.util.function.Predicate;
 @Setter
 @Configuration
 @ConfigurationProperties("link")
+@EnableConfigurationProperties(RetentionSettings.class)
 public class LinkConfig {
     private String reportabilityPredicate;
     private boolean cqlDebug = false;

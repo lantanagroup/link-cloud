@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -36,6 +37,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -43,10 +46,12 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -407,6 +412,31 @@ class AbstractRetentionParticipantTest {
 
     // ---- Acknowledging. A request that could not be moved to -Retry or -Error, which includes one whose
     //      all-Failed reply could not be sent, must stay unacknowledged so that it is delivered again.
+
+    @Test
+    void longRequest_doesNotHoldUpTheListener_andIsAcknowledgedOnlyAfterTheReply() throws InterruptedException {
+        // The listener thread goes back to polling at once, so no request can outlast the consumer's poll interval.
+        CountDownLatch deleting = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        when(deletion.delete(FACILITY_ID, FIRST_REPORT, RetentionMode.SCRUB)).thenAnswer(invocation -> {
+            deleting.countDown();
+            finish.await();
+            return 1L;
+        });
+        Acknowledgment acknowledgment = mock(Acknowledgment.class);
+
+        participant.consume(record(request(RetentionMode.SCRUB, FIRST_REPORT)), acknowledgment);
+
+        assertTrue(deleting.await(10, TimeUnit.SECONDS));
+        verifyNothingSent();
+        verify(acknowledgment, never()).acknowledge();
+
+        finish.countDown();
+        participant.close(); // waits for the request to finish
+        InOrder order = inOrder(completionProducer, acknowledgment);
+        order.verify(completionProducer).send(anyString(), anyList());
+        order.verify(acknowledgment).acknowledge();
+    }
 
     @Test
     void requestThatCouldNotBeRecovered_isNotAcknowledged() {
