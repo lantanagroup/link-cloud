@@ -12,6 +12,8 @@ Related pages:
   participants' replies update it.
 - [retention-events.md](retention-events.md): the `RetentionCheckRequested` and `RetentionCheckComplete`
   messages.
+- [retention-report-participant.md](retention-report-participant.md): how Report answers those requests
+  itself, and what it deletes.
 - [report-retention-dates.md](report-retention-dates.md): the dates a report ages from.
 
 The eligibility rule is the one in
