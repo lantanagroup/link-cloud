@@ -4,7 +4,9 @@ resources:
     source: Build_And_Push_All
     trigger: true
 
-# Link.UI compiles in every project its Dockerfile copies, so a change to any of them rebuilds the image.
+# Link.UI compiles in every project its Dockerfile copies, and the Dockerfile also
+# copies Directory.Packages.props and nuget.config before restore. A change to any
+# of them rebuilds the image.
 trigger:
   branches:
     include:
@@ -13,6 +15,8 @@ trigger:
     - linkathon/*
   paths:
     include:
+    - Directory.Packages.props
+    - nuget.config
     - DotNet/Link.UI/*
     - DotNet/Shared/*
     - DotNet/Link.Authorization/*
