@@ -774,7 +774,7 @@ announceValidationMessage(t("onboarding:census.messages.incomplete"));
       role="group"
       aria-labelledby="census-frequency-label"
       aria-describedby="census-frequency-hint">
-      <label className="census-field-label" id="census-frequency-label" htmlFor="census-frequency-hours">
+      <label className="census-field-label" id="census-frequency-label">
         {t("onboarding:census.fields.frequencyLabel")}
         <RequiredAsterisk />
       </label>

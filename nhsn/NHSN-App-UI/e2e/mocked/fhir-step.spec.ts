@@ -63,25 +63,18 @@ test.describe('FHIR server information step', () => {
     await expect(onboarding.stepPanel).not.toContainText('Connection test succeeded.');
   });
 
-  test('the Days spinner carries a duplicated accessible name', async ({page}) => {
-    // Characterisation of a real a11y defect, not an endorsement.
-    //
-    // Hours and Minutes are named plainly; Days is named "Patient Resource Acquisition Lag
-    // Duration Patient Resource Acquisition Lag Duration Days". FhirStep.tsx:467 binds the
-    // *group's* label to the Days input with `htmlFor="lagDays"`, and that label contains its
-    // own text twice — once as text, once as the `InfoTooltip`'s `label` — so both copies land
-    // in the name, ahead of NumberField's own "Days". Hours and Minutes carry no `htmlFor`,
-    // which is why only Days is affected.
-    //
-    // The fix is to label the group with a plain element instead of a `<label htmlFor>` for
-    // one of its three inputs. When that lands this test fails; assert the plain name then.
+  test('names each lag duration spinner plainly, and the group by its heading', async ({page}) => {
+    // Days used to be named "Patient Resource Acquisition Lag Duration Patient Resource
+    // Acquisition Lag Duration Days": the group's heading was also bound to the Days input with
+    // `htmlFor`, and the heading holds its own text twice — once as text, once as the
+    // `InfoTooltip`'s name. The heading now names the group only, by its text alone
+    // (LEGLINK-1769).
+    await expect(page.getByRole('spinbutton', {name: 'Days', exact: true})).toBeVisible();
     await expect(page.getByRole('spinbutton', {name: 'Hours', exact: true})).toBeVisible();
     await expect(page.getByRole('spinbutton', {name: 'Minutes', exact: true})).toBeVisible();
-    await expect(page.getByRole('spinbutton', {name: 'Days', exact: true})).toHaveCount(0);
+    await expect(page.getByRole('spinbutton', {name: /Lag Duration/})).toHaveCount(0);
     await expect(
-      page.getByRole('spinbutton', {
-        name: /Patient Resource Acquisition Lag Duration Patient Resource Acquisition Lag Duration Days/
-      })
+      page.getByRole('group', {name: 'Patient Resource Acquisition Lag Duration', exact: true})
     ).toBeVisible();
   });
 });
