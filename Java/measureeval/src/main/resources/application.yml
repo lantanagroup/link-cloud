@@ -70,6 +70,12 @@ server:
 telemetry:
   exporterEndpoint: http://localhost:55690
 
+otel:
+  instrumentation:
+    # OpenTelemetryConfig registers the JVM runtime metrics; the starter would register them a second time.
+    runtime-telemetry:
+      enabled: false
+
 loki:
   enabled: true
   url: http://localhost:3100
@@ -83,9 +89,22 @@ springdoc:
 
 spring:
 
+  # Loads Azure App Configuration as a config source; "optional:" lets local runs start with it switched off.
+  # Deployed environments set SPRING_CONFIG_IMPORT=azureAppConfiguration, so an unreachable store stops startup.
+  config:
+    import: "optional:azureAppConfiguration"
+
   cloud:
     discovery:
       enabled: false
+    azure:
+      appconfiguration:
+        # Off for local runs; deployed pods switch it on and set the store endpoint through environment variables.
+        enabled: false
+        stores:
+          - selects:
+              - key-filter: '/'
+                label-filter: ',MeasureEval'
 
   application:
     name: measureeval

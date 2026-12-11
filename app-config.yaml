@@ -35,8 +35,8 @@ required:
 #   .NET  - a compile-time constant passed to AddExternalConfiguration(), e.g.
 #           LinkAdminConstants.ServiceName = "LinkAdminBFF"
 #           (DotNet/Shared/Application/Extensions/ExternalConfigurationExtension.cs:61)
-#   Java  - the label-filter in bootstrap.yml, e.g. ',MeasureEval'
-#           (Java/measureeval/src/main/resources/bootstrap.yml:9)
+#   Java  - the label-filter in application.yml, e.g. ',MeasureEval'
+#           (spring.cloud.azure.appconfiguration in Java/measureeval/src/main/resources/application.yml)
 # Each service selects unlabeled keys first, then its own label, so a labeled row
 # overrides an unlabeled one for that service only. Changing a label requires a redeploy.
 # The environments every required: true key must be present in. Each key is the suffix of its
@@ -1339,7 +1339,7 @@ $defs:
     properties:
       label:
         type: "string"
-        description: "The App Configuration label this service selects at startup. Hardcoded per service (a compile-time constant in .NET, the bootstrap.yml label-filter in Java, or the provider module in Node), so it cannot be changed without a redeploy. Must match exactly, including case and spaces."
+        description: "The App Configuration label this service selects at startup. Hardcoded per service (a compile-time constant in .NET, the application.yml label-filter in Java, or the provider module in Node), so it cannot be changed without a redeploy. Must match exactly, including case and spaces."
       runtime:
         type: "string"
         enum: ["dotnet", "java", "node"]
