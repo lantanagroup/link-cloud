@@ -31,12 +31,6 @@ public sealed class ApiHealthExecutionRunDocument
 
     /// <summary>TestRail runs that accepted this execution's results. Empty when nothing was published.</summary>
     public List<TestRailRunReference> TestRailRuns { get; set; } = [];
-    /// <summary>
-    /// False when this run must not publish to TestRail.
-    /// Older rows omit the field and still publish when TestRail is configured.
-    /// </summary>
-    [BsonDefaultValue(true)]
-    public bool PublishToTestRail { get; set; } = true;
 
     [BsonRepresentation(BsonType.DateTime)]
     public DateTimeOffset UpdatedAt { get; set; }

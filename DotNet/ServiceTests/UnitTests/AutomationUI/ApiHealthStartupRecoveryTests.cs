@@ -57,7 +57,6 @@ public class ApiHealthStartupRecoveryTests
         published.Error.Should().Be(Interrupted);
         published.StartedAt.Should().Be(startedAt);
         published.FinishedAt.Should().NotBeNull();
-        published.PublishToTestRail.Should().BeTrue();
         publisher.Verify(
             p => p.PublishApiHealthRunAsync(It.IsAny<ApiHealthTestRailPublishRequest>(), It.IsAny<CancellationToken>()),
             Times.Once);
@@ -108,41 +107,6 @@ public class ApiHealthStartupRecoveryTests
                 It.Is<ApiHealthTestRailPublishRequest>(request => request.RunId == runId && request.Cancelled),
                 It.IsAny<CancellationToken>()),
             Times.Once);
-    }
-
-    [Fact]
-    public async Task Interrupted_run_keeps_a_request_not_to_publish()
-    {
-        var runId = Guid.NewGuid();
-        ApiHealthTestRailPublishRequest? published = null;
-        var publisher = new Mock<ITestRailPublisher>();
-        publisher
-            .Setup(p => p.PublishApiHealthRunAsync(It.IsAny<ApiHealthTestRailPublishRequest>(), It.IsAny<CancellationToken>()))
-            .Callback<ApiHealthTestRailPublishRequest, CancellationToken>((request, _) => published = request)
-            .Returns(() => System.Threading.Tasks.Task.FromResult<IReadOnlyList<TestRailRunReference>>([]));
-
-        var store = new Mock<IApiHealthRunStore>();
-        store.Setup(s => s.GetActiveExecutionRunStatusAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new ApiHealthExecutionRunStatus
-            {
-                RunId = runId,
-                Scope = "All",
-                StartedAt = DateTimeOffset.UtcNow,
-                PublishToTestRail = false
-            });
-
-        var service = new ApiHealthStartupRecoveryService(
-            store.Object,
-            Mock.Of<IAutomationRunManager>(),
-            Mock.Of<ISnapshotStore>(),
-            publisher.Object,
-            NullLogger<ApiHealthStartupRecoveryService>.Instance);
-
-        await service.StartAsync(CancellationToken.None);
-
-        published.Should().NotBeNull();
-        published!.PublishToTestRail.Should().BeFalse();
-        published.RunId.Should().Be(runId);
     }
 
     [Fact]

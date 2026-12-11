@@ -1,7 +1,6 @@
 ﻿using System.Text.Json;
 using Automation.UI.Models.ApiHealth;
 using Automation.UI.Services.ApiHealth;
-using LantanaGroup.Link.Shared.Application.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -39,17 +38,14 @@ public sealed class ApiHealthRunsApiController(ApiHealthExecutionRunManager runM
     /// </summary>
     [HttpPost("start-all-for-pipeline")]
     [Authorize(Policy = "ApiBearerPolicy")]
-    [ValidateAntiForgeryOrBearerToken]
-    public async Task<IActionResult> StartAllForPipeline(
-        [FromQuery] bool? publishToTestRail,
-        CancellationToken cancellationToken)
+    public async Task<IActionResult> StartAllForPipeline(CancellationToken cancellationToken)
     {
-        return await StartAllCore(cancellationToken, publishToTestRail != false);
+        return await StartAllCore(cancellationToken);
     }
 
-    private async Task<IActionResult> StartAllCore(CancellationToken cancellationToken, bool publishToTestRail = true)
+    private async Task<IActionResult> StartAllCore(CancellationToken cancellationToken)
     {
-        var runId = await runManager.StartAllAsync(publishToTestRail);
+        var runId = await runManager.StartAllAsync();
         cancellationToken.ThrowIfCancellationRequested();
 
         return CreatedAtAction(nameof(GetStatus), new { runId }, new

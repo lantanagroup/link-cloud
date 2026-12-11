@@ -411,35 +411,6 @@ public class ApiHealthExecutionRunManagerTests
         captured.RunId.Should().Be(runId);
         captured.Cancelled.Should().BeTrue();
         captured.Failed.Should().BeTrue();
-        captured.PublishToTestRail.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task Start_all_can_tell_the_publisher_not_to_publish()
-    {
-        var published = new TaskCompletionSource<ApiHealthTestRailPublishRequest>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
-        var publisher = new Mock<ITestRailPublisher>();
-        publisher
-            .Setup(p => p.PublishApiHealthRunAsync(It.IsAny<ApiHealthTestRailPublishRequest>(), It.IsAny<CancellationToken>()))
-            .Callback<ApiHealthTestRailPublishRequest, CancellationToken>((request, _) => published.TrySetResult(request))
-            .Returns(() => System.Threading.Tasks.Task.FromResult<IReadOnlyList<TestRailRunReference>>([]));
-
-        var manager = new ApiHealthExecutionRunManager(
-            new ApiEndpointRegistry([new TestServiceSuite(TestServiceName, CreateResults(passed: true, responseBody: "{}"))]),
-            new TestSeedOrchestrator(),
-            new ApiHealthSeedContextAccessor(),
-            new TestApiHealthRunStore(),
-            CreateDefaultHttpClientFactory(),
-            CreateConfiguration(),
-            publisher.Object,
-            NullLogger<ApiHealthExecutionRunManager>.Instance);
-
-        var runId = await manager.StartAllAsync(publishToTestRail: false);
-        var captured = await published.Task.WaitAsync(TimeSpan.FromSeconds(5));
-
-        captured.RunId.Should().Be(runId);
-        captured.PublishToTestRail.Should().BeFalse();
     }
 
     [Fact]

@@ -127,12 +127,6 @@ public class StartScenarioRequest : IValidatableObject
     public bool FailRunOnBenchmark { get; set; }
 
     /// <summary>
-    /// When false, this run does not publish to TestRail.
-    /// Null follows Automation:TestRail:Enabled.
-    /// </summary>
-    public bool? PublishToTestRail { get; set; }
-
-    /// <summary>
     /// Cross-field validation. Rejects inverted report windows
     /// (<see cref="ReportPeriodStart"/> &gt; <see cref="ReportPeriodEnd"/>) at the request
     /// boundary so that invalid windows are never forwarded to

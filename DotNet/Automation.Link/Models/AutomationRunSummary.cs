@@ -41,11 +41,6 @@ public class AutomationRunSummary
     public string? GeneratedTemplateSetHash { get; set; }
     /// <summary>TestRail runs that accepted this automation run's results. Empty when nothing was published.</summary>
     public List<TestRailRunReference> TestRailRuns { get; set; } = [];
-    /// <summary>
-    /// False when this run must not publish to TestRail.
-    /// Older rows omit the field and still publish when TestRail is configured.
-    /// </summary>
-    public bool PublishToTestRail { get; set; } = true;
     public IReadOnlyList<string> Logs { get; set; } = [];
 }
 

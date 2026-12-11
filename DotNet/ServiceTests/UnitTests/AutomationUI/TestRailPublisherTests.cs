@@ -108,43 +108,6 @@ public class TestRailPublisherTests
     }
 
     [Fact]
-    public async Task Run_that_opts_out_does_not_call_TestRail_even_when_configured()
-    {
-        var api = new Mock<ITestRailApiClient>(MockBehavior.Strict);
-        var scenarioId = Guid.NewGuid();
-        var scenarios = new Mock<IScenarioStore>(MockBehavior.Strict);
-        var store = new Mock<IApiHealthRunStore>(MockBehavior.Strict);
-        var definition = new ApiEndpointDefinition
-        {
-            ServiceName = "Tenant",
-            EndpointName = "Create Facility",
-            TestRailCaseId = 42
-        };
-        var publisher = CreatePublisher(
-            api.Object,
-            ConfiguredOptions(),
-            scenarios.Object,
-            apiHealthStore: store.Object,
-            registry: new ApiEndpointRegistry([new FakeSuite(definition)]));
-
-        var scenario = await publisher.PublishScenarioRunAsync(SampleScenarioRequest() with
-        {
-            ScenarioId = scenarioId,
-            PublishToTestRail = false
-        });
-        var apiHealth = await publisher.PublishApiHealthRunAsync(SampleApiHealthRequest() with
-        {
-            PublishToTestRail = false
-        });
-
-        scenario.Should().BeEmpty();
-        apiHealth.Should().BeEmpty();
-        api.VerifyNoOtherCalls();
-        scenarios.VerifyNoOtherCalls();
-        store.VerifyNoOtherCalls();
-    }
-
-    [Fact]
     public async Task Missing_case_id_is_noop()
     {
         var api = new Mock<ITestRailApiClient>(MockBehavior.Strict);

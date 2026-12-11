@@ -140,7 +140,6 @@ public sealed class MongoSnapshotStore : ISnapshotStore
             Builders<AutomationRunDocument>.Update.Set(r => r.Error, summary.Error),
             Builders<AutomationRunDocument>.Update.Set(r => r.RetentionNotice, summary.RetentionNotice),
             Builders<AutomationRunDocument>.Update.Set(r => r.FailureDetails, summary.FailureDetails?.ToList() ?? []),
-            Builders<AutomationRunDocument>.Update.Set(r => r.PublishToTestRail, summary.PublishToTestRail),
             Builders<AutomationRunDocument>.Update.Set(r => r.FacilityId, facilityId ?? string.Empty),
             Builders<AutomationRunDocument>.Update.Set(r => r.ReportId, reportId ?? string.Empty),
             Builders<AutomationRunDocument>.Update.Set(r => r.IsActive, hasIdentifiers && summary.Status.IsInProgress() && summary.Status != AutomationRunStatus.CollectingMetrics),
@@ -654,7 +653,6 @@ public sealed class MongoSnapshotStore : ISnapshotStore
             GeneratedTemplateCacheScenarioKey = doc.GeneratedTemplateCacheScenarioKey,
             GeneratedTemplateSetHash = doc.GeneratedTemplateSetHash,
             TestRailRuns = TestRailRunLinks.Copy(doc.TestRailRuns),
-            PublishToTestRail = doc.PublishToTestRail,
             Logs = []
         };
     }

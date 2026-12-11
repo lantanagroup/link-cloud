@@ -39,7 +39,6 @@ public sealed class AutomationRunsApiController(
             return NotFound(new { error = $"Scenario {request.ScenarioId} not found." });
 
         var startRequest = StartScenarioRequest.FromScenario(scenario);
-        startRequest.PublishToTestRail = request.PublishToTestRail;
 
         Guid runId;
         try
@@ -343,12 +342,6 @@ public sealed class AutomationRunsApiController(
         /// Optional.
         /// </summary>
         public string? Source { get; set; }
-
-        /// <summary>
-        /// When false, this run does not publish to TestRail.
-        /// Omit the property, or send true, to follow Automation:TestRail:Enabled.
-        /// </summary>
-        public bool? PublishToTestRail { get; set; }
     }
 
     public sealed class RunStatusResponse

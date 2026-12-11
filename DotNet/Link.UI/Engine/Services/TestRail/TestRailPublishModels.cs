@@ -20,12 +20,6 @@ public sealed record ScenarioTestRailPublishRequest
 
     public DateTimeOffset? StartedAt { get; init; }
     public DateTimeOffset? FinishedAt { get; init; }
-
-    /// <summary>
-    /// When false, this run does not publish to TestRail even if TestRail is configured.
-    /// True follows Automation:TestRail:Enabled.
-    /// </summary>
-    public bool PublishToTestRail { get; init; } = true;
 }
 
 public sealed record ApiHealthTestRailPublishRequest
@@ -38,12 +32,6 @@ public sealed record ApiHealthTestRailPublishRequest
     public string? Error { get; init; }
     public DateTimeOffset StartedAt { get; init; }
     public DateTimeOffset? FinishedAt { get; init; }
-
-    /// <summary>
-    /// When false, this run does not publish to TestRail even if TestRail is configured.
-    /// True follows Automation:TestRail:Enabled.
-    /// </summary>
-    public bool PublishToTestRail { get; init; } = true;
 }
 
 public sealed class TestRailCaseResult

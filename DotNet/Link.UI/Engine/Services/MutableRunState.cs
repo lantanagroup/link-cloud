@@ -58,8 +58,6 @@ internal sealed class MutableRunState(
     public CancellationTokenSource RunCancellation { get; } = new();
     public bool CancelRequested { get; set; }
     public int TestRailPublished;
-    /// <summary>False when the start request said this run must not publish to TestRail.</summary>
-    public bool PublishToTestRail { get; set; } = true;
     public List<TestRailRunReference> TestRailRuns { get; } = [];
     public Task? ExecutionTask { get; set; }
     public FhirDataLoader? FhirDataLoader { get; set; }
