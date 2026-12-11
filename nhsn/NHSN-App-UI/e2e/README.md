@@ -195,7 +195,6 @@ than relaxed. The current set:
 | Spec | What it pins |
 |---|---|
 | `draft-persistence.spec.ts` | a step transition does not persist the draft (see below) |
-| `fhir-step.spec.ts` | the Days spinner's accessible name is doubled |
 | `census-step.spec.ts` | the 24-hour frequency ceiling is unreachable from the inputs: 0-23h and 0-59m cap the total at 1,439, one minute under the 1,440 that `frequencyTooLong` exists to catch |
 | `location-org-step.spec.ts` | `locationOrg.noneAdded` and `errors.invalidFhirPath` are copy that no component renders, and switching resolution method silently discards the rows of the method left behind |
 | `hsloc-step.spec.ts` | rows hydrate from `getHslocMappings`, so a facility whose mappings are saved still arrives at one empty row in mock mode; and the reference pane's "select a code" prompt is unreachable except with zero search matches, because an effect auto-selects the first row |

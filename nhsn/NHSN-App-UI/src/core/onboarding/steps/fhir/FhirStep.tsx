@@ -461,9 +461,13 @@ export function FhirStep({onNext, onBack}: StepProps) {
           </div>
           </div>
 
+          {/* The heading names the group, and only the group: it is not also bound to Days with
+              `htmlFor`, and the id sits on its text alone, so neither the group nor Days is
+              announced with the heading twice over (the tooltip button carries the same text
+              as its own name). LEGLINK-1769. */}
           <div className="form-group" role="group" aria-labelledby="fhir-lag-duration-label">
-            <label id="fhir-lag-duration-label" htmlFor="lagDays">
-              {t('onboarding:fhirServerInfo.fields.lagLabel')}
+            <label>
+              <span id="fhir-lag-duration-label">{t('onboarding:fhirServerInfo.fields.lagLabel')}</span>
               <RequiredAsterisk />
               <InfoTooltip
                 label={t('onboarding:fhirServerInfo.fields.lagLabel')}

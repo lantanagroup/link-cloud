@@ -236,9 +236,10 @@
   font-weight: 600;
   margin-bottom: 6px;
   color: var(--census-gray-800);
-  /* This heading is `for`-bound to the Hours input below it so screen
-     readers still announce the association, but clicking the caption text
-     itself shouldn't focus that field - only the input should. */
+  /* This heading names the Hours/Minutes group through `aria-labelledby`
+     and is bound to neither input, so each input keeps its own name
+     (LEGLINK-1769). `pointer-events` is a leftover from when it was
+     `for`-bound to Hours; it keeps the caption inert, as before. */
   pointer-events: none;
 }
 
