@@ -656,6 +656,10 @@ services:
       description: "The cron expression defining how often data acquisition jobs should run."
       required: false
       defaultValue: "0/10 * * * * ?"
+    - key: "FhirServerConnection:AllowInternalAddresses"
+      description: "Permits FHIR server hosts on internal addresses (loopback, private, link-local and cloud metadata) in the onboarding connection test. For local and test stacks whose FHIR server is inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for both DataAcquisition and NHSNAppBFF. Defaults to false. See dev-docs/fhir-connection-test.md."
+      required: false
+      defaultValue: "false"
     - key: "FhirSearch:PageSize"
       description: "FHIR result page size sent as _count when a search does not already set one. This is not filter-ID chunking (ResourceIdsParameter Paged). Values less than 1 fall back to 100. HAPI may cap this at max_page_size (often 200)."
       required: false
@@ -871,6 +875,10 @@ services:
       required: true
       sensitive: true
   NHSNAppBFF:
+    - key: "FhirServerConnection:AllowInternalAddresses"
+      description: "Permits FHIR server hosts on internal addresses (loopback, private, link-local and cloud metadata) in the onboarding connection test, and when its URL is saved. For local and test stacks whose FHIR server is inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for both DataAcquisition and NHSNAppBFF. Defaults to false. See dev-docs/fhir-connection-test.md."
+      required: false
+      defaultValue: "false"
     - key: "NhsnJwt:Issuer"
       description: "Issuer the NHSN-App-BFF requires on NHSN App JWTs. Required in deployed environment stores; local Docker Compose supplies NhsnJwt__Issuer instead. The service rejects a blank issuer during startup."
       required: true

@@ -31,11 +31,13 @@ using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Extensions.Caching;
 using LantanaGroup.Link.Shared.Application.Extensions.ExternalServices;
 using LantanaGroup.Link.Shared.Application.Extensions.Quartz;
+using LantanaGroup.Link.Shared.Application.Extensions.Security;
 using LantanaGroup.Link.Shared.Application.Factories;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Services;
+using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Domain.Repositories.Implementations;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interceptors;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
@@ -99,7 +101,7 @@ public static class GeneralStartupExtensions
 
         builder.RegisterCacheService();
         builder.Services.AddPipelineAbortRegistry(builder.Configuration);
-        builder.Services.RegisterHittpClient();
+        builder.Services.RegisterHittpClient(builder.Configuration);
         builder.Services.RegisterFhirAuthHandlers();
         builder.Services.RegisterExceptionHandlers();
         builder.Services.RegisterRepositories();
@@ -238,13 +240,24 @@ public static class GeneralStartupExtensions
         builder.Services.AddSingleton<ICacheService, RedisCacheService>();
     }
 
-    public static void RegisterHittpClient(this IServiceCollection services)
+    public static void RegisterHittpClient(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddFhirHostGuard(configuration);
+
+        // Its only caller sends this to a URL a facility user typed. See dev-docs/fhir-connection-test.md.
         services.AddHttpClient("FhirHttpClient")
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler()
+            .ConfigurePrimaryHttpMessageHandler(serviceProvider =>
             {
-                // FhirClient configures its internal HttpClient this way
-                AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip
+                var hostGuard = serviceProvider.GetRequiredService<IFhirHostGuard>();
+
+                return new SocketsHttpHandler
+                {
+                    // FhirClient configures its internal HttpClient this way
+                    AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip,
+                    AllowAutoRedirect = false,
+                    ConnectCallback = (context, cancellationToken) =>
+                        hostGuard.ConnectAsync(context.DnsEndPoint, cancellationToken)
+                };
             });
     }
 

@@ -9,6 +9,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Exceptions;
 using LantanaGroup.Link.Nhsn.App.Bff.Persistence;
 using LantanaGroup.Link.Nhsn.App.Bff.Settings;
+using LantanaGroup.Link.Shared.Application.Services.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -22,6 +23,7 @@ public class FacilityAdministrationService : IFacilityAdministrationService
     private readonly IFacilityGateway _facilityGateway;
     private readonly IFhirConfigurationGateway _fhirConfigurationGateway;
     private readonly IQueryDispatchGateway _queryDispatchGateway;
+    private readonly IFhirHostGuard _fhirHostGuard;
 
     public FacilityAdministrationService(
         NhsnAppDbContext dbContext,
@@ -29,7 +31,8 @@ public class FacilityAdministrationService : IFacilityAdministrationService
         IFacilityWriteLock writeLock,
         IFacilityGateway facilityGateway,
         IFhirConfigurationGateway fhirConfigurationGateway,
-        IQueryDispatchGateway queryDispatchGateway)
+        IQueryDispatchGateway queryDispatchGateway,
+        IFhirHostGuard fhirHostGuard)
     {
         _dbContext = dbContext;
         _userContext = userContext;
@@ -37,6 +40,7 @@ public class FacilityAdministrationService : IFacilityAdministrationService
         _facilityGateway = facilityGateway;
         _fhirConfigurationGateway = fhirConfigurationGateway;
         _queryDispatchGateway = queryDispatchGateway;
+        _fhirHostGuard = fhirHostGuard;
     }
 
     public async Task<FacilitySummaryResponse?> UpdateFacilityOnboardingAsync(string facilityId, UpdateFacilityOnboardingRequest request, CancellationToken cancellationToken = default)
@@ -132,6 +136,15 @@ public class FacilityAdministrationService : IFacilityAdministrationService
                 "FhirServerBaseUrl must be a valid absolute URL using http or https with a real host.");
         }
 
+        // The connection test refuses these too, but nothing makes a caller run it before saving.
+        if (await _fhirHostGuard.IsBlockedAsync(new Uri(request.FhirServerBaseUrl).IdnHost, cancellationToken))
+        {
+            throw new InvalidFhirConfigurationException(
+                facilityId,
+                "invalidFhirServerBaseUrl",
+                "FhirServerBaseUrl must not point to an internal address.");
+        }
+
         if (request.MaxConcurrentRequests < 1)
         {
             throw new InvalidOperationException("MaxConcurrentRequests must be 1 or greater.");
@@ -213,8 +226,7 @@ public class FacilityAdministrationService : IFacilityAdministrationService
         return new ConnectionResult
         {
             Success = probe.IsConnected,
-            MessageKey = probe.IsConnected ? "fhirServerInfo.messages.testSuccess" : "fhirServerInfo.messages.testFailure",
-            Detail = probe.Detail
+            MessageKey = probe.IsConnected ? "fhirServerInfo.messages.testSuccess" : "fhirServerInfo.messages.testFailure"
         };
     }
 
