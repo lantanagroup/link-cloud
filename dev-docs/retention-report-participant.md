@@ -20,12 +20,20 @@ The count in the reply is the number of files deleted.
 A purge deletes the same files as a scrub. Report's rows go last, after every participant has answered
 (LEGLINK-1319).
 
-Two things outlive a cleanup in the database:
+These tables have rows for each patient, and all of them outlive a scrub unchanged:
 
-- **`ReportResource` rows**, with their patient and resource ids.
-- **The stored file locations**: `PayloadRootUri`, `AggregateReportUri`, `AggregateReportBlobName`,
-  `MeasureReportUri` and `MeasureReportFileName`. They point at files that are gone. Code that follows them
-  must check `RetentionStatus` first. `PayloadRootUri` is needed to process a report again.
+| Table | What it holds for a patient |
+|---|---|
+| `ReportEntry` | The patient id, reporting, submission and validation statuses, an error message, and the bundle's location |
+| `EntryMeasureReport` | For each measure: the measure report's id, status and file location |
+| `ResourceCount` | For each measure report: the number of resources of each type |
+| `MeasureReportPopulation` | For each population: the measure report's id and the population count. No patient id. |
+| `ReportEntryMappingOutcome` | The patient id, the mapping statuses, and JSON details that name the patient's locations and list the codes that were or were not mapped |
+| `ReportResource` | The patient id, and the type and id of each resource in the patient's measure reports. Not written since 0.6, so only older reports have rows. |
+
+The stored file locations also stay: `PayloadRootUri`, `AggregateReportUri`, `AggregateReportBlobName`,
+`MeasureReportUri` and `MeasureReportFileName`. They point at files that are gone. Code that follows them must
+check `RetentionStatus` first. `PayloadRootUri` is needed to process a report again.
 
 The delete is only as permanent as the storage account makes it. With blob soft delete or versioning enabled,
 Azure keeps a copy after Report's delete.
