@@ -500,21 +500,8 @@
 <div class="row">
     <div class="col-md-8">
         
-        <p>Spring Boot uses two main YAML configuration files:</p>
-<ul>
-<li><code>bootstrap.yml</code>
-<ul>
-<li>Loaded before application.yml during the startup process.</li>
-<li>Used for early-stage configuration that is required before the main application context is loaded.</li>
-</ul>
-</li>
-<li><code>application.yml</code>
-<ul>
-<li>Loaded after bootstrap.yml, within the main application context.</li>
-</ul>
-</li>
-</ul>
-<p>Some properties may want to be put in environment-specific configuration files with the naming convention <code>bootstrap-ENV.yml</code> and <code>application-ENV.yml</code>. For example, there may be <code>bootstrap-dev.yml</code> and <code>bootstrap-prod.yml</code>. At deployment-time, you can specify an environment variable <code>SPRING_PROFILES_ACTIVE</code> to indicate whether to load <code>dev</code> or <code>prod</code> on top of the default configurations.</p>
+        <p>Each Java service is configured in its <code>application.yml</code>. Azure App Configuration is loaded as an additional config source through <code>spring.config.import: "optional:azureAppConfiguration"</code>, with its settings under <code>spring.cloud.azure.appconfiguration</code> in the same file (switched off there for local runs). The services no longer use <code>bootstrap.yml</code>: Spring Cloud Azure App Configuration 6 does not read it.</p>
+<p>Some properties may want to be put in environment-specific configuration files with the naming convention <code>application-ENV.yml</code>. For example, there may be <code>application-dev.yml</code> and <code>application-prod.yml</code>. At deployment-time, you can specify an environment variable <code>SPRING_PROFILES_ACTIVE</code> to indicate whether to load <code>dev</code> or <code>prod</code> on top of the default configurations.</p>
 <p>To convert a property name in the canonical-form to an environment variable name you can follow these rules:</p>
 <ul>
 <li>Replace dots (.) with underscores (_).</li>
