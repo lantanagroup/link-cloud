@@ -37,6 +37,7 @@ public sealed class ApiHealthRunsApiController(IApiHealthExecutionRunManager run
     /// </summary>
     [HttpPost("start-all-for-pipeline")]
     [Authorize(Policy = "ApiBearerPolicy")]
+    // codeql[cs/web/missing-token-validation] Bearer-only pipeline start. A browser cookie does not authenticate this action.
     public async Task<IActionResult> StartAllForPipeline(
         [FromQuery] bool? publishToTestRail,
         CancellationToken cancellationToken)
