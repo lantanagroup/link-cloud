@@ -35,8 +35,8 @@ required:
 #   .NET  - a compile-time constant passed to AddExternalConfiguration(), e.g.
 #           LinkAdminConstants.ServiceName = "LinkAdminBFF"
 #           (DotNet/Shared/Application/Extensions/ExternalConfigurationExtension.cs:61)
-#   Java  - the label-filter in bootstrap.yml, e.g. ',MeasureEval'
-#           (Java/measureeval/src/main/resources/bootstrap.yml:9)
+#   Java  - the label-filter in application.yml, e.g. ',MeasureEval'
+#           (Java/measureeval/src/main/resources/application.yml:107)
 # Each service selects unlabeled keys first, then the label in serviceMeta, so a labeled
 # row overrides an unlabeled one for every service that selects that label. Link.UI and
 # Automation.UI both select "Link Automation UI". Changing a label requires a redeploy.
@@ -395,7 +395,7 @@ global:
     required: true
     consumers: ["Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Report", "Submission"]
   - key: "KafkaListenerHealth:MaxBusyTime"
-    description: "How long a Kafka listener may spend on one message before the liveness check at /health/live reports the service Unhealthy. An ISO 8601 duration such as PT10M. A listener waiting for messages is healthy however long it waits. See dev-docs/kafka-listener-loops.md."
+    description: "How long a Kafka listener may spend on one message before the liveness check at /health/live reports the service Unhealthy. An ISO 8601 duration such as PT10M. A listener waiting for messages is healthy however long it waits. Report ships PT30M, because it may spend 15 minutes on one retention request; a value set for Report must stay above that. See dev-docs/kafka-listener-loops.md."
     required: false
     defaultValue: "PT10M"
     consumers: ["Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission"]
@@ -1134,6 +1134,10 @@ services:
       description: "The most reports one retention cleanup may hold. A scheduled check with more eligible reports splits them across several cleanups, each its own RetentionCheckRequested message, so no participant gets a request too large to finish within its Kafka poll interval. A whole number from 1 to 1000; the upper limit keeps one request message near 350 KB, under Kafka's default 1 MB message size. Read at startup; an invalid value stops the retention check, as for Retention:Window."
       required: false
       defaultValue: "25"
+    - key: "Retention:Participant:BlobDeleteParallelism"
+      description: "How many of a report's files Report deletes from internal blob storage at once while it answers a RetentionCheckRequested message. A whole number from 1 to 128. Raise it if large reports take too long to clean up; lower it if the storage account throttles. Read at startup. An invalid value falls back to the default and Report logs an error at startup."
+      required: false
+      defaultValue: "16"
   Submission:
     - key: "SubmissionServiceConfig:SubmissionDirectory"
       description: "The local or network path where submission files are stored."
@@ -1340,7 +1344,7 @@ $defs:
     properties:
       label:
         type: "string"
-        description: "The App Configuration label this service selects at startup. Hardcoded per service (a compile-time constant in .NET, the bootstrap.yml label-filter in Java, or the provider module in Node), so it cannot be changed without a redeploy. Must match exactly, including case and spaces. More than one service may select the same label. Link.UI and Automation.UI both select Link Automation UI."
+        description: "The App Configuration label this service selects at startup. Hardcoded per service (a compile-time constant in .NET, the application.yml label-filter in Java, or the provider module in Node), so it cannot be changed without a redeploy. Must match exactly, including case and spaces. More than one service may select the same label. Link.UI and Automation.UI both select Link Automation UI."
       runtime:
         type: "string"
         enum: ["dotnet", "java", "node"]

@@ -33,7 +33,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * The mechanism in a {@code @WebMvcTest} slice, set up as the Validation controller tests are: the slice applies
  * the auto-configuration, starts with no Kafka configuration, and a marked request still succeeds.
  */
-// Shared has no bootstrap.yml; App Configuration is switched off here as each service's bootstrap.yml does.
+// Shared has no application.yml; App Configuration is switched off here as each service's application.yml does.
 @WebMvcTest(controllers = SliceController.class, properties = {
         "link.audit.service-name=Test",
         "spring.cloud.azure.appconfiguration.enabled=false"})
