@@ -22,9 +22,11 @@ Link 0.8.1 (cqf-fhir 4.5.1) did not convert these values back, so it was not aff
 ## What MeasureEval does
 
 `MeasureEvaluator.buildRepository` runs `EmptyListEntryRemover` over each resource in the evaluation
-data. The remover walks every element, including backbone elements, extensions and contained
-resources. In each element that can repeat, it removes the primitive entries whose `isEmpty()` is
-true: no value (or only whitespace), no id and no extension. These entries carry no information.
+data. The remover walks every element, including backbone elements, choice elements, extensions and
+contained resources. It does not go into the extensions of a primitive element, such as an extension
+on `birthDate`: the NHSN CQL copies no lists from there. In each element that can repeat, it removes
+the primitive entries whose `isEmpty()` is true: no value (or only whitespace), no id and no
+extension. These entries carry no information.
 
 - An entry with an id or an extension is kept, as is a blank single-valued element such as a blank
   `family`. The engine does not turn those into a `null` list item.

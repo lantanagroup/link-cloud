@@ -1,8 +1,11 @@
 package com.lantanagroup.link.measureeval.utils;
 
 import ca.uhn.fhir.context.FhirContext;
+import org.hl7.fhir.r4.model.Address;
+import org.hl7.fhir.r4.model.HumanName;
 import org.hl7.fhir.r4.model.Location;
 import org.hl7.fhir.r4.model.MedicationRequest;
+import org.hl7.fhir.r4.model.Observation;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.PrimitiveType;
 import org.hl7.fhir.r4.model.Resource;
@@ -88,6 +91,26 @@ class EmptyListEntryRemoverTests {
         Location location = (Location) request.getContained().get(0);
         assertEquals(List.of("ICU"), values(location.getAlias()));
         assertEquals(1, request.getDosageInstructionFirstRep().getTiming().getEvent().size());
+    }
+
+    @Test
+    void removeFrom_entriesInExtensionsAndChoiceElements_removesThem() {
+        Observation observation = parse(Observation.class, """
+                {"resourceType":"Observation","id":"o1","status":"final","code":{"text":"x"},
+                 "extension":[{"url":"http://example.org/n","valueHumanName":{"given":["A",""]}}],
+                 "modifierExtension":[{"url":"http://example.org/m",
+                     "extension":[{"url":"a","valueAddress":{"line":["1"," "]}}]}],
+                 "effectiveTiming":{"event":["2022-01-01",null]}}
+                """);
+
+        int removed = EmptyListEntryRemover.removeFrom(fhirContext, observation);
+
+        assertEquals(3, removed);
+        HumanName name = (HumanName) observation.getExtension().get(0).getValue();
+        assertEquals(List.of("A"), values(name.getGiven()));
+        Address address = (Address) observation.getModifierExtension().get(0).getExtension().get(0).getValue();
+        assertEquals(List.of("1"), values(address.getLine()));
+        assertEquals(1, observation.getEffectiveTiming().getEvent().size());
     }
 
     @Test

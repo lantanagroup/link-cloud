@@ -22,7 +22,8 @@ public final class EmptyListEntryRemover {
 
     /**
      * Removes the empty entries from every repeating primitive element in the resource, at any depth,
-     * including in contained resources. The resource is changed in place.
+     * including in extensions and contained resources. Extensions on a primitive element are not
+     * walked. The resource is changed in place.
      *
      * @return the number of entries removed
      */
