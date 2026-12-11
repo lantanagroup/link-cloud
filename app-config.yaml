@@ -530,6 +530,19 @@ services:
       description: "Request headers the Admin BFF accepts cross-origin, used because AllowAllHeaders is false under this label. Includes Authorization and Set-Cookie, which its cookie-based authentication needs."
       required: true
       consumers: ["AdminBFF"]
+    # Link.UI proxies sign-in to the BFF from its own host. See dev-docs/link-ui-sign-in.md.
+    - key: "ForwardedHeaders:AllowedHosts"
+      description: "Hosts whose X-Forwarded-Host header the Admin BFF applies, stored element by element (ForwardedHeaders:AllowedHosts:0, :1, ...). List each host that proxies sign-in to the BFF, such as the Link.UI host, so the OpenID Connect redirect URI and callback use that host. When unset, X-Forwarded-Host is ignored, as before. A host not listed is ignored. Listing a host does not trust the proxy that sent the header. Each listed host also needs its /api/signin-oidc redirect URI registered with the identity provider."
+      required: false
+      consumers: ["AdminBFF"]
+    - key: "ForwardedHeaders:KnownProxies"
+      description: "IP addresses of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers the Admin BFF accepts. When this or ForwardedHeaders:KnownNetworks is set, only the configured entries are trusted and the loopback default is replaced. When neither is set, only a loopback peer is trusted. Unlike the same key under Link.UI, where an unset list trusts every source, an unset list here does not. An invalid entry stops startup."
+      required: false
+      consumers: ["AdminBFF"]
+    - key: "ForwardedHeaders:KnownNetworks"
+      description: "CIDR ranges of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers the Admin BFF accepts. When this or ForwardedHeaders:KnownProxies is set, only the configured entries are trusted and the loopback default is replaced. When neither is set, only a loopback peer is trusted. Unlike the same key under Link.UI, where an unset list trusts every source, an unset list here does not. An invalid entry stops startup."
+      required: false
+      consumers: ["AdminBFF"]
     - key: "Authentication:Schemas:OpenIdConnect:Authority"
       description: "The OpenID Connect authority the Admin BFF authenticates against. Stored as a Key Vault reference even though it is a URL, so it is flagged sensitive to match the store."
       required: true
@@ -665,10 +678,10 @@ services:
       required: false
       defaultValue: "true"
     - key: "ForwardedHeaders:KnownProxies"
-      description: "IP addresses of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers Link.UI accepts. When this or ForwardedHeaders:KnownNetworks is set, only the configured entries are trusted. When neither is set, forwarded headers are accepted from any source and Link.UI logs a startup warning. An invalid entry stops startup."
+      description: "IP addresses of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers Link.UI accepts. When this or ForwardedHeaders:KnownNetworks is set, only the configured entries are trusted. When neither is set, forwarded headers are accepted from any source and Link.UI logs a startup warning. Unlike the same key under Admin.BFF, where an unset list trusts only a loopback peer, an unset list here trusts every source. An invalid entry stops startup."
       required: false
     - key: "ForwardedHeaders:KnownNetworks"
-      description: "CIDR ranges of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers Link.UI accepts. When this or ForwardedHeaders:KnownProxies is set, only the configured entries are trusted. When neither is set, forwarded headers are accepted from any source and Link.UI logs a startup warning. An invalid entry stops startup."
+      description: "CIDR ranges of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers Link.UI accepts. When this or ForwardedHeaders:KnownProxies is set, only the configured entries are trusted. When neither is set, forwarded headers are accepted from any source and Link.UI logs a startup warning. Unlike the same key under Admin.BFF, where an unset list trusts only a loopback peer, an unset list here trusts every source. An invalid entry stops startup."
       required: false
     - key: "LinkUi:AutomationEnabled"
       description: "When true, Link.UI serves the Automation area (runs, scenarios, cleanup, and related APIs). The shipped default is true. Set to false to hide that area."
