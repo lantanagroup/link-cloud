@@ -21,6 +21,42 @@ public class TestRailRunLinkMergeTests
         rendered.ToString().Should().NotContain("TestRailRuns");
     }
 
+    [Fact]
+    public void Summary_update_records_when_the_run_must_not_publish()
+    {
+        var summary = Summary();
+        summary.PublishToTestRail = false;
+
+        var rendered = Render(MongoSnapshotStore.BuildRunSummaryUpdate(summary, summary.FacilityId, summary.ReportId));
+
+        rendered.AsBsonDocument["$set"].AsBsonDocument["PublishToTestRail"].AsBoolean.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_stored_run_without_the_publish_flag_still_allows_publishing()
+    {
+        var runId = Guid.NewGuid();
+        var scenario = BsonSerializer.Deserialize<AutomationRunDocument>(new BsonDocument
+        {
+            { "_id", runId.ToString() }
+        });
+        scenario.PublishToTestRail.Should().BeTrue();
+
+        var suppressed = new AutomationRunDocument { RunId = runId, PublishToTestRail = false };
+        BsonSerializer.Deserialize<AutomationRunDocument>(suppressed.ToBsonDocument())
+            .PublishToTestRail.Should().BeFalse();
+
+        var apiHealth = BsonSerializer.Deserialize<ApiHealthExecutionRunDocument>(new BsonDocument
+        {
+            { "_id", runId.ToString() }
+        });
+        apiHealth.PublishToTestRail.Should().BeTrue();
+
+        var suppressedHealth = new ApiHealthExecutionRunDocument { RunId = runId, PublishToTestRail = false };
+        BsonSerializer.Deserialize<ApiHealthExecutionRunDocument>(suppressedHealth.ToBsonDocument())
+            .PublishToTestRail.Should().BeFalse();
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

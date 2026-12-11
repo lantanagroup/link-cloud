@@ -37,14 +37,16 @@ public sealed class ApiHealthRunsApiController(IApiHealthExecutionRunManager run
     /// </summary>
     [HttpPost("start-all-for-pipeline")]
     [Authorize(Policy = "ApiBearerPolicy")]
-    public async Task<IActionResult> StartAllForPipeline(CancellationToken cancellationToken)
+    public async Task<IActionResult> StartAllForPipeline(
+        [FromQuery] bool? publishToTestRail,
+        CancellationToken cancellationToken)
     {
-        return await StartAllCore(cancellationToken);
+        return await StartAllCore(cancellationToken, publishToTestRail != false);
     }
 
-    private async Task<IActionResult> StartAllCore(CancellationToken cancellationToken)
+    private async Task<IActionResult> StartAllCore(CancellationToken cancellationToken, bool publishToTestRail = true)
     {
-        var runId = await runManager.StartAllAsync();
+        var runId = await runManager.StartAllAsync(publishToTestRail);
         cancellationToken.ThrowIfCancellationRequested();
 
         return CreatedAtAction(nameof(GetStatus), new { runId }, new

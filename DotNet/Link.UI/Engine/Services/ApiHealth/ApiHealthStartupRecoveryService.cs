@@ -79,7 +79,8 @@ public sealed class ApiHealthStartupRecoveryService(
                     Cancelled = true,
                     Error = InterruptedRunMessage,
                     StartedAt = activeExecution.StartedAt,
-                    FinishedAt = finishedAt
+                    FinishedAt = finishedAt,
+                    PublishToTestRail = activeExecution.PublishToTestRail
                 }, cancellationToken);
             }
             catch (Exception ex)

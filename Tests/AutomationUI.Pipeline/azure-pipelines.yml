@@ -31,7 +31,7 @@
 #  2. Which suites to run
 #     - Five boolean parameters control the suites. Defaults are all true.
 #     - Uncheck any suite you want to skip for a particular run.
-#     - includeTestRailLink (default true) adds the TestRail link to the Slack report. False omits the link; the run still completes.
+#     - publishToTestRail (default true) publishes results when Automation:TestRail:Enabled is true, and adds the TestRail link to the Slack report. False does not publish and omits the link; the run still completes.
 #
 #  3. Scheduling
 #     - Edit the "schedules" section below. The current entry runs weekdays
@@ -130,8 +130,8 @@ parameters:
     type: number
     default: 45
 
-  - name: includeTestRailLink
-    displayName: "Include the TestRail link in the Slack report"
+  - name: publishToTestRail
+    displayName: "Publish results to TestRail"
     type: boolean
     default: true
 
@@ -621,12 +621,21 @@ stages:
                     # ----- Start -----
                     $startUrl = "$base$($suite.StartPath)"
                     $body = $null
+                    # publishToTestRail is a pipeline parameter. Azure DevOps inserts True or False.
+                    # True leaves publishing to Automation:TestRail:Enabled. False tells this run not to publish.
+                    $publishToTestRail = "${{ parameters.publishToTestRail }}" -eq "True" -or "${{ parameters.publishToTestRail }}" -eq "true"
 
                     if ($suite.Type -eq "Scenario") {
-                      $body = @{
+                      $bodyObj = @{
                         scenarioId = $suite.ScenarioId
                         source     = "ADO pipeline $envName (commit $commitShort)"
-                      } | ConvertTo-Json -Compress
+                      }
+                      if (-not $publishToTestRail) {
+                        $bodyObj.publishToTestRail = $false
+                      }
+                      $body = $bodyObj | ConvertTo-Json -Compress
+                    } elseif (-not $publishToTestRail) {
+                      $startUrl = "{0}?publishToTestRail=false" -f $startUrl
                     }
 
                     Write-Host "POST $startUrl"
@@ -897,8 +906,9 @@ stages:
                 $lines += "*Overall Status:* $icon $overall"
                 if ($commit) { $lines += "*Commit:* $commit" }
                 $lines += "*Pipeline:* <$adoUrl|View ADO build>"
-                # includeTestRailLink is a pipeline parameter. Azure DevOps inserts True or False.
-                if ("${{ parameters.includeTestRailLink }}" -eq "True" -or "${{ parameters.includeTestRailLink }}" -eq "true") {
+                # publishToTestRail is a pipeline parameter. Azure DevOps inserts True or False.
+                # False also tells the host not to publish. This line only builds the Slack text.
+                if ("${{ parameters.publishToTestRail }}" -eq "True" -or "${{ parameters.publishToTestRail }}" -eq "true") {
                   $lines += "*TestRail:* <$(TESTRAIL_RUN_URL)|Open TestRail Run>"
                 }
                 $lines += ""

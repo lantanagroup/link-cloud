@@ -845,7 +845,7 @@ internal static class ApiRunsFakes
             new { endpointKey = "census.skip", serviceName = "Census", endpointName = "Skip", passed = false, skipped = true, expectedStatusCode = 200 }
         });
 
-        public Task<Guid> StartAllAsync() => Task.FromResult(Guid.Parse("44444444-4444-4444-4444-444444444444"));
+        public Task<Guid> StartAllAsync(bool publishToTestRail = true) => Task.FromResult(Guid.Parse("44444444-4444-4444-4444-444444444444"));
 
         public bool TryGetRun(Guid runId, out ApiHealthRunInfo runInfo)
         {

@@ -60,7 +60,7 @@ public sealed class ApiHealthExecutionRunManager(
         return run.RunId;
     }
 
-    public async Task<Guid> StartAllAsync()
+    public async Task<Guid> StartAllAsync(bool publishToTestRail = true)
     {
         lock (_sync)
         {
@@ -74,7 +74,8 @@ public sealed class ApiHealthExecutionRunManager(
         {
             RunId = Guid.NewGuid(),
             Scope = "All",
-            StartedAt = DateTimeOffset.UtcNow
+            StartedAt = DateTimeOffset.UtcNow,
+            PublishToTestRail = publishToTestRail
         };
 
         _runs[run.RunId] = run;
@@ -751,7 +752,8 @@ public sealed class ApiHealthExecutionRunManager(
                 Cancelled = cancelled,
                 Error = error,
                 StartedAt = run.StartedAt,
-                FinishedAt = finishedAt
+                FinishedAt = finishedAt,
+                PublishToTestRail = run.PublishToTestRail
             });
         }
         catch (Exception ex)
@@ -792,7 +794,8 @@ public sealed class ApiHealthExecutionRunManager(
                 IsCompleted = run.Completed,
                 Failed = run.Failed,
                 Error = run.Error,
-                FinishedAt = run.FinishedAt
+                FinishedAt = run.FinishedAt,
+                PublishToTestRail = run.PublishToTestRail
             });
         }
         catch (Exception ex)
@@ -860,6 +863,8 @@ public sealed class ApiHealthExecutionRunManager(
         public bool Completed { get; set; }
         public bool Failed { get; set; }
         public string? Error { get; set; }
+        /// <summary>False when the start request said this run must not publish to TestRail.</summary>
+        public bool PublishToTestRail { get; init; } = true;
         public long Sequence { get; set; }
         public object Sync { get; } = new();
         public List<StoredEvent> Events { get; } = [];

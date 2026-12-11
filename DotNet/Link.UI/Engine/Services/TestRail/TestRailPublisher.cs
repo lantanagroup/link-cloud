@@ -41,6 +41,14 @@ public sealed class TestRailPublisher(
     {
         try
         {
+            if (!request.PublishToTestRail)
+            {
+                logger.LogDebug(
+                    "TestRail publisher skipped for scenario run {RunId}: this run does not publish.",
+                    request.RunId);
+                return [];
+            }
+
             var opts = options.Value;
             if (!opts.IsConfigured)
             {
@@ -140,6 +148,14 @@ public sealed class TestRailPublisher(
     {
         try
         {
+            if (!request.PublishToTestRail)
+            {
+                logger.LogDebug(
+                    "TestRail publisher skipped for API Health run {RunId}: this run does not publish.",
+                    request.RunId);
+                return [];
+            }
+
             var opts = options.Value;
             if (!opts.IsConfigured)
             {

@@ -378,6 +378,7 @@ public sealed class MongoApiHealthRunStore : IApiHealthRunStore
             .Set(d => d.Failed, status.Failed)
             .Set(d => d.Error, status.Error)
             .Set(d => d.FinishedAt, status.FinishedAt)
+            .Set(d => d.PublishToTestRail, status.PublishToTestRail)
             .Set(d => d.UpdatedAt, DateTimeOffset.UtcNow);
 
         return _executionCollection.UpdateOneAsync(filter, update, new UpdateOptions { IsUpsert = true }, ct);
@@ -471,6 +472,7 @@ public sealed class MongoApiHealthRunStore : IApiHealthRunStore
         Failed = d.Failed,
         Error = d.Error,
         FinishedAt = d.FinishedAt,
-        TestRailRuns = TestRailRunLinks.Copy(d.TestRailRuns)
+        TestRailRuns = TestRailRunLinks.Copy(d.TestRailRuns),
+        PublishToTestRail = d.PublishToTestRail
     };
 }

@@ -64,6 +64,12 @@ public sealed class AutomationRunDocument
     public string? GeneratedTemplateCacheScenarioKey { get; set; }
     public string? GeneratedTemplateSetHash { get; set; }
     public List<TestRailRunReference> TestRailRuns { get; set; } = [];
+    /// <summary>
+    /// False when this run must not publish to TestRail.
+    /// Older rows omit the field and still publish when TestRail is configured.
+    /// </summary>
+    [BsonDefaultValue(true)]
+    public bool PublishToTestRail { get; set; } = true;
 }
 
 /// <summary>Facility Automation created whose run summary was deleted before teardown.</summary>

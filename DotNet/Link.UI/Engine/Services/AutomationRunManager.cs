@@ -128,7 +128,8 @@ public class AutomationRunManager : IAutomationRunManager
             state = new MutableRunState(runId, request.ScenarioId, request.Scenario, options, runNameOverride, request.RunConfigurationJson)
             {
                 FacilityId = organizationId,
-                Initiator = initiator
+                Initiator = initiator,
+                PublishToTestRail = request.PublishToTestRail != false
             };
             _runs[runId] = state;
 
@@ -399,7 +400,8 @@ public class AutomationRunManager : IAutomationRunManager
                 FailureDetails = summary.FailureDetails ?? [],
                 Logs = summary.Logs ?? [],
                 StartedAt = summary.StartedAt,
-                FinishedAt = summary.FinishedAt
+                FinishedAt = summary.FinishedAt,
+                PublishToTestRail = summary.PublishToTestRail
             };
             published = await _testRailPublisher.PublishScenarioRunAsync(publishRequest, cancellationToken);
         }
@@ -1054,7 +1056,8 @@ public class AutomationRunManager : IAutomationRunManager
                 Logs = logs,
                 LogsMayBeIncomplete = logsMayBeIncomplete,
                 StartedAt = state.StartedAt,
-                FinishedAt = state.FinishedAt
+                FinishedAt = state.FinishedAt,
+                PublishToTestRail = state.PublishToTestRail
             };
             var published = await _testRailPublisher.PublishScenarioRunAsync(publishRequest);
             await RecordTestRailRunsAsync(state.RunId, published);
@@ -1234,6 +1237,7 @@ public class AutomationRunManager : IAutomationRunManager
                 GeneratedTemplateCacheScenarioKey = state.GeneratedTemplateCacheScenarioKey,
                 GeneratedTemplateSetHash = state.GeneratedTemplateSetHash,
                 TestRailRuns = TestRailRunLinks.Copy(state.TestRailRuns),
+                PublishToTestRail = state.PublishToTestRail,
                 Logs = includeLogs ? state.Logs.ToList() : []
             };
         }
