@@ -1,3 +1,4 @@
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Normalization.Application.Models.FacilityLocations;
 using LantanaGroup.Link.Normalization.Domain.Entities;
 using Microsoft.Data.SqlClient;
@@ -69,46 +70,42 @@ public class FacilityLocationManager : IFacilityLocationManager
             throw new InvalidOperationException("A facility location with the supplied location identifier already exists.");
         }
 
-        var parentFacilityLocationId = await ResolveParentFacilityLocationId(facilityId, model.PartOfId, cancellationToken);
-        var facilityLocation = new FacilityLocation
-        {
-            FacilityId = facilityId,
-            LocationId = model.LocationId,
-            PartOfId = model.PartOfId,
-            ParentFacilityLocationId = parentFacilityLocationId,
-            LocationName = model.LocationName,
-            LocationAlias = model.LocationAlias,
-            CreateDate = DateTime.UtcNow
-        };
-
-        _dbContext.FacilityLocations.Add(facilityLocation);
-        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-
+        var locationId = Guid.NewGuid().ToString();
         try
         {
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            return await _dbContext.ExecuteInTransactionAsync(async token =>
+            {
+                var parentFacilityLocationId = await ResolveParentFacilityLocationId(facilityId, model.PartOfId, token);
+                var facilityLocation = new FacilityLocation
+                {
+                    Id = locationId,
+                    FacilityId = facilityId,
+                    LocationId = model.LocationId,
+                    PartOfId = model.PartOfId,
+                    ParentFacilityLocationId = parentFacilityLocationId,
+                    LocationName = model.LocationName,
+                    LocationAlias = model.LocationAlias,
+                    CreateDate = DateTime.UtcNow
+                };
 
-            await _dbContext.FacilityLocations
-                .Where(location => location.FacilityId == facilityId && location.PartOfId == facilityLocation.LocationId)
-                .ExecuteUpdateAsync(updates => updates
-                    .SetProperty(location => location.ParentFacilityLocationId, facilityLocation.Id), cancellationToken);
+                _dbContext.FacilityLocations.Add(facilityLocation);
+                await _dbContext.SaveChangesAsync(token);
 
-            await transaction.CommitAsync(cancellationToken);
+                await _dbContext.FacilityLocations
+                    .Where(location => location.FacilityId == facilityId && location.PartOfId == facilityLocation.LocationId)
+                    .ExecuteUpdateAsync(updates => updates
+                        .SetProperty(location => location.ParentFacilityLocationId, facilityLocation.Id), token);
+
+                return ToModel(facilityLocation);
+            }, cancellationToken, verifySucceeded: token => _dbContext.FacilityLocations
+                .AsNoTracking().AnyAsync(location => location.Id == locationId, token));
         }
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
         {
-            await transaction.RollbackAsync(cancellationToken);
             throw new InvalidOperationException(
                 "A facility location with the supplied location identifier already exists.",
                 exception);
         }
-        catch
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            throw;
-        }
-
-        return ToModel(facilityLocation);
     }
 
     private async Task<string?> ResolveParentFacilityLocationId(

@@ -1,4 +1,5 @@
-﻿using LantanaGroup.Link.Shared.Application.Extensions.Quartz;
+﻿using LantanaGroup.Link.Shared.Application.Extensions;
+using LantanaGroup.Link.Shared.Application.Extensions.Quartz;
 using LantanaGroup.Link.Shared.Settings;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -16,7 +17,7 @@ namespace Submission.Data
 
             services.AddDbContext<SubmissionContext>((sp, options) =>
             {
-                options.UseSqlServer(connectionString);
+                options.UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry(configuration));
             });
         }
     }

@@ -1,6 +1,7 @@
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using Microsoft.EntityFrameworkCore;
 
@@ -63,37 +64,36 @@ public class ReportStatusManager(ReportDbContext dbContext, IReportScheduledMana
             : statusUpdate.Status;
         // Preserve handling for a failure reported without a recognized active stage.
         var allowedCurrentStages = AllowedCurrentStages.GetValueOrDefault(latestAllowedStage, ActiveStagesInOrder);
-        await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-
-        // Check the current stage in SQL so a concurrent update cannot cause a regression.
-        var changedEntries = await dbContext.ReportEntry
-            .Where(entry => entry.Id == reportEntryId &&
-                (!entry.PatientReportingStatus.HasValue ||
-                    allowedCurrentStages.Contains(entry.PatientReportingStatus.Value)))
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(entry => entry.PatientReportingStatus, nextStatus)
-                .SetProperty(entry => entry.PatientReportingStatusUpdatedOn, occurredAt)
-                .SetProperty(entry => entry.ErrorMessage, statusUpdate.ErrorMessage), cancellationToken);
-
-        if (statusUpdate.ValidationResult is { } validationResult)
+        await dbContext.ExecuteInTransactionAsync(async token =>
         {
-            // Validation can arrive after submission, so it has its own event timestamp.
-            await dbContext.ReportEntry
+            // Check the current stage in SQL so a concurrent update cannot cause a regression.
+            var changedEntries = await dbContext.ReportEntry
                 .Where(entry => entry.Id == reportEntryId &&
-                    (entry.ValidationResultUpdatedOn == null || entry.ValidationResultUpdatedOn < occurredAt))
+                    (!entry.PatientReportingStatus.HasValue ||
+                        allowedCurrentStages.Contains(entry.PatientReportingStatus.Value)))
                 .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(entry => entry.ValidationPassed, validationResult.Passed)
-                    .SetProperty(entry => entry.ValidationMessageCount, validationResult.MessageCount)
-                    .SetProperty(entry => entry.ValidationResultUpdatedOn, occurredAt), cancellationToken);
-        }
+                    .SetProperty(entry => entry.PatientReportingStatus, nextStatus)
+                    .SetProperty(entry => entry.PatientReportingStatusUpdatedOn, occurredAt)
+                    .SetProperty(entry => entry.ErrorMessage, statusUpdate.ErrorMessage), token);
 
-        if (isTerminal && changedEntries > 0)
-        {
-            reportScheduledManager.RequestStatusRefresh(scheduleId);
-            await dbContext.SaveChangesAsync(cancellationToken);
-        }
+            if (statusUpdate.ValidationResult is { } validationResult)
+            {
+                // Validation can arrive after submission, so it has its own event timestamp.
+                await dbContext.ReportEntry
+                    .Where(entry => entry.Id == reportEntryId &&
+                        (entry.ValidationResultUpdatedOn == null || entry.ValidationResultUpdatedOn < occurredAt))
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(entry => entry.ValidationPassed, validationResult.Passed)
+                        .SetProperty(entry => entry.ValidationMessageCount, validationResult.MessageCount)
+                        .SetProperty(entry => entry.ValidationResultUpdatedOn, occurredAt), token);
+            }
 
-        await transaction.CommitAsync(cancellationToken);
+            if (isTerminal && changedEntries > 0)
+            {
+                reportScheduledManager.RequestStatusRefresh(scheduleId);
+                await dbContext.SaveChangesAsync(token);
+            }
+        }, cancellationToken);
     }
 
     private static PatientReportingStatus determineNextStatus(ReportStatusUpdatedValue statusUpdate, bool submissionEnabled)

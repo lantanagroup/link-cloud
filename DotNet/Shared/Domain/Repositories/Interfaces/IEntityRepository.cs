@@ -31,12 +31,6 @@ namespace LantanaGroup.Link.Shared.Domain.Repositories.Interfaces
         void Update(T entity);
         Task<(List<T>, PaginationMetadata)> SearchAsync(Expression<Func<T, bool>> predicate, string? sortBy, SortOrder? sortOrder, int pageSize, int pageNumber);
         Task<(List<T>, PaginationMetadata)> SearchAsync(Expression<Func<T, bool>> predicate, string? sortBy, SortOrder? sortOrder, int pageSize, int pageNumber, CancellationToken cancellationToken);
-        Task StartTransactionAsync();
-        Task StartTransactionAsync(CancellationToken cancellationToken);
-        Task CommitTransactionAsync();
-        Task CommitTransactionAsync(CancellationToken cancellationToken);
-        Task RollbackTransactionAsync();
-        Task RollbackTransactionAsync(CancellationToken cancellationToken);
         Task<bool> AnyAsync(Expression<Func<T, bool>> predicate);
         Task<bool> AnyAsync(Expression<Func<T, bool>> predicate, CancellationToken cancellationToken);
         Task SaveChangesAsync();

@@ -167,10 +167,4 @@ public class FakeEntryRepository : IBaseEntityRepository<ReportingPlanEntryEntit
     public ReportingPlanEntryEntity Update(ReportingPlanEntryEntity entity) => throw new NotSupportedException();
     public void Delete(object id) => throw new NotSupportedException();
     public Task DeleteAsync(object id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    public void StartTransaction() => throw new NotSupportedException();
-    public void CommitTransaction() => throw new NotSupportedException();
-    public void RollbackTransaction() => throw new NotSupportedException();
-    public Task StartTransactionAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
-    public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
 }

@@ -2,6 +2,7 @@
 using LantanaGroup.Link.Account.Application.Models;
 using LantanaGroup.Link.Account.Domain.Entities;
 using LantanaGroup.Link.Account.Infrastructure.Logging;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using System.Security.Claims;
@@ -122,18 +123,18 @@ namespace LantanaGroup.Link.Account.Persistence.Repositories
             return await _dbContext.SaveChangesAsync(cancellationToken) > 0;
         }
 
-        public async Task<bool> AddClaimToUserAsync(Guid userId, Claim claim, CancellationToken cancellationToken = default)
+        public Task<bool> AddClaimToUserAsync(Guid userId, Claim claim, CancellationToken cancellationToken = default)
         {
-            var user = await _dbContext.Users.FindAsync([userId], cancellationToken: cancellationToken);
-
-            if (user is null)
+            return _dbContext.ExecuteInTransactionAsync(async token =>
             {
-                return false;
-            }
+                if (!await _dbContext.Users.AnyAsync(user => user.Id == userId, token))
+                {
+                    return false;
+                }
 
-            user.Claims.Add(new LinkUserClaim { UserId = userId, ClaimType = claim.Type, ClaimValue = claim.Value });
-
-            return await _dbContext.SaveChangesAsync(cancellationToken) > 0;
+                _dbContext.Add(new LinkUserClaim { UserId = userId, ClaimType = claim.Type, ClaimValue = claim.Value });
+                return await _dbContext.SaveChangesAsync(token) > 0;
+            }, cancellationToken);
         }
 
         public async Task<bool> RemoveClaimFromUserAsync(Guid userId, Claim claim, CancellationToken cancellationToken = default)
@@ -171,9 +172,7 @@ namespace LantanaGroup.Link.Account.Persistence.Repositories
             int addedClaims = 0;
             foreach (var claim in claims)
             {
-                user.Claims.Add(new LinkUserClaim { UserId = userId, ClaimType = claim.Type, ClaimValue = claim.Value });
-
-                if (await _dbContext.SaveChangesAsync(cancellationToken) > 0)
+                if (await AddClaimToUserAsync(userId, claim, cancellationToken))
                 {
                     _logger.LogUserClaimAssignment(userId.ToString(), claim.Type, claim.Value, string.Empty);
                     addedClaims++;

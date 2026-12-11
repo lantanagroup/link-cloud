@@ -1,7 +1,6 @@
 ﻿using Confluent.Kafka;
 using Confluent.Kafka.Extensions.Diagnostics;
 using LantanaGroup.Link.Report.Application;
-using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Report.Jobs;
 using LantanaGroup.Link.Report.Models;
@@ -19,6 +18,7 @@ using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Services;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using LantanaGroup.Link.Shared.Settings;
+using Quartz;
 using System.Text;
 
 namespace LantanaGroup.Link.Report.Listeners
@@ -139,65 +139,71 @@ namespace LantanaGroup.Link.Report.Listeners
 
                 using var scope = _serviceScopeFactory.CreateScope();
                 var reportScheduleManager = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
-                var reportPopulationManager = scope.ServiceProvider.GetRequiredService<IReportPopulationManager>();
-                var database = scope.ServiceProvider.GetRequiredService<IDatabase>();
 
                 facilityId = key;
                 var startDate = value.StartDate;
                 var endDate = value.EndDate;
                 var frequency = value.Frequency;
-                var reportId = value.ReportTrackingId;
+                var reportId = value.ReportTrackingId!.Value;
 
                 if (await PipelineAbortSkip.ShouldSkipAsync(
-                        scope.ServiceProvider, _logger, nameof(ReportScheduledListener), facilityId, reportId?.ToString(), cancellationToken))
+                        scope.ServiceProvider, _logger, nameof(ReportScheduledListener), facilityId, reportId.ToString(), cancellationToken))
                     return;
 
                 var reportTypes = value.ReportTypes;
 
-                ReportScheduleModel? existing = null;
-
-                if (reportId != null)
+                var reportSchedule = await reportScheduleManager.SingleOrDefaultAsync(x => x.Id == reportId, cancellationToken);
+                if (reportSchedule != null)
                 {
-                    existing = await reportScheduleManager.SingleOrDefaultAsync(x => x.Id == reportId, cancellationToken);
+                    if (reportSchedule.FacilityId != facilityId || reportSchedule.ReportStartDate != startDate ||
+                        reportSchedule.ReportEndDate != endDate || reportSchedule.Frequency != frequency ||
+                        reportSchedule.AdHocType.HasValue ||
+                        !reportSchedule.ReportTypes.ToHashSet(StringComparer.Ordinal).SetEquals(reportTypes))
+                    {
+                        throw new DeadLetterException($"Report with id {reportId} already exists with different scheduling details.");
+                    }
+
+                    if (reportSchedule.EndOfReportPeriodJobHasRun || reportSchedule.IsDeleted == true)
+                        return;
                 }
                 else
                 {
-                    reportId = Guid.NewGuid();
+                    reportSchedule = new ReportScheduleModel
+                    {
+                        Id = reportId,
+                        FacilityId = facilityId,
+                        ReportStartDate = startDate,
+                        ReportEndDate = endDate,
+                        Frequency = frequency,
+                        ReportTypes = reportTypes,
+                        Status = ScheduleStatus.Scheduled,
+                        CreateDate = DateTime.UtcNow
+                    };
+
+                    var nhsnOrgId = await NhsnOrgIdLookup.ResolveAsync(
+                        scope.ServiceProvider.GetRequiredService<ITenantApiService>(),
+                        facilityId,
+                        _logger,
+                        cancellationToken);
+                    reportSchedule.NhsnOrgId = nhsnOrgId;
+                    var reportName = _blobStorageService.CreateReportName(reportSchedule, nhsnOrgId);
+                    reportSchedule.PayloadRootUri = _blobStorageService.GetUri(reportName)?.ToString();
+                    reportSchedule = await reportScheduleManager.AddAsync(reportSchedule, cancellationToken);
                 }
 
-                if (existing != null)
+                try
                 {
-                    throw new DeadLetterException($"Report with id {reportId} already exists.");
+                    await _quartzJobHelper.ScheduleJob<EndOfReportPeriodJob>(new Dictionary<string, object>
+                    {
+                        { "ReportScheduleId", reportSchedule.Id },
+                        { "FacilityId", reportSchedule.FacilityId }
+                    }, reportSchedule.ReportEndDate, reportSchedule.Id.ToString(), ReportConstants.MeasureReportSubmissionScheduler.Group,
+                        $"{reportSchedule.Id}-{reportSchedule.ReportEndDate}", cancellationToken);
                 }
-
-                var reportSchedule = new ReportScheduleModel
+                catch (ObjectAlreadyExistsException)
                 {
-                    Id = reportId.Value,
-                    FacilityId = facilityId,
-                    ReportStartDate = startDate,
-                    ReportEndDate = endDate,
-                    Frequency = frequency,
-                    ReportTypes = reportTypes,
-                    Status = ScheduleStatus.Scheduled,
-                    CreateDate = DateTime.UtcNow
-                };
-
-                var nhsnOrgId = await NhsnOrgIdLookup.ResolveAsync(
-                    scope.ServiceProvider.GetRequiredService<ITenantApiService>(),
-                    facilityId,
-                    _logger,
-                    cancellationToken);
-                reportSchedule.NhsnOrgId = nhsnOrgId;
-                var reportName = _blobStorageService.CreateReportName(reportSchedule, nhsnOrgId);
-                reportSchedule.PayloadRootUri = _blobStorageService.GetUri(reportName)?.ToString();
-
-                reportSchedule = await reportScheduleManager.AddAsync(reportSchedule, cancellationToken);
-
-                await _quartzJobHelper.ScheduleJob<EndOfReportPeriodJob>(new Dictionary<string, object>
-                {
-                    { "ReportScheduleId", reportSchedule.Id },
-                    { "FacilityId", reportSchedule.FacilityId }
-                }, reportSchedule.ReportEndDate, reportSchedule.Id.ToString(), ReportConstants.MeasureReportSubmissionScheduler.Group, $"{reportSchedule.Id}-{reportSchedule.ReportEndDate}");
+                    // The job and trigger use deterministic keys and are stored together by Quartz.
+                }
             }
             catch (DeadLetterException ex)
             {

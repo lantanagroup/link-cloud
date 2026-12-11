@@ -12,6 +12,7 @@ using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Services.Security;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace LantanaGroup.Link.Census.Listeners;
 
@@ -157,7 +158,7 @@ public class ADTAcquiredListener : KafkaListenerService<string, ADTAcquired>
             var messages = await adtEventService.ProcessEvents(result.Message.Key, result.Message.Value, cancellationToken);
             await _eventProducerService.ProduceEventsAsync(result.Message.Key, messages, cancellationToken);
         }
-        catch (Exception ex) when (DatabaseTransientFailure.IsTransient(ex) || ex is KafkaException)
+        catch (Exception ex) when (DatabaseTransientFailure.IsTransient(ex) || ex is RetryLimitExceededException or KafkaException)
         {
             throw new TransientException("Error processing ADTAcquired event: " + ex.Message, ex);
         }

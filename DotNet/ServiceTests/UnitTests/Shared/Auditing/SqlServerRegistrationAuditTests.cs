@@ -30,7 +30,7 @@ namespace UnitTests.Shared.Auditing
             {
                 builder.Services.AddLinkAuditing<AuditTestDbContext>();
             }
-            builder.AddSQLServerEF<AuditTestDbContext>(useUpdateBaseEntityInterceptor);
+            builder.AddSQLServerEF<AuditTestDbContext>(useUpdateBaseEntityInterceptor, sql => sql.EnableLinkSqlServerRetry());
 
             using var provider = builder.Services.BuildServiceProvider();
             using var scope = provider.CreateScope();

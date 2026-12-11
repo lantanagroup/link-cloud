@@ -222,7 +222,7 @@ namespace LantanaGroup.Link.Report.Listeners
 
                 var reportSchedule = new ReportScheduleModel
                 {
-                    Id = value.AdhocReportId == Guid.Empty ? Guid.NewGuid() : value.AdhocReportId,
+                    Id = value.AdhocReportId,
                     FacilityId = facilityId,
                     ReportStartDate = startDate.Value,
                     ReportEndDate = endDate.Value,
@@ -233,6 +233,7 @@ namespace LantanaGroup.Link.Report.Listeners
                     EnableSubmission = !value.BypassSubmission,
                     CreateDate = DateTime.UtcNow
                 };
+                reportSchedule.EnsureCreationId();
 
                 var nhsnOrgId = await NhsnOrgIdLookup.ResolveAsync(
                     scope.ServiceProvider.GetRequiredService<ITenantApiService>(),
@@ -318,13 +319,11 @@ namespace LantanaGroup.Link.Report.Listeners
                 if (newEntries.Count == 0)
                 {
                     // The period is already closed and no patient can trigger a status refresh.
-                    reportScheduledManager.RequestStatusRefresh(reportSchedule.Id);
+                    await reportScheduledManager.AddWithStatusRefreshAsync(reportSchedule, cancellationToken);
                 }
-
-                await reportScheduledManager.AddAsync(reportSchedule, cancellationToken);
-
-                if (newEntries.Count > 0)
+                else
                 {
+                    await reportScheduledManager.AddAsync(reportSchedule, cancellationToken);
                     await reportEntryManager.AddRangeAsync(newEntries, cancellationToken);
                 }
 

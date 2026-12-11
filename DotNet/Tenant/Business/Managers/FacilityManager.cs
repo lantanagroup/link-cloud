@@ -1,4 +1,5 @@
-﻿using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
+﻿using Microsoft.EntityFrameworkCore.Storage;
+using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
@@ -23,6 +24,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
         Task CreateAsync(Facility newFacility, CancellationToken cancellationToken = default);
         Task<string> UpdateAsync(System.Guid id, Facility newFacility, CancellationToken cancellationToken = default);
         Task<string> DeleteAsync(string facilityId, CancellationToken cancellationToken = default);
+        Task<string> DeleteAsync(string facilityId, Guid expectedId, CancellationToken cancellationToken);
         Task<string> SoftDeleteAsync(string facilityId, CancellationToken cancellationToken = default);
         Task<string> RestoreAsync(string facilityId, CancellationToken cancellationToken = default);
         Task MeasureDefinitionExists(string reportType);
@@ -39,6 +41,10 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
 
     public partial class FacilityManager : IFacilityManager
     {
+        // The manager is request-scoped. A SQL replay reuses the same MeasureEval validation
+        // for each report type even if schedule derivation runs again.
+        private readonly Dictionary<string, Task> _measureValidations = new(StringComparer.Ordinal);
+
         private readonly ILogger<FacilityManager> _logger;
         private readonly HttpClient _httpClient;
         private readonly IEntityRepository<Facility> _repository;
@@ -104,7 +110,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                     throw new ApplicationException($"Facility {newFacility.FacilityId} already exists");
                 }
 
-                await ValidateSchedules(newFacility);
+                await ValidateSchedules(newFacility, cancellationToken);
             }
 
             try
@@ -119,7 +125,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                     await _repository.SaveChangesAsync(cancellationToken);
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ExecutionStrategy.Current is null || IsConstraintViolation(ex))
             {
                 Activity.Current?.SetStatus(ActivityStatusCode.Error);
                 Activity.Current?.AddException(ex, new TagList {
@@ -167,7 +173,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                         $"Facility {newFacility.FacilityId} already exists under another ID: {foundFacility.Id}");
                 }
 
-                await ValidateSchedules(newFacility);
+                await ValidateSchedules(newFacility, cancellationToken);
             }
 
 
@@ -199,7 +205,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                     }
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ExecutionStrategy.Current is null || IsConstraintViolation(ex))
             {
                 Activity.Current?.SetStatus(ActivityStatusCode.Error);
                 Activity.Current?.AddException(ex, new TagList
@@ -215,7 +221,13 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             return id.ToString();
         }
 
-        public async Task<string> DeleteAsync(string facilityId, CancellationToken cancellationToken = default)
+        public Task<string> DeleteAsync(string facilityId, CancellationToken cancellationToken = default)
+            => DeleteAsync(facilityId, expectedId: null, cancellationToken);
+
+        public Task<string> DeleteAsync(string facilityId, Guid expectedId, CancellationToken cancellationToken)
+            => DeleteAsync(facilityId, (Guid?)expectedId, cancellationToken);
+
+        private async Task<string> DeleteAsync(string facilityId, Guid? expectedId, CancellationToken cancellationToken)
         {
             Facility? existingFacility;
 
@@ -231,7 +243,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 existingFacility =
                     await _repository.FirstOrDefaultAsync(f => f.FacilityId == facilityId, cancellationToken);
 
-                if (existingFacility is null)
+                if (existingFacility is null || (expectedId.HasValue && existingFacility.Id != expectedId))
                 {
                     _logger.LogError("Facility with Id: {FacilityId} Not Found",
                         HtmlInputSanitizer.Sanitize(facilityId));
@@ -247,7 +259,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                     await _repository.SaveChangesAsync(cancellationToken);
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ExecutionStrategy.Current is null || IsConstraintViolation(ex))
             {
                 Activity.Current?.SetStatus(ActivityStatusCode.Error);
                 Activity.Current?.AddException(ex, new TagList
@@ -263,7 +275,14 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             return facilityId;
         }
 
-        public async Task MeasureDefinitionExists(string reportType)
+        private static bool IsConstraintViolation(Exception exception) =>
+            exception is Microsoft.EntityFrameworkCore.DbUpdateException
+            { InnerException: Microsoft.Data.SqlClient.SqlException { Number: 547 or 2601 or 2627 } };
+
+        public Task MeasureDefinitionExists(string reportType)
+            => MeasureDefinitionExists(reportType, CancellationToken.None);
+
+        private async Task MeasureDefinitionExists(string reportType, CancellationToken cancellationToken)
         {
             if (_measureConfig.Value.CheckIfMeasureExists)
             {
@@ -286,7 +305,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                     _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
                 }
 
-                var response = await _httpClient.GetAsync(requestUrl, CancellationToken.None);
+                var response = await _httpClient.GetAsync(requestUrl, cancellationToken);
 
                 // check respone status code
                 if (!response.IsSuccessStatusCode)
@@ -483,7 +502,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             }
         }
 
-        private async Task ValidateSchedules(Facility facility)
+        private async Task ValidateSchedules(Facility facility, CancellationToken cancellationToken)
         {
             List<string> reportTypes = new List<string>();
             reportTypes.AddRange(facility.ScheduledReports.Monthly);
@@ -500,7 +519,20 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             // validate report types exist
             foreach (var reportType in reportTypes)
             {
-                await MeasureDefinitionExists(reportType);
+                if (ExecutionStrategy.Current is null)
+                {
+                    await MeasureDefinitionExists(reportType, cancellationToken);
+                }
+                else
+                {
+                    if (!_measureValidations.TryGetValue(reportType, out var validation))
+                    {
+                        validation = MeasureDefinitionExists(reportType, cancellationToken);
+                        _measureValidations.Add(reportType, validation);
+                    }
+
+                    await validation;
+                }
             }
         }
 

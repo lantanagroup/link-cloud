@@ -1,5 +1,6 @@
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Domain;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
 
@@ -30,15 +31,14 @@ public sealed class ReportScheduleStatusRollupJob(ReportDbContext dbContext, ILo
         foreach (var batch in requestsBySchedule.Chunk(SchedulesPerTransaction))
         {
             var requestIds = batch.SelectMany(schedule => schedule.Value);
-            await using (var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken))
+            await dbContext.ExecuteInTransactionAsync(async token =>
             {
                 var scheduleIds = batch.Select(schedule => schedule.Key).ToArray();
-                await ReportScheduleStatusRollup.RefreshAsync(dbContext, scheduleIds, cancellationToken);
+                await ReportScheduleStatusRollup.RefreshAsync(dbContext, scheduleIds, token);
 
                 // Acknowledge only captured IDs, so requests that arrive during the rollup are preserved.
-                await DeleteRequestsAsync(requestIds.Take(RequestIdsPerDelete).ToArray(), cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
-            }
+                await DeleteRequestsAsync(requestIds.Take(RequestIdsPerDelete).ToArray(), token);
+            }, cancellationToken);
 
             // The rollup is durable. Delete the rest in separate statements to bound locks held
             // per transaction. If cleanup fails, the remaining IDs can safely trigger another rollup.

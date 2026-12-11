@@ -171,38 +171,38 @@ public class PatientEventsController : Controller
             return BadRequest("Patient event ID is required.");
         }
 
-        using var transaction = await _patientEventQueries.StartTransaction(cancellationToken);
         try
         {
-            var patientEventFaciltyId = (await _patientEventQueries.GetPatientEventById(id, cancellationToken))?.FacilityId;
-
-            if (string.IsNullOrWhiteSpace(patientEventFaciltyId))
+            var deleted = await _patientEventQueries.ExecuteInTransactionAsync(async token =>
             {
-                await transaction.RollbackAsync(cancellationToken);
-                return NotFound($"Patient event with ID {id} not found.");
-            }
+                var patientEventFaciltyId = (await _patientEventQueries.GetPatientEventById(id, token))?.FacilityId;
 
-            await _patientEventManager.DeletePatientEventById(id, cancellationToken);
-            await _patientEncounterQueries.RebuildPatientEncounterTable(
-                facilityId: patientEventFaciltyId,
-                correlationId: null,
-                useTransaction: false,
-                cancellationToken: cancellationToken
-            );
+                if (string.IsNullOrWhiteSpace(patientEventFaciltyId))
+                {
+                    return false;
+                }
 
-            await transaction.CommitAsync(cancellationToken);
+                await _patientEventManager.DeletePatientEventById(id, token);
+                await _patientEncounterQueries.RebuildPatientEncounterTable(
+                    facilityId: patientEventFaciltyId,
+                    correlationId: null,
+                    useTransaction: false,
+                    cancellationToken: token
+                );
+
+                return true;
+            }, cancellationToken);
+
+            return deleted ? Accepted() : NotFound($"Patient event with ID {id} not found.");
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error deleting patient event with ID {Id}", id.SanitizeForLog());
-            await transaction.RollbackAsync(cancellationToken);
             return Problem(
                 detail: "An error occurred while processing your request.",
                 statusCode: StatusCodes.Status500InternalServerError
             );
         }
-
-        return Accepted();
     }
 
     /// <summary>
@@ -222,23 +222,22 @@ public class PatientEventsController : Controller
             return BadRequest("Correlation ID is required.");
         }
 
-        using var transaction = await _patientEventQueries.StartTransaction(cancellationToken);
         try
         {
-            await _patientEventQueries.DeletePatientEventByCorrelationId(correlationId, cancellationToken);
-            await _patientEncounterQueries.RebuildPatientEncounterTable(
-                facilityId: null,
-                correlationId: correlationId,
-                useTransaction: false,
-                cancellationToken: cancellationToken
-            );
-            await transaction.CommitAsync(cancellationToken);
-
+            await _patientEventQueries.ExecuteInTransactionAsync(async token =>
+            {
+                await _patientEventQueries.DeletePatientEventByCorrelationId(correlationId, token);
+                await _patientEncounterQueries.RebuildPatientEncounterTable(
+                    facilityId: null,
+                    correlationId: correlationId,
+                    useTransaction: false,
+                    cancellationToken: token
+                );
+            }, cancellationToken);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error deleting patient events for correlation ID {CorrelationId}", correlationId.SanitizeForLog());
-            await transaction.RollbackAsync(cancellationToken);
             return Problem(
                 detail: "An error occurred while processing your request.",
                 statusCode: StatusCodes.Status500InternalServerError

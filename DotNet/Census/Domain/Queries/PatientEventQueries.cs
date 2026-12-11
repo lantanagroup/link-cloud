@@ -4,7 +4,7 @@ using LantanaGroup.Link.Census.Domain.Context;
 using LantanaGroup.Link.Shared.Application.Enums; // Important for SQL functions
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using System.Linq.Expressions;
 using System.Reflection;
 using Expression = System.Linq.Expressions.Expression;
@@ -54,15 +54,9 @@ public interface IPatientEventQueries
         string? visitId,
         CancellationToken cancellationToken);
 
-    Task<IDbContextTransaction> StartTransaction(CancellationToken cancellationToken = default);
-
-    Task CommitTransaction(
-        IDbContextTransaction transaction,
-        CancellationToken cancellationToken = default);
-
-    Task RollbackTransaction(
-        IDbContextTransaction transaction,
-        CancellationToken cancellationToken = default);
+    Task ExecuteInTransactionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken);
+    Task<TResult> ExecuteInTransactionAsync<TResult>(Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken);
+    Task<TResult> ExecuteSerializableAsync<TResult>(Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken);
 }
 
 public class PatientEventQueries : IPatientEventQueries
@@ -197,29 +191,20 @@ public class PatientEventQueries : IPatientEventQueries
             cancellationToken);
     }
 
-    public async Task<IDbContextTransaction> StartTransaction(CancellationToken cancellationToken = default)
-    {
-        return await _context.Database.BeginTransactionAsync(cancellationToken);
-    }
+    public Task ExecuteInTransactionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken)
+        => _context.ExecuteInTransactionAsync(operation, cancellationToken);
 
-    public async Task CommitTransaction(IDbContextTransaction transaction,
-        CancellationToken cancellationToken = default)
-    {
-        await transaction.CommitAsync(cancellationToken);
-    }
+    public Task<TResult> ExecuteInTransactionAsync<TResult>(Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken)
+        => _context.ExecuteInTransactionAsync(operation, cancellationToken);
 
-    public async Task RollbackTransaction(IDbContextTransaction transaction,
-        CancellationToken cancellationToken = default)
-    {
-        await transaction.RollbackAsync(cancellationToken);
-    }
+    public Task<TResult> ExecuteSerializableAsync<TResult>(Func<CancellationToken, Task<TResult>> operation, CancellationToken cancellationToken)
+        => _context.ExecuteInTransactionAsync(operation, cancellationToken,
+            isolationLevel: _context.Database.IsSqlServer() ? System.Data.IsolationLevel.Serializable : null);
 
     public async Task<PatientEventModel> GetPatientEventById(string id, CancellationToken cancellationToken)
     {
-        return _context.PatientEvents
-            .Where(x => x.Id == id)
-            .Select(PatientEventModel.FromDomain)
-            .FirstOrDefault();
+        var patientEvent = await _context.PatientEvents.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+        return patientEvent is null ? null : PatientEventModel.FromDomain(patientEvent);
     }
 
     #region Private Methods

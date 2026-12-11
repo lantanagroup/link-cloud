@@ -2,7 +2,6 @@ using LantanaGroup.Link.Census.Controllers;
 using LantanaGroup.Link.Census.Domain.Managers;
 using LantanaGroup.Link.Census.Domain.Queries;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Task = System.Threading.Tasks.Task;
@@ -19,10 +18,17 @@ public class PatientEventsLoggingTests
         const string id = "identifier\r\n\u0085\u009bforged";
         using var cancellation = new CancellationTokenSource();
         var token = cancellation.Token;
-        var transaction = new Mock<IDbContextTransaction>();
-        transaction.Setup(t => t.RollbackAsync(token)).Returns(Task.CompletedTask);
         var queries = new Mock<IPatientEventQueries>();
-        queries.Setup(q => q.StartTransaction(token)).ReturnsAsync(transaction.Object);
+        if (byCorrelation)
+        {
+            queries.Setup(q => q.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task>>(), token))
+                .Returns((Func<CancellationToken, Task> operation, CancellationToken ct) => operation(ct));
+        }
+        else
+        {
+            queries.Setup(q => q.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), token))
+                .Returns((Func<CancellationToken, Task<bool>> operation, CancellationToken ct) => operation(ct));
+        }
         if (byCorrelation)
             queries.Setup(q => q.DeletePatientEventByCorrelationId(id, token)).ThrowsAsync(new InvalidOperationException("storage failed"));
         else
@@ -40,7 +46,5 @@ public class PatientEventsLoggingTests
         Assert.DoesNotContain(message, char.IsControl);
         Assert.Contains("identifier    forged", message);
         queries.VerifyAll();
-        transaction.Verify(t => t.RollbackAsync(token), Times.Once);
-        transaction.Verify(t => t.CommitAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 }

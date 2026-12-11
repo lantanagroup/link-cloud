@@ -1,6 +1,7 @@
 ﻿using LantanaGroup.Link.Audit.Application.Interfaces;
 using LantanaGroup.Link.Audit.Application.Models;
 using LantanaGroup.Link.Audit.Domain.Entities;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using Microsoft.EntityFrameworkCore;
 using System.Linq.Expressions;
 
@@ -19,8 +20,14 @@ namespace LantanaGroup.Link.Audit.Persistance.Repositories
 
         public async Task<bool> AddAsync(AuditLog entity, CancellationToken cancellationToken = default)
         {
-            await _dbContext.AuditLogs.AddAsync(entity, cancellationToken);
-            return await _dbContext.SaveChangesAsync(cancellationToken) > 0;
+            var initialId = entity.Id;
+            return await _dbContext.ExecuteInTransactionAsync(async token =>
+            {
+                entity.Id = initialId;
+                await _dbContext.AuditLogs.AddAsync(entity, token);
+                return await _dbContext.SaveChangesAsync(token) > 0;
+            }, cancellationToken, verifySucceeded: token =>
+                _dbContext.AuditLogs.AsNoTracking().AnyAsync(row => row.AuditId == entity.AuditId, token));
         }
 
         public async Task<AuditLog?> GetAsync(AuditId id, bool noTracking = false, CancellationToken cancellationToken = default)

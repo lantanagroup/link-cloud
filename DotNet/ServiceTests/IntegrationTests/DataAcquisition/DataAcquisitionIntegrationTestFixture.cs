@@ -119,7 +119,7 @@ namespace IntegrationTests.DataAcquisition
 
             builder.Services.AddDbContext<DataAcquisitionDbContext>(options =>
             {
-                options.UseSqlServer(connectionString);
+                options.UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry());
             });
 
             // Register generic repositories for ALL entities (including the new Location ones)

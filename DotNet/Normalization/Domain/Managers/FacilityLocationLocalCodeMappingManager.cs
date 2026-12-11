@@ -4,6 +4,7 @@ using LantanaGroup.Link.Normalization.Application.Models.FacilityLocationMapping
 using LantanaGroup.Link.Normalization.Application.Models.FacilityLocations;
 using LantanaGroup.Link.Normalization.Domain.Entities;
 using LantanaGroup.Link.Normalization.Domain.Queries;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using Microsoft.Data.SqlClient;
@@ -100,15 +101,18 @@ public class FacilityLocationLocalCodeMappingManager : IFacilityLocationLocalCod
             .ExecuteDeleteAsync(cancellationToken);
     }
 
-    public async Task DeleteForFacility(string facilityId, CancellationToken cancellationToken = default)
+    public Task DeleteForFacility(string facilityId, CancellationToken cancellationToken = default)
     {
-        var facilityLocationIds = _dbContext.FacilityLocations
-            .Where(location => location.FacilityId == facilityId)
-            .Select(location => location.Id);
+        return _dbContext.ExecuteInTransactionAsync(async token =>
+        {
+            var facilityLocationIds = _dbContext.FacilityLocations
+                .Where(location => location.FacilityId == facilityId)
+                .Select(location => location.Id);
 
-        await _dbContext.FacilityLocationLocalCodeMappings
-            .Where(mapping => facilityLocationIds.Contains(mapping.FacilityLocationId))
-            .ExecuteDeleteAsync(cancellationToken);
+            await _dbContext.FacilityLocationLocalCodeMappings
+                .Where(mapping => facilityLocationIds.Contains(mapping.FacilityLocationId))
+                .ExecuteDeleteAsync(token);
+        }, cancellationToken);
     }
 
     private async Task ValidateHSLOCAsync(Guid? hslocId, CancellationToken cancellationToken)

@@ -6,8 +6,6 @@ using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Application.Utilities;
-using LantanaGroup.Link.DMRP.Data.Entities;
-using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
 
 namespace LantanaGroup.Link.DMRP.Business
 {
@@ -29,12 +27,7 @@ namespace LantanaGroup.Link.DMRP.Business
         private readonly IReportingPlanScheduleProjector _scheduleProjector;
         private readonly IFacilityReportingPlanManager _reportingPlanManager;
 
-        /// <summary>
-        /// Held for its transaction control only. Facilities and reporting plans persist through the
-        /// same context, so a transaction opened here covers the host's writes as well as this
-        /// module's.
-        /// </summary>
-        private readonly IEntityRepository<FacilityReportingPlan> _reportingPlanRepository;
+        private readonly Func<Func<CancellationToken, Task>, CancellationToken, Task> _executeInTransaction;
 
         private readonly IFacilityReportingPeriodResolver _facilityReportingPeriodResolver;
         private readonly IDmrpReportingPlanSync _sync;
@@ -45,7 +38,7 @@ namespace LantanaGroup.Link.DMRP.Business
             IReportingPlanSource reportingPlans,
             IReportingPlanScheduleProjector scheduleProjector,
             IFacilityReportingPlanManager reportingPlanManager,
-            IEntityRepository<FacilityReportingPlan> reportingPlanRepository,
+            Func<Func<CancellationToken, Task>, CancellationToken, Task> executeInTransaction,
             IFacilityReportingPeriodResolver facilityReportingPeriodResolver,
             IDmrpReportingPlanSync sync,
             IDmrpNightlyJobReconciler reconciler)
@@ -55,7 +48,7 @@ namespace LantanaGroup.Link.DMRP.Business
             _reportingPlans = reportingPlans ?? throw new ArgumentNullException(nameof(reportingPlans));
             _scheduleProjector = scheduleProjector ?? throw new ArgumentNullException(nameof(scheduleProjector));
             _reportingPlanManager = reportingPlanManager ?? throw new ArgumentNullException(nameof(reportingPlanManager));
-            _reportingPlanRepository = reportingPlanRepository ?? throw new ArgumentNullException(nameof(reportingPlanRepository));
+            _executeInTransaction = executeInTransaction ?? throw new ArgumentNullException(nameof(executeInTransaction));
             _facilityReportingPeriodResolver = facilityReportingPeriodResolver ?? throw new ArgumentNullException(nameof(facilityReportingPeriodResolver));
             _sync = sync ?? throw new ArgumentNullException(nameof(sync));
             _reconciler = reconciler ?? throw new ArgumentNullException(nameof(reconciler));
@@ -79,30 +72,21 @@ namespace LantanaGroup.Link.DMRP.Business
 
             RejectCallerSuppliedSchedule(facility);
 
-            await _reportingPlanRepository.StartTransactionAsync(cancellationToken);
-
-            try
+            DmrpReportingPlanSnapshot? snapshot = null;
+            if (!string.IsNullOrWhiteSpace(facility.FacilityId))
             {
-                // A facility onboarded mid-month must not be dark until the next month end: ask DMRP
-                // now. Fail closed - an admin who sees the 502 can retry; a facility silently created
-                // with no plans would report nothing for weeks.
-                if (!string.IsNullOrWhiteSpace(facility.FacilityId))
-                {
-                    var period = _facilityReportingPeriodResolver.Resolve(facility.FacilityId, facility.TimeZone);
-                    await _sync.SyncAsync(facility, period.Month, period.Year, cancellationToken);
-                }
-
-                facility.ScheduledReports = await BuildScheduleAsync(facility, cancellationToken);
-
-                await _hostImplementation.CreateAsync(facility, cancellationToken);
-
-                await _reportingPlanRepository.CommitTransactionAsync(cancellationToken);
+                var period = _facilityReportingPeriodResolver.Resolve(facility.FacilityId, facility.TimeZone);
+                snapshot = await _sync.FetchAsync(facility, period.Month, period.Year, cancellationToken);
             }
-            catch
+
+            await _executeInTransaction(async token =>
             {
-                await RollbackQuietlyAsync("creation", facility.FacilityId ?? string.Empty, cancellationToken);
-                throw;
-            }
+                if (snapshot is not null)
+                    await _sync.ApplyAsync(snapshot, token);
+
+                facility.ScheduledReports = await BuildScheduleAsync(facility, token);
+                await _hostImplementation.CreateAsync(facility, token);
+            }, cancellationToken);
 
             // After the commit: Quartz keeps its own store and cannot enlist, so there is nothing to
             // undo if this fails and nothing to gain from doing it while the transaction is open.
@@ -136,25 +120,16 @@ namespace LantanaGroup.Link.DMRP.Business
 
             // The plans on record were fetched under the old org id, so DMRP is asked again under the new
             // one before the schedule is derived. Same unit and fail-closed rule as CreateAsync.
-            await _reportingPlanRepository.StartTransactionAsync(cancellationToken);
+            var period = _facilityReportingPeriodResolver.Resolve(facilityId, updatedFacility.TimeZone);
+            var syncTarget = new FacilityModel { FacilityId = facilityId, NhsnOrgId = updatedFacility.NhsnOrgId };
+            var snapshot = await _sync.FetchAsync(syncTarget, period.Month, period.Year, cancellationToken);
 
-            try
+            await _executeInTransaction(async token =>
             {
-                var period = _facilityReportingPeriodResolver.Resolve(facilityId, updatedFacility.TimeZone);
-                var syncTarget = new FacilityModel { FacilityId = facilityId, NhsnOrgId = updatedFacility.NhsnOrgId };
-                await _sync.SyncAsync(syncTarget, period.Month, period.Year, cancellationToken);
-
-                updatedFacility.ScheduledReports = await BuildScheduleAsync(updatedFacility, cancellationToken);
-
-                await _hostImplementation.UpdateAsync(existingFacility, updatedFacility, cancellationToken);
-
-                await _reportingPlanRepository.CommitTransactionAsync(cancellationToken);
-            }
-            catch
-            {
-                await RollbackQuietlyAsync("update", facilityId, cancellationToken);
-                throw;
-            }
+                await _sync.ApplyAsync(snapshot, token);
+                updatedFacility.ScheduledReports = await BuildScheduleAsync(updatedFacility, token);
+                await _hostImplementation.UpdateAsync(existingFacility, updatedFacility, token);
+            }, cancellationToken);
 
             await EnsureZoneJobAsync(updatedFacility, cancellationToken);
         }
@@ -178,44 +153,18 @@ namespace LantanaGroup.Link.DMRP.Business
         /// </remarks>
         public async Task DeleteAsync(string facilityId, CancellationToken cancellationToken = default)
         {
-            await _reportingPlanRepository.StartTransactionAsync(cancellationToken);
-
-            int removed;
-
-            try
+            var delete = _hostImplementation is IFacilityDeletePreparation preparation
+                ? await preparation.PrepareDeleteAsync(facilityId, cancellationToken)
+                : token => _hostImplementation.DeleteAsync(facilityId, token);
+            var removed = 0;
+            await _executeInTransaction(async token =>
             {
-                await _hostImplementation.DeleteAsync(facilityId, cancellationToken);
-
-                removed = await _reportingPlanManager.DeleteForFacilityAsync(facilityId, cancellationToken);
-
-                await _reportingPlanRepository.CommitTransactionAsync(cancellationToken);
-            }
-            catch
-            {
-                await RollbackQuietlyAsync("deletion", facilityId, cancellationToken);
-                throw;
-            }
+                await delete(token);
+                removed = await _reportingPlanManager.DeleteForFacilityAsync(facilityId, token);
+            }, cancellationToken);
 
             _logger.LogInformation("Deleted {Count} reporting plan(s) belonging to removed facility {FacilityId}",
                 removed, facilityId.SanitizeForLog());
-        }
-
-        /// <summary>
-        /// A rollback that fails must not replace the error that caused it, or the caller is told about
-        /// the cleanup instead of the thing that actually went wrong.
-        /// </summary>
-        private async Task RollbackQuietlyAsync(string operation, string facilityId, CancellationToken cancellationToken)
-        {
-            try
-            {
-                await _reportingPlanRepository.RollbackTransactionAsync(cancellationToken);
-            }
-            catch (Exception rollbackFailure)
-            {
-                _logger.LogError(rollbackFailure,
-                    "Rolling back the {Operation} of facility {FacilityId} failed. Its reporting plans may be left behind; clear them with DELETE api/dmrp/reporting-plans/facilities/{FacilityId}.",
-                    operation, facilityId.SanitizeForLog(), facilityId.SanitizeForLog());
-            }
         }
 
         /// <summary>
