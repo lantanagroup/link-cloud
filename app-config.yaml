@@ -535,11 +535,11 @@ services:
       required: false
       consumers: ["AdminBFF"]
     - key: "ForwardedHeaders:KnownProxies"
-      description: "IP addresses of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers the Admin BFF accepts. When this or ForwardedHeaders:KnownNetworks is set, only the configured entries are trusted and the loopback default is replaced. When neither is set, only a loopback peer is trusted, so a mesh sidecar or another container is ignored. An invalid entry stops startup."
+      description: "IP addresses of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers the Admin BFF accepts. When this or ForwardedHeaders:KnownNetworks is set, only the configured entries are trusted and the loopback default is replaced. When neither is set, only a loopback peer is trusted. Unlike the same key under Link.UI, where an unset list trusts every source, an unset list here does not. An invalid entry stops startup."
       required: false
       consumers: ["AdminBFF"]
     - key: "ForwardedHeaders:KnownNetworks"
-      description: "CIDR ranges of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers the Admin BFF accepts. When this or ForwardedHeaders:KnownProxies is set, only the configured entries are trusted and the loopback default is replaced. When neither is set, only a loopback peer is trusted, so a mesh sidecar or another container is ignored. An invalid entry stops startup."
+      description: "CIDR ranges of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers the Admin BFF accepts. When this or ForwardedHeaders:KnownProxies is set, only the configured entries are trusted and the loopback default is replaced. When neither is set, only a loopback peer is trusted. Unlike the same key under Link.UI, where an unset list trusts every source, an unset list here does not. An invalid entry stops startup."
       required: false
       consumers: ["AdminBFF"]
     - key: "Authentication:Schemas:OpenIdConnect:Authority"
@@ -677,10 +677,10 @@ services:
       required: false
       defaultValue: "true"
     - key: "ForwardedHeaders:KnownProxies"
-      description: "IP addresses of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers Link.UI accepts. When this or ForwardedHeaders:KnownNetworks is set, only the configured entries are trusted. When neither is set, forwarded headers are accepted from any source and Link.UI logs a startup warning. An invalid entry stops startup."
+      description: "IP addresses of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers Link.UI accepts. When this or ForwardedHeaders:KnownNetworks is set, only the configured entries are trusted. When neither is set, forwarded headers are accepted from any source and Link.UI logs a startup warning. Unlike the same key under Admin.BFF, where an unset list trusts only a loopback peer, an unset list here trusts every source. An invalid entry stops startup."
       required: false
     - key: "ForwardedHeaders:KnownNetworks"
-      description: "CIDR ranges of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers Link.UI accepts. When this or ForwardedHeaders:KnownProxies is set, only the configured entries are trusted. When neither is set, forwarded headers are accepted from any source and Link.UI logs a startup warning. An invalid entry stops startup."
+      description: "CIDR ranges of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers Link.UI accepts. When this or ForwardedHeaders:KnownProxies is set, only the configured entries are trusted. When neither is set, forwarded headers are accepted from any source and Link.UI logs a startup warning. Unlike the same key under Admin.BFF, where an unset list trusts only a loopback peer, an unset list here trusts every source. An invalid entry stops startup."
       required: false
     - key: "LinkUi:AutomationEnabled"
       description: "When true, Link.UI serves the Automation area (runs, scenarios, cleanup, and related APIs). The shipped default is true. Set to false to hide that area."

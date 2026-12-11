@@ -28,6 +28,8 @@ from another container, and in the mesh the sidecar is not loopback, so an Allow
 alone leaves `X-Forwarded-Host` ignored. The same two keys on Link.UI mean the opposite when
 they are unset (Link.UI then trusts every source). Admin.BFF does not.
 
+When that proxy is not configured, sign-in builds the redirect URI from Admin.BFF's internal host and the identity provider rejects it. Startup logs that the proxy lists are unset. A request that still carries `X-Forwarded-Host` then logs one warning a minute, naming the remote address and the keys to check. The header value is not logged.
+
 Per environment, that means:
 
 - a `ForwardedHeaders:AllowedHosts:N` row under the `LinkAdminBFF` label for the Link.UI host;

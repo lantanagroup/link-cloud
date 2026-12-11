@@ -4,8 +4,10 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Time.Testing;
 using System.Net;
 using Task = System.Threading.Tasks.Task;
 
@@ -138,5 +140,156 @@ public class ForwardedHostTrustTests
         var middleware = new ForwardedHeadersMiddleware(_ => Task.CompletedTask, NullLoggerFactory.Instance, Options.Create(options));
         await middleware.Invoke(context);
         return context;
+    }
+}
+
+/// <summary>
+/// The warning sits after the real forwarded-headers middleware. A remaining X-Forwarded-Host
+/// is the signal that the host was not applied.
+/// </summary>
+[Trait("Category", "UnitTests")]
+public class ForwardedHostNotAppliedTests
+{
+    private static readonly IPAddress Proxy = IPAddress.Parse("192.0.2.1");
+    private const string ListedHost = "dev-link-ui.nhsnlink.org";
+
+    [Fact]
+    public async Task An_untrusted_peer_warns_once_and_leaves_the_host()
+    {
+        var pipeline = Build(["dev-link-ui.nhsnlink.org"]);
+
+        var first = await Send(pipeline, Proxy);
+        var second = await Send(pipeline, Proxy);
+
+        first.Request.Host.Value.Should().Be("bff-svc");
+        second.Request.Host.Value.Should().Be("bff-svc");
+        pipeline.Logger.Warnings.Should().ContainSingle();
+        var warning = pipeline.Logger.Warnings[0];
+        warning.Should().Contain("192.0.2.1");
+        warning.Should().Contain("ForwardedHeaders:AllowedHosts");
+        warning.Should().Contain("ForwardedHeaders:KnownProxies");
+        warning.Should().Contain("ForwardedHeaders:KnownNetworks");
+        warning.Should().NotContain(ListedHost);
+    }
+
+    [Fact]
+    public async Task A_second_request_inside_the_minute_does_not_warn_again()
+    {
+        var pipeline = Build(["dev-link-ui.nhsnlink.org"]);
+
+        await Send(pipeline, Proxy);
+        pipeline.Clock.Advance(TimeSpan.FromSeconds(59));
+        await Send(pipeline, Proxy);
+
+        pipeline.Logger.Warnings.Should().ContainSingle();
+
+        pipeline.Clock.Advance(TimeSpan.FromSeconds(1));
+        await Send(pipeline, Proxy);
+
+        pipeline.Logger.Warnings.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task A_trusted_peer_does_not_warn()
+    {
+        var pipeline = Build(
+            ["dev-link-ui.nhsnlink.org"],
+            [("ForwardedHeaders:KnownProxies:0", "192.0.2.1")]);
+
+        var context = await Send(pipeline, Proxy);
+
+        context.Request.Host.Value.Should().Be(ListedHost);
+        context.Request.Headers.ContainsKey("X-Forwarded-Host").Should().BeFalse();
+        pipeline.Logger.Warnings.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_trusted_peer_with_an_unlisted_host_warns_and_leaves_the_host()
+    {
+        var pipeline = Build(
+            ["dev-link-ui.nhsnlink.org"],
+            [("ForwardedHeaders:KnownProxies:0", "192.0.2.1")]);
+
+        var context = await Send(pipeline, Proxy, forwardedHost: "evil.example");
+
+        context.Request.Host.Value.Should().Be("bff-svc");
+        pipeline.Logger.Warnings.Should().ContainSingle()
+            .Which.Should().NotContain("evil.example");
+    }
+
+    [Fact]
+    public async Task Without_allowed_hosts_there_is_no_warning()
+    {
+        var pipeline = Build([]);
+
+        var context = await Send(pipeline, Proxy);
+
+        context.Request.Host.Value.Should().Be("bff-svc");
+        context.Request.Headers.ContainsKey("X-Forwarded-Host").Should().BeTrue();
+        pipeline.Logger.Warnings.Should().BeEmpty();
+    }
+
+    private static Pipeline Build(
+        string[] allowedHosts,
+        IReadOnlyList<(string Key, string Value)>? extra = null)
+    {
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal);
+        for (var i = 0; i < allowedHosts.Length; i++)
+            values[$"{ForwardedHostTrust.AllowedHostsKey}:{i}"] = allowedHosts[i];
+        if (extra is not null)
+        {
+            foreach (var (key, value) in extra)
+                values[key] = value;
+        }
+
+        var trust = ForwardedHostTrust.From(new ConfigurationBuilder().AddInMemoryCollection(values).Build());
+        var options = new ForwardedHeadersOptions();
+        trust.Apply(options);
+
+        var logger = new ListLogger();
+        var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero));
+        var warning = new ForwardedHostNotAppliedMiddleware(_ => Task.CompletedTask, logger, clock, trust);
+        var forwarded = new ForwardedHeadersMiddleware(
+            context => warning.Invoke(context),
+            NullLoggerFactory.Instance,
+            Options.Create(options));
+
+        return new Pipeline(forwarded, logger, clock);
+    }
+
+    private static async Task<HttpContext> Send(Pipeline pipeline, IPAddress remote, string forwardedHost = ListedHost)
+    {
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = remote;
+        context.Request.Scheme = "http";
+        context.Request.Host = new HostString("bff-svc");
+        context.Request.Headers["X-Forwarded-For"] = "10.0.0.5";
+        context.Request.Headers["X-Forwarded-Proto"] = "https";
+        context.Request.Headers["X-Forwarded-Host"] = forwardedHost;
+
+        await pipeline.Forwarded.Invoke(context);
+        return context;
+    }
+
+    private sealed class Pipeline(ForwardedHeadersMiddleware forwarded, ListLogger logger, FakeTimeProvider clock)
+    {
+        public ForwardedHeadersMiddleware Forwarded { get; } = forwarded;
+        public ListLogger Logger { get; } = logger;
+        public FakeTimeProvider Clock { get; } = clock;
+    }
+
+    private sealed class ListLogger : ILogger<ForwardedHostNotAppliedMiddleware>
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning)
+                Warnings.Add(formatter(state, exception));
+        }
     }
 }
