@@ -65,6 +65,20 @@ class SharedLabel(unittest.TestCase):
             tags.consumers_for_row(row("Account"), inventory, owners))
         self.assertEqual(set(), tags.consumers_for_row(row("Nobody"), inventory, owners))
 
+    def test_shared_label_excludes_a_service_that_does_not_consume_the_key(self):
+        owners = {"Link Automation UI": {"AutomationUI", "LinkUI"}}
+        inventory = [{
+            "key": "DataProtection:ApplicationName",
+            "runtime": "dotnet",
+            "consumers": ["AutomationUI"],
+        }]
+        row = {"key": "DataProtection:ApplicationName", "label": "Link Automation UI"}
+
+        tagged = tags.consumers_for_row(row, inventory, owners)
+
+        self.assertEqual({"AutomationUI"}, tagged)
+        self.assertNotIn("LinkUI", tagged)
+
     def test_schema_allows_a_shared_label_and_still_rejects_a_colon(self):
         shared = {
             "serviceMeta": {
