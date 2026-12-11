@@ -40,14 +40,10 @@
       "november": "Noviembre",
       "december": "Diciembre"
     },
-    "measures": {
-      "adultSepsis": "Sepsis en Adultos, Bacteriemia y Fungemia",
-      "antimicrobialUseResistance": "Uso y Resistencia Antimicrobiana (AU/AR)",
-      "cDifficile": "Infección por C. Difficile",
-      "glycemicControl": "Control Glucémico",
-      "respiratoryPathogens": "Vigilancia de Patógenos Respiratorios (RPS)"
-    },
-    "scheduleUnavailable": "No se pudo recuperar el cronograma del plan de informes. La inscripción no se puede completar hasta que esté disponible."
+    "projected": "Proyectado",
+    "projectedNote": "Los meses proyectados suponen que la inscripción actual de su centro continúa. Aún no constan en su plan de informes de NHSN.",
+    "noPlanOnRecord": "Aún no hay un plan de informes registrado para su centro. Aparecerá aquí cuando su centro esté inscrito en medidas de NHSN. Puede continuar con la incorporación.",
+    "scheduleUnavailable": "No se pudo recuperar el plan de informes. Puede continuar con la incorporación y volver a este paso más tarde."
   },
   "messages": {
     "completeSuccess": "Incorporación completada para el centro {{facilityId}}.",

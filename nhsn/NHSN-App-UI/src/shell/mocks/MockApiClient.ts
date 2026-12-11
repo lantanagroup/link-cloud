@@ -686,8 +686,21 @@ export class MockApiClient implements ApiClient {
 
   async getReportingPlan(): Promise<C.ReportingPlan> {
     await tick();
+    // Six periods from the current month, the first on record and the rest projected -- the shape
+    // DMRP answers for an enrolled facility. The measures are the ones getAvailableMeasures offers
+    // below, so this step never names a measure the Generate Test Report step cannot.
+    const now = new Date();
+    const measures = ['Acute Care Hospital Monthly (simulated)', 'Glycemic Control (simulated)'];
     return {
-      rows: [{month: 'January', year: 2026, measures: ['Sample Measure One (simulated)']}]
+      rows: Array.from({length: 6}, (_, i) => {
+        const monthIndex = now.getMonth() + i;
+        return {
+          year: now.getFullYear() + Math.floor(monthIndex / 12),
+          month: (monthIndex % 12) + 1,
+          measures,
+          projected: i > 0
+        };
+      })
     };
   }
 

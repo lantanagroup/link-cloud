@@ -138,6 +138,10 @@ export interface ApiClient {
   acknowledgeReport(reportId: string, acknowledgement: Acknowledgement): Promise<void>;
 
   // reporting plan
+  /**
+   * The current facility's reporting plan: this period and the five after it. No rows for a
+   * facility with no plan on record yet, which includes one Link has not created.
+   */
   getReportingPlan(): Promise<ReportingPlan>;
   /**
    * The current facility's reporting-plan measures MeasureEval can actually evaluate. Read fresh
