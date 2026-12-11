@@ -1,6 +1,7 @@
 ﻿using System.Text.Json;
 using Automation.UI.Models.ApiHealth;
 using Automation.UI.Services.ApiHealth;
+using LantanaGroup.Link.Shared.Application.Filters;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -38,7 +39,7 @@ public sealed class ApiHealthRunsApiController(ApiHealthExecutionRunManager runM
     /// </summary>
     [HttpPost("start-all-for-pipeline")]
     [Authorize(Policy = "ApiBearerPolicy")]
-    // codeql[cs/web/missing-token-validation] Bearer-only pipeline start. A browser cookie does not authenticate this action.
+    [ValidateAntiForgeryOrBearerToken]
     public async Task<IActionResult> StartAllForPipeline(
         [FromQuery] bool? publishToTestRail,
         CancellationToken cancellationToken)
