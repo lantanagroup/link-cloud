@@ -21,15 +21,17 @@ public sealed class HomeController : Controller
     /// <summary>
     /// Admin.BFF login sets RedirectUri to {origin}/dashboard. Land on the dashboard,
     /// or on the local return path stored before the challenge. That path is read once.
+    /// The landing is a page, not a redirect, and needs no session: see SignInRules.IsLanding.
     /// </summary>
     [HttpGet("/dashboard")]
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Dashboard()
     {
         var target = SignInRules.TakeReturn(Request, Response);
-        if (!string.IsNullOrEmpty(target) && !string.Equals(target, "/", StringComparison.Ordinal))
-            return Redirect(target);
+        if (string.IsNullOrEmpty(target))
+            target = "/";
 
-        return RedirectToAction(nameof(Index));
+        return Content(SignInRules.LandingHtml(target), "text/html; charset=utf-8");
     }
 
     /// <summary>HTML fragment the home region swaps in. The shell paints before this runs.</summary>
