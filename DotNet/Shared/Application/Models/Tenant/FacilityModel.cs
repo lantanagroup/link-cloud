@@ -7,6 +7,8 @@ namespace LantanaGroup.Link.Shared.Application.Models.Tenant
     [DataContract]
     public class FacilityModel
     {
+        private string? _nhsnOrgId;
+
         [DataMember]
         [JsonPropertyName("id")]
         public Guid? Id { get; set; }
@@ -23,7 +25,22 @@ namespace LantanaGroup.Link.Shared.Application.Models.Tenant
         /// facility id stands in for it.
         /// </summary>
         [JsonPropertyName("nhsnOrgId")]
-        public string? NhsnOrgId { get; set; }
+        public string? NhsnOrgId
+        {
+            get => _nhsnOrgId;
+            set
+            {
+                _nhsnOrgId = value;
+                IsNhsnOrgIdSpecified = true;
+            }
+        }
+
+        /// <summary>
+        /// True once <see cref="NhsnOrgId"/> has been assigned, even to null. A JSON body that leaves the
+        /// field out never assigns it, which is how an update tells "not sent" from "clear it".
+        /// </summary>
+        [JsonIgnore]
+        public bool IsNhsnOrgIdSpecified { get; private set; }
 
         [JsonPropertyName("timeZone")]
         public string TimeZone { get; set; } = string.Empty;
