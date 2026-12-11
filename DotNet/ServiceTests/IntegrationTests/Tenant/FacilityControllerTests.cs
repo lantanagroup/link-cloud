@@ -224,7 +224,7 @@ public class FacilityControllerTests : IDisposable
     public async Task PutFacility_NhsnOrgIdLeftOut_KeepsTheStoredOrgId()
     {
         var facilityId = Guid.NewGuid().ToString();
-        var orgId = Random.Shared.Next(10000, 100000).ToString();
+        var orgId = await UnusedFiveDigitIdAsync();
         Assert.IsType<CreatedResult>(
             await _controller.StoreFacility(OrgIdFacility(facilityId, orgId), CancellationToken.None));
 
@@ -240,8 +240,8 @@ public class FacilityControllerTests : IDisposable
     [Fact]
     public async Task PutFacility_NhsnOrgIdLeftOutAndFacilityIdIsAnotherFacilitysOrgId_Updates()
     {
-        var facilityId = Random.Shared.Next(10000, 55000).ToString();
-        var orgId = Random.Shared.Next(55000, 100000).ToString();
+        var facilityId = await UnusedFiveDigitIdAsync();
+        var orgId = await UnusedFiveDigitIdAsync(facilityId);
         Assert.IsType<CreatedResult>(
             await _controller.StoreFacility(OrgIdFacility(facilityId, orgId), CancellationToken.None));
         var other = OrgIdFacility($"other-{Guid.NewGuid():N}", facilityId);
@@ -250,6 +250,30 @@ public class FacilityControllerTests : IDisposable
         var result = await _controller.PutFacility(facilityId, RenameWithoutOrgId(facilityId), CancellationToken.None);
 
         Assert.IsType<OkObjectResult>(result.Result);
+    }
+
+    /// <summary>
+    /// A 5-digit id no stored facility uses as its facility id or org id. The fixture's database keeps every
+    /// facility earlier tests created, and the tests in this collection run one at a time.
+    /// </summary>
+    private async Task<string> UnusedFiveDigitIdAsync(params string[] alsoTaken)
+    {
+        while (true)
+        {
+            var id = Random.Shared.Next(10000, 100000).ToString();
+            if (alsoTaken.Contains(id))
+            {
+                continue;
+            }
+
+            var taken = await _dbContext.Facilities
+                .AsNoTracking()
+                .AnyAsync(facility => facility.FacilityId == id || facility.NhsnOrgId == id);
+            if (!taken)
+            {
+                return id;
+            }
+        }
     }
 
     // Built from JSON: a body with the field missing can't be written as an object initializer.
