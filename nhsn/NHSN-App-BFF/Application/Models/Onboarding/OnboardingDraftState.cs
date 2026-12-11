@@ -12,6 +12,12 @@ namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Onboarding;
 // Also absent, each owned elsewhere: currentStepId (the Facilities column), schemaVersion (its own
 // column, read before this can be parsed), unlockedStepIds (its own column).
 //
+// The one slice that looks like an exception is LocationOrg, which keeps the rows under every
+// resolution method. It is not one: Data Acquisition holds a single method's finished rows and has
+// nowhere to put the others, so nothing else could keep them, and on read its answer still wins
+// for the method it reports — what is stored here for that method is never shown in its place
+// (see LocationOrgWorkflowState and LocationOrgDraftMerge).
+//
 // Mirrors NHSN-App-UI/src/core/onboarding/types.ts by hand — a field added there needs a matching
 // change here.
 public sealed record OnboardingDraftState
@@ -33,6 +39,8 @@ public sealed record OnboardingDraftState
     public ReportResultsWorkflowState ReportResults { get; init; } = new();
 
     public ReportingPlanWorkflowState ReportingPlan { get; init; } = new();
+
+    public LocationOrgWorkflowState LocationOrg { get; init; } = new();
 }
 
 public sealed record StepView
@@ -88,4 +96,21 @@ public sealed record ReportResultsWorkflowState
 public sealed record ReportingPlanWorkflowState
 {
     public bool? Reviewed { get; init; }
+}
+
+// The Organization Identification step as the facility last left it: the method it had selected
+// and the rows under every method, finished or not.
+//
+// This is the user's working copy, not configuration. Data Acquisition holds only the selected
+// method's finished rows, as FHIRPath conditions, and stays the owner of those: on read its answer
+// wins for the method it reports (see LocationOrgDraftMerge). What is kept here is everything it
+// cannot hold - the rows parked under the other methods - so switching method does not cost the
+// facility what it had already entered.
+public sealed record LocationOrgWorkflowState
+{
+    public string? Method { get; init; }
+    public List<string> ManagingOrganizationIds { get; init; } = [];
+    public List<LocationTypeEntry> LocationTypes { get; init; } = [];
+    public List<LocationIdentifierEntry> LocationIdentifiers { get; init; } = [];
+    public string? CustomFhirPath { get; init; }
 }

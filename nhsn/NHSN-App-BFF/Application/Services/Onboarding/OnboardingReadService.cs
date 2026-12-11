@@ -249,8 +249,9 @@ public sealed class OnboardingReadService : IOnboardingReadService
                 AccuracyAcknowledged = censusAccuracyAcknowledged
             },
 
-            // Reconstructed from Data Acquisition's FHIRPath conditions - see LocationOrgFhirPathParser.
-            LocationOrg = locationOrg ?? new LocationOrgSection(),
+            // The selected method's rows reconstructed from Data Acquisition's FHIRPath conditions
+            // (see LocationOrgFhirPathParser), the other methods' rows from DraftJson.
+            LocationOrg = LocationOrgDraftMerge.Merge(locationOrg, stored.State.LocationOrg),
 
             Encounter = new EncounterSection
             {

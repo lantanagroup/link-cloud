@@ -112,21 +112,23 @@ test.describe('organization identification step', () => {
     await onboarding.expectOnStep('location-org');
   });
 
-  test('switching method takes the unfinished row out of the gate, and discards it', async ({page, harness, onboarding}) => {
+  test('switching method takes the unfinished row out of the gate, and keeps it', async ({page, harness, onboarding}) => {
     await addRow(page).click();
     await fillRow(page, 0, 'urn:oid:1.2.3', '');
     await onboarding.continueButton.click();
     await onboarding.expectOnStep('location-org');
 
     // Only the active method's rows are checked, so switching tab clears the blockage. The row is
-    // not merely ignored, though: `discardInactiveTabs` empties every inactive method the vendor
-    // offers before advancing, because the BFF only ever saves the active one and anything left in
-    // the others would come back on the next visit as an abandoned half-row.
+    // parked, not discarded: it is the facility's own work, and it is still there if the facility
+    // switches back. The BFF keeps it with the draft; only the active method reaches Data
+    // Acquisition (LEGLINK-1766).
     await methodTab(page, 'Custom FHIRPath').click();
     await onboarding.continueButton.click();
 
     await onboarding.expectOnStep('hsloc');
-    expect((await harness.storedDraft())?.locationOrg.locationIdentifiers).toEqual([]);
+    const stored = (await harness.storedDraft())?.locationOrg;
+    expect(stored?.method).toBe('custom-fhir-path');
+    expect(stored?.locationIdentifiers).toEqual([{system: 'urn:oid:1.2.3', code: ''}]);
   });
 
   test('accepts any Custom FHIRPath expression, leaving the verdict to Data Acquisition', async ({page, harness, onboarding}) => {

@@ -97,7 +97,8 @@ public sealed record CensusSection
     public bool? AccuracyAcknowledged { get; init; }
 }
 
-// Data Acquisition.
+// Data Acquisition for the selected method's rows; DraftJson for the rows parked under the other
+// methods (see LocationOrgDraftMerge).
 public sealed record LocationOrgSection
 {
     public string? Method { get; init; }
