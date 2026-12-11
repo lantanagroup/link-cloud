@@ -8,7 +8,15 @@ public interface IFacilityServiceClient
 {
     Task<LinkApiResponse<FacilityModel>> CreateAsync(FacilityModel request, CancellationToken cancellationToken = default);
     Task<LinkApiResponse<FacilityModel>> GetAsync(string facilityId, CancellationToken cancellationToken = default);
-    Task<LinkApiResponse<FacilityModel>> UpdateAsync(string facilityId, FacilityModel request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Updates a facility. Leaving <see cref="FacilityModel.NhsnOrgId"/> unset keeps the facility's NHSN Org ID;
+    /// setting it to null or an empty string clears it.
+    /// </summary>
+    Task<LinkApiResponse<FacilityModel>> UpdateAsync(string facilityId,
+                                                     FacilityModel request,
+                                                     CancellationToken cancellationToken = default);
+
     Task<LinkApiResponse<VendorModel>> CreateVendorAsync(CreateVendorModel request, CancellationToken cancellationToken = default);
     Task<LinkApiResponse<VendorModel>> GetVendorAsync(Guid vendorId, CancellationToken cancellationToken = default);
     Task<LinkApiResponse<List<VendorModel>>> GetVendorsAsync(CancellationToken cancellationToken = default);

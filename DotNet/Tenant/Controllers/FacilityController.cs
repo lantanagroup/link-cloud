@@ -343,6 +343,10 @@ namespace LantanaGroup.Link.Tenant.Controllers
         /// <summary>
         /// Updates a facility configuration.
         /// </summary>
+        /// <remarks>
+        /// Leaving <c>nhsnOrgId</c> out of the body keeps the facility's NHSN Org ID. Send null or an empty
+        /// string to clear it.
+        /// </remarks>
         /// <param name="facilityId"></param>
         /// <param name="facilityConfig"></param>
         /// <param name="cancellationToken"></param>
@@ -385,6 +389,13 @@ namespace LantanaGroup.Link.Tenant.Controllers
             if (existingModel == null)
             {
                 return NotFoundProblem($"Facility with Id: {facilityId} Not Found");
+            }
+
+            // Filled in before anything reads it: the check below and DMRP both act on the org id the
+            // facility will have once saved.
+            if (!facilityConfig.IsNhsnOrgIdSpecified)
+            {
+                facilityConfig.NhsnOrgId = existingModel.NhsnOrgId;
             }
 
             // Checked before the facility operations run; see StoreFacility.
