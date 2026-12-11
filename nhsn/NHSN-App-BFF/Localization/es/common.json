@@ -20,7 +20,7 @@
       "facilityId": "ID del centro",
       "jwtIssuer": "Emisor JWT",
       "jwtKeyId": "ID de clave JWT (kid)",
-      "jwtKeyIdPlaceholder": "Huella digital del certificado / id de clave",
+      "jwtKeyIdPlaceholder": "Id de clave (opcional)",
       "jwtPrivateKeyPem": "Clave privada JWT PEM",
       "jwtPrivateKeyPlaceholder": "-----BEGIN PRIVATE KEY-----"
     },

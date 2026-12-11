@@ -218,8 +218,8 @@ used to say they were, following `NHSN-App-UI/README.md`, which is stale: phase 
 LEGPROG-515 (`9771759e9`, 2026-10-23), and `OnboardingEndpoints` maps the draft read and write,
 import, export and completion under `/api/nhsn-app-bff/onboarding`.
 
-What keeps the tier thin is the credential. BFF mode needs a signed-JWT profile whose issuer,
-`kid` and PKCS#8 key match the BFF's `NhsnJwt` config; `docker-compose.yml` supplies those
+What keeps the tier thin is the credential. BFF mode needs a signed-JWT profile whose issuer
+and PKCS#8 key match the BFF's `NhsnJwt` config (it does not check `kid`); `docker-compose.yml` supplies those
 to the shell's runtime server as `NHSN_APP_UI_DEFAULT_JWT_*`, served at `/shell-config.js`,
 which the dev server does not serve. A real BFF run therefore wants the composed shell
 (:8090), not `npm start`. `support/bff.ts` holds the preflight and `seedTestProfile()` for

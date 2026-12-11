@@ -874,8 +874,12 @@ services:
     - key: "NhsnJwt:Issuer"
       description: "Issuer the NHSN-App-BFF requires on NHSN App JWTs. Required in deployed environment stores; local Docker Compose supplies NhsnJwt__Issuer instead. The service rejects a blank issuer during startup."
       required: true
+    - key: "NhsnJwt:PublicKeyPem"
+      description: "The public key, as a PEM 'PUBLIC KEY' (SubjectPublicKeyInfo) block, that the NHSN-App-BFF validates JWT signatures with. The key fixes the one algorithm accepted: an RSA key of at least 2048 bits (the NHSN gateway's) accepts only RS256, a P-256 ECDSA key (the NHSN-App-UI test harness's) only ES256. Takes precedence over the deprecated NhsnJwt:PublicCertificatePem, and replaces it: not yet required only so environments can move one at a time, and becomes required when that fallback is removed. Derive it from the gateway's certificate with 'openssl x509 -in cert.pem -pubkey -noout'. The service rejects a certificate, a private key, an RSA key under 2048 bits or an EC key on any other curve here at startup. Local Docker Compose supplies NhsnJwt__PublicKeyPem instead."
+      required: false
+      sensitive: true
     - key: "NhsnJwt:PublicCertificatePem"
-      description: "PEM-encoded public certificate the NHSN-App-BFF uses to validate ES256 JWT signatures. Required in deployed environment stores; local Docker Compose supplies NhsnJwt__PublicCertificatePem instead. This is a public certificate, not the private signing key."
+      description: "Deprecated: set NhsnJwt:PublicKeyPem instead. Read only when NhsnJwt:PublicKeyPem is blank, and logs a warning at startup when it is. May hold the gateway's PEM certificate or its public key; only the public key is used, and the certificate's dates and chain are never checked. Stays required until every environment sets NhsnJwt:PublicKeyPem, then is removed."
       required: true
       sensitive: true
     - key: "NhsnJwt:AccessRequestUrl"
