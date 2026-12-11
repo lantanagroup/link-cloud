@@ -222,10 +222,19 @@ static void RegisterServices(WebApplicationBuilder builder)
 
     // Add header forwarding
     Log.Logger.Information("Registering Header Forwarding for the Link Admin API.");
-    var forwardedAllowedHosts = ForwardedHostTrust.AllowedHosts(builder.Configuration);
-    if (forwardedAllowedHosts.Length > 0)
-        Log.Logger.Information("X-Forwarded-Host is accepted for these hosts only: {AllowedHosts}", string.Join(", ", forwardedAllowedHosts));
-    builder.Services.Configure<ForwardedHeadersOptions>(options => ForwardedHostTrust.Apply(options, forwardedAllowedHosts));
+    var forwardedTrust = ForwardedHostTrust.From(builder.Configuration);
+    if (forwardedTrust.AllowedHosts.Count > 0)
+        Log.Logger.Information("X-Forwarded-Host is accepted for these hosts only: {AllowedHosts}", string.Join(", ", forwardedTrust.AllowedHosts));
+    if (forwardedTrust.RestrictsProxies)
+        Log.Logger.Information(
+            "Forwarded headers are accepted only from {ProxyCount} configured proxies and {NetworkCount} configured networks.",
+            forwardedTrust.Proxies.Count,
+            forwardedTrust.Networks.Count);
+    else if (forwardedTrust.AllowedHosts.Count > 0)
+        Log.Logger.Warning(
+            "X-Forwarded-Host is limited to {AllowedHosts}, and forwarded headers are still accepted only from loopback. Set ForwardedHeaders:KnownProxies or ForwardedHeaders:KnownNetworks to the proxy that calls Admin.BFF.",
+            string.Join(", ", forwardedTrust.AllowedHosts));
+    builder.Services.Configure<ForwardedHeadersOptions>(forwardedTrust.Apply);
 
     // Add Endpoints
     if (!allowAnonymousAccess)

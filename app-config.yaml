@@ -531,7 +531,15 @@ services:
       consumers: ["AdminBFF"]
     # Link.UI proxies sign-in to the BFF from its own host. See dev-docs/link-ui-sign-in.md.
     - key: "ForwardedHeaders:AllowedHosts"
-      description: "Hosts whose X-Forwarded-Host header the Admin BFF applies, stored element by element (ForwardedHeaders:AllowedHosts:0, :1, ...). List each host that proxies sign-in to the BFF, such as the Link.UI host, so the OpenID Connect redirect URI and callback use that host. When unset, X-Forwarded-Host is ignored, as before. A host not listed is ignored. Each listed host also needs its /api/signin-oidc redirect URI registered with the identity provider."
+      description: "Hosts whose X-Forwarded-Host header the Admin BFF applies, stored element by element (ForwardedHeaders:AllowedHosts:0, :1, ...). List each host that proxies sign-in to the BFF, such as the Link.UI host, so the OpenID Connect redirect URI and callback use that host. When unset, X-Forwarded-Host is ignored, as before. A host not listed is ignored. Listing a host does not trust the proxy that sent the header. Each listed host also needs its /api/signin-oidc redirect URI registered with the identity provider."
+      required: false
+      consumers: ["AdminBFF"]
+    - key: "ForwardedHeaders:KnownProxies"
+      description: "IP addresses of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers the Admin BFF accepts. When this or ForwardedHeaders:KnownNetworks is set, only the configured entries are trusted and the loopback default is replaced. When neither is set, only a loopback peer is trusted, so a mesh sidecar or another container is ignored. An invalid entry stops startup."
+      required: false
+      consumers: ["AdminBFF"]
+    - key: "ForwardedHeaders:KnownNetworks"
+      description: "CIDR ranges of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers the Admin BFF accepts. When this or ForwardedHeaders:KnownProxies is set, only the configured entries are trusted and the loopback default is replaced. When neither is set, only a loopback peer is trusted, so a mesh sidecar or another container is ignored. An invalid entry stops startup."
       required: false
       consumers: ["AdminBFF"]
     - key: "Authentication:Schemas:OpenIdConnect:Authority"

@@ -21,9 +21,18 @@ Admin.BFF applies `X-Forwarded-Host` only for hosts listed in `ForwardedHeaders:
 empty it ignores the header, which is the behaviour every environment had before. A host that
 is not listed is ignored, so a client cannot spoof one through the gateway.
 
+That list does not decide which proxy may send the header. The forwarded-headers middleware
+trusts a loopback peer unless `ForwardedHeaders:KnownProxies` or `ForwardedHeaders:KnownNetworks`
+names someone else, and a configured list replaces the loopback default. Link.UI calls Admin.BFF
+from another container, and in the mesh the sidecar is not loopback, so an AllowedHosts row
+alone leaves `X-Forwarded-Host` ignored. The same two keys on Link.UI mean the opposite when
+they are unset (Link.UI then trusts every source). Admin.BFF does not.
+
 Per environment, that means:
 
 - a `ForwardedHeaders:AllowedHosts:N` row under the `LinkAdminBFF` label for the Link.UI host;
+- a `ForwardedHeaders:KnownProxies` or `ForwardedHeaders:KnownNetworks` row under that same label
+  for the proxy that calls Admin.BFF, when that proxy is not loopback;
 - `https://<link-ui-host>/api/signin-oidc` registered as a redirect URI on the app registration
   Admin.BFF signs in with.
 

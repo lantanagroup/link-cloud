@@ -32,14 +32,30 @@ public class ForwardedHostTrustTests
             })
             .Build();
 
-        ForwardedHostTrust.AllowedHosts(configuration)
+        ForwardedHostTrust.ReadAllowedHosts(configuration)
             .Should().Equal("dev-link-ui.nhsnlink.org", "dev-admin.nhsnlink.org");
     }
 
     [Fact]
     public void No_allowed_hosts_means_no_allowed_hosts()
     {
-        ForwardedHostTrust.AllowedHosts(new ConfigurationBuilder().Build()).Should().BeEmpty();
+        ForwardedHostTrust.ReadAllowedHosts(new ConfigurationBuilder().Build()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void An_invalid_proxy_names_the_key()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ForwardedHeaders:KnownProxies:0"] = "not-an-ip"
+            })
+            .Build();
+
+        var act = () => ForwardedHostTrust.From(configuration);
+
+        act.Should().Throw<InvalidOperationException>()
+            .Which.Message.Should().Contain("ForwardedHeaders:KnownProxies");
     }
 
     [Fact]
@@ -68,13 +84,51 @@ public class ForwardedHostTrustTests
         context.Request.Host.Value.Should().Be("bff-svc");
     }
 
-    private static async Task<HttpContext> Run(string[] allowedHosts, string forwardedHost)
+    [Fact]
+    public async Task A_non_loopback_proxy_is_ignored_until_it_is_configured()
     {
+        var context = await Run(
+            ["dev-link-ui.nhsnlink.org"],
+            forwardedHost: "dev-link-ui.nhsnlink.org",
+            remote: IPAddress.Parse("192.0.2.1"));
+
+        context.Request.Host.Value.Should().Be("bff-svc");
+        context.Request.Scheme.Should().Be("http");
+    }
+
+    [Fact]
+    public async Task A_configured_non_loopback_proxy_is_honored()
+    {
+        var context = await Run(
+            ["dev-link-ui.nhsnlink.org"],
+            "dev-link-ui.nhsnlink.org",
+            IPAddress.Parse("192.0.2.1"),
+            [("ForwardedHeaders:KnownProxies:0", "192.0.2.1")]);
+
+        context.Request.Host.Value.Should().Be("dev-link-ui.nhsnlink.org");
+        context.Request.Scheme.Should().Be("https");
+    }
+
+    private static async Task<HttpContext> Run(
+        string[] allowedHosts,
+        string forwardedHost,
+        IPAddress? remote = null,
+        IReadOnlyList<(string Key, string Value)>? extra = null)
+    {
+        var values = new Dictionary<string, string?>(StringComparer.Ordinal);
+        for (var i = 0; i < allowedHosts.Length; i++)
+            values[$"{ForwardedHostTrust.AllowedHostsKey}:{i}"] = allowedHosts[i];
+        if (extra is not null)
+        {
+            foreach (var (key, value) in extra)
+                values[key] = value;
+        }
+
         var options = new ForwardedHeadersOptions();
-        ForwardedHostTrust.Apply(options, allowedHosts);
+        ForwardedHostTrust.From(new ConfigurationBuilder().AddInMemoryCollection(values).Build()).Apply(options);
 
         var context = new DefaultHttpContext();
-        context.Connection.RemoteIpAddress = IPAddress.Loopback;
+        context.Connection.RemoteIpAddress = remote ?? IPAddress.Loopback;
         context.Request.Scheme = "http";
         context.Request.Host = new HostString("bff-svc");
         context.Request.Headers["X-Forwarded-For"] = "10.0.0.5";
