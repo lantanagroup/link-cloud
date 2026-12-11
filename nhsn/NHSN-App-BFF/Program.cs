@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Security.Claims;
-using System.Security.Cryptography.X509Certificates;
 using HealthChecks.UI.Client;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Acknowledgements;
@@ -14,6 +13,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Reference;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Reporting;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Session;
+using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Authentication;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Errors;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link.DependencyInjection;
 using LantanaGroup.Link.Nhsn.App.Bff.Persistence;
@@ -31,6 +31,7 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Text.Json;
@@ -84,7 +85,7 @@ static void RegisterServices(WebApplicationBuilder builder)
 
     var jwtSettings = builder.Configuration.GetRequiredSection(NhsnJwtSettings.SectionName).Get<NhsnJwtSettings>()
                      ?? throw new InvalidOperationException("NhsnJwt configuration is required.");
-    var validationParameters = CreateValidationParameters(jwtSettings);
+    var validationParameters = NhsnJwtValidation.CreateValidationParameters(jwtSettings);
     var signingKeyId = validationParameters.IssuerSigningKey?.KeyId ?? "<none>";
 
     builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -262,6 +263,14 @@ static void RegisterServices(WebApplicationBuilder builder)
 
 static async Task SetupMiddleware(WebApplication app)
 {
+    if (NhsnJwtValidation.UsesDeprecatedSetting(app.Services.GetRequiredService<IOptions<NhsnJwtSettings>>().Value))
+    {
+        app.Logger.LogWarning(
+            "{DeprecatedSetting} is deprecated and will be removed. Set {Setting} to the NHSN gateway's public key PEM instead.",
+            NhsnJwtValidation.PublicCertificatePemSetting,
+            NhsnJwtValidation.PublicKeyPemSetting);
+    }
+
     app.AutoMigrateEF<NhsnAppDbContext>();
     using (var scope = app.Services.CreateScope())
     {
@@ -288,38 +297,6 @@ static async Task SetupMiddleware(WebApplication app)
         ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse
     }).RequireCors("HealthCheckPolicy");
     app.MapInfo(Assembly.GetExecutingAssembly(), app.Configuration, "nhsn-app-bff");
-}
-
-static TokenValidationParameters CreateValidationParameters(NhsnJwtSettings settings)
-{
-    if (string.IsNullOrWhiteSpace(settings.PublicCertificatePem))
-    {
-        throw new InvalidOperationException("NhsnJwt:PublicCertificatePem must be configured.");
-    }
-
-    if (string.IsNullOrWhiteSpace(settings.Issuer))
-    {
-        throw new InvalidOperationException("NhsnJwt:Issuer must be configured.");
-    }
-
-    var certificate = X509Certificate2.CreateFromPem(settings.PublicCertificatePem);
-    var issuerSigningKey = CreateIssuerSigningKey(certificate);
-
-    return new TokenValidationParameters
-    {
-        TryAllIssuerSigningKeys = true,
-        ValidateIssuerSigningKey = true,
-        IssuerSigningKey = issuerSigningKey,
-        ValidAlgorithms = [SecurityAlgorithms.EcdsaSha256, SecurityAlgorithms.RsaSha256],
-        ValidateIssuer = true,
-        ValidIssuer = settings.Issuer,
-        ValidateAudience = !string.IsNullOrWhiteSpace(settings.Audience),
-        ValidAudience = string.IsNullOrWhiteSpace(settings.Audience) ? null : settings.Audience,
-        ValidateLifetime = true,
-        ClockSkew = TimeSpan.FromMinutes(2),
-        NameClaimType = settings.NameClaimType,
-        RoleClaimType = ClaimTypes.Role
-    };
 }
 
 static void EnforceMaximumTokenAge(TokenValidatedContext context, NhsnJwtSettings settings)
@@ -387,29 +364,6 @@ static string BuildTokenRenewalRedirectUrl(string configuredUrl, HttpRequest req
 
     var separator = configuredUrl.Contains('?') ? '&' : '?';
     return $"{configuredUrl}{separator}redirectUrl={encodedCurrentUrl}";
-}
-
-static SecurityKey CreateIssuerSigningKey(X509Certificate2 certificate)
-{
-    var ecdsa = certificate.GetECDsaPublicKey();
-    if (ecdsa is not null)
-    {
-        return new ECDsaSecurityKey(ecdsa)
-        {
-            KeyId = certificate.Thumbprint
-        };
-    }
-
-    var rsa = certificate.GetRSAPublicKey();
-    if (rsa is not null)
-    {
-        return new RsaSecurityKey(rsa)
-        {
-            KeyId = certificate.Thumbprint
-        };
-    }
-
-    throw new InvalidOperationException("NhsnJwt:PublicCertificatePem must contain an RSA or ECDSA public key.");
 }
 
 // Fails the process at startup when configuration is missing or unsafe for the target environment.
