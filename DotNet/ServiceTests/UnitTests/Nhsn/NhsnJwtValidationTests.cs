@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Authentication;
 using LantanaGroup.Link.Nhsn.App.Bff.Settings;
@@ -384,6 +384,57 @@ namespace UnitTests.Nhsn
             Assert.True((await Validate(Es256Token(key), settings)).IsValid);
             Assert.False((await Validate(Es256Token(oldKey), settings)).IsValid);
             Assert.False(NhsnJwtValidation.UsesDeprecatedSetting(settings));
+        }
+
+        [Fact]
+        public void APublicKeyFollowedByItsPrivateKey_IsRejected()
+        {
+            //TryFind reads only the first block, so this got through when only that block was checked.
+            using var rsa = RSA.Create(2048);
+            var bundle = rsa.ExportSubjectPublicKeyInfoPem() + "\n" + rsa.ExportPkcs8PrivateKeyPem();
+
+            var ex = Assert.Throws<InvalidOperationException>(() => NhsnJwtValidation.CreateSigningKey(Settings(publicKeyPem: bundle)));
+
+            Assert.Contains("contains a private key ('BEGIN PRIVATE KEY')", ex.Message);
+        }
+
+        [Fact]
+        public void ACertificateFollowedByItsPrivateKey_IsRejected_InTheDeprecatedSetting()
+        {
+            //the usual order of a certificate-and-key bundle.
+            using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var bundle = CertificatePem(key) + "\n" + key.ExportECPrivateKeyPem();
+
+            var ex = Assert.Throws<InvalidOperationException>(() =>
+                NhsnJwtValidation.CreateSigningKey(Settings(publicCertificatePem: bundle)));
+
+            Assert.Contains("NhsnJwt:PublicCertificatePem contains a private key ('BEGIN EC PRIVATE KEY')", ex.Message);
+        }
+
+        [Fact]
+        public void AnEncryptedPkcs8PrivateKey_IsRejected()
+        {
+            using var rsa = RSA.Create(2048);
+            var encrypted = rsa.ExportEncryptedPkcs8PrivateKeyPem("password",
+                new PbeParameters(PbeEncryptionAlgorithm.Aes256Cbc, HashAlgorithmName.SHA256, 100_000));
+
+            var ex = Assert.Throws<InvalidOperationException>(() =>
+                NhsnJwtValidation.CreateSigningKey(Settings(publicKeyPem: rsa.ExportSubjectPublicKeyInfoPem() + encrypted)));
+
+            Assert.Contains("ENCRYPTED PRIVATE KEY", ex.Message);
+        }
+
+        [Fact]
+        public void TheError_NeverEchoesTheKeyMaterial()
+        {
+            using var rsa = RSA.Create(2048);
+            var privateKeyPem = rsa.ExportPkcs8PrivateKeyPem();
+            var firstLineOfKey = privateKeyPem.Split('\n')[1].Trim();
+
+            var ex = Assert.Throws<InvalidOperationException>(() =>
+                NhsnJwtValidation.CreateSigningKey(Settings(publicKeyPem: rsa.ExportSubjectPublicKeyInfoPem() + "\n" + privateKeyPem)));
+
+            Assert.DoesNotContain(firstLineOfKey, ex.Message);
         }
 
         [Fact]

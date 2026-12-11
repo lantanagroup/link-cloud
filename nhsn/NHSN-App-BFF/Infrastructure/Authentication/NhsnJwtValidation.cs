@@ -2,6 +2,7 @@ using System.Formats.Asn1;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text.RegularExpressions;
 using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 using Microsoft.IdentityModel.Tokens;
 
@@ -32,6 +33,11 @@ internal static class NhsnJwtValidation
     public const int MinimumRsaKeySize = 2048;
 
     private const string PublicKeyLabel = "PUBLIC KEY";
+
+    // Any PEM header naming a private key: PRIVATE KEY, RSA/EC PRIVATE KEY, ENCRYPTED PRIVATE KEY. Matched
+    // on the raw text, because PemEncoding.TryFind skips blocks it cannot parse, such as an OpenSSL
+    // traditional encrypted key with Proc-Type headers.
+    private static readonly Regex PrivateKeyHeader = new(@"-----BEGIN [^-\r\n]*PRIVATE[^-\r\n]*-----", RegexOptions.CultureInvariant);
     private const string CertificateLabel = "CERTIFICATE";
 
     private const string SupportedKeys =
@@ -119,8 +125,15 @@ internal static class NhsnJwtValidation
 
     private static AsymmetricSecurityKey ReadPublicKey(string pem, string setting, bool allowCertificate)
     {
-        // The label is checked before anything is imported. ImportFromPem would also take a PRIVATE KEY,
-        // RSA PRIVATE KEY or EC PRIVATE KEY block, so a pasted signing key would be accepted without a word.
+        // Checked across the whole value, before anything is imported: TryFind reads only the first block,
+        // so a certificate or public key bundled with its private key would otherwise get through, and
+        // ImportFromPem would take a private key block on its own without a word.
+        if (PrivateKeyHeader.Match(pem) is { Success: true } privateKey)
+        {
+            throw new InvalidOperationException(
+                $"{setting} contains a private key ('{privateKey.Value.Trim('-')}'). Configure only the gateway's public key, and never put the private signing key in configuration.");
+        }
+
         if (!PemEncoding.TryFind(pem, out var fields))
         {
             throw new InvalidOperationException($"{setting} is not PEM-encoded. Expected a '-----BEGIN {PublicKeyLabel}-----' block.");
@@ -131,8 +144,6 @@ internal static class NhsnJwtValidation
         {
             PublicKeyLabel => DecodeBase64(pem[fields.Base64Data], setting),
             CertificateLabel when allowCertificate => SubjectPublicKeyInfoFromCertificate(pem, setting),
-            _ when label.Contains("PRIVATE", StringComparison.Ordinal) => throw new InvalidOperationException(
-                $"{setting} holds a private key ('{label}'). Configure the gateway's public key, and never put the private signing key in configuration."),
             _ => throw new InvalidOperationException($"{setting} must be a PEM '{PublicKeyLabel}' block, not '{label}'.")
         };
 
