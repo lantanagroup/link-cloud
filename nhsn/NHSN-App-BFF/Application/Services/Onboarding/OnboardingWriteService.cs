@@ -564,18 +564,9 @@ public sealed class OnboardingWriteService : IOnboardingWriteService
         switch (stepId)
         {
             case "reporting-plan":
-                if (_measureReportingAutoEnrollSettings.Enabled)
-                {
-                    try
-                    {
-                        await _reportingPlanGateway.EnsureFacilityEnrolledInMeasureAsync(facility.FacilityId, cancellationToken);
-                    }
-                    catch (Exception ex)
-                    {
-                        // A DMRP outage here must not fail the step save.
-                        _logger.LogError(ex, "Measure reporting auto-enroll failed for facility {FacilityId}.", facility.FacilityId.SanitizeForLog());
-                    }
-                }
+                // Enrolls a facility Tenant already holds. A new facility is not created until the
+                // facility-info save below, which is where it gets enrolled.
+                await AutoEnrollInMeasureReportingAsync(facility.FacilityId, facilityJustSaved: false, cancellationToken);
                 break;
 
             case "facility-info":
@@ -603,6 +594,10 @@ public sealed class OnboardingWriteService : IOnboardingWriteService
                 {
                     await AutoSeedQueryPlanAsync(facility.FacilityId, previousVendor, draft.FacilityInfo.Vendor.Value, cancellationToken);
                 }
+
+                // The save above is what creates a new facility in Tenant, so this is the first
+                // point at which DMRP will accept a reporting plan for it.
+                await AutoEnrollInMeasureReportingAsync(facility.FacilityId, facilityJustSaved: true, cancellationToken);
                 break;
 
             case "census":
@@ -796,6 +791,39 @@ public sealed class OnboardingWriteService : IOnboardingWriteService
 
         facility.Vendor = vendor;
         await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    // Enrolls the facility in the ACH Monthly reporting plan -- behind
+    // MeasureReportingAutoEnrollSettings, off by default. DMRP rejects a plan for a facility Tenant
+    // does not hold, and a step save carries the step being left, so on a first pass reporting-plan
+    // is saved before facility-info has created the facility. That save skips, and the
+    // facility-info save enrolls instead. Both call sites are needed: a facility that already
+    // existed may never save facility-info again, and a new one cannot be enrolled any earlier.
+    // Failures are logged and swallowed so a Tenant or DMRP problem never fails the step save
+    // itself; only the caller cancelling the request is let through.
+    private async Task AutoEnrollInMeasureReportingAsync(string facilityId, bool facilityJustSaved, CancellationToken cancellationToken)
+    {
+        if (!_measureReportingAutoEnrollSettings.Enabled)
+        {
+            return;
+        }
+
+        try
+        {
+            if (!facilityJustSaved && await _facilityGateway.GetAsync(facilityId, cancellationToken) is null)
+            {
+                _logger.LogInformation(
+                    "Measure reporting auto-enroll deferred for facility {FacilityId}: Tenant has no record of it yet, so the facility-info save will enroll it.",
+                    facilityId.SanitizeForLog());
+                return;
+            }
+
+            await _reportingPlanGateway.EnsureFacilityEnrolledInMeasureAsync(facilityId, cancellationToken);
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogError(ex, "Measure reporting auto-enroll failed for facility {FacilityId}.", facilityId.SanitizeForLog());
+        }
     }
 
     // Auto-seeds a facility's DataAcquisition QueryPlan from the vendor's static template --
