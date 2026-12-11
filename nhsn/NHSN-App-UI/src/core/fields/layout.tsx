@@ -26,6 +26,21 @@ export interface ButtonProps {
   'aria-describedby'?: string;
 }
 
+/** A press on a button that is busy does nothing - including submitting a form it sits in. */
+function ignorePress(event: React.MouseEvent<HTMLButtonElement>) {
+  event.preventDefault();
+}
+
+/**
+ * A blocked button says so, to the browser as well as to the eye. Styling it alone left a button
+ * that looked dimmed but still took focus, was announced as available and reported itself enabled,
+ * so a press on it did nothing at all and nothing said why (LEGLINK-1765).
+ *
+ * - `disabled` is the real attribute: out of the tab order, announced as unavailable, not pressable.
+ * - `loading` is `aria-disabled` instead, and wins when both are set. It is nearly always the
+ *   button the user has just pressed, and a truly disabled button drops the focus it was holding;
+ *   this way focus stays put and the spinner's status is still reachable.
+ */
 export function Button({
   children,
   onClick,
@@ -38,15 +53,19 @@ export function Button({
   'aria-describedby': ariaDescribedBy
 }: ButtonProps) {
   const {t} = useTranslation('common');
-  const isBlocked = Boolean(disabled || loading);
+  const isLoading = Boolean(loading);
+  const isDisabled = Boolean(disabled) && !isLoading;
+  const isBlocked = isLoading || isDisabled;
   return (
     <KendoButton
       type={type}
       themeColor={variant === 'primary' ? 'primary' : 'base'}
       className={`${size === 'sm' ? 'nhsn-link__button--sm ' : ''}${isBlocked ? 'nhsn-link__button--disabled' : ''}`.trim() || undefined}
+      disabled={isDisabled || undefined}
+      aria-disabled={isLoading || undefined}
       aria-label={ariaLabel}
       aria-describedby={ariaDescribedBy}
-      onClick={isBlocked ? undefined : onClick}>
+      onClick={isLoading ? ignorePress : isDisabled ? undefined : onClick}>
       {loading && (
         <span className="nhsn-link__button-spinner" role="status" aria-label={t('status.saving')} />
       )}

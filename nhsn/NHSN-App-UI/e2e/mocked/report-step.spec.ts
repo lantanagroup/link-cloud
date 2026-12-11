@@ -172,14 +172,11 @@ test.describe('generate test report step', () => {
     const add = page.getByRole('button', {name: '+ Add Patient ID'});
     await expect(page.locator('[id^="reportPatientId-"]')).toHaveCount(10);
 
-    // The cap holds — clicking adds nothing — but it holds in the handler only. At the ceiling the
-    // button is given `nhsn-link__button--disabled` and nothing else: no `disabled` attribute and
-    // no `aria-disabled`, so it looks inert while still being focusable and announced as an
-    // available action. A keyboard or screen-reader user is invited to press a button that does
-    // nothing. Asserted as it is, not as it should be.
-    await expect(add).toBeEnabled();
-    await expect(add).toHaveClass(/nhsn-link__button--disabled/);
-    await add.click();
+    // At the ceiling the button is disabled in fact, not only in appearance, so a keyboard or
+    // screen-reader user is no longer invited to press a button that does nothing (LEGLINK-1765).
+    // Not clicked: a click on a disabled button waits for it to become enabled, which it never
+    // does here.
+    await expect(add).toBeDisabled();
     await expect(page.locator('[id^="reportPatientId-"]')).toHaveCount(10);
     await expect(onboarding.stepPanel).toContainText('Maximum of 10 FHIR Patient IDs reached.');
   });

@@ -80,15 +80,16 @@ always one of them having been skipped.
    is **silently swallowed**. The panel is the machine's own ready signal.
 2. **`.nhsn-link__step-actions`**, the footer each step installs through `useStepChrome`
    *after* its own first render — so its arrival means the step, not just the host, is up.
-3. **A 250ms settle.** A navigation requested in the first moments after landing on a step by
-   URL is **silently dropped**: no navigation, no unsaved-changes dialog, nothing written to
-   the draft or announced, and an identical second click works. Measured on Report Results'
-   "+ Generate New Report", the window closes within 200ms of the footer appearing, which
-   fits `completeGoTo`'s `startTransition` losing to the deep link's own resolution as it
-   finishes. **This is an app-side race, not a test artefact** — a real user meets it in the
-   embedded app, which mounts the wizard at a URL. Nothing observable in the DOM separates
-   the two moments, so no assertion can replace the wait; it lives in one place rather than
-   as a sleep in every spec.
+3. **A 250ms settle**, which is now a precaution and should go. A click in the first moments
+   after landing on a step by URL used to be **silently dropped**: no navigation, no
+   unsaved-changes dialog, nothing written to the draft or announced, and an identical second
+   click worked. That was not a race in the step machine. The click landed on a button that
+   was blocked while its step's first query loaded — Report Results' "+ Generate New Report",
+   held back until the report list arrives — and a blocked button was styled but not
+   disabled, so `click()` had nothing to wait for. The shared `Button` is now disabled in
+   fact (LEGLINK-1765) and `click()` waits for it. The settle stays only until the suite has
+   been run without it; if arrival flakes appear then, look for another control that blocks
+   itself without saying so before keeping a sleep.
 
 ## Seeding a draft
 
@@ -153,10 +154,13 @@ Everything visual is `@nhsn/nhsn-react-core` (Kendo). The traps, each one a real
   so the click is lost.
 - **Validation runs on Continue, not as a disabled button.** Continue is enabled on an
   incomplete step; asserting `toBeDisabled` fails and misdescribes the gate.
-- **A control can look disabled without being disabled.** At `maxItems` the report step's add
-  button gets `nhsn-link__button--disabled` and nothing else — no `disabled` attribute, no
-  `aria-disabled` — so `toBeDisabled()` fails while the button is genuinely inert. Assert the
-  class, and that clicking changes nothing.
+- **A blocked button is disabled, and a busy one is `aria-disabled`.** The shared `Button`
+  sets the real `disabled` attribute when it is disabled — at `maxItems` the report step's add
+  button, for one — so assert `toBeDisabled()` and do not click it: `click()` waits for a
+  disabled button to become enabled. While it is `loading` it stays focusable and carries
+  `aria-disabled="true"` instead. Three controls outside the shared `Button` still block by
+  class alone: the download button, the upload chooser, and the report detail's per-patient
+  download while it is busy.
 - **Success is `role="status"`, errors are `role="alert"`, and toasts are neither** — they
   render into `.notification-stack`, which carries one `aria-live` for all of them, so there
   is no per-toast role to match.
@@ -196,7 +200,7 @@ than relaxed. The current set:
 | `location-org-step.spec.ts` | `locationOrg.noneAdded` and `errors.invalidFhirPath` are copy that no component renders, and switching resolution method silently discards the rows of the method left behind |
 | `hsloc-step.spec.ts` | rows hydrate from `getHslocMappings`, so a facility whose mappings are saved still arrives at one empty row in mock mode; and the reference pane's "select a code" prompt is unreachable except with zero search matches, because an effect auto-selects the first row |
 | `encounter-step.spec.ts` | `flow.ts` declares the step optional (`isComplete: () => true`) while the step itself requires a code system, so the rail's next entry stays disabled either way; and a blank second code system is reported as a *mapping-row* problem, leaving `messages.missingCodeSystem` unused |
-| `report-step.spec.ts` | `patientIdsIncomplete` is computed but suppressed, and at the ten-id ceiling the add button looks disabled without being disabled |
+| `report-step.spec.ts` | `patientIdsIncomplete` is computed but suppressed |
 | `report-results-step.spec.ts` | zero reports render no table **and** no empty state, because "No reports have been generated yet." is a `<tr>` inside the table that only renders when there are rows |
 | `complete-step.spec.ts` | "Reports Generated: 0" sits beside the id of the report the enrollment completed from — the two rows read from different sources; and the recap reports an unqualified "Passed" for a connection test the mock only simulated, because `connectionTested` is a bare boolean and the result's `simulated` flag reaches nothing |
 
