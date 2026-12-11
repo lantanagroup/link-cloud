@@ -160,8 +160,6 @@ variables:
   APP_CONFIG_SLACK_KEY:     "Automation:SlackWebhookUrl"
   APP_CONFIG_SLACK_LABEL:   "Link Automation UI"
 
-  TESTRAIL_RUN_URL: 'https://lantanagroup.testrail.io/index.php?/runs/view/171&group_by=cases:section_id&group_order=asc&display=tree'
-
 stages:
   - stage: TriggerAutomationSuites
     displayName: "Trigger Automation.UI suites"
@@ -891,7 +889,6 @@ stages:
                 $lines += "*Overall Status:* $icon $overall"
                 if ($commit) { $lines += "*Commit:* $commit" }
                 $lines += "*Pipeline:* <$adoUrl|View ADO build>"
-                $lines += "*TestRail:* <$(TESTRAIL_RUN_URL)|Open TestRail Run>"
                 $lines += ""
                 $lines += "*Suite Results:*"
 
