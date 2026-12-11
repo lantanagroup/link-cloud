@@ -35,8 +35,8 @@ required:
 #   .NET  - a compile-time constant passed to AddExternalConfiguration(), e.g.
 #           LinkAdminConstants.ServiceName = "LinkAdminBFF"
 #           (DotNet/Shared/Application/Extensions/ExternalConfigurationExtension.cs:61)
-#   Java  - the label-filter in bootstrap.yml, e.g. ',MeasureEval'
-#           (Java/measureeval/src/main/resources/bootstrap.yml:9)
+#   Java  - the label-filter in application.yml, e.g. ',MeasureEval'
+#           (spring.cloud.azure.appconfiguration in Java/measureeval/src/main/resources/application.yml)
 # Each service selects unlabeled keys first, then its own label, so a labeled row
 # overrides an unlabeled one for that service only. Changing a label requires a redeploy.
 # The environments every required: true key must be present in. Each key is the suffix of its
@@ -966,6 +966,22 @@ services:
       description: "Boolean flag to enable CQL debugging."
       required: false
       defaultValue: "false"
+    - key: "link.retention.delete-batch-size"
+      description: "How many stored resources data retention deletes in one database call. A whole number from 1 to 5000. Lower it if a cleanup takes too much of the collection's Cosmos DB throughput at once. Read at startup; an invalid value stops MeasureEval from starting."
+      required: false
+      defaultValue: "500"
+    - key: "link.retention.correlation-page-size"
+      description: "How many of a report's status documents data retention reads in one database call. A whole number from 1 to 5000. Read at startup; an invalid value stops MeasureEval from starting."
+      required: false
+      defaultValue: "100"
+    - key: "link.retention.throttle-max-attempts"
+      description: "How many times data retention tries a database call that Cosmos DB throttles, the first try included. When the tries run out, the whole cleanup request goes to RetentionCheckRequested-Retry. A whole number of at least 1. Read at startup; an invalid value stops MeasureEval from starting."
+      required: false
+      defaultValue: "10"
+    - key: "link.retention.throttle-max-backoff"
+      description: "The longest data retention waits before trying a throttled database call again, as an ISO-8601 duration. The wait is the time Cosmos DB asks for or an exponential backoff from 100 ms, whichever is longer, up to this. Read at startup; an invalid value stops MeasureEval from starting."
+      required: false
+      defaultValue: "PT30S"
     - key: "resource-cache.blob-storage.connection-string"
       description: "Azure Blob Storage (or Azurite) connection string for the resource cache. Required since LEGLINK-1279: ABS is the durable source for cached resources (Redis is only a cache in front of it), so MeasureEval fails at startup without it."
       required: true
@@ -1323,7 +1339,7 @@ $defs:
     properties:
       label:
         type: "string"
-        description: "The App Configuration label this service selects at startup. Hardcoded per service (a compile-time constant in .NET, the bootstrap.yml label-filter in Java, or the provider module in Node), so it cannot be changed without a redeploy. Must match exactly, including case and spaces."
+        description: "The App Configuration label this service selects at startup. Hardcoded per service (a compile-time constant in .NET, the application.yml label-filter in Java, or the provider module in Node), so it cannot be changed without a redeploy. Must match exactly, including case and spaces."
       runtime:
         type: "string"
         enum: ["dotnet", "java", "node"]

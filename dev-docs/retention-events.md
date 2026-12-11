@@ -61,6 +61,37 @@ MeasureEval and Validation both need them.
   null without raising an error. Produce with a `JsonSerializer` built from the same bean, with
   `noTypeInfo()`.
 
+## Retries
+
+Every participant reads `RetentionCheckRequested`, and they all share `RetentionCheckRequested-Retry`. A
+participant that retries a request must keep that retry to itself, or one service's database outage makes
+the others clean up the same reports again. The rule is the same in both runtimes:
+
+- On the copy sent to `-Retry` or `-Error`, set `Participants` to your own service name alone, and set the
+  `X-Exception-Service` header to it, replacing any value already there.
+- Ignore a record from `-Retry` whose `X-Exception-Service` names another service. Process one that has no
+  such header.
+
+The reply for a request that runs out of retries still lists every report in it.
+
+The Java participants get this from the shared base below. .NET's `RetryListener` reads the header already;
+a .NET participant has to set `Participants` itself.
+
+## Java participants
+
+`AbstractRetentionParticipant`, in `Java/shared` (`shared.kafka.retention`), follows the contract's rules, so
+a service supplies only what is its own:
+
+- A subclass with the `@KafkaListener` method, `deleteReport`, and `isRequestWideFailure`: the failures that
+  would stop every report, such as its database being unreachable. `deleteReport` throws
+  `ReportDataDeletionException`, with the count so far, when it fails part way.
+- A `RetentionCompletionProducer` bean, with the service's name and how it describes a failed delete.
+- A recoverer bean from `RetentionParticipantRecoverers.create`, which does the routing under *Retries*.
+- `RetentionCheckRequested` in its existing `RetryTopicConfiguration`, and the (de)serializers above.
+
+MeasureEval ([retention-measureeval.md](retention-measureeval.md)) and Validation
+([validation-category-counts.md](validation-category-counts.md#retention)) are the two today.
+
 ## Tests and fixtures
 
 The same JSON fixtures are checked by both runtimes, so a change on one side that the other can't read
