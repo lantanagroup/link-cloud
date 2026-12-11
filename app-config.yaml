@@ -656,8 +656,8 @@ services:
       description: "The cron expression defining how often data acquisition jobs should run."
       required: false
       defaultValue: "0/10 * * * * ?"
-    - key: "FhirServerConnection:AllowInternalAddresses"
-      description: "Permits FHIR server hosts on internal addresses (loopback, private, link-local and cloud metadata) in the onboarding connection test. For local and test stacks whose FHIR server is inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for both DataAcquisition and NHSNAppBFF. Defaults to false. See dev-docs/fhir-connection-test.md."
+    - key: "FacilityConnection:AllowInternalAddresses"
+      description: "Permits hosts on private and loopback addresses in the FHIR and SFTP connection tests. Cloud metadata and other reserved addresses stay refused. For local and test stacks whose servers are inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for both DataAcquisition and NHSNAppBFF. Defaults to false. See dev-docs/facility-connection-tests.md."
       required: false
       defaultValue: "false"
     - key: "FhirSearch:PageSize"
@@ -875,8 +875,8 @@ services:
       required: true
       sensitive: true
   NHSNAppBFF:
-    - key: "FhirServerConnection:AllowInternalAddresses"
-      description: "Permits FHIR server hosts on internal addresses (loopback, private, link-local and cloud metadata) in the onboarding connection test, and when its URL is saved. For local and test stacks whose FHIR server is inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for both DataAcquisition and NHSNAppBFF. Defaults to false. See dev-docs/fhir-connection-test.md."
+    - key: "FacilityConnection:AllowInternalAddresses"
+      description: "Permits a FHIR server URL on a private or loopback address to be saved. Cloud metadata and other reserved addresses stay refused. For local and test stacks whose servers are inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for both DataAcquisition and NHSNAppBFF. Defaults to false. See dev-docs/facility-connection-tests.md."
       required: false
       defaultValue: "false"
     - key: "NhsnJwt:Issuer"

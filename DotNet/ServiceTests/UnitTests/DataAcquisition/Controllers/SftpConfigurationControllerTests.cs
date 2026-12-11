@@ -6,7 +6,10 @@ using LantanaGroup.Link.DataAcquisition.Domain.Application.Models;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Api.Configuration;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Domain;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Queries;
+using LantanaGroup.Link.DataAcquisition.Domain.Application.Services;
+using LantanaGroup.Link.DataAcquisition.Domain.Application.Services.Sftp;
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Models.Enums;
+using LantanaGroup.Link.DataAcquisition.Models;
 using LantanaGroup.Link.Shared.Application.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -57,6 +60,29 @@ public class SftpConfigurationControllerTests
         var controller = _mocker.CreateInstance<SftpConfigurationController>();
         controller.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
         return controller;
+    }
+
+    [Theory]
+    [InlineData(true, "Connected.")]
+    [InlineData(false, "The SFTP host name could not be resolved.")]
+    public async Task TestSftpConnection_SavedConfiguration_ReturnsTheConnectionTestResult(bool success, string message)
+    {
+        _mocker.GetMock<ISftpConfigurationQueries>()
+            .Setup(q => q.GetByOrganizationIdAsync(FacilityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SftpConfigurationModel { Host = "sftp.example.org", Port = 2222, RemoteDirectory = "/reports" });
+        _mocker.GetMock<ISftpCredentialService>()
+            .Setup(s => s.GetCredentialsAsync(FacilityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SftpCredentialsModel { Username = "user", Password = "password" });
+        _mocker.GetMock<ISftpConnectionTestService>()
+            .Setup(s => s.TestSftpConnectionAsync(
+                "sftp.example.org", 2222, "user", "password", "/reports", false, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SftpTestConnectionResult { Success = success, Message = message });
+
+        var response = await Controller().TestSftpConnection(FacilityId, CancellationToken.None);
+
+        var result = Assert.IsType<SftpConnectionTestResult>(Assert.IsType<OkObjectResult>(response.Result).Value);
+        Assert.Equal(success, result.Success);
+        Assert.Equal(message, result.Message);
     }
 
     private static SftpAcquisitionTypeConfiguration Adt(AdtConfiguration adtConfiguration) => new()

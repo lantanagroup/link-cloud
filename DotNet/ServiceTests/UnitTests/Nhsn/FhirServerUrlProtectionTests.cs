@@ -21,7 +21,7 @@ public class FhirServerUrlProtectionTests
 
     private readonly Mock<IFacilityGateway> _facilityGateway = new();
     private readonly Mock<IFhirConfigurationGateway> _fhirGateway = new();
-    private readonly Mock<IFhirHostGuard> _hostGuard = new();
+    private readonly Mock<IFacilityHostGuard> _hostGuard = new();
 
     [Theory]
     [InlineData("https://ehr.example.org/fhir", "ehr.example.org")]

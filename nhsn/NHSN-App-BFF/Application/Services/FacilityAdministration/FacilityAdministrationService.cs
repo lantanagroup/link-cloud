@@ -23,7 +23,7 @@ public class FacilityAdministrationService : IFacilityAdministrationService
     private readonly IFacilityGateway _facilityGateway;
     private readonly IFhirConfigurationGateway _fhirConfigurationGateway;
     private readonly IQueryDispatchGateway _queryDispatchGateway;
-    private readonly IFhirHostGuard _fhirHostGuard;
+    private readonly IFacilityHostGuard _facilityHostGuard;
 
     public FacilityAdministrationService(
         NhsnAppDbContext dbContext,
@@ -32,7 +32,7 @@ public class FacilityAdministrationService : IFacilityAdministrationService
         IFacilityGateway facilityGateway,
         IFhirConfigurationGateway fhirConfigurationGateway,
         IQueryDispatchGateway queryDispatchGateway,
-        IFhirHostGuard fhirHostGuard)
+        IFacilityHostGuard facilityHostGuard)
     {
         _dbContext = dbContext;
         _userContext = userContext;
@@ -40,7 +40,7 @@ public class FacilityAdministrationService : IFacilityAdministrationService
         _facilityGateway = facilityGateway;
         _fhirConfigurationGateway = fhirConfigurationGateway;
         _queryDispatchGateway = queryDispatchGateway;
-        _fhirHostGuard = fhirHostGuard;
+        _facilityHostGuard = facilityHostGuard;
     }
 
     public async Task<FacilitySummaryResponse?> UpdateFacilityOnboardingAsync(string facilityId, UpdateFacilityOnboardingRequest request, CancellationToken cancellationToken = default)
@@ -137,7 +137,7 @@ public class FacilityAdministrationService : IFacilityAdministrationService
         }
 
         // The connection test refuses these too, but nothing makes a caller run it before saving.
-        if (await _fhirHostGuard.IsBlockedAsync(new Uri(request.FhirServerBaseUrl).IdnHost, cancellationToken))
+        if (await _facilityHostGuard.IsBlockedAsync(new Uri(request.FhirServerBaseUrl).IdnHost, cancellationToken))
         {
             throw new InvalidFhirConfigurationException(
                 facilityId,

@@ -8,12 +8,12 @@ using Microsoft.Extensions.Logging;
 using System.Net;
 using Task = System.Threading.Tasks.Task;
 
-namespace UnitTests.DataAcquisition.Services;
+namespace IntegrationTests.DataAcquisition.Services;
 
 /// <summary>
 /// The connection test's HTTP client as the service registers it, against a real local server.
 /// </summary>
-[Trait("Category", "UnitTests")]
+[Trait("Category", "IntegrationTests")]
 public class FhirHttpClientTests : IAsyncLifetime
 {
     private readonly List<string> _requestedPaths = [];
@@ -78,6 +78,20 @@ public class FhirHttpClientTests : IAsyncLifetime
         Assert.Equal(["/redirect/metadata"], _requestedPaths);
     }
 
+    [Fact]
+    public void Handler_DoesNotUseAProxy()
+    {
+        using var services = BuildServices();
+
+        var handler = services.GetRequiredService<IHttpMessageHandlerFactory>().CreateHandler("FhirHttpClient");
+        while (handler is DelegatingHandler delegatingHandler)
+        {
+            handler = delegatingHandler.InnerHandler!;
+        }
+
+        Assert.False(Assert.IsType<SocketsHttpHandler>(handler).UseProxy);
+    }
+
     private string BaseUrl => _server.Urls.First();
 
     private static HttpClient CreateClient(IServiceProvider services) =>
@@ -88,7 +102,7 @@ public class FhirHttpClientTests : IAsyncLifetime
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["FhirServerConnection:AllowInternalAddresses"] = allowInternalAddresses?.ToString()
+                ["FacilityConnection:AllowInternalAddresses"] = allowInternalAddresses?.ToString()
             })
             .Build();
 

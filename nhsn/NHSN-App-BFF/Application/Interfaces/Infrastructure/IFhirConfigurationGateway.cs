@@ -14,7 +14,7 @@ public interface IFhirConfigurationGateway
     // IDataAcquisitionServiceClient.ValidateFhirServerConnectionAsync, which has Data Acquisition
     // request the server's /metadata CapabilityStatement. A rejected URL or an unreachable server
     // is a failed probe, not an error. Why it failed stays in Data Acquisition's logs: the URL is
-    // the caller's, so explaining would tell them what they reached. See dev-docs/fhir-connection-test.md.
+    // the caller's, so explaining would tell them what they reached. See dev-docs/facility-connection-tests.md.
     Task<FhirConnectionProbeResult> TestConnectionAsync(string fhirServerBaseUrl, CancellationToken cancellationToken = default);
 }
 

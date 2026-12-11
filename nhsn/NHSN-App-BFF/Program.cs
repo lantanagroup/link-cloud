@@ -151,7 +151,7 @@ static void RegisterServices(WebApplicationBuilder builder)
         .AddPolicy("AuthenticatedUser", policy => policy.RequireAuthenticatedUser());
 
     builder.Services.AddLinkGateways(builder.Configuration);
-    builder.Services.AddFhirHostGuard(builder.Configuration);
+    builder.Services.AddFacilityHostGuard(builder.Configuration);
     builder.Services.AddExceptionHandler<FacilityWriteLockExceptionHandler>();
     builder.Services.AddExceptionHandler<InvalidFhirConfigurationExceptionHandler>();
     builder.Services.AddExceptionHandler<PatientListRetrievalFailedExceptionHandler>();

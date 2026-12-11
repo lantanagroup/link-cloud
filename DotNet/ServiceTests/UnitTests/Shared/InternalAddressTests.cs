@@ -50,4 +50,32 @@ public class InternalAddressTests
     {
         Assert.False(InternalAddress.IsInternal(IPAddress.Parse(address)));
     }
+
+    [Theory]
+    [InlineData("10.1.2.3")]
+    [InlineData("100.64.0.1")]
+    [InlineData("127.0.0.1")]
+    [InlineData("172.16.0.1")]
+    [InlineData("192.168.1.1")]
+    [InlineData("::1")]
+    [InlineData("fd12:3456::1")]
+    [InlineData("::ffff:10.0.0.1")]
+    public void IsPrivate_PrivateOrLoopbackAddress_ReturnsTrue(string address)
+    {
+        Assert.True(InternalAddress.IsPrivate(IPAddress.Parse(address)));
+    }
+
+    [Theory]
+    [InlineData("0.0.0.0")]
+    [InlineData("8.8.8.8")]
+    [InlineData("168.63.129.16")]
+    [InlineData("169.254.169.254")]
+    [InlineData("::")]
+    [InlineData("::ffff:169.254.169.254")]
+    [InlineData("::127.0.0.1")]
+    [InlineData("fe80::1")]
+    public void IsPrivate_AnyOtherAddress_ReturnsFalse(string address)
+    {
+        Assert.False(InternalAddress.IsPrivate(IPAddress.Parse(address)));
+    }
 }

@@ -2,6 +2,7 @@
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using Microsoft.Extensions.Logging;
 using Renci.SshNet;
+using System.Net.Sockets;
 
 namespace LantanaGroup.Link.DataAcquisition.Domain.Application.Services.Sftp;
 
@@ -31,6 +32,7 @@ public interface ISftpClientService
     /// <summary>
     /// Opens an SFTP session using the provided host, port, and credentials.
     /// The session maintains a single connection for all subsequent file operations.
+    /// A host on an internal address is refused. See dev-docs/facility-connection-tests.md.
     /// </summary>
     /// <param name="host">Host name for the SFTP server.</param>
     /// <param name="port">Port number for the SFTP server.</param>
@@ -38,13 +40,16 @@ public interface ISftpClientService
     /// <param name="timeout">Timeout for the SFTP session.</param>
     /// <param name="cancellationToken">Token to cancel the asynchronous operation.</param>
     /// <returns>An open <see cref="ISftpSession"/> ready for file operations.</returns>
+    /// <exception cref="InternalAddressException">Thrown when the host resolves to an internal address.</exception>
     Task<ISftpSession> OpenSessionAsync(string host, int port, SftpCredentialsModel credentials, TimeSpan timeout, CancellationToken cancellationToken);
 }
 
 /// <summary>
 /// Creates SFTP sessions using credentials from the secure credential store.
 /// </summary>
-public class SftpClientService(ILogger<SftpClientService> logger, ISftpCredentialService credentialService)
+public class SftpClientService(ILogger<SftpClientService> logger,
+                               ISftpCredentialService credentialService,
+                               IFacilityHostGuard hostGuard)
     : ISftpClientService
 {
     /// <inheritdoc/>
@@ -58,7 +63,7 @@ public class SftpClientService(ILogger<SftpClientService> logger, ISftpCredentia
             throw new InvalidOperationException($"No SFTP credentials found for facility {sftpConfig.OrganizationId}");
         }
 
-        var session = await OpenSessionAsync(
+        var session = await ConnectAsync(
             sftpConfig.Host,
             sftpConfig.Port,
             credentials,
@@ -78,6 +83,27 @@ public class SftpClientService(ILogger<SftpClientService> logger, ISftpCredentia
     {
         ArgumentNullException.ThrowIfNull(credentials);
 
+        var addresses = await hostGuard.ResolveAsync(host, cancellationToken);
+
+        for (var i = 0; ; i++)
+        {
+            try
+            {
+                return await ConnectAsync(addresses[i].ToString(), port, credentials, timeout, cancellationToken);
+            }
+            catch (SocketException) when (i < addresses.Length - 1)
+            {
+                // Not every address is reachable from here, such as IPv6 on a network without it.
+            }
+        }
+    }
+
+    private async Task<ISftpSession> ConnectAsync(string host,
+                                                  int port,
+                                                  SftpCredentialsModel credentials,
+                                                  TimeSpan timeout,
+                                                  CancellationToken cancellationToken)
+    {
         var client = new SftpClient(host, port, credentials.Username, credentials.Password);
         client.ConnectionInfo.Timeout = timeout;
         // ConnectionInfo.Timeout only bounds connecting; each SFTP request (list, read) waits
