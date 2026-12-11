@@ -1,4 +1,4 @@
-using System.Formats.Asn1;
+﻿using System.Formats.Asn1;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -136,30 +136,20 @@ internal static class NhsnJwtValidation
 
         if (!PemEncoding.TryFind(pem, out var fields))
         {
-            throw new InvalidOperationException($"{setting} is not PEM-encoded. Expected a '-----BEGIN {PublicKeyLabel}-----' block.");
+            // TryFind also fails when the text between the BEGIN and END lines is not valid base64.
+            throw new InvalidOperationException(
+                $"{setting} is not PEM-encoded. Expected a '-----BEGIN {PublicKeyLabel}-----' line, base64 data, and a matching END line.");
         }
 
         var label = pem[fields.Label];
         var subjectPublicKeyInfo = label switch
         {
-            PublicKeyLabel => DecodeBase64(pem[fields.Base64Data], setting),
+            PublicKeyLabel => Convert.FromBase64String(pem[fields.Base64Data]),
             CertificateLabel when allowCertificate => SubjectPublicKeyInfoFromCertificate(pem, setting),
             _ => throw new InvalidOperationException($"{setting} must be a PEM '{PublicKeyLabel}' block, not '{label}'.")
         };
 
         return ImportSubjectPublicKeyInfo(subjectPublicKeyInfo, setting);
-    }
-
-    private static byte[] DecodeBase64(string base64, string setting)
-    {
-        try
-        {
-            return Convert.FromBase64String(base64);
-        }
-        catch (FormatException ex)
-        {
-            throw new InvalidOperationException($"{setting} is not valid PEM: the text between its BEGIN and END lines is not base64.", ex);
-        }
     }
 
     private static byte[] SubjectPublicKeyInfoFromCertificate(string pem, string setting)
