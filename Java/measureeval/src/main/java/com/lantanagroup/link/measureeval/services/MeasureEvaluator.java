@@ -6,6 +6,7 @@ import ca.uhn.fhir.model.api.TemporalPrecisionEnum;
 import com.lantanagroup.link.measureeval.models.DebugSections;
 import com.lantanagroup.link.measureeval.models.MeasureEvaluationResult;
 import com.lantanagroup.link.measureeval.repositories.LinkInMemoryFhirRepository;
+import com.lantanagroup.link.measureeval.utils.EmptyListEntryRemover;
 import com.lantanagroup.link.measureeval.utils.ParametersUtils;
 import com.lantanagroup.link.measureeval.utils.StreamUtils;
 import com.lantanagroup.link.shared.utils.LogUtils;
@@ -184,7 +185,8 @@ public class MeasureEvaluator {
      * subject's clinical data. cqf-fhir 4.11+ no longer accepts additional data separately, so both go
      * into one in-memory repository, which rejects two resources with the same type and id. A patient
      * resource that shares a type and id with a measure artifact is therefore dropped, with a warning,
-     * so the artifact the measure was compiled against is the one evaluated.
+     * so the artifact the measure was compiled against is the one evaluated. Empty entries in the
+     * subject's repeating elements are removed first, in place: see {@link EmptyListEntryRemover}.
      */
     private IRepository buildRepository(Bundle additionalData) {
         Bundle merged = new Bundle();
@@ -197,6 +199,7 @@ public class MeasureEvaluator {
             }
         }
         if (additionalData != null) {
+            int emptyEntriesRemoved = 0;
             for (Bundle.BundleEntryComponent entry : additionalData.getEntry()) {
                 if (!entry.hasResource()) {
                     continue;
@@ -206,7 +209,12 @@ public class MeasureEvaluator {
                             LogUtils.sanitize(repositoryKey(entry.getResource())));
                     continue;
                 }
+                emptyEntriesRemoved += EmptyListEntryRemover.removeFrom(fhirContext, entry.getResource());
                 merged.addEntry().setResource(entry.getResource());
+            }
+            if (emptyEntriesRemoved > 0) {
+                logger.debug("Removed {} empty entries from repeating elements in the evaluation data",
+                        emptyEntriesRemoved);
             }
         }
         return new LinkInMemoryFhirRepository(fhirContext, merged);
