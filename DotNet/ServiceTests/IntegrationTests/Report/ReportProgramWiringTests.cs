@@ -1,5 +1,6 @@
 using LantanaGroup.Link.Report.Application.Interfaces;
 using LantanaGroup.Link.Report.Application.Options;
+using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Report.Jobs;
 using LantanaGroup.Link.Report.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
@@ -46,6 +47,34 @@ public class ReportProgramWiringTests
             .OfType<RetryListenerSettings>()
             .Single();
         Assert.Contains("RetentionCheckComplete-Retry", retrySettings.Topics);
+    }
+
+    // The listener's own dependencies are checked too: one that is missing stops Report from starting.
+    [Fact]
+    public void Program_Registers_RetentionCheckRequestedListenerItsRetryTopicAndWhatItNeeds()
+    {
+        var services = CaptureReportServices();
+
+        Assert.Contains(services, d => d.ServiceType == typeof(IHostedService) &&
+                                       d.ImplementationType == typeof(RetentionCheckRequestedListener));
+
+        var retrySettings = services
+            .Where(d => d.ServiceType == typeof(RetryListenerSettings))
+            .Select(d => d.ImplementationInstance)
+            .OfType<RetryListenerSettings>()
+            .Single();
+        Assert.Contains("RetentionCheckRequested-Retry", retrySettings.Topics);
+
+        IServiceCollection collection = new ServiceCollection();
+        foreach (var descriptor in services)
+        {
+            collection.Add(descriptor);
+        }
+
+        using var provider = collection.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        Assert.NotNull(ActivatorUtilities.CreateInstance<RetentionCheckRequestedListener>(scope.ServiceProvider));
+        Assert.IsType<ReportRetentionScrubber>(scope.ServiceProvider.GetRequiredService<IReportRetentionScrubber>());
     }
 
     [Fact]

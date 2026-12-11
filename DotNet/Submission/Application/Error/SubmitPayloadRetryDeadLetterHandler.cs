@@ -56,13 +56,30 @@ public sealed class SubmitPayloadRetryDeadLetterHandler : IDeadLetterExceptionHa
         _inner.HandleConsumeException(ex, facilityId);
     }
 
+    public Task HandleExceptionAsync(ConsumeResult<string, string> consumeResult,
+                                     DeadLetterException ex,
+                                     string facilityId,
+                                     CancellationToken cancellationToken)
+    {
+        PublishIfTerminal(consumeResult, ex, ex.Message, cancellationToken);
+        return _inner.HandleExceptionAsync(consumeResult, ex, facilityId, cancellationToken);
+    }
+
+    public Task HandleConsumeExceptionAsync(ConsumeException ex, string facilityId, CancellationToken cancellationToken)
+    {
+        return _inner.HandleConsumeExceptionAsync(ex, facilityId, cancellationToken);
+    }
+
     public void ProduceDeadLetter(ConsumeResult<string, string> consumeResult, string exceptionMessage)
     {
         PublishIfTerminal(consumeResult, failure: null, exceptionMessage);
         _inner.ProduceDeadLetter(consumeResult, exceptionMessage);
     }
 
-    private void PublishIfTerminal(ConsumeResult<string, string>? consumeResult, Exception? failure, string? fallbackError)
+    private void PublishIfTerminal(ConsumeResult<string, string>? consumeResult,
+                                   Exception? failure,
+                                   string? fallbackError,
+                                   CancellationToken cancellationToken = default)
     {
         if (!string.Equals(Topic, ErrorTopic, StringComparison.Ordinal) || consumeResult?.Message == null)
         {
@@ -74,6 +91,6 @@ public sealed class SubmitPayloadRetryDeadLetterHandler : IDeadLetterExceptionHa
             return;
         }
 
-        _patientStatus.PublishTerminalFailure(key, value, consumeResult.Message.Headers, failure, fallbackError, CancellationToken.None);
+        _patientStatus.PublishTerminalFailure(key, value, consumeResult.Message.Headers, failure, fallbackError, cancellationToken);
     }
 }

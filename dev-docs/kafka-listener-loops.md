@@ -34,6 +34,20 @@ record is read again. Only a Kafka client error, which leaves no record behind, 
 The Census and Report listeners and `BaseListener` keep the handling they had before the shared loop: they
 log such an error and consume again.
 
+## Waiting for the retry or dead-letter publish
+
+A listener must not commit a record until its copy is on `-Retry` or `-Error`. The shared handlers offer two
+ways to publish that copy:
+
+| Methods | When the delivery fails |
+|---------|-------------------------|
+| `HandleException`, `HandleConsumeException` | The listener is not told, so it commits and the record is lost. |
+| `HandleExceptionAsync`, `HandleConsumeExceptionAsync` | They wait for the broker's acknowledgement and throw. They also stop waiting when the service shuts down. |
+
+Use the async methods in new listeners. Do not commit when one throws: seek back to the record and wait before
+consuming again, as `RetentionCheckRequestedListener` does, or let the exception stop the service. Only
+`RetentionCheckRequestedListener` uses them so far. Both kinds publish the same message and headers.
+
 ## Using the base class 
 
 The base class owns the loop. A listener supplies three things:
@@ -119,7 +133,7 @@ Measured on 12-02-2026 against a local Kafka 3.4 broker with topic auto-creation
 
 ## Messages produced before the listener picks the topic up
 
-The listeners set no `AutoOffsetReset`, so a consumer group that has no committed offset on a topic starts
+Most listeners set no `AutoOffsetReset`, so a consumer group that has no committed offset on a topic starts
 at the latest offset. A newly created topic has no committed offset, so anything produced between the
 topic's creation and the listener's pickup is never consumed. For a single-topic loop that window is the 3
 to 6 seconds above, but only once the listener is consuming again. A consumer takes up a new topic's
@@ -157,7 +171,9 @@ registration. It names each listener that has failed or has been busy past the l
 every listener's state. `MaxBusyTime` defaults to 10 minutes, twice Kafka's default `max.poll.interval.ms`:
 a handler busy longer than that has already been dropped from its consumer group. Set it per service
 under `KafkaListenerHealth:MaxBusyTime`, an ISO 8601 duration (for example `"PT15M"`), for a service whose
-messages legitimately take longer.
+messages legitimately take longer. Keep it above the `MaxPollIntervalMs` of every listener in the service, or the
+probe restarts a listener that Kafka still considers healthy. Report sets `PT30M`, because
+`RetentionCheckRequestedListener` raises its poll interval to 15 minutes.
 
 **Two endpoints.** A service registers the check with `AddKafkaListenersHealthCheck(configuration)` on its
 `AddHealthChecks()` chain and maps `MapLivenessHealthChecks(...)` next to its `/health`:
