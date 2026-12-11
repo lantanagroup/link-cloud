@@ -7,6 +7,7 @@ using LantanaGroup.Link.Shared.Application.Models.Configs;
 using Microsoft.Extensions.Options;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace LantanaGroup.Link.Sdk.ApiClient;
 
@@ -30,7 +31,11 @@ public abstract class LinkApiClientBase : IDisposable
         _client.Settings.JsonSerializer = new DefaultJsonSerializer(new JsonSerializerOptions
         {
             PropertyNameCaseInsensitive = true,
-            Converters = { new JsonStringEnumConverter() }
+            Converters = { new JsonStringEnumConverter() },
+            TypeInfoResolver = new DefaultJsonTypeInfoResolver
+            {
+                Modifiers = { UnsetNhsnOrgIdModifier.Apply }
+            }
         });
 
         if (bearerOptions.Value?.AllowAnonymous != true)
