@@ -1,5 +1,5 @@
 using System.Security.Cryptography;
-using System.Security.Cryptography.X509Certificates;
+using System.Text;
 using System.Text.Json;
 using Link.AspireAppHost.Security;
 using Microsoft.Extensions.Configuration;
@@ -15,8 +15,8 @@ namespace Link.AspireAppHost.Extensions;
 /// </summary>
 /// <remarks>
 /// In production the NHSN gateway signs a JWT for each request and the BFF validates it against the
-/// gateway's certificate. Locally the UI's shell signs the JWT in the browser from a test profile, so the
-/// BFF needs a certificate and the shell the matching private key. Compose carries a fixed pair in
+/// gateway's public key. Locally the UI's shell signs the JWT in the browser from a test profile, so the
+/// BFF needs a public key and the shell the matching private key. Compose carries a fixed pair in
 /// <c>docker-compose.yml</c>; here a pair is made on the first run (see <see cref="NhsnAppJwt"/>).
 /// </remarks>
 internal static class NhsnAppExtensions
@@ -63,7 +63,7 @@ internal static class NhsnAppExtensions
             .WithEnvironment("Authentication__AllowAnonymous", requireToken ? "false" : "true")
             .WithTenantService()
             .WithEnvironment("NhsnJwt__Issuer", NhsnAppJwt.Issuer)
-            .WithEnvironment("NhsnJwt__PublicCertificatePem", jwt.CertificatePem)
+            .WithEnvironment("NhsnJwt__PublicKeyPem", jwt.PublicKeyPem)
             // Report's blobs, which the BFF reads with its own connection.
             .WithEnvironment("ReportBlobStorage__ConnectionString", LinkInfrastructure.BlobConnectionString)
             .WithEnvironment("CORS__AllowedOrigins__2", Url(Ports.NhsnAppUi))
@@ -193,51 +193,65 @@ internal static class NhsnAppExtensions
 }
 
 /// <summary>
-/// The key pair that stands in for the NHSN gateway's: the BFF validates tokens against the certificate,
+/// The key pair that stands in for the NHSN gateway's: the BFF validates tokens against the public key,
 /// and the UI's shell signs them with the private key.
 /// </summary>
-/// <param name="CertificatePem">The self-signed certificate, for <c>NhsnJwt:PublicCertificatePem</c>.</param>
+/// <param name="PublicKeyPem">The P-256 public key, for <c>NhsnJwt:PublicKeyPem</c>.</param>
 /// <param name="PrivateKeyPem">The PKCS#8 private key the shell signs ES256 tokens with.</param>
-/// <param name="KeyId">The certificate's thumbprint, which the BFF uses as the key id.</param>
-internal sealed record NhsnAppJwt(string CertificatePem, string PrivateKeyPem, string KeyId)
+/// <param name="KeyId">
+/// The key's RFC 7638 JWK thumbprint, for the tokens' <c>kid</c>. The BFF does not match on it, but logs
+/// the same value as <c>SigningKeyId</c>.
+/// </param>
+internal sealed record NhsnAppJwt(string PublicKeyPem, string PrivateKeyPem, string KeyId)
 {
     /// <summary>The issuer the shell puts in its tokens and the BFF accepts. Nothing is fetched from it.</summary>
     public const string Issuer = "https://aspire-nhsn-app.example.org";
 
     /// <summary>
-    /// Reads the pair made on an earlier run, or makes one. It is kept in a folder under the temp directory,
-    /// so that a test profile saved in the browser, which holds the key, still works after a restart. It
-    /// signs nothing outside this machine, and no key is committed.
+    /// Reads the private key made on an earlier run, or makes one, and derives the public key from it. It
+    /// is kept in a folder under the temp directory, so that a test profile saved in the browser, which
+    /// holds the key, still works after a restart. It signs nothing outside this machine, and no key is
+    /// committed.
     /// </summary>
     public static NhsnAppJwt LoadOrCreate()
     {
         var folder = Path.Combine(Path.GetTempPath(), "link-aspire", "nhsn-app-jwt");
-        var certificatePath = Path.Combine(folder, "certificate.pem");
         var keyPath = Path.Combine(folder, "private-key.pem");
 
-        if (File.Exists(certificatePath) && File.Exists(keyPath))
+        if (File.Exists(keyPath))
         {
             try
             {
-                var certificatePem = File.ReadAllText(certificatePath);
-                using var existing = X509Certificate2.CreateFromPem(certificatePem);
-                if (existing.NotAfter > DateTime.Now.AddDays(1))
-                    return new NhsnAppJwt(certificatePem, File.ReadAllText(keyPath), existing.Thumbprint);
+                var privateKeyPem = File.ReadAllText(keyPath);
+                using var existing = ECDsa.Create();
+                existing.ImportFromPem(privateKeyPem);
+                if (existing.KeySize == 256)
+                    return From(existing, privateKeyPem);
             }
-            catch (CryptographicException)
+            catch (Exception ex) when (ex is CryptographicException or ArgumentException)
             {
-                // Not a certificate any more: make a new pair below.
+                // Not a usable key any more: make a new one below.
             }
         }
 
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        var request = new CertificateRequest("CN=NHSN App Aspire Public Certificate", key, HashAlgorithmName.SHA256);
-        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
-
-        var pair = new NhsnAppJwt(certificate.ExportCertificatePem(), key.ExportPkcs8PrivateKeyPem(), certificate.Thumbprint);
+        var pair = From(key, key.ExportPkcs8PrivateKeyPem());
         Directory.CreateDirectory(folder);
-        File.WriteAllText(certificatePath, pair.CertificatePem);
         File.WriteAllText(keyPath, pair.PrivateKeyPem);
         return pair;
     }
+
+    private static NhsnAppJwt From(ECDsa key, string privateKeyPem) =>
+        new(key.ExportSubjectPublicKeyInfoPem(), privateKeyPem, JwkThumbprint(key));
+
+    /// <summary>RFC 7638: the SHA-256 of the key's required JWK members, in lexical order, base64url-encoded.</summary>
+    private static string JwkThumbprint(ECDsa key)
+    {
+        var point = key.ExportParameters(includePrivateParameters: false).Q;
+        var jwk = $"{{\"crv\":\"P-256\",\"kty\":\"EC\",\"x\":\"{Base64Url(point.X!)}\",\"y\":\"{Base64Url(point.Y!)}\"}}";
+        return Base64Url(SHA256.HashData(Encoding.UTF8.GetBytes(jwk)));
+    }
+
+    private static string Base64Url(byte[] bytes) =>
+        Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }
