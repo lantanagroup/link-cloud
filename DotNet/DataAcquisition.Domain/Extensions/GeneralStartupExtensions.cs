@@ -246,21 +246,9 @@ public static class GeneralStartupExtensions
 
         // Its only caller sends this to a URL a facility user typed. See dev-docs/facility-connection-tests.md.
         services.AddHttpClient("FhirHttpClient")
-            .ConfigurePrimaryHttpMessageHandler(serviceProvider =>
-            {
-                var hostGuard = serviceProvider.GetRequiredService<IFacilityHostGuard>();
-
-                return new SocketsHttpHandler
-                {
-                    // FhirClient configures its internal HttpClient this way
-                    AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip,
-                    AllowAutoRedirect = false,
-                    // Through a proxy, the guard would check the proxy's address and not the host's.
-                    UseProxy = false,
-                    ConnectCallback = (context, cancellationToken) =>
-                        hostGuard.ConnectAsync(context.DnsEndPoint, cancellationToken)
-                };
-            });
+            .ConfigurePrimaryHttpMessageHandler(serviceProvider => serviceProvider
+                .GetRequiredService<IFacilityHostGuard>()
+                .CreateHttpHandler(DecompressionMethods.Deflate | DecompressionMethods.GZip));
     }
 
     public static void RegisterFhirAuthHandlers(this IServiceCollection services)

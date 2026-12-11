@@ -15,12 +15,14 @@ public interface ISftpClientService
     /// <summary>
     /// Opens an SFTP session using the provided configuration.
     /// The session maintains a single connection for all subsequent file operations.
+    /// A host on an internal address is refused. See dev-docs/facility-connection-tests.md.
     /// Credentials are retrieved from the secure credential store based on the organization ID.
     /// </summary>
     /// <param name="sftpConfig">The SFTP configuration containing host, port, timeout, and organization identifier.</param>
     /// <param name="cancellationToken">Token to cancel the asynchronous operation.</param>
     /// <returns>An open <see cref="ISftpSession"/> ready for file operations.</returns>
     /// <exception cref="InvalidOperationException">Thrown when no credentials are found for the organization.</exception>
+    /// <exception cref="InternalAddressException">Thrown when the host resolves to an internal address.</exception>
     /// <remarks>
     /// The caller is responsible for disposing the returned session when finished.
     /// Use <c>await using</c> to ensure proper cleanup.
@@ -63,7 +65,7 @@ public class SftpClientService(ILogger<SftpClientService> logger,
             throw new InvalidOperationException($"No SFTP credentials found for facility {sftpConfig.OrganizationId}");
         }
 
-        var session = await ConnectAsync(
+        var session = await ConnectThroughGuardAsync(
             sftpConfig.Host,
             sftpConfig.Port,
             credentials,
@@ -83,6 +85,15 @@ public class SftpClientService(ILogger<SftpClientService> logger,
     {
         ArgumentNullException.ThrowIfNull(credentials);
 
+        return await ConnectThroughGuardAsync(host, port, credentials, timeout, cancellationToken);
+    }
+
+    private async Task<ISftpSession> ConnectThroughGuardAsync(string host,
+                                                              int port,
+                                                              SftpCredentialsModel credentials,
+                                                              TimeSpan timeout,
+                                                              CancellationToken cancellationToken)
+    {
         var addresses = await hostGuard.ResolveAsync(host, cancellationToken);
 
         for (var i = 0; ; i++)

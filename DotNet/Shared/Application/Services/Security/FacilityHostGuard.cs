@@ -72,6 +72,18 @@ public class FacilityHostGuard : IFacilityHostGuard
         }
     }
 
+    /// <inheritdoc />
+    public HttpMessageHandler CreateHttpHandler(DecompressionMethods decompression = DecompressionMethods.None)
+    {
+        return new SocketsHttpHandler
+        {
+            AutomaticDecompression = decompression,
+            AllowAutoRedirect = false,
+            UseProxy = false,
+            ConnectCallback = (context, cancellationToken) => ConnectAsync(context.DnsEndPoint, cancellationToken)
+        };
+    }
+
     protected virtual Task<IPAddress[]> LookUpAsync(string host, CancellationToken cancellationToken)
     {
         return Dns.GetHostAddressesAsync(host, cancellationToken);

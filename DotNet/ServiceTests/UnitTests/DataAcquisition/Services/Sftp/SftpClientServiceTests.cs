@@ -57,6 +57,21 @@ public class SftpClientServiceTests
     }
 
     [Fact]
+    public async Task OpenSessionAsync_SavedConfigurationOnInternalHost_IsRefused()
+    {
+        _credentialServiceMock
+            .Setup(c => c.GetCredentialsAsync("TestFacility", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SftpCredentialsModel { Username = "user", Password = "password" });
+        _hostGuardMock
+            .Setup(g => g.ResolveAsync("sftp.invalid", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InternalAddressException());
+
+        var config = new SftpConfigurationModel { OrganizationId = "TestFacility", Host = "sftp.invalid", Port = 22 };
+
+        await Assert.ThrowsAsync<InternalAddressException>(() => _service.OpenSessionAsync(config, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task OpenSessionAsync_AdHocInternalHost_IsRefused()
     {
         _hostGuardMock

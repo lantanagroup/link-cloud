@@ -26,4 +26,10 @@ public interface IFacilityHostGuard
     /// </summary>
     /// <exception cref="InternalAddressException">The host resolves to an internal address.</exception>
     ValueTask<Stream> ConnectAsync(DnsEndPoint endPoint, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// An HTTP handler that connects only through <see cref="ConnectAsync"/>, and follows no redirects and no proxy,
+    /// either of which would take a request somewhere the guard didn't check.
+    /// </summary>
+    HttpMessageHandler CreateHttpHandler(DecompressionMethods decompression = DecompressionMethods.None);
 }

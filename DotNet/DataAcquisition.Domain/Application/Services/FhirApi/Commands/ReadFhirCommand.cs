@@ -38,22 +38,26 @@ public class ReadFhirCommand : IReadFhirCommand
     private readonly IDistributedSemaphoreProvider _distributedSemaphoreProvider;
     private readonly DistributedLockSettings _distributedLockSettings;
     private readonly IAuthenticationRetrievalService _authenticationRetrievalService;
+    private readonly IFacilityHostGuard _hostGuard;
 
     public ReadFhirCommand(
         ILogger<ReadFhirCommand> logger,
         HttpClient httpClient,
         IDistributedSemaphoreProvider distributedSemaphoreProvider,
         IOptions<DistributedLockSettings> distributedLockSettings,
-        IAuthenticationRetrievalService authenticationRetrievalService)
+        IAuthenticationRetrievalService authenticationRetrievalService,
+        IFacilityHostGuard hostGuard)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger), "Logger cannot be null.");
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient), "HttpClient cannot be null.");
         _distributedSemaphoreProvider = distributedSemaphoreProvider ?? throw new ArgumentNullException(nameof(distributedSemaphoreProvider), "Distributed semaphore provider cannot be null.");
         _distributedLockSettings = distributedLockSettings.Value ?? throw new ArgumentNullException(nameof(distributedLockSettings), "Distributed lock settings cannot be null.");
         _authenticationRetrievalService = authenticationRetrievalService ?? throw new ArgumentNullException(nameof(authenticationRetrievalService), "Authentication retrieval service cannot be null.");
+        _hostGuard = hostGuard ?? throw new ArgumentNullException(nameof(hostGuard));
     }
 
-    protected virtual HttpMessageHandler CreateInnerHttpMessageHandler() => new HttpClientHandler();
+    // The base URL is the facility's own, so the connection goes through the guard. See dev-docs/facility-connection-tests.md.
+    protected virtual HttpMessageHandler CreateInnerHttpMessageHandler() => _hostGuard.CreateHttpHandler();
 
     public async Task<DomainResource> ExecuteAsync(ReadFhirCommandRequest request, CancellationToken cancellationToken = default)
     {
