@@ -94,17 +94,19 @@ export class HarnessPage {
     // first render — so its arrival means the step, not just the host, has rendered.
     await expect(this.stepActions).toBeVisible();
 
-    // Then let the arrival settle. A navigation requested in the first moments after landing on a
-    // step by URL is **silently dropped**: no navigation, no unsaved-changes dialog, nothing in
-    // the draft or the save announcer, and a second, identical click works. It reads as a dead
-    // control. Measured against Report Results' "+ Generate New Report", the window closes within
-    // 200ms of the footer appearing, which is consistent with `completeGoTo`'s `startTransition`
-    // being overridden by the deep link's own resolution as it finishes.
+    // Then let the arrival settle. A click in the first moments after landing on a step by URL
+    // used to be **silently dropped**: no navigation, no unsaved-changes dialog, nothing in the
+    // draft or the save announcer, and a second, identical click worked.
     //
-    // This is an app-side race worth fixing (it is reachable by a real user in the embedded app,
-    // which mounts the wizard at a URL), not a test artefact. Until then it lives here as one
-    // wait rather than in every spec that clicks something on arrival. No assertion can replace
-    // it: nothing observable in the DOM distinguishes the two states.
+    // The cause is known and fixed (LEGLINK-1765). It was never a race in the step machine: the
+    // click landed on a button that was blocked while its step's first query loaded - Report
+    // Results' "+ Generate New Report", held back until the report list arrives - and a blocked
+    // button was styled but not disabled, so `click()` saw nothing to wait for. The shared
+    // `Button` is now disabled in fact, and `click()` waits for it like any other.
+    //
+    // The wait stays until this suite has been run without it. Three controls outside the shared
+    // `Button` can still block by class alone (see the README), and a spec may be leaning on the
+    // settle for one of them. Remove it, run the suite, and keep it out if arrival stays quiet.
     await this.page.waitForTimeout(250);
   }
 }
