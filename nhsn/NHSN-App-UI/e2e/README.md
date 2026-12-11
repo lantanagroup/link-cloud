@@ -198,7 +198,6 @@ than relaxed. The current set:
 | `encounter-step.spec.ts` | `flow.ts` declares the step optional (`isComplete: () => true`) while the step itself requires a code system, so the rail's next entry stays disabled either way; and a blank second code system is reported as a *mapping-row* problem, leaving `messages.missingCodeSystem` unused |
 | `report-step.spec.ts` | `patientIdsIncomplete` is computed but suppressed, and at the ten-id ceiling the add button looks disabled without being disabled |
 | `report-results-step.spec.ts` | zero reports render no table **and** no empty state, because "No reports have been generated yet." is a `<tr>` inside the table that only renders when there are rows |
-| `mrn-intake-step.spec.ts` | a rule is required even from a facility that has just declared it has a single MRN, while every sibling section is gated on its own answer |
 | `complete-step.spec.ts` | "Reports Generated: 0" sits beside the id of the report the enrollment completed from — the two rows read from different sources; and the recap reports an unqualified "Passed" for a connection test the mock only simulated, because `connectionTested` is a bare boolean and the result's `simulated` flag reaches nothing |
 
 The no-dirty-transition case is not merely surprising: `walking-skeleton.test.tsx` asserts

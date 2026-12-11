@@ -41,7 +41,7 @@ import {
   type MrnRuleElement,
   type MrnRuleOperator
 } from './rules';
-import {defaultMrnIntake, toMrnIntake, validateMrnIntake, type MrnIntakeDraft} from './validate';
+import {defaultMrnIntake, isRuleRequired, toMrnIntake, validateMrnIntake, type MrnIntakeDraft} from './validate';
 import './MrnIntakeStep.css';
 
 // Shown only for the instant before api.getMrnIntakeOptions() resolves.
@@ -484,7 +484,8 @@ export function MrnIntakeStep({onNext, onBack}: StepProps) {
       {/* ---------------------------------------------------------- rule builder */}
       <div className="nhsn-link__section-title">
         {t('onboarding:mrnIntake.sections.ruleToIdentify')}
-        <RequiredAsterisk />
+        {/* Optional for a facility with a single MRN. The section stays: it may still add a rule. */}
+        {isRuleRequired(draft) && <RequiredAsterisk />}
       </div>
       <p className="nhsn-link__hint-text">{t('onboarding:mrnIntake.rules.hint')}</p>
       <RepeatableList<MrnIdentifierRule>
