@@ -7,6 +7,7 @@ import type {StepProps} from '../../flow';
 import {useOnboarding, useStepValidator} from '../../OnboardingProvider';
 import {useStableCallback, useStepChrome} from '../../StepChrome';
 import {isPullTimeRangeInvalid, parseIso8601Duration, validateFhir, type FhirFieldValues, type FieldErrors} from './validate';
+import {describeConnectionTest, type ConnectionTestOutcome} from './connectionTest';
 import './FhirStep.css';
 
 /**
@@ -56,7 +57,7 @@ export function FhirStep({onNext, onBack}: StepProps) {
   const persistedTestedBaseUrl = fhir.connectionTested && fhir.fhirServerBaseUrl ? fhir.fhirServerBaseUrl.trim() : null;
 
   const [testing, setTesting] = useState(false);
-  const [testResult, setTestResult] = useState<{success: boolean; message: string} | null>(
+  const [testResult, setTestResult] = useState<ConnectionTestOutcome | null>(
     persistedTestedBaseUrl ? {success: true, message: t('onboarding:fhirServerInfo.messages.testSuccess')} : null
   );
   const [testedBaseUrl, setTestedBaseUrl] = useState<string | null>(persistedTestedBaseUrl);
@@ -214,16 +215,13 @@ export function FhirStep({onNext, onBack}: StepProps) {
         maxAcquisitionPullTime: maxPullTime,
         lagDuration: buildIso8601Duration(lagDays, lagHours, lagMinutes)
       });
-      setTestResult({
-        success: result.success,
-        message: t(result.success ? 'onboarding:fhirServerInfo.messages.testSuccess' : 'onboarding:fhirServerInfo.messages.testFailure')
-      });
+      setTestResult(describeConnectionTest(result, t));
       setTestedBaseUrl(result.success ? trimmedBaseUrl : null);
       if (result.success) {
         // A prior Continue attempt's "test the connection before continuing" banner no longer
         // applies once a test actually succeeds - clear it immediately rather than leaving it up
         // until the next Continue click re-evaluates it. A failed test leaves it in place: the
-        // connection still isn't tested, and the failure detail below (testResult) explains why.
+        // connection still isn't tested, and the message and detail below (testResult) say why.
         setValidationError(null);
       }
     } catch (cause) {
@@ -552,7 +550,10 @@ export function FhirStep({onNext, onBack}: StepProps) {
                   {testResult!.success ? '✓' : '!'}
                 </span>
               )}
-              <span>{testing ? t('onboarding:fhirServerInfo.messages.testing') : testResult!.message}</span>
+              <span className="result-text">
+                <span>{testing ? t('onboarding:fhirServerInfo.messages.testing') : testResult!.message}</span>
+                {!testing && testResult?.detail && <span className="result-detail">{testResult.detail}</span>}
+              </span>
             </div>
           )}
     </div>

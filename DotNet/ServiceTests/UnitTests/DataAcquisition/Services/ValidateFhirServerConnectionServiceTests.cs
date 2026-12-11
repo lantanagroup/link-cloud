@@ -158,6 +158,33 @@ public class ValidateFhirServerConnectionServiceTests
         Assert.IsType<HttpRequestException>(ex.InnerException);
     }
 
+    [Theory]
+    [InlineData(HttpRequestError.NameResolutionError, "the host name could not be found")]
+    [InlineData(HttpRequestError.ConnectionError, "the server could not be reached")]
+    [InlineData(HttpRequestError.SecureConnectionError, "a secure (TLS) connection could not be established")]
+    public async Task ValidateConnection_TransportFailure_SaysWhichKindOfFailure(HttpRequestError error, string expectedReason)
+    {
+        var sut = BuildSut(_ => throw new HttpRequestException(error, "runtime text that belongs in the log"));
+
+        var ex = await Assert.ThrowsAsync<FhirConnectionFailedException>(() =>
+            sut.ValidateConnection(new ValidateFhirServerConnectionRequest { FhirServerUrl = FhirServerUrl }, CancellationToken.None));
+
+        Assert.StartsWith($"Unable to connect to the FHIR server at {FhirServerUrl}/metadata: ", ex.Message);
+        Assert.Contains(expectedReason, ex.Message);
+        Assert.DoesNotContain("runtime text", ex.Message);
+    }
+
+    [Fact]
+    public async Task ValidateConnection_TransportFailureOfUnknownKind_KeepsTheGenericMessage()
+    {
+        var sut = BuildSut(_ => throw new HttpRequestException(HttpRequestError.Unknown, "Something else went wrong."));
+
+        var ex = await Assert.ThrowsAsync<FhirConnectionFailedException>(() =>
+            sut.ValidateConnection(new ValidateFhirServerConnectionRequest { FhirServerUrl = FhirServerUrl }, CancellationToken.None));
+
+        Assert.Equal($"Unable to connect to the FHIR server at {FhirServerUrl}/metadata.", ex.Message);
+    }
+
     [Fact]
     public async Task ValidateConnection_CallerCancels_PropagatesCancellationRatherThanConnectionFailure()
     {
