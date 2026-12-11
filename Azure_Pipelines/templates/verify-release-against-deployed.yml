@@ -80,6 +80,10 @@ steps:
         git diff --name-only --no-renames --diff-filter=A "${TARGET_SHA}" "${DEPLOYED_COMMIT}" -- "*Migrations/*" "*migrations/*" ":!*.Designer.cs" ":!*ModelSnapshot.cs" || true
         echo "Migrations current_release has that ${{ parameters.environment }} does not (this script will apply them):"
         git diff --name-only --no-renames --diff-filter=A "${DEPLOYED_COMMIT}" "${TARGET_SHA}" -- "*Migrations/*" "*migrations/*" ":!*.Designer.cs" ":!*ModelSnapshot.cs" || true
+        # An added-only list misses a migration edited on one side. Validation's pipeline re-runs
+        # every V*.sql, so its edited version would apply without appearing above.
+        echo "Migrations both have, with different contents (review which version each side expects):"
+        git diff --name-only --no-renames --diff-filter=M "${DEPLOYED_COMMIT}" "${TARGET_SHA}" -- "*Migrations/*" "*migrations/*" ":!*.Designer.cs" ":!*ModelSnapshot.cs" || true
 
         if [ "${ALLOW_DIVERGED,,}" != "true" ]; then
           echo "##vso[task.logissue type=error]current_release and the deployed commit have diverged (for example, a release branch replacing a dev build). Review the migrations listed above and re-run with allow_diverged if the release's code works with them."
