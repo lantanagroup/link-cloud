@@ -117,6 +117,8 @@ public static class StartScenarioRequestResolver
         var vendorName = FirstNonEmpty(request.VendorName, ExtractStringFromJson(request.RunConfigurationJson, "vendorName"));
         var enableDmrp = request.EnableDmrp
             || ExtractBoolFromJson(request.RunConfigurationJson, "enableDmrp") == true;
+        var enableVaas = request.EnableVaas
+            || ExtractBoolFromJson(request.RunConfigurationJson, "enableVaas") == true;
         var isLiveSimulation = request.IsLiveSimulation
             || ExtractBoolFromJson(request.RunConfigurationJson, "isLiveSimulation") == true;
         if (isLiveSimulation && !ReportExecution.IsLiveAllowed(request.ReportMethod))
@@ -176,6 +178,7 @@ public static class StartScenarioRequestResolver
             ReportPeriodStart = reportStart,
             ReportPeriodEnd = reportEnd,
             EnableDmrp = enableDmrp,
+            EnableVaas = enableVaas,
             IsLiveSimulation = isLiveSimulation,
             ReportingWindowMinutes = reportingWindowMinutes,
             IsMetricsRun = request.IsMetricsRun

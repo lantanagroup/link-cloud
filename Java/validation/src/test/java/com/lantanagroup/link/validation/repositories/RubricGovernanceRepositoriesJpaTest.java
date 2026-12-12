@@ -23,6 +23,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -44,6 +45,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @Import(RubricGovernanceRepositoriesJpaTest.Config.class)
 class RubricGovernanceRepositoriesJpaTest {
+
+    private static final List<String> EXPECTED_EXECUTION_ERROR_CODES = List.of(
+            "check-execution-error",
+            "custom-check-not-found",
+            "custom-check-error",
+            "fhirpath-evaluation-error");
 
     @TestConfiguration
     static class Config {
@@ -96,6 +103,46 @@ class RubricGovernanceRepositoriesJpaTest {
     private void persistEvent(String rubricId, RubricLifecycleAction action, OffsetDateTime occurredAt) {
         entityManager.persistAndFlush(RubricLifecycleEvent.builder()
                 .rubricId(rubricId).semver("1.0.0").action(action).occurredAt(occurredAt).build());
+    }
+
+    private RubricResult persistResult(
+            RubricVersion version,
+            String facilityId,
+            String reportId,
+            String patientId) {
+
+        OffsetDateTime now = OffsetDateTime.now();
+
+        RubricResult result = RubricResult.builder()
+                .requestId(UUID.randomUUID())
+                .rubricId(version.getRubricId())
+                .rubricVersionId(version.getRubricVersionId())
+                .facilityId(facilityId)
+                .reportId(reportId)
+                .patientId(patientId)
+                .status(RubricResultStatus.ACCEPTABLE)
+                .requestedAt(now.minusSeconds(1))
+                .completedAt(now)
+                .durationMs(1000L)
+                .build();
+
+        return entityManager.persistAndFlush(result);
+    }
+
+    private void persistFinding(
+            RubricResult result,
+            RubricCheck check,
+            String code,
+            Severity severity) {
+
+        entityManager.persistAndFlush(RubricFinding.builder()
+                .resultId(result.getResultId())
+                .checkId(check.getCheckId())
+                .dimension(PiqiDimension.CONFORMANCE)
+                .severity(severity)
+                .code(code)
+                .message("Test finding")
+                .build());
     }
 
     // ------------------------------------------------------------------
@@ -318,6 +365,200 @@ class RubricGovernanceRepositoriesJpaTest {
 
         assertThat(resultRepository.findByRequestId(requestId)).isPresent();
         assertThat(findingRepository.findByResultId(result.getResultId())).hasSize(1);
+    }
+
+    @Test
+    void findResultIdsByCodes_returnsDistinctMatchingResultIds() {
+        persistRubric("piqi.core");
+
+        RubricVersion version = persistVersion(
+                "piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED);
+
+        RubricCheck check = persistCheck(
+                version.getRubricVersionId(), "c1", 0, false);
+
+        RubricResult first = persistResult(version, "f1", "r1", "p1");
+        RubricResult second = persistResult(version, "f1", "r1", "p2");
+        RubricResult third = persistResult(version, "f1", "r1", "p3");
+        RubricResult fourth = persistResult(version, "f1", "r1", "p4");
+        RubricResult fifth = persistResult(version, "f1", "r1", "p5");
+        RubricResult unrelated = persistResult(version, "f1", "r2", "p1");
+
+        persistFinding(first, check,
+                "check-execution-error", Severity.ERROR);
+
+        persistFinding(first, check,
+                "custom-check-error", Severity.WARNING);
+
+        persistFinding(second, check,
+                "terminology-code-invalid", Severity.ERROR);
+
+        persistFinding(third, check,
+                "custom-check-not-found", Severity.WARNING);
+
+        persistFinding(fourth, check,
+                "custom-check-error", Severity.ERROR);
+
+        persistFinding(fifth, check,
+                "fhirpath-evaluation-error", Severity.ERROR);
+
+        persistFinding(unrelated, check,
+                "check-execution-error", Severity.ERROR);
+
+        entityManager.clear();
+
+        List<Long> resultIds = findingRepository.findResultIdsByCodes(
+                List.of(
+                        first.getResultId(),
+                        second.getResultId(),
+                        third.getResultId(),
+                        fourth.getResultId(),
+                        fifth.getResultId()),
+                EXPECTED_EXECUTION_ERROR_CODES);
+
+        assertThat(resultIds)
+                .containsExactlyInAnyOrder(
+                        first.getResultId(),
+                        third.getResultId(),
+                        fourth.getResultId(),
+                        fifth.getResultId());
+    }
+
+    @Test
+    void findResultIdsByCodes_returnsEmptyWhenNoFindingsMatch() {
+        persistRubric("piqi.core");
+
+        RubricVersion version = persistVersion(
+                "piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED);
+
+        RubricCheck check = persistCheck(
+                version.getRubricVersionId(), "c1", 0, false);
+
+        RubricResult result = persistResult(version, "f1", "r1", "p1");
+        RubricResult resultWithoutFindings =
+                persistResult(version, "f1", "r1", "p2");
+
+        persistFinding(result, check,
+                "terminology-code-invalid", Severity.ERROR);
+
+        entityManager.clear();
+
+        List<Long> resultIds = findingRepository.findResultIdsByCodes(
+                List.of(
+                        result.getResultId(),
+                        resultWithoutFindings.getResultId()),
+                EXPECTED_EXECUTION_ERROR_CODES);
+
+        assertThat(resultIds).isEmpty();
+    }
+
+    @Test
+    void findByFacilityIdAndReportId_returnsOnlyMatchingResults() {
+        persistRubric("piqi.core");
+
+        RubricVersion version = persistVersion(
+                "piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED);
+
+        RubricResult first = persistResult(version, "f1", "r1", "p1");
+        RubricResult second = persistResult(version, "f1", "r1", "p2");
+
+        persistResult(version, "f2", "r1", "p1");
+        persistResult(version, "f1", "r2", "p1");
+
+        entityManager.clear();
+
+        Page<RubricResult> results =
+                resultRepository.findByFacilityIdAndReportId(
+                        "f1", "r1",
+                        PageRequest.of(0, 10, Sort.by("resultId").ascending()));
+
+        assertThat(results.getTotalElements()).isEqualTo(2);
+
+        assertThat(results.getContent())
+                .extracting(RubricResult::getResultId)
+                .containsExactly(first.getResultId(), second.getResultId());
+    }
+
+    @Test
+    void findByFacilityIdAndReportIdAndPatientId_filtersByPatient() {
+        persistRubric("piqi.core");
+
+        RubricVersion version = persistVersion(
+                "piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED);
+
+        RubricResult expected = persistResult(version, "f1", "r1", "p1");
+
+        persistResult(version, "f1", "r1", "p2");
+        persistResult(version, "f2", "r1", "p1");
+        persistResult(version, "f1", "r2", "p1");
+
+        entityManager.clear();
+
+        Page<RubricResult> results =
+                resultRepository.findByFacilityIdAndReportIdAndPatientId(
+                        "f1", "r1", "p1",
+                        PageRequest.of(0, 10, Sort.by("resultId").ascending()));
+
+        assertThat(results.getTotalElements()).isEqualTo(1);
+
+        assertThat(results.getContent())
+                .extracting(RubricResult::getResultId)
+                .containsExactly(expected.getResultId());
+    }
+
+    @Test
+    void findByFacilityIdAndReportId_supportsPagination() {
+        persistRubric("piqi.core");
+
+        RubricVersion version = persistVersion(
+                "piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED);
+
+        RubricResult first = persistResult(version, "f1", "r1", "p1");
+        RubricResult second = persistResult(version, "f1", "r1", "p2");
+        RubricResult third = persistResult(version, "f1", "r1", "p3");
+
+        entityManager.clear();
+
+        Sort sort = Sort.by("resultId").ascending();
+
+        Page<RubricResult> firstPage =
+                resultRepository.findByFacilityIdAndReportId(
+                        "f1", "r1", PageRequest.of(0, 2, sort));
+
+        Page<RubricResult> secondPage =
+                resultRepository.findByFacilityIdAndReportId(
+                        "f1", "r1", PageRequest.of(1, 2, sort));
+
+        assertThat(firstPage.getTotalElements()).isEqualTo(3);
+        assertThat(firstPage.getTotalPages()).isEqualTo(2);
+
+        assertThat(firstPage.getContent())
+                .extracting(RubricResult::getResultId)
+                .containsExactly(first.getResultId(), second.getResultId());
+
+        assertThat(secondPage.getContent())
+                .extracting(RubricResult::getResultId)
+                .containsExactly(third.getResultId());
+    }
+
+    @Test
+    void findByFacilityIdAndReportId_returnsEmptyForUnknownReport() {
+        persistRubric("piqi.core");
+
+        RubricVersion version = persistVersion(
+                "piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED);
+
+        persistResult(version, "f1", "r1", "p1");
+
+        entityManager.clear();
+
+        Page<RubricResult> results =
+                resultRepository.findByFacilityIdAndReportId(
+                        "f1", "unknown-report", PageRequest.of(0, 10));
+
+        assertThat(results.getContent()).isEmpty();
+        assertThat(results.getTotalElements()).isZero();
+        assertThat(results.getTotalPages()).isZero();
     }
 
     @Test

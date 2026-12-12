@@ -728,6 +728,7 @@ public class ScenariosController : Controller
             Seed = source.Seed,
             PatientCount = source.PatientCount,
             EnableDmrp = source.EnableDmrp,
+            EnableVaas = source.EnableVaas,
             PatientCohorts = source.PatientCohorts
                 .Select(c => new PatientCohortDefinition
                 {

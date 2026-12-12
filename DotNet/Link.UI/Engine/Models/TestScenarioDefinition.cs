@@ -98,6 +98,13 @@ public class TestScenarioDefinition
     /// </summary>
     public bool EnableDmrp { get; set; }
 
+    /// <summary>
+    /// When true, this scenario verifies rubric-primary VaaS execution
+    /// using the existing Validation service configuration.
+    /// Does not modify the service-level configuration.
+    /// </summary>
+    public bool EnableVaas { get; set; }
+
     // ----- Housekeeping -----
 
     /// <summary>

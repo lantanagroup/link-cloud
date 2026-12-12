@@ -14,23 +14,41 @@ import com.lantanagroup.link.validation.models.ScoreCardDto;
 import com.lantanagroup.link.validation.repositories.RubricCheckRepository;
 import com.lantanagroup.link.validation.repositories.RubricFindingRepository;
 import com.lantanagroup.link.validation.repositories.RubricResultRepository;
+import com.lantanagroup.link.validation.models.RubricResultSummaryDto;
+import com.lantanagroup.link.validation.records.PagedData;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 
 import java.time.OffsetDateTime;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 class RubricResultQueryServiceTest {
+
+    private static final Set<String> EXPECTED_EXECUTION_ERROR_CODES = Set.of(
+            "check-execution-error",
+            "custom-check-not-found",
+            "custom-check-error",
+            "fhirpath-evaluation-error");
 
     private final RubricResultRepository resultRepository = mock(RubricResultRepository.class);
     private final RubricFindingRepository findingRepository = mock(RubricFindingRepository.class);
@@ -211,5 +229,248 @@ class RubricResultQueryServiceTest {
         assertThat(dto.getSubject()).isNull();
         assertThat(dto.getScore()).isNull();
         assertThat(dto.getFindings()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("returns paginated rubric result summaries for a facility and report")
+    void returnsResultsByReport() {
+        UUID requestId = UUID.randomUUID();
+        OffsetDateTime completedAt = OffsetDateTime.now();
+
+        PageRequest pageable = PageRequest.of(
+                0, 20, Sort.by("resultId").ascending());
+
+        RubricResult result = RubricResult.builder()
+                .resultId(1L)
+                .requestId(requestId)
+                .rubricId("piqi.core")
+                .rubricVersionId(10L)
+                .facilityId("f1")
+                .reportId("r1")
+                .patientId("p1")
+                .status(RubricResultStatus.ACCEPTABLE_WITH_WARNINGS)
+                .errorCount(0)
+                .warningCount(2)
+                .informationCount(1)
+                .requestedAt(completedAt.minusSeconds(1))
+                .completedAt(completedAt)
+                .durationMs(1000L)
+                .build();
+
+        when(resultRepository.findByFacilityIdAndReportId(
+                "f1", "r1", pageable))
+                .thenReturn(new PageImpl<>(List.of(result), pageable, 1));
+
+        when(findingRepository.findResultIdsByCodes(
+                List.of(1L), EXPECTED_EXECUTION_ERROR_CODES))
+                .thenReturn(List.of());
+
+        PagedData<RubricResultSummaryDto> response =
+                service.findByReport("f1", "r1", null, pageable);
+
+        assertThat(response.content()).hasSize(1);
+        assertThat(response.page()).isZero();
+        assertThat(response.size()).isEqualTo(20);
+        assertThat(response.totalElements()).isEqualTo(1);
+        assertThat(response.totalPages()).isEqualTo(1);
+
+        RubricResultSummaryDto dto = response.content().get(0);
+
+        assertThat(dto.getRequestId()).isEqualTo(requestId);
+        assertThat(dto.getResultId()).isEqualTo(1L);
+        assertThat(dto.getRubricId()).isEqualTo("piqi.core");
+        assertThat(dto.getRubricVersionId()).isEqualTo(10L);
+        assertThat(dto.getStatus())
+                .isEqualTo(RubricResultStatus.ACCEPTABLE_WITH_WARNINGS);
+
+        assertThat(dto.getSubject().getFacilityId()).isEqualTo("f1");
+        assertThat(dto.getSubject().getReportId()).isEqualTo("r1");
+        assertThat(dto.getSubject().getPatientId()).isEqualTo("p1");
+
+        assertThat(dto.getSummary().getErrorCount()).isZero();
+        assertThat(dto.getSummary().getWarningCount()).isEqualTo(2);
+        assertThat(dto.getSummary().getInformationCount()).isEqualTo(1);
+
+        assertThat(dto.getTrace().getCompletedAt()).isEqualTo(completedAt);
+        assertThat(dto.getTrace().getDurationMs()).isEqualTo(1000L);
+
+        assertThat(dto.isHasExecutionErrors()).isFalse();
+
+        verify(findingRepository).findResultIdsByCodes(
+                List.of(1L), EXPECTED_EXECUTION_ERROR_CODES);
+
+        verifyNoMoreInteractions(findingRepository);
+        verifyNoInteractions(checkRepository);
+    }
+
+    @Test
+    @DisplayName("filters rubric result summaries by patient and identifies execution errors")
+    void returnsResultsByReportAndPatient() {
+        PageRequest pageable = PageRequest.of(
+                0, 20, Sort.by("resultId").ascending());
+
+        RubricResult result = RubricResult.builder()
+                .resultId(1L)
+                .requestId(UUID.randomUUID())
+                .rubricId("piqi.core")
+                .rubricVersionId(10L)
+                .facilityId("f1")
+                .reportId("r1")
+                .patientId("p2")
+                .status(RubricResultStatus.UNACCEPTABLE)
+                .errorCount(1)
+                .build();
+
+        when(resultRepository.findByFacilityIdAndReportIdAndPatientId(
+                "f1", "r1", "p2", pageable))
+                .thenReturn(new PageImpl<>(List.of(result), pageable, 1));
+
+        when(findingRepository.findResultIdsByCodes(
+                List.of(1L), EXPECTED_EXECUTION_ERROR_CODES))
+                .thenReturn(List.of(1L));
+
+        PagedData<RubricResultSummaryDto> response =
+                service.findByReport("f1", "r1", "p2", pageable);
+
+        assertThat(response.content()).hasSize(1);
+
+        RubricResultSummaryDto dto = response.content().get(0);
+
+        assertThat(dto.getSubject().getPatientId()).isEqualTo("p2");
+        assertThat(dto.isHasExecutionErrors()).isTrue();
+
+        verify(resultRepository).findByFacilityIdAndReportIdAndPatientId(
+                "f1", "r1", "p2", pageable);
+
+        verify(findingRepository).findResultIdsByCodes(
+                List.of(1L), EXPECTED_EXECUTION_ERROR_CODES);
+
+        verifyNoMoreInteractions(findingRepository);
+        verifyNoInteractions(checkRepository);
+    }
+
+    @Test
+    @DisplayName("returns an empty page when no rubric results exist for a report")
+    void returnsEmptyPageForUnknownReport() {
+        PageRequest pageable = PageRequest.of(
+                0, 20, Sort.by("resultId").ascending());
+
+        when(resultRepository.findByFacilityIdAndReportId(
+                "f1", "unknown-report", pageable))
+                .thenReturn(Page.empty(pageable));
+
+        PagedData<RubricResultSummaryDto> response =
+                service.findByReport(
+                        "f1", "unknown-report", null, pageable);
+
+        assertThat(response.content()).isEmpty();
+        assertThat(response.totalElements()).isZero();
+        assertThat(response.totalPages()).isZero();
+
+        verifyNoInteractions(findingRepository, checkRepository);
+    }
+
+    @Test
+    @DisplayName("a blank patient filter uses report-level retrieval")
+    void blankPatientFilterUsesReportQuery() {
+        PageRequest pageable = PageRequest.of(
+                0, 20, Sort.by("resultId").ascending());
+
+        when(resultRepository.findByFacilityIdAndReportId(
+                "f1", "r1", pageable))
+                .thenReturn(Page.empty(pageable));
+
+        PagedData<RubricResultSummaryDto> response =
+                service.findByReport("f1", "r1", " ", pageable);
+
+        assertThat(response.content()).isEmpty();
+
+        verify(resultRepository).findByFacilityIdAndReportId(
+                "f1", "r1", pageable);
+    }
+
+    @Test
+    @DisplayName("identifies execution errors independently for each result using one batched lookup")
+    void identifiesExecutionErrorsForMixedResults() {
+        PageRequest pageable = PageRequest.of(
+                0, 20, Sort.by("resultId").ascending());
+
+        RubricResult acceptableResult = RubricResult.builder()
+                .resultId(1L)
+                .requestId(UUID.randomUUID())
+                .rubricId("piqi.core")
+                .rubricVersionId(10L)
+                .facilityId("f1")
+                .reportId("r1")
+                .patientId("p1")
+                .status(RubricResultStatus.ACCEPTABLE)
+                .errorCount(0)
+                .build();
+
+        RubricResult ordinaryValidationFailure = RubricResult.builder()
+                .resultId(2L)
+                .requestId(UUID.randomUUID())
+                .rubricId("piqi.core")
+                .rubricVersionId(10L)
+                .facilityId("f1")
+                .reportId("r1")
+                .patientId("p2")
+                .status(RubricResultStatus.UNACCEPTABLE)
+                .errorCount(2)
+                .build();
+
+        RubricResult executionFailure = RubricResult.builder()
+                .resultId(3L)
+                .requestId(UUID.randomUUID())
+                .rubricId("piqi.core")
+                .rubricVersionId(10L)
+                .facilityId("f1")
+                .reportId("r1")
+                .patientId("p3")
+                .status(RubricResultStatus.UNACCEPTABLE)
+                .errorCount(1)
+                .build();
+
+        when(resultRepository.findByFacilityIdAndReportId(
+                "f1", "r1", pageable))
+                .thenReturn(new PageImpl<>(
+                        List.of(
+                                acceptableResult,
+                                ordinaryValidationFailure,
+                                executionFailure),
+                        pageable,
+                        3));
+
+        when(findingRepository.findResultIdsByCodes(
+                List.of(1L, 2L, 3L), EXPECTED_EXECUTION_ERROR_CODES))
+                .thenReturn(List.of(3L));
+
+        PagedData<RubricResultSummaryDto> response =
+                service.findByReport("f1", "r1", null, pageable);
+
+        assertThat(response.content()).hasSize(3);
+        assertThat(response.totalElements()).isEqualTo(3);
+        assertThat(response.totalPages()).isEqualTo(1);
+
+        assertThat(response.content())
+                .extracting(RubricResultSummaryDto::getResultId)
+                .containsExactly(1L, 2L, 3L);
+
+        assertThat(response.content())
+                .extracting(RubricResultSummaryDto::isHasExecutionErrors)
+                .containsExactly(false, false, true);
+
+        assertThat(response.content())
+                .extracting(RubricResultSummaryDto::getStatus)
+                .containsExactly(
+                        RubricResultStatus.ACCEPTABLE,
+                        RubricResultStatus.UNACCEPTABLE,
+                        RubricResultStatus.UNACCEPTABLE);
+
+        verify(findingRepository).findResultIdsByCodes(
+                List.of(1L, 2L, 3L), EXPECTED_EXECUTION_ERROR_CODES);
+
+        verifyNoMoreInteractions(findingRepository);
+        verifyNoInteractions(checkRepository);
     }
 }
