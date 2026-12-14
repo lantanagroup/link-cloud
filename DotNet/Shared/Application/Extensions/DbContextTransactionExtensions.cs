@@ -15,6 +15,7 @@ public static class DbContextTransactionExtensions
     /// Call with a dedicated unit of work. The change tracker is cleared before every attempt,
     /// including the first. The operation must load its own state, save its changes, and tolerate
     /// replay before commit. A commit error surfaces to the caller when no verification is supplied.
+    /// See <see href="../../../../dev-docs/sql-retries.md">dev-docs/sql-retries.md</see>.
     /// </remarks>
     public static Task ExecuteInTransactionAsync(
         this DbContext context,
@@ -34,12 +35,17 @@ public static class DbContextTransactionExtensions
         }, cancellationToken, isolationLevel: isolationLevel);
 
     /// <summary>Runs a database operation and returns its result after committing.</summary>
+    /// <remarks>
+    /// See <see href="../../../../dev-docs/sql-retries.md">dev-docs/sql-retries.md</see>
+    /// for the retry contract.
+    /// </remarks>
     /// <param name="context">The context that owns the transaction.</param>
     /// <param name="operation">The database work to execute and save on each attempt.</param>
     /// <param name="cancellationToken">Cancellation for the operation and retry delays.</param>
     /// <param name="verifySucceeded">Optional database check for a write unique to this operation,
     /// used when the execution strategy cannot determine whether the commit succeeded.</param>
     /// <param name="isolationLevel">Isolation level for each attempt. Null uses the provider default.</param>
+    /// <exception cref="InvalidOperationException">The context already has an active transaction.</exception>
     public static async Task<TResult> ExecuteInTransactionAsync<TResult>(
         this DbContext context,
         Func<CancellationToken, Task<TResult>> operation,
@@ -47,6 +53,13 @@ public static class DbContextTransactionExtensions
         Func<CancellationToken, Task<bool>>? verifySucceeded = null,
         IsolationLevel? isolationLevel = null)
     {
+        if (context.Database.CurrentTransaction is not null)
+        {
+            throw new InvalidOperationException(
+                "ExecuteInTransactionAsync requires a DbContext without an active transaction. " +
+                "Run the database work inside the existing transaction.");
+        }
+
         var strategy = context.Database.CreateExecutionStrategy();
         if (verifySucceeded is not null)
         {
