@@ -17,6 +17,29 @@ public static class SignInRules
 
     public static bool IsRequired(bool requireBffSession) => requireBffSession;
 
+    public const string LandingPath = "/dashboard";
+
+    /// <summary>
+    /// Admin.BFF ends sign-in by redirecting to {origin}/dashboard. That redirect chain starts on the
+    /// identity provider, so the browser withholds Admin.BFF's SameSite=Strict session cookie from it.
+    /// The landing is therefore served without a session check, as a page that navigates on to the
+    /// target. That navigation starts on this site, so the cookie is sent with it.
+    /// See dev-docs/link-ui-sign-in.md.
+    /// </summary>
+    public static bool IsLanding(PathString path) =>
+        string.Equals(path.Value?.TrimEnd('/'), LandingPath, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>A minimal page that moves the browser to a local target from this site.</summary>
+    public static string LandingHtml(string target)
+    {
+        var href = System.Text.Encodings.Web.HtmlEncoder.Default.Encode(target);
+        return "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+            + "<meta name=\"robots\" content=\"noindex\">"
+            + "<meta http-equiv=\"refresh\" content=\"0;url=" + href + "\">"
+            + "<title>Signing in</title></head>"
+            + "<body><p>Signing in. <a href=\"" + href + "\">Continue</a></p></body></html>";
+    }
+
     public static bool IsProxiedLogin(PathString path) =>
         path.StartsWithSegments(LoginPath, StringComparison.OrdinalIgnoreCase);
 

@@ -38,6 +38,7 @@ using LantanaGroup.Link.Shared.Application.Extensions.Caching;
 using LantanaGroup.Link.Shared.Application.Health;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
@@ -222,10 +223,20 @@ static void RegisterServices(WebApplicationBuilder builder)
 
     // Add header forwarding
     Log.Logger.Information("Registering Header Forwarding for the Link Admin API.");
-    builder.Services.Configure<ForwardedHeadersOptions>(options =>
-    {
-        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    });
+    var forwardedTrust = ForwardedHostTrust.From(builder.Configuration);
+    if (forwardedTrust.AllowedHosts.Count > 0)
+        Log.Logger.Information("X-Forwarded-Host is accepted for these hosts only: {AllowedHosts}", string.Join(", ", forwardedTrust.AllowedHosts));
+    if (forwardedTrust.RestrictsProxies)
+        Log.Logger.Information(
+            "Forwarded headers are accepted only from {ProxyCount} configured proxies and {NetworkCount} configured networks.",
+            forwardedTrust.Proxies.Count,
+            forwardedTrust.Networks.Count);
+    else if (forwardedTrust.AllowedHosts.Count > 0)
+        Log.Logger.Warning(
+            "X-Forwarded-Host is limited to {AllowedHosts}, and forwarded headers are still accepted only from loopback. Set ForwardedHeaders:KnownProxies or ForwardedHeaders:KnownNetworks to the proxy that calls Admin.BFF.",
+            string.Join(", ", forwardedTrust.AllowedHosts));
+    builder.Services.Configure<ForwardedHeadersOptions>(forwardedTrust.Apply);
+    builder.Services.TryAddSingleton(TimeProvider.System);
 
     // Add Endpoints
     if (!allowAnonymousAccess)
@@ -343,7 +354,11 @@ static void RegisterServices(WebApplicationBuilder builder)
 static void SetupMiddleware(WebApplication app)
 {
     if (!app.Environment.IsDevelopment())
+    {
         app.UseForwardedHeaders();
+        // The header remains only when it was not applied.
+        app.UseMiddleware<ForwardedHostNotAppliedMiddleware>(ForwardedHostTrust.From(app.Configuration));
+    }
 
     app.UseApiProblemDetails();
 
