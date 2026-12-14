@@ -136,6 +136,7 @@ public class FacilitySetupHelperTests
             {
                 FacilityId = FacilityId,
                 FacilityName = FacilityId,
+                NhsnOrgId = "17150",
                 TimeZone = "America/Chicago",
                 Vendor = new VendorModel { Name = "Epic" },
                 ScheduledReports = new TenantScheduledReportConfig { Monthly = [MeasureId], Daily = [], Weekly = [] }
@@ -162,6 +163,7 @@ public class FacilitySetupHelperTests
         var updated = Assert.Single(_updated);
         Assert.Equal("Cerner", updated.Vendor?.Name);
         Assert.Equal(versionId, updated.VendorVersionId);
+        Assert.Equal("17150", updated.NhsnOrgId);
         Assert.Equal([MeasureId], updated.ScheduledReports.Monthly);
         Assert.Empty(_created);
     }
@@ -800,14 +802,40 @@ public class FacilitySetupHelperTests
     public async Task Write_through_setup_saves_an_existing_facility_with_its_schedule()
     {
         _facilityClient.Setup(f => f.GetAsync(FacilityId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Response(200, new FacilityModel { FacilityId = FacilityId }));
+            .ReturnsAsync(Response(200, new FacilityModel { FacilityId = FacilityId, NhsnOrgId = "17150" }));
 
         var created = await FacilitySetupHelper.EnsureDmrpFacilityWithScheduleAsync(_facilityClient.Object,
             _output.Object, FacilityId, [MeasureId]);
 
         Assert.False(created);
-        Assert.Equal([MeasureId], Assert.Single(_updated).ScheduledReports.Monthly);
+        var updated = Assert.Single(_updated);
+        Assert.Equal([MeasureId], updated.ScheduledReports.Monthly);
+        Assert.Equal("17150", updated.NhsnOrgId);
         Assert.Empty(_created);
+    }
+
+    [Fact]
+    public async Task Refreshing_the_derived_schedule_keeps_the_facilitys_org_id()
+    {
+        _facilityClient.Setup(f => f.GetAsync(FacilityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response(200, new FacilityModel { FacilityId = FacilityId, NhsnOrgId = "17150" }));
+
+        await FacilitySetupHelper.RefreshDmrpDerivedScheduleAsync(_facilityClient.Object, _output.Object, FacilityId);
+
+        Assert.Equal("17150", Assert.Single(_updated).NhsnOrgId);
+    }
+
+    [Fact]
+    public async Task Refreshing_the_derived_schedule_saves_nothing_when_the_facility_cannot_be_read()
+    {
+        _facilityClient.Setup(f => f.GetAsync(FacilityId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Response<FacilityModel>(503, rawBody: "tenant down"));
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            FacilitySetupHelper.RefreshDmrpDerivedScheduleAsync(_facilityClient.Object, _output.Object, FacilityId));
+
+        Assert.Contains("503", exception.Message);
+        Assert.Empty(_updated);
     }
 
     private void GivenDmrpStatus(bool dmrpEnabled, bool mockDmrpEnabled) =>
