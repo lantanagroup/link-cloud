@@ -107,6 +107,7 @@ static void RegisterServices(WebApplicationBuilder builder)
 
     string? connectionString = builder.Configuration.GetConnectionString("DatabaseConnection");
 
+    var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
     builder.Services.AddDbContext<ReportDbContext>((sp, options) =>
     {
         var querySettings = builder.Configuration.GetRequiredSection(nameof(EnhancedQueryLoggingSettings)).Get<EnhancedQueryLoggingSettings>();
@@ -117,13 +118,13 @@ static void RegisterServices(WebApplicationBuilder builder)
         if (querySettings != null && querySettings.EnableEnhancedQueryLogging)
         {
             var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
-            options.UseSqlServer(connectionString)
+            options.UseSqlServer(connectionString, configureSqlRetry)
                    .UseLoggerFactory(loggerFactory)
                    .EnableSensitiveDataLogging();
         }
         else
         {
-            options.UseSqlServer(connectionString);
+            options.UseSqlServer(connectionString, configureSqlRetry);
         }
     });
 

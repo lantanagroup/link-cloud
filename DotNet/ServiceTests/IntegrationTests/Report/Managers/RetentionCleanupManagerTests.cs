@@ -225,6 +225,30 @@ public class RetentionCleanupManagerTests
     }
 
     [Fact]
+    public async Task RecordSentAsync_SameTimestamp_CountsTheSendOnce()
+    {
+        var report = await SeedScheduleAsync();
+        var creation = await CreateAsync(ScheduledRequest(report), DefaultParticipants());
+        var cleanupId = creation.RetentionCleanupId!.Value;
+        var sentDateTime = Now.AddSeconds(1);
+
+        using (var scope = _scopeFactory.CreateScope())
+        {
+            var manager = CreateManager(scope, DefaultParticipants());
+            Assert.Equal(4, await manager.RecordSentAsync(cleanupId, sentDateTime));
+            Assert.Equal(0, await manager.RecordSentAsync(cleanupId, sentDateTime));
+        }
+
+        var results = (await LoadCleanupAsync(cleanupId)).Participants.SelectMany(p => p.Results).ToList();
+        Assert.Equal(4, results.Count);
+        Assert.All(results, r =>
+        {
+            Assert.Equal(1, r.SendCount);
+            Assert.Equal(sentDateTime, r.LastSentDateTime);
+        });
+    }
+
+    [Fact]
     public async Task CreateAsync_SingleReportPurge_RecordsWithoutAWindow()
     {
         var report = await SeedScheduleAsync();

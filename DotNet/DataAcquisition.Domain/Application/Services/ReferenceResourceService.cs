@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using LantanaGroup.Link.Shared.Application.Extensions;
+using System.Text;
 using Confluent.Kafka;
 using DataAcquisition.Domain.Application.Models;
 using Hl7.Fhir.Model;
@@ -381,158 +382,163 @@ public class ReferenceResourceService : IReferenceResourceService
         List<CreateResourceReferenceTypeModel> resourceReferenceTypes,
         CancellationToken cancellationToken)
     {
-        bool created = false;
-        long referenceLogId = 0;
-        var pendingReferenceIdsAdded = 0;
-
-        var strategy = _dbContext.Database.CreateExecutionStrategy();
-        await strategy.ExecuteAsync(async (ct) =>
+        long attemptedLogId = 0;
+        List<string> appendedIds = [];
+        var result = await _dbContext.ExecuteInTransactionAsync(async ct =>
         {
-            _dbContext.ChangeTracker.Clear();
-            created = false;
-            pendingReferenceIdsAdded = 0;
+            var created = false;
+            long referenceLogId;
+            var pendingReferenceIdsAdded = 0;
 
-            await using var transaction = await _dbContext.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
             await AcquireLockAsync(primaryLog, resourceType, ct);
 
-            try
+            var existingLogId = await _dbContext.DataAcquisitionLogs
+                .AsNoTracking()
+                .Where(l => l.FacilityId == primaryLog.FacilityId
+                    && l.CorrelationId == primaryLog.CorrelationId
+                    && l.QueryPhase == primaryLog.QueryPhase
+                    && l.ReferenceResourceType == resourceType.ToString())
+                .Select(l => (long?)l.Id)
+                .FirstOrDefaultAsync(ct);
+
+            if (existingLogId.HasValue)
             {
-                var existingLogId = await _dbContext.DataAcquisitionLogs
-                    .AsNoTracking()
-                    .Where(l => l.FacilityId == primaryLog.FacilityId
-                        && l.CorrelationId == primaryLog.CorrelationId
-                        && l.QueryPhase == primaryLog.QueryPhase
-                        && l.ReferenceResourceType == resourceType.ToString())
-                    .Select(l => (long?)l.Id)
-                    .FirstOrDefaultAsync(ct);
+                referenceLogId = existingLogId.Value;
+            }
+            else
+            {
+                var fhirQueryType = MapOperationType(refConfig.OperationType);
+                var pageSize = refConfig.Paged > 0 ? (int?)refConfig.Paged : null;
 
-                if (existingLogId.HasValue)
+                var createdLog = await _dataAcquisitionLogManager.CreateAsync(new CreateDataAcquisitionLogModel
                 {
-                    referenceLogId = existingLogId.Value;
-                }
-                else
-                {
-                    var fhirQueryType = MapOperationType(refConfig.OperationType);
-                    var pageSize = refConfig.Paged > 0 ? (int?)refConfig.Paged : null;
-
-                    var createdLog = await _dataAcquisitionLogManager.CreateAsync(new CreateDataAcquisitionLogModel
+                    FacilityId = primaryLog.FacilityId,
+                    CorrelationId = primaryLog.CorrelationId,
+                    ReportTrackingId = primaryLog.ReportTrackingId,
+                    ReportableEvent = primaryLog.ReportableEvent,
+                    Priority = primaryLog.Priority,
+                    PatientId = primaryLog.PatientId,
+                    ReferenceResourceType = resourceType.ToString(),
+                    FhirVersion = "R4",
+                    QueryType = fhirQueryType,
+                    QueryPhase = primaryLog.QueryPhase,
+                    Status = RequestStatus.Pending,
+                    ExecutionDate = DateTime.UtcNow,
+                    TraceId = primaryLog.TraceId,
+                    Notes = new List<string>
                     {
-                        FacilityId = primaryLog.FacilityId,
-                        CorrelationId = primaryLog.CorrelationId,
-                        ReportTrackingId = primaryLog.ReportTrackingId,
-                        ReportableEvent = primaryLog.ReportableEvent,
-                        Priority = primaryLog.Priority,
-                        PatientId = primaryLog.PatientId,
-                        ReferenceResourceType = resourceType.ToString(),
-                        FhirVersion = "R4",
-                        QueryType = fhirQueryType,
-                        QueryPhase = primaryLog.QueryPhase,
-                        Status = RequestStatus.Pending,
-                        ExecutionDate = DateTime.UtcNow,
-                        TraceId = primaryLog.TraceId,
-                        Notes = new List<string>
+                        $"Reference aggregation log for {resourceType} created from primary correlation discovery."
+                    },
+                    FhirQuery = new List<CreateFhirQueryModel>
+                    {
+                        new CreateFhirQueryModel
                         {
-                            $"Reference aggregation log for {resourceType} created from primary correlation discovery."
-                        },
-                        FhirQuery = new List<CreateFhirQueryModel>
-                        {
-                            new CreateFhirQueryModel
-                            {
-                                FacilityId = primaryLog.FacilityId,
-                                IsReference = true,
-                                QueryType = fhirQueryType,
-                                Paged = pageSize,
-                                ResourceTypes = new List<ResourceType> { resourceType },
-                                QueryParameters = new List<string>(),
-                                ResourceReferenceTypes = resourceReferenceTypes ?? new List<CreateResourceReferenceTypeModel>()
-                            }
+                            FacilityId = primaryLog.FacilityId,
+                            IsReference = true,
+                            QueryType = fhirQueryType,
+                            Paged = pageSize,
+                            ResourceTypes = new List<ResourceType> { resourceType },
+                            QueryParameters = new List<string>(),
+                            ResourceReferenceTypes = resourceReferenceTypes ?? new List<CreateResourceReferenceTypeModel>()
                         }
-                    }, ct);
+                    }
+                }, ct);
 
-                    referenceLogId = createdLog.Id;
-                    created = true;
+                referenceLogId = createdLog.Id;
+                created = true;
 
-                    // Stamp ONLY the new reference log's SiblingCount with a single-row
-                    // UPDATE so it participates in TryCompleteTailAsync's count-based tail
-                    // gate. We deliberately avoid the previous wide-range UPDATE over every
-                    // log in the (facility, correlation, phase) group: that wide UPDATE
-                    // deadlocked with TryCompleteTailAsync's wide TailSent UPDATE on the
-                    // same range. The exact stamped value is not significant for the tail
-                    // threshold (which now COUNTs stamped siblings instead of trusting one
-                    // row's value); we use the post-insert sibling count purely for human
-                    // readability when inspecting the row.
-                    var stampedSiblingCount = await _dbContext.DataAcquisitionLogs
-                        .AsNoTracking()
-                        .CountAsync(
-                            l => l.FacilityId == primaryLog.FacilityId
-                                && l.CorrelationId == primaryLog.CorrelationId
-                                && l.QueryPhase == primaryLog.QueryPhase
-                                && l.SiblingCount != null,
-                            ct);
-
-                    await _dbContext.DataAcquisitionLogs
-                        .Where(l => l.Id == referenceLogId)
-                        .ExecuteUpdateAsync(setters => setters
-                            .SetProperty(l => l.SiblingCount, stampedSiblingCount + 1)
-                            .SetProperty(l => l.ModifyDate, DateTime.UtcNow),
-                            ct);
-                }
-
-                var existingPendingIds = await _dbContext.PendingReferenceIds
+                // Stamp ONLY the new reference log's SiblingCount with a single-row
+                // UPDATE so it participates in TryCompleteTailAsync's count-based tail
+                // gate. We deliberately avoid the previous wide-range UPDATE over every
+                // log in the (facility, correlation, phase) group: that wide UPDATE
+                // deadlocked with TryCompleteTailAsync's wide TailSent UPDATE on the
+                // same range. The exact stamped value is not significant for the tail
+                // threshold (which now COUNTs stamped siblings instead of trusting one
+                // row's value); we use the post-insert sibling count purely for human
+                // readability when inspecting the row.
+                var stampedSiblingCount = await _dbContext.DataAcquisitionLogs
                     .AsNoTracking()
-                    .Where(p => p.DataAcquisitionLogId == referenceLogId)
-                    .Select(p => p.ResourceId)
-                    .ToListAsync(ct);
+                    .CountAsync(
+                        l => l.FacilityId == primaryLog.FacilityId
+                            && l.CorrelationId == primaryLog.CorrelationId
+                            && l.QueryPhase == primaryLog.QueryPhase
+                            && l.SiblingCount != null,
+                        ct);
 
-                var existingAcquiredIds = await _dbContext.DataAcquisitionLogResourceIds
-                    .AsNoTracking()
-                    .Where(r => r.DataAcquisitionLogId == referenceLogId
-                        && r.ResourceId.StartsWith(resourceType + "/"))
-                    .Select(r => r.ResourceId)
-                    .ToListAsync(ct);
+                await _dbContext.DataAcquisitionLogs
+                    .Where(l => l.Id == referenceLogId)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(l => l.SiblingCount, stampedSiblingCount + 1)
+                        .SetProperty(l => l.ModifyDate, DateTime.UtcNow),
+                        ct);
+            }
 
-                var acquiredBareIds = existingAcquiredIds
-                    .Select(id => id.SplitReference())
-                    .ToHashSet(StringComparer.Ordinal);
+            var existingPendingIds = await _dbContext.PendingReferenceIds
+                .AsNoTracking()
+                .Where(p => p.DataAcquisitionLogId == referenceLogId)
+                .Select(p => p.ResourceId)
+                .ToListAsync(ct);
 
-                var pendingLookup = existingPendingIds.ToHashSet(StringComparer.Ordinal);
-                var toInsert = resourceIds
-                    .Where(id => !pendingLookup.Contains(id) && !acquiredBareIds.Contains(id))
-                    .Select(id => new PendingReferenceId
-                    {
-                        DataAcquisitionLogId = referenceLogId,
-                        FacilityId = primaryLog.FacilityId,
-                        CorrelationId = primaryLog.CorrelationId!,
-                        ResourceType = resourceType.ToString(),
-                        ResourceId = id,
-                        CreateDate = DateTime.UtcNow
-                    })
-                    .ToList();
+            var existingAcquiredIds = await _dbContext.DataAcquisitionLogResourceIds
+                .AsNoTracking()
+                .Where(r => r.DataAcquisitionLogId == referenceLogId
+                    && r.ResourceId.StartsWith(resourceType + "/"))
+                .Select(r => r.ResourceId)
+                .ToListAsync(ct);
 
-                if (toInsert.Count > 0)
+            var acquiredBareIds = existingAcquiredIds
+                .Select(id => id.SplitReference())
+                .ToHashSet(StringComparer.Ordinal);
+
+            var pendingLookup = existingPendingIds.ToHashSet(StringComparer.Ordinal);
+            var toInsert = resourceIds
+                .Where(id => !pendingLookup.Contains(id) && !acquiredBareIds.Contains(id))
+                .Select(id => new PendingReferenceId
                 {
-                    _dbContext.PendingReferenceIds.AddRange(toInsert);
-                    await _dbContext.SaveChangesAsync(ct);
-                    pendingReferenceIdsAdded = toInsert.Count;
-                }
+                    DataAcquisitionLogId = referenceLogId,
+                    FacilityId = primaryLog.FacilityId,
+                    CorrelationId = primaryLog.CorrelationId!,
+                    ResourceType = resourceType.ToString(),
+                    ResourceId = id,
+                    CreateDate = DateTime.UtcNow
+                })
+                .ToList();
 
-                await transaction.CommitAsync(ct);
-            }
-            catch
+            if (toInsert.Count > 0)
             {
-                await transaction.RollbackAsync(ct);
-                throw;
+                _dbContext.PendingReferenceIds.AddRange(toInsert);
+                await _dbContext.SaveChangesAsync(ct);
+                pendingReferenceIdsAdded = toInsert.Count;
             }
-        }, cancellationToken);
 
-        if (created)
+            attemptedLogId = referenceLogId;
+            appendedIds = toInsert.Select(row => row.ResourceId).Distinct().ToList();
+            return (created, referenceLogId, pendingReferenceIdsAdded);
+        }, cancellationToken, verifySucceeded: async ct =>
+        {
+            if (!await _dbContext.DataAcquisitionLogs.AnyAsync(log => log.Id == attemptedLogId, ct))
+                return false;
+
+            var pending = await _dbContext.PendingReferenceIds
+                .Where(row => row.DataAcquisitionLogId == attemptedLogId)
+                .Select(row => row.ResourceId)
+                .ToListAsync(ct);
+            var acquired = await _dbContext.DataAcquisitionLogResourceIds
+                .Where(row => row.DataAcquisitionLogId == attemptedLogId && row.ResourceId.StartsWith(resourceType + "/"))
+                .Select(row => row.ResourceId)
+                .ToListAsync(ct);
+            var persisted = pending.Concat(acquired.Select(id => id.SplitReference())).ToHashSet(StringComparer.Ordinal);
+            return appendedIds.All(persisted.Contains);
+        }, isolationLevel: IsolationLevel.ReadCommitted);
+
+        if (result.created)
         {
             _logger.LogDebug(
                 "FetchAndPersistAsync: created reference log {ReferenceLogId} for {FacilityId}/{CorrelationId}/{QueryPhase}/{ResourceType}.",
-                referenceLogId.SanitizeForLog(), primaryLog.FacilityId.SanitizeForLog(), primaryLog.CorrelationId.SanitizeForLog(), primaryLog.QueryPhase.SanitizeForLog(), resourceType.SanitizeForLog());
+                result.referenceLogId.SanitizeForLog(), primaryLog.FacilityId.SanitizeForLog(), primaryLog.CorrelationId.SanitizeForLog(), primaryLog.QueryPhase.SanitizeForLog(), resourceType.SanitizeForLog());
         }
 
-        return pendingReferenceIdsAdded;
+        return result.pendingReferenceIdsAdded;
     }
 
     private async Task AddResourcesToCacheAsync(

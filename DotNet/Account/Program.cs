@@ -152,6 +152,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddSingleton<UpdateBaseEntityInterceptor>();
 
     //Add database context
+    var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
     builder.Services.AddDbContext<AccountDbContext>((sp, options) =>
     {
 
@@ -167,7 +168,7 @@ static void RegisterServices(WebApplicationBuilder builder)
                     throw new InvalidOperationException("Database connection string is null or empty.");
 
                 options
-                    .UseSqlServer(connectionString)
+                    .UseSqlServer(connectionString, configureSqlRetry)
                     .AddInterceptors(updateBaseEntityInterceptor);
 
                 break;

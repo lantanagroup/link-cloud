@@ -9,6 +9,7 @@ using LantanaGroup.Link.Report.Domain;
 using LantanaGroup.Link.Report.Models;
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Enums.Reporting;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using LinqKit;
@@ -525,7 +526,24 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             foreach (var orphan in existingMeasureReports)
                 entity.MeasureReports.Remove(orphan);
 
-            await PersistAsync(entity.FacilityId, cancellationToken);
+            var newMeasures = entity.MeasureReports.Where(measure => measure.Id == 0).ToArray();
+            if (newMeasures.Length > 0 && _dbContext.Database.CurrentTransaction is null
+                && _dbContext.Database.CreateExecutionStrategy() is { RetriesOnFailure: true } strategy)
+            {
+                // Verify the SQL-generated keys from this attempt if the commit acknowledgment is lost.
+                int[] insertedIds = [];
+                await strategy.ExecuteInTransactionAsync(async token =>
+                {
+                    await PersistAsync(entity.FacilityId, token, acceptAllChangesOnSuccess: false);
+                    insertedIds = newMeasures.Select(measure => _dbContext.Entry(measure).Property(m => m.Id).CurrentValue).ToArray();
+                }, async token => await _dbContext.Set<EntryMeasureReport>().AsNoTracking()
+                    .CountAsync(measure => insertedIds.Contains(measure.Id), token) == newMeasures.Length, cancellationToken);
+                _dbContext.ChangeTracker.AcceptAllChanges();
+            }
+            else
+            {
+                await PersistAsync(entity.FacilityId, cancellationToken);
+            }
             if (reportingFrom != null && reportingTo != null)
                 _metrics.IncrementStatusTransition(entity.FacilityId, reportingFrom, reportingTo);
             foreach (var (from, to) in measureTransitions)
@@ -615,12 +633,12 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 entities.Add(entity);
             }
 
-            await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-            await _dbContext.ReportEntry.AddRangeAsync(entities, cancellationToken);
-            _reportScheduledManager.RequestStatusRefresh(entities.Select(entry => entry.ReportScheduleId).Distinct().ToArray());
-            var facilityId = entities[0].FacilityId;
-            await PersistAsync(facilityId, cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
+            await _dbContext.ExecuteInTransactionAsync(async token =>
+            {
+                await _dbContext.ReportEntry.AddRangeAsync(entities, token);
+                _reportScheduledManager.RequestStatusRefresh(entities.Select(entry => entry.ReportScheduleId).Distinct().ToArray());
+                await PersistAsync(entities[0].FacilityId, token);
+            }, cancellationToken);
 
             var entityArray = entities.ToArray();
             int index = 0;
@@ -656,16 +674,16 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             return false;
         }
 
-        private async Task PersistAsync(string facilityId, CancellationToken cancellationToken)
+        private async Task PersistAsync(string facilityId, CancellationToken cancellationToken, bool acceptAllChangesOnSuccess = true)
         {
             if (!MetricsModeScope.IsPerformance)
             {
-                await _dbContext.SaveChangesAsync(cancellationToken);
+                await _dbContext.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
                 return;
             }
 
             var started = Stopwatch.GetTimestamp();
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await _dbContext.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
             _metrics.RecordPersistDuration(facilityId, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
 

@@ -1,5 +1,6 @@
 using System.Collections;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace LantanaGroup.Link.Shared.Application.Error;
 
@@ -23,7 +24,7 @@ public static class DatabaseTransientFailure
     {
         for (var current = exception; current != null; current = current.InnerException)
         {
-            if (current is TimeoutException)
+            if (current is TimeoutException or RetryLimitExceededException)
             {
                 return true;
             }

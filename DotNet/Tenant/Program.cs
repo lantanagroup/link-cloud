@@ -130,6 +130,7 @@ namespace Tenant
             }
 
             //Add database context
+            var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
             builder.Services.AddDbContext<TenantDbContext>((sp, options) =>
             {
                 var updateBaseEntityInterceptor = sp.GetService<UpdateBaseEntityInterceptor>()!;
@@ -138,7 +139,7 @@ namespace Tenant
                 switch (dbProvider)
                 {
                     case ConfigurationConstants.AppSettings.SqlServerDatabaseProvider:
-                        options.UseSqlServer(databaseConnectionString)
+                        options.UseSqlServer(databaseConnectionString, configureSqlRetry)
                            .AddInterceptors(updateBaseEntityInterceptor, auditPropertyChangeInterceptor);
                         break;
                     default:
