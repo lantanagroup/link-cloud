@@ -15,9 +15,9 @@ public class DismissMarkTests
         var solidDismiss = views.Where(path => File.ReadAllText(path).Contains("btn-warning lu-result-dismiss", StringComparison.Ordinal)).ToList();
         solidDismiss.Should().BeEmpty();
 
-        foreach (var name in new[] { "System\\_Alerts.cshtml", "Configuration\\_Alerts.cshtml", "Logs\\_Alerts.cshtml" })
+        foreach (var name in new[] { "System", "Configuration", "Logs" })
         {
-            var text = File.ReadAllText(Path.Combine(root, "Views", name));
+            var text = File.ReadAllText(Path.Combine(root, "Views", name, "_Alerts.cshtml"));
             text.Should().Contain("class=\"lu-dismiss\" aria-label=\"Dismiss\"");
             text.Should().Contain("&times;");
         }
