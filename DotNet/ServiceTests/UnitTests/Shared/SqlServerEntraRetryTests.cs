@@ -44,6 +44,20 @@ public class SqlServerEntraRetryTests
     }
 
     [Theory]
+    [InlineData("SqlServerRetry:MaxRetryCount")]
+    [InlineData("SqlServerRetry:MaxRetryDelaySeconds")]
+    public void NegativeRetrySettingFailsBeforeDbContextConfiguration(string key)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [key] = "-1" })
+            .Build();
+
+        var exception = Assert.Throws<InvalidOperationException>(() => configuration.CreateLinkSqlServerRetryConfiguration());
+
+        Assert.Contains(key, exception.Message);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task TransientTokenFailure_RetriesTheOpenAndRecovers(bool aggregate)

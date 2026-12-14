@@ -11,10 +11,24 @@ namespace LantanaGroup.Link.Shared.Application.Extensions;
 public static class SqlServerRetryExtensions
 {
     public static void EnableLinkSqlServerRetry(this SqlServerDbContextOptionsBuilder options, IConfiguration? configuration = null)
+        => configuration.CreateLinkSqlServerRetryConfiguration()(options);
+
+    public static Action<SqlServerDbContextOptionsBuilder> CreateLinkSqlServerRetryConfiguration(this IConfiguration? configuration)
     {
-        var maxRetryCount = configuration?.GetValue<int?>("SqlServerRetry:MaxRetryCount") ?? 5;
-        var maxRetryDelay = TimeSpan.FromSeconds(configuration?.GetValue<int?>("SqlServerRetry:MaxRetryDelaySeconds") ?? 10);
-        options.ExecutionStrategy(dependencies => new LinkSqlServerRetryingExecutionStrategy(dependencies, maxRetryCount, maxRetryDelay));
+        const string countKey = "SqlServerRetry:MaxRetryCount";
+        const string delayKey = "SqlServerRetry:MaxRetryDelaySeconds";
+
+        var maxRetryCount = configuration?.GetValue<int?>(countKey) ?? 5;
+        if (maxRetryCount < 0)
+            throw new InvalidOperationException($"Configuration setting '{countKey}' must be zero or greater.");
+
+        var maxRetryDelaySeconds = configuration?.GetValue<int?>(delayKey) ?? 10;
+        if (maxRetryDelaySeconds < 0)
+            throw new InvalidOperationException($"Configuration setting '{delayKey}' must be zero or greater.");
+
+        var maxRetryDelay = TimeSpan.FromSeconds(maxRetryDelaySeconds);
+        return options => options.ExecutionStrategy(dependencies =>
+            new LinkSqlServerRetryingExecutionStrategy(dependencies, maxRetryCount, maxRetryDelay));
     }
 }
 

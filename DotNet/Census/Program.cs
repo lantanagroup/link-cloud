@@ -91,6 +91,7 @@ static void RegisterServices(WebApplicationBuilder builder)
         builder.Services.RegisterQuartzDatabase(databaseConnectionString);
     }
 
+    var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
     builder.Services.AddDbContext<CensusContext>((sp, options) =>
     {
         var updateBaseEntityInterceptor = sp.GetService<UpdateBaseEntityInterceptor>();
@@ -99,7 +100,7 @@ static void RegisterServices(WebApplicationBuilder builder)
             case ConfigurationConstants.AppSettings.SqlServerDatabaseProvider:
                 options.UseSqlServer(databaseConnectionString, sqlOptions =>
                 {
-                    sqlOptions.EnableLinkSqlServerRetry(builder.Configuration);
+                    configureSqlRetry(sqlOptions);
                     sqlOptions.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
                 })
                 .AddInterceptors(updateBaseEntityInterceptor);

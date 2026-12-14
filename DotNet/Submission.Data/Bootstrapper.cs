@@ -15,9 +15,10 @@ namespace Submission.Data
             var connectionString = configuration.GetConnectionString(ConfigurationConstants.DatabaseConnections.DatabaseConnection)
                                         ?? throw new InvalidOperationException("Database connection string is not configured.");
 
+            var configureSqlRetry = configuration.CreateLinkSqlServerRetryConfiguration();
             services.AddDbContext<SubmissionContext>((sp, options) =>
             {
-                options.UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry(configuration));
+                options.UseSqlServer(connectionString, configureSqlRetry);
             });
         }
     }

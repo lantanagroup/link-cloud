@@ -165,6 +165,7 @@ static void RegisterServices(WebApplicationBuilder builder)
         builder.Services.RegisterQuartzDatabase(databaseConnectionString);
     }
 
+    var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
     builder.Services.AddDbContext<NormalizationDbContext>((sp, options) =>
     {
 
@@ -173,7 +174,7 @@ static void RegisterServices(WebApplicationBuilder builder)
         {
             case ConfigurationConstants.AppSettings.SqlServerDatabaseProvider:
                 options
-                    .UseSqlServer(databaseConnectionString, sql => sql.EnableLinkSqlServerRetry(builder.Configuration))
+                    .UseSqlServer(databaseConnectionString, configureSqlRetry)
                     .AddInterceptors(updateBaseEntityInterceptor);
                 break;
             default:

@@ -70,7 +70,8 @@ builder.Services.AddLinkBearerServiceAuthentication(options =>
 });
 
 //Add database context
-builder.AddSQLServerEF<QueryDispatchDbContext>(true, sql => sql.EnableLinkSqlServerRetry(builder.Configuration));
+var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
+builder.AddSQLServerEF<QueryDispatchDbContext>(true, configureSqlRetry);
 
 IConfigurationSection consumerSettingsSection = builder.Configuration.GetRequiredSection(nameof(ConsumerSettings));
 builder.Services.Configure<ConsumerSettings>(consumerSettingsSection);

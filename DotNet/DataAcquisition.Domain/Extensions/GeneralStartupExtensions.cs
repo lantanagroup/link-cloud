@@ -155,6 +155,7 @@ public static class GeneralStartupExtensions
         //Add DbContext
         builder.Services.AddTransient<UpdateBaseEntityInterceptor>();
 
+        var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
         builder.Services.AddDbContext<DataAcquisitionDbContext>((sp, options) =>
         {
             var updateBaseEntityInterceptor = sp.GetService<UpdateBaseEntityInterceptor>()!;
@@ -169,7 +170,7 @@ public static class GeneralStartupExtensions
                     if (string.IsNullOrEmpty(connectionString))
                         throw new InvalidOperationException("Database connection string is null or empty.");
 
-                    options.UseSqlServer(connectionString, sqlOptions => sqlOptions.EnableLinkSqlServerRetry(builder.Configuration))
+                    options.UseSqlServer(connectionString, configureSqlRetry)
                        .AddInterceptors(updateBaseEntityInterceptor);
 
                     break;
