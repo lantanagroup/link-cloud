@@ -203,10 +203,8 @@ than relaxed. The current set:
 | Spec | What it pins |
 |---|---|
 | `draft-persistence.spec.ts` | a step transition does not persist the draft (see below) |
-| `census-step.spec.ts` | the 24-hour frequency ceiling is unreachable from the inputs: 0-23h and 0-59m cap the total at 1,439, one minute under the 1,440 that `frequencyTooLong` exists to catch |
-| `location-org-step.spec.ts` | `locationOrg.noneAdded` and `errors.invalidFhirPath` are copy that no component renders, and switching resolution method silently discards the rows of the method left behind |
 | `hsloc-step.spec.ts` | rows hydrate from `getHslocMappings`, so a facility whose mappings are saved still arrives at one empty row in mock mode; and the reference pane's "select a code" prompt is unreachable except with zero search matches, because an effect auto-selects the first row |
-| `encounter-step.spec.ts` | `flow.ts` declares the step optional (`isComplete: () => true`) while the step itself requires a code system, so the rail's next entry stays disabled either way; and a blank second code system is reported as a *mapping-row* problem, leaving `messages.missingCodeSystem` unused |
+| `encounter-step.spec.ts` | `flow.ts` declares the step optional (`isComplete: () => true`) while the step itself requires a code system, so the rail's next entry stays disabled either way; and a blank second code system is reported as a *mapping-row* problem |
 | `report-step.spec.ts` | `patientIdsIncomplete` is computed but suppressed |
 | `complete-step.spec.ts` | "Reports Generated: 0" sits beside the id of the report the enrollment completed from — the two rows read from different sources, and the seeded draft names a report the mock never generated; and the recap reports an unqualified "Passed" for a connection test the mock only simulated, because `connectionTested` is a bare boolean and the result's `simulated` flag reaches nothing |
 

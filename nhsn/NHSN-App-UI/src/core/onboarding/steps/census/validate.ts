@@ -60,8 +60,6 @@ export function validateCensus(
     const totalMinutes = parsed ? parsed.hours * 60 + parsed.minutes : undefined;
     if (totalMinutes === undefined || totalMinutes < 5) {
       errors.acquisitionFrequency = 'onboarding:census.errors.frequencyTooShort';
-    } else if (totalMinutes > 1440) {
-      errors.acquisitionFrequency = 'onboarding:census.errors.frequencyTooLong';
     }
   }
 

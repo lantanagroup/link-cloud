@@ -58,7 +58,7 @@ test.describe('organization identification step', () => {
 
   test('is optional: Continue with nothing configured reaches HSLOC', async ({page, onboarding}) => {
     // An empty list renders as nothing at all — no rows, no column headings, and no empty-state
-    // copy: `locationOrg.noneAdded` exists in the bundle but is read by no component.
+    // copy.
     await expect(page.locator('#location-identifier-system-0')).toHaveCount(0);
     await expect(onboarding.stepPanel).not.toContainText('None added yet.');
 
@@ -133,9 +133,9 @@ test.describe('organization identification step', () => {
 
   test('accepts any Custom FHIRPath expression, leaving the verdict to Data Acquisition', async ({page, harness, onboarding}) => {
     await methodTab(page, 'Custom FHIRPath').click();
-    // Free-form by design: the step compiles nothing, and `locationOrg.errors.invalidFhirPath`
-    // exists in the copy but is read by no code at all. If client-side checking is ever added,
-    // this test is where it should start failing.
+    // Free-form by design: the step compiles nothing, and has no message for an invalid
+    // expression. If client-side checking is ever added, this test is where it should start
+    // failing.
     await page.locator('#custom-fhir-path').fill('this is not FHIRPath(((');
 
     await onboarding.continueButton.click();
