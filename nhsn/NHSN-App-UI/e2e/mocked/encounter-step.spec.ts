@@ -89,11 +89,9 @@ test.describe('encounter mapping step', () => {
 
     // The field-level hint is right ("Encounter.type Code System is required."), but the step-level
     // message is about mapping rows, because `validationMessageFor` routes a missing code system to
-    // `messages.incomplete`. The dedicated `messages.missingCodeSystem` string — "Fill in each
-    // Encounter.type Code System, or remove it, before continuing." — is read by no code.
+    // `messages.incomplete`. There is no step-level message of its own for a missing code system.
     expect(await onboarding.alertTexts()).toContain(INCOMPLETE);
     await expect(onboarding.stepPanel).toContainText('Encounter.type Code System is required.');
-    await expect(onboarding.stepPanel).not.toContainText('Fill in each Encounter.type Code System');
     await onboarding.expectOnStep('encounter');
   });
 

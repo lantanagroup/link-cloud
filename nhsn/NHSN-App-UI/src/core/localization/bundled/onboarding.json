@@ -269,7 +269,6 @@
       "portRequired": "SFTP Host URL Port is required.",
       "portInvalid": "Enter a valid port between 1 and 65535.",
       "frequencyTooShort": "Census Acquisition Frequency must be at least 5 minutes.",
-      "frequencyTooLong": "Census Acquisition Frequency must be no more than 24 hours.",
       "frequencyHoursInvalid": "Enter a whole number of hours between 0 and 23.",
       "frequencyMinutesInvalid": "Enter a whole number of minutes between {{min}} and 59."
     }
@@ -278,7 +277,6 @@
     "title": "Organization Identification",
     "intro": "If your health system uses multiple FHIR endpoints, NHSNLink needs to determine which facility in the health system each patient encounter belongs to. Use the form below to help identify your specific facility in the FHIR data. No additional configuration is needed if your facility's FHIR data is not shared with other facilities in your health system.",
     "methodLabel": "Resolution Method",
-    "noneAdded": "None added yet.",
     "methods": {
       "managingOrg": "Managing Organization",
       "locationIdentifier": "Location Identifier",
@@ -344,8 +342,7 @@
       "incompleteRows": "Every row needs both fields filled in - remove or finish any partial rows before continuing.",
       "duplicateLocationTypes": "Two or more rows have the same Location Type Code and Location Alias. Each combination must be unique.",
       "duplicateLocationIdentifiers": "Two or more rows have the same Location Identifier System and Code. Each combination must be unique.",
-      "duplicateManagingOrganizations": "Two or more rows have the same Managing Organization. Each value must be unique.",
-      "invalidFhirPath": "Enter a valid FHIRPath expression (e.g. Location.identifier.where(system = 'urn:oid:1.2.3' and value = 'ABC').exists())."
+      "duplicateManagingOrganizations": "Two or more rows have the same Managing Organization. Each value must be unique."
     },
     "methodTooltip": "Choose how NHSNLink identifies which FHIR Location resources belong to your reporting facility, when your health system's FHIR endpoint serves more than one facility."
   },
@@ -450,7 +447,6 @@
       "incomplete": "Please complete each mapping row's fields, or remove the row, before continuing.",
       "requiredCodeSystem": "At least one Encounter.type Code System is required.",
       "missingCodeSystemHint": "Encounter.type Code System is required.",
-      "missingCodeSystem": "Fill in each Encounter.type Code System, or remove it, before continuing.",
       "duplicateCodeSystem": "Two or more Encounter.type Code Systems are the same (or both blank). Fix or remove one of them before continuing."
     }
   },

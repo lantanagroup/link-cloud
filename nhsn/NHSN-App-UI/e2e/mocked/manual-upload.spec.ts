@@ -27,15 +27,14 @@ test.describe('manual upload step', () => {
     // Error's own message is what the user is shown, verbatim, prefixed by the component's
     // visually-hidden "Alert:".
     //
-    // That copy names a "live mode" the UI does not have: the harness selector offers
-    // "NHSN-App-BFF (:8079)" and "Mock (offline)". Worth fixing in MockApiClient; this
-    // assertion is deliberately on the sentence a user would read, so it fails when it is.
+    // The copy names the harness selector's own option, "NHSN-App-BFF (:8079)". The assertion
+    // is deliberately on the sentence a user would read.
     // The step renders two empty `role=alert` live regions up front, so a bare
     // `expect(alerts).toContainText(...)` is a strict-mode violation rather than a wait —
     // and strict-mode violations are not retried. Poll the collected text instead.
     await expect
       .poll(async () => (await onboarding.alertTexts()).join(' '))
-      .toContain('The import package is served by the BFF. Switch the harness to live mode to download it.');
+      .toContain('The import package is served by the BFF. Switch the harness Backend to NHSN-App-BFF to download it.');
 
     // The failure is caught, not thrown into the console — the console tripwire in
     // support/test.ts would fail this test if it were not.

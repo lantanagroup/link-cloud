@@ -1,7 +1,7 @@
 import {expect, test} from '../support/test';
 import type {Page} from '@playwright/test';
 import {CENSUS_LIST_KEYS} from '../../src/core/onboarding/steps/census/validate';
-import {draftAt, facilityInfoComplete, fhirComplete} from '../fixtures/drafts';
+import {censusComplete, draftAt, facilityInfoComplete, fhirComplete} from '../fixtures/drafts';
 
 /**
  * Patients of Interest Configuration — step 6, and the first step whose shape depends on the
@@ -99,15 +99,14 @@ test.describe('patients of interest step', () => {
     await onboarding.expectOnStep('census');
   });
 
-  test('the 24-hour ceiling cannot be reached from the two inputs', async ({page, harness, onboarding}) => {
-    // Characterisation, not an endorsement. Hours is held to 0-23 and minutes to 0-59, so the
-    // largest total the panel can express is 23h59m = 1,439 minutes — one minute under the
-    // 1,440 that `frequencyTooLong` exists to catch. The copy is live, but only a stored value
-    // can trigger it (a draft import, or a BFF serving a longer duration), never typing.
+  test('holds the frequency under 24 hours through the hours box alone', async ({page, harness, onboarding}) => {
+    // Hours is held to 0-23 and minutes to 0-59, so the largest total the panel accepts is
+    // 23h59m. That is the whole of the ceiling: the step has no separate "no more than 24
+    // hours" rule or message (LEGLINK-1770 removed one that, on Continue, the hours box
+    // always pre-empted).
     await fillEveryListId(page);
     await setFrequency(page, 24, 0);
     await expect(onboarding.stepPanel).toContainText('Enter a whole number of hours between 0 and 23.');
-    await expect(onboarding.stepPanel).not.toContainText('must be no more than 24 hours');
 
     // An out-of-range entry deliberately leaves the last valid persisted duration alone rather
     // than clamping behind the user's back (`updateFrequency`), so nothing was written here.
@@ -117,14 +116,18 @@ test.describe('patients of interest step', () => {
       draft: draftAt('census', {
         facilityInfo: facilityInfoComplete(),
         fhir: fhirComplete(),
-        census: {acquisitionFrequency: 'PT25H0M'}
+        census: {...censusComplete(), acquisitionFrequency: 'PT25H0M'}
       }),
       path: '/onboarding/census'
     });
+    // A longer value can still arrive stored (a draft import, or a BFF serving one). Everything
+    // else on this draft is complete, so the hours box is the only thing refusing it.
     await onboarding.continueButton.click();
-    expect(await onboarding.alertTexts()).toContain(
-      'Census Acquisition Frequency must be no more than 24 hours.'
-    );
+    expect(await onboarding.alertTexts()).toEqual([
+      'Enter a whole number of hours between 0 and 23.',
+      'Please complete all required fields before continuing.'
+    ]);
+    await onboarding.expectOnStep('census');
   });
 
   test('offers no validation or acknowledgement while the patient-list capability is off', async ({page, onboarding}) => {

@@ -42,13 +42,6 @@ describe('validateCensus', () => {
     expect(validateCensus(draft, 'PatientList').acquisitionFrequency).toBeDefined();
   });
 
-  it('rejects an Epic frequency over 24 hours', () => {
-    const draft = createEmptyDraft();
-    draft.census.patientListIds = Object.fromEntries(CENSUS_LIST_KEYS.map(key => [key, `list-${key}`]));
-    draft.census.acquisitionFrequency = 'PT25H0M';
-    expect(validateCensus(draft, 'PatientList').acquisitionFrequency).toBeDefined();
-  });
-
   it('rejects a missing Epic frequency even with all list ids set', () => {
     const draft = createEmptyDraft();
     draft.census.patientListIds = Object.fromEntries(CENSUS_LIST_KEYS.map(key => [key, `list-${key}`]));
@@ -90,14 +83,6 @@ describe('validateCensus', () => {
     draft.census.sftpHost = 'sftp.example.invalid';
     draft.census.sftpPort = 22;
     draft.census.acquisitionFrequency = 'PT0H4M';
-    expect(validateCensus(draft, 'Sftp').acquisitionFrequency).toBeDefined();
-  });
-
-  it('rejects a frequency over 24 hours', () => {
-    const draft = createEmptyDraft();
-    draft.census.sftpHost = 'sftp.example.invalid';
-    draft.census.sftpPort = 22;
-    draft.census.acquisitionFrequency = 'PT25H0M';
     expect(validateCensus(draft, 'Sftp').acquisitionFrequency).toBeDefined();
   });
 
