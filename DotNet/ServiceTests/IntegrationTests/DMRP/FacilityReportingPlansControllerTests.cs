@@ -64,6 +64,12 @@ public class FacilityReportingPlansControllerTests : IDisposable
         public Task<DmrpSyncResult> SyncAsync(FacilityModel facility, int month, int year,
             CancellationToken cancellationToken = default) =>
             SyncAsync(facility.FacilityId!, month, year, cancellationToken);
+
+        public Task<DmrpReportingPlanSnapshot> FetchAsync(FacilityModel facility, int month, int year,
+            CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<DmrpSyncResult> ApplyAsync(DmrpReportingPlanSnapshot snapshot, CancellationToken cancellationToken)
+            => throw new NotSupportedException();
     }
 
     public FacilityReportingPlansControllerTests(DmrpIntegrationTestFixture fixture)

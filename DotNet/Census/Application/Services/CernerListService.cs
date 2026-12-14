@@ -41,137 +41,130 @@ namespace LantanaGroup.Link.Census.Application.Services
 
         public async Task<List<IBaseResponse>> ProcessDischarges(string facilityId, CernerPatientsAcquired cernerEventValue, CancellationToken cancellationToken)
         {
-            var admittedPatients = await _patientEncounterQueries.GetAdmittedPatientsByFacility(facilityId, cancellationToken);
-
-            if (admittedPatients.Count() == 0)
+            return await _patientEventQueries.ExecuteInTransactionAsync(async token =>
             {
-                return new List<IBaseResponse>();
-            }
+                var admittedPatients = await _patientEncounterQueries.GetAdmittedPatientsByFacility(facilityId, token);
+                var messages = new List<IBaseResponse>();
 
-            await using var transaction = await _patientEventQueries.StartTransaction(cancellationToken);
-
-            List<IBaseResponse> messages = new List<IBaseResponse>();
-
-            foreach (var admitPatient in admittedPatients)
-            {
-                string admitPatientIdentifier = admitPatient.GetIdentifierByType(SourceType.SFTP_FHIR).Identifier;
-
-                if (cernerEventValue.PatientEncounters.Any(x => x.PatientId == admitPatientIdentifier))
+                foreach (var admitPatient in admittedPatients)
                 {
-                    continue;
-                }
+                    token.ThrowIfCancellationRequested();
+                    string admitPatientIdentifier = admitPatient.GetIdentifierByType(SourceType.SFTP_FHIR).Identifier;
 
-                var dischargePayload = new CernerListDischargePayload(admitPatientIdentifier, DateTime.UtcNow);
-                var patientEvent = dischargePayload.CreatePatientEvent(facilityId, admitPatient.CorrelationId);
-
-                dischargePayload.UpdatePatientEncounter(admitPatient);
-
-                await _patientEventManager.AddPatientEvent(patientEvent, cancellationToken);
-                await _patientEncounterManager.UpdatePatientEncounterAsync(admitPatient, cancellationToken);
-
-                messages.Add(new PatientEventResponse()
-                {
-                    CorrelationId = admitPatient.CorrelationId,
-                    FacilityId = facilityId,
-                    TopicName = KafkaTopic.CernerPatientsAcquired.ToString(),
-                    PatientEvent = new Models.Messages.PatientEvent()
-                    {
-                        PatientId = admitPatientIdentifier,
-                        EventType = PatientEvents.Discharge.ToString()
-                    }
-                });
-            }
-
-            await _patientEventQueries.CommitTransaction(transaction, cancellationToken);
-
-            return messages;
-        }
-        public async Task<List<IBaseResponse>> ProcessAdmits(string facilityId, CernerPatientsAcquired cernerEventValue, CancellationToken cancellationToken)
-        {
-            List<IBaseResponse> messages = new List<IBaseResponse>();
-            var admittedPatients = await _patientEncounterQueries.GetAdmittedPatientsByFacility(facilityId, cancellationToken);
-
-            await using var transaction = await _patientEventQueries.StartTransaction(cancellationToken);
-
-            try
-            {
-                foreach (var eventEncounter in cernerEventValue.PatientEncounters)
-                {
-                    var foundPatientEncounter = admittedPatients.FirstOrDefault(
-                        x => x.MedicalRecordNumber == eventEncounter.MRN &&
-                        x.PatientIdentifiers.Any(
-                            y => y.Identifier == eventEncounter.PatientId &&
-                            y.SourceType == SourceType.SFTP_FHIR.ToString()));
-
-                    if (foundPatientEncounter != null && foundPatientEncounter.EncounterStatus == eventEncounter.EncounterStatus && foundPatientEncounter.EncounterType == eventEncounter.EncounterType && foundPatientEncounter.MedicalRecordNumber == eventEncounter.MRN)
+                    if (cernerEventValue.PatientEncounters.Any(x => x.PatientId == admitPatientIdentifier))
                     {
                         continue;
                     }
 
-                    if (foundPatientEncounter != null)
+                    var dischargePayload = new CernerListDischargePayload(admitPatientIdentifier, DateTime.UtcNow);
+                    var patientEvent = dischargePayload.CreatePatientEvent(facilityId, admitPatient.CorrelationId);
+
+                    dischargePayload.UpdatePatientEncounter(admitPatient);
+
+                    await _patientEventManager.AddPatientEvent(patientEvent, token);
+                    await _patientEncounterManager.UpdatePatientEncounterAsync(admitPatient, token);
+
+                    messages.Add(new PatientEventResponse()
                     {
-                        var updatePayload = new CernerListUpdatePayload(eventEncounter.PatientId, eventEncounter.EncounterId, eventEncounter.FinNumber, eventEncounter.MRN, eventEncounter.EncounterStatus, eventEncounter.EncounterType);
-                        var patientEvent = updatePayload.CreatePatientEvent(facilityId, foundPatientEncounter.CorrelationId);
-
-                        updatePayload.UpdatePatientEncounter(foundPatientEncounter);
-
-                        await _patientEventManager.AddPatientEvent(patientEvent, cancellationToken);
-                        await _patientEncounterManager.UpdatePatientEncounterAsync(foundPatientEncounter, cancellationToken);
-
-                        messages.Add(new PatientEventResponse()
+                        CorrelationId = admitPatient.CorrelationId,
+                        FacilityId = facilityId,
+                        TopicName = KafkaTopic.CernerPatientsAcquired.ToString(),
+                        PatientEvent = new Models.Messages.PatientEvent()
                         {
-                            CorrelationId = foundPatientEncounter.CorrelationId,
-                            FacilityId = facilityId,
-                            TopicName = KafkaTopic.CernerPatientsAcquired.ToString(),
-                            PatientEvent = new Models.Messages.PatientEvent()
-                            {
-                                PatientId = eventEncounter.PatientId,
-                                EventType = PatientEvents.Update.ToString()
-                            }
-                        });
-                    }
-                    else
-                    {
-                        var correlationId = Guid.NewGuid().ToString();
-                        var admitPayload = new CernerListAdmitPayload(eventEncounter.PatientId, DateTime.UtcNow, eventEncounter.EncounterId, eventEncounter.FinNumber, eventEncounter.MRN, eventEncounter.EncounterStatus, eventEncounter.EncounterType);
-
-                        var patientEvent = admitPayload.CreatePatientEvent(facilityId, correlationId);
-
-                        await _patientEventManager.AddPatientEvent(patientEvent, cancellationToken);
-
-                        PatientEncounter encounter = await _patientEncounterQueries.GetPatientEncounterByCorrelationIdAsync(correlationId, cancellationToken);
-
-                        if (encounter == null)
-                        {
-                            var patientEncounter = admitPayload.CreatePatientEncounter(facilityId, correlationId);
-                            encounter = await _patientEncounterManager.AddPatientEncounterAsync(patientEncounter,
-                                cancellationToken);
+                            PatientId = admitPatientIdentifier,
+                            EventType = PatientEvents.Discharge.ToString()
                         }
-
-                        messages.Add(new PatientEventResponse()
-                        {
-                            CorrelationId = correlationId,
-                            FacilityId = facilityId,
-                            TopicName = KafkaTopic.CernerPatientsAcquired.ToString(),
-                            PatientEvent = new Models.Messages.PatientEvent()
-                            {
-                                PatientId = eventEncounter.PatientId,
-                                EventType = PatientEvents.Admit.ToString()
-                            }
-                        });
-                    }
+                    });
                 }
 
-                await _patientEventQueries.CommitTransaction(transaction, cancellationToken);
-            } 
+                return messages;
+            }, cancellationToken);
+        }
+        public async Task<List<IBaseResponse>> ProcessAdmits(string facilityId, CernerPatientsAcquired cernerEventValue, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return await _patientEventQueries.ExecuteInTransactionAsync(async token =>
+                {
+                    var messages = new List<IBaseResponse>();
+                    var admittedPatients = await _patientEncounterQueries.GetAdmittedPatientsByFacility(facilityId, token);
+                    foreach (var eventEncounter in cernerEventValue.PatientEncounters)
+                    {
+                        token.ThrowIfCancellationRequested();
+                        var foundPatientEncounter = admittedPatients.FirstOrDefault(
+                            x => x.MedicalRecordNumber == eventEncounter.MRN &&
+                            x.PatientIdentifiers.Any(
+                                y => y.Identifier == eventEncounter.PatientId &&
+                                y.SourceType == SourceType.SFTP_FHIR.ToString()));
+
+                        if (foundPatientEncounter != null && foundPatientEncounter.EncounterStatus == eventEncounter.EncounterStatus && foundPatientEncounter.EncounterType == eventEncounter.EncounterType && foundPatientEncounter.MedicalRecordNumber == eventEncounter.MRN)
+                        {
+                            continue;
+                        }
+
+                        if (foundPatientEncounter != null)
+                        {
+                            var updatePayload = new CernerListUpdatePayload(eventEncounter.PatientId, eventEncounter.EncounterId, eventEncounter.FinNumber, eventEncounter.MRN, eventEncounter.EncounterStatus, eventEncounter.EncounterType);
+                            var patientEvent = updatePayload.CreatePatientEvent(facilityId, foundPatientEncounter.CorrelationId);
+
+                            updatePayload.UpdatePatientEncounter(foundPatientEncounter);
+
+                            await _patientEventManager.AddPatientEvent(patientEvent, token);
+                            await _patientEncounterManager.UpdatePatientEncounterAsync(foundPatientEncounter, token);
+
+                            messages.Add(new PatientEventResponse()
+                            {
+                                CorrelationId = foundPatientEncounter.CorrelationId,
+                                FacilityId = facilityId,
+                                TopicName = KafkaTopic.CernerPatientsAcquired.ToString(),
+                                PatientEvent = new Models.Messages.PatientEvent()
+                                {
+                                    PatientId = eventEncounter.PatientId,
+                                    EventType = PatientEvents.Update.ToString()
+                                }
+                            });
+                        }
+                        else
+                        {
+                            var correlationId = Guid.NewGuid().ToString();
+                            var admitPayload = new CernerListAdmitPayload(eventEncounter.PatientId, DateTime.UtcNow, eventEncounter.EncounterId, eventEncounter.FinNumber, eventEncounter.MRN, eventEncounter.EncounterStatus, eventEncounter.EncounterType);
+
+                            var patientEvent = admitPayload.CreatePatientEvent(facilityId, correlationId);
+
+                            await _patientEventManager.AddPatientEvent(patientEvent, token);
+
+                            PatientEncounter encounter = await _patientEncounterQueries.GetPatientEncounterByCorrelationIdAsync(correlationId, token);
+
+                            if (encounter == null)
+                            {
+                                var patientEncounter = admitPayload.CreatePatientEncounter(facilityId, correlationId);
+                                encounter = await _patientEncounterManager.AddPatientEncounterAsync(patientEncounter,
+                                    token);
+                            }
+
+                            messages.Add(new PatientEventResponse()
+                            {
+                                CorrelationId = correlationId,
+                                FacilityId = facilityId,
+                                TopicName = KafkaTopic.CernerPatientsAcquired.ToString(),
+                                PatientEvent = new Models.Messages.PatientEvent()
+                                {
+                                    PatientId = eventEncounter.PatientId,
+                                    EventType = PatientEvents.Admit.ToString()
+                                }
+                            });
+                        }
+                    }
+
+                    return messages;
+                }, cancellationToken);
+            }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error processing Cerner list for facility {FacilityId}", facilityId);
-                await _patientEventQueries.RollbackTransaction(transaction, cancellationToken);
                 throw;
             }
 
-            return messages;
         }
     }
 }

@@ -8,6 +8,7 @@ using LantanaGroup.Link.Census.Application.Models.Payloads.Fhir.List;
 using LantanaGroup.Link.Census.Domain.Context;
 using LantanaGroup.Link.Census.Domain.Entities.POI;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using Microsoft.EntityFrameworkCore;
@@ -387,16 +388,13 @@ public class PatientEncounterQueries : IPatientEncounterQueries
 
         if (useTransaction)
         {
-            using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
             try
             {
-                await Rebuild(facilityId, correlationId, cancellationToken);
-                await transaction.CommitAsync(cancellationToken);
+                await _context.ExecuteInTransactionAsync(token => Rebuild(facilityId, correlationId, token), cancellationToken);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error rebuilding PatientEncounter table: {message}", ex.Message);
-                await transaction.RollbackAsync(cancellationToken);
                 throw;
             }
         }
@@ -431,12 +429,12 @@ public class PatientEncounterQueries : IPatientEncounterQueries
         if (string.IsNullOrWhiteSpace(facilityId))
             throw new ArgumentException("Facility ID cannot be null or empty.", nameof(facilityId));
 
-        return _context.PatientEncounters
+        return await _context.PatientEncounters
             .AsNoTracking()
             .Include(e => e.PatientIdentifiers)
             .Include(e => e.PatientVisitIdentifiers)
             .Where(e => e.FacilityId == facilityId
-                && e.DischargeDate == null).ToList();
+                && e.DischargeDate == null).ToListAsync(cancellationToken);
     }
 
     public async Task<IEnumerable<PatientEncounterModel>> GetAdmittedPatientEncounterModelsByDateRange(string facilityId, DateTime startDateTime, DateTime endDateTime, CancellationToken cancellationToken = default)

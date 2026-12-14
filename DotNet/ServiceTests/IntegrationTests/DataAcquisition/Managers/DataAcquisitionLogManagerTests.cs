@@ -1,4 +1,5 @@
-﻿using DataAcquisition.Domain.Application.Models;
+﻿using LantanaGroup.Link.Shared.Application.Extensions;
+using DataAcquisition.Domain.Application.Models;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Managers;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Api.QueryLog;
@@ -1486,7 +1487,7 @@ public class DataAcquisitionLogManagerTests
         });
 
         var options = new DbContextOptionsBuilder<DataAcquisitionDbContext>()
-            .UseSqlServer(setupContext.Database.GetConnectionString())
+            .UseSqlServer(setupContext.Database.GetConnectionString(), sql => sql.EnableLinkSqlServerRetry())
             .AddInterceptors(new FailFirstCountDelete())
             .Options;
         await using (var failingContext = new DataAcquisitionDbContext(options))
@@ -1570,7 +1571,7 @@ public class DataAcquisitionLogManagerTests
 
         var recorder = new CommandOrderRecorder();
         var options = new DbContextOptionsBuilder<DataAcquisitionDbContext>()
-            .UseSqlServer(setupContext.Database.GetConnectionString())
+            .UseSqlServer(setupContext.Database.GetConnectionString(), sql => sql.EnableLinkSqlServerRetry())
             .AddInterceptors(recorder)
             .Options;
         await using var recordingContext = new DataAcquisitionDbContext(options);
