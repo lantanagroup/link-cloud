@@ -31,6 +31,7 @@ public interface IRetentionCleanupManager
     /// <summary>
     /// Records that the cleanup's request was sent to every participant at <paramref name="sentDateTime"/>.
     /// Call it after the publish succeeds, so a crash in between leaves the results unsent.
+    /// Updates only results with no recorded send or a strictly earlier send timestamp.
     /// </summary>
     /// <returns>The number of results updated.</returns>
     Task<int> RecordSentAsync(Guid retentionCleanupId,
@@ -149,6 +150,7 @@ public class RetentionCleanupManager : IRetentionCleanupManager
     {
         return await _context.RetentionCleanupResult
             .Where(r => r.RetentionCleanupParticipant.RetentionCleanupId == retentionCleanupId)
+            .Where(r => r.LastSentDateTime == null || r.LastSentDateTime < sentDateTime)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(r => r.LastSentDateTime, sentDateTime)
                 .SetProperty(r => r.SendCount, r => r.SendCount + 1),

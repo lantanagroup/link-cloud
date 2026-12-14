@@ -526,7 +526,24 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             foreach (var orphan in existingMeasureReports)
                 entity.MeasureReports.Remove(orphan);
 
-            await PersistAsync(entity.FacilityId, cancellationToken);
+            var newMeasures = entity.MeasureReports.Where(measure => measure.Id == 0).ToArray();
+            if (newMeasures.Length > 0 && _dbContext.Database.CurrentTransaction is null
+                && _dbContext.Database.CreateExecutionStrategy() is { RetriesOnFailure: true } strategy)
+            {
+                // Verify the SQL-generated keys from this attempt if the commit acknowledgment is lost.
+                int[] insertedIds = [];
+                await strategy.ExecuteInTransactionAsync(async token =>
+                {
+                    await PersistAsync(entity.FacilityId, token, acceptAllChangesOnSuccess: false);
+                    insertedIds = newMeasures.Select(measure => _dbContext.Entry(measure).Property(m => m.Id).CurrentValue).ToArray();
+                }, async token => await _dbContext.Set<EntryMeasureReport>().AsNoTracking()
+                    .CountAsync(measure => insertedIds.Contains(measure.Id), token) == newMeasures.Length, cancellationToken);
+                _dbContext.ChangeTracker.AcceptAllChanges();
+            }
+            else
+            {
+                await PersistAsync(entity.FacilityId, cancellationToken);
+            }
             if (reportingFrom != null && reportingTo != null)
                 _metrics.IncrementStatusTransition(entity.FacilityId, reportingFrom, reportingTo);
             foreach (var (from, to) in measureTransitions)
@@ -657,16 +674,16 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             return false;
         }
 
-        private async Task PersistAsync(string facilityId, CancellationToken cancellationToken)
+        private async Task PersistAsync(string facilityId, CancellationToken cancellationToken, bool acceptAllChangesOnSuccess = true)
         {
             if (!MetricsModeScope.IsPerformance)
             {
-                await _dbContext.SaveChangesAsync(cancellationToken);
+                await _dbContext.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
                 return;
             }
 
             var started = Stopwatch.GetTimestamp();
-            await _dbContext.SaveChangesAsync(cancellationToken);
+            await _dbContext.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
             _metrics.RecordPersistDuration(facilityId, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
         }
 

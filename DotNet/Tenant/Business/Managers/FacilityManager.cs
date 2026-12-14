@@ -1,5 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore.Storage;
 using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
@@ -9,7 +10,9 @@ using LantanaGroup.Link.Tenant.Business.Queries;
 using LantanaGroup.Link.Tenant.Config;
 using LantanaGroup.Link.Tenant.Entities;
 using LantanaGroup.Link.Tenant.Models;
+using LantanaGroup.Link.Tenant.Repository.Context;
 using LantanaGroup.Link.Tenant.Utils;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using OpenTelemetry.Trace;
 using System.Diagnostics;
@@ -55,6 +58,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
         private readonly ICreateSystemToken _createSystemToken;
         private readonly IOptions<LinkBearerServiceOptions> _linkBearerServiceOptions;
         private readonly FacilityIdSettings _facilityIdSettings;
+        private readonly TenantDbContext? _dbContext;
 
         public FacilityManager(
             ILogger<FacilityManager> logger,
@@ -66,7 +70,8 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             IOptions<LinkTokenServiceSettings> linkTokenServiceConfig,
             ICreateSystemToken createSystemToken,
             IOptions<LinkBearerServiceOptions> linkBearerServiceOptions,
-            FacilityIdSettings facilityIdSettings)
+            FacilityIdSettings facilityIdSettings,
+            TenantDbContext? dbContext = null)
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
@@ -80,6 +85,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             _linkBearerServiceOptions = linkBearerServiceOptions ??
                                         throw new ArgumentNullException(nameof(linkBearerServiceOptions));
             _facilityIdSettings = facilityIdSettings ?? throw new ArgumentNullException(nameof(facilityIdSettings));
+            _dbContext = dbContext;
         }
 
         public async Task CreateAsync(Facility newFacility, CancellationToken cancellationToken = default)
@@ -118,11 +124,25 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 using (ServiceActivitySource.Instance.StartActivity("Create the Facility Configuration Command"))
                 {
                     newFacility.CreateDate = DateTime.UtcNow;
-                    if (newFacility.Id == default)
+                    var generatedId = newFacility.Id == default;
+                    if (generatedId)
                         newFacility.Id = Guid.NewGuid();
 
-                    await _repository.AddAsync(newFacility, cancellationToken);
-                    await _repository.SaveChangesAsync(cancellationToken);
+                    if (_dbContext is not null && _dbContext.Database.CurrentTransaction is null
+                        && _dbContext.Database.CreateExecutionStrategy().RetriesOnFailure)
+                    {
+                        await _dbContext.ExecuteInTransactionAsync(async token =>
+                        {
+                            await SaveFacilityAsync(token);
+                            return true;
+                        }, cancellationToken, verifySucceeded: generatedId
+                            ? token => _dbContext.Facilities.AsNoTracking().AnyAsync(f => f.Id == newFacility.Id, token)
+                            : null);
+                    }
+                    else
+                    {
+                        await SaveFacilityAsync(cancellationToken);
+                    }
                 }
             }
             catch (Exception ex) when (ExecutionStrategy.Current is null || IsConstraintViolation(ex))
@@ -136,6 +156,12 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 });
 
                 throw new ApplicationException($"Facility {newFacility.FacilityId} failed to create. " + ex.Message);
+            }
+
+            async Task SaveFacilityAsync(CancellationToken token)
+            {
+                await _repository.AddAsync(newFacility, token);
+                await _repository.SaveChangesAsync(token);
             }
         }
 
