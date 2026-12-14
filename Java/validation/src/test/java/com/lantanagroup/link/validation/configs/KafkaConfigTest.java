@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.lantanagroup.link.shared.config.KafkaRetryConfig;
 import com.lantanagroup.link.shared.exceptions.FhirParseException;
 import com.lantanagroup.link.shared.exceptions.ValidationException;
+import com.lantanagroup.link.shared.kafka.Headers;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecoverer;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecovererFactory;
 import com.lantanagroup.link.shared.kafka.Topics;
@@ -18,8 +19,8 @@ import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckReques
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionMode;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionReportResult;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionResultStatus;
-import com.lantanagroup.link.validation.exceptions.RetentionRequestFailedException;
-import com.lantanagroup.link.validation.services.RetentionCompletionProducer;
+import com.lantanagroup.link.shared.kafka.retention.RetentionCompletionProducer;
+import com.lantanagroup.link.shared.kafka.retention.RetentionRequestFailedException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.Node;
@@ -451,13 +452,19 @@ class KafkaConfigTest {
      * The production recoverer bean over a real {@link RetentionCompletionProducer}, with templates that record
      * the topic of everything sent, in order. The reply cannot be sent when {@code replyFails}.
      */
-    @SuppressWarnings("unchecked")
     private static ConsumerRecordRecoverer retentionRecoverer(List<String> sentTo, boolean replyFails) {
+        return retentionRecoverer(sentTo, new ArrayList<>(), replyFails);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ConsumerRecordRecoverer retentionRecoverer(
+            List<String> sentTo, List<ProducerRecord<?, ?>> sent, boolean replyFails) {
         KafkaTemplate<Object, Object> template = mock(KafkaTemplate.class);
         when(template.partitionsFor(anyString())).thenAnswer(invocation ->
                 List.of(new PartitionInfo(invocation.getArgument(0), 0, null, new Node[0], new Node[0])));
         when(template.send(any(ProducerRecord.class))).thenAnswer(invocation -> {
             sentTo.add(((ProducerRecord<?, ?>) invocation.getArgument(0)).topic());
+            sent.add(invocation.getArgument(0));
             return CompletableFuture.completedFuture(null);
         });
 
@@ -467,11 +474,13 @@ class KafkaConfigTest {
                 return CompletableFuture.failedFuture(new RuntimeException("broker unavailable"));
             }
             sentTo.add(((ProducerRecord<?, ?>) invocation.getArgument(0)).topic());
+            sent.add(invocation.getArgument(0));
             return CompletableFuture.completedFuture(null);
         });
 
-        return new KafkaConfig().retentionCheckRequestedRecoverer(
-                template, retryConfig(3, false), new RetentionCompletionProducer(replies));
+        KafkaConfig config = new KafkaConfig();
+        return config.retentionCheckRequestedRecoverer(
+                template, retryConfig(3, false), config.retentionCompletionProducer(replies));
     }
 
     @Test
@@ -541,5 +550,36 @@ class KafkaConfigTest {
                 Map.of(), new DataAccessResourceFailureException("database down")));
 
         assertEquals(List.of(Topics.RETENTION_CHECK_COMPLETE, Topics.RETENTION_CHECK_REQUESTED_ERROR), sentTo);
+    }
+
+    @Test
+    void retentionRequest_isRetriedByValidationAlone() throws IOException {
+        // Every participant reads -Retry, so a retry must not make the others clean up again (LEGLINK-1214).
+        List<ProducerRecord<?, ?>> sent = new ArrayList<>();
+
+        retentionRecoverer(new ArrayList<>(), sent, false)
+                .accept(retentionRequestRecord(), new DataAccessResourceFailureException("database down"));
+
+        assertAddressedToValidation(sent.get(0));
+    }
+
+    @Test
+    void deadLetteredRetentionRequest_isAnsweredForEveryReport_andNamesValidation() throws IOException {
+        ConsumerRecord<String, Object> record = retentionRequestRecord();
+        stampAttempts(record, 2);
+        List<ProducerRecord<?, ?>> sent = new ArrayList<>();
+
+        retentionRecoverer(new ArrayList<>(), sent, false)
+                .accept(record, new DataAccessResourceFailureException("database down"));
+
+        RetentionCheckComplete reply = (RetentionCheckComplete) sent.get(0).value();
+        assertEquals(((RetentionCheckRequested) record.value()).getReports().size(), reply.getReports().size());
+        assertAddressedToValidation(sent.get(1));
+    }
+
+    private static void assertAddressedToValidation(ProducerRecord<?, ?> republished) {
+        assertEquals(List.of("Validation"), ((RetentionCheckRequested) republished.value()).getParticipants());
+        assertEquals("Validation",
+                Headers.getString(republished.headers().lastHeader(Headers.EXCEPTION_SERVICE).value()));
     }
 }

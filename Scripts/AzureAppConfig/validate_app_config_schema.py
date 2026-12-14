@@ -217,19 +217,14 @@ def check_service_meta(document: Dict[str, Any], defs: Dict[str, Any]) -> List[F
                     "ERROR", f"serviceMeta.{name}",
                     f"serviceMeta defines '{name}' but there is no matching entry in services."))
 
-    labels: Dict[str, str] = {}
+    # Two services may select the same label. Link.UI and Automation.UI both select
+    # "Link Automation UI" and therefore load the same labeled rows. That is not an error.
+    # A label containing ':' still matches nothing.
     for name, entry in meta.items():
         if not isinstance(entry, dict):
             continue
         label = entry.get("label")
         if isinstance(label, str):
-            if label in labels:
-                findings.append(Finding(
-                    "ERROR", f"serviceMeta.{name}",
-                    f"Label '{label}' is already used by '{labels[label]}'. Two services "
-                    f"selecting the same label would read each other's overrides."))
-            else:
-                labels[label] = name
             if ":" in label:
                 findings.append(Finding(
                     "ERROR", f"serviceMeta.{name}",
