@@ -161,6 +161,14 @@ Everything visual is `@nhsn/nhsn-react-core` (Kendo). The traps, each one a real
   `aria-disabled="true"` instead. Three controls outside the shared `Button` still block by
   class alone: the download button, the upload chooser, and the report detail's per-patient
   download while it is busy.
+- **The report acknowledgement can be ticked too early.** On Report Results the checkbox is
+  enabled as soon as a report is listed, which is before `getReportAcknowledgement` has
+  answered for that report. A tick made in between is overwritten when the answer lands: the
+  box clears, Continue stays put, and the acknowledgement may already have been sent. It is the step's
+  own race, a real user can lose a tick to it, and nothing in the DOM marks the moment — so a
+  spec that ticks the box as soon as it is enabled will lose every time against the mock's
+  120ms latency. `generatedReport.test.tsx` waits on the client instead; a spec cannot, until
+  the step holds the box back itself.
 - **Success is `role="status"`, errors are `role="alert"`, and toasts are neither** — they
   render into `.notification-stack`, which carries one `aria-live` for all of them, so there
   is no per-toast role to match.
@@ -200,7 +208,7 @@ than relaxed. The current set:
 | `hsloc-step.spec.ts` | rows hydrate from `getHslocMappings`, so a facility whose mappings are saved still arrives at one empty row in mock mode; and the reference pane's "select a code" prompt is unreachable except with zero search matches, because an effect auto-selects the first row |
 | `encounter-step.spec.ts` | `flow.ts` declares the step optional (`isComplete: () => true`) while the step itself requires a code system, so the rail's next entry stays disabled either way; and a blank second code system is reported as a *mapping-row* problem, leaving `messages.missingCodeSystem` unused |
 | `report-step.spec.ts` | `patientIdsIncomplete` is computed but suppressed |
-| `complete-step.spec.ts` | "Reports Generated: 0" sits beside the id of the report the enrollment completed from — the two rows read from different sources; and the recap reports an unqualified "Passed" for a connection test the mock only simulated, because `connectionTested` is a bare boolean and the result's `simulated` flag reaches nothing |
+| `complete-step.spec.ts` | "Reports Generated: 0" sits beside the id of the report the enrollment completed from — the two rows read from different sources, and the seeded draft names a report the mock never generated; and the recap reports an unqualified "Passed" for a connection test the mock only simulated, because `connectionTested` is a bare boolean and the result's `simulated` flag reaches nothing |
 
 The no-dirty-transition case is not merely surprising: `walking-skeleton.test.tsx` asserts
 that a transition **does** persist the draft, and that unit test is already failing on this
@@ -256,11 +264,14 @@ The `bff` project is **not** run in CI.
   needs one yet; add it the way Admin.UI did if a demo is wanted.
 - **The Report Results detail view.** `ReportDetailView` and its modals — query plan,
   acquisition log, patient detail and timeline, the mapping-evidence panels — plus the xlsx
-  export are untouched, because mock mode cannot get a report into the list at all
-  (`MockApiClient.listReports` returns a hard-coded empty page and never records what
-  `requestReport` built). Giving the mock a reports store would unblock both those specs and
-  a single-session walk from step 1 through to 13; until then the detail view is only
-  reachable against a real BFF.
+  export have no specs yet. They can have them now: `MockApiClient` records each report
+  `requestReport` is asked for and lists it, beside the draft in `localStorage`
+  (LEGLINK-1771), so a spec that generates a report on step 10 finds it on step 11, can open
+  it, and can acknowledge it. The same goes for a single-session walk from step 1 through to
+  13. Two things to know before writing either: a seeded draft has generated nothing, so its
+  report list stays empty; and the acknowledgement box is enabled before its own first answer
+  is back, so a tick made at once is overwritten — see "The report acknowledgement can be
+  ticked too early" under Selectors.
 - **Cerner's branches.** Every fixture seeds Epic, so the sFTP census branch with its
   credential fields and connection test, and Location Org's Managing Organization and
   Location Type methods, are covered only by the assertions saying they are *absent* for

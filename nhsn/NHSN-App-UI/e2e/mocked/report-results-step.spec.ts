@@ -11,16 +11,21 @@ import {
 } from '../fixtures/drafts';
 
 /**
- * Report Results — step 11, and the one place in the flow where mock mode cannot reach the next
- * step by using the UI. `MockApiClient.listReports` returns a hard-coded empty page and never
- * records what `requestReport` built, so the facility's just-requested report never appears, and
- * the acknowledgement checkbox (disabled until a report exists) can never be ticked.
+ * Report Results — step 11, as a facility with no reports sees it. Every test here arrives on a
+ * seeded draft, and a seeded draft has generated nothing: `MockApiClient` lists the reports it
+ * was asked for through `requestReport`, kept beside the draft (LEGLINK-1771), and none was. So
+ * the list is empty, and the acknowledgement checkbox (disabled until a report exists) cannot be
+ * ticked.
  *
- * That dead end is mock-only — a real facility arrives here having just requested a report, so
- * for them an empty list is a lag with a Refresh button. What they see meanwhile is the table's
- * headers over a "No reports have been generated yet." row. That row used to be unreachable: it
- * sits inside the table, and the table was drawn only when it had rows, so an empty list showed
- * nothing at all (LEGLINK-1762).
+ * A real facility arrives here having just requested a report, so for them an empty list is a
+ * lag with a Refresh button. What they see meanwhile is the table's headers over a "No reports
+ * have been generated yet." row. That row used to be unreachable: it sits inside the table, and
+ * the table was drawn only when it had rows, so an empty list showed nothing at all
+ * (LEGLINK-1762).
+ *
+ * The other half of this step — a report in the list, its detail view, the acknowledgement and
+ * Continue — is reachable in mock mode by generating a report on step 10 first. It has no spec
+ * here yet.
  */
 
 function resultsDraft(overrides: Parameters<typeof draftAt>[1] = {}) {
@@ -90,9 +95,9 @@ test.describe('report results step', () => {
     // fetched with `getReportAcknowledgement(latestReportId)` — and with no report in the list
     // there is no id to fetch for, so that query never even runs.
     //
-    // So the draft saying acknowledged changes nothing here. That is the real shape of the mock's
-    // dead end: not "tick the box", but "there is no report to acknowledge". Seeding the draft is
-    // how the specs for steps 12 and 13 arrive instead of walking through this one.
+    // So the draft saying acknowledged changes nothing here: the obstacle is not "tick the box",
+    // but "there is no report to acknowledge". The specs for steps 12 and 13 seed their drafts
+    // rather than walk through this one, which would take generating a report on step 10 first.
     await harness.open({
       draft: resultsDraft({reportResults: reportResultsAcknowledged()}),
       path: '/onboarding/report-results'

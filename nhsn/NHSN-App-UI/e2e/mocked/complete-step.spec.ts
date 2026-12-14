@@ -61,9 +61,9 @@ test.describe('enrollment complete step', () => {
 
   test('counts zero reports beside the report it completed from', async ({page}) => {
     // Characterisation of two rows that read from different sources: "Reports Generated" comes
-    // from `listReports` (hard-coded empty in the mock) while "Completed From Report Id" comes
-    // from the draft. Here they plainly contradict each other, and in a real deployment they can
-    // still disagree while the report list catches up.
+    // from `listReports` (empty here: a seeded draft generated nothing through the mock) while
+    // "Completed From Report Id" comes from the draft. Here they plainly contradict each other,
+    // and in a real deployment they can still disagree while the report list catches up.
     const rows = page.locator('.nhsn-link__summary-list li');
     await expect(rows.filter({hasText: 'Reports Generated'})).toContainText('0');
     await expect(rows.filter({hasText: 'Completed From Report Id'})).toContainText(MOCK_REPORT_ID);

@@ -108,9 +108,10 @@ export function reportComplete(): FacilityDraft['report'] {
 }
 
 /**
- * The acknowledgement that unlocks MRN Intake. Seeding it is the **only** way past Report Results
- * in mock mode: the checkbox is disabled until a report appears in `listReports`, and the mock's
- * `listReports` always returns an empty page.
+ * The acknowledgement that unlocks MRN Intake. Seeding it is how a spec starts past Report
+ * Results without walking there: the checkbox is disabled until a report appears in
+ * `listReports`, and the mock lists only the reports generated through it — none, for a draft
+ * that was seeded.
  */
 export function reportResultsAcknowledged(): FacilityDraft['reportResults'] {
   return {

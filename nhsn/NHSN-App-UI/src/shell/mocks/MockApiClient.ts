@@ -20,7 +20,37 @@ import {isValidHttpUrl} from '../../core/onboarding/steps/fhir/validate';
  * for real facility data.
  */
 const DRAFT_KEY_PREFIX = 'nhsn-app-ui.mockDraft.';
+const REPORTS_KEY_PREFIX = 'nhsn-app-ui.mockReports.';
 const LATENCY_MS = 120;
+
+/**
+ * What mock mode remembers about the reports a facility has generated. Kept in localStorage
+ * beside the draft, under the same facility id, so the two survive a reload together: a draft
+ * that says a report was requested, against a list that has forgotten it, is the state this
+ * exists to end (LEGLINK-1771).
+ *
+ * It is its own record, never derived from the draft. A draft seeded straight into storage - as
+ * most specs seed one - has generated nothing, and its report list is empty.
+ */
+interface MockReportStore {
+  /** Newest first, as the BFF lists them: both report views treat the first as the latest. */
+  reports: C.ReportDetail[];
+  /** The accuracy acknowledgement recorded for a report, by report id. */
+  acknowledgements: Record<string, boolean>;
+}
+
+// The measures mock mode offers, and the dQM each resolves to. Also what a generated report's
+// own measure mapping is drawn from, as the BFF draws it from the facility's enrollment.
+const MOCK_MEASURES: ReadonlyArray<C.AvailableMeasure> = [
+  {
+    name: 'Glycemic Control (simulated)',
+    digitalQualityMeasure: 'NHSNGlycemicControlHypoglycemicInitialPopulation'
+  },
+  {
+    name: 'Acute Care Hospital Monthly (simulated)',
+    digitalQualityMeasure: 'NHSNAcuteCareHospitalMonthlyInitialPopulation'
+  }
+];
 
 // Mirrors ReferenceDataService.UsTimezoneDefinitions on the BFF, which in turn matches the
 // onboarding POC's own US_TIME_ZONES list verbatim: every IANA zone for the US and its
@@ -118,6 +148,20 @@ export class MockApiClient implements ApiClient {
 
   private get draftKey(): string {
     return `${DRAFT_KEY_PREFIX}${this.facilityId}`;
+  }
+
+  private get reportsKey(): string {
+    return `${REPORTS_KEY_PREFIX}${this.facilityId}`;
+  }
+
+  private readReportStore(): MockReportStore {
+    const raw = window.localStorage.getItem(this.reportsKey);
+    const stored = raw ? (JSON.parse(raw) as Partial<MockReportStore>) : {};
+    return {reports: stored.reports ?? [], acknowledgements: stored.acknowledgements ?? {}};
+  }
+
+  private writeReportStore(store: MockReportStore): void {
+    window.localStorage.setItem(this.reportsKey, JSON.stringify(store));
   }
 
 
@@ -471,30 +515,54 @@ export class MockApiClient implements ApiClient {
   // Pending, matching the real request: the id is assigned synchronously and
   // the report is generated behind it. A step that navigated on Complete here
   // would be built against a fiction.
+  //
+  // The report is recorded as it is requested, so it is there to list, open and acknowledge
+  // afterwards. What is recorded is the finished report: nothing in mock mode generates one over
+  // time, and nothing in the wizard waits on a status, so the list shows it Complete.
   async requestReport(request: C.ReportRequest): Promise<Operation<C.ReportSummary>> {
     await tick();
-    return immediate({...this.buildReport(request), status: 'Pending'});
+    const store = this.readReportStore();
+    const summary = this.buildReport(request, store.reports.length + 1);
+    const report: C.ReportDetail = {
+      ...summary,
+      measureMapping: MOCK_MEASURES.filter(measure =>
+        request.measures.includes(measure.digitalQualityMeasure)
+      ).map(measure => ({nhsnMeasure: measure.name, digitalQualityMeasure: measure.digitalQualityMeasure}))
+    };
+    this.writeReportStore({...store, reports: [report, ...store.reports]});
+    return immediate({...summary, status: 'Pending'});
   }
 
   async listReports(page: C.PageRequest): Promise<C.Paged<C.ReportDetail>> {
     await tick();
-    return {items: [], page: page.page, pageSize: page.pageSize, totalCount: 0};
+    const {reports} = this.readReportStore();
+    const start = (page.page - 1) * page.pageSize;
+    return {
+      items: reports.slice(start, start + page.pageSize),
+      page: page.page,
+      pageSize: page.pageSize,
+      totalCount: reports.length
+    };
   }
 
   async getReport(reportId: string): Promise<C.ReportDetail> {
     await tick();
-    return {
-      // Matches getReportPatients()'s measureReports[0].reportType -- a report with no measures
-      // leaves dqmOptions empty and the per-patient tabs/discovery below never activate.
-      ...this.buildReport({
-        measures: ['NHSNGlycemicControlHypoglycemicInitialPopulation'],
-        startDate: '',
-        endDate: '',
-        patientIds: []
-      }),
+    return this.findReport(reportId) ?? {
+      // An id nothing was generated under - a draft seeded with one, or a link typed by hand -
+      // still opens, on an invented report, so the detail view can be worked on without walking
+      // the wizard to it first. Its measure matches getReportPatients()'s own fallback: a report
+      // with no measures leaves dqmOptions empty and the per-patient tabs never activate.
+      ...this.buildReport(
+        {measures: [MOCK_MEASURES[0].digitalQualityMeasure], startDate: '', endDate: '', patientIds: []},
+        1
+      ),
       reportId,
       measureMapping: []
     };
+  }
+
+  private findReport(reportId: string): C.ReportDetail | undefined {
+    return this.readReportStore().reports.find(report => report.reportId === reportId);
   }
 
   async getPatientMappingEvidence(): Promise<C.PatientMappingEvidence> {
@@ -532,8 +600,11 @@ export class MockApiClient implements ApiClient {
     return [];
   }
 
-  async getReportPatients(): Promise<C.ReportPatientEntry[]> {
+  async getReportPatients(reportId: string): Promise<C.ReportPatientEntry[]> {
     await tick();
+    // One measure report per dQM the report was generated for. The detail view scopes its
+    // patients to the active dQM tab, so a patient with no entry for that dQM is not listed.
+    const measures = this.findReport(reportId)?.measures ?? [MOCK_MEASURES[0].digitalQualityMeasure];
     return ids(3).map(patientId => ({
       patientId,
       reportingStatus: 'PassedValidation' as const,
@@ -543,13 +614,11 @@ export class MockApiClient implements ApiClient {
       encounterMapped: true,
       hslocMapped: true,
       hasPreQualResults: true,
-      measureReports: [
-        {
-          reportType: 'NHSNGlycemicControlHypoglycemicInitialPopulation',
-          resourceCount: 12,
-          resourceCountsByType: {Patient: 1, Encounter: 4, Location: 2, MedicationRequest: 5}
-        }
-      ]
+      measureReports: measures.map(reportType => ({
+        reportType,
+        resourceCount: 12,
+        resourceCountsByType: {Patient: 1, Encounter: 4, Location: 2, MedicationRequest: 5}
+      }))
     }));
   }
 
@@ -672,14 +741,20 @@ export class MockApiClient implements ApiClient {
     return new Blob([ndjson], {type: 'application/x-ndjson'});
   }
 
-  async getReportAcknowledgement(): Promise<boolean | null> {
+  // Null until this report has been acknowledged, as the BFF answers for a report with no
+  // attestation on record. Kept per report id, so a newly generated report asks again.
+  async getReportAcknowledgement(reportId: string): Promise<boolean | null> {
     await tick();
-    return null;
+    return this.readReportStore().acknowledgements[reportId] ?? null;
   }
 
-  async acknowledgeReport(): Promise<void> {
+  async acknowledgeReport(reportId: string, acknowledgement: C.Acknowledgement): Promise<void> {
     await tick();
-    // Intentionally stores nothing -- mirrors acknowledgeCensus above.
+    const store = this.readReportStore();
+    this.writeReportStore({
+      ...store,
+      acknowledgements: {...store.acknowledgements, [reportId]: acknowledgement.accepted}
+    });
   }
 
   // ------------------------------------------------------------ reporting plan
@@ -706,16 +781,7 @@ export class MockApiClient implements ApiClient {
 
   async getAvailableMeasures(): Promise<C.AvailableMeasure[]> {
     await tick();
-    return [
-      {
-        name: 'Glycemic Control (simulated)',
-        digitalQualityMeasure: 'NHSNGlycemicControlHypoglycemicInitialPopulation'
-      },
-      {
-        name: 'Acute Care Hospital Monthly (simulated)',
-        digitalQualityMeasure: 'NHSNAcuteCareHospitalMonthlyInitialPopulation'
-      }
-    ];
+    return MOCK_MEASURES.map(measure => ({...measure}));
   }
 
   async getJwksInstructionsPdf(vendor: string): Promise<Blob> {
@@ -736,9 +802,10 @@ export class MockApiClient implements ApiClient {
     return new Blob([body], {type: 'text/plain;charset=utf-8'});
   }
 
-  private buildReport(request: C.ReportRequest): C.ReportSummary {
+  /** `sequence` is the report's place among those generated so far, first is 1; ids never repeat. */
+  private buildReport(request: C.ReportRequest, sequence: number): C.ReportSummary {
     return {
-      reportId: 'SIMULATED-REPORT-0001',
+      reportId: `SIMULATED-REPORT-${String(sequence).padStart(4, '0')}`,
       measures: request.measures,
       patientCount: request.patientIds.length,
       startDate: request.startDate,
