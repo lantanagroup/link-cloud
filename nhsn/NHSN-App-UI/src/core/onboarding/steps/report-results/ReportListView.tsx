@@ -178,7 +178,12 @@ export function ReportListView({
         </MessageContainer>
       )}
 
-      {!loading && reports.length > 0 && (
+      {/* Shown once the list has loaded, rows or none: an empty list gets the headers and the
+          "no reports yet" row below, which used to be unreachable because the table was drawn
+          only when it had rows (LEGLINK-1762). The one case left out is an empty list whose load
+          failed, which has the error box above instead. Rows already on screen stay through a
+          failed refresh. */}
+      {!loading && (reports.length > 0 || !loadError) && (
         <div className="nhsn-link__report-results-table-scroll" tabIndex={-1}>
           <table className="nhsn-link__report-results-table nhsn-link__report-results-table--fixed">
             <caption className="nhsn-link__visually-hidden">{t('onboarding:reportResults.title')}</caption>
