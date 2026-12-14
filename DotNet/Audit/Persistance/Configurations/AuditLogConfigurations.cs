@@ -24,6 +24,8 @@ namespace LantanaGroup.Link.Audit.Persistance.Configurations
                     id => id.Value,
                     value => new AuditId(value));
 
+            builder.HasIndex(b => b.AuditId);
+
             builder.HasIndex(b => b.FacilityId);
 
             builder.HasIndex(b => b.UserId);
