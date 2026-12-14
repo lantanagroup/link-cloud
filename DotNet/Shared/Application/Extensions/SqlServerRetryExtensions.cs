@@ -63,7 +63,8 @@ internal sealed class LinkSqlServerRetryingExecutionStrategy(
         base.OnRetry();
         Dependencies.CurrentContext.Context.GetService<ILoggerFactory>()
             .CreateLogger<LinkSqlServerRetryingExecutionStrategy>()
-            .LogWarning("Retrying SQL Server operation. Retry {RetryAttempt} of {MaxRetryCount}.",
+            .LogWarning(ExceptionsEncountered[^1],
+                "Retrying SQL Server operation. Retry {RetryAttempt} of {MaxRetryCount}.",
                 ExceptionsEncountered.Count, MaxRetryCount);
     }
 }
