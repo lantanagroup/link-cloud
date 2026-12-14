@@ -656,6 +656,10 @@ services:
       description: "The cron expression defining how often data acquisition jobs should run."
       required: false
       defaultValue: "0/10 * * * * ?"
+    - key: "FacilityConnection:AllowInternalAddresses"
+      description: "Permits a facility's FHIR or SFTP server on a private or loopback address, both in the connection tests and when acquiring data. Cloud metadata and other reserved addresses stay refused. For local and test stacks whose servers are inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for DataAcquisition, DataAcquisitionWorker and NHSNAppBFF. Defaults to false. See dev-docs/facility-connection-tests.md."
+      required: false
+      defaultValue: "false"
     - key: "FhirSearch:PageSize"
       description: "FHIR result page size sent as _count when a search does not already set one. This is not filter-ID chunking (ResourceIdsParameter Paged). Values less than 1 fall back to 100. HAPI may cap this at max_page_size (often 200)."
       required: false
@@ -720,6 +724,10 @@ services:
       required: false
       defaultValue: "30"
   DataAcquisitionWorker:
+    - key: "FacilityConnection:AllowInternalAddresses"
+      description: "Permits a facility's FHIR or SFTP server on a private or loopback address, both in the connection tests and when acquiring data. Cloud metadata and other reserved addresses stay refused. For local and test stacks whose servers are inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for DataAcquisition, DataAcquisitionWorker and NHSNAppBFF. Defaults to false. See dev-docs/facility-connection-tests.md."
+      required: false
+      defaultValue: "false"
     - key: "AcquisitionWorkerProcessorSettings:MaxConcurrentAcquisitions"
       description: "The maximum number of concurrent data acquisition tasks. Declared in appsettings.json as a flat colon key rather than a nested object."
       required: false
@@ -871,6 +879,10 @@ services:
       required: true
       sensitive: true
   NHSNAppBFF:
+    - key: "FacilityConnection:AllowInternalAddresses"
+      description: "Permits a FHIR server URL on a private or loopback address to be saved. Cloud metadata and other reserved addresses stay refused. For local and test stacks whose servers are inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for DataAcquisition, DataAcquisitionWorker and NHSNAppBFF. Defaults to false. See dev-docs/facility-connection-tests.md."
+      required: false
+      defaultValue: "false"
     - key: "NhsnJwt:Issuer"
       description: "Issuer the NHSN-App-BFF requires on NHSN App JWTs. Required in deployed environment stores; local Docker Compose supplies NhsnJwt__Issuer instead. The service rejects a blank issuer during startup."
       required: true

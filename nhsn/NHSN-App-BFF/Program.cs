@@ -15,6 +15,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Reporting;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Session;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Authentication;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Errors;
+using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Http;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link.DependencyInjection;
 using LantanaGroup.Link.Nhsn.App.Bff.Persistence;
 using LantanaGroup.Link.Nhsn.App.Bff.Persistence.Seed;
@@ -150,6 +151,7 @@ static void RegisterServices(WebApplicationBuilder builder)
         .AddPolicy("AuthenticatedUser", policy => policy.RequireAuthenticatedUser());
 
     builder.Services.AddLinkGateways(builder.Configuration);
+    builder.Services.AddFacilityHostGuard(builder.Configuration);
     builder.Services.AddExceptionHandler<FacilityWriteLockExceptionHandler>();
     builder.Services.AddExceptionHandler<InvalidFhirConfigurationExceptionHandler>();
     builder.Services.AddExceptionHandler<PatientListRetrievalFailedExceptionHandler>();
@@ -294,6 +296,7 @@ static async Task SetupMiddleware(WebApplication app)
     // never has to special-case an empty error response. Only fills an empty body: responses that
     // already wrote one are left untouched.
     app.UseStatusCodePages();
+    app.UseMiddleware<MethodOverrideRejectionMiddleware>();
 
     app.ConfigureSwagger();
     app.UseRouting();

@@ -308,6 +308,8 @@ public class SftpConnectionTestService(
     private static string? DescribeConnectionFailure(Exception ex) => ex switch
     {
         SshAuthenticationException => AuthenticationFailedMessage,
+        // Worded as an unknown host, so a test can't be used to find out which internal names exist
+        InternalAddressException => HostNotFoundMessage,
         SshOperationTimeoutException or TimeoutException or OperationCanceledException => TimedOutMessage,
         SocketException { SocketErrorCode: SocketError.HostNotFound or SocketError.NoData or SocketError.TryAgain } => HostNotFoundMessage,
         SocketException { SocketErrorCode: SocketError.TimedOut } => TimedOutMessage,

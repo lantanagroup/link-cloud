@@ -1,4 +1,5 @@
 using System.Net;
+using LantanaGroup.Link.Shared.Application.Services.Security;
 using System.Text;
 using Hl7.Fhir.Rest;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Interfaces;
@@ -159,7 +160,7 @@ public class FhirCommandParsingRegressionTests
         HttpMessageHandler handler)
         : ReadFhirCommand(NullLogger<ReadFhirCommand>.Instance, httpClient, semaphoreProvider,
             Options.Create(new DistributedLockSettings()),
-            Mock.Of<IAuthenticationRetrievalService>())
+            Mock.Of<IAuthenticationRetrievalService>(), Mock.Of<IFacilityHostGuard>())
     {
         protected override HttpMessageHandler CreateInnerHttpMessageHandler() => handler;
     }
@@ -170,7 +171,7 @@ public class FhirCommandParsingRegressionTests
         : SearchFhirCommand(NullLogger<SearchFhirCommand>.Instance, httpClient,
             Mock.Of<IDataAcquisitionServiceMetrics>(), semaphoreProvider,
             Options.Create(new DistributedLockSettings()),
-            Mock.Of<IAuthenticationRetrievalService>(), CreateTelemetrySettings())
+            Mock.Of<IAuthenticationRetrievalService>(), CreateTelemetrySettings(), Mock.Of<IFacilityHostGuard>())
     {
         protected override HttpMessageHandler CreateInnerHttpMessageHandler() => handler;
 
