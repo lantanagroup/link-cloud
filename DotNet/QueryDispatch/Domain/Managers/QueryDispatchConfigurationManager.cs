@@ -2,12 +2,15 @@
 using KellermanSoftware.CompareNetObjects;
 using LantanaGroup.Link.QueryDispatch.Domain.Entities;
 using LantanaGroup.Link.QueryDispatch.Presentation.Services;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
+using Microsoft.EntityFrameworkCore;
 using Quartz;
 using QueryDispatch.Application.Settings;
+using QueryDispatch.Domain.Context;
 
 namespace QueryDispatch.Domain.Managers
 {
@@ -24,14 +27,16 @@ namespace QueryDispatch.Domain.Managers
     public class QueryDispatchConfigurationManager : IQueryDispatchConfigurationManager
     {
         private readonly IBaseEntityRepository<QueryDispatchConfigurationEntity> _repository;
+        private readonly QueryDispatchDbContext _context;
         private readonly ILogger<QueryDispatchConfigurationManager> _logger;
         private readonly IProducer<string, AuditEventMessage> _producer;
         private readonly CompareLogic _compareLogic;
         private readonly ISchedulerFactory _schedulerFactory;
 
-        public QueryDispatchConfigurationManager(ILogger<QueryDispatchConfigurationManager> logger, IDatabase database, ISchedulerFactory schedulerFactory, IProducer<string, AuditEventMessage> producer)
+        public QueryDispatchConfigurationManager(ILogger<QueryDispatchConfigurationManager> logger, IDatabase database, ISchedulerFactory schedulerFactory, IProducer<string, AuditEventMessage> producer, QueryDispatchDbContext context)
         {
             _repository = database.QueryDispatchConfigurationRepo;
+            _context = context;
             _logger = logger;
             _compareLogic = new CompareLogic();
             _compareLogic.Config.MaxDifferences = 25;
@@ -43,24 +48,22 @@ namespace QueryDispatch.Domain.Managers
         {
             try
             {
-                var resultChanges = _compareLogic.Compare(config.DispatchSchedules, dispatchSchedules);
-                List<Difference> list = resultChanges.Differences;
-                List<PropertyChangeModel> propertyChanges = new List<PropertyChangeModel>();
-                list.ForEach(d =>
+                var propertyChanges = await _context.ExecuteInTransactionAsync(async token =>
                 {
-                    propertyChanges.Add(new PropertyChangeModel
+                    var current = await _context.QueryDispatchConfigurations.SingleAsync(item => item.Id == config.Id, token);
+                    var changes = _compareLogic.Compare(current.DispatchSchedules, dispatchSchedules).Differences
+                        .Select(difference => new PropertyChangeModel
                     {
-                        PropertyName = d.PropertyName,
-                        InitialPropertyValue = d.Object1Value,
-                        NewPropertyValue = d.Object2Value
-                    });
+                        PropertyName = difference.PropertyName,
+                        InitialPropertyValue = difference.Object1Value,
+                        NewPropertyValue = difference.Object2Value
+                    }).ToList();
 
-                });
-
-                config.DispatchSchedules = dispatchSchedules;
-                config.ModifyDate = DateTime.UtcNow;
-
-                await _repository.UpdateAsync(config, cancellationToken);
+                    current.DispatchSchedules = dispatchSchedules;
+                    current.ModifyDate = DateTime.UtcNow;
+                    await _context.SaveChangesAsync(token);
+                    return changes;
+                }, cancellationToken);
 
                 _logger.LogInformation("Updated query dispatch configuration for facility {FacilityId}", HtmlInputSanitizer.Sanitize(config.FacilityId));
 
@@ -88,7 +91,7 @@ namespace QueryDispatch.Domain.Managers
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to update query dispatch configuration for facility {FacilityId}", HtmlInputSanitizer.Sanitize(config.FacilityId));
-                throw new ApplicationException($"Failed to update query dispatch configuration for facility {HtmlInputSanitizer.Sanitize(config.FacilityId)}.");
+                throw new ApplicationException($"Failed to update query dispatch configuration for facility {HtmlInputSanitizer.Sanitize(config.FacilityId)}.", ex);
             }
         }
 

@@ -401,7 +401,7 @@ public class ReportScheduledListenerTests
     }
 
     [Fact]
-    public async Task ProcessMessageAsync_DuplicateReport_CallsDeadLetterHandler()
+    public async Task ProcessMessageAsync_ConflictingReportWithSameId_CallsDeadLetterHandler()
     {
         _fixture.ReportScheduledDeadLetterHandlerMock.Reset();
 
@@ -425,16 +425,13 @@ public class ReportScheduledListenerTests
         };
         await reportScheduledManager.AddAsync(existing, CancellationToken.None);
 
-        var startDate = DateTimeOffset.UtcNow.AddDays(-1);
-        var endDate = DateTimeOffset.UtcNow.AddDays(30);
-
         var value = new ReportScheduledValue
         {
             ReportTrackingId = existingId,
-            StartDate = startDate,
-            EndDate = endDate,
+            StartDate = existing.ReportStartDate,
+            EndDate = existing.ReportEndDate,
             Frequency = Frequency.Monthly,
-            ReportTypes = new List<string> { "DE-111" }
+            ReportTypes = new List<string> { "DE-222" }
         };
 
         var consumeResult = new ConsumeResult<string, ReportScheduledValue>
