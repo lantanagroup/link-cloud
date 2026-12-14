@@ -12,20 +12,15 @@ import {
 
 /**
  * Report Results — step 11, and the one place in the flow where mock mode cannot reach the next
- * step by using the UI. Two things combine:
+ * step by using the UI. `MockApiClient.listReports` returns a hard-coded empty page and never
+ * records what `requestReport` built, so the facility's just-requested report never appears, and
+ * the acknowledgement checkbox (disabled until a report exists) can never be ticked.
  *
- * - `MockApiClient.listReports` returns a hard-coded empty page and never records what
- *   `requestReport` built, so the facility's just-requested report never appears.
- * - `ReportListView` renders its table only when `reports.length > 0`, but the "No reports have
- *   been generated yet." empty state is a `<tr>` *inside* that table — so zero reports render
- *   nothing at all, and the acknowledgement checkbox (disabled until a report exists) can never
- *   be ticked.
- *
- * The dead empty state is a production defect: any environment where `listReports` comes back
- * empty shows the same void. The unreachable acknowledgement is mock-only — a real facility
- * arrives here having just requested a report, so for them it is a lag with a Refresh button.
- *
- * These are characterisation tests. When the empty state is fixed, the first one fails.
+ * That dead end is mock-only — a real facility arrives here having just requested a report, so
+ * for them an empty list is a lag with a Refresh button. What they see meanwhile is the table's
+ * headers over a "No reports have been generated yet." row. That row used to be unreachable: it
+ * sits inside the table, and the table was drawn only when it had rows, so an empty list showed
+ * nothing at all (LEGLINK-1762).
  */
 
 function resultsDraft(overrides: Parameters<typeof draftAt>[1] = {}) {
@@ -45,14 +40,15 @@ test.describe('report results step', () => {
     await harness.open({draft: resultsDraft(), path: '/onboarding/report-results'});
   });
 
-  test('shows neither the table it promises nor an empty state', async ({page, onboarding}) => {
-    // The copy still points at a table.
+  test('shows the table it promises, saying there are no reports yet', async ({page, onboarding}) => {
+    // The copy points at a table, and there is one: its headers, over one row saying it is empty.
     await expect(onboarding.stepPanel).toContainText('patient reporting statuses can be found in the table below');
 
-    await expect(page.locator('.nhsn-link__report-results-table')).toHaveCount(0);
-    await expect(onboarding.stepPanel).not.toContainText('No reports have been generated yet.');
-    // No error either — nothing failed, there is just nothing on screen between the subtitle and
-    // the buttons.
+    const table = page.locator('.nhsn-link__report-results-table');
+    await expect(table).toHaveCount(1);
+    await expect(table.getByRole('columnheader', {name: 'Report Id', exact: true})).toBeVisible();
+    await expect(table.getByRole('cell', {name: 'No reports have been generated yet.', exact: true})).toBeVisible();
+    // Nothing failed, so nothing is announced as an error.
     expect(await onboarding.alertTexts()).toEqual([]);
   });
 
@@ -70,15 +66,16 @@ test.describe('report results step', () => {
     await onboarding.expectOnStep('report-results');
   });
 
-  test('refreshing reports success and still shows nothing', async ({page, onboarding}) => {
-    // Worth pinning that the void is not a load-timing artefact: the list is re-fetched, the
-    // facility is told it refreshed, and the result is the same empty screen.
+  test('refreshing reports success and still shows no reports', async ({page, onboarding}) => {
+    // Worth pinning that the empty list is not a load-timing artefact: the list is re-fetched,
+    // the facility is told it refreshed, and the result is the same empty table.
     await page.getByRole('button', {name: /Refresh/}).click();
 
     // Notifications are toasts in `.notification-stack`, not `role="status"` regions inside the
     // step — the stack carries one `aria-live` for all of them, so there is no per-toast role.
     await expect(page.locator('.notification-stack')).toContainText('Report list refreshed.');
-    await expect(page.locator('.nhsn-link__report-results-table')).toHaveCount(0);
+    await expect(page.locator('.nhsn-link__report-results-table')).toHaveCount(1);
+    await expect(onboarding.stepPanel).toContainText('No reports have been generated yet.');
   });
 
   test('offers a way back to generate another report', async ({page, onboarding}) => {
