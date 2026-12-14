@@ -1,8 +1,8 @@
 package com.lantanagroup.link.validation.services;
 
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionMode;
+import com.lantanagroup.link.shared.kafka.retention.ReportDataDeletionException;
 import com.lantanagroup.link.shared.utils.LogUtils;
-import com.lantanagroup.link.validation.exceptions.ReportResultsDeletionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -122,8 +122,8 @@ public class ReportResultsDeletionService {
      * well.
      *
      * @return the number of rows deleted, across every table
-     * @throws ReportResultsDeletionException when a batch fails; it carries the number of rows deleted before that
-     * @throws CancellationException          when the thread is interrupted between batches, as on shutdown
+     * @throws ReportDataDeletionException when a batch fails; it carries the number of rows deleted before that
+     * @throws CancellationException       when the thread is interrupted between batches, as on shutdown
      */
     public long deleteReportResults(String facilityId, String reportId, RetentionMode mode) {
         Assert.hasText(facilityId, "facilityId is required");
@@ -156,7 +156,7 @@ public class ReportResultsDeletionService {
             // Shutdown, not a failure of this report: the caller must not report it as one.
             throw e;
         } catch (RuntimeException e) {
-            throw new ReportResultsDeletionException(deleted, e);
+            throw new ReportDataDeletionException(deleted, e);
         }
         logger.info("Deleted {} validation rows mode={} facility={} report={}",
                 deleted,

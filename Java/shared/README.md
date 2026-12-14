@@ -181,8 +181,8 @@ static class Config {
 }
 ```
 
-A slice in a module with no `bootstrap.yml` (as in this module's own tests) also needs
-`spring.cloud.azure.appconfiguration.enabled=false`. See `audit/slice/AuditSliceTest.java`.
+A slice in a module whose `application.yml` does not switch App Configuration off (as in this module's own tests)
+also needs `spring.cloud.azure.appconfiguration.enabled=false`. See `audit/slice/AuditSliceTest.java`.
 
 A slice that mocks its repositories saves nothing, so its events carry no captured property changes. To assert them,
 run the controller over a real repository: `@WebMvcTest` with `@AutoConfigureDataJpa` and an embedded database. Do

@@ -73,6 +73,8 @@ mvn -pl measureeval -am clean package                   # one module + its deps 
 mvn -P cli -pl measureeval -am clean package            # build measureeval as a CLI jar (FileSystemInvocation main)
 ```
 
+MeasureEval's tests need Docker running: Testcontainers brings up MongoDB.
+
 ### Admin UI
 
 ```powershell

@@ -280,6 +280,11 @@ public class BackgroundAbsCacheWriterTests : IAsyncLifetime
                 await writer.EnqueueAsync("corr:Patient", Resources($"Patient/{i}"), ResourceType.Patient);
             }
 
+            // Enqueueing only queues the write; a worker merges it later. Releasing before all five
+            // have merged lets the follow-up go out short and the rest become a third write. The
+            // held write plus one merged follow-up is a depth of two.
+            await WaitUntilAsync(() => writer.QueueDepth == 2);
+
             _abs.ReleaseBlockedWrite();
             await writer.WaitForDurableAsync(["corr:Patient"]).WaitAsync(Timeout);
 
