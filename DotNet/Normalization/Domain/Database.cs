@@ -1,7 +1,7 @@
-﻿using LantanaGroup.Link.Normalization.Domain.Entities;
+﻿using LantanaGroup.Link.Shared.Application.Extensions;
+using LantanaGroup.Link.Normalization.Domain.Entities;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace LantanaGroup.Link.Normalization.Domain
 {
@@ -16,13 +16,10 @@ namespace LantanaGroup.Link.Normalization.Domain
         IEntityRepository<VendorVersionOperationPreset> VendorVersionOperationPresets { get; set; }
 
         bool HasActiveTransaction { get; }
-        void ClearChanges();
         void Detach(object entity);
-        Task<IDbContextTransaction> BeginTransactionAsync();
-        Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken);
-        Task RollbackTransactionAsync();
-        Task RollbackTransactionAsync(CancellationToken cancellationToken);
-        Task CommitTransactionAsync();
+        Task ExecuteInTransactionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken);
+        Task<TResult> ExecuteInTransactionAsync<TResult>(Func<CancellationToken, Task<TResult>> operation,
+            CancellationToken cancellationToken, Func<CancellationToken, Task<bool>>? verifySucceeded = null);
     }
 
     public class Database : IDatabase
@@ -51,11 +48,6 @@ namespace LantanaGroup.Link.Normalization.Domain
 
         public bool HasActiveTransaction => _dbContext.Database.CurrentTransaction != null;
 
-        public void ClearChanges()
-        {
-            _dbContext.ChangeTracker.Clear();
-        }
-
         public void Detach(object entity)
         {
             var entry = _dbContext.Entry(entity);
@@ -65,30 +57,12 @@ namespace LantanaGroup.Link.Normalization.Domain
             }
         }
 
-        public Task<IDbContextTransaction> BeginTransactionAsync()
-        {
-            return BeginTransactionAsync(CancellationToken.None);
-        }
+        public Task ExecuteInTransactionAsync(Func<CancellationToken, Task> operation, CancellationToken cancellationToken)
+            => _dbContext.ExecuteInTransactionAsync(operation, cancellationToken);
 
-        public async Task<IDbContextTransaction> BeginTransactionAsync(CancellationToken cancellationToken)
-        {
-            return await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-        }
-
-        public Task RollbackTransactionAsync()
-        {
-            return RollbackTransactionAsync(CancellationToken.None);
-        }
-
-        public async Task RollbackTransactionAsync(CancellationToken cancellationToken)
-        {
-            await _dbContext.Database.RollbackTransactionAsync(cancellationToken);
-        }
-
-        public async Task CommitTransactionAsync()
-        {
-            await _dbContext.Database.CommitTransactionAsync();
-        }
+        public Task<TResult> ExecuteInTransactionAsync<TResult>(Func<CancellationToken, Task<TResult>> operation,
+            CancellationToken cancellationToken, Func<CancellationToken, Task<bool>>? verifySucceeded = null)
+            => _dbContext.ExecuteInTransactionAsync(operation, cancellationToken, verifySucceeded);
 
         public Task SaveChangesAsync()
         {

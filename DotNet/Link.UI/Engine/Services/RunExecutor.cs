@@ -343,6 +343,10 @@ internal sealed class RunExecutor
             var normalizationSuiteApplicationValidator = new NormalizationSuiteApplicationValidator(output);
             var tenantValidator = services.GetRequiredService<TenantDatabaseValidator>();
             var validationResultsValidator = services.GetRequiredService<ValidationResultsValidator>();
+            var vaasValidator = state.Options.EnableVaas
+                ? services.GetRequiredService<VaasValidator>()
+                : null;
+            VaasValidator.RubricConfiguration? vaasConfiguration = null;
             var pipelineSnapshot = services.GetRequiredService<PipelineSnapshot>();
             var pipelineDataReader = services.GetRequiredService<PipelineDataReader>();
 
@@ -352,6 +356,12 @@ internal sealed class RunExecutor
             output.WriteLine($"Generation config: patients={state.Options.PatientCount}, resourcesPerPatient={state.Options.ResourcesPerPatient}, seed={state.Options.Seed}");
             var generationConfig = ResolveFhirGenerationConfig(_automationConfig);
             output.WriteLine("FHIR generator: Thetis Engine");
+
+            if (vaasValidator != null)
+            {
+                vaasConfiguration = await vaasValidator.ValidateConfigurationAsync(
+                    cancellationToken);
+            }
 
             await ValidateDmrpConfigurationAsync(
                 state.Options.EnableDmrp,
@@ -1469,6 +1479,137 @@ internal sealed class RunExecutor
             await RunValidator("VALIDATION RESULTS (API)", () =>
                 validationResultsValidator.ValidateAllAsync(
                     facilityId, reportId, expectedAllPatientIds, scenarioConfig.LokiScrapeWindow, cancellationToken));
+
+            if (vaasValidator != null && vaasConfiguration != null)
+            {
+                await RunValidator("VAAS RUBRIC VALIDATION", async () =>
+                {
+                    var evidence = new VaasEvidenceSnapshot
+                    {
+                        FacilityId = facilityId,
+                        ReportId = reportId,
+                        Configuration = vaasConfiguration
+                    };
+
+                    try
+                    {
+                        var reportEntries =
+                            await pipelineDataReader
+                                .GetReportEntriesWithMeasureReportsAsync(
+                                    Guid.Parse(reportId),
+                                    cancellationToken);
+
+                        var seenPatients = new HashSet<string>(
+                            StringComparer.Ordinal);
+
+                        foreach (var entry in reportEntries)
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+
+                            if (string.IsNullOrWhiteSpace(entry.PatientId))
+                            {
+                                throw new InvalidOperationException(
+                                    "A report entry is missing its patient ID.");
+                            }
+
+                            if (!seenPatients.Add(entry.PatientId))
+                            {
+                                throw new InvalidOperationException(
+                                    $"Duplicate report entry for patient " +
+                                    $"'{entry.PatientId}'.");
+                            }
+
+                            switch (entry.ReportingStatus)
+                            {
+                                case "PassedValidation":
+                                    evidence.ExpectedPatientOutcomes.Add(
+                                        entry.PatientId, true);
+                                    break;
+
+                                case "FailedValidation":
+                                    evidence.ExpectedPatientOutcomes.Add(
+                                        entry.PatientId, false);
+                                    break;
+
+                                case "NotReportable":
+                                    break;
+
+                                default:
+                                    throw new InvalidOperationException(
+                                        $"Patient '{entry.PatientId}' has an " +
+                                        $"unexpected reporting status " +
+                                        $"'{entry.ReportingStatus}'.");
+                            }
+                        }
+
+                        if (!seenPatients.SetEquals(expectedReportEntryPatientIds))
+                        {
+                            throw new InvalidOperationException(
+                                "Report entry patient IDs do not match the " +
+                                "expected report patient population.");
+                        }
+
+                        output.WriteLine(
+                            $"VAAS VALIDATION: " +
+                            $"{evidence.ExpectedPatientOutcomes.Count} patients " +
+                            $"require rubric execution evidence.");
+
+                        await vaasValidator.ValidateReportResultsAsync(
+                            facilityId,
+                            reportId,
+                            vaasConfiguration,
+                            evidence.ExpectedPatientOutcomes,
+                            cancellationToken,
+                            captureEvidence: results =>
+                                evidence.Results = results.ToList());
+
+                        evidence.Outcome = "Passed";
+                    }
+                    catch (OperationCanceledException)
+                        when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception ex)
+                    {
+                        evidence.Outcome = "Failed";
+                        evidence.Error = ex.Message;
+
+                        output.WriteLine(
+                            $"VAAS VALIDATION: Failed. {ex.Message}");
+
+                        throw;
+                    }
+                    finally
+                    {
+                        if (!cancellationToken.IsCancellationRequested)
+                        {
+                            evidence.CompletedAt = DateTimeOffset.UtcNow;
+
+                            try
+                            {
+                                await _orchestrator.WriteDomainAsync(
+                                    state.RunId,
+                                    "vaas",
+                                    evidence,
+                                    cancellationToken);
+                            }
+                            catch (Exception ex)
+                                when (!cancellationToken.IsCancellationRequested)
+                            {
+                                output.WriteLine(
+                                    $"VAAS VALIDATION: Unable to persist " +
+                                    $"rubric evidence. {ex.Message}");
+
+                                if (evidence.Outcome == "Passed")
+                                {
+                                    throw;
+                                }
+                            }
+                        }
+                    }
+                });
+            }
 
             validatorResults = validatorRunner.Results;
 
@@ -2747,6 +2888,7 @@ internal sealed class RunExecutor
         services.AddTransient<HslocMappingRunValidator>();
         services.AddTransient<TenantDatabaseValidator>();
         services.AddTransient<ValidationResultsValidator>();
+        services.AddTransient<VaasValidator>();
         services.AddTransient<PipelineSnapshot>();
 
         return services.BuildServiceProvider();

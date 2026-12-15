@@ -1,4 +1,5 @@
 using LantanaGroup.Link.Report.Domain.Enums;
+using LantanaGroup.Link.Report.Settings;
 
 namespace LantanaGroup.Link.Report.Application.Options;
 
@@ -34,7 +35,7 @@ public sealed class RetentionParticipants
     /// </summary>
     public static IReadOnlyList<RetentionParticipant> Default { get; } =
     [
-        new("Report", RetentionParticipantScope.Report),
+        new(ReportConstants.RetentionParticipantServiceName, RetentionParticipantScope.Report),
         new("MeasureEval", RetentionParticipantScope.Report),
         new("Validation", RetentionParticipantScope.Report),
         new("DataAcquisition", RetentionParticipantScope.Report)

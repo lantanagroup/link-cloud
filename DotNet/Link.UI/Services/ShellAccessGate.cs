@@ -107,12 +107,13 @@ public static class ShellAccessGate
 
     /// <summary>
     /// Paths that must render or redirect without a session: login/logout endpoints,
-    /// the post-logout landing, and static files. A trailing dotted segment on an
+    /// the post-login and post-logout landings, and static files. A trailing dotted segment on an
     /// automation route is still that route. Hubs use the same sign-in rule as pages.
     /// </summary>
     public static bool IsSessionPublic(PathString path) =>
         IsAnonymousPublic(path)
         || path.StartsWithSegments("/Auth")
+        || SignInRules.IsLanding(path)
         || path.StartsWithSegments("/logout")
         || path.StartsWithSegments("/swagger")
         || (Path.HasExtension(path.Value) && !AutomationSurface.IsAutomationPath(path));

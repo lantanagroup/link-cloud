@@ -18,6 +18,7 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<InternalsVisibleTo Include="ServiceTests" />
 		<Compile Remove="Attributes\**" />
 		<Compile Remove="Jobs\JobStoreFactories\**" />
 		<Compile Remove="Repositories\**" />

@@ -74,118 +74,121 @@ public class PatientListService : IPatientListService
         List<IBaseResponse> messages = new List<IBaseResponse>();
         foreach (var patientId in list.PatientIds)
         {
-            await using var transaction = await _patientEventQueries.StartTransaction(cancellationToken);
-
             try
             {
-                var existingEvent =
-                    await _patientEventQueries.GetLatestEventByFacilityAndPatientId(facilityId, patientId,
-                        cancellationToken);
-
-                bool shouldSkip = false;
-                if (existingEvent != null)
+                var message = await _patientEventQueries.ExecuteInTransactionAsync<PatientEventResponse?>(async token =>
                 {
-                    var skipProcessing = ShouldSkipProcessing(patientId, facilityId, existingEvent, list.ListType);
-                    if (skipProcessing.result)
+                    var existingEvent =
+                        await _patientEventQueries.GetLatestEventByFacilityAndPatientId(facilityId, patientId,
+                            token);
+
+                    bool shouldSkip = false;
+                    if (existingEvent != null)
                     {
-                        _logger.LogDebug(
-                            "{SkipMessage} PatientId: {PatientId}, FacilityId: {FacilityId}, ListType: {ListType}",
-                            skipProcessing.message,
-                            patientId,
-                            facilityId,
-                            list.ListType);
+                        var skipProcessing = ShouldSkipProcessing(patientId, facilityId, existingEvent, list.ListType);
+                        if (skipProcessing.result)
+                        {
+                            _logger.LogDebug(
+                                "{SkipMessage} PatientId: {PatientId}, FacilityId: {FacilityId}, ListType: {ListType}",
+                                skipProcessing.message,
+                                patientId,
+                                facilityId,
+                                list.ListType);
 
-                        shouldSkip = true; // Mark for skipping but don't continue yet
-                    }
-                }
-
-                if (shouldSkip)
-                {
-                    continue; // Skip processing for this patient
-                }
-
-                var sharedCorrelationId = existingEvent != null
-                    && existingEvent.EventType == EventType.FHIRListDischarge
-                    && list.ListType == ListType.Admit
-                    ? Guid.NewGuid().ToString() : (existingEvent?.CorrelationId ?? Guid.NewGuid().ToString());
-
-                await EnsureAdmitEventExists(facilityId, patientId, sharedCorrelationId, list.ListType,
-                    existingEvent,
-                    cancellationToken);
-
-                IPayload payload = list.ListType == ListType.Admit
-                    ? new FHIRListAdmitPayload(patientId, DateTime.UtcNow)
-                    : new FHIRListDischargePayload(patientId, DateTime.UtcNow);
-
-                var patientEvent = payload.CreatePatientEvent(facilityId, sharedCorrelationId);
-
-                await _patientEventManager.AddPatientEvent(patientEvent, cancellationToken);
-
-                if (list.ListType == ListType.Discharge)
-                {
-                    PatientEncounter encounter =
-                        await _patientEncounterQueries.GetPatientEncounterByCorrelationIdAsync(sharedCorrelationId,
-                            cancellationToken);
-
-                    if (encounter == null)
-                    {
-                        var admitPayload = new FHIRListAdmitPayload(patientId, DateTime.UtcNow);
-                        var patientEncounter = admitPayload.CreatePatientEncounter(facilityId, sharedCorrelationId);
-                        encounter = await _patientEncounterManager.AddPatientEncounterAsync(patientEncounter,
-                            cancellationToken);
+                            shouldSkip = true; // Mark for skipping but don't continue yet
+                        }
                     }
 
-                    encounter = payload.UpdatePatientEncounter(encounter);
-                    await _patientEncounterManager.UpdatePatientEncounterAsync(encounter, cancellationToken);
-
-                    messages.Add(new PatientEventResponse
+                    if (shouldSkip)
                     {
-                        CorrelationId = sharedCorrelationId,
-                        FacilityId = facilityId,
-                        TopicName = KafkaTopic.PatientEvent.ToString(),
-                        PatientEvent = new Models.Messages.PatientEvent
-                        {
-                            PatientId = patientId,
-                            EventType = PatientEvents.Discharge.ToString()
-                        }
-                    });
+                        return null;
+                    }
 
-                    _metrics.IncrementPatientDischargedCounter([
-                        new KeyValuePair<string, object?>(DiagnosticNames.FacilityId, facilityId),
-                        new KeyValuePair<string, object?>(DiagnosticNames.PatientEvent,
-                            PatientEvents.Discharge.ToString())
-                    ]);
-                }
-                else
+                    var sharedCorrelationId = existingEvent != null
+                        && existingEvent.EventType == EventType.FHIRListDischarge
+                        && list.ListType == ListType.Admit
+                        ? Guid.NewGuid().ToString() : (existingEvent?.CorrelationId ?? Guid.NewGuid().ToString());
+
+                    await EnsureAdmitEventExists(facilityId, patientId, sharedCorrelationId, list.ListType,
+                        existingEvent,
+                        token);
+
+                    IPayload payload = list.ListType == ListType.Admit
+                        ? new FHIRListAdmitPayload(patientId, DateTime.UtcNow)
+                        : new FHIRListDischargePayload(patientId, DateTime.UtcNow);
+
+                    var patientEvent = payload.CreatePatientEvent(facilityId, sharedCorrelationId);
+
+                    await _patientEventManager.AddPatientEvent(patientEvent, token);
+
+                    if (list.ListType == ListType.Discharge)
+                    {
+                        PatientEncounter encounter =
+                            await _patientEncounterQueries.GetPatientEncounterByCorrelationIdAsync(sharedCorrelationId,
+                                token);
+
+                        if (encounter == null)
+                        {
+                            var admitPayload = new FHIRListAdmitPayload(patientId, DateTime.UtcNow);
+                            var patientEncounter = admitPayload.CreatePatientEncounter(facilityId, sharedCorrelationId);
+                            encounter = await _patientEncounterManager.AddPatientEncounterAsync(patientEncounter,
+                                token);
+                        }
+
+                        encounter = payload.UpdatePatientEncounter(encounter);
+                        await _patientEncounterManager.UpdatePatientEncounterAsync(encounter, token);
+
+                        return new PatientEventResponse
+                        {
+                            CorrelationId = sharedCorrelationId,
+                            FacilityId = facilityId,
+                            TopicName = KafkaTopic.PatientEvent.ToString(),
+                            PatientEvent = new Models.Messages.PatientEvent
+                            {
+                                PatientId = patientId,
+                                EventType = PatientEvents.Discharge.ToString()
+                            }
+                        };
+
+                    }
+                    else
+                    {
+
+                        var patientEncounter = payload.CreatePatientEncounter(facilityId, sharedCorrelationId);
+                        await _patientEncounterManager.AddPatientEncounterAsync(patientEncounter, token);
+
+                        return new PatientEventResponse
+                        {
+                            CorrelationId = sharedCorrelationId,
+                            FacilityId = facilityId,
+                            TopicName = KafkaTopic.PatientEvent.ToString(),
+                            PatientEvent = new Models.Messages.PatientEvent
+                            {
+                                PatientId = patientId,
+                                EventType = PatientEvents.Admit.ToString()
+                            }
+                        };
+                    }
+
+                }, cancellationToken);
+
+                if (message is not null)
                 {
-                    _metrics.IncrementPatientAdmittedCounter([
-                        new KeyValuePair<string, object?>(DiagnosticNames.FacilityId, facilityId),
-                        new KeyValuePair<string, object?>(DiagnosticNames.PatientEvent,
-                            PatientEvents.Admit.ToString())
-                    ]);
-
-                    var patientEncounter = payload.CreatePatientEncounter(facilityId, sharedCorrelationId);
-                    await _patientEncounterManager.AddPatientEncounterAsync(patientEncounter, cancellationToken);
-
-                    messages.Add(new PatientEventResponse
+                    messages.Add(message);
+                    var tags = new List<KeyValuePair<string, object?>>
                     {
-                        CorrelationId = sharedCorrelationId,
-                        FacilityId = facilityId,
-                        TopicName = KafkaTopic.PatientEvent.ToString(),
-                        PatientEvent = new Models.Messages.PatientEvent
-                        {
-                            PatientId = patientId,
-                            EventType = PatientEvents.Admit.ToString()
-                        }
-                    });
+                        new(DiagnosticNames.FacilityId, facilityId),
+                        new(DiagnosticNames.PatientEvent, message.PatientEvent.EventType)
+                    };
+                    if (list.ListType == ListType.Discharge)
+                        _metrics.IncrementPatientDischargedCounter(tags);
+                    else
+                        _metrics.IncrementPatientAdmittedCounter(tags);
                 }
-
-                await _patientEventQueries.CommitTransaction(transaction, cancellationToken);
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error processing patient list for facility {FacilityId}", facilityId);
-                await _patientEventQueries.RollbackTransaction(transaction, cancellationToken);
                 throw;
             }
         }

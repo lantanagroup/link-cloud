@@ -12,6 +12,14 @@ namespace LantanaGroup.Link.Shared.Application.Error.Interfaces
 
         void HandleException(ConsumeResult<K, V> consumeResult, Exception ex, string facilityId);
         void HandleException(ConsumeResult<K, V> consumeResult, TransientException ex, string facilityId);
+
+        /// <summary>
+        /// Publishes the record to the retry topic and waits for the broker to acknowledge it. Unlike
+        /// <c>HandleException</c>, it throws when the delivery fails, so the caller can leave the record
+        /// uncommitted. See dev-docs/kafka-listener-loops.md.
+        /// </summary>
+        Task HandleExceptionAsync(ConsumeResult<K, V> consumeResult, TransientException ex, string facilityId, CancellationToken cancellationToken);
+
         void ProduceRetryScheduledEvent(K key, V value, Headers headers, string facilityId, string message = "", string stackTrace = "");
     }
 }

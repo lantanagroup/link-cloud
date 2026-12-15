@@ -70,6 +70,27 @@ public class SignInRulesTests
         SignInRules.ChooseReturn(context.Request, includeCurrent: false).Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("/dashboard", true)]
+    [InlineData("/Dashboard/", true)]
+    [InlineData("/dashboard/extra", false)]
+    [InlineData("/dashboards", false)]
+    public void Only_the_dashboard_path_is_the_landing(string path, bool landing)
+    {
+        SignInRules.IsLanding(path).Should().Be(landing);
+        ShellAccessGate.IsSessionPublic(path).Should().Be(landing);
+    }
+
+    [Fact]
+    public void The_landing_page_encodes_its_target()
+    {
+        var html = SignInRules.LandingHtml("/Reports?a=1&b=\"x\"");
+
+        html.Should().NotContain("\"x\"");
+        html.Should().Contain("content=\"0;url=/Reports?a=1&amp;b=&quot;x&quot;\"");
+        html.Should().Contain("<a href=\"/Reports?a=1&amp;b=&quot;x&quot;\">");
+    }
+
     [Fact]
     public void Taking_the_return_cookie_clears_it()
     {
@@ -165,15 +186,41 @@ public class SignInFlowTests
         using var back = new HttpRequestMessage(HttpMethod.Get, "/dashboard");
         back.Headers.Add("Cookie", "test-signed-in=1; " + SignInRules.ReturnCookieName + "=/Tenants?includeDeleted=false");
         var landing = await client.SendAsync(back);
-        landing.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        landing.Headers.Location!.OriginalString.Should().Be("/Tenants?includeDeleted=false");
+        landing.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await landing.Content.ReadAsStringAsync()).Should().Contain("content=\"0;url=/Tenants?includeDeleted=false\"");
         landing.Headers.GetValues("Set-Cookie").Should().Contain(value =>
             value.StartsWith(SignInRules.ReturnCookieName + "=", StringComparison.Ordinal)
             && !value.Contains("/Tenants", StringComparison.Ordinal));
 
         var again = await client.GetAsync("/dashboard");
-        again.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        again.Headers.Location!.OriginalString.Should().NotContain("Tenants");
+        again.StatusCode.Should().Be(HttpStatusCode.OK);
+        var againHtml = await again.Content.ReadAsStringAsync();
+        againHtml.Should().Contain("content=\"0;url=/\"");
+        againHtml.Should().NotContain("Tenants");
+    }
+
+    [Fact]
+    public async Task The_post_login_landing_needs_no_session_cookie()
+    {
+        // The browser withholds Admin.BFF's SameSite=Strict cookie on the redirect chain back from the
+        // identity provider. A redirect to /api/login here would loop sign-in forever.
+        await using var factory = new SessionHost();
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+
+        using var back = new HttpRequestMessage(HttpMethod.Get, "/dashboard");
+        back.Headers.Add("Cookie", SignInRules.ReturnCookieName + "=/Tenants");
+        var landing = await client.SendAsync(back);
+
+        landing.StatusCode.Should().Be(HttpStatusCode.OK);
+        landing.Headers.Location.Should().BeNull();
+        landing.Content.Headers.ContentType!.MediaType.Should().Be("text/html");
+        landing.Headers.CacheControl!.NoStore.Should().BeTrue();
+        (await landing.Content.ReadAsStringAsync()).Should().Contain("content=\"0;url=/Tenants\"");
+
+        // The page it moves to still needs the session.
+        var shell = await client.GetAsync("/Tenants");
+        shell.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        shell.Headers.Location!.OriginalString.Should().Be("/api/login");
     }
 
     [Fact]

@@ -14,6 +14,7 @@ using LantanaGroup.Link.Submission.Application.Error;
 using LantanaGroup.Link.Submission.KafkaProducers;
 using Microsoft.Extensions.Logging;
 using Moq;
+using Task = System.Threading.Tasks.Task;
 
 namespace UnitTests.Submission;
 
@@ -62,6 +63,25 @@ public class SubmitPayloadRetryDeadLetterHandlerTests
                 SubmitPayloadRetryDeadLetterHandler.ErrorTopic,
                 It.IsAny<Message<string, string>>(),
                 It.IsAny<Action<DeliveryReport<string, string>>>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleExceptionAsync_WhenRetriesAreExhausted_PublishesPatientFailureAndDeadLetters()
+    {
+        var handler = CreateHandler();
+        var result = BuildResult(Guid.NewGuid(), PayloadType.MeasureReportSubmissionEntry, "patient-123");
+        using var stop = new CancellationTokenSource();
+
+        await handler.HandleExceptionAsync(
+            result, new DeadLetterException("Retry count exceeded"), "facility-1", stop.Token);
+
+        Assert.Equal("patient-123", Assert.Single(_statusMessages).Value.PatientId);
+        _errorProducer.Verify(
+            p => p.ProduceAsync(
+                SubmitPayloadRetryDeadLetterHandler.ErrorTopic,
+                It.IsAny<Message<string, string>>(),
+                stop.Token),
             Times.Once);
     }
 

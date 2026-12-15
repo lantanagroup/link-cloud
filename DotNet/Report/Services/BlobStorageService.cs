@@ -4,7 +4,9 @@ using Azure.Storage.Blobs.Models;
 using System.Runtime.CompilerServices;
 using Azure.Storage.Blobs.Specialized;
 using Hl7.Fhir.Model;
+using LantanaGroup.Link.Report.Application.Interfaces;
 using LantanaGroup.Link.Report.Application.Options;
+using LantanaGroup.Link.Report.Domain;
 using LantanaGroup.Link.Report.Models;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.SerDes;
@@ -14,7 +16,7 @@ using System.Text.Json;
 
 namespace LantanaGroup.Link.Report.Services
 {
-    public class BlobStorageService
+    public class BlobStorageService : IInternalReportStorage
     {
         private readonly BlobStorageSettings _settings;
         private readonly BlobContainerClient? _containerClient;
@@ -137,6 +139,113 @@ namespace LantanaGroup.Link.Report.Services
             await FhirNdjsonWriter.WriteAsync(stream, resources, cancellationToken);
 
             return blobClient.Uri;
+        }
+
+        /// <inheritdoc />
+        /// <remarks>
+        /// Every check refuses rather than guesses. Deleting from the wrong folder would destroy another
+        /// report's files, and finding nothing in it would record this report's files as deleted.
+        /// </remarks>
+        public string ResolveReportPrefix(ReportScheduleModel reportSchedule)
+        {
+            ArgumentNullException.ThrowIfNull(reportSchedule);
+
+            if (_containerClient == null)
+            {
+                throw new ReportScrubException("Internal storage is not configured");
+            }
+
+            string reportName = GetReportName(reportSchedule);
+            string folder = GetBlobName(reportName);
+
+            if (!string.IsNullOrWhiteSpace(reportSchedule.PayloadRootUri))
+            {
+                RequireInternalFolder(reportSchedule.PayloadRootUri, folder);
+            }
+
+            // Folders were not unique to a report before LNK-4152, so one that lacks the report's id may be shared.
+            if (!reportName.EndsWith(reportSchedule.Id.ToString(), StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ReportScrubException("The report's payload root does not end in the report's id");
+            }
+
+            return folder + "/";
+        }
+
+        /// <inheritdoc />
+        public async Task<long> DeleteByPrefixAsync(string prefix, int maxParallelism, CancellationToken cancellationToken)
+        {
+            // A blank prefix would match the whole container.
+            if (string.IsNullOrWhiteSpace(prefix?.Trim('/')) || !prefix.EndsWith('/'))
+            {
+                throw new ArgumentException("The prefix must name a folder and end in a slash.", nameof(prefix));
+            }
+
+            if (_containerClient == null)
+            {
+                throw new ReportScrubException("Internal storage is not configured");
+            }
+
+            long deleted = 0;
+
+            try
+            {
+                await Parallel.ForEachAsync(
+                    _containerClient.GetBlobsAsync(BlobTraits.None, BlobStates.None, prefix, cancellationToken),
+                    new ParallelOptions
+                    {
+                        MaxDegreeOfParallelism = maxParallelism,
+                        CancellationToken = cancellationToken
+                    },
+                    async (blob, _) =>
+                    {
+                        // The caller's token, not the loop's: when one delete fails, those already under way
+                        // still finish and are counted.
+                        var response = await _containerClient
+                            .GetBlobClient(blob.Name)
+                            .DeleteIfExistsAsync(DeleteSnapshotsOption.IncludeSnapshots,
+                                                 cancellationToken: cancellationToken);
+                        if (response.Value)
+                        {
+                            Interlocked.Increment(ref deleted);
+                        }
+                    });
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                throw new ReportScrubException("Deleting the report's files from internal storage failed",
+                                               Interlocked.Read(ref deleted),
+                                               ex);
+            }
+
+            return deleted;
+        }
+
+        private void RequireInternalFolder(string payloadRootUri, string folder)
+        {
+            if (!Uri.TryCreate(payloadRootUri, UriKind.Absolute, out var uri))
+            {
+                throw new ReportScrubException("The report's payload root is not a valid URI");
+            }
+
+            BlobUriBuilder payloadRoot = new(uri);
+            BlobUriBuilder container = new(_containerClient!.Uri);
+
+            if (!string.Equals(payloadRoot.AccountName, container.AccountName, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(payloadRoot.BlobContainerName, container.BlobContainerName, StringComparison.Ordinal))
+            {
+                throw new ReportScrubException("The report's payload root is not in the internal container");
+            }
+
+            // Differs when BlobRoot has changed since the report was created.
+            if (!string.Equals(payloadRoot.BlobName.Trim('/'), folder, StringComparison.Ordinal))
+            {
+                throw new ReportScrubException("The report's payload root is not under the configured blob root");
+            }
         }
 
         /// <summary>
