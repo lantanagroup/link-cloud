@@ -147,6 +147,43 @@ public class ParallelRunSafetyTests
     }
 
     [Fact]
+    public void An_absolute_reference_to_another_server_keeps_its_id()
+    {
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "type": "transaction",
+              "entry": [
+                {
+                  "fullUrl": "Patient/p1",
+                  "resource": { "resourceType": "Patient", "id": "p1" },
+                  "request": { "method": "PUT", "url": "Patient/p1" }
+                },
+                {
+                  "fullUrl": "https://ehr.example/fhir/Observation/o1",
+                  "resource": {
+                    "resourceType": "Observation",
+                    "id": "o1",
+                    "subject": { "reference": "https://other.example/fhir/Patient/p1" },
+                    "basedOn": [ { "reference": "https://ehr.example/fhir/Observation/o1/_history/1" } ]
+                  },
+                  "request": { "method": "PUT", "url": "Observation/o1" }
+                }
+              ]
+            }
+            """;
+
+        var isolated = IsolateCopy(bundle, "aaaa1111");
+
+        isolated.Json.Should().Contain("https://other.example/fhir/Patient/p1");
+        isolated.Json.Should().NotContain("https://other.example/fhir/Patient/aaaa1111-p1");
+        isolated.Json.Should().Contain("https://ehr.example/fhir/Observation/aaaa1111-o1/_history/1");
+        isolated.Json.Should().Contain("\"fullUrl\":\"https://ehr.example/fhir/Observation/aaaa1111-o1\"");
+        isolated.Json.Should().Contain("Patient/aaaa1111-p1");
+        isolated.Json.Should().NotContain("\"url\":\"Patient/p1\"");
+    }
+
+    [Fact]
     public void A_long_logical_id_stays_within_the_fhir_limit()
     {
         var original = new string('a', 64);

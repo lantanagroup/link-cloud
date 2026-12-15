@@ -169,7 +169,8 @@ internal static class ImportedResourceRunScope
             return ResourcePaths(input);
 
         var oldPathToNewPath = BuildPathMap(runTag, originals);
-        RewriteNode(root, oldPathToNewPath, ReplacementTokens(oldPathToNewPath));
+        var ownedAbsolute = OwnedAbsoluteUrls(root, oldPathToNewPath);
+        RewriteNode(root, oldPathToNewPath, ReplacementTokens(oldPathToNewPath), ownedAbsolute);
 
         input.BundleJson = root.ToJsonString();
         input.PreLoadedEntries = null;
@@ -275,10 +276,62 @@ internal static class ImportedResourceRunScope
         }
     }
 
+    /// <summary>
+    /// Absolute fullUrls of resources in this bundle. An absolute reference is
+    /// rewritten only when it is one of these. The same Type/id on another
+    /// server is a different resource and stays as it was.
+    /// </summary>
+    private static Dictionary<string, string> OwnedAbsoluteUrls(
+        JsonNode? node,
+        IReadOnlyDictionary<string, string> oldPathToNewPath)
+    {
+        var owned = new Dictionary<string, string>(StringComparer.Ordinal);
+        CollectOwnedAbsolute(node, oldPathToNewPath, owned);
+        return owned;
+    }
+
+    private static void CollectOwnedAbsolute(
+        JsonNode? node,
+        IReadOnlyDictionary<string, string> oldPathToNewPath,
+        Dictionary<string, string> owned)
+    {
+        switch (node)
+        {
+            case JsonObject obj:
+                var fullUrl = StringProperty(obj, "fullUrl");
+                if (IsAbsoluteReference(fullUrl) && obj["resource"] is JsonObject resource)
+                {
+                    var type = StringProperty(resource, "resourceType");
+                    var id = StringProperty(resource, "id");
+                    if (!string.IsNullOrEmpty(type)
+                        && !string.IsNullOrEmpty(id)
+                        && oldPathToNewPath.TryGetValue(type + "/" + id, out var newPath))
+                    {
+                        var versionless = Versionless(fullUrl!).TrimEnd('/');
+                        var oldTail = "/" + type + "/" + id;
+                        if (versionless.EndsWith(oldTail, StringComparison.Ordinal))
+                        {
+                            var newId = newPath[(type.Length + 1)..];
+                            owned[versionless] = versionless[..^id.Length] + newId;
+                        }
+                    }
+                }
+
+                foreach (var property in obj)
+                    CollectOwnedAbsolute(property.Value, oldPathToNewPath, owned);
+                break;
+            case JsonArray array:
+                foreach (var item in array)
+                    CollectOwnedAbsolute(item, oldPathToNewPath, owned);
+                break;
+        }
+    }
+
     private static void RewriteNode(
         JsonNode? node,
         IReadOnlyDictionary<string, string> oldPathToNewPath,
-        IReadOnlyDictionary<string, string> replacementTokens)
+        IReadOnlyDictionary<string, string> replacementTokens,
+        IReadOnlyDictionary<string, string> ownedAbsolute)
     {
         switch (node)
         {
@@ -291,20 +344,20 @@ internal static class ImportedResourceRunScope
                     obj["id"] = newPath[(type.Length + 1)..];
                 }
 
-                ReplaceStringProperty(obj, "reference", replacementTokens);
-                ReplaceStringProperty(obj, "fullUrl", replacementTokens);
+                ReplaceStringProperty(obj, "reference", replacementTokens, ownedAbsolute);
+                ReplaceStringProperty(obj, "fullUrl", replacementTokens, ownedAbsolute);
                 if (obj["request"] is JsonObject request)
                 {
-                    ReplaceStringProperty(request, "url", replacementTokens);
-                    ReplaceStringProperty(request, "ifNoneExist", replacementTokens);
+                    ReplaceStringProperty(request, "url", replacementTokens, ownedAbsolute);
+                    ReplaceStringProperty(request, "ifNoneExist", replacementTokens, ownedAbsolute);
                 }
 
                 foreach (var property in obj.ToList())
-                    RewriteNode(property.Value, oldPathToNewPath, replacementTokens);
+                    RewriteNode(property.Value, oldPathToNewPath, replacementTokens, ownedAbsolute);
                 break;
             case JsonArray array:
                 foreach (var item in array)
-                    RewriteNode(item, oldPathToNewPath, replacementTokens);
+                    RewriteNode(item, oldPathToNewPath, replacementTokens, ownedAbsolute);
                 break;
         }
     }
@@ -312,15 +365,46 @@ internal static class ImportedResourceRunScope
     private static void ReplaceStringProperty(
         JsonObject obj,
         string name,
-        IReadOnlyDictionary<string, string> replacementTokens)
+        IReadOnlyDictionary<string, string> replacementTokens,
+        IReadOnlyDictionary<string, string> ownedAbsolute)
     {
         var current = StringProperty(obj, name);
         if (current == null)
             return;
 
-        var replaced = ReplacePaths(current, replacementTokens);
+        var replaced = IsAbsoluteReference(current)
+            ? ReplaceOwnedAbsolute(current, ownedAbsolute)
+            : ReplacePaths(current, replacementTokens);
         if (!string.Equals(replaced, current, StringComparison.Ordinal))
             obj[name] = replaced;
+    }
+
+    private static bool IsAbsoluteReference(string? value) =>
+        value != null
+        && (value.Contains("://", StringComparison.Ordinal) || value.StartsWith("//", StringComparison.Ordinal));
+
+    private static string ReplaceOwnedAbsolute(string value, IReadOnlyDictionary<string, string> ownedAbsolute)
+    {
+        var versionless = Versionless(value);
+        var key = versionless.TrimEnd('/');
+        if (!ownedAbsolute.TryGetValue(key, out var rewritten))
+            return value;
+
+        return rewritten + value[key.Length..];
+    }
+
+    private static string Versionless(string value)
+    {
+        var end = value.Length;
+        var cut = value.IndexOfAny(['?', '#']);
+        if (cut >= 0)
+            end = cut;
+
+        var history = value.IndexOf("/_history", StringComparison.OrdinalIgnoreCase);
+        if (history >= 0 && history < end)
+            end = history;
+
+        return value[..end];
     }
 
     internal static string ReplacePaths(string value, IReadOnlyDictionary<string, string> oldPathToNewPath)
