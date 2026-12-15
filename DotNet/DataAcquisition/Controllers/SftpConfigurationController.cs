@@ -11,10 +11,10 @@ using LantanaGroup.Link.Shared.Application.Services.Security;
 using Link.Authorization.Policies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Renci.SshNet;
 using System.Net;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Exceptions;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Services;
+using LantanaGroup.Link.DataAcquisition.Domain.Application.Services.Sftp;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Services;
 using static LantanaGroup.Link.DataAcquisition.Domain.Settings.DataAcquisitionConstants;
@@ -31,6 +31,7 @@ public class SftpConfigurationController : Controller
     private readonly ISftpConfigurationQueries _sftpConfigurationQueries;
     private readonly IFhirQueryConfigurationQueries _fhirQueryConfigurationQueries;
     private readonly ISftpCredentialService _sftpCredentialService;
+    private readonly ISftpConnectionTestService _sftpConnectionTestService;
     private readonly ITenantApiService _tenantApiService;
     private readonly IValidator<CreateSftpConfigurationModel> _createValidator;
     private readonly IValidator<SftpConfigurationModel> _updateValidator;
@@ -41,6 +42,7 @@ public class SftpConfigurationController : Controller
         ISftpConfigurationQueries sftpConfigurationQueries,
         IFhirQueryConfigurationQueries fhirQueryConfigurationQueries,
         ISftpCredentialService sftpCredentialService,
+        ISftpConnectionTestService sftpConnectionTestService,
         ITenantApiService tenantApiService,
         IValidator<CreateSftpConfigurationModel> createValidator,
         IValidator<SftpConfigurationModel> updateValidator)
@@ -50,6 +52,7 @@ public class SftpConfigurationController : Controller
         _sftpConfigurationQueries = sftpConfigurationQueries ?? throw new ArgumentNullException(nameof(sftpConfigurationQueries));
         _fhirQueryConfigurationQueries = fhirQueryConfigurationQueries ?? throw new ArgumentNullException(nameof(fhirQueryConfigurationQueries));
         _sftpCredentialService = sftpCredentialService ?? throw new ArgumentNullException(nameof(sftpCredentialService));
+        _sftpConnectionTestService = sftpConnectionTestService ?? throw new ArgumentNullException(nameof(sftpConnectionTestService));
         _tenantApiService = tenantApiService ?? throw new ArgumentNullException(nameof(tenantApiService));
         _createValidator = createValidator ?? throw new ArgumentNullException(nameof(createValidator));
         _updateValidator = updateValidator ?? throw new ArgumentNullException(nameof(updateValidator));
@@ -683,59 +686,18 @@ public class SftpConfigurationController : Controller
                 return BadRequest("No credentials configured for this SFTP configuration. Please set credentials before testing the connection.");
             }
 
-            // Test the connection
-            try
-            {
-                using var client = new SftpClient(config.Host, config.Port, credentials.Username, credentials.Password);
-                client.ConnectionInfo.Timeout = config.Timeout;
+            var result = await _sftpConnectionTestService.TestSftpConnectionAsync(
+                config.Host,
+                config.Port,
+                credentials.Username,
+                credentials.Password,
+                config.RemoteDirectory ?? string.Empty,
+                includeFileContent: false,
+                cancellationToken);
 
-                await client.ConnectAsync(cancellationToken);
-
-                var result = new SftpConnectionTestResult
-                {
-                    Success = client.IsConnected,
-                    Message = "Successfully connected to SFTP server."
-                };
-
-                // Verify directory access if configured
-                if (client.IsConnected && !string.IsNullOrWhiteSpace(config.RemoteDirectory))
-                {
-                    if (await client.ExistsAsync(config.RemoteDirectory, cancellationToken))
-                    {
-                        result.Message += $" Remote directory '{config.RemoteDirectory}' is accessible.";
-                    }
-                    else
-                    {
-                        result.Success = false;
-                        result.Message = $"Connected to SFTP server but remote directory '{config.RemoteDirectory}' does not exist or is not accessible.";
-                    }
-                }
-
-                client.Disconnect();
-
-                _logger.LogInformation(
-                    new EventId(LoggingIds.GetItem, "TestSftpConnection"),
-                    "SFTP connection test for organizationId: {OrganizationId} - Success: {Success}",
-                    organizationId, result.Success);
-
-                return Ok(result);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning(
-                    new EventId(LoggingIds.GetItem, "TestSftpConnection"),
-                    ex,
-                    "SFTP connection test failed for organizationId: {OrganizationId}",
-                    organizationId);
-
-                return Ok(new SftpConnectionTestResult
-                {
-                    Success = false,
-                    Message = $"Connection failed: {ex.Message}"
-                });
-            }
+            return Ok(new SftpConnectionTestResult { Success = result.Success, Message = result.Message });
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             var message = $"An unexpected error occurred while testing SFTP connection for organizationId: {organizationId}. Trace Id: {httpContext.TraceIdentifier}";
             _logger.LogError(new EventId(LoggingIds.GetItem, "TestSftpConnection"), ex, "An exception occurred while testing SFTP connection for organizationId: {OrganizationId}", organizationId);

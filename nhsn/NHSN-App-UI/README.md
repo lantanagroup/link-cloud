@@ -38,11 +38,11 @@ Everything a fixture invents is marked `simulated: true` and uses obviously synt
 
 Start the BFF (see [`documentation/SERVICES.md`](../documentation/SERVICES.md)), then switch the selector. `/api` proxies to `http://localhost:8079`.
 
-BFF mode signs a real ES256 JWT in the browser from the active test profile, so it exercises the same validation path as production. Create a profile in the sidebar with:
+BFF mode signs a real ES256 JWT in the browser from the active test profile, so it exercises the same validation code as production. Production differs only in the key: the NHSN gateway signs RS256 with an RSA key, so a BFF configured with the gateway's key will not accept the harness's tokens. Create a profile in the sidebar with:
 
 - email, name, groups (`FACADMIN`), facilityId
 - issuer matching `NhsnJwt:Issuer` in the BFF config
-- `kid` matching the BFF's signing certificate
+- optionally a `kid`; the BFF does not check it
 - the matching PKCS#8 private key PEM
 
 Change any of them to test the negative paths. Defaults can come from the shell runtime server via `/shell-config.js`:
