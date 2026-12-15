@@ -132,9 +132,7 @@ public class SubmissionController(
                 FileName = _fileName
             }.ToString();
 
-            // ZipArchive finalizes with a synchronous write. Build the file first,
-            // then copy it to the response so Kestrel never sees that write.
-            await SubmissionZipResponse.CopyToAsync(response.Body, _write, context.HttpContext.RequestAborted);
+            await SubmissionZipResponse.CopyToAsync(response.BodyWriter, _write, context.HttpContext.RequestAborted);
         }
     }
 }

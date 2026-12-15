@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.IO.Pipelines;
 using System.Text;
 using LantanaGroup.Link.Submission.Application.Services;
 using Task = System.Threading.Tasks.Task;
@@ -93,11 +94,18 @@ public class SubmissionZipWriterTests
     public async Task CopyToAsync_WritesTheResponseAsynchronously()
     {
         await using var destination = new SyncWriteForbiddenStream();
-
-        await SubmissionZipResponse.CopyToAsync(
-            destination,
-            (file, token) => SubmissionZipWriter.WriteAsync(file, OneEntry(), token),
-            CancellationToken.None);
+        var responsePipe = PipeWriter.Create(destination, new StreamPipeWriterOptions(leaveOpen: true));
+        try
+        {
+            await SubmissionZipResponse.CopyToAsync(
+                responsePipe,
+                (file, token) => SubmissionZipWriter.WriteAsync(file, OneEntry(), token),
+                CancellationToken.None);
+        }
+        finally
+        {
+            responsePipe.Complete();
+        }
 
         using var zip = new ZipArchive(new MemoryStream(destination.ToArray()), ZipArchiveMode.Read);
         Assert.Equal("a.ndjson", Assert.Single(zip.Entries).Name);
