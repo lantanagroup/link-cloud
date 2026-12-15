@@ -1,9 +1,6 @@
-﻿using System.Net.Http.Headers;
-using System.Text.Json;
+using System.Net.Http.Headers;
+using LantanaGroup.Link.Sdk.Clients;
 using LantanaGroup.Link.Shared.Application.Extensions;
-using LantanaGroup.Link.Shared.Application.Extensions.Security;
-using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
-using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Submission.Application.Config;
 using LantanaGroup.Link.Submission.Application.Interfaces;
@@ -22,11 +19,7 @@ public class SubmissionController(
     ILogger<SubmissionController> logger,
     IOptions<SubmissionServiceConfig> config,
     PathNamingService pathNamingService,
-    IOptions<BackendAuthenticationServiceExtension.LinkBearerServiceOptions> linkBearerServiceOptions,
-    IOptions<LinkTokenServiceSettings> tokenServiceSettings,
-    ICreateSystemToken createSystemToken,
-    IHttpClientFactory httpClientFactory,
-    IOptions<ServiceRegistry> serviceRegistry,
+    IReportServiceClient reportServiceClient,
     IStorageService blobStorageService) : Controller
 {
     /**
@@ -61,67 +54,41 @@ public class SubmissionController(
             return BadRequest("ReportId must not be null, empty, or white space");
         }
 
-        if (string.IsNullOrEmpty(serviceRegistry.Value?.ReportServiceApiUrl))
-        {
-            logger.LogError("Report Service API Url is missing from Service Registry.");
-            throw new Exception("Report Service API Url is missing from Service Registry.");
-        }
-
-        HttpClient client = httpClientFactory.CreateClient();
-
-        if (!linkBearerServiceOptions.Value.AllowAnonymous)
-        {
-            if (tokenServiceSettings.Value.SigningKey is null)
-                throw new Exception("Link Token Service Signing Key is missing.");
-
-            //Add link token
-            var token = await createSystemToken.ExecuteAsync(tokenServiceSettings.Value.SigningKey, 5);
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        }
-
-        string reportUrl = $"{serviceRegistry.Value.ReportServiceApiUrl.TrimEnd('/')}/schedules/{sanitizedReportId.SanitizeAndRemove()}";
-        using var reportResponse = await client.GetAsync(reportUrl, cancellationToken);
-
+        var reportResponse = await reportServiceClient.GetScheduleAsync(sanitizedReportId, cancellationToken);
         if (!reportResponse.IsSuccessStatusCode)
         {
-            logger.LogError("Report service return {StatusCode} for {ReportUrl}: {ReasonPhrase}", reportResponse.StatusCode, reportUrl.Sanitize(), reportResponse.ReasonPhrase.Sanitize());
-            return StatusCode((int)reportResponse.StatusCode, "Unable to retrieve report metadata.");
+            if (reportResponse.StatusCode == 0)
+            {
+                throw new HttpRequestException("Unable to retrieve report metadata from the Report service.");
+            }
+
+            logger.LogError("Report service returned {StatusCode} for {ReportUrl}.",
+                reportResponse.StatusCode, reportResponse.RequestUrl?.Sanitize());
+            return StatusCode(reportResponse.StatusCode, "Unable to retrieve report metadata.");
         }
 
-        using var jsonResponse = JsonDocument.Parse(
-            await reportResponse.Content.ReadAsStringAsync(cancellationToken));
+        var schedule = reportResponse.Body
+            ?? throw new InvalidOperationException("Report service returned an empty schedule response.");
 
         // Before anything else is read from the schedule: a scrubbed report may no longer have a payload
         // root, and that is not an error. The external copy is the same clinical data, so it is refused too.
-        var retentionStatus = ReportRetentionStatusExtensions.ReadRetentionStatus(jsonResponse.RootElement);
-        if (retentionStatus.ClinicalDataUnavailableDetail() is { } unavailableDetail)
+        if (schedule.RetentionStatus.ClinicalDataUnavailableDetail() is { } unavailableDetail)
         {
+            var retentionStatus = schedule.RetentionStatus;
             logger.LogInformation("Refused the download of report {ReportId}: retention status is {RetentionStatus}.", sanitizedReportId.Sanitize(), retentionStatus);
             return Problem(
                 detail: $"{unavailableDetail} It can no longer be downloaded.",
                 statusCode: StatusCodes.Status409Conflict);
         }
 
-        if (!jsonResponse.RootElement.TryGetProperty("payloadRootUri", out var payloadRootUri) ||
-            payloadRootUri.GetString() == null)
+        if (schedule.PayloadRootUri is null)
         {
             logger.LogError("Missing 'payloadRootUri' in the response.");
             throw new Exception("Missing 'payloadRootUri' in the response.");
         }
 
-        var payloadRoot = payloadRootUri.GetString()!;
-        var reportTypes = new List<string>();
-        if (jsonResponse.RootElement.TryGetProperty("reportTypes", out var reportTypesElement))
-        {
-            foreach (JsonElement reportTypeElement in reportTypesElement.EnumerateArray())
-            {
-                string? reportType = reportTypeElement.GetString();
-                if (reportType != null)
-                {
-                    reportTypes.Add(reportType);
-                }
-            }
-        }
+        var payloadRoot = schedule.PayloadRootUri;
+        var reportTypes = schedule.ReportTypes;
 
         // Metadata is loaded before the body starts, so a missing container still
         // returns an error status. The ZIP itself is written one blob at a time.

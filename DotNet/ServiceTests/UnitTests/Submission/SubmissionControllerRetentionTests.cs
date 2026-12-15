@@ -1,9 +1,8 @@
-using System.Net;
-using System.Text;
+using System.Text.Json;
+using LantanaGroup.Link.Sdk.ApiClient;
+using LantanaGroup.Link.Sdk.Clients;
 using LantanaGroup.Link.Shared.Application.Extensions;
-using LantanaGroup.Link.Shared.Application.Extensions.Security;
-using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
-using LantanaGroup.Link.Shared.Application.Models.Configs;
+using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Submission.Application.Config;
 using LantanaGroup.Link.Submission.Application.Interfaces;
 using LantanaGroup.Link.Submission.Application.Services;
@@ -74,6 +73,19 @@ public class SubmissionControllerRetentionTests
         harness.Storage.Verify(s => s.HasInternalClient(), Times.Once);
     }
 
+    [Fact]
+    public async Task DownloadReport_ReportServiceFailure_PropagatesStatusCode()
+    {
+        var harness = new Harness(
+            $"{{\"id\":\"{ReportId}\",\"payloadRootUri\":\"root\",\"reportTypes\":[\"ACH\"]}}",
+            StatusCodes.Status503ServiceUnavailable);
+
+        var result = await harness.Controller.DownloadReport("facility-1", ReportId);
+
+        var status = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, status.StatusCode);
+    }
+
     private static ProblemDetails AssertConflict(IActionResult result)
     {
         var objectResult = Assert.IsType<ObjectResult>(result);
@@ -85,9 +97,20 @@ public class SubmissionControllerRetentionTests
 
     private sealed class Harness
     {
-        public Harness(string scheduleJson)
+        public Harness(string scheduleJson, int responseStatus = StatusCodes.Status200OK)
         {
             var config = Options.Create(new SubmissionServiceConfig());
+            var reportClient = new Mock<IReportServiceClient>();
+            reportClient
+                .Setup(client => client.GetScheduleAsync(
+                    It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()))
+                .ReturnsAsync(new LinkApiResponse<ReportScheduleApiModel>
+                {
+                    StatusCode = responseStatus,
+                    Body = JsonSerializer.Deserialize<ReportScheduleApiModel>(scheduleJson,
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                });
+
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddControllers();
@@ -96,11 +119,7 @@ public class SubmissionControllerRetentionTests
                 NullLogger<SubmissionController>.Instance,
                 config,
                 new PathNamingService(config, NullLogger<PathNamingService>.Instance),
-                Options.Create(new BackendAuthenticationServiceExtension.LinkBearerServiceOptions { AllowAnonymous = true }),
-                Options.Create(new LinkTokenServiceSettings()),
-                new Mock<ICreateSystemToken>().Object,
-                new StubHttpClientFactory(scheduleJson),
-                Options.Create(new ServiceRegistry { ReportServiceUrl = "http://report/" }),
+                reportClient.Object,
                 Storage.Object)
             {
                 ControllerContext = new ControllerContext
@@ -113,19 +132,5 @@ public class SubmissionControllerRetentionTests
         public SubmissionController Controller { get; }
 
         public Mock<IStorageService> Storage { get; } = new();
-    }
-
-    private sealed class StubHttpClientFactory(string scheduleJson) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new StubHandler(scheduleJson));
-    }
-
-    private sealed class StubHandler(string scheduleJson) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(scheduleJson, Encoding.UTF8, "application/json")
-            });
     }
 }
