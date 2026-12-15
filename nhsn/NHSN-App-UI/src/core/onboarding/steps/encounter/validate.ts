@@ -1,3 +1,22 @@
+import type {FacilityDraft} from '../../types';
+
+/**
+ * What flow.ts asks before it lets a facility past this step: at least one Encounter.type Code
+ * System, the one thing EncounterStep's Continue check requires outright (Report Results relies
+ * on it to surface unmapped encounter codes). A mapping's own system counts, as it does on the
+ * step, which builds a group from it (EncounterStep's buildGroups) even when `codeSystems` is
+ * empty. The step's other checks - a blank or repeated code system, a half-filled mapping row -
+ * are deliberately not mirrored: the step writes the draft as the user types, so they would
+ * relock the later steps mid-edit. Continue still refuses them.
+ */
+export function isEncounterComplete(draft: FacilityDraft): boolean {
+  const systems = [
+    ...(draft.encounter.codeSystems ?? []),
+    ...(draft.encounter.mappings ?? []).map(mapping => mapping.system)
+  ];
+  return systems.some(system => system.trim().length > 0);
+}
+
 export interface MappingRowValues {
   rowKey: string;
   localValue: string;

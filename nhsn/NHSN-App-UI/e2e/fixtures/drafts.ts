@@ -82,9 +82,9 @@ export function hslocComplete(): FacilityDraft['hsloc'] {
 }
 
 /**
- * The encounter step's gate is `() => true`, so this exists for the panel rather than the gate:
- * unlike HSLOC, the encounter step builds its groups from the draft, so a seeded code system is
- * what a later step's fixture needs to look like a facility that has been through it.
+ * What `isEncounterComplete` requires: at least one Encounter.type Code System. A later step's
+ * fixture needs it to get past the gate, and — because the encounter step builds its groups from
+ * the draft, unlike HSLOC — to look like a facility that has been through the step.
  */
 export function encounterComplete(): FacilityDraft['encounter'] {
   return {codeSystems: ['http://mysite.org/fhir/encounter-type'], mappings: []};

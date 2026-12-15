@@ -9,10 +9,9 @@ import {
 } from '../fixtures/drafts';
 
 /**
- * Encounter Mapping — step 9, and the clearest case in the flow of the rail and the step
- * disagreeing. `flow.ts` declares `isComplete: () => true` with the comment "Nothing here is
- * mandatory, matching the POC", while the step refuses to continue without a code system. The
- * first test pins both halves of that.
+ * Encounter Mapping — step 9. The step refuses to continue without a code system, and
+ * `flow.ts` asks for the same thing before it lets a draft past this step (LEGLINK-1770; it
+ * used to call the step complete whatever it held). The first two tests cover one half each.
  *
  * The step builds its groups from the draft (unlike HSLOC, which hydrates from the API), and the
  * CPT/SNOMED picker is hand-rolled rather than Kendo — a plain `role="combobox"` over a sibling
@@ -55,15 +54,21 @@ test.describe('encounter mapping step', () => {
     await harness.open({draft: encounterDraft(), path: '/onboarding/encounter'});
   });
 
-  test('requires a code system, although the flow declares the step optional', async ({onboarding}) => {
-    // `flow.ts` would let the rail treat this step as satisfied by nothing at all. Continue is
-    // the only way forward regardless — unlock happens through `advanceTo`, never from the rail —
-    // so the dead `isComplete` costs no navigation, which is exactly why it has gone unnoticed.
+  test('requires a code system before Continue', async ({onboarding}) => {
     await expect(onboarding.stepButton(10)).toBeDisabled();
 
     await onboarding.continueButton.click();
 
     expect(await onboarding.alertTexts()).toContain(REQUIRED_CODE_SYSTEM);
+    await onboarding.expectOnStep('encounter');
+    await expect(onboarding.stepButton(10)).toBeDisabled();
+  });
+
+  test('brings a draft that is past this step back to it when it holds no code system', async ({harness, onboarding}) => {
+    // The flow's own gate, which Continue never exercises: a draft unlocked through Report but
+    // with no Encounter.type Code System cannot be opened at Report.
+    await harness.open({draft: draftAt('report', encounterDraft()), path: '/onboarding/report'});
+
     await onboarding.expectOnStep('encounter');
     await expect(onboarding.stepButton(10)).toBeDisabled();
   });
