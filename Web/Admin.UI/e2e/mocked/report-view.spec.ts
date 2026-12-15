@@ -34,8 +34,11 @@ const patientEntry: IReportEntry = {
 };
 
 /** Everything the report view requests on load — nothing else, so the tripwire stays meaningful. */
-function mockReportView(api: ApiMock, retentionStatus?: string, entries: IReportEntry[] = []): void {
-  api.mock(`GET /api/aggregate/reports/summaries/${report.id}`, { ...report, retentionStatus });
+function mockReportView(api: ApiMock, retentionStatus?: string, entries: IReportEntry[] = [], submitted = true): void {
+  api.mock(`GET /api/aggregate/reports/summaries/${report.id}`, {
+    ...report, retentionStatus,
+    submitReportDateTime: submitted ? new Date('2026-06-01T01:00:00Z') : undefined,
+  });
   api.mock('GET /api/entries/search', {
     records: entries,
     metadata: { pageSize: 10, pageNumber: 1, totalCount: entries.length, totalPages: 1 },
@@ -52,6 +55,7 @@ for (const [retentionStatus, notice, badge] of [
     mockReportView(api, retentionStatus);
     await page.goto(path);
 
+    await expect(page.getByTestId('download-report-control').getByRole('button')).toBeDisabled();
     await expect(page.getByTestId('retention-notice')).toHaveText(notice);
     await expect(page.getByTestId('retention-notice')).toHaveAttribute('role', 'status');
     await expect(page.getByTestId('retention-status')).toHaveText(badge);
@@ -64,8 +68,16 @@ test('a report that has never been in a cleanup shows no retention notice or bad
   await page.goto(path);
 
   await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Download Report' })).toBeEnabled();
   await expect(page.getByTestId('retention-notice')).toHaveCount(0);
   await expect(page.getByTestId('retention-status')).toHaveCount(0);
+});
+
+test('a report without a submission timestamp has no report download button', async ({ page, api }) => {
+  mockReportView(api, 'None', [], false);
+  await page.goto(path);
+
+  await expect(page.getByTestId('download-report-control')).toHaveCount(0);
 });
 
 // The patient dialog has no schedule of its own: it knows the status only because the report view passes it.
