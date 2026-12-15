@@ -86,15 +86,20 @@ public class FacilityControllerNhsnOrgIdTests
                                             It.IsAny<int>(),
                                             It.IsAny<CancellationToken>()))
             .ReturnsAsync([]);
+        // AutoMocker's own stand-in for this delegate returns a task that never completes.
+        dmrp.Use<Func<Func<CancellationToken, Task>, CancellationToken, Task>>((operation, token) => operation(token));
         _mocker.Use<IFacilityOperations>(dmrp.CreateInstance<DmrpFacilityOperations>());
 
         await PutAsync(orgIdJson);
 
         dmrp.GetMock<IDmrpReportingPlanSync>()
-            .Verify(s => s.SyncAsync(It.IsAny<FacilityModel>(),
-                                     It.IsAny<int>(),
-                                     It.IsAny<int>(),
-                                     It.IsAny<CancellationToken>()),
+            .Verify(s => s.FetchAsync(It.IsAny<FacilityModel>(),
+                                      It.IsAny<int>(),
+                                      It.IsAny<int>(),
+                                      It.IsAny<CancellationToken>()),
+                    Times.Exactly(expectedSyncs));
+        dmrp.GetMock<IDmrpReportingPlanSync>()
+            .Verify(s => s.ApplyAsync(It.IsAny<DmrpReportingPlanSnapshot>(), It.IsAny<CancellationToken>()),
                     Times.Exactly(expectedSyncs));
     }
 
