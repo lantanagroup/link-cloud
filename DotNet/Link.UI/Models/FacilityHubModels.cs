@@ -22,6 +22,9 @@ public sealed class FacilityEditInput
     public string? DailyReports { get; set; }
     public string? WeeklyReports { get; set; }
     public string? MonthlyReports { get; set; }
+
+    /// <summary>Optional 5-digit NHSN Org ID. Empty means submissions use the facility id.</summary>
+    public string? NhsnOrgId { get; set; }
 }
 
 public sealed class FacilityHubViewModel
@@ -35,6 +38,9 @@ public sealed class FacilityHubViewModel
     public string? FacilityName { get; set; }
     public bool IsTest { get; set; }
     public string? TimeZone { get; set; }
+
+    /// <summary>Optional 5-digit NHSN Org ID. Empty means submissions use the facility id.</summary>
+    public string? NhsnOrgId { get; set; }
     public string? VendorVersionId { get; set; }
     public bool VendorListLoaded { get; set; }
     public string? VendorWarning { get; set; }

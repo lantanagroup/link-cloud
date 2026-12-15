@@ -8,7 +8,7 @@ Link Cloud is an open-source, event-driven microservices platform for FHIR-based
 - **Java 17 / Spring Boot 3** services under `Java/` (`measureeval`, `validation`, plus a `shared` lib and the HAPI FHIR test server).
 - **Angular** Admin UI under `Web/Admin.UI/`.
 
-The pipeline is roughly: `Census → DataAcquisition → Normalization → MeasureEval (Java) → Validation (Java) → Report → Submission`, glued together by Kafka topics in `topics.txt`. `QueryDispatch`, `Tenant`, `Account`, `Audit`, `Notification`, `Terminology`, `Admin.BFF` are supporting services.
+The pipeline is roughly: `Census → DataAcquisition → Normalization → MeasureEval (Java) → Validation (Java) → Report → Submission`, glued together by Kafka topics in `topics.txt`. `QueryDispatch`, `Tenant`, `Account`, `Audit`, `Terminology`, `Admin.BFF` are supporting services.
 
 ## Building, running and testing
 
@@ -47,6 +47,7 @@ plausible-looking change tends to get wrong:
 * Logging messages in functionality that repeat excessively (such as consumption of ResourceNormalized events - which occurs for every resource the system process, millions of times) should be treated as DEBUG messages or the namespace/package should be ignored by default so that it does not produce excessive persisted log messages.
 * The Scripts directory contains scripts used by developers and admins to help operate the system at runtime. These scripts must always abstract out sensitive variables into arguments. Arguments may default values to environment variables for ease-of use, when appropriate. Do not hard-code credentials or tenant identifiers. Name prefixes: `aca-*` Azure Container Apps, `docker-compose.*` local development, `k8s-*` Kubernetes.
 * Changes to entities that are persisted with EntityFramework must always have a migration created for them, which ideally supports both upgarding *and* downgrading (in the event of failed system updates in other services).
+* Developer documentation goes in `dev-docs/`, not `docs/`. `docs/` is reserved. Use `dev-docs/<topic>.md` for anything explaining how a part of the system works to someone changing it — architecture and flow write-ups, sequence diagrams, design rationale — and link to it from the code rather than repeating the explanation in comments (`// See dev-docs/<topic>.md`). The exception is `docs/config-key-inventory.md`, which is generated and stays where the tooling expects it.
 
 ### Application Configuration
 
@@ -56,7 +57,7 @@ The **catalog** — which keys exist and what they mean — is `/app-config.yaml
 * **State `required` explicitly.** The schema declares `default: true`, but JSON Schema defaults are annotation only and are never applied during validation.
 * A `sensitive: true` entry must **never** carry a `defaultValue`. Secrets are supplied per environment, never seeded from this file.
 * A `required: true` key needs a row in **every** environment export in `link-cac`. **CI here does not verify that** — this repository's workflows never read `link-cac`, because its Actions logs are public. `link-cac` checks it on its own PRs and daily. Run `Scripts/AzureAppConfig/check_required_config.py` locally before merging a catalog change.
-* **Azure App Configuration outranks environment variables** in both runtimes. Setting an env var on a pod is silently ignored for any key the store defines — change the store instead.
+* **In .NET, Azure App Configuration outranks environment variables**: setting an env var on a pod is silently ignored for any key the store defines — change the store instead. **In Java it is the other way round**: the services import the store through `spring.config.import`, so an env var on the pod overrides the store's value for that key.
 * **.NET reads colon-delimited keys** (`KafkaConnection:BootstrapServers:0`); **Java reads slash-prefixed keys** (`/spring/datasource/url`) which the Spring provider converts to dots. The catalog records Java keys in the dotted form while the store holds the slash form. A Java service never sees the colon rows.
 * A row is identified by the pair **(key, label)**. Each service selects unlabeled rows first, then its own label. Adding a labeled row on top of an unlabeled one is safe; *moving* a key from unlabeled to labeled breaks every service that does not select that exact label. Labels are compiled into the services — the mapping is the `serviceMeta` block in `/app-config.yaml` — and a label containing `:` matches nothing at all.
 * Secrets must be Key Vault references carrying `content_type: application/vnd.microsoft.appconfig.keyvaultref+json`. With any other content type the provider serves the literal text `{"uri": "..."}` as the value, so the service uses that string as its password. Never write a literal credential into an export.
@@ -140,7 +141,7 @@ things that catch people out:
   then returns a non-2xx result, can leave a partial change the event describes as whole. Writes that
   belong together need their own transaction, finished before the handler returns.
 - **The property-change interceptor is attached by the service** with `.AddLinkAuditInterceptor(sp)`
-  inside its own `AddDbContext`, because Account, Audit and Notification keep their own
+  inside its own `AddDbContext`, because Account and Audit keep their own
   `UpdateBaseEntityInterceptor` and Report and Submission register the shared one without attaching
   it. A service built on the shared `AddSQLServerEF<T>()` helper (QueryDispatch) gets it attached by
   the helper instead.

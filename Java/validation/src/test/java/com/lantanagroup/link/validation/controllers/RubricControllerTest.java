@@ -42,6 +42,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -128,6 +129,9 @@ class RubricControllerTest {
         int actual = result.getResponse().getStatus();
         assertEquals(expected, actual,
                 "Expected HTTP " + expected + " per documented contract but got " + actual);
+        content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON).match(result);
+        jsonPath("$.status").value(expected).match(result);
+        jsonPath("$.traceId").isNotEmpty().match(result);
     }
 
     // ---------------------------------------------------------------------------------------------

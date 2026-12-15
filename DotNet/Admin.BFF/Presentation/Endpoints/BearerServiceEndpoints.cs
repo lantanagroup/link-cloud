@@ -22,7 +22,7 @@ namespace LantanaGroup.Link.LinkAdmin.BFF.Presentation.Endpoints
         private readonly ICreateLinkBearerToken _createLinkBearerToken = createLinkBearerToken ?? throw new ArgumentNullException(nameof(createLinkBearerToken));
         private readonly IRefreshSigningKey _refreshSigningKey = refreshSigningKey ?? throw new ArgumentNullException(nameof(refreshSigningKey));
 
-        public void RegisterEndpoints(WebApplication app)
+        public void RegisterEndpoints(IEndpointRouteBuilder app)
         {
             var tokenEndpoints = app.MapGroup("/api/auth")
                 .RequireAuthorization([LinkAuthorizationConstants.LinkBearerService.AuthenticatedUserPolicyName])

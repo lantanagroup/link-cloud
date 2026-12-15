@@ -54,6 +54,7 @@ namespace Tenant
 
             RegisterServices(builder);
 
+            builder.Services.AddApiProblemDetails();
             var app = builder.Build();
 
             SetupMiddleware(app);
@@ -129,6 +130,7 @@ namespace Tenant
             }
 
             //Add database context
+            var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
             builder.Services.AddDbContext<TenantDbContext>((sp, options) =>
             {
                 var updateBaseEntityInterceptor = sp.GetService<UpdateBaseEntityInterceptor>()!;
@@ -137,7 +139,7 @@ namespace Tenant
                 switch (dbProvider)
                 {
                     case ConfigurationConstants.AppSettings.SqlServerDatabaseProvider:
-                        options.UseSqlServer(databaseConnectionString)
+                        options.UseSqlServer(databaseConnectionString, configureSqlRetry)
                            .AddInterceptors(updateBaseEntityInterceptor, auditPropertyChangeInterceptor);
                         break;
                     default:
@@ -154,6 +156,7 @@ namespace Tenant
             // DMRP is not deployed separately; it layers NHSN measure enrollment onto this service when
             // enabled, and is inert otherwise. Its entities live in TenantDbContext.
             builder.Services.AddScoped<IFacilityExistence, TenantFacilityExistence>();
+            builder.Services.AddScoped<IFacilityNhsnOrgIdSource, TenantFacilityNhsnOrgIdSource>();
             builder.Services.AddScoped<TenantFacilityDirectory>();
             builder.Services.AddScoped<IFacilityTimeZoneSource>(sp => sp.GetRequiredService<TenantFacilityDirectory>());
             builder.Services.AddScoped<IFacilityDirectory>(sp => sp.GetRequiredService<TenantFacilityDirectory>());
@@ -256,6 +259,8 @@ namespace Tenant
 
         static void SetupMiddleware(WebApplication app)
         {
+            app.UseApiProblemDetails();
+
             // Configure the HTTP request pipeline.
             app.ConfigureSwagger();
 
@@ -264,22 +269,6 @@ namespace Tenant
             app.Logger.LogInformation("DMRP module enabled: {DmrpEnabled}", dmrpSettings.Enabled);
 
             app.AutoMigrateEF<TenantDbContext>();
-
-            app.UseStatusCodePages();
-
-            // Without a handler an unhandled exception never reaches the problem-details
-            // pipeline, so it answers with an empty body instead of a traceable problem
-            // response. The developer page only outside deployment, as Terminology does: it
-            // renders the stack trace, which is what you want on a workstation and never what
-            // a caller should receive.
-            if (app.Environment.IsDevelopment())
-            {
-                app.UseDeveloperExceptionPage();
-            }
-            else
-            {
-                app.UseExceptionHandler();
-            }
 
             app.UseRouting();
             app.UseCors(CorsSettings.DefaultCorsPolicyName);

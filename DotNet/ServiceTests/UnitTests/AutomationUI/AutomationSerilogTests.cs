@@ -1,6 +1,9 @@
 using Automation.UI.Services;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
+using Serilog;
+using Serilog.Events;
+using UnitTests.Shared;
 
 namespace UnitTests.AutomationUI;
 
@@ -49,5 +52,20 @@ public class AutomationSerilogTests
             .Build();
 
         AutomationSerilog.HasLokiSink(configuration).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Console_fallback_adds_machine_name()
+    {
+        LogEvent? captured = null;
+        using var logger = AutomationSerilog.ConsoleFallback()
+            .WriteTo.Sink(new CaptureSink(logEvent => captured = logEvent))
+            .CreateLogger();
+
+        logger.Information("fallback check");
+
+        captured.Should().NotBeNull();
+        var machineName = captured!.Properties["MachineName"].Should().BeOfType<ScalarValue>().Subject;
+        machineName.Value.Should().Be(Environment.MachineName);
     }
 }

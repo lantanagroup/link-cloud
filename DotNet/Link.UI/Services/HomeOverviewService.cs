@@ -33,6 +33,7 @@ public sealed class HomeOverviewService : IHomeOverview
     private readonly ILiveProcessUtilizationService? _pulse;
     private readonly IMemoryCache _cache;
     private readonly IOptions<LinkUiFeatureOptions> _features;
+    private readonly IAdminBffUserService _users;
     private readonly ILogger<HomeOverviewService> _logger;
 
     public HomeOverviewService(
@@ -46,6 +47,7 @@ public sealed class HomeOverviewService : IHomeOverview
         ILiveProcessUtilizationService? pulse,
         IMemoryCache cache,
         IOptions<LinkUiFeatureOptions> features,
+        IAdminBffUserService users,
         ILogger<HomeOverviewService> logger)
     {
         _facilities = facilities;
@@ -58,6 +60,7 @@ public sealed class HomeOverviewService : IHomeOverview
         _pulse = pulse;
         _cache = cache;
         _features = features;
+        _users = users;
         _logger = logger;
     }
 
@@ -72,9 +75,24 @@ public sealed class HomeOverviewService : IHomeOverview
         services.GetService<ILiveProcessUtilizationService>(),
         services.GetRequiredService<IMemoryCache>(),
         services.GetRequiredService<IOptions<LinkUiFeatureOptions>>(),
+        services.GetRequiredService<IAdminBffUserService>(),
         services.GetRequiredService<ILogger<HomeOverviewService>>());
 
     public async Task<HomeOverviewModel> LoadAsync(CancellationToken cancellationToken)
+    {
+        var model = await LoadCachedAsync(cancellationToken);
+        if (!_features.Value.SignInRequired)
+            return model;
+
+        // The shell gate already cached this request's /api/user result.
+        var user = await _users.GetCurrentUserAsync(cancellationToken);
+        if (AutomationAccess.IsOperator(user))
+            return model;
+
+        return model.WithoutAutomationEntry();
+    }
+
+    private async Task<HomeOverviewModel> LoadCachedAsync(CancellationToken cancellationToken)
     {
         var automationOn = _features.Value.AutomationEnabled;
         var cacheKey = automationOn ? CacheKey : CacheKey + ":off";
@@ -92,7 +110,12 @@ public sealed class HomeOverviewService : IHomeOverview
         var runsTask = automationOn
             ? LoadRunsAsync(cancellationToken)
             : Task.FromResult(new RunCard { Reachable = true });
-        await Task.WhenAll(facilitiesTask, reportsTask, healthTask, logsTask, activityTask, pulseTask, runsTask);
+        var stuckTask = Guard(
+            "stuck-reports",
+            token => _reports.CountStuckAsync(token),
+            _ => 0L,
+            cancellationToken);
+        await Task.WhenAll(facilitiesTask, reportsTask, healthTask, logsTask, activityTask, pulseTask, runsTask, stuckTask);
 
         var loadedAt = DateTimeOffset.UtcNow;
         var facilities = await facilitiesTask;
@@ -121,7 +144,8 @@ public sealed class HomeOverviewService : IHomeOverview
                 loadedAt),
             AutomationVisible = automationOn,
             RealScope = HomeOverviewRules.RealFacilityScope(automationOn, facilities.Regular),
-            LoadedAt = loadedAt
+            LoadedAt = loadedAt,
+            StuckReportCount = await stuckTask
         };
         cancellationToken.ThrowIfCancellationRequested();
         _cache.Set(cacheKey, model, TimeSpan.FromSeconds(HomeOverviewRules.CacheSeconds));

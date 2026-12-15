@@ -11,13 +11,24 @@ import { ConfigurationScreen } from './ConfigurationScreen';
 import { Home } from './Home';
 import { OnboardingProvider } from './onboarding/OnboardingProvider';
 import { OnboardingStepsNav, StepHost } from './onboarding/StepHost';
-import { normalizeBaseUrl } from './onboarding/navigation';
+import {
+  normalizeBaseUrl,
+  readRoutePath,
+  writeRoutePath,
+  type RoutingMode,
+} from './onboarding/navigation';
 import './NHSNLink.css';
 import { setAppLocale } from './localization/i18n';
 
 export interface NHSNLinkProps {
   baseUrl?: string;
   locale?: string;
+  /**
+   * Which part of the URL carries the route. 'path' (the default) for a page
+   * we own; 'hash' when embedded in a host page whose pathname is not ours to
+   * change. See navigation.ts.
+   */
+  routing?: RoutingMode;
 }
 
 type RouteName = 'home' | 'onboarding' | 'configuration';
@@ -35,7 +46,7 @@ const routePathMap: Record<RouteName, string> = {
  * point's composition root, and the user context is server-observed. There is
  * deliberately no prop by which a caller can assert a facility or a role.
  */
-export function NHSNLink({ baseUrl = '/', locale }: NHSNLinkProps) {
+export function NHSNLink({ baseUrl = '/', locale, routing = 'path' }: NHSNLinkProps) {
   const { t } = useTranslation('common');
   const api = useApiClient();
   const queryClient = useQueryClient();
@@ -69,12 +80,17 @@ export function NHSNLink({ baseUrl = '/', locale }: NHSNLinkProps) {
   useHintTooltips();
 
   useEffect(() => {
-    const syncRoute = () =>
-      setRoute(resolveRoute(window.location.pathname, normalizedBaseUrl));
+    const syncRoute = () => {
+      const routePath = readRoutePath(routing);
+      // Not ours (a host anchor in hash mode) - stay where we are.
+      if (routePath !== undefined) {
+        setRoute(resolveRoute(routePath, normalizedBaseUrl));
+      }
+    };
     syncRoute();
     window.addEventListener('popstate', syncRoute);
     return () => window.removeEventListener('popstate', syncRoute);
-  }, [normalizedBaseUrl]);
+  }, [normalizedBaseUrl, routing]);
 
   useEffect(() => {
     void setAppLocale(locale);
@@ -149,10 +165,7 @@ export function NHSNLink({ baseUrl = '/', locale }: NHSNLinkProps) {
   }
 
   function navigateTo(nextRoute: RouteName) {
-    const targetPath = buildPath(nextRoute, normalizedBaseUrl);
-    if (window.location.pathname !== targetPath) {
-      window.history.pushState({}, '', targetPath);
-    }
+    writeRoutePath(buildPath(nextRoute, normalizedBaseUrl), routing);
     setRoute(nextRoute);
   }
 
@@ -167,6 +180,7 @@ export function NHSNLink({ baseUrl = '/', locale }: NHSNLinkProps) {
         <OnboardingProvider
           user={userInfo}
           baseUrl={normalizedBaseUrl}
+          routing={routing}
           onGoHome={async () => {
             // isOnboarded flipping true happens server-side; the staleTime: Infinity
             // userInfo query above never learns that on its own. Re-checking it here

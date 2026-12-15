@@ -38,7 +38,7 @@
             <input type="hidden" name="pageSize" value="@Model.Query.PageSize" />
             <div class="row g-2 align-items-end">
             <div class="col-12 col-md-4 col-xl-3">
-                <label class="form-label" for="facilityId">Facility ID</label>
+                <label class="form-label" for="facilityId">Facility ID or NHSN Org ID</label>
                 <input id="facilityId" name="facilityId" value="@Model.Query.FacilityId" class="form-control" />
             </div>
             <div class="col-6 col-md-4 col-xl-2">
@@ -75,7 +75,7 @@
                 <a class="btn btn-warning" asp-action="Index">Clear</a>
             </div>
             </div>
-            <details class="lu-advanced mt-2" @((!string.IsNullOrWhiteSpace(Model.Query.ReportId) || statuses.Length > 0 || Model.Query.ShowDeleted || !string.IsNullOrWhiteSpace(Model.Query.Scope)) ? "open" : null)>
+            <details class="lu-advanced mt-2" @((!string.IsNullOrWhiteSpace(Model.Query.ReportId) || statuses.Length > 0 || Model.Query.ShowDeleted || Model.Query.Stuck || !string.IsNullOrWhiteSpace(Model.Query.Scope)) ? "open" : null)>
                 <summary>Advanced</summary>
                 <div class="row g-2 align-items-end mt-1">
             <div class="col-12 col-md-4">
@@ -93,9 +93,13 @@
                             @FacilityViewRules.StatusLabel(status)
                         </label>
                     }
-                    <label class="form-check-label">
-                        <input class="form-check-input me-1" type="checkbox" name="showDeleted" value="true" @(Model.Query.ShowDeleted ? "checked" : null) />
+                    <label class="form-check-label" title="@(Model.Query.Stuck ? "Deleted reports are never stuck" : null)">
+                        <input class="form-check-input me-1" type="checkbox" name="showDeleted" value="true" @(Model.Query.ShowDeleted ? "checked" : null) @(Model.Query.Stuck ? "disabled" : null) />
                         Show deleted
+                    </label>
+                    <label class="form-check-label" title="Reports that have not finished long after their reporting period ended">
+                        <input class="form-check-input me-1" type="checkbox" name="stuck" value="true" @(Model.Query.Stuck ? "checked" : null) />
+                        Stuck only
                     </label>
                 </div>
             </div>
@@ -133,6 +137,10 @@
                             <th><a asp-all-route-data="@SortRoute("Frequency")">Cadence</a></th>
                             <th class="text-end text-nowrap">Census / IP</th>
                             <th><a asp-all-route-data="@SortRoute("Status")">Status</a></th>
+                            @if (Model.Query.Stuck)
+                            {
+                                <th>Stuck since</th>
+                            }
                             <th class="lu-col-action">Action</th>
                         </tr>
                     </thead>
@@ -148,7 +156,11 @@
                                 }
                             </td>
                             <td>
-                                <partial name="_LabeledId" model="@(new LabeledId { Label = "Facility", Value = report.FacilityId, Compact = true, CopyLabel = "Copy facility id", LinkHref = Url.Action("View", "Tenants", new { id = report.FacilityId }), ReturnUrl = ReturnUrlRules.Here(Context.Request) })" />
+                                @{
+                                    var facilityLabel = string.IsNullOrWhiteSpace(report.FacilityLabel) ? report.FacilityId : report.FacilityLabel;
+                                    var facilityName = string.Equals(facilityLabel, report.FacilityId, StringComparison.OrdinalIgnoreCase) ? null : facilityLabel;
+                                }
+                                <partial name="_LabeledId" model="@(new LabeledId { Label = "Facility", Name = facilityName, Value = report.FacilityId, Compact = true, CopyLabel = "Copy facility id", LinkHref = Url.Action("View", "Tenants", new { id = report.FacilityId }), ReturnUrl = ReturnUrlRules.Here(Context.Request) })" />
                                 <partial name="_AutomationBadge" model="report.IsTest" />
                             </td>
                             <td class="text-nowrap">
@@ -165,6 +177,10 @@
                                     <div class="small text-muted text-nowrap" data-lu-time-compact>@report.Submitted</div>
                                 }
                             </td>
+                            @if (Model.Query.Stuck)
+                            {
+                                <td class="text-nowrap" data-lu-time-compact>@report.StuckSince</td>
+                            }
                             <td>
                                 <div class="lu-row-actions">
                                 @if (report.CanResubmit)

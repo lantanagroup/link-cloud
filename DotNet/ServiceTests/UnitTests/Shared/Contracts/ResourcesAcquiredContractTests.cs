@@ -2,7 +2,6 @@ using FluentAssertions;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Api.Configuration;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Kafka;
 using LantanaGroup.Link.Normalization.Application.Models.Messages;
-using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using static UnitTests.Shared.Contracts.KafkaContract;
@@ -68,7 +67,6 @@ public class ResourcesAcquiredContractTests
             QueryType = "Supplemental",
             ScheduledReports = [CreateScheduledReport()],
             ReportableEvent = ReportableEvent.Discharge,
-            CacheType = ResourceCacheType.Redis,
             CacheKeys = ["corr-001:Patient", "corr-001:Encounter"]
         };
     }
@@ -80,7 +78,6 @@ public class ResourcesAcquiredContractTests
             QueryType = "Supplemental",
             ScheduledReports = [CreateScheduledReport()],
             ReportableEvent = "Discharge",
-            CacheType = ResourceCacheType.Redis,
             CacheKeys = ["corr-001:Patient", "corr-001:Encounter"]
         };
     }

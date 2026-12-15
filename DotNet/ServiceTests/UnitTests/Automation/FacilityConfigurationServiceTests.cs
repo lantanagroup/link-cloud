@@ -49,7 +49,7 @@ public class FacilityConfigurationServiceTests
         Assert.Equal("Unify Page", posted!.FacilityName);
         Assert.Equal("America/New_York", posted.TimeZone);
         Assert.Equal(["DailyMeasure"], posted.ScheduledReports.Daily);
-        Assert.False(posted.IsTest);
+        Assert.Null(posted.IsTest);
         Assert.Null(posted.Vendor);
         facilities.Verify(f => f.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -103,7 +103,7 @@ public class FacilityConfigurationServiceTests
 
         Assert.True(created);
         Assert.NotNull(posted);
-        Assert.True(posted!.IsTest);
+        Assert.Equal(true, posted!.IsTest);
         Assert.Equal("temp-1", posted.FacilityId);
     }
 

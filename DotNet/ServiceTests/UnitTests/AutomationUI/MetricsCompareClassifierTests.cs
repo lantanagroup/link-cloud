@@ -55,6 +55,20 @@ public class MetricsCompareClassifierTests
     }
 
     [Theory]
+    [InlineData(80, 90, MetricsChangeKind.Improvement, "12.5% higher")]
+    [InlineData(80, 70, MetricsChangeKind.Degradation, "12.5% lower")]
+    public void Ratio_wording_says_higher_or_lower(double baseline,
+                                                   double later,
+                                                   MetricsChangeKind kind,
+                                                   string text)
+    {
+        var change = MetricsCompareClassifier.Classify(baseline, later, higherIsBetter: true, MetricsDeltaWording.Ratio);
+
+        change.Kind.Should().Be(kind);
+        change.Text.Should().Be(text);
+    }
+
+    [Theory]
     [InlineData(100, 100.4)]
     [InlineData(100, 99.6)]
     public void Under_one_percent_is_about_the_same(double baseline, double later)

@@ -6,12 +6,6 @@ namespace LantanaGroup.Link.Submission.Application.Middleware;
 
 public class ConditionalEndpoint(RequestDelegate next, IConfiguration configuration, ILogger<ConditionalEndpoint> logger)
 {
-    private async Task SetResponseNotEnabled(HttpContext context)
-    {
-        context.Response.StatusCode = StatusCodes.Status404NotFound;
-        await context.Response.WriteAsync("This feature is disabled.");
-    }
-
     public async Task InvokeAsync(HttpContext context)
     {
         // Access the matched endpoint after routing
@@ -32,10 +26,11 @@ public class ConditionalEndpoint(RequestDelegate next, IConfiguration configurat
                     var downloadReportEnabled = configuration.GetValue<bool>("Features:DownloadReportEnabled");
 
                     // DownloadReport
-                    if (controllerActionDescriptor.MethodInfo.Name == "DownloadReport" && !downloadReportEnabled)
+                    if (controllerActionDescriptor.MethodInfo.Name == nameof(SubmissionController.DownloadReport) && !downloadReportEnabled)
                     {
                         logger.LogWarning("Request to download report is rejected due to configuration.");
-                        await this.SetResponseNotEnabled(context);
+                        await Results.Problem(detail: "This feature is disabled.",
+                            statusCode: StatusCodes.Status404NotFound).ExecuteAsync(context);
                         return;
                     }
                 }

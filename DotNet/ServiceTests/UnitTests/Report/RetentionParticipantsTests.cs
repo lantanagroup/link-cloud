@@ -157,7 +157,7 @@ public class RetentionParticipantsTests
         {
             ["Retention:Participants:0:ServiceName"] = "Audit",
             ["Retention:Participants:0:Scope"] = "Cutoff",
-            ["Retention:Participants:1:ServiceName"] = "Notification",
+            ["Retention:Participants:1:ServiceName"] = "Tenant",
             ["Retention:Participants:1:Scope"] = "Cutoff"
         });
 

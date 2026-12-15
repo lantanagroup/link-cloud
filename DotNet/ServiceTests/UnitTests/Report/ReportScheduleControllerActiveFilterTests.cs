@@ -1,10 +1,12 @@
 using System.Linq.Expressions;
+using LantanaGroup.Link.Report.Application.Options;
 using LantanaGroup.Link.Report.Controllers;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Report.Models;
 using LantanaGroup.Link.Shared.Application.Enums;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Task = System.Threading.Tasks.Task;
@@ -118,7 +120,9 @@ public class ReportScheduleControllerActiveFilterTests
             Mock.Of<ILogger<ReportScheduleController>>(),
             Mock.Of<IDatabase>(),
             manager.Object,
-            ManifestProducerMocks.Create().Object);
+            ManifestProducerMocks.Create().Object,
+            StuckReportSettings.FromConfiguration(new ConfigurationBuilder().Build()),
+            TimeProvider.System);
 
         await controller.GetByFacilityId(FacilityId, active: true, blocking: false, includeDeleted: includeDeleted);
 

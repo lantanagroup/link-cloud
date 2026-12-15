@@ -3,7 +3,9 @@ using Confluent.Kafka.Extensions.Diagnostics;
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Utilities;
@@ -17,7 +19,7 @@ using Task = System.Threading.Tasks.Task;
 
 namespace LantanaGroup.Link.Submission.Listeners
 {
-    public class SubmitPayloadListener : BackgroundService
+    public class SubmitPayloadListener : KafkaListenerService<SubmitPayloadKey, SubmitPayloadValue>
     {
         private const string TopicName = nameof(KafkaTopic.SubmitPayload);
 
@@ -28,6 +30,7 @@ namespace LantanaGroup.Link.Submission.Listeners
         private readonly IStorageService _blobStorageService;
         private readonly ISubmissionServiceMetrics _metrics;
         private readonly PayloadSubmittedProducer _payloadSubmittedProducer;
+        private readonly SubmissionPatientStatusPublisher _patientStatus;
         private readonly AuditableEventOccurredProducer _auditableEventOccurredProducer;
         private readonly ExternalBlobStorageSettings _externalBlobStorageSettings;
 
@@ -39,8 +42,10 @@ namespace LantanaGroup.Link.Submission.Listeners
             IStorageService blobStorageService,
             ISubmissionServiceMetrics metrics,
             PayloadSubmittedProducer payloadSubmittedProducer,
+            SubmissionPatientStatusPublisher patientStatus,
             AuditableEventOccurredProducer auditableEventOccurredProducer,
             IOptions<ExternalBlobStorageSettings> externalBlobStorageSettings)
+            : base(logger, TopicName)
         {
             _logger = logger;
 
@@ -61,48 +66,59 @@ namespace LantanaGroup.Link.Submission.Listeners
             _metrics = metrics;
 
             _payloadSubmittedProducer = payloadSubmittedProducer;
+            _patientStatus = patientStatus;
 
             _auditableEventOccurredProducer = auditableEventOccurredProducer;
             _externalBlobStorageSettings = externalBlobStorageSettings.Value;
         }
 
-        protected override Task ExecuteAsync(CancellationToken stoppingToken)
+        /// <summary>
+        /// Returns the consumer the listener created when it was constructed, which ConsumeAsync commits through.
+        /// </summary>
+        protected override IConsumer<SubmitPayloadKey, SubmitPayloadValue> CreateConsumer()
         {
-            return Task.Run(() => ExecuteCoreAsync(stoppingToken), stoppingToken);
+            return _consumer;
         }
 
-        private async Task ExecuteCoreAsync(CancellationToken cancellationToken)
+        /// <summary>
+        /// Consumes one payload and submits it.
+        /// </summary>
+        protected override async Task ConsumeOnceAsync(IConsumer<SubmitPayloadKey, SubmitPayloadValue> consumer,
+                                                       CancellationToken cancellationToken)
         {
-            _logger.LogInformation("Subscribing: {}", TopicName);
-            _consumer.Subscribe(TopicName);
-            while (!cancellationToken.IsCancellationRequested)
+            await consumer.ConsumeWithInstrumentation(ConsumeAsync, cancellationToken);
+        }
+
+        /// <summary>
+        /// Sends a record that could not be consumed to the error topic and commits its offset; the base class handles
+        /// anything else.
+        /// </summary>
+        protected override Task HandleLoopErrorAsync(IConsumer<SubmitPayloadKey, SubmitPayloadValue> consumer,
+                                                     Exception exception,
+                                                     CancellationToken cancellationToken)
+        {
+            if (exception is not ConsumeException consumeException)
             {
-                try
-                {
-                    await _consumer.ConsumeWithInstrumentation(ConsumeAsync, cancellationToken);
-                }
-                catch (ConsumeException ex)
-                {
-                    if (ex.Error?.Code == ErrorCode.UnknownTopicOrPart)
-                    {
-                        throw;
-                    }
-                    ConsumeResult<byte[], byte[]>? result = ex.ConsumerRecord;
-                    if (result != null)
-                    {
-                        _deadLetterExceptionHandler.HandleConsumeException(ex, null!);
-                    }
-                    TopicPartitionOffset? offset = result?.TopicPartitionOffset;
-                    if (offset == null)
-                    {
-                        _consumer.Commit();
-                    }
-                    else
-                    {
-                        _consumer.Commit([offset]);
-                    }
-                }
+                return base.HandleLoopErrorAsync(consumer, exception, cancellationToken);
             }
+
+            ConsumeResult<byte[], byte[]>? result = consumeException.ConsumerRecord;
+            if (result != null)
+            {
+                _deadLetterExceptionHandler.HandleConsumeException(consumeException, null!);
+            }
+
+            TopicPartitionOffset? offset = result?.TopicPartitionOffset;
+            if (offset == null)
+            {
+                consumer.SafeCommit(_logger);
+            }
+            else
+            {
+                consumer.SafeCommit([offset], _logger);
+            }
+
+            return Task.CompletedTask;
         }
 
         private async Task ConsumeAsync(
@@ -137,6 +153,8 @@ namespace LantanaGroup.Link.Submission.Listeners
             }
             
             string? facilityId = key?.FacilityId;
+            var stageStopwatch = Stopwatch.StartNew();
+            var patientStatusPublished = false;
             try
             {
                 if (string.IsNullOrEmpty(facilityId))
@@ -149,6 +167,9 @@ namespace LantanaGroup.Link.Submission.Listeners
                     throw new DeadLetterException("Measure IDs not specified.");
                 }
 
+                // SuppressManifest skips only the external copy of manifest.ndjson. Report has already written
+                // the internal manifest, patient files are still copied, and PayloadSubmitted is still produced
+                // so the schedule can reach Submitted.
                 if (_externalBlobStorageSettings.SuppressManifest && value.PayloadType == PayloadType.ReportSchedule)
                 {
                     _logger.LogInformation(
@@ -217,6 +238,33 @@ namespace LantanaGroup.Link.Submission.Listeners
 
                 if (uploaded)
                 {
+                    // Status goes out before PayloadSubmitted. A failed status send retries this
+                    // record, so PayloadSubmitted is not emitted without a status event.
+                    // A repeated status event on that retry is acceptable.
+                    if (SubmissionPatientStatus.IsPatientSubmission(value))
+                    {
+                        stageStopwatch.Stop();
+                        try
+                        {
+                            _patientStatus.PublishSuccess(
+                                key,
+                                value,
+                                correlationId,
+                                stageStopwatch.ElapsedMilliseconds,
+                                headers,
+                                cancellationToken);
+                            patientStatusPublished = true;
+                        }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                        {
+                            throw;
+                        }
+                        catch (Exception ex)
+                        {
+                            throw new TransientException("Failed to publish submission status.", ex);
+                        }
+                    }
+
                     _payloadSubmittedProducer.Produce(
                         correlationId,
                         facilityId,
@@ -227,10 +275,16 @@ namespace LantanaGroup.Link.Submission.Listeners
             }
             catch (TransientException ex)
             {
+                // This attempt will be retried. Do not report the patient as failed yet.
                 _transientExceptionHandler.HandleException(result, ex, facilityId!);
             }
             catch (DeadLetterException ex)
             {
+                if (!patientStatusPublished)
+                {
+                    _patientStatus.PublishTerminalFailure(key, value, headers, ex, ex.Message, cancellationToken);
+                }
+
                 _deadLetterExceptionHandler.HandleException(result, ex, facilityId!);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -239,6 +293,11 @@ namespace LantanaGroup.Link.Submission.Listeners
             }
             catch (Exception ex)
             {
+                if (!patientStatusPublished)
+                {
+                    _patientStatus.PublishTerminalFailure(key, value, headers, ex, ex.Message, cancellationToken);
+                }
+
                 _deadLetterExceptionHandler.HandleException(result, ex, facilityId!);
             }
             finally
@@ -265,13 +324,6 @@ namespace LantanaGroup.Link.Submission.Listeners
             {
                 _logger.LogError(ex, "Failed to produce audit event.");
             }
-        }
-
-        public override void Dispose()
-        {
-            base.Dispose();
-            _consumer.Close();
-            _consumer.Dispose();
         }
     }
 }

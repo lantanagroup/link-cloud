@@ -53,6 +53,12 @@ import {
   SubmissionStatus
 } from '../../../../interfaces/report/report-entry.interface';
 import { scheduleStatusBadgeClass, scheduleStatusLabel } from '../../../../interfaces/report/schedule-status';
+import {
+  downloadBlockedReason,
+  retentionStatusBadgeClass,
+  retentionStatusLabel,
+  retentionStatusMessage
+} from '../../../../interfaces/report/retention-status';
 
 @Component({
   selector: 'app-view-report',
@@ -318,14 +324,37 @@ export class ViewReportComponent implements OnInit {
       dialogTitle: 'Measure Report Details',
       viewOnly: false,
       facilityId: this.facilityId,
-      measureReport: measureReport
+      measureReport: measureReport,
+      // The dialog has no schedule of its own, and its download reads data a cleanup removes.
+      retentionStatus: this.reportSummary?.retentionStatus
     };
 
     this.dialog.open(ViewMeasureReportComponent, dialogConfig);
   }
 
   onDownload() {
+    if (this.downloadBlockedReason) {
+      return;
+    }
     this.facilityViewService.downloadReport(this.facilityId, this.reportId);
+  }
+
+  /** What happened to the report's clinical data, or an empty string when nothing has. */
+  get retentionMessage(): string {
+    return retentionStatusMessage(this.reportSummary?.retentionStatus);
+  }
+
+  get retentionLabel(): string {
+    return retentionStatusLabel(this.reportSummary?.retentionStatus);
+  }
+
+  get retentionBadgeClass(): string {
+    return retentionStatusBadgeClass(this.reportSummary?.retentionStatus);
+  }
+
+  /** Why the report download is unavailable, or an empty string when it is available. */
+  get downloadBlockedReason(): string {
+    return downloadBlockedReason(this.reportSummary?.retentionStatus);
   }
 
   clearFilters(): void {

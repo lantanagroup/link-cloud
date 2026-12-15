@@ -104,6 +104,41 @@ table.
 
 Cutoff-scoped participants never hold back `Scrubbed`. A purged report has no state, because its row is gone.
 
+#### How the status reaches other services, and what refuses on it
+
+Report returns the status on every report schedule it serves, as `retentionStatus`, **by name** (`"Scrubbed"`,
+never `2`). The enum lives in `DotNet/Shared/Application/Enums` and carries its own string converter, because
+Report registers none globally. The Admin BFF copies it onto its report summaries by matching the property
+name, and the Admin UI reads it from both the summaries and the raw `/api/schedules/{id}` passthrough.
+
+The Admin UI shows the status and disables the controls, but the refusal is each service's own. A report in
+`PendingDeletion` or `Scrubbed` gets **409 with Problem Details** saying which of the two it is:
+
+| Request                                                                              | Service     |
+|--------------------------------------------------------------------------------------|-------------|
+| `GET /api/submission/{facilityId}/{reportId}` (with or without `external=true`)        | Submission  |
+| `POST /api/facility/{facilityId}/RegenerateReport` (rerun)                             | Tenant      |
+| `GET /api/measureeval/patient/{facilityId}/{reportId}/{patientId}`                     | MeasureEval |
+| `GET /api/validation/facilities/{facilityId}/reports/{reportId}/results.csv`           | Validation  |
+| `GET /api/validation/facilities/{facilityId}/reports/{reportId}/categories/{id}/issues` | Validation |
+| `GET /api/validation/pre-qual/{facilityId}/{reportId}`                                 | Validation  |
+
+Stored validation counts and summaries are not refused: a scrub keeps them.
+
+Rules every reader follows:
+
+- **A missing or unknown status reads as `None`.** A Report that predates the field does not send it, and
+  cannot have started a cleanup, so a mixed-version rollout stays open rather than refusing everything.
+- **The Java services ask Report with `includeDeleted=true`** (`ReportRetentionGuard` in `Java/shared`), since
+  a soft-deleted report is scrubbed too. A 404 or 400 from Report means there is no cleanup to respect, and
+  the request goes on. Any other failure to ask is a **503**: clinical data is not served on a guess.
+- **The pre-qual report needs the schedule itself**, so it gets it through the guard in one call
+  (`getScheduleWithClinicalData`) rather than asking twice. It gets the same 409 and 503, soft-deleted
+  reports included. The one difference: a 404 or 400 from Report is not passed over, because the report
+  cannot be built without its schedule. That request fails as it did before the guard existed.
+- **The check comes before anything is read or written to the response**, so a refusal is Problem Details
+  and not a half-started download or a misleading "not found".
+
 ## Creating a cleanup
 
 `IRetentionCleanupManager.CreateAsync` records a cleanup. The caller (the retention check, LEGLINK-1273)

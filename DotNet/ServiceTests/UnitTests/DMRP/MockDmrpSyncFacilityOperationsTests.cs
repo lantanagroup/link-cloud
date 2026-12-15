@@ -23,6 +23,7 @@ public class MockDmrpSyncFacilityOperationsTests
 {
     private const string FacilityId = "100";
     private const string OtherFacilityId = "200";
+    private const string OrgId = "17150";
     private const string DqmA = "dqm-A";
     private const string DqmB = "dqm-B";
 
@@ -36,6 +37,7 @@ public class MockDmrpSyncFacilityOperationsTests
     private readonly Mock<IFacilityExistence> _existence = new();
     private readonly Mock<IDmrpReportingPlanSync> _sync = new();
     private readonly Mock<IFacilityReportingPlanManager> _plans = new();
+    private readonly Mock<IFacilityNhsnOrgIdSource> _orgIds = new();
 
     public MockDmrpSyncFacilityOperationsTests()
     {
@@ -194,7 +196,8 @@ public class MockDmrpSyncFacilityOperationsTests
     {
         var sequence = new MockSequence();
         _sync.InSequence(sequence)
-            .Setup(s => s.SyncAsync(FacilityId, Current.Month, Current.Year, It.IsAny<CancellationToken>()))
+            .Setup(s => s.SyncAsync(It.Is<FacilityModel>(f => f.FacilityId == FacilityId), Current.Month,
+                Current.Year, It.IsAny<CancellationToken>()))
             .ReturnsAsync(DmrpSyncResult.Nothing);
         _dmrpOperations.InSequence(sequence)
             .Setup(o => o.UpdateAsync(It.IsAny<FacilityModel>(), It.IsAny<FacilityModel>(),
@@ -203,8 +206,8 @@ public class MockDmrpSyncFacilityOperationsTests
 
         await Update(Facility(monthly: [DqmA]));
 
-        _sync.Verify(s => s.SyncAsync(FacilityId, Current.Month, Current.Year, It.IsAny<CancellationToken>()),
-            Times.Once);
+        _sync.Verify(s => s.SyncAsync(It.Is<FacilityModel>(f => f.FacilityId == FacilityId), Current.Month,
+            Current.Year, It.IsAny<CancellationToken>()), Times.Once);
         _dmrpOperations.Verify(o => o.UpdateAsync(It.IsAny<FacilityModel>(),
             It.Is<FacilityModel>(f => f.ScheduledReports.Monthly.Length == 0), It.IsAny<CancellationToken>()),
             Times.Once);
@@ -292,6 +295,50 @@ public class MockDmrpSyncFacilityOperationsTests
     }
 
     [Fact]
+    public async Task CreateAsync_FacilityWithOrgId_EnrollsUnderTheOrgId()
+    {
+        var facility = Facility(monthly: [DqmA]);
+        facility.NhsnOrgId = OrgId;
+
+        await CreateOperations().CreateAsync(facility);
+
+        Assert.Equal(["MSC/HOB/Y", "MSC/HOB2/Y"], _mock.Measures(OrgId, Current.Month, Current.Year));
+        Assert.Empty(_mock.Measures(FacilityId, Current.Month, Current.Year));
+    }
+
+    /// <summary>
+    /// The org id being saved, not the one on record: an update that sets it must enroll and sync under it.
+    /// </summary>
+    [Fact]
+    public async Task UpdateAsync_FacilityWithOrgId_EnrollsAndSyncsUnderTheOrgIdBeingSaved()
+    {
+        var updated = Facility(monthly: [DqmA]);
+        updated.NhsnOrgId = OrgId;
+
+        await Update(updated);
+
+        Assert.Equal(["MSC/HOB/Y", "MSC/HOB2/Y"], _mock.Measures(OrgId, Current.Month, Current.Year));
+        Assert.Empty(_mock.Measures(FacilityId, Current.Month, Current.Year));
+        _sync.Verify(s => s.SyncAsync(It.Is<FacilityModel>(f => f.FacilityId == FacilityId && f.NhsnOrgId == OrgId),
+            Current.Month, Current.Year, It.IsAny<CancellationToken>()), Times.Once);
+        _orgIds.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task DeleteAsync_FacilityWithOrgId_ClearsTheEntriesUnderTheOrgId()
+    {
+        _orgIds.Setup(s => s.GetNhsnOrgIdAsync(FacilityId, It.IsAny<CancellationToken>())).ReturnsAsync(OrgId);
+        SeedBothPeriods(OrgId, "MSC", "HOB");
+        SeedBothPeriods(OtherFacilityId, "MSC", "HOB");
+
+        await CreateOperations().DeleteAsync(FacilityId);
+
+        _dmrpOperations.Verify(o => o.DeleteAsync(FacilityId, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.DoesNotContain(_mock.Entries, e => e.FacilityId == OrgId);
+        Assert.Contains(_mock.Entries, e => e.FacilityId == OtherFacilityId);
+    }
+
+    [Fact]
     public async Task SoftDeleteAndRestore_LeaveTheMockAlone()
     {
         SeedBothPeriods(FacilityId, "MSC", "HOB");
@@ -315,7 +362,8 @@ public class MockDmrpSyncFacilityOperationsTests
             _periods.Object,
             _existence.Object,
             _sync.Object,
-            _plans.Object);
+            _plans.Object,
+            _orgIds.Object);
 
     private Task Update(FacilityModel updated) => CreateOperations().UpdateAsync(Facility(), updated);
 

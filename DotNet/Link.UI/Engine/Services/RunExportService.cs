@@ -506,6 +506,7 @@ public sealed class RunExportService : IRunExportService
         }
 
         await AppendRawDomainAsync(sb, runId, "validatorResults", "Raw validator results", ct);
+        await AppendRawDomainAsync(sb, runId, "vaas", "VaaS rubric execution evidence", ct);
         return sb.ToString();
     }
 
@@ -863,6 +864,7 @@ public sealed class RunExportService : IRunExportService
                 "acquisitionSummary" => (await _snapshotStore.GetDomainAsync<PipelineDataReader.AcquisitionSummaryInfo>(runId, domain, ct))?.Data,
                 "measureResources"   => (await _snapshotStore.GetDomainAsync<List<PipelineDataReader.PatientResourceTypeCount>>(runId, domain, ct))?.Data,
                 "validatorResults"   => (await _snapshotStore.GetDomainAsync<List<PipelineSummarySnapshotBuilder.ValidatorResultSnapshot>>(runId, domain, ct))?.Data,
+                "vaas" => (await _snapshotStore.GetDomainAsync<VaasEvidenceSnapshot>(runId, domain, ct))?.Data,
                 _                    => null
             };
 

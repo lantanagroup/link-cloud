@@ -204,6 +204,8 @@ public class FacilityServiceClient : LinkApiClientBase, IFacilityServiceClient
         string? sortOrder = null,
         int pageSize = 10,
         int pageNumber = 1,
+        string? search = null,
+        bool includeDeleted = false,
         CancellationToken cancellationToken = default)
     {
         var req = Request("/Facility")
@@ -215,6 +217,10 @@ public class FacilityServiceClient : LinkApiClientBase, IFacilityServiceClient
             req = req.SetQueryParam("sortBy", sortBy);
         if (!string.IsNullOrWhiteSpace(sortOrder))
             req = req.SetQueryParam("sortOrder", sortOrder);
+        if (!string.IsNullOrWhiteSpace(search))
+            req = req.SetQueryParam("facilityName", search.Trim());
+        if (includeDeleted)
+            req = req.SetQueryParam("includeDeleted", true);
         return SendAsync<PagedConfigModel<FacilityModel>>(() => req.GetAsync(cancellationToken: cancellationToken));
     }
 

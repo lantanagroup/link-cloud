@@ -6,6 +6,7 @@ using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using LantanaGroup.Link.Report.Domain.Enums;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Models;
 using Microsoft.EntityFrameworkCore;
 
@@ -46,6 +47,14 @@ public partial class ReportSchedule
     [StringLength(1024)]
     public string PayloadRootUri { get; set; }
 
+    /// <summary>
+    /// The NHSN org id the report submits under, fixed when the schedule is created: the facility's
+    /// org id then, or its facility id when it had none. Null for schedules created before this column
+    /// existed, which resolve it from the facility as they go.
+    /// </summary>
+    [StringLength(100)]
+    public string? NhsnOrgId { get; set; }
+
     public ScheduleStatus Status { get; set; }
 
     public bool? IsDeleted { get; set; }
@@ -79,4 +88,5 @@ public partial class ReportSchedule
 
     [InverseProperty("ReportSchedule")]
     public virtual ICollection<ScheduleReportType> ReportTypes { get; set; } = new List<ScheduleReportType>();
+    public ReportStatus? ReportStatus { get; set; } = Shared.Application.Enums.Reporting.ReportStatus.Pending;
 }

@@ -42,6 +42,26 @@ describe('SubPreQualReportComponent', () => {
     expect(reports.downloadValidationResults).toHaveBeenCalledWith('facility-1', 'report-1');
   });
 
+  // LEGLINK-1216: the stored counts stay, the findings behind them do not.
+  ['Scrubbed', 'PendingDeletion'].forEach(retentionStatus => {
+    it(`keeps the counts but not the download once the clinical data is ${retentionStatus}`, () => {
+      reports.getReportSummary.and.returnValue(of({id: 'report-1', retentionStatus} as any));
+      component.ngOnInit();
+      expect(component.retentionMessage).toContain('clinical data');
+      expect(component.downloadBlockedReason).toContain('Unavailable');
+      expect(component.categoryCounts[0].issues).toBe(3825417);
+      component.downloadReport();
+      expect(reports.downloadValidationResults).not.toHaveBeenCalled();
+    });
+  });
+
+  it('shows no retention notice for a report that has never been in a cleanup', () => {
+    reports.getReportSummary.and.returnValue(of({id: 'report-1', retentionStatus: 'None'} as any));
+    component.ngOnInit();
+    expect(component.retentionMessage).toBe('');
+    expect(component.downloadBlockedReason).toBe('');
+  });
+
   it('keeps report details and download available when stored counts are missing', () => {
     reports.getReportCategoryCounts.and.returnValue(throwError(() => ({status: 404})));
     component.ngOnInit();

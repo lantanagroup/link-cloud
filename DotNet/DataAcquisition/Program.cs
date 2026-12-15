@@ -35,6 +35,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
 
 RegisterServices(builder);
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 SetupMiddleware(app);
 
@@ -68,9 +69,8 @@ static void RegisterServices(WebApplicationBuilder builder)
     // Add services to the container.
     // Additional configuration is required to successfully run gRPC on macOS.
     // For instructions on how to configure Kestrel and gRPC clients on macOS, visit https://go.microsoft.com/fwlink/?linkid=2099682
-    builder.Services.AddControllers(
-        options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true
-        ).AddJsonOptions(options =>
+    builder.Services.AddControllers(options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true)
+        .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull;
         options.JsonSerializerOptions.PropertyNameCaseInsensitive = true;
@@ -152,7 +152,8 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddHealthChecks()
         .AddCheck<DatabaseHealthCheck<DataAcquisitionDbContext>>(HealthCheckNames.SqlServerDatabase)
         .AddCheck<ResourceCacheHealthCheck>(HealthCheckNames.ResourceCache)
-        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString());
+        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString())
+        .AddKafkaListenersHealthCheck(builder.Configuration);
 
     builder.Services.AddSingleton(TimeProvider.System);
     builder.Services.AddSingleton<IDataAcquisitionServiceMetrics, DataAcquisitionServiceMetrics>();
@@ -164,18 +165,11 @@ static void RegisterServices(WebApplicationBuilder builder)
 
 static void SetupMiddleware(WebApplication app)
 {
+    app.UseApiProblemDetails();
+
     app.ConfigureSwagger();
 
     app.AutoMigrateEF<DataAcquisitionDbContext>();
-
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
-        app.UseExceptionHandler();
-    }
 
     app.UseRoutingWithLegacyRoutePrefix();
     app.UseCors(CorsSettings.DefaultCorsPolicyName);
@@ -210,6 +204,7 @@ static void SetupMiddleware(WebApplication app)
     {
         ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse,
     });
+    app.MapLivenessHealthChecks(UIResponseWriter.WriteHealthCheckUIResponse);
     app.MapInfo(Assembly.GetExecutingAssembly(), app.Configuration, "data-acquisition");
 }
 

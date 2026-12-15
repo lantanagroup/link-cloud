@@ -39,6 +39,13 @@ variables:
     value:  'qa2'
   ${{ if eq(parameters.environment, 'scale-qa3') }}:
     value:  'qa3'
+# The service CD pipelines tag release-branch images release-<version>-<commit> and every other
+# branch <branch>-<commit>; both the image check and the deploy must use the same name.
+- name: imageTagPrefix
+  ${{ if startsWith(variables['Build.SourceBranch'], 'refs/heads/release/') }}:
+    value: 'release-$(Build.SourceBranchName)'
+  ${{ if not(startsWith(variables['Build.SourceBranch'], 'refs/heads/release/')) }}:
+    value: '$(Build.SourceBranchName)'
 
 jobs:
 
@@ -178,7 +185,7 @@ jobs:
         set -e
 
         GIT_COMMIT=$(git rev-parse --short=8 HEAD | tr -d '\r\n')
-        IMAGE_TAG="$(Build.SourceBranchName)-${GIT_COMMIT}"
+        IMAGE_TAG="$(imageTagPrefix)-${GIT_COMMIT}"
 
         echo "Git commit: ${GIT_COMMIT}"
         echo "Image tag:  ${IMAGE_TAG}"
@@ -350,7 +357,7 @@ jobs:
         kubernetesCluster: '$(kube_clustername)'
         namespace: '$(kube_namespace)'
         command: set
-        arguments: 'image -n $(kube_namespace) deployment $(serviceName)-deploy $(containerName)=$(containerRegistry)/link-$(repoName):$(Build.SourceBranchName)-$(GIT_COMMIT)'
+        arguments: 'image -n $(kube_namespace) deployment $(serviceName)-deploy $(containerName)=$(containerRegistry)/link-$(repoName):$(imageTagPrefix)-$(GIT_COMMIT)'
 
     - task: Bash@3
       displayName: 'Site Validation for $(serviceName)'

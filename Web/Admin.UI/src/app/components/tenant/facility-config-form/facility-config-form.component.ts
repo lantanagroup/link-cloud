@@ -160,6 +160,7 @@ export class FacilityConfigFormComponent implements OnInit, OnChanges {
       {
         facilityId: new FormControl('', [Validators.required, facilityIdConditionalValidator(this.appConfig?.allowAlphaNumericFacilityId ?? true)]),
         facilityName: new FormControl('', Validators.required),
+        nhsnOrgId: new FormControl('', Validators.pattern(/^[0-9]{5}$/)),
         timeZone: new FormControl('', Validators.required),
         vendor: new FormControl<IVendorVersion | null>(null),
         monthlyReports: new FormControl([]),
@@ -198,6 +199,9 @@ export class FacilityConfigFormComponent implements OnInit, OnChanges {
 
       this.facilityNameControl.setValue(this.item.facilityName);
       this.facilityNameControl.updateValueAndValidity();
+
+      this.nhsnOrgIdControl.setValue(this.item.nhsnOrgId ?? '');
+      this.nhsnOrgIdControl.updateValueAndValidity();
 
       this.timeZoneControl.setValue(this.item.timeZone);
       this.timeZoneControl.updateValueAndValidity();
@@ -239,6 +243,9 @@ export class FacilityConfigFormComponent implements OnInit, OnChanges {
       this.facilityNameControl.setValue(this.item.facilityName);
       this.facilityNameControl.updateValueAndValidity();
 
+      this.nhsnOrgIdControl.setValue(this.item.nhsnOrgId ?? '');
+      this.nhsnOrgIdControl.updateValueAndValidity();
+
       this.timeZoneControl.setValue(this.item.timeZone);
       this.timeZoneControl.updateValueAndValidity();
 
@@ -263,6 +270,7 @@ export class FacilityConfigFormComponent implements OnInit, OnChanges {
     if (viewOnly) {
       this.facilityIdControl.disable();
       this.facilityNameControl.disable();
+      this.nhsnOrgIdControl.disable();
       this.timeZoneControl.disable();
       this.vendorControl.disable();
       this.monthlyReportsControl.disable();
@@ -271,6 +279,7 @@ export class FacilityConfigFormComponent implements OnInit, OnChanges {
     } else {
       this.facilityIdControl.enable();
       this.facilityNameControl.enable();
+      this.nhsnOrgIdControl.enable();
       this.timeZoneControl.enable();
       this.vendorControl.enable();
       this.monthlyReportsControl.enable();
@@ -291,6 +300,10 @@ export class FacilityConfigFormComponent implements OnInit, OnChanges {
 
   get facilityNameControl(): FormControl {
     return this.facilityConfigForm.get('facilityName') as FormControl;
+  }
+
+  get nhsnOrgIdControl(): FormControl {
+    return this.facilityConfigForm.get('nhsnOrgId') as FormControl;
   }
 
   get timeZoneControl(): FormControl {
@@ -326,6 +339,11 @@ export class FacilityConfigFormComponent implements OnInit, OnChanges {
     this.facilityIdControl.updateValueAndValidity();
   }
 
+  clearNhsnOrgId(): void {
+    this.nhsnOrgIdControl.setValue('');
+    this.nhsnOrgIdControl.updateValueAndValidity();
+  }
+
   clearFacilityName(): void {
     this.facilityNameControl.setValue('');
     this.facilityNameControl.updateValueAndValidity();
@@ -350,7 +368,14 @@ export class FacilityConfigFormComponent implements OnInit, OnChanges {
       let scheduledReports: { daily: string[], monthly: string[], weekly: string[] } = {"daily": dailyReports, "monthly": monthlyReports, "weekly": weeklyReports};
 
       if(this.formMode == FormMode.Create) {
-        this.tenantService.createFacility(this.facilityIdControl.value, this.facilityNameControl.value, this.timeZoneControl.value, scheduledReports, this.vendorControl.value).subscribe({
+        this.tenantService.createFacility(
+          this.facilityIdControl.value,
+          this.facilityNameControl.value,
+          this.timeZoneControl.value,
+          scheduledReports,
+          this.vendorControl.value,
+          this.nhsnOrgIdControl.value
+        ).subscribe({
           next: (response) => {
             if (response) {
               this.submittedConfiguration.emit({id: response.id, message: "Facility Created"});
@@ -362,7 +387,15 @@ export class FacilityConfigFormComponent implements OnInit, OnChanges {
         });
       }
       else if(this.formMode == FormMode.Edit) {
-        this.tenantService.updateFacility(this.item.id ?? '', this.facilityIdControl.value, this.facilityNameControl.value, this.timeZoneControl.value, scheduledReports, this.vendorControl.value).subscribe( {
+        this.tenantService.updateFacility(
+          this.item.id ?? '',
+          this.facilityIdControl.value,
+          this.facilityNameControl.value,
+          this.timeZoneControl.value,
+          scheduledReports,
+          this.vendorControl.value,
+          this.nhsnOrgIdControl.value
+        ).subscribe( {
           next: (response) => {
             this.submittedConfiguration.emit({id:  this.item.id ?? '', message: "Facility Updated"});
           },

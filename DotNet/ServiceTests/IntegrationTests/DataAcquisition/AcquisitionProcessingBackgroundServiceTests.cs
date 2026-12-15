@@ -15,6 +15,7 @@ using Confluent.Kafka;
 using LantanaGroup.Link.Shared.Application.Models.Mapping;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using LantanaGroup.Link.Shared.Application.Models.ResourceCache;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -232,6 +233,9 @@ public class AcquisitionProcessorBackgroundServiceTests
         _fixture.ResourceCacheMock
             .Setup(c => c.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<Hl7.Fhir.Model.DomainResource>());
+        _fixture.ResourceCacheMock
+            .Setup(c => c.GetWithSourceAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ResourceCacheRead([], ServedFromCache: false));
 
         var tailProducedSignal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _fixture.ResourcesAcquiredProducerMock.Reset();
@@ -268,7 +272,10 @@ public class AcquisitionProcessorBackgroundServiceTests
         }
 
         Assert.Equal(RequestStatus.NotReportable, status);
-        Assert.True(tailProduced, "Expected the tail ResourcesAcquired message to be produced.");
+        Assert.True(tailProduced, "Expected the tail ResourcesAcquired message to be produced. Worker logs:"
+            + Environment.NewLine + string.Join(Environment.NewLine, loggerMock.Invocations
+                .Where(invocation => invocation.Method.Name == nameof(ILogger.Log))
+                .Select(invocation => $"{invocation.Arguments[0]}: {invocation.Arguments[2]} {invocation.Arguments[3]}")));
         _fixture.ResourcesAcquiredProducerMock.Verify(
             p => p.ProduceAsync(
                 It.IsAny<string>(),

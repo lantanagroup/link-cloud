@@ -11,15 +11,24 @@ namespace LantanaGroup.Link.Sdk.Clients;
 public class NotificationServiceClient : LinkApiClientBase, INotificationServiceClient
 {
     public NotificationServiceClient(
-        IOptions<ServiceRegistry> serviceRegistry,
+        string? serviceRootUrl,
         IOptions<BackendAuthenticationServiceExtension.LinkBearerServiceOptions> bearerOptions,
         IOptions<LinkTokenServiceSettings> tokenServiceSettings,
         ICreateSystemToken tokenService)
-        : base(
-            serviceRegistry.Value.NotificationServiceApiUrl
-                ?? throw new InvalidOperationException("Notification service URL is not configured in ServiceRegistry."),
-            bearerOptions, tokenServiceSettings, tokenService)
+        : base(ApiRoot(serviceRootUrl), bearerOptions, tokenServiceSettings, tokenService)
     { }
+
+    /// <summary>
+    /// The notification service is not in ServiceRegistry. Callers that still have a root URL
+    /// append <c>/api</c> the way the old registry property did.
+    /// </summary>
+    private static string ApiRoot(string? serviceRootUrl)
+    {
+        if (string.IsNullOrWhiteSpace(serviceRootUrl))
+            throw new InvalidOperationException("Notification service URL is not configured.");
+
+        return serviceRootUrl.TrimEnd('/') + "/api";
+    }
 
     /// <summary>Sends this client's calls through Admin.BFF with the same relative paths.</summary>
     public NotificationServiceClient(

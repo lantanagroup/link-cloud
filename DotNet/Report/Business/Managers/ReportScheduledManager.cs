@@ -14,6 +14,7 @@ using LantanaGroup.Link.Shared.Application.Utilities;
 using LinqKit;
 using Microsoft.EntityFrameworkCore;
 using System.Linq.Expressions;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 
 namespace LantanaGroup.Link.Report.Domain.Managers
 {
@@ -24,6 +25,10 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         Task<ReportScheduleModel> UpdateAsync(ReportScheduleModel model, CancellationToken cancellationToken);
 
         Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken);
+        Task<ReportScheduleModel> AddWithStatusRefreshAsync(ReportScheduleModel model, CancellationToken cancellationToken);
+
+        /// <summary>Stages a status refresh request for each supplied schedule ID for the caller to persist with its changes.</summary>
+        void RequestStatusRefresh(params Guid[] reportScheduleIds);
 
         Task<List<ReportScheduleModel>> FindAsync(Expression<Func<ReportSchedule, bool>> predicate, CancellationToken cancellationToken = default);
 
@@ -31,13 +36,18 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
         Task<ReportScheduleModel> SingleAsync(Expression<Func<ReportSchedule, bool>> predicate, CancellationToken cancellationToken = default);
 
+        /// <param name="stuckBefore">
+        /// When set, only stuck reports are returned: not finished, not soft-deleted (whatever
+        /// <paramref name="includeDeleted"/> says), and with both the reporting period end and the creation
+        /// date strictly before this moment. Pass <see cref="StuckReportRule.Cutoff"/>.
+        /// </param>
         Task<PagedConfigModel<ReportScheduleModel>> SearchAsync(
             string? facilityId, Frequency? frequency, string? reportType,
             DateTime? reportStartDate, DateTime? reportEndDate,
             ScheduleStatus[]? statuses, bool? endOfReportPeriodJobHasRun,
             bool includeDeleted, string? sortBy, SortOrder? sortOrder,
             int pageSize, int pageNumber, CancellationToken cancellationToken = default,
-            DateOnly? createDate = null, Guid? id = null);
+            DateOnly? createDate = null, Guid? id = null, DateTimeOffset? stuckBefore = null);
 
         Task<ReportActivityCounts> GetActivityCountsAsync(
             int days,
@@ -97,10 +107,13 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     AdHocType = r.AdHocType,
                     Frequency = r.Frequency,
                     PayloadRootUri = r.PayloadRootUri,
+                    NhsnOrgId = r.NhsnOrgId,
                     Status = r.Status,
+                    ReportStatus = r.ReportStatus,
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
                     SoftDeletedDate = r.SoftDeletedDate,
+                    RetentionStatus = r.RetentionStatus,
                     ReportTypes = r.ReportTypes.Select(rt => rt.ReportType).ToList()
                 })
                 .FirstOrDefaultAsync(cancellationToken);
@@ -124,10 +137,13 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     AdHocType = r.AdHocType,
                     Frequency = r.Frequency,
                     PayloadRootUri = r.PayloadRootUri,
+                    NhsnOrgId = r.NhsnOrgId,
                     Status = r.Status,
+                    ReportStatus = r.ReportStatus,
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
                     SoftDeletedDate = r.SoftDeletedDate,
+                    RetentionStatus = r.RetentionStatus,
                     ReportTypes = r.ReportTypes.Select(rt => rt.ReportType).ToList()
                 })
                 .ToListAsync(cancellationToken);
@@ -157,10 +173,13 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     AdHocType = r.AdHocType,
                     Frequency = r.Frequency,
                     PayloadRootUri = r.PayloadRootUri,
+                    NhsnOrgId = r.NhsnOrgId,
                     Status = r.Status,
+                    ReportStatus = r.ReportStatus,
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
                     SoftDeletedDate = r.SoftDeletedDate,
+                    RetentionStatus = r.RetentionStatus,
                     ReportTypes = r.ReportTypes.Select(rt => rt.ReportType).ToList()
                 })
                 .SingleOrDefaultAsync(cancellationToken);
@@ -182,11 +201,19 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             entity.ReportStartDate = model.ReportStartDate;
             entity.ReportEndDate = model.ReportEndDate;
             entity.SubmitReportDateTime = model.SubmitReportDateTime;
+            var enableSubmissionChanged = entity.EnableSubmission != model.EnableSubmission;
             entity.EnableSubmission = model.EnableSubmission;
+            var wasClosed = entity.EndOfReportPeriodJobHasRun;
+            var closesInThisUpdate = !wasClosed && model.EndOfReportPeriodJobHasRun;
+            if (closesInThisUpdate || (wasClosed && enableSubmissionChanged))
+            {
+                RequestStatusRefresh(entity.Id);
+            }
             entity.EndOfReportPeriodJobHasRun = model.EndOfReportPeriodJobHasRun;
             entity.AdHocType = model.AdHocType;
             entity.Frequency = model.Frequency;
             entity.PayloadRootUri = model.PayloadRootUri;
+            entity.NhsnOrgId = model.NhsnOrgId;
             entity.Status = model.Status;
             // Only delete/restore operations change deletion state; this model may be stale.
             StampCompletedDate(entity, now);
@@ -211,16 +238,35 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             return await SingleAsync(r => r.Id == model.Id, cancellationToken);
         }
 
-        public async Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken)
+        public void RequestStatusRefresh(params Guid[] reportScheduleIds)
         {
-            using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+            ArgumentNullException.ThrowIfNull(reportScheduleIds);
+            _context.ReportScheduleStatusRefreshRequest.AddRange(reportScheduleIds.Select(scheduleId =>
+                new ReportScheduleStatusRefreshRequest { ReportScheduleId = scheduleId }));
+        }
 
-            try
+        public Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken)
+            => AddAsync(model, requestStatusRefresh: false, cancellationToken);
+
+        public Task<ReportScheduleModel> AddWithStatusRefreshAsync(ReportScheduleModel model, CancellationToken cancellationToken)
+            => AddAsync(model, requestStatusRefresh: true, cancellationToken);
+
+        private async Task<ReportScheduleModel> AddAsync(
+            ReportScheduleModel model, bool requestStatusRefresh, CancellationToken cancellationToken)
+        {
+            var scheduleId = model.Id == Guid.Empty ? Guid.NewGuid() : model.Id;
+            var createdAt = DateTime.UtcNow;
+            // An ID from the incoming request could also be used by a competing creation.
+            Func<CancellationToken, Task<bool>>? verifySucceeded = model.Id == Guid.Empty || model.GeneratedCreationId == scheduleId
+                ? token => _context.ReportSchedule.AsNoTracking().AnyAsync(schedule => schedule.Id == scheduleId, token)
+                : null;
+
+            await _context.ExecuteInTransactionAsync(async token =>
             {
                 var entity = new ReportSchedule
                 {
-                    Id = model.Id == Guid.Empty ? Guid.NewGuid() : model.Id,
-                    CreateDate = DateTime.UtcNow,
+                    Id = scheduleId,
+                    CreateDate = createdAt,
                     FacilityId = model.FacilityId,
                     ReportStartDate = model.ReportStartDate,
                     ReportEndDate = model.ReportEndDate,
@@ -230,6 +276,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     AdHocType = model.AdHocType,
                     Frequency = model.Frequency,
                     PayloadRootUri = model.PayloadRootUri,
+                    NhsnOrgId = model.NhsnOrgId,
                     Status = model.Status,
                     IsDeleted = model.IsDeleted
                 };
@@ -239,21 +286,16 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     entity.ReportTypes.Add(new ScheduleReportType { ReportType = type });
                 }
 
-                await _context.AddAsync(entity, cancellationToken);
-                await _context.SaveChangesAsync(cancellationToken);
+                await _context.AddAsync(entity, token);
+                if (requestStatusRefresh)
+                    RequestStatusRefresh(scheduleId);
+                await _context.SaveChangesAsync(token);
 
-                await _reportPopulationManager.AddWithReportScheduleAsync(model, cancellationToken);
+                await _reportPopulationManager.AddWithReportScheduleAsync(ReportScheduleModel.FromEntity(entity), token);
+                return scheduleId;
+            }, cancellationToken, verifySucceeded: verifySucceeded);
 
-                await transaction.CommitAsync();
-
-                return await SingleAsync(r => r.Id == entity.Id);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error adding new ReportSchedule");
-                await transaction.RollbackAsync();
-                throw;
-            }
+            return await SingleAsync(schedule => schedule.Id == scheduleId, cancellationToken);
         }
 
         public async Task<PagedConfigModel<ReportScheduleModel>> SearchAsync(
@@ -262,9 +304,23 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             ScheduleStatus[]? statuses, bool? endOfReportPeriodJobHasRun,
             bool includeDeleted, string? sortBy, SortOrder? sortOrder,
             int pageSize, int pageNumber, CancellationToken cancellationToken = default,
-            DateOnly? createDate = null, Guid? id = null)
+            DateOnly? createDate = null, Guid? id = null, DateTimeOffset? stuckBefore = null)
         {
             Expression<Func<ReportSchedule, bool>> predicate = x => true;
+
+            if (stuckBefore.HasValue)
+            {
+                // "The later of the two dates is before the cutoff" is the same as "both are before it", which
+                // needs no date arithmetic in SQL. CreateDate is stored in UTC without an offset.
+                var terminalStatuses = ScheduleStatusExtensions.TerminalStatuses;
+                var cutoff = stuckBefore.Value.ToUniversalTime();
+                var cutoffUtc = cutoff.UtcDateTime;
+
+                predicate = predicate.And(q => !terminalStatuses.Contains(q.Status)
+                                               && (!q.IsDeleted.HasValue || q.IsDeleted == false)
+                                               && q.ReportEndDate < cutoff
+                                               && q.CreateDate < cutoffUtc);
+            }
 
             if (id.HasValue)
                 predicate = predicate.And(q => q.Id == id.Value);
@@ -316,10 +372,13 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     AdHocType = r.AdHocType,
                     Frequency = r.Frequency,
                     PayloadRootUri = r.PayloadRootUri,
+                    NhsnOrgId = r.NhsnOrgId,
                     Status = r.Status,
+                    ReportStatus = r.ReportStatus,
                     IsDeleted = r.IsDeleted,
                     CompletedDate = r.CompletedDate,
                     SoftDeletedDate = r.SoftDeletedDate,
+                    RetentionStatus = r.RetentionStatus,
                     ReportTypes = r.ReportTypes.Select(rt => rt.ReportType).ToList()
                 });
 
@@ -432,6 +491,10 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 r.ModifyDate = now.UtcDateTime;
                 // Scheduled reports have not finished, so the delete date is their retention clock.
                 r.SoftDeletedDate = deleted ? now : null;
+                if (!deleted)
+                {
+                    RequestStatusRefresh(r.Id);
+                }
             }
 
             // The reports are tracked, so SaveChanges writes only the columns set above. Update would write every
@@ -475,6 +538,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     else
                     {
                         r.SoftDeletedDate = null;
+                        RequestStatusRefresh(r.Id);
                     }
                 }
 
@@ -562,6 +626,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             entity.IsDeleted = false;
             entity.ModifyDate = DateTime.UtcNow;
             entity.SoftDeletedDate = null;
+            RequestStatusRefresh(entity.Id);
             await _context.SaveChangesAsync(cancellationToken);
         }
 
@@ -574,7 +639,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 int pageNumber,
                 CancellationToken cancellationToken = default)
         {
-                var query = CreateReportSummaryQuery();
+                var query = CreateReportSummaryQuery(_context.ReportSchedule);
 
                 if (!string.IsNullOrWhiteSpace(facilityId))
                     query = query.Where(summary => summary.FacilityId == facilityId);
@@ -613,13 +678,14 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             if (!Guid.TryParse(reportScheduleId, out var parsedReportScheduleId))
                 return null;
 
-            return await CreateReportSummaryQuery()
-                .FirstOrDefaultAsync(summary => summary.ReportScheduleId == parsedReportScheduleId.ToString(), cancellationToken);
+            return await CreateReportSummaryQuery(
+                    _context.ReportSchedule.Where(schedule => schedule.Id == parsedReportScheduleId))
+                .FirstOrDefaultAsync(cancellationToken);
             }
 
-            private IQueryable<ReportSummaryApiModel> CreateReportSummaryQuery()
+            private static IQueryable<ReportSummaryApiModel> CreateReportSummaryQuery(IQueryable<ReportSchedule> schedules)
             {
-                    return _context.ReportSchedule
+                    return schedules
                         .Select(reportSchedule => new ReportSummaryApiModel
                     {
                             ReportScheduleId = reportSchedule.Id.ToString(),
@@ -636,6 +702,9 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                                       reportSchedule.Status == ScheduleStatus.EndOfPeriod
                                     ? ReportStatus.Pending
                                     : ReportStatus.Unknown,
+                            ReportStatus = reportSchedule.IsDeleted == true
+                                ? LifecycleReportStatus.Canceled
+                                : reportSchedule.ReportStatus,
                             PatientCount = reportSchedule.ReportEntries.Count(),
                             InitialPopulationCount = reportSchedule.ReportPopulations
                                 .SelectMany(reportPopulation => reportPopulation.GroupPopulations)

@@ -37,7 +37,7 @@
 # read this block (DotNet/LocalDev/DevStackImages.cs). The .NET test job's pre-pull steps
 # read the sql and azurite lines from it too. Change a tag here only.
 x-dev-images:
-  sql: &dev-sql-image mcr.microsoft.com/mssql/server:2022-CU28-ubuntu-22.04
+  sql: &dev-sql-image mcr.microsoft.com/mssql/server:2022-CU27-GDR2-ubuntu-22.04
   mongo: &dev-mongo-image mongo:6-jammy
   redis: &dev-redis-image redis:6.2-alpine
   azurite: &dev-azurite-image mcr.microsoft.com/azure-storage/azurite:3.35.0
@@ -338,6 +338,8 @@ services:
       - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
     volumes:
       - .docker/grafana.yml:/etc/grafana/provisioning/datasources/ds.yaml
+      - .docker/grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/link.yaml
+      - ./dashboards:/var/lib/grafana/dashboards:ro
     networks:
       - link-nw
       
@@ -467,6 +469,7 @@ services:
     container_name: link-account
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
+      Telemetry__DeploymentEnvironment: local
       KafkaConnection__SaslUsername: ${KAFKA_SASL_CLIENT_USER}
       KafkaConnection__SaslPassword: ${KAFKA_SASL_CLIENT_PASSWORD}
       ConnectionStrings__DatabaseConnection: Server=tcp:mssql,1433; Initial Catalog=link-account;Persist Security Info=False;User ID=sa;Password=${LINK_DB_PASS};MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=True;Connection Timeout=30;
@@ -496,6 +499,7 @@ services:
     container_name: link-admin-bff
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
+      Telemetry__DeploymentEnvironment: local
       Authentication__EnableAnonymousAccess: ${LOCAL_AUTH_ENABLE_ANONYMOUS_ACCESS:-true}
       Authentication__DefaultChallengeScheme: "link_cookie"
       Authentication__Schemas__Oauth2__Enabled: ${LOCAL_AUTH_ENABLE_OAUTH2:-false}
@@ -550,7 +554,7 @@ services:
       EnableSwagger: "true"
       ConnectionStrings__DatabaseConnection: Server=tcp:mssql,1433;Initial Catalog=link-nhsn-app-bff;Persist Security Info=False;User ID=sa;Password=${LINK_DB_PASS};MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=True;Connection Timeout=30;
       NhsnJwt__Issuer: "https://docker-nhsn-app.example.org"
-      NhsnJwt__PublicCertificatePem: "-----BEGIN CERTIFICATE-----\nMIIB3DCCAYGgAwIBAgIUObyb9ja4QmXXTPwxebJLlhIww3kwCgYIKoZIzj0EAwIwLTErMCkGA1UEAwwiTkhTTiBBcHAgRG9ja2VyIFB1YmxpYyBDZXJ0aWZpY2F0ZTAeFw0yNjA3MjAyMTU3MDZaFw0zNjA3MTcyMTU3MDZaMC0xKzApBgNVBAMMIk5IU04gQXBwIERvY2tlciBQdWJsaWMgQ2VydGlmaWNhdGUwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAQNoNqXozIM+J/ZIq6fa/vhsayZ+GlYE2kQAYPpDGfo3boxro6EDvNAj5D+EbY5650CZZhBQTin3r3Ahk6/nNk2o38wfTAdBgNVHQ4EFgQUibv8wUiYJ0f2WlW4B77hwQoXOyMwHwYDVR0jBBgwFoAUibv8wUiYJ0f2WlW4B77hwQoXOyMwDAYDVR0TAQH/BAIwADAOBgNVHQ8BAf8EBAMCB4AwHQYDVR0lBBYwFAYIKwYBBQUHAwIGCCsGAQUFBwMBMAoGCCqGSM49BAMCA0kAMEYCIQDDijBXksQqxiOhRCC8j47ufj3sfUO3EFoy2FqHfq7clQIhAPkG+Qqvk4ZQWIGX5BGi8cAUxGHSUDjvnUhSA2xYXR08\n-----END CERTIFICATE-----"
+      NhsnJwt__PublicKeyPem: "-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEDaDal6MyDPif2SKun2v74bGsmfhp\nWBNpEAGD6Qxn6N26Ma6OhA7zQI+Q/hG2OeudAmWYQUE4p969wIZOv5zZNg==\n-----END PUBLIC KEY-----\n"
       ReportBlobStorage__ConnectionString: ${AZURITE_CONNECTION_STRING}
     ports:
       - "8079:8079"
@@ -580,7 +584,7 @@ services:
     environment:
       PORT: 8090
       NHSN_APP_UI_DEFAULT_JWT_ISSUER: https://docker-nhsn-app.example.org
-      NHSN_APP_UI_DEFAULT_JWT_KEY_ID: '399E34CBAADFE1B9EBF3484198B5B451C6FD3800'
+      NHSN_APP_UI_DEFAULT_JWT_KEY_ID: 'gNg6T32OsozKx8NaIqGcMZzlHltt8Be-c7luNWDEPaU'
       NHSN_APP_UI_DEFAULT_JWT_PRIVATE_KEY_PEM: '-----BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg8bBAWSvX80TrIXvT\niuwm0MhA2Babh4aomKZtnoszZfihRANCAAQNoNqXozIM+J/ZIq6fa/vhsayZ+GlY\nE2kQAYPpDGfo3boxro6EDvNAj5D+EbY5650CZZhBQTin3r3Ahk6/nNk2\n-----END PRIVATE KEY-----' # trufflehog:ignore
     ports:
       - "8090:8090"
@@ -598,6 +602,7 @@ services:
     container_name: link-audit
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
+      Telemetry__DeploymentEnvironment: local
       KafkaConnection__SaslUsername: ${KAFKA_SASL_CLIENT_USER}
       KafkaConnection__SaslPassword: ${KAFKA_SASL_CLIENT_PASSWORD}
       ConnectionStrings__DatabaseConnection: Server=tcp:mssql,1433;Initial Catalog=link-audit;Persist Security Info=False;User ID=sa;Password=${LINK_DB_PASS};MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=True;Connection Timeout=30;
@@ -627,6 +632,7 @@ services:
     container_name: link-census
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
+      Telemetry__DeploymentEnvironment: local
       KafkaConnection__SaslUsername: ${KAFKA_SASL_CLIENT_USER}
       KafkaConnection__SaslPassword: ${KAFKA_SASL_CLIENT_PASSWORD}
       ConnectionStrings__DatabaseConnection: Server=tcp:mssql,1433;Initial Catalog=link-census;Persist Security Info=False;User ID=sa;Password=${LINK_DB_PASS};MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=True;Connection Timeout=30;
@@ -658,15 +664,18 @@ services:
     container_name: link-dataacquisition
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
+      Telemetry__DeploymentEnvironment: local
       KafkaConnection__SaslUsername: ${KAFKA_SASL_CLIENT_USER}
       KafkaConnection__SaslPassword: ${KAFKA_SASL_CLIENT_PASSWORD}
       ConnectionStrings__DatabaseConnection: Server=tcp:mssql,1433;Initial Catalog=link-dataacquisition;Persist Security Info=False;User ID=sa;Password=${LINK_DB_PASS};MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=True;Connection Timeout=30;
       Redis__Password: ${REDIS_PASS}
       ResourceCache__CacheImplementation: Hybrid
-      ResourceCache__Redis__MaxMemoryBytes: 268435456
       ResourceCache__BlobStorage__ConnectionString: ${AZURITE_CONNECTION_STRING}
       ResourceCache__BlobStorage__BlobContainerName: ${INTERNAL_BLOB_CONTAINER_NAME}
       ResourceCache__BlobStorage__BlobRoot: resource-cache
+      Telemetry__EnableTelemetry: true
+      Telemetry__EnableOtelCollector: true
+      Telemetry__OtelCollectorEndpoint: http://otel-collector:4317
     ports:
       - "8065:8065"
     build:
@@ -700,15 +709,18 @@ services:
      container_name: link-dataacquisitionworker
      environment:
        ASPNETCORE_ENVIRONMENT: Docker
+       Telemetry__DeploymentEnvironment: local
        KafkaConnection__SaslUsername: ${KAFKA_SASL_CLIENT_USER}
        KafkaConnection__SaslPassword: ${KAFKA_SASL_CLIENT_PASSWORD}
        ConnectionStrings__DatabaseConnection: Server=tcp:mssql,1433;Initial Catalog=link-dataacquisition;Persist Security Info=False;User ID=sa;Password=${LINK_DB_PASS};MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=True;Connection Timeout=30;
        Redis__Password: ${REDIS_PASS}
        ResourceCache__CacheImplementation: Hybrid
-       ResourceCache__Redis__MaxMemoryBytes: 268435456
        ResourceCache__BlobStorage__ConnectionString: ${AZURITE_CONNECTION_STRING}
        ResourceCache__BlobStorage__BlobContainerName: ${INTERNAL_BLOB_CONTAINER_NAME}
        ResourceCache__BlobStorage__BlobRoot: resource-cache
+       Telemetry__EnableTelemetry: true
+       Telemetry__EnableOtelCollector: true
+       Telemetry__OtelCollectorEndpoint: http://otel-collector:4317
      ports:
        - "8078:8078"
      build:
@@ -761,6 +773,7 @@ services:
     container_name: link-ui
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
+      Telemetry__DeploymentEnvironment: local
       Automation__LokiBaseUrl: http://loki:3100
       Serilog__WriteTo__0__Args__uri: http://loki:3100
       ServiceRegistry__MockDmrpApiUrl: http://mock-dmrp-api:8080
@@ -813,6 +826,7 @@ services:
     container_name: link-measureeval
     environment:
       SPRING_PROFILES_ACTIVE: docker
+      telemetry.deploymentEnvironment: local
       spring.kafka.properties.sasl.jaas.config: org.apache.kafka.common.security.plain.PlainLoginModule required username="${KAFKA_SASL_CLIENT_USER}" password="${KAFKA_SASL_CLIENT_PASSWORD}";
       internal-blob-storage.connection-string: ${AZURITE_CONNECTION_STRING}
       internal-blob-storage.blob-container-name: ${INTERNAL_BLOB_CONTAINER_NAME}
@@ -849,16 +863,19 @@ services:
     container_name: link-normalization
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
+      Telemetry__DeploymentEnvironment: local
       KafkaConnection__SaslUsername: ${KAFKA_SASL_CLIENT_USER}
       KafkaConnection__SaslPassword: ${KAFKA_SASL_CLIENT_PASSWORD}
       ConnectionStrings__DatabaseConnection: Server=tcp:mssql,1433;Initial Catalog=link-normalization;Persist Security Info=False;User ID=sa;Password=${LINK_DB_PASS};MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=True;Connection Timeout=30;
       ResourceCache__Redis__ConnectionString: redis_cache:6379,abortConnect=false,resolveDns=true,allowAdmin=true
       ResourceCache__Redis__Password: ${REDIS_PASS}
-      ResourceCache__Redis__MaxMemoryBytes: 268435456
       ResourceCache__BlobStorage__ConnectionString: ${AZURITE_CONNECTION_STRING}
       ResourceCache__BlobStorage__BlobContainerName: ${INTERNAL_BLOB_CONTAINER_NAME}
       ResourceCache__BlobStorage__BlobRoot: resource-cache
       ResourceCache__CacheImplementation: Hybrid
+      Telemetry__EnableTelemetry: true
+      Telemetry__EnableOtelCollector: true
+      Telemetry__OtelCollectorEndpoint: http://otel-collector:4317
     ports:
       - "8068:8068"
     build:
@@ -892,6 +909,7 @@ services:
     container_name: link-querydispatch
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
+      Telemetry__DeploymentEnvironment: local
       KafkaConnection__SaslUsername: ${KAFKA_SASL_CLIENT_USER}
       KafkaConnection__SaslPassword: ${KAFKA_SASL_CLIENT_PASSWORD}
       ConnectionStrings__DatabaseConnection: Server=tcp:mssql,1433;Initial Catalog=link-querydispatch;Persist Security Info=False;User ID=sa;Password=${LINK_DB_PASS};MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=True;Connection Timeout=30;
@@ -924,6 +942,7 @@ services:
     container_name: link-report
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
+      Telemetry__DeploymentEnvironment: local
       PatientAggregator__IncludeOrganizationResource: ${PATIENT_AGGREGATOR_INCLUDE_ORGANIZATION_RESOURCE:-true}
       KafkaConnection__SaslUsername: ${KAFKA_SASL_CLIENT_USER}
       KafkaConnection__SaslPassword: ${KAFKA_SASL_CLIENT_PASSWORD}
@@ -964,6 +983,7 @@ services:
     container_name: link-submission
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
+      Telemetry__DeploymentEnvironment: local
       KafkaConnection__SaslUsername: ${KAFKA_SASL_CLIENT_USER}
       KafkaConnection__SaslPassword: ${KAFKA_SASL_CLIENT_PASSWORD}
       ConnectionStrings__DatabaseConnection: Server=tcp:mssql,1433;Initial Catalog=link-submission;Persist Security Info=False;User ID=sa;Password=${LINK_DB_PASS};MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=True;Connection Timeout=30;
@@ -1005,6 +1025,7 @@ services:
     container_name: link-tenant
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
+      Telemetry__DeploymentEnvironment: local
       KafkaConnection__SaslUsername: ${KAFKA_SASL_CLIENT_USER}
       KafkaConnection__SaslPassword: ${KAFKA_SASL_CLIENT_PASSWORD}
       ConnectionStrings__DatabaseConnection: Server=tcp:mssql,1433;Initial Catalog=link-tenant;Persist Security Info=False;User ID=sa;Password=${LINK_DB_PASS};MultipleActiveResultSets=False;Encrypt=True;TrustServerCertificate=True;Connection Timeout=30;
@@ -1041,9 +1062,11 @@ services:
   validation:
     image: link-validation
     container_name: link-validation
+    mem_limit: ${LINK_VALIDATION_MEMORY_LIMIT:-8g}
     environment:
       SPRING_PROFILES_ACTIVE: docker
-      # 75% of the container cgroup limit (mem_limit below, or the platform memory
+      telemetry.deploymentEnvironment: local
+      # 75% of the container cgroup limit (mem_limit above, or the platform memory
       # limit in deployed environments). Do not set -Xmx here; it would cap production.
       JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=75.0"
       spring.datasource.password: ${LINK_DB_PASS}
@@ -1055,6 +1078,7 @@ services:
       authentication.signing-key: ${LOCAL_LINK_TOKEN_SIGNING_KEY:-local-dev-link-bearer-signing-key-2026-automation-adminbff-shared-secret-min-64-bytes}
       pre-qualification.write-pre-qual-operation-outcome: ${VALIDATION_WRITE_PREQUAL_OO:-false}
       pre-qualification.write-expressions-in-operation-outcome: ${VALIDATION_WRITE_OO_EXPRESSIONS:-true}
+      pre-qualification.write-rubric-details-in-operation-outcome: ${VALIDATION_WRITE_OO_RUBRIC_DETAILS:-true}
     ports:
       - "8075:8075"
     build:
@@ -1082,7 +1106,8 @@ services:
     container_name: mock-fhir-server
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
-      MockFhirServer__PreGeneratedPatientCount: 10
+      Telemetry__DeploymentEnvironment: local
+      MockFhirServer__PreGeneratedPatientCount: 20000
       MockFhirServer__ResourcesPerPatient: 10
       MockFhirServer__ClinicalPeriodStart: "2026-01-01"
       MockFhirServer__ClinicalPeriodEnd: "2026-01-31"
@@ -1106,6 +1131,7 @@ services:
     container_name: mock-dmrp-api
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
+      Telemetry__DeploymentEnvironment: local
       MockDmrpApi__Enabled: ${MOCK_DMRP_ENABLED:-true}
       MockDmrpApi__AuthClientId: ${MOCK_DMRP_CLIENT_ID:-link-cloud-dev}
       MockDmrpApi__AuthClientSecret: ${MOCK_DMRP_CLIENT_SECRET:-link-cloud-dev-secret}
@@ -1136,6 +1162,7 @@ services:
     container_name: link-terminology
     environment:
       ASPNETCORE_ENVIRONMENT: Docker
+      Telemetry__DeploymentEnvironment: local
       Terminology__Path: "/data"
       ServiceInformation__Name: Link Terminology
       Serilog__WriteTo__0__Args__uri: http://loki:3100

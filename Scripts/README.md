@@ -31,7 +31,7 @@ subfolder and is summarised at the end.
 |---|---|
 | `build_and_push_and_set.py` | Builds and pushes service images to an Azure Container Registry, optionally updating a Kubernetes namespace to the new tag. |
 | `set_version.py <major.minor.patch>` | Stamps the version across the `.csproj` files. |
-| `set_service_info.py` | Writes commit, build number and product version into the Java YAML and .NET service-info config. |
+| `set_service_info.py` | Writes commit, build number and product version into the Java YAML and .NET service-info config, and on release builds a .NET `Directory.Build.props` with the assembly versions. |
 | `set_kubernetes_services.bat <namespace> <registry> <image>` | Points a Kubernetes namespace at a registry and image. |
 | `aca-container-statuses.ps1` | Lists Azure Container App running state and replica bounds. |
 | `aca-logs.bat <container> rep\|rev <id>` | Tails Container App logs for a replica or revision. |

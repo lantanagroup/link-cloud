@@ -3,6 +3,7 @@ using System.Text;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Api.Configuration;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Services.Sftp;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Services.Sftp.Parsers;
+using LantanaGroup.Link.Shared.Application.Services.Security;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Renci.SshNet.Common;
@@ -78,6 +79,7 @@ public class SftpConnectionTestServiceTests
         { new SshAuthenticationException(RawExceptionDetail), "Authentication failed" },
         { new SshOperationTimeoutException(RawExceptionDetail), "timed out" },
         { new SocketException((int)SocketError.HostNotFound), "could not be resolved" },
+        { new InternalAddressException(), "could not be resolved" },
         { new SocketException((int)SocketError.TimedOut), "timed out" },
         { new SocketException((int)SocketError.ConnectionRefused), "Could not connect" },
         { new SshConnectionException(RawExceptionDetail), "Could not connect" },

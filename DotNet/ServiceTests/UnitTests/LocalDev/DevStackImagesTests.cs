@@ -164,17 +164,15 @@ public class DevStackImagesTests
 
     private static string FindServiceTestsRoot()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
+        // Resolve from the repository root, not upward from the test output, so a build with --artifacts-path
+        // (output outside DotNet/ServiceTests) still finds the project.
+        var repoRoot = Path.GetDirectoryName(FindComposeFile())!;
+        var serviceTestsRoot = Path.Combine(repoRoot, "DotNet", "ServiceTests");
+        if (File.Exists(Path.Combine(serviceTestsRoot, "ServiceTests.csproj")))
         {
-            if (File.Exists(Path.Combine(dir.FullName, "ServiceTests.csproj")))
-            {
-                return dir.FullName;
-            }
-
-            dir = dir.Parent;
+            return serviceTestsRoot;
         }
 
-        throw new InvalidOperationException("ServiceTests.csproj was not found above the test output directory.");
+        throw new InvalidOperationException($"ServiceTests.csproj was not found in {serviceTestsRoot}.");
     }
 }

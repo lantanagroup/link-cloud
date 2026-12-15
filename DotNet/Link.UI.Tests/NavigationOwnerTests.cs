@@ -13,6 +13,11 @@ public class NavigationOwnerTests
         layout.Should().Contain("ViewData[\"NavSection\"]");
         layout.Should().NotMatchRegex("lu-nav-link @\\(Ctrl\\(");
         layout.Should().Contain("@(automationActive ? \"active\" : \"\")");
+        layout.Should().Contain("AutomationAccess.ShowInShell");
+        var gate = layout.IndexOf("@if (showAutomation)", StringComparison.Ordinal);
+        var link = layout.IndexOf("asp-controller=\"Automation\"", StringComparison.Ordinal);
+        gate.Should().BeGreaterThan(0);
+        link.Should().BeGreaterThan(gate);
     }
 
     [Fact]

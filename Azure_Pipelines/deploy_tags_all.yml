@@ -19,7 +19,6 @@ parameters:
 #  - Demo-app
 #  - Measureeval
   - Normalization
-  - Notification
   - QueryDispatch
   - Report
   - Submission

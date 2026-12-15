@@ -10,12 +10,16 @@ import org.hl7.fhir.r4.model.MeasureReport;
 import org.hl7.fhir.r4.model.MedicationRequest;
 import org.hl7.fhir.r4.model.OperationOutcome;
 import org.hl7.fhir.r4.model.Parameters;
+import org.hl7.fhir.r4.model.Patient;
+import org.hl7.fhir.r4.model.PrimitiveType;
 import org.hl7.fhir.r4.model.StringType;
 import org.hl7.fhir.r4.model.Timing;
 import org.hl7.fhir.r4.model.ValueSet;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -84,6 +88,18 @@ class MeasureEvaluatorNhsnBundleTests {
         return fhirContext.newJsonParser().parseResource(Bundle.class, json);
     }
 
+    /**
+     * {@link #patientData} with its Patient replaced by one that has the given name and address.
+     */
+    private static Bundle patientDataWith(String nameAndAddressJson) {
+        Bundle data = patientData(REPEAT_WITH_LISTS);
+        String patientJson = """
+                {"resourceType":"Patient","id":"p1","gender":"female","birthDate":"1970-01-01",FIELDS}
+                """.replace("FIELDS", nameAndAddressJson);
+        data.getEntryFirstRep().setResource(fhirContext.newJsonParser().parseResource(Patient.class, patientJson));
+        return data;
+    }
+
     private static final String REPEAT_WITH_LISTS =
             "{\"frequency\":1,\"period\":1,\"periodUnit\":\"d\",\"dayOfWeek\":[\"mon\",\"wed\"],\"when\":[\"MORN\"]}";
 
@@ -133,6 +149,45 @@ class MeasureEvaluatorNhsnBundleTests {
                 medicationRequest.getDosageInstructionFirstRep().getTiming().getRepeat();
         assertEquals("mon,wed", codes(repeat.getDayOfWeek()));
         assertEquals("MORN", codes(repeat.getWhen()));
+    }
+
+    /**
+     * Regression: the CQL engine turns an empty entry in a repeating element into a null list item, and
+     * cqf-fhir then threw a NullPointerException converting the supplemental data value that holds it,
+     * on every attempt. The NHSN CQL copies the patient's given names and address lines into a
+     * supplemental data element for every patient.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "\"name\":[{\"family\":\"Doe\",\"given\":[\"Jane\",\" \"]}],\"address\":[{\"line\":[\"1 Main St\"]}]",
+            "\"name\":[{\"family\":\"Doe\",\"given\":[\"Jane\",\"\"]}],\"address\":[{\"line\":[\"1 Main St\"]}]",
+            "\"name\":[{\"family\":\"Doe\",\"given\":[\"Jane\",null]}],\"address\":[{\"line\":[\"1 Main St\"]}]",
+            "\"name\":[{\"family\":\"Doe\",\"given\":[\"Jane\"]}],\"address\":[{\"line\":[\"1 Main St\",\" \"]}]",
+            "\"name\":[{\"family\":\"Doe\",\"given\":[\"Jane\"]}],\"address\":[{\"line\":[\"1 Main St\"]}]"
+    })
+    void emptyEntryInRepeatingElement_isDroppedAndPatientStaysInInitialPopulation(String nameAndAddressJson) {
+        MeasureEvaluator evaluator = MeasureEvaluator.compile(fhirContext, dailyBundle, false);
+
+        MeasureReport report = evaluator.evaluate(
+                new DateTimeType(PERIOD_START), new DateTimeType(PERIOD_END), new StringType(SUBJECT),
+                patientDataWith(nameAndAddressJson));
+
+        assertEquals(List.of(), issues(report), "evaluation should record no errors");
+        assertEquals(1, initialPopulation(report));
+
+        Patient patient = report.getContained().stream()
+                .filter(Patient.class::isInstance)
+                .map(Patient.class::cast)
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("the Patient should be in the report"));
+        assertEquals(List.of("Jane"), values(patient.getNameFirstRep().getGiven()));
+        assertEquals(List.of("1 Main St"), values(patient.getAddressFirstRep().getLine()));
+    }
+
+    private static List<String> values(List<? extends PrimitiveType<?>> primitives) {
+        return primitives.stream()
+                .map(PrimitiveType::getValueAsString)
+                .toList();
     }
 
     /**

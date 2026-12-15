@@ -1,4 +1,4 @@
-using LantanaGroup.Link.Normalization.Application.Models.Messages;
+﻿using LantanaGroup.Link.Normalization.Application.Models.Messages;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 
@@ -17,6 +17,11 @@ namespace LantanaGroup.Link.Normalization.Application.Services;
 /// (<c>{correlationId}:{ResourceType}</c>) and leaves <c>{correlationId}</c> in place for Measure
 /// Eval to read — a terminal failure also removes the correlation key, because nothing downstream
 /// will ever consume it.
+/// </para>
+/// <para>
+/// That makes it the wrong response to a redelivery of a message that was already normalized, whose
+/// correlation key MeasureEval has been told to read. <c>ResourcesAcquiredListener</c> recognises that
+/// case (listed keys empty, correlation key populated) and acknowledges it rather than dead-lettering.
 /// </para>
 /// </remarks>
 public interface IResourceCachePurger
@@ -60,15 +65,12 @@ public class ResourceCachePurger : IResourceCachePurger
 
         try
         {
-            await _resourceCache
-                .GetImplementation(value!.CacheType)
-                .DeleteAsync(keysToDelete, cancellationToken);
+            await _resourceCache.DeleteAsync(keysToDelete, cancellationToken);
 
             _logger.LogInformation(
-                "Purged {KeyCount} resource cache entries after terminal failure ({Reason}). CacheType: {CacheType}, Keys: [{Keys}]",
+                "Purged {KeyCount} resource cache entries after terminal failure ({Reason}). Keys: [{Keys}]",
                 keysToDelete.Count,
                 reason.SanitizeForLog(),
-                value.CacheType,
                 string.Join(", ", keysToDelete).SanitizeForLog());
         }
         catch (Exception ex)
@@ -76,9 +78,8 @@ public class ResourceCachePurger : IResourceCachePurger
             // Never let cleanup failure escape: the caller is already handling a failed message, and
             // the cache expiration policy is the backstop for whatever we could not delete here.
             _logger.LogError(ex,
-                "Failed to purge resource cache after terminal failure ({Reason}). CacheType: {CacheType}, Keys: [{Keys}]",
+                "Failed to purge resource cache after terminal failure ({Reason}). Keys: [{Keys}]",
                 reason.SanitizeForLog(),
-                value!.CacheType,
                 string.Join(", ", keysToDelete).SanitizeForLog());
         }
     }

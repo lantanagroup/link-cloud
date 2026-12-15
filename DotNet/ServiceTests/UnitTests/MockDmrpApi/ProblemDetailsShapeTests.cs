@@ -7,6 +7,7 @@ using LantanaGroup.Link.MockDmrpApi.Application.Services;
 using LantanaGroup.Link.MockDmrpApi.Domain.Entities;
 using LantanaGroup.Link.MockDmrpApi.Presentation.Controllers;
 using LantanaGroup.Link.MockDmrpApi.Settings;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
 using Link.Authorization.Policies;
 using Microsoft.AspNetCore.Authentication;
@@ -86,6 +87,7 @@ public class ProblemDetailsShapeTests : IAsyncLifetime
                         };
                     });
 
+                    services.AddApiProblemDetails();
                     services
                         .AddAuthentication(MockControllerTests.LinkCredentialAuthHandler.SchemeName)
                         .AddScheme<AuthenticationSchemeOptions, MockControllerTests.LinkCredentialAuthHandler>(
@@ -97,7 +99,7 @@ public class ProblemDetailsShapeTests : IAsyncLifetime
                 });
                 web.Configure(app =>
                 {
-                    app.UseStatusCodePages();
+                    app.UseApiProblemDetails();
                     app.UseRouting();
                     app.UseAuthentication();
                     app.UseAuthorization();

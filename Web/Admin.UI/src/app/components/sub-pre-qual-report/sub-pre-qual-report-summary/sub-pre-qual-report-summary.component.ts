@@ -5,6 +5,7 @@ import { IValidationIssueCategorySummary } from '../../tenant/facility-view/repo
 import { BaseChartDirective } from 'ng2-charts';
 import { VdButtonComponent } from "../../core/vd-button/vd-button.component";
 import { VdIconComponent } from "../../core/vd-icon/vd-icon.component";
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 /**
  * Component that displays a summary of report issues in a bar chart
@@ -13,7 +14,7 @@ import { VdIconComponent } from "../../core/vd-icon/vd-icon.component";
  */
 @Component({
   selector: 'app-sub-pre-qual-report-summary',
-  imports: [VdButtonComponent, VdIconComponent, BaseChartDirective],
+  imports: [VdButtonComponent, VdIconComponent, BaseChartDirective, MatTooltipModule],
   templateUrl: './sub-pre-qual-report-summary.component.html',
   styleUrls: ['./sub-pre-qual-report-summary.component.scss'],
   standalone: true
@@ -21,6 +22,15 @@ import { VdIconComponent } from "../../core/vd-icon/vd-icon.component";
 export class SubPreQualReportSummaryComponent implements OnChanges {
   @Output() downloadReport = new EventEmitter<void>();
   @Input() reportIssuesSummary: IValidationIssueCategorySummary[] | undefined;
+  /** Why the download is unavailable. Empty when it is available. */
+  @Input() downloadBlockedReason = '';
+
+  /** The click lands on the host element even when the inner button is disabled, so it is checked here. */
+  onDownload(): void {
+    if (!this.downloadBlockedReason) {
+      this.downloadReport.emit();
+    }
+  }
 
   @ViewChild(BaseChartDirective) chart: BaseChartDirective<'bar'> | undefined;
 

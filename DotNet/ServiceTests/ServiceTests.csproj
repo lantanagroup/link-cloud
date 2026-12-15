@@ -29,6 +29,8 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Serilog.Enrichers.Environment" />
     <PackageReference Include="Microsoft.Data.Sqlite.Core" />
     <PackageReference Include="FluentAssertions" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
@@ -195,6 +197,13 @@
   <!-- The retention message fixtures are shared with the Java tests, so both runtimes check the same JSON. -->
   <ItemGroup>
     <None Include="..\..\Java\shared\src\test\resources\retention\*.json" Link="Resources\Retention\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <!-- Both runtimes verify ReportStatusUpdated against the same wire contract. -->
+  <ItemGroup>
+    <None Include="..\..\Java\shared\src\test\resources\report-status\*.json" Link="Resources\ReportStatus\%(Filename)%(Extension)">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>

@@ -102,4 +102,44 @@ describe('onboarding walking skeleton', () => {
       expect(window.location.pathname).toBe('/onboarding/welcome');
     });
   });
+
+  /**
+   * Embedded, the host page's pathname carries the NHSN module (`/ps1500/…`)
+   * and resolves its own relative navigation links. Stepping through the
+   * wizard must not change it.
+   */
+  describe('in hash routing mode', () => {
+    const hostPath = '/ps1500/showNHSNLinkAppExternalLink.action';
+
+    beforeEach(() => {
+      window.history.pushState({}, '', hostPath);
+    });
+
+    function renderEmbedded() {
+      return render(<AppRoot client={new MockApiClient()} baseUrl="/" routing="hash" />);
+    }
+
+    it('advances in the fragment and leaves the host pathname as served', async () => {
+      const user = userEvent.setup();
+      const {container} = renderEmbedded();
+
+      await waitFor(() => expect(stepLabels(container)).toHaveLength(13));
+      await waitFor(() => expect(window.location.hash).toBe('#/onboarding/welcome'));
+
+      await user.click(await screen.findByRole('button', {name: 'Continue'}));
+      await waitFor(() => expect(currentStepLabel(container)).toBe('Facility Reporting Plan'));
+
+      await waitFor(() => expect(window.location.hash).toBe('#/onboarding/reporting-plan'));
+      expect(window.location.pathname).toBe(hostPath);
+    });
+
+    it('gates a deep link carried in the fragment', async () => {
+      window.history.pushState({}, '', `${hostPath}#/onboarding/complete`);
+      const {container} = renderEmbedded();
+
+      await waitFor(() => expect(currentStepLabel(container)).toBe('Welcome'));
+      await waitFor(() => expect(window.location.hash).toBe('#/onboarding/welcome'));
+      expect(window.location.pathname).toBe(hostPath);
+    });
+  });
 });

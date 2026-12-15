@@ -44,7 +44,7 @@ value set in a store can never take effect.
 
 ### Account
 
-129 keys.
+134 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -52,10 +52,10 @@ value set in a store can never take effect.
 | `Authentication:Schemas:LinkBearer:Authority` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:144` |
 | `Authentication:Schemas:LinkBearer:ValidateToken` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:145` |
 | `AutoMigrate` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/EFMigrations.cs:13` |
-| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
+| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
 | `CORS` | dotnet | - | - | `DotNet/Account/Program.cs:80` |
 | `CORS:AllowAllHeaders` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:80` |
 | `CORS:AllowAllMethods` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:80` |
@@ -70,7 +70,7 @@ value set in a store can never take effect.
 | `CORS:PolicyName` | dotnet | - | - | `DotNet/Account/Program.cs:80` |
 | `Cache:Type` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:100` |
 | `ConnectionStrings:AzureAppConfiguration` | dotnet | - | - | `DotNet/Notification/Program.cs:63` |
-| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:63` |
+| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:64` |
 | `ConnectionStrings:DatabaseConnection` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:163` |
 | `ConnectionStrings:Redis` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:113` |
 | `ConnectionStrings:SqlServer` | dotnet | - | - | `DotNet/Account/Persistence/AccountDbContext.cs:57` |
@@ -108,17 +108,21 @@ value set in a store can never take effect.
 | `Logging:HmacKey` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:251` |
 | `ProblemDetails:IncludeExceptionDetails` | dotnet | - | - | `DotNet/Account/Program.cs:72` |
 | `Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:119` |
-| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:54` |
-| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MaxMemoryBytes` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MemoryThresholdPercent` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache:AbsWriter:DrainTimeoutSeconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxCoalescedResources` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxConcurrency` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxRetryAttempts` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:QueueCapacity` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:RetryBaseDelayMilliseconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
 | `SecretManagement:Manager` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:135` |
 | `ServiceInformation` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Build` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
@@ -136,7 +140,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:DataAcquisitionServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:MeasureServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:MockDmrpApiUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
-| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | - | `DotNet/Account/Program.cs:79` |
+| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:NormalizationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:NotificationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:PublicAccountServiceUrl` | dotnet | - | dev | `DotNet/Account/Program.cs:79` |
@@ -164,6 +168,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:ValidationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `Telemetry` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:AzureMonitorConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
+| `Telemetry:DeploymentEnvironment` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableAzureMonitor` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableMetrics` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableOtelCollector` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
@@ -180,7 +185,7 @@ value set in a store can never take effect.
 
 ### AdminBFF
 
-155 keys.
+160 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -210,10 +215,10 @@ value set in a store can never take effect.
 | `Authentication:Schemas:OpenIdConnect:NameClaimType` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Infrastructure/Extensions/Security/InitializeSecurity.cs:169` |
 | `Authentication:Schemas:OpenIdConnect:RoleClaimType` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Infrastructure/Extensions/Security/InitializeSecurity.cs:170` |
 | `AutoMigrate` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/EFMigrations.cs:13` |
-| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
+| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
 | `CORS` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:201` |
 | `CORS:AllowAllOrigins` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:201` |
 | `CORS:AllowCredentials` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:201` |
@@ -230,7 +235,7 @@ value set in a store can never take effect.
 | `Cache:Timeout` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:90` |
 | `Cache:Type` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:90` |
 | `ConnectionStrings:AzureAppConfiguration` | dotnet | - | - | `DotNet/Notification/Program.cs:63` |
-| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:63` |
+| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:64` |
 | `ConnectionStrings:Redis` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:141` |
 | `DataProtection` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:87` |
 | `DataProtection:Enabled` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:87` |
@@ -269,17 +274,21 @@ value set in a store can never take effect.
 | `MonitorBackendHealthChecks` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:245` |
 | `ProblemDetails:IncludeExceptionDetails` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:82` |
 | `Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:147` |
-| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:54` |
-| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MaxMemoryBytes` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MemoryThresholdPercent` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache:AbsWriter:DrainTimeoutSeconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxCoalescedResources` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxConcurrency` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxRetryAttempts` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:QueueCapacity` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:RetryBaseDelayMilliseconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
 | `ReverseProxy` | dotnet | - | - | `DotNet/Admin.BFF/Infrastructure/Extensions/YarpProxyExtensioncs.cs:15` |
 | `SecretManagement` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:86` |
 | `SecretManagement:Manager` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:167` |
@@ -300,7 +309,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:DataAcquisitionServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:88` |
 | `ServiceRegistry:MeasureServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:88` |
 | `ServiceRegistry:MockDmrpApiUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:88` |
-| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | - | `DotNet/Admin.BFF/Program.cs:88` |
+| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:88` |
 | `ServiceRegistry:NormalizationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:88` |
 | `ServiceRegistry:NotificationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:88` |
 | `ServiceRegistry:PublicAccountServiceUrl` | dotnet | - | dev | `DotNet/Admin.BFF/Program.cs:88` |
@@ -328,6 +337,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:ValidationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:88` |
 | `Telemetry` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:AzureMonitorConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
+| `Telemetry:DeploymentEnvironment` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableAzureMonitor` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableMetrics` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableOtelCollector` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
@@ -342,7 +352,7 @@ value set in a store can never take effect.
 
 ### Audit
 
-128 keys.
+133 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -350,10 +360,10 @@ value set in a store can never take effect.
 | `Authentication:Schemas:LinkBearer:Authority` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Audit/Program.cs:171` |
 | `Authentication:Schemas:LinkBearer:ValidateToken` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Audit/Program.cs:172` |
 | `AutoMigrate` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/EFMigrations.cs:13` |
-| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
+| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
 | `CORS` | dotnet | - | - | `DotNet/Audit/Program.cs:71` |
 | `CORS:AllowAllHeaders` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Audit/Program.cs:71` |
 | `CORS:AllowAllMethods` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Audit/Program.cs:71` |
@@ -367,7 +377,7 @@ value set in a store can never take effect.
 | `CORS:MaxAge` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Audit/Program.cs:71` |
 | `CORS:PolicyName` | dotnet | - | - | `DotNet/Audit/Program.cs:71` |
 | `ConnectionStrings:AzureAppConfiguration` | dotnet | - | - | `DotNet/Notification/Program.cs:63` |
-| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:63` |
+| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:64` |
 | `ConnectionStrings:DatabaseConnection` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Audit/Program.cs:106` |
 | `ConnectionStrings:Redis` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:113` |
 | `ConnectionStrings:SqlServer` | dotnet | - | - | `DotNet/Audit/Persistance/AuditDbContext.cs:41` |
@@ -408,17 +418,21 @@ value set in a store can never take effect.
 | `Logging:HmacKey` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Audit/Program.cs:196` |
 | `ProblemDetails:IncludeExceptionDetails` | dotnet | - | - | `DotNet/Audit/Program.cs:64` |
 | `Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:119` |
-| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:54` |
-| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MaxMemoryBytes` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MemoryThresholdPercent` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache:AbsWriter:DrainTimeoutSeconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxCoalescedResources` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxConcurrency` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxRetryAttempts` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:QueueCapacity` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:RetryBaseDelayMilliseconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
 | `ServiceInformation` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Build` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Commit` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
@@ -435,7 +449,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:DataAcquisitionServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Audit/Program.cs:69` |
 | `ServiceRegistry:MeasureServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Audit/Program.cs:69` |
 | `ServiceRegistry:MockDmrpApiUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Audit/Program.cs:69` |
-| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | - | `DotNet/Audit/Program.cs:69` |
+| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Audit/Program.cs:69` |
 | `ServiceRegistry:NormalizationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Audit/Program.cs:69` |
 | `ServiceRegistry:NotificationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Audit/Program.cs:69` |
 | `ServiceRegistry:PublicAccountServiceUrl` | dotnet | - | dev | `DotNet/Audit/Program.cs:69` |
@@ -463,6 +477,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:ValidationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Audit/Program.cs:69` |
 | `Telemetry` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:AzureMonitorConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
+| `Telemetry:DeploymentEnvironment` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableAzureMonitor` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableMetrics` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableOtelCollector` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
@@ -477,7 +492,7 @@ value set in a store can never take effect.
 
 ### AutomationUI
 
-172 keys.
+177 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -514,12 +529,12 @@ value set in a store can never take effect.
 | `Automation:LokiAppLabel` | dotnet | - | - | `DotNet/Automation.UI/Program.cs:49` |
 | `Automation:LokiBaseUrl` | dotnet | - | - | `DotNet/Automation.UI/Program.cs:49` |
 | `Automation:TestRail` | dotnet | - | - | `DotNet/Automation.UI/Program.cs:300` |
-| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
+| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
 | `ConnectionStrings:AzureAppConfiguration` | dotnet | - | - | `DotNet/Notification/Program.cs:63` |
-| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:63` |
+| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:64` |
 | `ConnectionStrings:Redis` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:113` |
 | `Dashboard:SeedFakeRuns` | dotnet | - | - | `DotNet/Automation.UI/Program.cs:345` |
 | `DataProtection:ApplicationName` | dotnet | yes | dev | `DotNet/Automation.UI/Program.cs:222` |
@@ -584,17 +599,21 @@ value set in a store can never take effect.
 | `MongoDB:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Automation.UI/Program.cs:192` |
 | `MongoDB:DatabaseName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Automation.UI/Program.cs:193` |
 | `Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:119` |
-| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:54` |
-| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MaxMemoryBytes` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MemoryThresholdPercent` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache:AbsWriter:DrainTimeoutSeconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxCoalescedResources` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxConcurrency` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxRetryAttempts` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:QueueCapacity` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:RetryBaseDelayMilliseconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
 | `Serilog:WriteTo` | dotnet | - | - | `DotNet/Automation.UI/Services/AutomationSerilog.cs:17` |
 | `ServiceHealth:CheckIntervalSeconds` | dotnet | - | - | `DotNet/Automation.UI/Services/RunExecutor.cs:93` |
 | `ServiceHealth:OutageThresholdSeconds` | dotnet | - | - | `DotNet/Automation.UI/Services/RunExecutor.cs:94` |
@@ -614,7 +633,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:DataAcquisitionServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Automation.UI/Program.cs:80` |
 | `ServiceRegistry:MeasureServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Automation.UI/Program.cs:80` |
 | `ServiceRegistry:MockDmrpApiUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Automation.UI/Program.cs:80` |
-| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | - | `DotNet/Automation.UI/Program.cs:80` |
+| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Automation.UI/Program.cs:80` |
 | `ServiceRegistry:NormalizationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Automation.UI/Program.cs:80` |
 | `ServiceRegistry:NotificationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Automation.UI/Program.cs:80` |
 | `ServiceRegistry:PublicAccountServiceUrl` | dotnet | - | dev | `DotNet/Automation.UI/Program.cs:80` |
@@ -642,6 +661,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:ValidationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Automation.UI/Program.cs:80` |
 | `Telemetry` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:AzureMonitorConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
+| `Telemetry:DeploymentEnvironment` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableAzureMonitor` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableMetrics` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableOtelCollector` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
@@ -656,7 +676,7 @@ value set in a store can never take effect.
 
 ### Census
 
-125 keys.
+130 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -664,10 +684,10 @@ value set in a store can never take effect.
 | `Authentication:Schemas:LinkBearer:Authority` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Census/Program.cs:190` |
 | `Authentication:Schemas:LinkBearer:ValidateToken` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Census/Program.cs:191` |
 | `AutoMigrate` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/EFMigrations.cs:13` |
-| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
+| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
 | `CORS` | dotnet | - | - | `DotNet/Census/Program.cs:72` |
 | `CORS:AllowAllHeaders` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Census/Program.cs:72` |
 | `CORS:AllowAllMethods` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Census/Program.cs:72` |
@@ -681,7 +701,7 @@ value set in a store can never take effect.
 | `CORS:MaxAge` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Census/Program.cs:72` |
 | `CORS:PolicyName` | dotnet | - | - | `DotNet/Census/Program.cs:72` |
 | `ConnectionStrings:AzureAppConfiguration` | dotnet | - | - | `DotNet/Notification/Program.cs:63` |
-| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:63` |
+| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:64` |
 | `ConnectionStrings:DatabaseConnection` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Census/Program.cs:84` |
 | `ConnectionStrings:Redis` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:113` |
 | `ConsumerSettings` | dotnet | - | - | `DotNet/Census/Program.cs:74` |
@@ -719,17 +739,21 @@ value set in a store can never take effect.
 | `LinkTokenService:TokenLifespan` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Census/Program.cs:73` |
 | `Logging` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ExternalConfigurationExtension.cs:23` |
 | `Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:119` |
-| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:54` |
-| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MaxMemoryBytes` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MemoryThresholdPercent` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache:AbsWriter:DrainTimeoutSeconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxCoalescedResources` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxConcurrency` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxRetryAttempts` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:QueueCapacity` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:RetryBaseDelayMilliseconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
 | `ServiceInformation` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Build` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Commit` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
@@ -746,7 +770,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:DataAcquisitionServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Census/Program.cs:70` |
 | `ServiceRegistry:MeasureServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Census/Program.cs:70` |
 | `ServiceRegistry:MockDmrpApiUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Census/Program.cs:70` |
-| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | - | `DotNet/Census/Program.cs:70` |
+| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Census/Program.cs:70` |
 | `ServiceRegistry:NormalizationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Census/Program.cs:70` |
 | `ServiceRegistry:NotificationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Census/Program.cs:70` |
 | `ServiceRegistry:PublicAccountServiceUrl` | dotnet | - | dev | `DotNet/Census/Program.cs:70` |
@@ -774,6 +798,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:ValidationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Census/Program.cs:70` |
 | `Telemetry` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:AzureMonitorConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
+| `Telemetry:DeploymentEnvironment` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableAzureMonitor` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableMetrics` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableOtelCollector` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
@@ -788,7 +813,7 @@ value set in a store can never take effect.
 
 ### DataAcquisition
 
-161 keys.
+166 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -801,10 +826,10 @@ value set in a store can never take effect.
 | `Authentication:Schemas:LinkBearer:Authority` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/DataAcquisition/Program.cs:107` |
 | `Authentication:Schemas:LinkBearer:ValidateToken` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/DataAcquisition/Program.cs:108` |
 | `AutoMigrate` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/EFMigrations.cs:13` |
-| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
+| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
 | `CORS` | dotnet | - | - | `DotNet/Account/Program.cs:80` |
 | `CORS:AllowAllHeaders` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:80` |
 | `CORS:AllowAllMethods` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:80` |
@@ -819,7 +844,7 @@ value set in a store can never take effect.
 | `CORS:PolicyName` | dotnet | - | - | `DotNet/Account/Program.cs:80` |
 | `Cache:Type` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:100` |
 | `ConnectionStrings:AzureAppConfiguration` | dotnet | - | - | `DotNet/Notification/Program.cs:63` |
-| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:63` |
+| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:64` |
 | `ConnectionStrings:DatabaseConnection` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:163` |
 | `ConnectionStrings:Redis` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:113` |
 | `ConnectionStrings:SqlServer` | dotnet | - | - | `DotNet/Account/Persistence/AccountDbContext.cs:57` |
@@ -863,17 +888,21 @@ value set in a store can never take effect.
 | `LinkTokenService:TokenLifespan` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:81` |
 | `Logging` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ExternalConfigurationExtension.cs:23` |
 | `Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:119` |
-| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:54` |
-| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MaxMemoryBytes` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MemoryThresholdPercent` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache:AbsWriter:DrainTimeoutSeconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxCoalescedResources` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxConcurrency` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxRetryAttempts` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:QueueCapacity` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:RetryBaseDelayMilliseconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
 | `SecretManagement` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:86` |
 | `SecretManagement:Manager` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:135` |
 | `SecretManagement:ManagerUri` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:86` |
@@ -893,7 +922,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:DataAcquisitionServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:MeasureServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:MockDmrpApiUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
-| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | - | `DotNet/Account/Program.cs:79` |
+| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:NormalizationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:NotificationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:PublicAccountServiceUrl` | dotnet | - | dev | `DotNet/Account/Program.cs:79` |
@@ -942,6 +971,7 @@ value set in a store can never take effect.
 | `TailMessageRecoveryJobSettings:TimeBudgetPerRunSeconds` | dotnet | - | - | `DotNet/DataAcquisition/Program.cs:63` |
 | `Telemetry` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:AzureMonitorConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
+| `Telemetry:DeploymentEnvironment` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableAzureMonitor` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableMetrics` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableOtelCollector` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
@@ -956,7 +986,7 @@ value set in a store can never take effect.
 
 ### DataAcquisitionWorker
 
-162 keys.
+167 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -975,10 +1005,10 @@ value set in a store can never take effect.
 | `Authentication:Schemas:LinkBearer:Authority` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/DataAcquisition.AcquisitionWorker/Program.cs:47` |
 | `Authentication:Schemas:LinkBearer:ValidateToken` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/DataAcquisition.AcquisitionWorker/Program.cs:48` |
 | `AutoMigrate` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/EFMigrations.cs:13` |
-| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
+| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
 | `CORS` | dotnet | - | - | `DotNet/Account/Program.cs:80` |
 | `CORS:AllowAllHeaders` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:80` |
 | `CORS:AllowAllMethods` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:80` |
@@ -993,7 +1023,7 @@ value set in a store can never take effect.
 | `CORS:PolicyName` | dotnet | - | - | `DotNet/Account/Program.cs:80` |
 | `Cache:Type` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:100` |
 | `ConnectionStrings:AzureAppConfiguration` | dotnet | - | - | `DotNet/Notification/Program.cs:63` |
-| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:63` |
+| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:64` |
 | `ConnectionStrings:DatabaseConnection` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:163` |
 | `ConnectionStrings:Redis` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:113` |
 | `ConnectionStrings:SqlServer` | dotnet | - | - | `DotNet/Account/Persistence/AccountDbContext.cs:57` |
@@ -1037,17 +1067,21 @@ value set in a store can never take effect.
 | `LinkTokenService:TokenLifespan` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:81` |
 | `Logging` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ExternalConfigurationExtension.cs:23` |
 | `Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:119` |
-| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:54` |
-| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MaxMemoryBytes` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MemoryThresholdPercent` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache:AbsWriter:DrainTimeoutSeconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxCoalescedResources` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxConcurrency` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxRetryAttempts` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:QueueCapacity` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:RetryBaseDelayMilliseconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
 | `SecretManagement` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:86` |
 | `SecretManagement:Manager` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:135` |
 | `SecretManagement:ManagerUri` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Admin.BFF/Program.cs:86` |
@@ -1067,7 +1101,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:DataAcquisitionServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:MeasureServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:MockDmrpApiUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
-| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | - | `DotNet/Account/Program.cs:79` |
+| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:NormalizationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:NotificationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:79` |
 | `ServiceRegistry:PublicAccountServiceUrl` | dotnet | - | dev | `DotNet/Account/Program.cs:79` |
@@ -1111,6 +1145,7 @@ value set in a store can never take effect.
 | `SftpValidation:FileName:MaxLength` | dotnet | - | - | `DotNet/DataAcquisition.Domain/Extensions/GeneralStartupExtensions.cs:143` |
 | `Telemetry` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:AzureMonitorConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
+| `Telemetry:DeploymentEnvironment` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableAzureMonitor` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableMetrics` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableOtelCollector` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
@@ -1125,7 +1160,7 @@ value set in a store can never take effect.
 
 ### MeasureEval
 
-22 keys.
+23 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -1150,11 +1185,12 @@ value set in a store can never take effect.
 | `service-information.service-name` | java | - | - | `Java/shared/src/main/java/com/lantanagroup/link/shared/config/ServiceInformationConfig.java:12` |
 | `spring.kafka.retry.max-attempts` | java | - | - | `Java/shared/src/main/java/com/lantanagroup/link/shared/config/KafkaRetryConfig.java:7` |
 | `spring.kafka.retry.retry-backoff-ms` | java | - | - | `Java/shared/src/main/java/com/lantanagroup/link/shared/config/KafkaRetryConfig.java:7` |
+| `telemetry.deploymentEnvironment` | java | yes | - | `Java/shared/src/main/java/com/lantanagroup/link/shared/config/TelemetryConfig.java:7` |
 | `telemetry.exporter-endpoint` | java | - | - | `Java/shared/src/main/java/com/lantanagroup/link/shared/config/TelemetryConfig.java:7` |
 
 ### Normalization
 
-126 keys.
+131 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -1162,10 +1198,10 @@ value set in a store can never take effect.
 | `Authentication:Schemas:LinkBearer:Authority` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Normalization/Program.cs:138` |
 | `Authentication:Schemas:LinkBearer:ValidateToken` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Normalization/Program.cs:139` |
 | `AutoMigrate` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/EFMigrations.cs:13` |
-| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
+| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
 | `CORS` | dotnet | - | - | `DotNet/Normalization/Program.cs:77` |
 | `CORS:AllowAllHeaders` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Normalization/Program.cs:77` |
 | `CORS:AllowAllMethods` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Normalization/Program.cs:77` |
@@ -1183,7 +1219,7 @@ value set in a store can never take effect.
 | `CacheBlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Normalization/Program.cs:74` |
 | `CacheBlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Normalization/Program.cs:74` |
 | `ConnectionStrings:AzureAppConfiguration` | dotnet | - | - | `DotNet/Notification/Program.cs:63` |
-| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:63` |
+| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:64` |
 | `ConnectionStrings:DatabaseConnection` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Normalization/Program.cs:153` |
 | `ConnectionStrings:Redis` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:113` |
 | `ConsumerSettings` | dotnet | - | - | `DotNet/Normalization/Program.cs:70` |
@@ -1218,17 +1254,21 @@ value set in a store can never take effect.
 | `LinkTokenService:TokenLifespan` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Normalization/Program.cs:78` |
 | `Logging` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ExternalConfigurationExtension.cs:23` |
 | `Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:119` |
-| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:54` |
-| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MaxMemoryBytes` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MemoryThresholdPercent` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache:AbsWriter:DrainTimeoutSeconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxCoalescedResources` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxConcurrency` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxRetryAttempts` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:QueueCapacity` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:RetryBaseDelayMilliseconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
 | `ServiceInformation` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Build` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Commit` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
@@ -1245,7 +1285,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:DataAcquisitionServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Normalization/Program.cs:75` |
 | `ServiceRegistry:MeasureServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Normalization/Program.cs:75` |
 | `ServiceRegistry:MockDmrpApiUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Normalization/Program.cs:75` |
-| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | - | `DotNet/Normalization/Program.cs:75` |
+| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Normalization/Program.cs:75` |
 | `ServiceRegistry:NormalizationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Normalization/Program.cs:75` |
 | `ServiceRegistry:NotificationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Normalization/Program.cs:75` |
 | `ServiceRegistry:PublicAccountServiceUrl` | dotnet | - | dev | `DotNet/Normalization/Program.cs:75` |
@@ -1273,6 +1313,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:ValidationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Normalization/Program.cs:75` |
 | `Telemetry` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:AzureMonitorConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
+| `Telemetry:DeploymentEnvironment` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableAzureMonitor` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableMetrics` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableOtelCollector` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
@@ -1287,7 +1328,7 @@ value set in a store can never take effect.
 
 ### Notification
 
-138 keys.
+143 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -1295,10 +1336,10 @@ value set in a store can never take effect.
 | `Authentication:Schemas:LinkBearer:Authority` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:165` |
 | `Authentication:Schemas:LinkBearer:ValidateToken` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:166` |
 | `AutoMigrate` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/EFMigrations.cs:13` |
-| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
+| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
 | `CORS` | dotnet | - | - | `DotNet/Notification/Program.cs:119` |
 | `CORS:AllowAllHeaders` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:119` |
 | `CORS:AllowAllMethods` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:119` |
@@ -1317,7 +1358,7 @@ value set in a store can never take effect.
 | `Channels:SubjectTestMessage` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:118` |
 | `Channels:TestMessage` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:118` |
 | `ConnectionStrings:AzureAppConfiguration` | dotnet | - | - | `DotNet/Notification/Program.cs:63` |
-| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:63` |
+| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:64` |
 | `ConnectionStrings:DatabaseConnection` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:183` |
 | `ConnectionStrings:Redis` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:113` |
 | `DataProtection:Enabled` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:167` |
@@ -1352,17 +1393,21 @@ value set in a store can never take effect.
 | `Logging` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ExternalConfigurationExtension.cs:23` |
 | `Logging:HmacKey` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:265` |
 | `Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:119` |
-| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:54` |
-| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MaxMemoryBytes` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MemoryThresholdPercent` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache:AbsWriter:DrainTimeoutSeconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxCoalescedResources` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxConcurrency` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxRetryAttempts` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:QueueCapacity` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:RetryBaseDelayMilliseconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
 | `ServiceInformation` | dotnet | - | - | `DotNet/Notification/Program.cs:80` |
 | `ServiceInformation:Build` | dotnet | - | - | `DotNet/Notification/Program.cs:80` |
 | `ServiceInformation:Commit` | dotnet | - | - | `DotNet/Notification/Program.cs:80` |
@@ -1379,7 +1424,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:DataAcquisitionServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:114` |
 | `ServiceRegistry:MeasureServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:114` |
 | `ServiceRegistry:MockDmrpApiUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:114` |
-| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | - | `DotNet/Notification/Program.cs:114` |
+| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:114` |
 | `ServiceRegistry:NormalizationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:114` |
 | `ServiceRegistry:NotificationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:114` |
 | `ServiceRegistry:PublicAccountServiceUrl` | dotnet | - | dev | `DotNet/Notification/Program.cs:114` |
@@ -1418,6 +1463,7 @@ value set in a store can never take effect.
 | `SmtpConnection:Username` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Notification/Program.cs:117` |
 | `Telemetry` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:AzureMonitorConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
+| `Telemetry:DeploymentEnvironment` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableAzureMonitor` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableMetrics` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableOtelCollector` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
@@ -1432,7 +1478,7 @@ value set in a store can never take effect.
 
 ### QueryDispatch
 
-122 keys.
+127 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -1440,10 +1486,10 @@ value set in a store can never take effect.
 | `Authentication:Schemas:LinkBearer:Authority` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/QueryDispatch/Program.cs:66` |
 | `Authentication:Schemas:LinkBearer:ValidateToken` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/QueryDispatch/Program.cs:67` |
 | `AutoMigrate` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/EFMigrations.cs:13` |
-| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
+| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
 | `CORS` | dotnet | - | - | `DotNet/QueryDispatch/Program.cs:57` |
 | `CORS:AllowAllHeaders` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/QueryDispatch/Program.cs:57` |
 | `CORS:AllowAllMethods` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/QueryDispatch/Program.cs:57` |
@@ -1457,7 +1503,7 @@ value set in a store can never take effect.
 | `CORS:MaxAge` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/QueryDispatch/Program.cs:57` |
 | `CORS:PolicyName` | dotnet | - | - | `DotNet/QueryDispatch/Program.cs:57` |
 | `ConnectionStrings:AzureAppConfiguration` | dotnet | - | - | `DotNet/Notification/Program.cs:63` |
-| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:63` |
+| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:64` |
 | `ConnectionStrings:DatabaseConnection` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/QueryDispatch/Program.cs:114` |
 | `ConnectionStrings:Redis` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:113` |
 | `ConsumerSettings` | dotnet | - | - | `DotNet/QueryDispatch/Program.cs:75` |
@@ -1492,17 +1538,21 @@ value set in a store can never take effect.
 | `LinkTokenService:TokenLifespan` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/QueryDispatch/Program.cs:58` |
 | `Logging` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ExternalConfigurationExtension.cs:23` |
 | `Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:119` |
-| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:54` |
-| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MaxMemoryBytes` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MemoryThresholdPercent` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache:AbsWriter:DrainTimeoutSeconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxCoalescedResources` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxConcurrency` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxRetryAttempts` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:QueueCapacity` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:RetryBaseDelayMilliseconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
 | `ServiceInformation` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Build` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Commit` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
@@ -1519,7 +1569,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:DataAcquisitionServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/QueryDispatch/Program.cs:56` |
 | `ServiceRegistry:MeasureServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/QueryDispatch/Program.cs:56` |
 | `ServiceRegistry:MockDmrpApiUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/QueryDispatch/Program.cs:56` |
-| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | - | `DotNet/QueryDispatch/Program.cs:56` |
+| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/QueryDispatch/Program.cs:56` |
 | `ServiceRegistry:NormalizationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/QueryDispatch/Program.cs:56` |
 | `ServiceRegistry:NotificationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/QueryDispatch/Program.cs:56` |
 | `ServiceRegistry:PublicAccountServiceUrl` | dotnet | - | dev | `DotNet/QueryDispatch/Program.cs:56` |
@@ -1547,6 +1597,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:ValidationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/QueryDispatch/Program.cs:56` |
 | `Telemetry` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:AzureMonitorConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
+| `Telemetry:DeploymentEnvironment` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableAzureMonitor` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableMetrics` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableOtelCollector` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
@@ -1561,7 +1612,7 @@ value set in a store can never take effect.
 
 ### Report
 
-140 keys.
+145 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -1569,10 +1620,10 @@ value set in a store can never take effect.
 | `Authentication:Schemas:LinkBearer:Authority` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Report/Program.cs:192` |
 | `Authentication:Schemas:LinkBearer:ValidateToken` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Report/Program.cs:193` |
 | `AutoMigrate` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/EFMigrations.cs:13` |
-| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
+| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
 | `CORS` | dotnet | - | - | `DotNet/Report/Program.cs:100` |
 | `CORS:AllowAllHeaders` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Report/Program.cs:100` |
 | `CORS:AllowAllMethods` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Report/Program.cs:100` |
@@ -1586,7 +1637,7 @@ value set in a store can never take effect.
 | `CORS:MaxAge` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Report/Program.cs:100` |
 | `CORS:PolicyName` | dotnet | - | - | `DotNet/Report/Program.cs:100` |
 | `ConnectionStrings:AzureAppConfiguration` | dotnet | - | - | `DotNet/Notification/Program.cs:63` |
-| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:63` |
+| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:64` |
 | `ConnectionStrings:DatabaseConnection` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Report/Program.cs:105` |
 | `ConnectionStrings:Redis` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:113` |
 | `ConsumerSettings` | dotnet | - | - | `DotNet/Report/Program.cs:99` |
@@ -1633,17 +1684,21 @@ value set in a store can never take effect.
 | `PatientAggregator:IncludeOrganizationResource` | dotnet | yes | dev, test | `DotNet/Report/Program.cs:103` |
 | `ProblemDetails:IncludeExceptionDetails` | dotnet | - | - | `DotNet/Report/Program.cs:93` |
 | `Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:119` |
-| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:54` |
-| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MaxMemoryBytes` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MemoryThresholdPercent` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache:AbsWriter:DrainTimeoutSeconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxCoalescedResources` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxConcurrency` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxRetryAttempts` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:QueueCapacity` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:RetryBaseDelayMilliseconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
 | `Retention:MaxReportsPerCleanup` | dotnet | yes | - | `DotNet/Report/Application/Configs/RetentionCheckSettings.cs:90` |
 | `Retention:Participants` | dotnet | yes | - | `DotNet/Report/Application/Configs/RetentionParticipants.cs:73` |
 | `Retention:Schedule` | dotnet | - | - | `DotNet/Report/Application/Extensions/RetentionScheduleRegistration.cs:33` |
@@ -1666,7 +1721,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:DataAcquisitionServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Report/Program.cs:96` |
 | `ServiceRegistry:MeasureServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Report/Program.cs:96` |
 | `ServiceRegistry:MockDmrpApiUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Report/Program.cs:96` |
-| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | - | `DotNet/Report/Program.cs:96` |
+| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Report/Program.cs:96` |
 | `ServiceRegistry:NormalizationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Report/Program.cs:96` |
 | `ServiceRegistry:NotificationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Report/Program.cs:96` |
 | `ServiceRegistry:PublicAccountServiceUrl` | dotnet | - | dev | `DotNet/Report/Program.cs:96` |
@@ -1694,6 +1749,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:ValidationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Report/Program.cs:96` |
 | `Telemetry` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:AzureMonitorConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
+| `Telemetry:DeploymentEnvironment` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableAzureMonitor` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableMetrics` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableOtelCollector` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
@@ -1708,7 +1764,7 @@ value set in a store can never take effect.
 
 ### Submission
 
-145 keys.
+150 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -1716,10 +1772,10 @@ value set in a store can never take effect.
 | `Authentication:Schemas:LinkBearer:Authority` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Submission/Program.cs:91` |
 | `Authentication:Schemas:LinkBearer:ValidateToken` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Submission/Program.cs:92` |
 | `AutoMigrate` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/EFMigrations.cs:13` |
-| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
+| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
 | `CORS` | dotnet | - | - | `DotNet/Submission/Program.cs:77` |
 | `CORS:AllowAllHeaders` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Submission/Program.cs:77` |
 | `CORS:AllowAllMethods` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Submission/Program.cs:77` |
@@ -1733,7 +1789,7 @@ value set in a store can never take effect.
 | `CORS:MaxAge` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Submission/Program.cs:77` |
 | `CORS:PolicyName` | dotnet | - | - | `DotNet/Submission/Program.cs:77` |
 | `ConnectionStrings:AzureAppConfiguration` | dotnet | - | - | `DotNet/Notification/Program.cs:63` |
-| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:63` |
+| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:64` |
 | `ConnectionStrings:DatabaseConnection` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Submission/Program.cs:143` |
 | `ConnectionStrings:Redis` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:113` |
 | `ConsumerSettings` | dotnet | - | - | `DotNet/Submission/Program.cs:76` |
@@ -1785,17 +1841,21 @@ value set in a store can never take effect.
 | `LinkTokenService:TokenLifespan` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Submission/Program.cs:78` |
 | `Logging` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ExternalConfigurationExtension.cs:23` |
 | `Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:119` |
-| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:54` |
-| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MaxMemoryBytes` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MemoryThresholdPercent` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache:AbsWriter:DrainTimeoutSeconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxCoalescedResources` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxConcurrency` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxRetryAttempts` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:QueueCapacity` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:RetryBaseDelayMilliseconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
 | `ServiceInformation` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Build` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Commit` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
@@ -1812,7 +1872,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:DataAcquisitionServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Submission/Program.cs:73` |
 | `ServiceRegistry:MeasureServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Submission/Program.cs:73` |
 | `ServiceRegistry:MockDmrpApiUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Submission/Program.cs:73` |
-| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | - | `DotNet/Submission/Program.cs:73` |
+| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Submission/Program.cs:73` |
 | `ServiceRegistry:NormalizationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Submission/Program.cs:73` |
 | `ServiceRegistry:NotificationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Submission/Program.cs:73` |
 | `ServiceRegistry:PublicAccountServiceUrl` | dotnet | - | dev | `DotNet/Submission/Program.cs:73` |
@@ -1846,6 +1906,7 @@ value set in a store can never take effect.
 | `SubmissionServiceConfig:SubmissionDirectory` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Submission/Program.cs:75` |
 | `Telemetry` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:AzureMonitorConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
+| `Telemetry:DeploymentEnvironment` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableAzureMonitor` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableMetrics` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableOtelCollector` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
@@ -1860,7 +1921,7 @@ value set in a store can never take effect.
 
 ### Tenant
 
-132 keys.
+137 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -1868,10 +1929,10 @@ value set in a store can never take effect.
 | `Authentication:Schemas:LinkBearer:Authority` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Tenant/Program.cs:77` |
 | `Authentication:Schemas:LinkBearer:ValidateToken` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Tenant/Program.cs:78` |
 | `AutoMigrate` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/EFMigrations.cs:13` |
-| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
+| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
 | `CORS` | dotnet | - | - | `DotNet/Tenant/Program.cs:98` |
 | `CORS:AllowAllHeaders` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Tenant/Program.cs:98` |
 | `CORS:AllowAllMethods` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Tenant/Program.cs:98` |
@@ -1885,7 +1946,7 @@ value set in a store can never take effect.
 | `CORS:MaxAge` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Tenant/Program.cs:98` |
 | `CORS:PolicyName` | dotnet | - | - | `DotNet/Tenant/Program.cs:98` |
 | `ConnectionStrings:AzureAppConfiguration` | dotnet | - | - | `DotNet/Notification/Program.cs:63` |
-| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:63` |
+| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:64` |
 | `ConnectionStrings:DatabaseConnection` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Tenant/Program.cs:122` |
 | `ConnectionStrings:Redis` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:113` |
 | `DMRP` | dotnet | - | - | `DotNet/DMRP/DependencyInjection/DmrpModuleExtensions.cs:110` |
@@ -1930,17 +1991,21 @@ value set in a store can never take effect.
 | `MeasureConfig` | dotnet | - | - | `DotNet/Tenant/Program.cs:94` |
 | `MeasureConfig:CheckIfMeasureExists` | dotnet | - | - | `DotNet/Tenant/Program.cs:94` |
 | `Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:119` |
-| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:54` |
-| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MaxMemoryBytes` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MemoryThresholdPercent` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache:AbsWriter:DrainTimeoutSeconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxCoalescedResources` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxConcurrency` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxRetryAttempts` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:QueueCapacity` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:RetryBaseDelayMilliseconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
 | `ServiceInformation` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Build` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Commit` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
@@ -1957,7 +2022,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:DataAcquisitionServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Tenant/Program.cs:95` |
 | `ServiceRegistry:MeasureServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Tenant/Program.cs:95` |
 | `ServiceRegistry:MockDmrpApiUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Tenant/Program.cs:95` |
-| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | - | `DotNet/Tenant/Program.cs:95` |
+| `ServiceRegistry:NhsnAppBffServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Tenant/Program.cs:95` |
 | `ServiceRegistry:NormalizationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Tenant/Program.cs:95` |
 | `ServiceRegistry:NotificationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Tenant/Program.cs:95` |
 | `ServiceRegistry:PublicAccountServiceUrl` | dotnet | - | dev | `DotNet/Tenant/Program.cs:95` |
@@ -1985,6 +2050,7 @@ value set in a store can never take effect.
 | `ServiceRegistry:ValidationServiceUrl` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Tenant/Program.cs:95` |
 | `Telemetry` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:AzureMonitorConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
+| `Telemetry:DeploymentEnvironment` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableAzureMonitor` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableMetrics` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableOtelCollector` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
@@ -1999,7 +2065,7 @@ value set in a store can never take effect.
 
 ### Terminology
 
-74 keys.
+79 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -2007,12 +2073,12 @@ value set in a store can never take effect.
 | `Authentication:Schemas:LinkBearer:Authority` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Terminology/Program.cs:46` |
 | `Authentication:Schemas:LinkBearer:ValidateToken` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Terminology/Program.cs:47` |
 | `AutoMigrate` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/EFMigrations.cs:13` |
-| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
-| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:68` |
+| `BlobStorage` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobContainerName` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:BlobRoot` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
+| `BlobStorage:ConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:69` |
 | `ConnectionStrings:AzureAppConfiguration` | dotnet | - | - | `DotNet/Notification/Program.cs:63` |
-| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:63` |
+| `ConnectionStrings:AzureMonitor` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:64` |
 | `ConnectionStrings:Redis` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:113` |
 | `DataProtection:Enabled` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Terminology/Program.cs:48` |
 | `DatabaseProvider` | dotnet | yes | - | `DotNet/Account/Program.cs:158` |
@@ -2040,17 +2106,21 @@ value set in a store can never take effect.
 | `Logging` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ExternalConfigurationExtension.cs:23` |
 | `ProblemDetails:IncludeExceptionDetails` | dotnet | - | - | `DotNet/Terminology/Program.cs:61` |
 | `Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Account/Program.cs:119` |
-| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:54` |
-| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MaxMemoryBytes` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:MemoryThresholdPercent` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
-| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:55` |
+| `ResourceCache:AbsWriter:DrainTimeoutSeconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxCoalescedResources` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxConcurrency` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:MaxRetryAttempts` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:QueueCapacity` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:AbsWriter:RetryBaseDelayMilliseconds` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobContainerName` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:BlobRoot` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:BlobStorage:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:CacheImplementation` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:CacheEntryTtlDays` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:ConnectionString` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:Password` | dotnet | yes | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
+| `ResourceCache:Redis:PoolSize` | dotnet | - | - | `DotNet/Shared/Application/Extensions/ResourceCacheExtensions.cs:56` |
 | `ServiceInformation` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Build` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `ServiceInformation:Commit` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
@@ -2061,6 +2131,7 @@ value set in a store can never take effect.
 | `ServiceInformation:Version` | dotnet | - | - | `DotNet/Admin.BFF/Program.cs:74` |
 | `Telemetry` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:AzureMonitorConnectionString` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
+| `Telemetry:DeploymentEnvironment` | dotnet | yes | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableAzureMonitor` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableMetrics` | dotnet | - | - | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
 | `Telemetry:EnableOtelCollector` | dotnet | - | dev, qa, qa2, qa3, test | `DotNet/Shared/Application/Extensions/Telemetry/TelemetryServiceExtension.cs:32` |
@@ -2080,7 +2151,7 @@ value set in a store can never take effect.
 
 ### Validation
 
-25 keys.
+26 keys.
 
 | Key | Runtime | Catalog | Stores | Source |
 |---|---|---|---|---|
@@ -2108,6 +2179,7 @@ value set in a store can never take effect.
 | `service-information.service-name` | java | - | - | `Java/shared/src/main/java/com/lantanagroup/link/shared/config/ServiceInformationConfig.java:12` |
 | `spring.kafka.retry.max-attempts` | java | - | - | `Java/shared/src/main/java/com/lantanagroup/link/shared/config/KafkaRetryConfig.java:7` |
 | `spring.kafka.retry.retry-backoff-ms` | java | - | - | `Java/shared/src/main/java/com/lantanagroup/link/shared/config/KafkaRetryConfig.java:7` |
+| `telemetry.deploymentEnvironment` | java | yes | - | `Java/shared/src/main/java/com/lantanagroup/link/shared/config/TelemetryConfig.java:7` |
 | `telemetry.exporter-endpoint` | java | - | - | `Java/shared/src/main/java/com/lantanagroup/link/shared/config/TelemetryConfig.java:7` |
 
 ### LinkUI

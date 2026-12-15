@@ -28,12 +28,14 @@ using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Models.Mapping;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using LantanaGroup.Link.Shared.Application.Services.ResourceCache;
+using LantanaGroup.Link.Shared.Application.Services.Telemetry;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -58,6 +60,7 @@ namespace IntegrationTests.Normalization
         public Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, string>> ConsumeExceptionHandlerMock { get; } = new();
         public Mock<IProducer<ResourceKey, ResourcesNormalizedValue>> ResourcesNormalizedProducerMock { get; } = new();
         public Mock<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>> MappingOutcomeProducerMock { get; } = new();
+        public Mock<IProducer<ReportStatusUpdatedKey, ReportStatusUpdatedValue>> StatusProducerMock { get; } = new();
         public Mock<IVendorVersionResolver> VendorVersionResolverMock { get; } = new();
 
         public string AzuriteConnectionString => _azuriteContainer.GetConnectionString();
@@ -114,6 +117,11 @@ namespace IntegrationTests.Normalization
             };
 
             builder.Services.AddSingleton(serviceInformation);
+            builder.Services.AddSingleton<INormalizationStatusPublisher, NormalizationStatusPublisher>();
+            StatusProducerMock.Setup(p => p.ProduceAsync(It.IsAny<string>(),
+                    It.IsAny<Message<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new DeliveryResult<ReportStatusUpdatedKey, ReportStatusUpdatedValue>());
+            builder.Services.AddSingleton(StatusProducerMock.Object);
             builder.Services.AddScoped<IEntityRepository<Operation>, OperationRepository>();
             builder.Services.AddScoped<IEntityRepository<OperationSequence>, OperationSequenceRepository>();
             builder.Services.AddScoped<IEntityRepository<ResourceType>, ResourceTypeRepository>();
@@ -168,6 +176,16 @@ namespace IntegrationTests.Normalization
             });
             builder.Services.AddKeyedSingleton<IResourceCache, RedisResourceCache>(ResourceCacheType.Redis);
             builder.Services.AddKeyedSingleton<IResourceCache, ABSResourceCache>(ResourceCacheType.ABS);
+
+            // Mirrors the Hybrid branch of AddResourceCache. One instance serving both roles: the
+            // cache enqueues through it and the host runs its consumer loop, so the durability
+            // barrier these tests cross actually has something draining the queue behind it.
+            builder.Services.AddMetrics();
+            builder.Services.TryAddSingleton<IResourceCacheMetrics, ResourceCacheMetrics>();
+            builder.Services.AddSingleton<BackgroundAbsCacheWriter>();
+            builder.Services.AddSingleton<IBackgroundAbsCacheWriter>(sp => sp.GetRequiredService<BackgroundAbsCacheWriter>());
+            builder.Services.AddHostedService(sp => sp.GetRequiredService<BackgroundAbsCacheWriter>());
+
             builder.Services.AddSingleton<IResourceCache, HybridResourceCache>();
             builder.Services.AddSingleton<IResourceCachePurger, ResourceCachePurger>();
             

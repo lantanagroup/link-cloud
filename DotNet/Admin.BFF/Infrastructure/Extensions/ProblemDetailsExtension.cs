@@ -1,12 +1,11 @@
 ﻿using LantanaGroup.Link.LinkAdmin.BFF.Settings;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using System.Diagnostics;
 
 namespace LantanaGroup.Link.LinkAdmin.BFF.Infrastructure.Extensions
 {
     public static class ProblemDetailsExtension
     {
-        private const string UserFacingKey = "userFacing";
-
         /// <summary>
         /// Creates a Problem result whose detail message is shown to the user even for 500 errors,
         /// bypassing the generic "An error occurred" override. Use when the message is safe and
@@ -14,7 +13,7 @@ namespace LantanaGroup.Link.LinkAdmin.BFF.Infrastructure.Extensions
         /// </summary>
         public static IResult UserFacingProblem(string detail, int statusCode) =>
             Results.Problem(detail, statusCode: statusCode,
-                extensions: new Dictionary<string, object?> { [UserFacingKey] = true });
+                extensions: new Dictionary<string, object?> { [ApiProblemDetailsExtensions.UserFacingErrorKey] = true });
 
         public static IServiceCollection AddBffProblemDetailsService(this IServiceCollection services, Action<ProblemDetailsOptions>? options = null)
         {
@@ -26,7 +25,8 @@ namespace LantanaGroup.Link.LinkAdmin.BFF.Infrastructure.Extensions
                 options.CustomizeProblemDetails = ctx =>
                 {
                     // Remove the userFacing marker — it must not appear in the response body
-                    bool isUserFacing = ctx.ProblemDetails.Extensions.Remove(UserFacingKey, out _);
+                    bool isUserFacing = ctx.ProblemDetails.Extensions.Remove(ApiProblemDetailsExtensions.UserFacingErrorKey, out var marker)
+                        && marker is true;
 
                     // For 500 errors, replace detail with a generic message unless explicitly user-facing
                     if (ctx.ProblemDetails.Status == StatusCodes.Status500InternalServerError && !isUserFacing)

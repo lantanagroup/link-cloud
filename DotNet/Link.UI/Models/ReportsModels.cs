@@ -12,6 +12,9 @@ public sealed class ReportsListQuery
     public string? PeriodFrom { get; set; }
     public string? PeriodTo { get; set; }
     public bool ShowDeleted { get; set; }
+
+    /// <summary>When true, the list is only reports Report considers stuck. Show deleted is ignored.</summary>
+    public bool Stuck { get; set; }
     public string? SortBy { get; set; }
     public string? SortDir { get; set; }
     public string? Scope { get; set; }
@@ -28,6 +31,7 @@ public sealed class ReportsListQuery
         PeriodFrom = PeriodFrom,
         PeriodTo = PeriodTo,
         ShowDeleted = ShowDeleted,
+        Stuck = Stuck,
         SortBy = SortBy,
         SortDir = SortDir,
         Scope = Scope,
@@ -43,6 +47,7 @@ public sealed class ReportsListQuery
         PeriodFrom,
         PeriodTo,
         ShowDeleted ? "1" : "0",
+        Stuck ? "1" : "0",
         Status is null ? "" : string.Join(',', Status),
         SortBy,
         SortDir
@@ -59,7 +64,9 @@ public sealed class ReportsListQuery
         Add(route, "created", Created);
         Add(route, "periodFrom", PeriodFrom);
         Add(route, "periodTo", PeriodTo);
-        if (ShowDeleted)
+        if (Stuck)
+            route["stuck"] = "true";
+        if (ShowDeleted && !Stuck)
             route["showDeleted"] = "true";
         AutomationMarkRules.AddScope(route, Scope);
         Add(route, "sortBy", sortBy ?? SortBy);

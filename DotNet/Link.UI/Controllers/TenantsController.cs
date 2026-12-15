@@ -41,6 +41,8 @@ public sealed class TenantsController : Controller
         string? search,
         bool includeDeleted,
         string? scope,
+        string? sortBy,
+        string? sortOrder,
         int page = 1,
         int pageSize = 0,
         CancellationToken cancellationToken = default)
@@ -48,51 +50,71 @@ public sealed class TenantsController : Controller
         ViewData["Title"] = "Tenants";
         var automationOn = _features.Value.AutomationEnabled;
         var normalized = automationOn ? AutomationMarkRules.NormalizeScope(scope) : AutomationMarkRules.Real;
+        var sort = TenantListRules.NormalizeSort(sortBy);
+        var order = TenantListRules.NormalizeOrder(sortOrder);
+        var size = TenantListRules.ClampPageSize(pageSize);
+        var number = TenantListRules.ClampPage(page);
 
         try
         {
-            var response = await _facilityServiceClient.GetFacilitySummariesAsync(
+            var response = await _facilityServiceClient.SearchFacilitiesPageAsync(
+                isTest: TenantListRules.IsTestFilter(automationOn, scope),
+                sortBy: sort,
+                sortOrder: order,
+                pageSize: size,
+                pageNumber: number,
                 search: search,
                 includeDeleted: includeDeleted,
                 cancellationToken: cancellationToken);
-            if (!TryMapSummaries(response, out var summaries))
+            if (response.StatusCode == StatusCodes.Status204NoContent)
+            {
+                return View(new TenantListViewModel
+                {
+                    Search = search,
+                    Scope = normalized,
+                    IncludeDeleted = includeDeleted,
+                    Tenants = [],
+                    LoadedSuccessfully = true,
+                    Page = 1,
+                    PageSize = size,
+                    TotalCount = 0,
+                    TotalPages = 0,
+                    SortBy = sort,
+                    SortOrder = order
+                });
+            }
+
+            if (!response.IsSuccessStatusCode || response.Body is null)
             {
                 _logger.LogWarning(
                     "Facility list failed with status {StatusCode}. RequestUrl={RequestUrl} TraceId={TraceId}",
                     response.StatusCode,
                     response.RequestUrl,
                     response.TraceId);
-                return View(FacilityListError(search, includeDeleted, normalized, response.StatusCode));
+                return View(FacilityListError(search, includeDeleted, normalized, response.StatusCode, sort, order, size));
             }
 
-            await MergeExactIdAsync(search, includeDeleted, summaries, cancellationToken);
-
-            var tenants = summaries
-                .Select(item => new TenantListItem
-                {
-                    FacilityId = item.FacilityId,
-                    DisplayName = string.IsNullOrWhiteSpace(item.FacilityName) ? item.FacilityId : item.FacilityName,
-                    IsDeleted = item.IsDeleted,
-                    IsTest = item.IsTest
-                })
-                .Where(item => includeDeleted || !item.IsDeleted)
-                .Where(item => !automationOn || AutomationMarkRules.Visible(normalized, item.IsTest))
-                .OrderBy(item => item.DisplayName, StringComparer.OrdinalIgnoreCase)
-                .ThenBy(item => item.FacilityId, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            var slice = TenantListRules.Slice(tenants, page, pageSize);
+            var metadata = response.Body.Metadata;
+            var total = metadata is null || metadata.TotalCount < 0
+                ? response.Body.Records.Count
+                : metadata.TotalCount > int.MaxValue ? int.MaxValue : (int)metadata.TotalCount;
+            var pages = metadata is null || metadata.TotalPages < 0
+                ? 0
+                : metadata.TotalPages > int.MaxValue ? int.MaxValue : (int)metadata.TotalPages;
 
             return View(new TenantListViewModel
             {
                 Search = search,
                 Scope = normalized,
                 IncludeDeleted = includeDeleted,
-                Tenants = slice.Items,
+                Tenants = response.Body.Records.Select(ToListItem).ToList(),
                 LoadedSuccessfully = true,
-                Page = slice.PageNumber,
-                PageSize = slice.PageSize,
-                TotalCount = slice.TotalCount,
-                TotalPages = slice.TotalPages
+                Page = metadata is null || metadata.PageNumber < 1 ? number : metadata.PageNumber,
+                PageSize = metadata is null || metadata.PageSize < 1 ? size : metadata.PageSize,
+                TotalCount = total,
+                TotalPages = pages,
+                SortBy = sort,
+                SortOrder = order
             });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -108,9 +130,25 @@ public sealed class TenantsController : Controller
                 Scope = normalized,
                 IncludeDeleted = includeDeleted,
                 LoadedSuccessfully = false,
-                ErrorMessage = "Tenant service call failed: " + ex.Message
+                ErrorMessage = "Tenant service call failed: " + ex.Message,
+                PageSize = size,
+                SortBy = sort,
+                SortOrder = order
             });
         }
+    }
+
+    private static TenantListItem ToListItem(FacilityModel item)
+    {
+        var id = item.FacilityId ?? string.Empty;
+        return new TenantListItem
+        {
+            FacilityId = id,
+            DisplayName = string.IsNullOrWhiteSpace(item.FacilityName) ? id : item.FacilityName,
+            NhsnOrgId = string.IsNullOrWhiteSpace(item.NhsnOrgId) ? null : item.NhsnOrgId.Trim(),
+            IsDeleted = item.IsDeleted == true,
+            IsTest = item.IsTest == true
+        };
     }
 
     [HttpPost]
@@ -120,6 +158,8 @@ public sealed class TenantsController : Controller
         string? search,
         bool includeDeleted,
         string? scope,
+        string? sortBy,
+        string? sortOrder,
         int page = 1,
         int pageSize = 0,
         CancellationToken cancellationToken = default)
@@ -136,6 +176,8 @@ public sealed class TenantsController : Controller
             includeDeleted,
             page,
             pageSize,
+            sortBy,
+            sortOrder,
             scope = _features.Value.AutomationEnabled ? AutomationMarkRules.ScopeForQuery(scope) : null
         });
     }
@@ -577,52 +619,14 @@ public sealed class TenantsController : Controller
         return await FromResult(result, id ?? "Facility");
     }
 
-    private async Task MergeExactIdAsync(
+    private TenantListViewModel FacilityListError(
         string? search,
         bool includeDeleted,
-        List<FacilitySummary> rows,
-        CancellationToken cancellationToken)
-    {
-        if (!TenantListSearch.ShouldLookupExactId(search, rows.Select(row => row.FacilityId)))
-            return;
-
-        var term = search!.Trim();
-        var full = await _facilityServiceClient.GetFacilitySummariesAsync(
-            search: null,
-            includeDeleted: includeDeleted,
-            cancellationToken: cancellationToken);
-        if (!TryMapSummaries(full, out var all))
-            return;
-
-        var match = all.FirstOrDefault(row => string.Equals(row.FacilityId, term, StringComparison.OrdinalIgnoreCase));
-        if (match is null || (!includeDeleted && match.IsDeleted))
-            return;
-
-        rows.Add(match);
-    }
-
-    private static bool TryMapSummaries(
-        LinkApiResponse<List<FacilitySummary>> response,
-        out List<FacilitySummary> facilities)
-    {
-        if (response.StatusCode == StatusCodes.Status204NoContent
-            || (response.IsSuccessStatusCode && response.Body is { Count: 0 }))
-        {
-            facilities = [];
-            return true;
-        }
-
-        if (!response.IsSuccessStatusCode || response.Body is null)
-        {
-            facilities = [];
-            return false;
-        }
-
-        facilities = response.Body;
-        return true;
-    }
-
-    private TenantListViewModel FacilityListError(string? search, bool includeDeleted, string scope, int statusCode)
+        string scope,
+        int statusCode,
+        string sortBy,
+        string sortOrder,
+        int pageSize)
     {
         var detail = statusCode == 0
             ? "Tenant service could not be reached."
@@ -634,7 +638,10 @@ public sealed class TenantsController : Controller
             IncludeDeleted = includeDeleted,
             LoadedSuccessfully = false,
             ErrorMessage = "Unable to load tenants. " + detail +
-                           " Confirm ServiceRegistry:TenantService:TenantServiceUrl and Link token settings."
+                           " Confirm ServiceRegistry:TenantService:TenantServiceUrl and Link token settings.",
+            PageSize = pageSize,
+            SortBy = sortBy,
+            SortOrder = sortOrder
         };
     }
 

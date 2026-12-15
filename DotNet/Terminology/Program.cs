@@ -22,6 +22,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
 
 RegisterServices(builder);
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 SetupMiddleware(app);
 app.Run();
@@ -155,6 +156,8 @@ static void ConfigureLogging(WebApplicationBuilder builder)
 
 static void SetupMiddleware(WebApplication app)
 {
+    app.UseApiProblemDetails();
+
     // Configure the HTTP request pipeline.
     app.ConfigureSwagger();
 
@@ -163,17 +166,6 @@ static void SetupMiddleware(WebApplication app)
     {
         ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse
     });
-
-    app.UseStatusCodePages();
-
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
-        app.UseExceptionHandler();
-    }
 
     app.UseRouting();
     app.UseCors(CorsSettings.DefaultCorsPolicyName);

@@ -87,7 +87,7 @@ public class NotificationServiceClientTests
     }
 
     private static NotificationServiceClient CreateClient(string? baseUrl) => new(
-        Options.Create(new ServiceRegistry { NotificationServiceUrl = baseUrl }),
+        baseUrl,
         Options.Create(new BackendAuthenticationServiceExtension.LinkBearerServiceOptions { AllowAnonymous = true }),
         Options.Create(new LinkTokenServiceSettings { SigningKey = "test" }),
         new Mock<ICreateSystemToken>().Object);

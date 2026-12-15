@@ -48,6 +48,7 @@ builder.Configuration.AddStandardEnvironmentConfiguration();
 // For instructions on how to configure Kestrel and gRPC clients on macOS, visit https://go.microsoft.com/fwlink/?linkid=2099682
 
 RegisterServices(builder);
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 SetupMiddleware(app);
 
@@ -151,6 +152,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddSingleton<UpdateBaseEntityInterceptor>();
 
     //Add database context
+    var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
     builder.Services.AddDbContext<AccountDbContext>((sp, options) =>
     {
 
@@ -166,7 +168,7 @@ static void RegisterServices(WebApplicationBuilder builder)
                     throw new InvalidOperationException("Database connection string is null or empty.");
 
                 options
-                    .UseSqlServer(connectionString)
+                    .UseSqlServer(connectionString, configureSqlRetry)
                     .AddInterceptors(updateBaseEntityInterceptor);
 
                 break;
@@ -286,16 +288,9 @@ static void RegisterServices(WebApplicationBuilder builder)
 
 static void SetupMiddleware(WebApplication app)
 {
-    app.AutoMigrateEF<AccountDbContext>();
+    app.UseApiProblemDetails();
 
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
-        app.UseExceptionHandler();
-    }
+    app.AutoMigrateEF<AccountDbContext>();
 
     // Configure swagger
     app.ConfigureSwagger();
@@ -314,10 +309,11 @@ static void SetupMiddleware(WebApplication app)
 
     // Register endpoints
     var apis = app.Services.GetServices<IApi>();
+    var apiRoutes = app.MapGroup("").WithApiProblemDetails();
     foreach (var api in apis)
     {
         if (api is null) throw new InvalidProgramException("No Endpoints were registered.");
-        api.RegisterEndpoints(app);
+        api.RegisterEndpoints(apiRoutes);
     }
 
     //map health check middleware and info endpoint

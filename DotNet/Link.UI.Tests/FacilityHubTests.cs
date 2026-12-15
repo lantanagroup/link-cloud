@@ -87,6 +87,61 @@ public class FacilityFormRulesTests
         error.Should().Contain("unique");
     }
 
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData("17150", "17150")]
+    [InlineData(" 17150 ", "17150")]
+    public void Nhsn_org_id_is_optional_and_five_digits(string? input, string? stored)
+    {
+        var built = FacilityFormRules.TryBuildFacility(
+            new FacilityEditInput
+            {
+                FacilityId = "ehr-test3",
+                FacilityName = "Test",
+                TimeZone = "America/Chicago",
+                NhsnOrgId = input
+            },
+            dmrpEnabled: true,
+            numericOnlyFacilityId: false,
+            vendorListLoaded: true,
+            currentVendorVersionId: null,
+            allowedVendorVersionIds: new HashSet<Guid>(),
+            out var model,
+            out var error);
+
+        built.Should().BeTrue(error);
+        model!.NhsnOrgId.Should().Be(stored);
+    }
+
+    [Theory]
+    [InlineData("1715")]
+    [InlineData("171501")]
+    [InlineData("abcde")]
+    [InlineData("1715a")]
+    public void Nhsn_org_id_rejects_anything_that_is_not_five_digits(string input)
+    {
+        var built = FacilityFormRules.TryBuildFacility(
+            new FacilityEditInput
+            {
+                FacilityId = "ehr-test3",
+                FacilityName = "Test",
+                TimeZone = "America/Chicago",
+                NhsnOrgId = input
+            },
+            dmrpEnabled: true,
+            numericOnlyFacilityId: false,
+            vendorListLoaded: true,
+            currentVendorVersionId: null,
+            allowedVendorVersionIds: new HashSet<Guid>(),
+            out _,
+            out var error);
+
+        built.Should().BeFalse();
+        error.Should().Be(FacilityFormRules.NhsnOrgIdError);
+    }
+
     [Fact]
     public void Duration_uses_the_query_dispatch_parser()
     {
@@ -193,7 +248,7 @@ public class FacilityHubServiceTests
         facilities.CreatedBody!.ScheduledReports.Daily.Should().BeEmpty();
         facilities.CreatedBody.ScheduledReports.Weekly.Should().BeEmpty();
         facilities.CreatedBody.ScheduledReports.Monthly.Should().BeEmpty();
-        facilities.CreatedBody.IsTest.Should().BeFalse();
+        facilities.CreatedBody.IsTest.Should().BeNull();
     }
 
     [Fact]
@@ -409,7 +464,7 @@ sealed class FakeFacilities : IFacilityServiceClient
     public Task<LinkApiResponse<Dictionary<string, string>>> GetFacilityListAsync(string? search = null, bool includeDeleted = false, CancellationToken cancellationToken = default) => Unused<Dictionary<string, string>>();
     public Task<LinkApiResponse<List<FacilitySummary>>> GetFacilitySummariesAsync(string? search = null, bool includeDeleted = false, CancellationToken cancellationToken = default) => Unused<List<FacilitySummary>>();
     public Task<LinkApiResponse<List<FacilityFlag>>> GetFacilityFlagsAsync(FacilityFlagRequest request, CancellationToken cancellationToken = default) => Unused<List<FacilityFlag>>();
-    public Task<LinkApiResponse<PagedConfigModel<FacilityModel>>> SearchFacilitiesPageAsync(bool? isTest = null, string? sortBy = null, string? sortOrder = null, int pageSize = 10, int pageNumber = 1, CancellationToken cancellationToken = default) => Unused<PagedConfigModel<FacilityModel>>();
+    public Task<LinkApiResponse<PagedConfigModel<FacilityModel>>> SearchFacilitiesPageAsync(bool? isTest = null, string? sortBy = null, string? sortOrder = null, int pageSize = 10, int pageNumber = 1, string? search = null, bool includeDeleted = false, CancellationToken cancellationToken = default) => Unused<PagedConfigModel<FacilityModel>>();
     public Task<LinkApiResponse<FacilityCounts>> GetFacilityCountsAsync(FacilityCountRequest request, CancellationToken cancellationToken = default) => Unused<FacilityCounts>();
     public Task<LinkApiResponse<GenerateAdhocReportResponseApiModel>> GenerateAdhocReportAsync(string facilityId, AdHocReportRequest request, CancellationToken cancellationToken = default) => Unused<GenerateAdhocReportResponseApiModel>();
     public Task<LinkApiResponse<GenerateAdhocReportResponseApiModel>> RegenerateReportAsync(string facilityId, RegenerateReportRequest request, CancellationToken cancellationToken = default) => Unused<GenerateAdhocReportResponseApiModel>();

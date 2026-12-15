@@ -33,11 +33,25 @@ public sealed class ReportsController : Controller
     public async Task<IActionResult> Index(ReportsListQuery query, CancellationToken cancellationToken)
     {
         query ??= new ReportsListQuery();
+        if (query.Stuck)
+            query.ShowDeleted = false;
         var automationOn = _features.Value.AutomationEnabled;
         if (!automationOn)
             query.Scope = null;
         else
             query.Scope = AutomationMarkRules.NormalizeScope(query.Scope);
+
+        if (FacilityLabelRules.LooksLikeOrgId(query.FacilityId))
+        {
+            var resolved = await _tests.ResolveOrgIdAsync(query.FacilityId, cancellationToken);
+            if (!resolved.Matched)
+            {
+                ViewData["Title"] = "Reports";
+                return View(EmptyReports(query, resolved.Note ?? "No facility matched that NHSN Org ID."));
+            }
+
+            query.FacilityId = resolved.FacilityId;
+        }
 
         var scope = await _tests.ResolvePageAsync(automationOn, query.Scope, query.FacilityId, cancellationToken);
         ReportsListModel page;
@@ -48,9 +62,7 @@ public sealed class ReportsController : Controller
         else
             page = await _reports.LoadListAsync(query, cancellationToken);
 
-        var flags = scope.KnownTest
-            ? FacilityTestIndex.FromIds(TestIds(page.Reports), truncated: false)
-            : await _tests.ForIdsAsync(page.Reports.Select(report => report.FacilityId), cancellationToken);
+        var flags = await _tests.ForIdsAsync(page.Reports.Select(report => report.FacilityId), cancellationToken);
         if (scope.DropTestRows && flags.Reachable)
         {
             page.Reports = AutomationMarkRules.DropOwned(page.Reports, report => report.FacilityId, flags.IsTest, out var hidAny);
@@ -59,7 +71,8 @@ public sealed class ReportsController : Controller
 
         foreach (var report in page.Reports)
         {
-            report.IsTest = automationOn && flags.Reachable && flags.IsTest(report.FacilityId);
+            report.IsTest = automationOn && (scope.KnownTest || (flags.Reachable && flags.IsTest(report.FacilityId)));
+            report.FacilityLabel = flags.Label(report.FacilityId);
             report.CanResubmit = FacilityViewRules.CanResubmit(
                 report.Status,
                 report.Deleted,
@@ -68,22 +81,6 @@ public sealed class ReportsController : Controller
 
         ViewData["Title"] = "Reports";
         return View(page);
-    }
-
-    private static List<string> TestIds(IEnumerable<FacilityReportRow> reports)
-    {
-        var ids = new List<string>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var report in reports)
-        {
-            if (string.IsNullOrWhiteSpace(report.FacilityId))
-                continue;
-            var id = report.FacilityId.Trim();
-            if (seen.Add(id))
-                ids.Add(id);
-        }
-
-        return ids;
     }
 
     private static ReportsListModel EmptyReports(ReportsListQuery query, string note) => new()

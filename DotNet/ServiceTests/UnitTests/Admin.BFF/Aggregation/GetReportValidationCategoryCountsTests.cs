@@ -149,6 +149,37 @@ public class GetReportValidationCategoryCountsTests
     }
 
     [Fact]
+    public async Task Handle_RubricCheckCount_KeepsTheGuidanceValidationStored()
+    {
+        const string checkCountsJson =
+            "{\"facilityId\":\"" + FacilityId + "\",\"reportId\":\"" + ReportId + "\"," +
+            "\"lastUpdated\":\"2026-12-07T12:00:00Z\",\"categories\":[" +
+            "{\"categoryId\":\"diagnosticreport-category-required\"," +
+            "\"title\":\"diagnosticreport-category-required\",\"acceptable\":false,\"submit\":true," +
+            "\"issues\":4,\"guidance\":\"Missing DiagnosticReport.category code.\"}]}";
+        var handler = new MockHttpMessageHandler(request =>
+        {
+            var path = request.RequestUri!.PathAndQuery;
+            if (request.RequestUri.Host == "report")
+            {
+                return OkJson(ScheduleJson);
+            }
+            return path.Contains("/category-counts")
+                ? OkJson(checkCountsJson)
+                : OkJson(CategoriesJson);
+        });
+        var (report, validation) = BuildServices(handler);
+
+        var result = await GetReportValidationCategoryCounts.Handle(
+            _loggerFactory, new DefaultHttpContext(), report, validation, ReportId);
+
+        var check = Assert.Single(Assert.IsType<Ok<ReportValidationCategoryCounts>>(result).Value!.Categories);
+        Assert.Equal("Missing DiagnosticReport.category code.", check.Guidance);
+        Assert.Null(check.Severity);
+        Assert.Equal(4, check.Issues);
+    }
+
+    [Fact]
     public async Task Handle_SubmitOmitted_SendsNoFilter()
     {
         string? countsPath = null;

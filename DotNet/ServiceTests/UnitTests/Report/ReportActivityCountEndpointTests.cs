@@ -1,4 +1,5 @@
 using LantanaGroup.Link.DMRP.Business;
+using LantanaGroup.Link.Report.Application.Options;
 using LantanaGroup.Link.Report.Controllers;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Domain.Managers;
@@ -14,6 +15,7 @@ using LantanaGroup.Link.Tenant.Business.Queries;
 using LantanaGroup.Link.Tenant.Controllers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -82,7 +84,13 @@ public class ReportActivityCountEndpointTests
     }
 
     private static ReportScheduleController Create(Mock<IReportScheduledManager> manager) =>
-        new(Mock.Of<ILogger<ReportScheduleController>>(), Mock.Of<IDatabase>(), manager.Object, ManifestProducerMocks.Create().Object)
+        new(
+            Mock.Of<ILogger<ReportScheduleController>>(),
+            Mock.Of<IDatabase>(),
+            manager.Object,
+            ManifestProducerMocks.Create().Object,
+            StuckReportSettings.FromConfiguration(new ConfigurationBuilder().Build()),
+            TimeProvider.System)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };

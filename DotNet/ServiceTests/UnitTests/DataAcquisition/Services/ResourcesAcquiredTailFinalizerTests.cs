@@ -1,8 +1,7 @@
-using Hl7.Fhir.Model;
+﻿using Hl7.Fhir.Model;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Domain;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Kafka;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Services;
-using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models.Mapping;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using Microsoft.Extensions.Logging;
@@ -29,9 +28,6 @@ public class ResourcesAcquiredTailFinalizerTests
             .ReturnsAsync(Stripped(2));
 
         var cache = new Mock<IResourceCache>();
-        cache.Setup(c => c.GetImplementation(ResourceCacheType.ABS)).Returns(cache.Object);
-        cache.Setup(c => c.GetImplementation(ResourceCacheType.Redis))
-            .Throws(new NotSupportedException());
         cache.Setup(c => c.HasResourcesAsync(PatientKey, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         cache.Setup(c => c.HasResourcesAsync(EncounterKey, It.IsAny<CancellationToken>()))
@@ -50,7 +46,65 @@ public class ResourcesAcquiredTailFinalizerTests
         locationMapping.Verify(
             s => s.StripNonOrgEncountersFromCacheAsync(FacilityId, CorrelationId, "patient-1", It.IsAny<CancellationToken>()),
             Times.Once);
-        cache.Verify(c => c.ForgetCacheTypeForCorrelationId(CorrelationId), Times.Once);
+    }
+
+    [Fact]
+    public async Task FinalizeAsync_StripsBeforeProbingTheListedKeys()
+    {
+        // The strip can empty a key, so probing first would keep a key the strip is about to clear.
+        var order = new List<string>();
+
+        var locationMapping = new Mock<ILocationMappingService>();
+        locationMapping
+            .Setup(s => s.StripNonOrgEncountersFromCacheAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("strip"))
+            .ReturnsAsync(Stripped(2));
+
+        var cache = new Mock<IResourceCache>();
+        cache.Setup(c => c.HasResourcesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("probe"))
+            .ReturnsAsync(true);
+
+        var sut = new ResourcesAcquiredTailFinalizer(
+            locationMapping.Object,
+            cache.Object,
+            Mock.Of<ILogger<ResourcesAcquiredTailFinalizer>>());
+
+        await sut.FinalizeAsync(BuildTail([PatientKey]), CancellationToken.None);
+
+        Assert.Equal(["strip", "probe"], order);
+    }
+
+    [Fact]
+    public async Task FinalizeAsync_DoesNotWaitOnTheBackgroundWriterAfterTheStrip()
+    {
+        // The strip writes durable storage itself, so there is nothing queued for a barrier to wait
+        // on. Waiting anyway would be a correlation-wide stall per tail, and would surface an
+        // unrelated sibling key's recorded failure as a tail failure.
+        var locationMapping = new Mock<ILocationMappingService>();
+        locationMapping
+            .Setup(s => s.StripNonOrgEncountersFromCacheAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Stripped(1));
+
+        var cache = new Mock<IResourceCache>();
+
+        var sut = new ResourcesAcquiredTailFinalizer(
+            locationMapping.Object,
+            cache.Object,
+            Mock.Of<ILogger<ResourcesAcquiredTailFinalizer>>());
+
+        await sut.FinalizeAsync(BuildTail([]), CancellationToken.None);
+
+        cache.Verify(c => c.WaitForDurableAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        cache.Verify(
+            c => c.WaitForDurableAsync(It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        cache.Verify(
+            c => c.WaitForDurableAsync(
+                It.IsAny<IEnumerable<string>>(),
+                It.IsAny<IReadOnlyCollection<string>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
@@ -62,9 +116,6 @@ public class ResourcesAcquiredTailFinalizerTests
             .ReturnsAsync(Stripped(0));
 
         var cache = new Mock<IResourceCache>();
-        cache.Setup(c => c.GetImplementation(ResourceCacheType.ABS)).Returns(cache.Object);
-        cache.Setup(c => c.GetImplementation(ResourceCacheType.Redis))
-            .Throws(new NotSupportedException());
         cache.Setup(c => c.HasResourcesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
@@ -78,7 +129,6 @@ public class ResourcesAcquiredTailFinalizerTests
         await sut.FinalizeAsync(tail, CancellationToken.None);
 
         Assert.Equal([PatientKey, EncounterKey], tail.ResourcesAcquired.CacheKeys);
-        cache.Verify(c => c.ForgetCacheTypeForCorrelationId(CorrelationId), Times.Once);
     }
 
     [Fact]
@@ -99,8 +149,6 @@ public class ResourcesAcquiredTailFinalizerTests
 
         await sut.FinalizeAsync(tail, CancellationToken.None);
 
-        cache.Verify(c => c.ForgetCacheTypeForCorrelationId(CorrelationId), Times.Once);
-        cache.Verify(c => c.GetImplementation(It.IsAny<ResourceCacheType>()), Times.Never);
     }
 
     [Fact]
@@ -120,107 +168,6 @@ public class ResourcesAcquiredTailFinalizerTests
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => sut.FinalizeAsync(BuildTail([PatientKey]), CancellationToken.None));
 
-        cache.Verify(c => c.ForgetCacheTypeForCorrelationId(It.IsAny<string>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task FinalizeAsync_KeepsAbsKeysWhenStampedCacheTypeWasRedis()
-    {
-        var locationMapping = new Mock<ILocationMappingService>();
-        locationMapping
-            .Setup(s => s.StripNonOrgEncountersFromCacheAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Stripped(0));
-
-        var redis = new Mock<IResourceCache>();
-        redis.Setup(c => c.HasResourcesAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
-
-        var abs = new Mock<IResourceCache>();
-        abs.Setup(c => c.HasResourcesAsync(PatientKey, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        abs.Setup(c => c.HasResourcesAsync(EncounterKey, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-
-        var cache = new Mock<IResourceCache>();
-        cache.Setup(c => c.GetImplementation(ResourceCacheType.Redis)).Returns(redis.Object);
-        cache.Setup(c => c.GetImplementation(ResourceCacheType.ABS)).Returns(abs.Object);
-
-        var sut = new ResourcesAcquiredTailFinalizer(
-            locationMapping.Object,
-            cache.Object,
-            Mock.Of<ILogger<ResourcesAcquiredTailFinalizer>>());
-
-        var tail = BuildTail([PatientKey, EncounterKey]);
-        tail.ResourcesAcquired.CacheType = ResourceCacheType.Redis;
-
-        await sut.FinalizeAsync(tail, CancellationToken.None);
-
-        Assert.Equal([PatientKey, EncounterKey], tail.ResourcesAcquired.CacheKeys);
-        Assert.Equal(ResourceCacheType.ABS, tail.ResourcesAcquired.CacheType);
-    }
-
-    [Fact]
-    public async Task FinalizeAsync_CopiesRedisOnlyKeysIntoAbsWhenStoresAreSplit()
-    {
-        var locationMapping = new Mock<ILocationMappingService>();
-        locationMapping
-            .Setup(s => s.StripNonOrgEncountersFromCacheAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Stripped(0));
-
-        var patient = new Patient { Id = "patient-1" };
-
-        var redis = new Mock<IResourceCache>();
-        redis.Setup(c => c.HasResourcesAsync(PatientKey, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        redis.Setup(c => c.HasResourcesAsync(EncounterKey, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
-        redis.Setup(c => c.GetAsync(PatientKey, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<DomainResource> { patient });
-        redis.Setup(c => c.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-
-        var abs = new Mock<IResourceCache>();
-        abs.Setup(c => c.HasResourcesAsync(PatientKey, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(false);
-        abs.Setup(c => c.HasResourcesAsync(EncounterKey, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
-        abs.Setup(c => c.GetResourceTypeByCacheKey(PatientKey)).Returns(ResourceType.Patient);
-        abs.Setup(c => c.UpdateCorrelationCacheAsync(
-                PatientKey,
-                It.IsAny<List<DomainResource>>(),
-                ResourceType.Patient,
-                It.IsAny<CancellationToken>()))
-            .Returns(Task.CompletedTask);
-
-        var cache = new Mock<IResourceCache>();
-        cache.Setup(c => c.GetImplementation(ResourceCacheType.Redis)).Returns(redis.Object);
-        cache.Setup(c => c.GetImplementation(ResourceCacheType.ABS)).Returns(abs.Object);
-
-        var sut = new ResourcesAcquiredTailFinalizer(
-            locationMapping.Object,
-            cache.Object,
-            Mock.Of<ILogger<ResourcesAcquiredTailFinalizer>>());
-
-        var tail = BuildTail([PatientKey, EncounterKey]);
-        tail.ResourcesAcquired.CacheType = ResourceCacheType.Redis;
-
-        await sut.FinalizeAsync(tail, CancellationToken.None);
-
-        Assert.Equal([PatientKey, EncounterKey], tail.ResourcesAcquired.CacheKeys);
-        Assert.Equal(ResourceCacheType.ABS, tail.ResourcesAcquired.CacheType);
-        abs.Verify(
-            c => c.UpdateCorrelationCacheAsync(
-                PatientKey,
-                It.Is<List<DomainResource>>(r => r.Count == 1),
-                ResourceType.Patient,
-                It.IsAny<CancellationToken>()),
-            Times.Once);
-        redis.Verify(
-            c => c.DeleteAsync(
-                It.Is<List<string>>(keys => keys.SequenceEqual(new[] { PatientKey })),
-                It.IsAny<CancellationToken>()),
-            Times.Once);
-        cache.Verify(c => c.ForgetCacheTypeForCorrelationId(CorrelationId), Times.Once);
     }
 
     private static TailCompletionResult BuildTail(List<string> cacheKeys) => new()
@@ -230,7 +177,6 @@ public class ResourcesAcquiredTailFinalizerTests
         PatientId = PatientId,
         ResourcesAcquired = new ResourcesAcquired
         {
-            CacheType = ResourceCacheType.ABS,
             CacheKeys = cacheKeys
         }
     };

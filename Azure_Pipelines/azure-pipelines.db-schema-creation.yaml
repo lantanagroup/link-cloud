@@ -34,6 +34,11 @@ parameters:
   displayName: "What is the Tag or Commit SHA of the Current Release? (i.e. : v0.2.0-beta.2)"
   type: string
 
+- name: allow_diverged
+  displayName: "Allow a release that diverged from the deployed commit (e.g. dev to a release branch)? Review the migrations it lists."
+  type: boolean
+  default: false
+
 - name: databases
   type: object
   default:
@@ -102,6 +107,7 @@ stages:
         parameters:
           environment: ${{ parameters.environment }}
           currentRelease: ${{ parameters.current_release }}
+          allowDiverged: ${{ parameters.allow_diverged }}
 
       - task: PowerShell@2
         name: setVariables
@@ -584,6 +590,7 @@ stages:
       parameters:
         environment: ${{ parameters.environment }}
         currentRelease: ${{ parameters.current_release }}
+        allowDiverged: ${{ parameters.allow_diverged }}
 
   - ${{ each db in parameters.databases }}:
 
@@ -721,6 +728,7 @@ stages:
       parameters:
         environment: ${{ parameters.environment }}
         currentRelease: ${{ parameters.current_release }}
+        allowDiverged: ${{ parameters.allow_diverged }}
 
   - ${{ each db in parameters.databases }}:
 
@@ -858,6 +866,7 @@ stages:
       parameters:
         environment: ${{ parameters.environment }}
         currentRelease: ${{ parameters.current_release }}
+        allowDiverged: ${{ parameters.allow_diverged }}
 
   - ${{ each db in parameters.databases }}:
 
@@ -995,6 +1004,7 @@ stages:
       parameters:
         environment: ${{ parameters.environment }}
         currentRelease: ${{ parameters.current_release }}
+        allowDiverged: ${{ parameters.allow_diverged }}
 
   - ${{ each db in parameters.databases }}:
 

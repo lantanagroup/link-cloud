@@ -132,6 +132,34 @@ public class JavaServiceHealthTests
         Assert.Equal("Login failed.", description.RootElement.GetProperty("error").GetString());
     }
 
+    /// <summary>
+    /// DEGRADED is the custom Spring status the Java services return when a cache is unreachable but
+    /// the durable store behind it is fine. It must not collapse to Unhealthy, and because it is not
+    /// Healthy the component keeps the details that say which store is down. It serves 200, not 503.
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HealthCheck_ReportsDegradedRatherThanUnhealthy(bool measureEval)
+    {
+        var payload = """
+            {
+              "status": "DEGRADED",
+              "components": {
+                "Resource Cache": { "status": "DEGRADED", "details": { "Redis": "Unavailable", "ABS": "Available" } }
+              }
+            }
+            """;
+
+        var report = await CheckHealth(measureEval, payload);
+
+        Assert.Equal(HealthStatus.Degraded, report.Status);
+        var entry = Assert.Single(report.Entries);
+        Assert.Equal(HealthStatus.Degraded, entry.Value.Status);
+        using var description = JsonDocument.Parse(entry.Value.Description!);
+        Assert.Equal("Unavailable", description.RootElement.GetProperty("Redis").GetString());
+    }
+
     [Theory]
     [InlineData(true, "")]
     [InlineData(false, "")]

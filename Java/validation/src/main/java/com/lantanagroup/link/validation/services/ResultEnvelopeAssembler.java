@@ -141,6 +141,7 @@ public class ResultEnvelopeAssembler {
                 .checkId(r.getCheckLocalId())
                 .dimension(r.getDimension())
                 .severity(f.effectiveSeverity())
+                .emittedSeverity(f.originalSeverity())
                 .code(r.getCode())
                 .message(r.getMessage())
                 .location(r.getLocation())

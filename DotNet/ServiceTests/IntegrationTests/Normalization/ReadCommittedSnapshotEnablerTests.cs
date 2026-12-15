@@ -1,3 +1,4 @@
+using LantanaGroup.Link.Shared.Application.Extensions;
 using System.Data;
 using System.Diagnostics;
 using LantanaGroup.Link.Normalization.Domain;
@@ -199,7 +200,7 @@ public class ReadCommittedSnapshotEnablerTests
         ReadCommittedSnapshotRetry? retry = null,
         ILogger? logger = null)
     {
-        var options = new DbContextOptionsBuilder<NormalizationDbContext>().UseSqlServer(connectionString).Options;
+        var options = new DbContextOptionsBuilder<NormalizationDbContext>().UseSqlServer(connectionString, sql => sql.EnableLinkSqlServerRetry()).Options;
         await using var context = new NormalizationDbContext(options);
         return await ReadCommittedSnapshotEnabler.EnsureAsync(
             context,

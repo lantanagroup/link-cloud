@@ -70,7 +70,8 @@ builder.Services.AddLinkBearerServiceAuthentication(options =>
 });
 
 //Add database context
-builder.AddSQLServerEF<QueryDispatchDbContext>(true);
+var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
+builder.AddSQLServerEF<QueryDispatchDbContext>(true, configureSqlRetry);
 
 IConfigurationSection consumerSettingsSection = builder.Configuration.GetRequiredSection(nameof(ConsumerSettings));
 builder.Services.Configure<ConsumerSettings>(consumerSettingsSection);
@@ -196,7 +197,8 @@ var kafkaHealthOptions = new KafkaHealthCheckConfiguration(kafkaConnection, Quer
 
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck<QueryDispatchDbContext>>(HealthCheckNames.SqlServerDatabase)
-    .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString());
+    .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString())
+    .AddKafkaListenersHealthCheck(builder.Configuration);
 
 // Logging using Serilog
 builder.Logging.AddSerilog();
@@ -226,6 +228,7 @@ builder.Services.AddLinkTelemetry(builder.Configuration, options =>
 
 builder.Services.AddSingleton<IQueryDispatchServiceMetrics, QueryDispatchServiceMetrics>();
 
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 
 // Configure the HTTP request pipeline.
@@ -236,17 +239,10 @@ app.Run();
 
 static void SetupMiddleware(WebApplication app)
 {
+    app.UseApiProblemDetails();
+
     // Configure the HTTP request pipeline.
     app.ConfigureSwagger();
-
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
-        app.UseExceptionHandler();
-    }
 
     //Run DB migrations
     app.AutoMigrateEF<QueryDispatchDbContext>();
@@ -256,6 +252,7 @@ static void SetupMiddleware(WebApplication app)
     {
         ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse
     });
+    app.MapLivenessHealthChecks(UIResponseWriter.WriteHealthCheckUIResponse);
     app.MapInfo(Assembly.GetExecutingAssembly(), app.Configuration, "querydispatch");
 
     app.UseRouting();

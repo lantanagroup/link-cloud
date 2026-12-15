@@ -80,10 +80,10 @@ internal sealed class FhirConfigurationGateway : IFhirConfigurationGateway
         // test to report, not a Link-service failure.
         if (response.StatusCode is StatusCodes.Status400BadRequest or StatusCodes.Status502BadGateway)
         {
-            return new FhirConnectionProbeResult(false, LinkResponseHandler.ProblemDetail(response.RawBody));
+            return new FhirConnectionProbeResult(false);
         }
 
         var result = LinkResponseHandler.Require(response, ServiceName, nameof(TestConnectionAsync));
-        return new FhirConnectionProbeResult(result.IsConnected, result.ErrorMessage);
+        return new FhirConnectionProbeResult(result.IsConnected);
     }
 }

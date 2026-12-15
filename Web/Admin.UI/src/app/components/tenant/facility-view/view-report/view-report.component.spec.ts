@@ -1,4 +1,8 @@
 import { Subject, of, throwError } from 'rxjs';
+import { MatDialog } from '@angular/material/dialog';
+import { FacilityViewService } from '../facility-view.service';
+import { IReportEntry } from '../../../../interfaces/report/report-entry.interface';
+import { IReportSchedule } from '../../../../interfaces/report/report-schedule.interface';
 import { ViewReportComponent } from './view-report.component';
 import { SubmissionStatus } from '../../../../interfaces/report/report-entry.interface';
 import { AcquisitionLogService } from '../../acquisition-log/acquisition-log.service';
@@ -160,5 +164,60 @@ describe('ViewReportComponent query analysis loading', () => {
     expect(earlier.observed).toBeFalse();
     expect(component.queryAnalysisLoadFailed).toBeFalse();
     expect(component.dataAcquisitionLogStatistics).toBe(statistics);
+  });
+});
+
+// LEGLINK-1216: the report stays, with its status and history; only its clinical data is going or gone.
+describe('ViewReportComponent retention', () => {
+  let component: ViewReportComponent;
+  let dialog: jasmine.SpyObj<MatDialog>;
+  let facilityView: jasmine.SpyObj<FacilityViewService>;
+
+  beforeEach(() => {
+    dialog = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
+    facilityView = jasmine.createSpyObj<FacilityViewService>('FacilityViewService', ['downloadReport']);
+    component = new ViewReportComponent(
+      null!, null!, null!, dialog, facilityView, null!, null!, null!, null!, null!);
+    component.facilityId = 'facility-1';
+    component.reportId = 'report-1';
+  });
+
+  function load(retentionStatus?: string | null): void {
+    component.reportSummary = { id: 'report-1', status: 'Submitted', retentionStatus } as IReportSchedule;
+  }
+
+  [undefined, null, 'None'].forEach(status => {
+    it(`shows nothing and blocks nothing when the status is ${JSON.stringify(status)}`, () => {
+      load(status);
+
+      expect(component.retentionMessage).toBe('');
+      expect(component.retentionLabel).toBe('');
+      expect(component.downloadBlockedReason).toBe('');
+      component.onDownload();
+      expect(facilityView.downloadReport).toHaveBeenCalledOnceWith('facility-1', 'report-1');
+    });
+  });
+
+  ['Scrubbed', 'PendingDeletion'].forEach(status => {
+    it(`says what happened and refuses the download when the status is ${status}`, () => {
+      load(status);
+
+      expect(component.retentionMessage).toContain('The report and its history are kept.');
+      expect(component.retentionLabel).not.toBe('');
+      expect(component.retentionBadgeClass).toContain('retention-status-');
+      expect(component.downloadBlockedReason).toContain('Unavailable');
+      component.onDownload();
+      expect(facilityView.downloadReport).not.toHaveBeenCalled();
+    });
+  });
+
+  // The patient dialog has no schedule of its own, so it only knows what it is told here.
+  it('tells the patient dialog the retention status of the report', () => {
+    load('Scrubbed');
+
+    component.onSelectReport({ patientId: 'patient-1' } as IReportEntry);
+
+    const config = dialog.open.calls.mostRecent().args[1]!;
+    expect((config.data as { retentionStatus?: string }).retentionStatus).toBe('Scrubbed');
   });
 });

@@ -130,7 +130,7 @@ public class SystemRulesTests
         rows.Should().Contain(row => row.Label == "Admin.BFF" && row.Url == "http://localhost:8063");
         rows.Should().NotContain(row => row.Label == "Tenant");
         missing.Should().Contain("Tenant");
-        missing.Should().Contain("Notification");
+        missing.Should().NotContain("Notification");
         missing.Should().NotContain("Account");
     }
 

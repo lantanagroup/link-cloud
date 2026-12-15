@@ -993,6 +993,8 @@ public class LogController : Controller
                 TotalPatients = summary.TotalPatients,
                 TotalCompletedPatients = summary.TotalCompletedPatients,
                 TotalResourcesAcquired = summary.TotalResourcesAcquired,
+                EarliestExecutionDate = summary.EarliestExecutionDate,
+                LatestExecutionDate = summary.LatestExecutionDate,
                 TotalRetryAttempts = summary.TotalRetryAttempts,
                 TotalCompletionTimeMs = summary.TotalCompletionTimeMilliseconds,
                 StatusCounts = summary.RequestStatusCounts.Select(s => new DataAcquisitionReportSummaryApiModel.StatusCountEntry
@@ -1012,6 +1014,45 @@ public class LogController : Controller
             _logger.LogWarning(new EventId(LoggingIds.GetItem, "GetReportSummary"), ex,
                 "An exception occurred while attempting to get report summary for reportId {reportId}", reportId.Sanitize());
             return Problem(title: "Internal Server Error", detail: ex.Message, statusCode: (int)HttpStatusCode.InternalServerError);
+        }
+    }
+
+    /// <summary>
+    /// Earliest and latest execution dates and the acquired-resource total for one report.
+    /// Reads completed, non-deleted logs only. Does not build the dashboard summary.
+    /// </summary>
+    [HttpGet("report/{reportId}/completed-acquisition")]
+    [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(DataAcquisitionCompletedAcquisitionApiModel))]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<DataAcquisitionCompletedAcquisitionApiModel>> GetCompletedAcquisition(
+        [FromRoute] string reportId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(reportId))
+            return BadRequest("reportId cannot be null or empty.");
+
+        reportId = HtmlInputSanitizer.Sanitize(reportId).SanitizeAndRemove();
+        if (!Guid.TryParse(reportId, out _))
+            return BadRequest("reportId must be a valid GUID.");
+
+        try
+        {
+            var acquisition = await _logQueries.GetCompletedAcquisitionByReportAsync(reportId, cancellationToken);
+
+            return Ok(new DataAcquisitionCompletedAcquisitionApiModel
+            {
+                ReportId = reportId,
+                EarliestExecutionDate = acquisition.EarliestExecutionDate,
+                LatestExecutionDate = acquisition.LatestExecutionDate,
+                TotalResourcesAcquired = acquisition.TotalResourcesAcquired
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(new EventId(LoggingIds.GetItem, "GetCompletedAcquisition"), ex,
+                "An exception occurred while attempting to get completed acquisition for reportId {reportId}", reportId.Sanitize());
+            return Problem(title: "Internal Server Error", statusCode: (int)HttpStatusCode.InternalServerError);
         }
     }
 

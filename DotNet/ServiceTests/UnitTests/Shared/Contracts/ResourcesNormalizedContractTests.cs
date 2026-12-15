@@ -1,6 +1,5 @@
 using FluentAssertions;
 using LantanaGroup.Link.Normalization.Application.Models.Messages;
-using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models;
 using static UnitTests.Shared.Contracts.KafkaContract;
 
@@ -46,7 +45,6 @@ public class ResourcesNormalizedContractTests
                 }
             ],
             ReportableEvent = "Discharge",
-            CacheType = ResourceCacheType.Redis,
             CacheKey = "corr-001"
         };
     }

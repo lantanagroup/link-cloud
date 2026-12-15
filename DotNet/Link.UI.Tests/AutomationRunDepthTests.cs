@@ -142,6 +142,31 @@ public class AutomationRunDepthTests
         depth.Should().Contain("PreviousRunHref");
     }
 
+    [Fact]
+    public void Facility_mode_overlays_the_applied_plan_from_the_manifest()
+    {
+        var script = Read("DotNet/Link.UI/Views/Automation/_RunDetailScript.cshtml");
+        script.Should().Contain("function isFacilityConfigurationMode");
+        script.Should().Contain("function resolveFacilityConfiguration");
+        script.Should().Contain("appliedQueryPlanTemplateId");
+        script.Should().Contain("appliedNormalizationSuiteName");
+        script.Should().Contain("appliedOrganizationResourceMapName");
+        script.Should().Contain("Not configured");
+        script.Should().Contain("configRenderVersion");
+        script.Should().Contain("container.replaceChildren(fragment)");
+        script.Should().Contain("requestManifestData()");
+        var render = script.IndexOf("async function renderConfigProperties", StringComparison.Ordinal);
+        var overlay = script.IndexOf("await resolveFacilityConfiguration(parsed)", StringComparison.Ordinal);
+        var clear = script.IndexOf("container.replaceChildren(fragment)", StringComparison.Ordinal);
+        var probe = script.IndexOf("if (isFacilityConfigurationMode(parsed))\r\n                    renderConfigProperties", StringComparison.Ordinal);
+        if (probe < 0)
+            probe = script.IndexOf("if (isFacilityConfigurationMode(parsed))\n                    renderConfigProperties", StringComparison.Ordinal);
+        render.Should().BeGreaterThan(0);
+        overlay.Should().BeGreaterThan(render);
+        clear.Should().BeGreaterThan(overlay);
+        probe.Should().BeGreaterThan(clear);
+    }
+
     private static string RepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

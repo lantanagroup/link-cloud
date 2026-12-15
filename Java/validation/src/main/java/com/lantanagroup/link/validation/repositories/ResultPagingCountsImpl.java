@@ -19,7 +19,9 @@ public class ResultPagingCountsImpl implements ResultPagingCounts {
                 + "WHERE r.facility_id = :facilityId AND r.report_id = :reportId "
                 + (uncategorized
                     ? "AND NOT EXISTS (SELECT 1 FROM result_category rc WHERE rc.result_id = r.id)"
-                    : "AND rc.category_id = :categoryId");
+                    : "AND rc.category_id = :categoryId")
+                // A finding saved under a rubric check counts under that check alone.
+                + " AND r.check_id IS NULL";
         // Report sizes vary widely. Reusing a small report's nested-loop count plan can
         // cause millions of reads on a large report. Keep this hint specific to SQL Server.
         if (entityManager.getEntityManagerFactory().unwrap(SessionFactoryImplementor.class)

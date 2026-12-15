@@ -1,4 +1,6 @@
 using LantanaGroup.Link.Report.Application.Interfaces;
+using LantanaGroup.Link.Report.Application.Options;
+using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Report.Jobs;
 using LantanaGroup.Link.Report.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
@@ -47,6 +49,47 @@ public class ReportProgramWiringTests
         Assert.Contains("RetentionCheckComplete-Retry", retrySettings.Topics);
     }
 
+    // The listener's own dependencies are checked too: one that is missing stops Report from starting.
+    [Fact]
+    public void Program_Registers_RetentionCheckRequestedListenerItsRetryTopicAndWhatItNeeds()
+    {
+        var services = CaptureReportServices();
+
+        Assert.Contains(services, d => d.ServiceType == typeof(IHostedService) &&
+                                       d.ImplementationType == typeof(RetentionCheckRequestedListener));
+
+        var retrySettings = services
+            .Where(d => d.ServiceType == typeof(RetryListenerSettings))
+            .Select(d => d.ImplementationInstance)
+            .OfType<RetryListenerSettings>()
+            .Single();
+        Assert.Contains("RetentionCheckRequested-Retry", retrySettings.Topics);
+
+        IServiceCollection collection = new ServiceCollection();
+        foreach (var descriptor in services)
+        {
+            collection.Add(descriptor);
+        }
+
+        using var provider = collection.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        Assert.NotNull(ActivatorUtilities.CreateInstance<RetentionCheckRequestedListener>(scope.ServiceProvider));
+        Assert.IsType<ReportRetentionScrubber>(scope.ServiceProvider.GetRequiredService<IReportRetentionScrubber>());
+    }
+
+    [Fact]
+    public void Program_Registers_RollupHostedServiceBeforeRetryScheduleService()
+    {
+        var hostedServices = CaptureReportServices()
+            .Where(descriptor => descriptor.ServiceType == typeof(IHostedService))
+            .Select(descriptor => descriptor.ImplementationType)
+            .ToList();
+
+        var rollup = hostedServices.IndexOf(typeof(ReportScheduleStatusRollupHostedService));
+        var retry = hostedServices.IndexOf(typeof(RetryScheduleService));
+        Assert.True(rollup >= 0 && rollup < retry);
+    }
+
     [Fact]
     public void Program_Registers_RetentionHostedServiceBeforeRetryScheduleService()
     {
@@ -62,6 +105,17 @@ public class ReportProgramWiringTests
         Assert.True(retry >= 0, "RetryScheduleService is not registered.");
         Assert.True(retention < retry,
                     "RetentionScheduleHostedService must be registered before RetryScheduleService.");
+    }
+
+    // Startup resolves both of these, and the schedule search needs them on every request, so a missing
+    // registration stops Report from starting at all.
+    [Fact]
+    public void Program_Registers_StuckReportSettingsAndTheClock()
+    {
+        var services = CaptureReportServices();
+
+        Assert.Contains(services, d => d.ServiceType == typeof(StuckReportSettings));
+        Assert.Contains(services, d => d.ServiceType == typeof(TimeProvider));
     }
 
     private static IReadOnlyList<ServiceDescriptor> CaptureReportServices()

@@ -120,9 +120,34 @@ public sealed class ReportsService
         }
     }
 
+    /// <summary>
+    /// How many reports are stuck. One paged search (page size 1). Zero when Report is not configured,
+    /// the call fails, or nothing is stuck. Cancellation still propagates.
+    /// </summary>
+    public async Task<long> CountStuckAsync(CancellationToken cancellationToken)
+    {
+        if (_reports is null)
+            return 0;
+
+        var response = await _reports.SearchFacilitySchedulesAsync(new ReportScheduleSearch
+        {
+            Stuck = true,
+            PageSize = 1,
+            PageNumber = 1
+        }, cancellationToken);
+
+        if (!response.IsSuccessStatusCode || response.Body?.Metadata is null)
+            return 0;
+
+        return Math.Max(0, response.Body.Metadata.TotalCount);
+    }
+
     public async Task<ReportsListModel> LoadListAsync(ReportsListQuery? query, CancellationToken cancellationToken)
     {
         query ??= new ReportsListQuery();
+        // A deleted report is never stuck, so the deleted filter has nothing to add.
+        if (query.Stuck)
+            query.ShowDeleted = false;
         var page = new ReportsListModel { Query = query };
         var sortBy = FacilityViewRules.AllowedSort(query.SortBy, FacilityViewRules.ReportSorts) ?? "CreateDate";
         var sortDir = FacilityViewRules.ParseSortDirection(query.SortDir) ?? SortOrder.Descending;
@@ -161,6 +186,7 @@ public sealed class ReportsService
                 ReportEndDate = FacilityViewRules.PeriodEnd(FacilityViewRules.ParseDate(query.PeriodTo)),
                 Statuses = FacilityViewRules.ParseStatuses(query.Status),
                 IncludeDeleted = query.ShowDeleted,
+                Stuck = query.Stuck,
                 SortBy = sortBy,
                 SortOrder = sortDir,
                 PageSize = pageSize,
@@ -206,6 +232,8 @@ public sealed class ReportsService
         CancellationToken cancellationToken)
     {
         query.Scope = AutomationMarkRules.NormalizeScope(query.Scope);
+        if (query.Stuck)
+            query.ShowDeleted = false;
         var pageSize = FacilityViewRules.ClampPageSize(query.PageSize);
         var pageNumber = FacilityViewRules.ClampPage(query.Page);
         var sortBy = FacilityViewRules.AllowedSort(query.SortBy, FacilityViewRules.ReportSorts) ?? "CreateDate";
@@ -321,7 +349,7 @@ public sealed class ReportsService
             return page;
         }
 
-        if (facility.Body.IsTest)
+        if (facility.Body.IsTest == true)
         {
             page.Error = AutomationMarkRules.AdHocReportBlocked;
             return page;

@@ -18,7 +18,7 @@ import type {CommitResult, UserInfoResponse, VendorProfile} from '../api/contrac
 import {acronymTitle, Button, HeadingPause, Modal} from '../fields';
 import {useNotifications} from '../notifications/NotificationProvider';
 import {furthestLegalStep, isUnlocked, nextStepId, previousStepId, resolveStep} from './gating';
-import {buildStepPath, parseStepPath, sameTarget} from './navigation';
+import {buildStepPath, parseStepPath, readRoutePath, sameTarget, writeRoutePath, type RoutingMode} from './navigation';
 import {draftReducer, type DraftAction, type DraftSections} from './reducer';
 import {useStableCallback} from './StepChrome';
 import {createEmptyDraft, migrateDraft, type FacilityDraft, type StepId, type StepTarget, type StepView} from './types';
@@ -127,11 +127,13 @@ function draftContent(draft: FacilityDraft): string {
 export function OnboardingProvider({
   user,
   baseUrl,
+  routing,
   onGoHome,
   children
 }: {
   user: UserInfoResponse;
   baseUrl: string;
+  routing: RoutingMode;
   onGoHome: () => void;
   children: React.ReactNode;
 }) {
@@ -251,12 +253,12 @@ export function OnboardingProvider({
   // Where the URL says we are, when it parses to one of ours. On first mount
   // this is the deep link; afterwards it is whatever popstate last produced.
   const [urlTarget, setUrlTarget] = useState<StepTarget | undefined>(() =>
-    parseStepPath(window.location.pathname, baseUrl)
+    parseStepPath(readRoutePath(routing), baseUrl)
   );
 
   useEffect(() => {
     const onPopState = () => {
-      const parsed = parseStepPath(window.location.pathname, baseUrl);
+      const parsed = parseStepPath(readRoutePath(routing), baseUrl);
       // Not ours — the host navigated. Leave the wizard alone.
       if (parsed) {
         setUrlTarget(parsed);
@@ -264,7 +266,7 @@ export function OnboardingProvider({
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [baseUrl]);
+  }, [baseUrl, routing]);
 
   // Resolved once here so gating and the context value read the same thing.
   const vendorProfile = useMemo(
@@ -295,17 +297,14 @@ export function OnboardingProvider({
     }
     lastWritten.current = target;
 
-    const path = buildStepPath(target, baseUrl);
-    if (window.location.pathname !== path) {
-      window.history.pushState({nhsnLinkStep: target.stepId}, '', path);
-    }
+    writeRoutePath(buildStepPath(target, baseUrl), routing, {nhsnLinkStep: target.stepId});
 
     if (draft.currentStepId !== target.stepId || draft.currentView?.view !== target.view?.view) {
       dispatch(
         target.view ? {type: 'view/open', view: target.view} : {type: 'step/goto', stepId: target.stepId}
       );
     }
-  }, [target, baseUrl, loadState, draft.currentStepId, draft.currentView]);
+  }, [target, baseUrl, routing, loadState, draft.currentStepId, draft.currentView]);
 
   const persistDraft = useCallback(
     (toSave: FacilityDraft): Promise<boolean> => {

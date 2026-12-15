@@ -18,6 +18,10 @@
 
     var user = Context.Items[AdminBffUserService.HttpContextItemKey] as AdminBffUser
         ?? await UserService.GetCurrentUserAsync(Context.RequestAborted);
+    var showAutomation = AutomationAccess.ShowInShell(
+        LinkUiFeatures.Value.AutomationEnabled,
+        LinkUiFeatures.Value.SignInRequired,
+        user);
     var adminShell = Ctrl("Tenants") || Ctrl("Reports") || Ctrl("Logs") || Ctrl("Configuration") || Ctrl("System");
 }
 <!DOCTYPE html>
@@ -83,7 +87,7 @@
                 <a class="lu-nav-link @(Nav("Logs") ? "active" : "")" asp-controller="Logs" asp-action="Index">
                     <i class="bi bi-journal-text me-2"></i>Logs
                 </a>
-                @if (LinkUiFeatures.Value.AutomationEnabled)
+                @if (showAutomation)
                 {
                     <a class="lu-nav-link @(automationActive ? "active" : "")" asp-controller="Automation" asp-action="Index">
                         <i class="bi bi-lightning-charge me-2"></i>Automation

@@ -24,4 +24,10 @@ public class PreQualificationConfig {
      * When false, the {@code expression[]} of each issue is omitted from the OperationOutcome.
      */
     private boolean writeExpressionsInOperationOutcome = true;
+
+    /**
+     * When false, an OperationOutcome built from rubric engine findings has no {@code issue.details}. When true, each
+     * issue's {@code details.text} is its check's {@code failureMessage}. The legacy validator's issues are unaffected.
+     */
+    private boolean writeRubricDetailsInOperationOutcome = true;
 }

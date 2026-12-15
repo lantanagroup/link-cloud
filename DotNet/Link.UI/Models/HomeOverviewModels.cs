@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Link.UI.Services;
 
 namespace Link.UI.Models;
 
@@ -20,10 +21,41 @@ public sealed class HomeOverviewModel
     /// <summary>When false the overview has no automation section, links, or counts.</summary>
     public bool AutomationVisible { get; init; } = true;
 
+    /// <summary>
+    /// When false, automation console links and run rows are omitted.
+    /// Facility classification stays on <see cref="AutomationVisible"/>.
+    /// </summary>
+    public bool ShowAutomationEntry { get; init; } = true;
+
     /// <summary>Tenant scope for real facilities. Null until classification supplies one.</summary>
     public string? RealScope { get; init; }
 
     public DateTimeOffset LoadedAt { get; init; }
+
+    /// <summary>Reports past the stuck threshold. Zero when the count could not be read.</summary>
+    public long StuckReportCount { get; init; }
+
+    /// <summary>
+    /// Same cards, without automation console links, run rows, or issues that open
+    /// an automation path. Does not change the cached instance, and does not change
+    /// facility classification.
+    /// </summary>
+    public HomeOverviewModel WithoutAutomationEntry() => new()
+    {
+        Facilities = Facilities,
+        Reports = Reports,
+        Health = Health,
+        Runs = new RunCard { Reachable = true },
+        Logs = Logs,
+        Activity = Activity,
+        Pulse = Pulse,
+        Issues = Issues.Where(issue => !AutomationSurface.IsAutomationPath(issue.Href)).ToList(),
+        AutomationVisible = AutomationVisible,
+        ShowAutomationEntry = false,
+        RealScope = RealScope,
+        LoadedAt = LoadedAt,
+        StuckReportCount = StuckReportCount
+    };
 }
 
 public sealed class FacilityCard

@@ -12,6 +12,12 @@ parameters:
   type: string
 - name: currentRelease
   type: string
+# A release branch and the dev build an environment runs share history but neither contains the
+# other. Moving between them is legitimate under GitFlow, but only after someone has read the
+# migrations each side has that the other lacks, so it stays off unless asked for.
+- name: allowDiverged
+  type: boolean
+  default: false
 
 steps:
 # The baseline is what is actually running in the target environment rather than a
@@ -29,6 +35,7 @@ steps:
   env:
     DEPLOYED_COMMIT: $(FromCommit)
     TARGET_RELEASE: ${{ parameters.currentRelease }}
+    ALLOW_DIVERGED: ${{ parameters.allowDiverged }}
   inputs:
     targetType: inline
     script: |
@@ -64,7 +71,20 @@ steps:
         BEHIND=$(git rev-list --count "${TARGET_SHA}..${DEPLOYED_COMMIT}")
         echo "##vso[task.logissue type=error]Schema is ${BEHIND} commit(s) BEHIND the code deployed to ${{ parameters.environment }}. The running services expect migrations this script does not contain."
         exit 1
-      else
-        echo "##vso[task.logissue type=error]current_release and the deployed commit share no ancestry. Check that this pipeline was queued on the right branch."
+      elif ! BASE_SHA=$(git merge-base "${DEPLOYED_COMMIT}" "${TARGET_SHA}"); then
+        echo "##vso[task.logissue type=error]current_release and the deployed commit share no history. Check that this pipeline was queued on the right branch."
         exit 1
+      else
+        echo "current_release and the deployed commit have diverged from ${BASE_SHA}: neither contains the other."
+        echo "Migrations ${{ parameters.environment }} already has that current_release does not (this script will not undo them):"
+        git diff --name-only --no-renames --diff-filter=A "${TARGET_SHA}" "${DEPLOYED_COMMIT}" -- "*Migrations/*" "*migrations/*" ":!*.Designer.cs" ":!*ModelSnapshot.cs" || true
+        echo "Migrations current_release has that ${{ parameters.environment }} does not (this script will apply them):"
+        git diff --name-only --no-renames --diff-filter=A "${DEPLOYED_COMMIT}" "${TARGET_SHA}" -- "*Migrations/*" "*migrations/*" ":!*.Designer.cs" ":!*ModelSnapshot.cs" || true
+
+        if [ "${ALLOW_DIVERGED,,}" != "true" ]; then
+          echo "##vso[task.logissue type=error]current_release and the deployed commit have diverged (for example, a release branch replacing a dev build). Review the migrations listed above and re-run with allow_diverged if the release's code works with them."
+          exit 1
+        fi
+
+        echo "##vso[task.logissue type=warning]current_release and the deployed commit have diverged; continuing because allow_diverged is set. Review the migrations listed above before letting the apply proceed."
       fi

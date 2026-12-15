@@ -174,7 +174,7 @@ public sealed class FacilityViewService
             else
             {
                 page.FacilityName = facility.Body.FacilityName;
-                page.IsTest = facility.Body.IsTest;
+                page.IsTest = facility.Body.IsTest == true;
             }
 
             var schedule = await _reports.GetScheduleAsync(page.ReportId, cancellationToken);
@@ -341,7 +341,8 @@ public sealed class FacilityViewService
         }
 
         page.FacilityName = facility.Body.FacilityName;
-        page.IsTest = facility.Body.IsTest;
+        page.IsTest = facility.Body.IsTest == true;
+        page.NhsnOrgId = facility.Body.NhsnOrgId;
         page.Enrolled = FacilityViewRules.Enrolled(facility.Body.ScheduledReports);
         return true;
     }
@@ -660,7 +661,10 @@ public sealed class FacilityViewService
             CanAbort = FacilityViewRules.CanAbort(schedule.Status, deleted),
             CanCleanUp = FacilityViewRules.CanCleanUp(schedule.Status, deleted),
             CanRestore = FacilityViewRules.CanRestore(schedule.Status, deleted),
-            CanDownload = ReportsRules.CanDownload(deleted, schedule.PayloadRootUri)
+            CanDownload = ReportsRules.CanDownload(deleted, schedule.PayloadRootUri),
+            StuckSince = schedule.StuckSince is DateTimeOffset stuck
+                ? FacilityViewRules.When(stuck.UtcDateTime)
+                : string.Empty
         };
     }
 
@@ -725,7 +729,7 @@ public sealed class FacilityViewService
                 return FacilityTestRead.Known(false);
             if (!response.IsSuccessStatusCode || response.Body is null)
                 return FacilityTestRead.Miss;
-            return FacilityTestRead.Known(response.Body.IsTest);
+            return FacilityTestRead.Known(response.Body.IsTest == true);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

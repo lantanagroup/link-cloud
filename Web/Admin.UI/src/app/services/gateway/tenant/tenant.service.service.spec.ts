@@ -59,6 +59,23 @@ describe('TenantServiceService', () => {
     request.flush({ id: 'facility-id', message: '' });
   });
 
+  it('sends the NHSN Org ID when creating a facility', () => {
+    service.createFacility('facility-id', 'Facility', 'UTC', scheduledReports, undefined, '17150').subscribe();
+
+    const request = httpTestingController.expectOne(`${baseApiUrl}/facility`);
+    expect(request.request.body.nhsnOrgId).toBe('17150');
+    request.flush({ id: 'facility-id', message: '' });
+  });
+
+  it('sends an empty NHSN Org ID as null when updating a facility', () => {
+    service.updateFacility('id', 'facility-id', 'Facility', 'UTC', scheduledReports, undefined, '').subscribe();
+
+    const request = httpTestingController.expectOne(`${baseApiUrl}/facility/facility-id`);
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body.nhsnOrgId).toBeNull();
+    request.flush({ id: 'id', message: '' });
+  });
+
   it('filters facilities by vendor ID', () => {
     service.listFacilities('', '', '', vendor.id, 'FacilityId', 0, 10, 0, false).subscribe();
 

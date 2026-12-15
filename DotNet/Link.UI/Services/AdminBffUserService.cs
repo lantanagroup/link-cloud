@@ -79,7 +79,8 @@ public sealed class AdminBffUserService : IAdminBffUserService
                 IsAuthenticated = true,
                 Email = dto.Email,
                 UserName = string.IsNullOrWhiteSpace(display) ? dto.Email : display,
-                Roles = dto.Roles ?? Array.Empty<string>()
+                Roles = dto.Roles ?? Array.Empty<string>(),
+                Permissions = dto.Permissions ?? Array.Empty<string>()
             };
 
             return Cache(httpContext, user);

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentAssertions;
 using LantanaGroup.Link.Sdk.ApiClient;
 using Link.UI.Controllers;
@@ -89,6 +90,33 @@ public class RubricSafetyTests
         logger.Messages.Should().ContainSingle().Which.Should().Be("Rubric version failed for piqi.core 1.0.0");
         Logged(logger, "RubricId").Should().Be("piqi.core");
         Logged(logger, "Semver").Should().Be("1.0.0");
+    }
+
+    [Fact]
+    public void Problem_details_detail_is_the_message_when_message_is_absent()
+    {
+        var read = RubricResponses.Read<JsonElement>(new LinkApiResponse<string>
+        {
+            StatusCode = 400,
+            Body = """{"status":400,"detail":"The rubric id is not valid.","traceId":"abc"}"""
+        });
+
+        read.Status.Should().Be(400);
+        read.Message.Should().Be("The rubric id is not valid.");
+        read.Errors.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void An_envelope_message_wins_over_detail()
+    {
+        var read = RubricResponses.Read<JsonElement>(new LinkApiResponse<string>
+        {
+            StatusCode = 400,
+            Body = """{"message":"Saved.","detail":"ignored","errors":["one"]}"""
+        });
+
+        read.Message.Should().Be("Saved.");
+        read.Errors.Should().ContainSingle().Which.Should().Be("one");
     }
 
     private static string? Logged(CaptureLogger logger, string name) =>

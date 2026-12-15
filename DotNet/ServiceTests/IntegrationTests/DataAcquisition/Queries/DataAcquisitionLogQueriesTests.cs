@@ -1846,6 +1846,134 @@ public class DataAcquisitionLogQueriesTests
         Assert.Equal(7, statistics.TotalResourcesAcquired);
     }
 
+    [Fact]
+    public async Task GetDataAcquisitionLogStatisticsByReportAsync_ExecutionWindow_UsesCompletedNonDeletedLogsOnly()
+    {
+        using var scope = _fixture.ServiceProvider.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+
+        var reportTrackingId = Guid.NewGuid();
+        var otherReportTrackingId = Guid.NewGuid();
+        var facilityId = $"StatWindow_{Guid.NewGuid():N}";
+        var schedule = NewSchedule(reportTrackingId);
+        var otherSchedule = NewSchedule(otherReportTrackingId);
+        var early = new DateTime(2025, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        var late = new DateTime(2025, 1, 9, 10, 11, 12, DateTimeKind.Utc);
+        var pendingFuture = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        var deletedEarlier = new DateTime(2024, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        dbContext.DataAcquisitionLogs.AddRange(
+            NewStatisticsLog(schedule, facilityId, "patient-1", RequestStatus.Completed,
+                resourceIds: ["Observation/1"], executionDate: early),
+            NewStatisticsLog(schedule, facilityId, "patient-1", RequestStatus.Completed,
+                resourceIds: ["Condition/1"], executionDate: late),
+            NewStatisticsLog(schedule, facilityId, "patient-2", RequestStatus.Completed,
+                resourceIds: ["Encounter/1"]),
+            NewStatisticsLog(schedule, facilityId, "patient-1", RequestStatus.Pending,
+                resourceIds: ["Observation/pending"], executionDate: pendingFuture),
+            NewStatisticsLog(schedule, facilityId, "patient-1", RequestStatus.Completed,
+                isDeleted: true, resourceIds: ["Observation/deleted"], executionDate: deletedEarlier),
+            NewStatisticsLog(otherSchedule, facilityId, "patient-1", RequestStatus.Completed,
+                resourceIds: ["Observation/other"], executionDate: pendingFuture));
+        await dbContext.SaveChangesAsync();
+
+        var queries = scope.ServiceProvider.GetRequiredService<IDataAcquisitionLogQueries>();
+        var statistics = await queries.GetDataAcquisitionLogStatisticsByReportAsync(reportTrackingId.ToString());
+
+        Assert.Equal(early, statistics.EarliestExecutionDate);
+        Assert.Equal(late, statistics.LatestExecutionDate);
+        Assert.Equal(3, statistics.TotalResourcesAcquired);
+
+        var emptyReportId = Guid.NewGuid();
+        dbContext.DataAcquisitionLogs.Add(
+            NewStatisticsLog(NewSchedule(emptyReportId), facilityId, "patient-9", RequestStatus.Pending,
+                resourceIds: ["Observation/waiting"], executionDate: pendingFuture));
+        await dbContext.SaveChangesAsync();
+
+        var empty = await queries.GetDataAcquisitionLogStatisticsByReportAsync(emptyReportId.ToString());
+        Assert.Null(empty.EarliestExecutionDate);
+        Assert.Null(empty.LatestExecutionDate);
+        Assert.Equal(0, empty.TotalResourcesAcquired);
+    }
+
+    [Fact]
+    public async Task GetCompletedAcquisitionByReportAsync_UsesCompletedNonDeletedLogsAndUncountedIds()
+    {
+        using var scope = _fixture.ServiceProvider.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+
+        var reportTrackingId = Guid.NewGuid();
+        var otherReportTrackingId = Guid.NewGuid();
+        var facilityId = $"CompletedAcq_{Guid.NewGuid():N}";
+        var schedule = NewSchedule(reportTrackingId);
+        var otherSchedule = NewSchedule(otherReportTrackingId);
+        var early = new DateTime(2025, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+        var late = new DateTime(2025, 1, 9, 10, 11, 12, DateTimeKind.Utc);
+        var nullDate = (DateTime?)null;
+        var pendingFuture = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        var deletedEarlier = new DateTime(2024, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        var counted = NewStatisticsLog(schedule, facilityId, "patient-1", RequestStatus.Completed,
+            resourceIds: ["Observation/stored-ignored"], executionDate: early);
+        var uncounted = NewStatisticsLog(schedule, facilityId, "patient-2", RequestStatus.Completed,
+            resourceIds: ["Observation/u1", "Condition/u2", ""], executionDate: late);
+        var nullDateCounted = NewStatisticsLog(schedule, facilityId, "patient-3", RequestStatus.Completed,
+            resourceIds: ["Observation/null-date"], executionDate: nullDate);
+        dbContext.DataAcquisitionLogs.AddRange(
+            counted,
+            uncounted,
+            nullDateCounted,
+            NewStatisticsLog(schedule, facilityId, "patient-1", RequestStatus.Pending,
+                resourceIds: ["Observation/pending"], executionDate: pendingFuture),
+            NewStatisticsLog(schedule, facilityId, "patient-1", RequestStatus.Completed,
+                isDeleted: true, resourceIds: ["Observation/deleted"], executionDate: deletedEarlier),
+            NewStatisticsLog(otherSchedule, facilityId, "patient-1", RequestStatus.Completed,
+                resourceIds: ["Observation/other"], executionDate: pendingFuture));
+        await dbContext.SaveChangesAsync();
+
+        dbContext.DataAcquisitionLogResourceTypeCounts.AddRange(
+            new DataAcquisitionLogResourceTypeCount
+            {
+                DataAcquisitionLogId = counted.Id,
+                ResourceType = "Observation",
+                Count = 250_000
+            },
+            new DataAcquisitionLogResourceTypeCount
+            {
+                DataAcquisitionLogId = nullDateCounted.Id,
+                ResourceType = "Encounter",
+                Count = 4
+            });
+        await dbContext.SaveChangesAsync();
+
+        var queries = scope.ServiceProvider.GetRequiredService<IDataAcquisitionLogQueries>();
+        var acquisition = await queries.GetCompletedAcquisitionByReportAsync(reportTrackingId.ToString());
+
+        Assert.Equal(early, acquisition.EarliestExecutionDate);
+        Assert.Equal(late, acquisition.LatestExecutionDate);
+        // Stored counts win for logs that have them. The blank resource id is not counted.
+        Assert.Equal(250_006, acquisition.TotalResourcesAcquired);
+
+        var noLogs = await queries.GetCompletedAcquisitionByReportAsync(Guid.NewGuid().ToString());
+        Assert.Null(noLogs.EarliestExecutionDate);
+        Assert.Null(noLogs.LatestExecutionDate);
+        Assert.Equal(0, noLogs.TotalResourcesAcquired);
+
+        var onlyPendingId = Guid.NewGuid();
+        dbContext.DataAcquisitionLogs.Add(
+            NewStatisticsLog(NewSchedule(onlyPendingId), facilityId, "patient-9", RequestStatus.Pending,
+                resourceIds: ["Observation/waiting"], executionDate: pendingFuture));
+        await dbContext.SaveChangesAsync();
+
+        var onlyPending = await queries.GetCompletedAcquisitionByReportAsync(onlyPendingId.ToString());
+        Assert.Null(onlyPending.EarliestExecutionDate);
+        Assert.Null(onlyPending.LatestExecutionDate);
+        Assert.Equal(0, onlyPending.TotalResourcesAcquired);
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            queries.GetCompletedAcquisitionByReportAsync("not-a-guid"));
+    }
+
     private static ScheduledReportEntity NewSchedule(Guid reportTrackingId)
     {
         return new ScheduledReportEntity
@@ -1866,7 +1994,8 @@ public class DataAcquisitionLogQueriesTests
                                                        long? completionTimeMilliseconds = null,
                                                        bool isDeleted = false,
                                                        string[]? resourceIds = null,
-                                                       Hl7.Fhir.Model.ResourceType[][]? queryResourceTypes = null)
+                                                       Hl7.Fhir.Model.ResourceType[][]? queryResourceTypes = null,
+                                                       DateTime? executionDate = null)
     {
         var fhirQueries = (queryResourceTypes ?? [])
             .Select(types => new FhirQuery
@@ -1887,6 +2016,7 @@ public class DataAcquisitionLogQueriesTests
             QueryType = queryType,
             RetryAttempts = retryAttempts,
             CompletionTimeMilliseconds = completionTimeMilliseconds,
+            ExecutionDate = executionDate,
             IsDeleted = isDeleted,
             ReportTrackingId = schedule.ReportTrackingId,
             CorrelationId = Guid.NewGuid().ToString(),

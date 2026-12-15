@@ -171,6 +171,7 @@ public class DmrpRefreshEndToEndTests : IAsyncLifetime
         return new DmrpReportingPlanSync(client,
             new EntityRepository<FacilityReportingPlan, TenantDbContext>(link),
             new EntityRepository<MeasureMapping, TenantDbContext>(link),
+            new NoFacilityNhsnOrgIds(),
             NullLogger<DmrpReportingPlanSync>.Instance);
     }
 
@@ -305,6 +306,7 @@ public class DmrpRefreshEndToEndTests : IAsyncLifetime
                 options, NullLogger<DmrpApiClient>.Instance),
             new EntityRepository<FacilityReportingPlan, TenantDbContext>(link),
             new EntityRepository<MeasureMapping, TenantDbContext>(link),
+            new NoFacilityNhsnOrgIds(),
             NullLogger<DmrpReportingPlanSync>.Instance);
 
         // A refused credential must not read as "the facility is enrolled in nothing", which is

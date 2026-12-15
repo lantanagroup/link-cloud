@@ -238,6 +238,31 @@ namespace UnitTests.DMRP
         }
 
         [Fact]
+        public void AddDmrpModule_keeps_the_host_org_id_source()
+        {
+            var builder = CreateBuilder(enabled: true);
+            var hostSource = Mock.Of<IFacilityNhsnOrgIdSource>();
+
+            builder.Services.AddSingleton(hostSource);
+
+            builder.AddDmrpModule<TenantDbContext, HostFacilityOperations>(builder.Services.AddControllers(), ClassicGroup);
+
+            var registration = Assert.Single(builder.Services, d => d.ServiceType == typeof(IFacilityNhsnOrgIdSource));
+            Assert.Same(hostSource, registration.ImplementationInstance);
+        }
+
+        [Fact]
+        public void AddDmrpModule_defaults_to_no_org_ids_when_the_host_supplies_none()
+        {
+            var builder = CreateBuilder(enabled: true);
+
+            builder.AddDmrpModule<TenantDbContext, HostFacilityOperations>(builder.Services.AddControllers(), ClassicGroup);
+
+            var registration = Assert.Single(builder.Services, d => d.ServiceType == typeof(IFacilityNhsnOrgIdSource));
+            Assert.Equal(typeof(NoFacilityNhsnOrgIds), registration.ImplementationType);
+        }
+
+        [Fact]
         public void AddDmrpModule_registers_the_reporting_period_resolver()
         {
             var builder = CreateBuilder(enabled: true);

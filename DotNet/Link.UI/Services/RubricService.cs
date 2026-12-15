@@ -832,10 +832,13 @@ public static class RubricResponses
         return new RubricResponse<T>
         {
             Status = response.StatusCode,
-            Message = envelope?.Message,
+            Message = FirstText(envelope?.Message, envelope?.Detail),
             Data = envelope is null ? default : envelope.Data,
             Errors = envelope?.Errors ?? [],
             TraceId = response.TraceId
         };
     }
+
+    private static string? FirstText(string? message, string? detail) =>
+        !string.IsNullOrWhiteSpace(message) ? message : detail;
 }

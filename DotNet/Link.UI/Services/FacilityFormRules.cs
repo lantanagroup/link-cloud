@@ -9,6 +9,7 @@ namespace Link.UI.Services;
 public static class FacilityFormRules
 {
     public const int MaxFacilityNameLength = 200;
+    public const string NhsnOrgIdError = "The NHSN Org ID must be exactly 5 digits.";
     public const int MaxReportIdLength = 128;
     public const int MaxEventLength = 200;
 
@@ -98,6 +99,9 @@ public static class FacilityFormRules
             return false;
         }
 
+        if (!TryParseNhsnOrgId(input.NhsnOrgId, out var nhsnOrgId, out error))
+            return false;
+
         if (!TryResolveVendor(
                 input.VendorVersionId,
                 vendorListLoaded,
@@ -124,11 +128,35 @@ public static class FacilityFormRules
             FacilityId = facilityId,
             FacilityName = facilityName,
             TimeZone = timeZone,
+            NhsnOrgId = nhsnOrgId,
             VendorVersionId = vendorVersionId,
             ScheduledReports = schedule
         };
         error = null;
         return true;
+    }
+
+    /// <summary>Blank is stored as null. Anything else must be exactly five digits.</summary>
+    public static bool TryParseNhsnOrgId(string? value, out string? nhsnOrgId, out string? error)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            nhsnOrgId = null;
+            error = null;
+            return true;
+        }
+
+        var trimmed = value.Trim();
+        if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, "^[0-9]{5}$"))
+        {
+            nhsnOrgId = trimmed;
+            error = null;
+            return true;
+        }
+
+        nhsnOrgId = null;
+        error = NhsnOrgIdError;
+        return false;
     }
 
     public static bool TryParseReports(

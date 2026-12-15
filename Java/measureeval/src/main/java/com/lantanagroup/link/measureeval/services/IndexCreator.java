@@ -26,6 +26,10 @@ public class IndexCreator {
         ensureIndex(PatientReportingEvaluationStatus.class, new Index()
                 .on("facilityId", Sort.Direction.ASC)
                 .on("correlationId", Sort.Direction.ASC));
+        // Finds a report's status documents for data retention. Report ids are GUIDs, so the report alone is
+        // selective. Do not add facilityId: Cosmos DB for MongoDB does not support a compound index over an array.
+        ensureIndex(PatientReportingEvaluationStatus.class, new Index()
+                .on("reports.reportTrackingId", Sort.Direction.ASC));
         ensureIndex(Resource.class, new Index()
                 .on("facilityId", Sort.Direction.ASC)
                 .on("correlationId", Sort.Direction.ASC));

@@ -26,7 +26,8 @@ public static class GetReportSummaries
         int pageNumber = 1,
         int pageSize = 10,
         DateOnly? createDate = null,
-        string? reportScheduleId = null
+        string? reportScheduleId = null,
+        bool stuck = false
         )
     {
         try
@@ -53,7 +54,8 @@ public static class GetReportSummaries
                 pageNumber,
                 pageSize,
                 createDate,
-                reportScheduleId
+                reportScheduleId,
+                stuck
                 );
 
             if (!response.IsSuccessStatusCode)

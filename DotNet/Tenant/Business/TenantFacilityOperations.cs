@@ -18,7 +18,7 @@ namespace LantanaGroup.Link.Tenant.Business
     /// module off this type is the whole implementation and nothing about the behavior differs from
     /// calling the manager inline.
     /// </remarks>
-    public sealed class TenantFacilityOperations : IFacilityOperations
+    public sealed class TenantFacilityOperations : IFacilityOperations, IFacilityDeletePreparation
     {
         private readonly IFacilityManager _facilityManager;
         private readonly IFacilityQueries _facilityQueries;
@@ -57,6 +57,10 @@ namespace LantanaGroup.Link.Tenant.Business
                 throw new ArgumentException("The facility being updated has no database id.", nameof(existingFacility));
             }
 
+            // An omitted flag is not a clear. Callers that do not send isTest keep the stored value.
+            if (updatedFacility.IsTest is null)
+                updatedFacility.IsTest = existingFacility.IsTest;
+
             var oldEntity = ToEntity(existingFacility);
             var newEntity = ToEntity(updatedFacility);
 
@@ -76,6 +80,15 @@ namespace LantanaGroup.Link.Tenant.Business
             {
                 await _scheduleService.DeleteJobsForFacility(facilityId, cancellationToken: cancellationToken);
             }
+        }
+
+        public async Task<Func<CancellationToken, Task>> PrepareDeleteAsync(string facilityId, CancellationToken cancellationToken)
+        {
+            var facility = await _facilityQueries.GetAsync(facilityId, null, cancellationToken, includeDeleted: true);
+            if (facility?.Id is not { } id)
+                throw new ApplicationException($"Facility with Id: {facilityId} Not Found");
+
+            return token => _facilityManager.DeleteAsync(facilityId, id, token);
         }
 
         public async Task SoftDeleteAsync(string facilityId, CancellationToken cancellationToken = default)

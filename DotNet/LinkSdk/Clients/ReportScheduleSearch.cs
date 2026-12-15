@@ -15,6 +15,11 @@ public sealed class ReportScheduleSearch
     public DateTime? ReportEndDate { get; init; }
     public IReadOnlyList<ScheduleStatus>? Statuses { get; init; }
     public bool IncludeDeleted { get; init; }
+
+    /// <summary>
+    /// When true, Report returns only schedules that are stuck. Omitted from the query when false.
+    /// </summary>
+    public bool Stuck { get; init; }
     public string? SortBy { get; init; }
     public SortOrder? SortOrder { get; init; }
     public int PageSize { get; init; } = 10;

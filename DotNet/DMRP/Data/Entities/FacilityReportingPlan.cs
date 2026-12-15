@@ -9,9 +9,9 @@ namespace LantanaGroup.Link.DMRP.Data.Entities;
 public class FacilityReportingPlan : BaseEntityExtended
 {
     /// <summary>
-    /// The reporting facility as it is known to the Tenant service (the NHSN Org Id). Not a database
-    /// relationship: facilities live in the host service's own tables, so integrity is enforced by
-    /// the manager rather than by a foreign key.
+    /// The reporting facility as it is known to the Tenant service, by its facility id (not its NHSN
+    /// Org Id). Not a database relationship: facilities live in the host service's own tables, so
+    /// integrity is enforced by the manager rather than by a foreign key.
     /// </summary>
     public string FacilityId { get; set; } = string.Empty;
 

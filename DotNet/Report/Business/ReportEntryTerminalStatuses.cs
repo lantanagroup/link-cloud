@@ -1,4 +1,5 @@
 using LantanaGroup.Link.Report.Domain.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 
 namespace LantanaGroup.Link.Report.Domain
 {
@@ -26,6 +27,14 @@ namespace LantanaGroup.Link.Report.Domain
             SubmissionStatus.Submitted,
             SubmissionStatus.NotEligable,
             SubmissionStatus.NotSubmitted,
+        ];
+
+        public static readonly PatientReportingStatus[] PatientReporting =
+        [
+            PatientReportingStatus.Submitted,
+            PatientReportingStatus.Failed,
+            PatientReportingStatus.NotReportable,
+            PatientReportingStatus.NotSubmitted
         ];
 
         public static bool IsTerminal(ReportingStatus reportingStatus, SubmissionStatus? submissionStatus) =>

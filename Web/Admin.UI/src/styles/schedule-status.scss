@@ -42,6 +42,28 @@
   box-shadow: 0 0 0 1px rgba(5, 150, 105, 0.2);
 }
 
+// Data retention, shown beside the schedule status rather than in place of it: the report keeps its
+// status and its history, and only its clinical data is going or gone. The class names are referenced
+// from interfaces/report/retention-status.ts.
+.retention-status-row {
+  margin-top: 8px;
+}
+
+
+.retention-status-pendingDeletion {
+  @extend %schedule-status-badge;
+  background-color: #fff8e6;
+  color: #8a5a00;
+  box-shadow: 0 0 0 1px rgba(180, 120, 0, 0.3);
+}
+
+.retention-status-scrubbed {
+  @extend %schedule-status-badge;
+  background-color: #f3f4f6;
+  color: #374151;
+  box-shadow: 0 0 0 1px rgba(55, 65, 81, 0.25);
+}
+
 // Terminal like Submitted, but nothing was published externally, so it reads as its own
 // colour rather than borrowing the success green.
 .schedule-status-completedNotSubmitted {

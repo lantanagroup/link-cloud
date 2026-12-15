@@ -57,8 +57,8 @@ class ResultCsvExportServiceJpaTest {
         service.write("facility", "report", service.upperBound("facility", "report"), csv);
         List<String> lines = csv.toString().lines().toList();
         assertEquals(3, lines.size());
-        assertTrue(lines.get(1).endsWith("\"true\",\"false\",\"guidance\""));
-        assertTrue(lines.get(2).endsWith(",\"\",\"\",\"\",\"\",\"\",\"\""));
+        assertTrue(lines.get(1).endsWith("\"true\",\"false\",\"guidance\",\"\",\"\""));
+        assertTrue(lines.get(2).endsWith(",\"\",\"\",\"\",\"\",\"\",\"\",\"\",\"\""));
     }
 
     @Test
@@ -77,6 +77,37 @@ class ResultCsvExportServiceJpaTest {
         assertEquals(2, csv.toString().lines().count());
         assertTrue(csv.toString().contains("included"));
         assertFalse(csv.toString().contains("excluded"));
+    }
+
+    @Test
+    void rubricFindingCarriesItsCheckIdAndTheChecksStoredFailureMessage() throws Exception {
+        Result rubric = result("report", "rubric", List.of());
+        rubric.setCheckId("patient-sex-present");
+        result("report", "legacy", List.of());
+        checkCount("report", "patient-sex-present", "Patient sex is missing.");
+        checkCount("other-report", "patient-sex-present", "Another report's message.");
+        em.flush();
+
+        StringWriter csv = new StringWriter();
+        service.write("facility", "report", service.upperBound("facility", "report"), csv);
+        List<String> lines = csv.toString().lines().toList();
+
+        assertEquals(3, lines.size());
+        assertTrue(lines.get(0).endsWith(",guidance,checkId,checkFailureMessage"));
+        assertTrue(lines.get(1).endsWith(",\"patient-sex-present\",\"Patient sex is missing.\""));
+        assertTrue(lines.get(2).endsWith(",\"\",\"\""));
+    }
+
+    @Test
+    void rubricFindingWithoutAStoredCount_hasItsCheckIdAndNoFailureMessage() throws Exception {
+        Result rubric = result("report", "rubric", List.of());
+        rubric.setCheckId("observation-code-required");
+        em.flush();
+
+        StringWriter csv = new StringWriter();
+        service.write("facility", "report", service.upperBound("facility", "report"), csv);
+
+        assertTrue(csv.toString().lines().toList().get(1).endsWith(",\"observation-code-required\",\"\""));
     }
 
     @Test
@@ -120,14 +151,21 @@ class ResultCsvExportServiceJpaTest {
         c.setId(id); c.setTitle(id); c.setGuidance("guidance"); c.setSeverity(CategorySeverity.WARNING);
         em.persist(c); return c;
     }
-    private void result(String report, String message, List<Category> categories) {
-        result("facility", report, message, categories);
+    private void checkCount(String report, String checkId, String failureMessage) {
+        ReportCategoryCount count = new ReportCategoryCount();
+        count.setFacilityId("facility"); count.setReportId(report); count.setCategoryId(checkId);
+        count.setTitle(checkId); count.setIssues(1); count.setGuidance(failureMessage);
+        em.persist(count);
     }
-    private void result(String facility, String report, String message, List<Category> categories) {
+    private Result result(String report, String message, List<Category> categories) {
+        return result("facility", report, message, categories);
+    }
+    private Result result(String facility, String report, String message, List<Category> categories) {
         Result r = new Result();
         r.setFacilityId(facility); r.setReportId(report); r.setPatientId("patient");
         r.setMessage(message); r.setSeverity(OperationOutcome.IssueSeverity.ERROR);
         r.setCode(OperationOutcome.IssueType.INVALID); r.setCategories(categories);
         em.persist(r);
+        return r;
     }
 }

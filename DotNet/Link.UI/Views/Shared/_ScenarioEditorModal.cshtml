@@ -225,6 +225,18 @@
                             </div>
                         </div>
                         <div class="col-md-3">
+                            <label class="form-label d-block">VaaS</label>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" id="EnableVaas" />
+                                <label class="form-check-label" for="EnableVaas">
+                                    Enable VaaS
+                                </label>
+                            </div>
+                            <div class="form-text">
+                                Verify rubric-primary validation using the existing Validation service configuration.
+                            </div>
+                        </div>
+                        <div class="col-md-3">
                             <label class="form-label" for="ReportPeriodStart">Report Period Start</label>
                             <input class="form-control" type="date" id="ReportPeriodStart" />
                         </div>
@@ -2143,6 +2155,7 @@
                 patientCount: cohorts.reduce(function (s, c) { return s + (c.patientCount || 0); }, 0),
                 patientCohorts: cohorts,
                 enableDmrp: document.getElementById('EnableDmrp').checked,
+                enableVaas: document.getElementById('EnableVaas').checked,
                 cleanupServiceData: document.getElementById('CleanupServiceData').checked,
                 cleanupFhirData: document.getElementById('CleanupFhirData').checked,
                 facilityConfigurationMode: isFacilityMode() ? 'Facility' : (legacyFacilityMode ? 'Unspecified' : 'AlaCarte'),
@@ -2184,6 +2197,7 @@
             document.getElementById('CleanupFhirData').checked = data.cleanupFhirData !== false;
             document.getElementById('CleanupServiceData').checked = !!data.cleanupServiceData;
             document.getElementById('EnableDmrp').checked = !!data.enableDmrp;
+            document.getElementById('EnableVaas').checked = !!data.enableVaas;
             var facilityMode = data.facilityConfigurationMode;
             legacyFacilityMode = !facilityMode || facilityMode === 'Unspecified';
             legacyPieceIds = legacyFacilityMode ? {
@@ -2337,6 +2351,7 @@
                 document.getElementById('CleanupFhirData').checked = true;
                 document.getElementById('CleanupServiceData').checked = false;
                 document.getElementById('EnableDmrp').checked = false;
+                document.getElementById('EnableVaas').checked = false;
                 legacyFacilityMode = false;
                 legacyPieceIds = null;
                 document.getElementById('FacilityModeFacility').checked = true;

@@ -85,13 +85,14 @@ namespace LantanaGroup.Link.Tenant.Business.Queries
             {
                 if (model.PartialMatch == true)
                 {
-                    // A free-text term matches either identifying field, so a partial name and a
-                    // partial id both find the facility. Null-guarded because both columns are
+                    // A free-text term matches any identifying field, so a partial name, id or
+                    // NHSN org id all find the facility. Null-guarded because the columns are
                     // nullable in the database.
                     var term = model.FacilityName;
                     query = query.Where(f =>
                         (f.FacilityName != null && f.FacilityName.Contains(term)) ||
-                        (f.FacilityId != null && f.FacilityId.Contains(term)));
+                        (f.FacilityId != null && f.FacilityId.Contains(term)) ||
+                        (f.NhsnOrgId != null && f.NhsnOrgId.Contains(term)));
                 }
                 else
                     query = query.Where(f => f.FacilityName == model.FacilityName);
@@ -122,10 +123,12 @@ namespace LantanaGroup.Link.Tenant.Business.Queries
 
             var total = await query.CountAsync(cancellationToken);
 
+            // Id is the tie-breaker in both directions. Many facilities share a null NHSN org id
+            // or the same name, and a sort with no second key does not keep a stable page.
             query = sortOrder switch
             {
-                SortOrder.Ascending => query.OrderBy(SetSortBy<Facility>(sortBy)),
-                SortOrder.Descending => query.OrderByDescending(SetSortBy<Facility>(sortBy)),
+                SortOrder.Ascending => query.OrderBy(SetSortBy<Facility>(sortBy)).ThenBy(f => f.Id),
+                SortOrder.Descending => query.OrderByDescending(SetSortBy<Facility>(sortBy)).ThenBy(f => f.Id),
                 _ => query
             };
 
@@ -137,6 +140,7 @@ namespace LantanaGroup.Link.Tenant.Business.Queries
                     Id = f.Id,
                     FacilityId = f.FacilityId,
                     FacilityName = f.FacilityName,
+                    NhsnOrgId = f.NhsnOrgId,
                     TimeZone = f.TimeZone,
                     IsDeleted = f.IsDeleted,
                     IsTest = f.IsTest,
@@ -207,7 +211,9 @@ namespace LantanaGroup.Link.Tenant.Business.Queries
                 .Select(facility => new FacilityFlag
                 {
                     FacilityId = facility.FacilityId,
-                    IsTest = facility.IsTest
+                    IsTest = facility.IsTest,
+                    NhsnOrgId = facility.NhsnOrgId,
+                    FacilityName = facility.FacilityName
                 })
                 .ToListAsync(cancellationToken);
         }

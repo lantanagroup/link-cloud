@@ -16,6 +16,7 @@ export class ReportsDashboardPage {
   readonly frequencyFilter: Locator;
   readonly periodTo: Locator;
   readonly showDeletedCheckbox: Locator;
+  readonly stuckOnlyCheckbox: Locator;
   readonly clearFiltersButton: Locator;
 
   constructor(readonly page: Page) {
@@ -33,6 +34,7 @@ export class ReportsDashboardPage {
     this.frequencyFilter = page.getByRole('combobox', { name: 'Frequency' });
     this.periodTo = page.getByRole('textbox', { name: 'To' });
     this.showDeletedCheckbox = page.getByRole('checkbox', { name: /Show deleted/i });
+    this.stuckOnlyCheckbox = page.getByRole('checkbox', { name: /Stuck only/i });
     this.clearFiltersButton = page.getByRole('button', { name: /Clear All Filters/i });
   }
 

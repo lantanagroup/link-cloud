@@ -1,4 +1,5 @@
-﻿using LantanaGroup.Link.DMRP.Api;
+﻿using LantanaGroup.Link.Shared.Application.Extensions;
+using LantanaGroup.Link.DMRP.Api;
 using LantanaGroup.Link.DMRP.Business;
 using LantanaGroup.Link.DMRP.Business.Managers;
 using LantanaGroup.Link.DMRP.Business.Queries;
@@ -114,6 +115,10 @@ namespace LantanaGroup.Link.DMRP.DependencyInjection
             builder.Services.AddScoped<IDmrpApiClient, DmrpApiClient>();
             builder.Services.AddScoped<IDmrpReportingPlanSync, DmrpReportingPlanSync>();
 
+            // A host that knows its facilities' NHSN org ids registers its own first; without one,
+            // DMRP is queried by the facility id.
+            builder.Services.TryAddScoped<IFacilityNhsnOrgIdSource, NoFacilityNhsnOrgIds>();
+
             // One derivation of "what does this enrollment schedule", shared by the facility's stored
             // schedule and by the facility-facing look-ahead.
             builder.Services.AddScoped<IReportingPlanScheduleProjector, ReportingPlanScheduleProjector>();
@@ -180,8 +185,10 @@ namespace LantanaGroup.Link.DMRP.DependencyInjection
             builder.Services.TryAddScoped<THostFacilityOperations>();
             builder.Services.AddScoped<IFacilityOperations>(sp =>
             {
+                Func<Func<CancellationToken, Task>, CancellationToken, Task> executeInTransaction =
+                    (operation, token) => sp.GetRequiredService<TDbContext>().ExecuteInTransactionAsync(operation, token);
                 IFacilityOperations dmrpOperations = ActivatorUtilities.CreateInstance<DmrpFacilityOperations>(sp,
-                    sp.GetRequiredService<THostFacilityOperations>());
+                    sp.GetRequiredService<THostFacilityOperations>(), executeInTransaction);
 
                 // With the Mock DMRP API switched on, one more layer outside: the facility form's selection
                 // is written to the mock before the DMRP operations derive the schedule from it.

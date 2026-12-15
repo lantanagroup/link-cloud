@@ -1,5 +1,6 @@
 ﻿using LantanaGroup.Link.Account.Application.Interfaces.Persistence;
 using LantanaGroup.Link.Account.Domain.Entities;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
@@ -44,25 +45,23 @@ namespace LantanaGroup.Link.Account.Persistence.Repositories
             return await _dbContext.SaveChangesAsync(cancellationToken) > 0;
         }
 
-        public async Task<bool> AddClaimAsync(Guid roleId, Claim claim, CancellationToken cancellationToken = default)
+        public Task<bool> AddClaimAsync(Guid roleId, Claim claim, CancellationToken cancellationToken = default)
         {
-            var role = await _dbContext.Roles
-                .Include(x => x.RoleClaims)
-                .FirstOrDefaultAsync(x => x.Id == roleId, cancellationToken);
-
-            if (role is null)
+            return _dbContext.ExecuteInTransactionAsync(async token =>
             {
-                return false;
-            }
+                var role = await _dbContext.Roles
+                    .Include(x => x.RoleClaims)
+                    .FirstOrDefaultAsync(x => x.Id == roleId, token);
 
-            if (role.RoleClaims.Any(x => x.ClaimType == claim.Type && x.ClaimValue == claim.Value))
-            {
-                return true;
-            }
+                if (role is null)
+                    return false;
 
-            role.RoleClaims.Add(new LinkRoleClaim { RoleId = roleId, ClaimType = claim.Type, ClaimValue = claim.Value });
+                if (role.RoleClaims.Any(x => x.ClaimType == claim.Type && x.ClaimValue == claim.Value))
+                    return true;
 
-            return await _dbContext.SaveChangesAsync(cancellationToken) > 0;
+                role.RoleClaims.Add(new LinkRoleClaim { RoleId = roleId, ClaimType = claim.Type, ClaimValue = claim.Value });
+                return await _dbContext.SaveChangesAsync(token) > 0;
+            }, cancellationToken);
         }
 
         public async Task<bool> RemoveClaimAsync(Guid roleId, Claim claim, CancellationToken cancellationToken = default)

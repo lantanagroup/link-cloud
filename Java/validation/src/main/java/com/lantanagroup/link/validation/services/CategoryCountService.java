@@ -6,8 +6,11 @@ import com.lantanagroup.link.validation.entities.PatientCategoryCount;
 import com.lantanagroup.link.validation.entities.ReportCategoryCount;
 import com.lantanagroup.link.validation.entities.ReportCategoryCountStatus;
 import com.lantanagroup.link.validation.entities.Result;
+import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.CategoryCountModel;
+import com.lantanagroup.link.validation.models.FindingDto;
 import com.lantanagroup.link.validation.models.ReportCategoryCountsModel;
+import com.lantanagroup.link.validation.models.RubricCheckInfo;
 import com.lantanagroup.link.validation.repositories.PatientCategoryCountRepository;
 import com.lantanagroup.link.validation.repositories.ReportCategoryCountRepository;
 import com.lantanagroup.link.validation.repositories.ReportCategoryCountStatusRepository;
@@ -19,6 +22,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +64,30 @@ public class CategoryCountService {
      * filter on it.
      */
     public void recordPatientCounts(String facilityId, String reportId, String patientId, List<Result> results) {
-        Map<String, CategoryTally> tallies = countByCategory(results);
+        applyTallies(facilityId, reportId, patientId, countByCategory(results));
+    }
+
+    /**
+     * Replaces one patient's contribution to its report's counts with the counts from rubric engine findings, the
+     * rubric's checks standing in for categories. Each finding the pre-qualification OperationOutcome reports
+     * ({@link ReportedRubricFindings#isReported}) is counted once under its check id. A count is titled with the
+     * check id, is acceptable when the check's severity is WARNING, is always submitted, and carries the check's
+     * {@code failureMessage} as its guidance.
+     *
+     * @param checks the rubric's checks by id; a finding whose check is missing is still counted, without guidance
+     */
+    public void recordPatientCheckCounts(String facilityId,
+                                         String reportId,
+                                         String patientId,
+                                         List<FindingDto> findings,
+                                         Map<String, RubricCheckInfo> checks) {
+        applyTallies(facilityId, reportId, patientId, countByCheck(findings, checks));
+    }
+
+    private void applyTallies(String facilityId,
+                              String reportId,
+                              String patientId,
+                              Map<String, CategoryTally> tallies) {
         ensureStatusExists(facilityId, reportId);
         transactionTemplate.executeWithoutResult(
                 transaction -> applyPatientCounts(facilityId, reportId, patientId, tallies));
@@ -93,7 +120,8 @@ public class CategoryCountService {
                         total.getTitle(),
                         total.isAcceptable(),
                         total.isSubmit(),
-                        total.getIssues()))
+                        total.getIssues(),
+                        total.getGuidance()))
                 .toList();
         return Optional.of(new ReportCategoryCountsModel(
                 facilityId,
@@ -124,8 +152,27 @@ public class CategoryCountService {
     private static void tally(Map<String, CategoryTally> tallies, Category category) {
         String title = category.getTitle() != null ? category.getTitle() : category.getId();
         tallies.merge(category.getId(),
-                new CategoryTally(category.getId(), title, category.isAcceptable(), category.isSubmit(), 1),
+                new CategoryTally(category.getId(), title, category.isAcceptable(), category.isSubmit(), null, 1),
                 (existing, added) -> existing.plusOne());
+    }
+
+    private static Map<String, CategoryTally> countByCheck(List<FindingDto> findings,
+                                                           Map<String, RubricCheckInfo> checks) {
+        // Grouped the way the database collation compares the category_id the check id is stored in.
+        Map<String, List<FindingDto>> byCheck = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (FindingDto finding : findings == null ? List.<FindingDto>of() : findings) {
+            if (ReportedRubricFindings.isReported(finding)) {
+                byCheck.computeIfAbsent(finding.getCheckId(), id -> new ArrayList<>()).add(finding);
+            }
+        }
+        Map<String, CategoryTally> tallies = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        byCheck.forEach((checkId, checkFindings) -> {
+            RubricCheckInfo check = checks == null ? null : checks.get(checkId);
+            boolean acceptable = ReportedRubricFindings.checkSeverity(check, checkFindings) == Severity.WARNING;
+            tallies.put(checkId, new CategoryTally(checkId, checkId, acceptable, true,
+                    ReportedRubricFindings.failureMessage(check), checkFindings.size()));
+        });
+        return tallies;
     }
 
     /**
@@ -221,6 +268,7 @@ public class CategoryCountService {
             created.setTitle(tally.title());
             created.setAcceptable(tally.acceptable());
             created.setSubmit(tally.submit());
+            created.setGuidance(tally.guidance());
             created.setIssues(delta);
             reportCategoryCountRepository.save(created);
             return;
@@ -235,6 +283,7 @@ public class CategoryCountService {
             total.setTitle(tally.title());
             total.setAcceptable(tally.acceptable());
             total.setSubmit(tally.submit());
+            total.setGuidance(tally.guidance());
         }
     }
 
@@ -246,9 +295,14 @@ public class CategoryCountService {
         return byId;
     }
 
-    private record CategoryTally(String categoryId, String title, boolean acceptable, boolean submit, long issues) {
+    private record CategoryTally(String categoryId,
+                                 String title,
+                                 boolean acceptable,
+                                 boolean submit,
+                                 String guidance,
+                                 long issues) {
         CategoryTally plusOne() {
-            return new CategoryTally(categoryId, title, acceptable, submit, issues + 1);
+            return new CategoryTally(categoryId, title, acceptable, submit, guidance, issues + 1);
         }
     }
 }

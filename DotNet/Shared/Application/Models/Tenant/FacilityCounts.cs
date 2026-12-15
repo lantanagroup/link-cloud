@@ -27,14 +27,24 @@ public sealed class FacilitySummary
     public bool IsDeleted { get; set; }
 }
 
-/// <summary>Which of a facility id set are test facilities. One call for the ids on a page.</summary>
+/// <summary>Which of a facility id set to look up. One call for the ids on a page.</summary>
 public sealed class FacilityFlagRequest
 {
     public List<string>? FacilityIds { get; set; }
 }
 
+/// <summary>
+/// Per-page facility lookup: the test flag, the NHSN org id, and the name.
+/// One row per facility id that exists. A missing id is absent from the list.
+/// </summary>
 public sealed class FacilityFlag
 {
     public string FacilityId { get; set; } = "";
     public bool IsTest { get; set; }
+
+    /// <summary>Stored NHSN org id. Null when the facility has none.</summary>
+    public string? NhsnOrgId { get; set; }
+
+    /// <summary>Facility name. Null when the facility has none.</summary>
+    public string? FacilityName { get; set; }
 }

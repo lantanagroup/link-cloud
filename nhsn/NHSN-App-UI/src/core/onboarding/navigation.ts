@@ -8,7 +8,60 @@ import {isStepId} from './types';
  * the NHSN App owns it, may rewrite it at the gateway, and may run its own
  * router. We write our step to the URL so back/forward and reload hold the
  * user's place, and we read it back only through resolveStep().
+ *
+ * Where in the URL we write depends on the routing mode:
+ *
+ * - 'path' — the route is the pathname (`/onboarding/fhir`). The standalone
+ *   app, which owns its page.
+ * - 'hash' — the route is the fragment (`…/showX.action#/onboarding/fhir`)
+ *   and the pathname is left exactly as the host served it. The embed: the
+ *   NHSN App's page sits under a per-module prefix we cannot know
+ *   (`/ps1500/…`, and others), its navigation uses relative links that
+ *   resolve against the pathname's directory, and a reload sends the
+ *   pathname to its server. Changing the pathname broke all three; the
+ *   fragment never leaves the browser and resolves no links.
  */
+
+export type RoutingMode = 'path' | 'hash';
+
+export function isRoutingMode(value: string | null | undefined): value is RoutingMode {
+  return value === 'path' || value === 'hash';
+}
+
+/**
+ * The route the URL currently carries, in the mode's terms.
+ *
+ * Returns undefined in hash mode when the fragment is not a route of ours —
+ * an in-page anchor the host uses (`#main`) must not read as "home".
+ */
+export function readRoutePath(mode: RoutingMode): string | undefined {
+  if (mode === 'path') {
+    return window.location.pathname;
+  }
+  const fragment = window.location.hash.replace(/^#/, '');
+  if (!fragment) {
+    return '/';
+  }
+  return fragment.startsWith('/') ? fragment : undefined;
+}
+
+/**
+ * Pushes a history entry for `routePath` unless the URL already carries it.
+ *
+ * Hash mode keeps the host's pathname and query string untouched: the query
+ * may be the host's own state, and dropping it would change what a reload
+ * asks its server for.
+ */
+export function writeRoutePath(routePath: string, mode: RoutingMode, state: unknown = {}): void {
+  if (readRoutePath(mode) === routePath) {
+    return;
+  }
+  const url =
+    mode === 'hash'
+      ? `${window.location.pathname}${window.location.search}#${routePath}`
+      : routePath;
+  window.history.pushState(state, '', url);
+}
 
 export function normalizeBaseUrl(baseUrl: string): string {
   if (!baseUrl || baseUrl === '/') {
@@ -40,7 +93,10 @@ export function buildStepPath(target: StepTarget, baseUrl: string): string {
  * Embedded, popstate also fires for the host's own navigation, so an
  * unparseable path must leave the wizard where it is rather than moving it.
  */
-export function parseStepPath(pathname: string, baseUrl: string): StepTarget | undefined {
+export function parseStepPath(pathname: string | undefined, baseUrl: string): StepTarget | undefined {
+  if (pathname === undefined) {
+    return undefined;
+  }
   const base = normalizeBaseUrl(baseUrl);
   let rest = pathname;
 

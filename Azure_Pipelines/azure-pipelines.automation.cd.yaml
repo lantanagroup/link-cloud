@@ -38,6 +38,7 @@ variables:
   value: 'DotNet/Automation.UI'
   
 steps:
+  - template: templates/resolve-release-version.yml
 
   - task: Bash@3
     inputs:

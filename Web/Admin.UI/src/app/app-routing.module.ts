@@ -20,8 +20,6 @@ const routes: Routes = [
   { path: 'tenant/acquisition-log', loadComponent: () => import('./components/tenant/acquisition-log/acquisition-log-view/acquisition-log-view.component').then(mod => mod.AcquisitionLogViewComponent), canActivate: [AuthGuard]  },
   { path: 'data-acquisition/sftp-logs', loadComponent: () => import('./components/data-acquisition/sftp-acquisition-log/sftp-acquisition-log-view/sftp-acquisition-log-view.component').then(mod => mod.SftpAcquisitionLogViewComponent), canActivate: [AuthGuard]  },
   { path: 'measure-def', loadComponent: () => import('./components/measure-def/measure-def-config-form/measure-def-config-form.component').then(mod => mod.MeasureDefinitionFormComponent), canActivate: [AuthGuard]  },
-  { path: 'notification', loadComponent: () => import('./components/notification/notification-dashboard/notification-dashboard.component').then(mod => mod.NotificationDashboardComponent), canActivate: [AuthGuard]  },
-  { path: 'notification-configuration', loadComponent: () => import('./components/notification/facility-configuration/notification-configuration.component').then(mod => mod.NotificationConfigurationComponent), canActivate: [AuthGuard]  },
   { path: 'audit', loadComponent: () => import('./components/audit/audit-dashboard/audit-dashboard.component').then(mod => mod.AuditDashboardComponent), canActivate: [AuthGuard]  },
   { path: 'account', loadComponent: () => import('./components/account/account-dashboard/account-dashboard.component').then(mod => mod.AccountDashboardComponent), canActivate: [AuthGuard]  },
   { path: 'vendor', loadComponent: () => import('./components/vendor/vendor-dashboard/vendor-dashboard.component').then(mod => mod.VendorDashboardComponent), canActivate: [AuthGuard] },

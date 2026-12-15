@@ -80,9 +80,8 @@ namespace UnitTests.Shared.Auditing
 
     /// <summary>
     /// A list mapped with no converter of its own, the way Data Acquisition maps
-    /// <c>FhirQuery.QueryParameters</c> and Notification its <c>Recipients</c> - Entity Framework
-    /// stores it as a JSON column without a value converter - plus the value kinds whose text
-    /// depends on how they are asked for it.
+    /// <c>FhirQuery.QueryParameters</c> - Entity Framework stores it as a JSON column without a value
+    /// converter - plus the value kinds whose text depends on how they are asked for it.
     /// </summary>
     internal class TestFhirQuery
     {
@@ -109,8 +108,8 @@ namespace UnitTests.Shared.Auditing
     }
 
     /// <summary>
-    /// One of a collection of owned rows stored as a single JSON column, the way Notification maps
-    /// <c>NotificationConfig.Channels</c>.
+    /// One of a collection of owned rows stored as a single JSON column, a mapping the interceptor
+    /// must report item by item.
     /// </summary>
     internal sealed class TestChannel
     {
@@ -120,9 +119,9 @@ namespace UnitTests.Shared.Auditing
     }
 
     /// <summary>
-    /// A facility with an owned schedule and an owned collection, the two shapes Tenant and
-    /// Notification actually have. An owned entry's primary key is the owner's, so one save can show
-    /// whether a reader can tell the owner's change apart from its owned types'.
+    /// A facility with an owned schedule and an owned collection of JSON rows. An owned entry's primary
+    /// key is the owner's, so one save can show whether a reader can tell the owner's change apart
+    /// from its owned types'.
     /// </summary>
     internal class TestFacility : BaseEntityExtended
     {

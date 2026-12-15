@@ -311,4 +311,43 @@ class ResultEnvelopeAssemblerTest {
         assertThat(dto.getCategoryIds()).isNull();
         assertThat(dto.getAcceptable()).isTrue();
     }
+
+    @Test
+    @DisplayName("the emitted severity is kept for internal reporting when the response leaves originalSeverity out")
+    void emittedSeverityIsKeptWhenTheResponseOmitsOriginalSeverity() throws Exception {
+        policyConfig.getResponse().setIncludeOriginalSeverity(false);
+        RawFinding lowered = finding(301L, PiqiDimension.CONFORMANCE, Severity.ERROR, "e1");
+        RawFinding raised = finding(302L, PiqiDimension.TERMINOLOGY, Severity.INFORMATION, "i1");
+
+        ResultEnvelopeAssembler.AssembleOutput out = assembler.assemble(
+                ctx(), version(),
+                List.of(categorized(lowered, Severity.INFORMATION, true), categorized(raised, Severity.ERROR, false)),
+                List.of(), Map.of(), OffsetDateTime.now());
+
+        FindingDto loweredDto = out.envelope().getFindings().get(0);
+        FindingDto raisedDto = out.envelope().getFindings().get(1);
+        assertThat(loweredDto.getOriginalSeverity()).isNull();
+        assertThat(loweredDto.getEmittedSeverity()).isEqualTo(Severity.ERROR);
+        assertThat(raisedDto.getEmittedSeverity()).isEqualTo(Severity.INFORMATION);
+        assertThat(ReportedRubricFindings.isReported(withCheckId(loweredDto))).isTrue();
+        assertThat(ReportedRubricFindings.isReported(withCheckId(raisedDto))).isFalse();
+        assertThat(new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(loweredDto))
+                .doesNotContain("emittedSeverity");
+    }
+
+    @Test
+    @DisplayName("an uncategorized finding's emitted severity is its own")
+    void uncategorizedFindingEmittedSeverityIsItsOwn() {
+        RawFinding raw = finding(301L, PiqiDimension.CONFORMANCE, Severity.WARNING, "w1");
+
+        ResultEnvelopeAssembler.AssembleOutput out = assembler.assemble(
+                ctx(), version(), identity(List.of(raw)), List.of(), Map.of(), OffsetDateTime.now());
+
+        assertThat(out.envelope().getFindings().get(0).getEmittedSeverity()).isEqualTo(Severity.WARNING);
+    }
+
+    private static FindingDto withCheckId(FindingDto dto) {
+        dto.setCheckId("check");
+        return dto;
+    }
 }

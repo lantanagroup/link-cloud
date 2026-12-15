@@ -533,8 +533,9 @@ public sealed class FacilityHubService
         {
             FacilityId = facility.FacilityId,
             FacilityName = facility.FacilityName,
-            IsTest = facility.IsTest,
+            IsTest = facility.IsTest ?? false,
             TimeZone = facility.TimeZone,
+            NhsnOrgId = facility.NhsnOrgId,
             VendorVersionId = vendorId?.ToString(),
             VendorListLoaded = vendors.Loaded,
             VendorWarning = vendors.Warning,
@@ -808,6 +809,7 @@ public sealed class FacilityHubService
         page.FacilityId = input.FacilityId?.Trim();
         page.FacilityName = input.FacilityName?.Trim();
         page.TimeZone = input.TimeZone?.Trim();
+        page.NhsnOrgId = string.IsNullOrWhiteSpace(input.NhsnOrgId) ? null : input.NhsnOrgId.Trim();
         page.TimeZones = FacilityFormRules.TimeZones(page.TimeZone);
         if (page.VendorListLoaded)
             page.VendorVersionId = string.IsNullOrWhiteSpace(input.VendorVersionId) ? null : input.VendorVersionId.Trim();

@@ -51,6 +51,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
 
 RegisterServices(builder);
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 SetupMiddleware(app);
 
@@ -91,6 +92,12 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IKafkaProducerFactory<ResourceKey, ResourcesAcquiredValue>, KafkaProducerFactory<ResourceKey, ResourcesAcquiredValue>>();
     builder.Services.AddTransient<IKafkaProducerFactory<ResourceKey, ResourcesNormalizedValue>, KafkaProducerFactory<ResourceKey, ResourcesNormalizedValue>>();
     builder.Services.AddTransient<IKafkaProducerFactory<ResourceKey, MappingOutcomeEvaluatedValue>, KafkaProducerFactory<ResourceKey, MappingOutcomeEvaluatedValue>>();
+    builder.Services.AddTransient<IKafkaProducerFactory<ReportStatusUpdatedKey, ReportStatusUpdatedValue>, KafkaProducerFactory<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>();
+
+    builder.Services.RegisterKafkaProducer<ReportStatusUpdatedKey, ReportStatusUpdatedValue>(
+        builder.Configuration.GetSection(KafkaConstants.SectionName).Get<KafkaConnection>(),
+        NormalizationStatusPublisher.CreateConfig());
+    builder.Services.AddSingleton<INormalizationStatusPublisher, NormalizationStatusPublisher>();
 
     builder.Services.RegisterKafkaProducer<ResourceKey, ResourcesNormalizedValue>(
         builder.Configuration.GetSection(KafkaConstants.SectionName).Get<KafkaConnection>(),
@@ -122,7 +129,6 @@ static void RegisterServices(WebApplicationBuilder builder)
 
     builder.Services.AddHttpClient();
     builder.Services.AddLinkSdk();
-    builder.Services.AddProblemDetails();
 
     builder.Services.AddMemoryCache();
 
@@ -159,6 +165,7 @@ static void RegisterServices(WebApplicationBuilder builder)
         builder.Services.RegisterQuartzDatabase(databaseConnectionString);
     }
 
+    var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
     builder.Services.AddDbContext<NormalizationDbContext>((sp, options) =>
     {
 
@@ -167,7 +174,7 @@ static void RegisterServices(WebApplicationBuilder builder)
         {
             case ConfigurationConstants.AppSettings.SqlServerDatabaseProvider:
                 options
-                    .UseSqlServer(databaseConnectionString)
+                    .UseSqlServer(databaseConnectionString, configureSqlRetry)
                     .AddInterceptors(updateBaseEntityInterceptor);
                 break;
             default:
@@ -251,7 +258,8 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddHealthChecks()
         .AddCheck<DatabaseHealthCheck<NormalizationDbContext>>(HealthCheckNames.SqlServerDatabase)
         .AddCheck<ResourceCacheHealthCheck>(HealthCheckNames.ResourceCache)
-        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString());
+        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString())
+        .AddKafkaListenersHealthCheck(builder.Configuration);
 
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen(c =>
@@ -308,14 +316,7 @@ static void RegisterServices(WebApplicationBuilder builder)
 
 static void SetupMiddleware(WebApplication app)
 {
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
-        app.UseExceptionHandler();
-    }
+    app.UseApiProblemDetails();
 
     app.ConfigureSwagger();
 
@@ -338,6 +339,7 @@ static void SetupMiddleware(WebApplication app)
     {
         ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse
     }).RequireCors("HealthCheckPolicy");
+    app.MapLivenessHealthChecks(UIResponseWriter.WriteHealthCheckUIResponse).RequireCors("HealthCheckPolicy");
     app.MapInfo(Assembly.GetExecutingAssembly(), app.Configuration, "normalization");
 
     app.AutoMigrateEF<NormalizationDbContext>();

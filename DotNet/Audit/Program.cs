@@ -40,6 +40,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
 
 RegisterServices(builder);
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 SetupMiddleware(app);
 
@@ -113,6 +114,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     }
 
     //Add database context
+    var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
     builder.Services.AddDbContext<AuditDbContext>((sp, options) =>
     {
 
@@ -122,7 +124,7 @@ static void RegisterServices(WebApplicationBuilder builder)
         {
             case ConfigurationConstants.AppSettings.SqlServerDatabaseProvider:
                 options
-                    .UseSqlServer(databaseConnectionString)
+                    .UseSqlServer(databaseConnectionString, configureSqlRetry)
                     .AddInterceptors(updateBaseEntityInterceptor);
                 break;
             default:
@@ -154,7 +156,8 @@ static void RegisterServices(WebApplicationBuilder builder)
 
     builder.Services.AddHealthChecks()
         .AddCheck<DatabaseHealthCheck<AuditDbContext>>(HealthCheckNames.SqlServerDatabase)
-        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString());
+        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString())
+        .AddKafkaListenersHealthCheck(builder.Configuration);
 
     //configure CORS
     builder.Services.AddLinkCorsService(options =>
@@ -236,14 +239,7 @@ static void RegisterServices(WebApplicationBuilder builder)
 
 static void SetupMiddleware(WebApplication app)
 {
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
-        app.UseExceptionHandler();
-    }
+    app.UseApiProblemDetails();
 
     // Configure the HTTP request pipeline.
     app.ConfigureSwagger();
@@ -262,6 +258,7 @@ static void SetupMiddleware(WebApplication app)
     {
         ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse
     });
+    app.MapLivenessHealthChecks(UIResponseWriter.WriteHealthCheckUIResponse);
     app.MapInfo(Assembly.GetExecutingAssembly(), app.Configuration, "audit");
 
     app.UseEndpoints(endpoints => endpoints.MapControllers());

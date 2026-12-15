@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.controllers;
 
+import com.lantanagroup.link.shared.services.ReportRetentionGuard;
 import com.lantanagroup.link.validation.models.CategoryIssuePage;
 import com.lantanagroup.link.validation.services.ResultService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,16 +19,24 @@ import org.springframework.web.server.ResponseStatusException;
 @SecurityRequirement(name = "bearer-key")
 public class CategoryIssueController {
     private final ResultService resultService;
+    private final ReportRetentionGuard reportRetentionGuard;
 
-    public CategoryIssueController(ResultService resultService) {
+    public CategoryIssueController(ResultService resultService, ReportRetentionGuard reportRetentionGuard) {
         this.resultService = resultService;
+        this.reportRetentionGuard = reportRetentionGuard;
     }
 
     @Operation(summary = "Gets a page of saved findings for a report category",
             description = "Returns saved findings ordered by id. Stored category counts can include findings "
-                    + "that were not saved or have been deleted; these are not available for drilldown.")
+                    + "that were not saved or have been deleted; these are not available for drilldown. "
+                    + "A report whose clinical data is pending deletion or has been removed is refused, so that "
+                    + "an empty page is never mistaken for a report with no findings.")
     @ApiResponse(responseCode = "200", description = "A page of findings, including empty records with paging metadata")
     @ApiResponse(responseCode = "400", description = "Invalid paging parameters",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "409", description = "The report's clinical data is pending deletion or has been removed",
+            content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(responseCode = "503", description = "The report's retention status could not be checked",
             content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(responseCode = "500", description = "Unexpected failure returned as Problem Details",
             content = @Content(mediaType = "application/problem+json", schema = @Schema(implementation = ProblemDetail.class)))
@@ -45,6 +54,7 @@ public class CategoryIssueController {
         if ((long) (pageNumber - 1) * pageSize > Integer.MAX_VALUE) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Requested page offset is too large");
         }
+        reportRetentionGuard.requireClinicalData(reportId);
         return resultService.getCategoryIssuesPage(facilityId, reportId, categoryId, pageNumber, pageSize);
     }
 }

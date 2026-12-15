@@ -8,7 +8,7 @@ public class FacilityReportingPlanModel
     public string? Id { get; set; }
 
     /// <summary>
-    /// The reporting facility as known to the Tenant service (the NHSN Org Id).
+    /// The reporting facility as known to the Tenant service, by its facility id (not its NHSN Org Id).
     /// </summary>
     public string? FacilityId { get; set; }
 

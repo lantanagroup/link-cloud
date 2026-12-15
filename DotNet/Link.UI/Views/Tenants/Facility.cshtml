@@ -96,6 +96,11 @@ else
                         <input id="facilityName" name="FacilityName" value="@Model.FacilityName" class="form-control" required maxlength="200" />
                     </div>
                     <div class="col-12 col-md-6">
+                        <label class="form-label" for="nhsnOrgId">NHSN Org ID</label>
+                        <input id="nhsnOrgId" name="NhsnOrgId" value="@Model.NhsnOrgId" class="form-control" maxlength="5" inputmode="numeric" />
+                        <div class="form-text">Optional. Exactly 5 digits. Submissions use the Facility ID when it is empty.</div>
+                    </div>
+                    <div class="col-12 col-md-6">
                         <label class="form-label" for="timeZone">Timezone</label>
                         <select id="timeZone" name="TimeZone" class="form-select" required>
                             <option value="">Select a timezone</option>
@@ -222,7 +227,7 @@ else
                         }
                         @if (!Model.Notification.Configured)
                         {
-                            <p class="text-muted mb-0">Notification service URL is not configured (ServiceRegistry:NotificationServiceUrl).</p>
+                            <p class="text-muted mb-0">Notification is not available.</p>
                         }
                         else
                         {

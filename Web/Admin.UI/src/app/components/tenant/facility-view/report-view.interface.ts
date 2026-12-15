@@ -15,6 +15,8 @@ export interface IReportListSummary {
   initialPopulationCount: number;
   reportMetrics: IScheduledReportMetrics;
   createDate: Date;
+  /** Where the report stands in data retention. See interfaces/report/retention-status.ts. */
+  retentionStatus?: string | null;
 }
 
 // Defined alongside its display metadata so the enum and the labels cannot drift.

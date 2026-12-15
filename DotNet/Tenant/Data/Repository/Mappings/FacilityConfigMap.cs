@@ -13,6 +13,9 @@ namespace LantanaGroup.Link.Tenant.Data.Repository.Mappings
 
             builder.HasKey(b => b.Id).IsClustered(false);
 
+            builder.Property(f => f.NhsnOrgId)
+                .HasMaxLength(5);
+
             builder.HasOne(f => f.VendorVersion)
                 .WithMany()
                 .HasForeignKey(f => f.VendorVersionId)

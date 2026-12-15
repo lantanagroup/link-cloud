@@ -28,7 +28,7 @@ public sealed partial class ConfigurationService
     public const string AcquisitionNotConfigured = "Data acquisition service URL is not configured (ServiceRegistry:DataAcquisitionServiceUrl).";
     public const string TerminologyNotConfigured = "Terminology service URL is not configured (ServiceRegistry:TerminologyServiceUrl).";
     public const string NormalizationNotConfigured = "Normalization service URL is not configured (ServiceRegistry:NormalizationServiceUrl).";
-    public const string NotificationNotConfigured = "Notification service URL is not configured (ServiceRegistry:NotificationServiceUrl).";
+    public const string NotificationNotConfigured = "Notification is not available.";
     public const string DmrpOff = "DMRP is off for this environment (DMRP:Enabled).";
 
     private readonly IMeasureEvalServiceClient? _measures;
@@ -76,7 +76,7 @@ public sealed partial class ConfigurationService
             Client<IDataAcquisitionServiceClient>(services, registry.DataAcquisitionServiceUrl),
             Client<ITerminologyServiceClient>(services, registry.TerminologyServiceUrl),
             Client<INormalizationServiceClient>(services, registry.NormalizationServiceUrl),
-            Client<INotificationServiceClient>(services, registry.NotificationServiceUrl),
+            null,
             Client<IDmrpServiceClient>(services, registry.TenantService?.TenantServiceUrl),
             services.GetRequiredService<IOptions<LinkUiFeatureOptions>>(),
             services.GetRequiredService<ILogger<ConfigurationService>>());

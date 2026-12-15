@@ -26,7 +26,9 @@ namespace LantanaGroup.Link.LinkAdmin.BFF.Application.Filters
                     return await next(context);
                 }
 
-                return Results.BadRequest(validationResult.Errors.ToResponse());
+                return Results.Problem(
+                    statusCode: StatusCodes.Status400BadRequest,
+                    extensions: new Dictionary<string, object?> { ["errors"] = validationResult.Errors.ToResponse().Errors });
             }
 
             return await next(context);

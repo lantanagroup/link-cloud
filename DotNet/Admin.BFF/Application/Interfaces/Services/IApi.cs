@@ -2,6 +2,6 @@
 {
     public interface IApi
     {
-        void RegisterEndpoints(WebApplication app);
+        void RegisterEndpoints(IEndpointRouteBuilder app);
     }
 }

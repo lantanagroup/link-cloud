@@ -7,6 +7,14 @@ import com.lantanagroup.link.measureeval.records.*;
 import com.lantanagroup.link.measureeval.services.AbsResourceService;
 import com.lantanagroup.link.measureeval.services.RedisResourceService;
 import com.lantanagroup.link.measureeval.services.ResourceCacheCleanup;
+import com.lantanagroup.link.measureeval.services.ReportStatusUpdatedProducer;
+import com.lantanagroup.link.measureeval.services.RetentionCheckRequestedConsumer;
+import com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdated;
+import com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdatedKey;
+import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckComplete;
+import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckRequested;
+import com.lantanagroup.link.shared.kafka.retention.RetentionCompletionProducer;
+import com.lantanagroup.link.shared.kafka.retention.RetentionParticipantRecoverers;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecoverer;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecovererFactory;
 import com.lantanagroup.link.shared.config.KafkaRetryConfig;
@@ -15,13 +23,12 @@ import com.lantanagroup.link.shared.exceptions.ValidationException;
 import com.lantanagroup.link.shared.kafka.Properties;
 import com.lantanagroup.link.shared.kafka.Topics;
 import com.lantanagroup.link.shared.kafka.records.ResourceKey;
-import io.opentelemetry.instrumentation.kafkaclients.v2_6.TracingConsumerInterceptor;
-import io.opentelemetry.instrumentation.kafkaclients.v2_6.TracingProducerInterceptor;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
+import io.opentelemetry.instrumentation.kafkaclients.v2_6.KafkaTelemetry;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.header.Headers;
 import org.apache.kafka.common.serialization.*;
+import org.opencds.cqf.cql.engine.exception.CqlException;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.kafka.KafkaProperties;
@@ -80,7 +87,10 @@ public class KafkaConfig {
                 Topics.RESOURCES_NORMALIZED_RETRY, new JsonDeserializer<>(ResourceKey.class, objectMapper),
                 Topics.EVALUATION_REQUESTED, new StringDeserializer(),
                 Topics.EVALUATION_REQUESTED_ERROR, new StringDeserializer(),
-                Topics.EVALUATION_REQUESTED_RETRY, new StringDeserializer());
+                Topics.EVALUATION_REQUESTED_RETRY, new StringDeserializer(),
+                Topics.RETENTION_CHECK_REQUESTED, new StringDeserializer(),
+                Topics.RETENTION_CHECK_REQUESTED_RETRY, new StringDeserializer(),
+                Topics.RETENTION_CHECK_REQUESTED_ERROR, new StringDeserializer());
         return new ErrorHandlingDeserializer<>(
                 new DelegatingByTopicDeserializer(byPattern(deserializers), new StringDeserializer()));
     }
@@ -115,7 +125,14 @@ public class KafkaConfig {
                 Topics.EVALUATION_REQUESTED_RETRY, new JsonDeserializer<>(EvaluationRequested.class, objectMapper)
                         .trustedPackages("*")
                         .ignoreTypeHeaders()
-                        .typeResolver(KafkaConfig::resolveType));
+                        .typeResolver(KafkaConfig::resolveType),
+                // Built from the Spring ObjectMapper: Report writes PascalCase names, and only that mapper's
+                // case-insensitive settings read them (dev-docs/retention-events.md).
+                Topics.RETENTION_CHECK_REQUESTED, new JsonDeserializer<>(RetentionCheckRequested.class, objectMapper),
+                Topics.RETENTION_CHECK_REQUESTED_RETRY,
+                new JsonDeserializer<>(RetentionCheckRequested.class, objectMapper),
+                Topics.RETENTION_CHECK_REQUESTED_ERROR,
+                new JsonDeserializer<>(RetentionCheckRequested.class, objectMapper));
 
         return new ErrorHandlingDeserializer<>(
                 new DelegatingByTopicDeserializer(byPattern(deserializers), new JsonDeserializer<Object>().trustedPackages("*").ignoreTypeHeaders().typeResolver(KafkaConfig::resolveType)));
@@ -140,9 +157,10 @@ public class KafkaConfig {
             KafkaProperties properties,
             ObjectProvider<SslBundles> sslBundles,
             Deserializer<?> keyDeserializer,
-            Deserializer<?> valueDeserializer) {
+            Deserializer<?> valueDeserializer,
+            KafkaTelemetry kafkaTelemetry) {
         Map<String, Object> consumerProperties = properties.buildConsumerProperties(sslBundles.getIfAvailable());
-        consumerProperties.put(ConsumerConfig.INTERCEPTOR_CLASSES_CONFIG, TracingConsumerInterceptor.class.getName());
+        consumerProperties.putAll(kafkaTelemetry.consumerInterceptorConfigProperties());
         return new DefaultKafkaConsumerFactory<>(consumerProperties, keyDeserializer, valueDeserializer);
     }
 
@@ -155,6 +173,7 @@ public class KafkaConfig {
 
         Map<Class<?>, Serializer<?>> serializers = Map.of(
                 String.class, new StringSerializer(),
+                ReportStatusUpdatedKey.class, new JsonSerializer<>(objectMapper.constructType(ReportStatusUpdatedKey.class), objectMapper).noTypeInfo(),
                 ResourceKey.class, new JsonSerializer<>(objectMapper.constructType(ResourceKey.class), objectMapper).noTypeInfo(),
                 Object.class, new JsonSerializer<>(),
                 byte[].class, new ByteArraySerializer()
@@ -164,16 +183,20 @@ public class KafkaConfig {
 
     @Bean
     public Serializer<?> valueSerializer(ObjectMapper objectMapper) {
-        Map<Class<?>, Serializer<?>> serializers = Map.of(
-                ResourcesAcquired.class, new JsonSerializer<>(objectMapper.constructType(ResourcesAcquired.class), objectMapper).noTypeInfo(),
-                ResourcesNormalized.class, new JsonSerializer<>(objectMapper.constructType(ResourcesNormalized.class), objectMapper).noTypeInfo(),
-                DataAcquisitionRequested.class, new JsonSerializer<>(objectMapper.constructType(DataAcquisitionRequested.class), objectMapper).noTypeInfo(),
-                MeasureReportGenerated.class, new JsonSerializer<>(objectMapper.constructType(MeasureReportGenerated.class), objectMapper).noTypeInfo(),
-                AbstractResourceRecord.class, new JsonSerializer<>(objectMapper.constructType(AbstractResourceRecord.class), objectMapper).noTypeInfo(),
-                EvaluationRequested.class, new JsonSerializer<>(objectMapper.constructType(EvaluationRequested.class), objectMapper).noTypeInfo(),
-                String.class, new StringSerializer(),
-                byte[].class, new ByteArraySerializer(),
-                LinkedHashMap.class, new JsonSerializer<>(objectMapper.constructType(LinkedHashMap.class), objectMapper).noTypeInfo()
+        Map<Class<?>, Serializer<?>> serializers = Map.ofEntries(
+                Map.entry(ReportStatusUpdated.class, new JsonSerializer<>(objectMapper.constructType(ReportStatusUpdated.class), objectMapper).noTypeInfo()),
+                Map.entry(ResourcesAcquired.class, new JsonSerializer<>(objectMapper.constructType(ResourcesAcquired.class), objectMapper).noTypeInfo()),
+                Map.entry(ResourcesNormalized.class, new JsonSerializer<>(objectMapper.constructType(ResourcesNormalized.class), objectMapper).noTypeInfo()),
+                Map.entry(DataAcquisitionRequested.class, new JsonSerializer<>(objectMapper.constructType(DataAcquisitionRequested.class), objectMapper).noTypeInfo()),
+                Map.entry(MeasureReportGenerated.class, new JsonSerializer<>(objectMapper.constructType(MeasureReportGenerated.class), objectMapper).noTypeInfo()),
+                Map.entry(AbstractResourceRecord.class, new JsonSerializer<>(objectMapper.constructType(AbstractResourceRecord.class), objectMapper).noTypeInfo()),
+                Map.entry(EvaluationRequested.class, new JsonSerializer<>(objectMapper.constructType(EvaluationRequested.class), objectMapper).noTypeInfo()),
+                Map.entry(RetentionCheckComplete.class, new JsonSerializer<>(objectMapper.constructType(RetentionCheckComplete.class), objectMapper).noTypeInfo()),
+                // The request itself is written again when the recoverer moves it to -Retry or -Error.
+                Map.entry(RetentionCheckRequested.class, new JsonSerializer<>(objectMapper.constructType(RetentionCheckRequested.class), objectMapper).noTypeInfo()),
+                Map.entry(String.class, new StringSerializer()),
+                Map.entry(byte[].class, new ByteArraySerializer()),
+                Map.entry(LinkedHashMap.class, new JsonSerializer<>(objectMapper.constructType(LinkedHashMap.class), objectMapper).noTypeInfo())
         );
         return new DelegatingByTypeSerializer(serializers);
     }
@@ -184,9 +207,15 @@ public class KafkaConfig {
             KafkaProperties properties,
             ObjectProvider<SslBundles> sslBundles,
             Serializer<K> keySerializer,
-            Serializer<V> valueSerializer) {
+            Serializer<V> valueSerializer,
+            KafkaTelemetry kafkaTelemetry) {
 
-        return producerFactoryWithOverrides(properties, sslBundles, keySerializer, valueSerializer, Collections.emptyMap());
+        return producerFactoryWithOverrides(properties,
+                                            sslBundles,
+                                            keySerializer,
+                                            valueSerializer,
+                                            kafkaTelemetry,
+                                            Collections.emptyMap());
     }
 
 
@@ -195,11 +224,12 @@ public class KafkaConfig {
             ObjectProvider<SslBundles> sslBundles,
             Serializer<K> keySerializer,
             Serializer<V> valueSerializer,
+            KafkaTelemetry kafkaTelemetry,
             Map<String, Object> customOverrides) {
 
         Map<String, Object> producerProperties = new HashMap<>(properties.buildProducerProperties(sslBundles.getIfAvailable()));
         producerProperties.putAll(customOverrides);
-        producerProperties.put(ProducerConfig.INTERCEPTOR_CLASSES_CONFIG, TracingProducerInterceptor.class.getName());
+        producerProperties.putAll(kafkaTelemetry.producerInterceptorConfigProperties());
 
         return new DefaultKafkaProducerFactory<>(producerProperties, keySerializer, valueSerializer);
     }
@@ -209,11 +239,17 @@ public class KafkaConfig {
     public KafkaTemplate<?, ?> compressedKafkaTemplate(KafkaProperties properties,
                                                        ObjectProvider<SslBundles> sslBundles,
                                                        Serializer<?> keySerializer,
-                                                       Serializer<?> valueSerializer) {
+                                                       Serializer<?> valueSerializer,
+                                                       KafkaTelemetry kafkaTelemetry) {
 
         Map<String, Object> overrides = new HashMap<>();
         overrides.put(ProducerConfig.COMPRESSION_TYPE_CONFIG,"zstd");
-        return new KafkaTemplate<>(producerFactoryWithOverrides(properties, sslBundles, keySerializer, valueSerializer, overrides));
+        return new KafkaTemplate<>(producerFactoryWithOverrides(properties,
+                                                                sslBundles,
+                                                                keySerializer,
+                                                                valueSerializer,
+                                                                kafkaTelemetry,
+                                                                overrides));
     }
 
     /*
@@ -225,23 +261,29 @@ public class KafkaConfig {
     public KafkaTemplate<String, String> healthKafkaTemplate(KafkaProperties properties,
                                                              ObjectProvider<SslBundles> sslBundles,
                                                              Serializer<String> keySerializer,
-                                                             Serializer<String> valueSerializer) {
+                                                             Serializer<String> valueSerializer,
+                                                             KafkaTelemetry kafkaTelemetry) {
 
         Map<String, Object> overrides = new HashMap<>();
         overrides.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, Properties.MAX_BLOCK_MS_CONFIG);
         overrides.put(ProducerConfig.RETRIES_CONFIG, 0);
 
-        return new KafkaTemplate<>(producerFactoryWithOverrides(properties, sslBundles, keySerializer, valueSerializer, overrides));
+        return new KafkaTemplate<>(producerFactoryWithOverrides(properties,
+                                                                sslBundles,
+                                                                keySerializer,
+                                                                valueSerializer,
+                                                                kafkaTelemetry,
+                                                                overrides));
     }
 
     // Delay + termination are driven by the custom recoverer; this config only provisions
     // the backoff-aware retry listener. Do not rely on Spring's own retry/DLT routing here.
     //
-    // Both retried topics (ResourcesNormalized and EvaluationRequested) share one
+    // All retried topics (ResourcesNormalized, EvaluationRequested and RetentionCheckRequested) share one
     // RetryTopicConfiguration. Spring Kafka 3.1.x does not reliably bootstrap multiple
     // RetryTopicConfiguration beans — only one listener's containers get provisioned and the
     // other @KafkaListener is silently dropped (no error). A single config with includeTopics
-    // covers both deterministically. The settings are identical across the two topics, so there
+    // covers them all deterministically. The settings are identical across the topics, so there
     // is no behavioral difference vs. the previous per-topic beans.
     @Bean
     @ConditionalOnProperty(prefix = "spring.kafka.retry", name = "disable-retry-consumer", havingValue = "false", matchIfMissing = true)
@@ -249,7 +291,10 @@ public class KafkaConfig {
         return RetryTopicConfigurationBuilder
                 .newInstance()
                 .concurrency(1)
-                .includeTopics(List.of(Topics.RESOURCES_NORMALIZED, Topics.EVALUATION_REQUESTED))
+                .includeTopics(List.of(
+                        Topics.RESOURCES_NORMALIZED,
+                        Topics.EVALUATION_REQUESTED,
+                        Topics.RETENTION_CHECK_REQUESTED))
                 .retryTopicSuffix("-Retry")
                 .dltSuffix("-Error")
                 // Container-thread poison (malformed payload / deserialization) never succeeds on retry,
@@ -270,9 +315,15 @@ public class KafkaConfig {
     }
 
     /**
-     * Exceptions that can never succeed on retry (malformed content / deserialization); routed
-     * straight to the error topic. Supplied to the shared {@link RetryTopicRecovererFactory} — the
-     * FHIR/HAPI types live on this module's classpath, not in shared.
+     * Exceptions that can never succeed on retry (malformed content / deserialization / CQL
+     * evaluation); routed straight to the error topic. Supplied to the shared
+     * {@link RetryTopicRecovererFactory} — the FHIR/HAPI and CQL engine types live on this module's
+     * classpath, not in shared.
+     *
+     * <p>{@link CqlException} covers every error thrown during CQL evaluation, because the engine wraps
+     * them all in one. Skipping the retry is safe only because evaluation runs in memory, with no
+     * remote data or terminology provider, so a record fails the same way on every attempt. Revisit
+     * this entry if one is added.</p>
      *
      * <p>Package-private (not {@code private}) so {@code KafkaConfigTest} exercises the resolver and
      * classifier against this exact production set rather than a copy that can silently drift.</p>
@@ -282,14 +333,15 @@ public class KafkaConfig {
             ValidationException.class,
             MessageHandlingException.class,
             DataFormatException.class,
-            DeserializationException.class);
+            DeserializationException.class,
+            CqlException.class);
 
     private RetryTopicRecoverer createRetryTopicRecoverer(
             KafkaTemplate<?, ?> kafkaTemplate,
             String retryTopic,
             String errorTopic,
             KafkaRetryConfig retryConfig,
-            ResourceCacheCleanup cacheCleanup) {
+            ResourceCacheCleanup cacheCleanup, ReportStatusUpdatedProducer statusProducer) {
         // The consumer no longer cleans up the resource cache on failure — a record routed to -Retry
         // is redelivered and still needs its cached resources. This hook is the failure-path cleanup:
         // it runs only on terminal decisions (poison / exhausted / retries disabled), after the dead
@@ -297,8 +349,12 @@ public class KafkaConfig {
         // expiration policy reclaims whatever it left behind.
         return RetryTopicRecovererFactory.create(kafkaTemplate, retryTopic, errorTopic, retryConfig, NON_RETRYABLE,
                 (record, exception) -> {
-                    if (record.value() instanceof AbstractResourceRecord resourceRecord) {
-                        cacheCleanup.cleanup(resourceRecord.getCacheKey(), resourceRecord.getCacheType());
+                    try {
+                        statusProducer.publishFinalFailure(record, exception);
+                    } finally {
+                        if (record.value() instanceof AbstractResourceRecord resourceRecord) {
+                            cacheCleanup.cleanup(resourceRecord.getCacheKey());
+                        }
                     }
                 });
     }
@@ -315,14 +371,14 @@ public class KafkaConfig {
             @Qualifier("compressedKafkaTemplate")
             KafkaTemplate<String, ResourcesNormalized> kafkaTemplate,
             KafkaRetryConfig retryConfig,
-            ResourceCacheCleanup resourceCacheCleanup) {
+            ResourceCacheCleanup resourceCacheCleanup, ReportStatusUpdatedProducer statusProducer) {
 
         return createRetryTopicRecoverer(
                 kafkaTemplate,
                 "ResourcesNormalized-Retry",
                 "ResourcesNormalized-Error",
                 retryConfig,
-                resourceCacheCleanup
+                resourceCacheCleanup, statusProducer
         );
     }
 
@@ -331,15 +387,32 @@ public class KafkaConfig {
             @Qualifier("compressedKafkaTemplate")
             KafkaTemplate<String, EvaluationRequested> kafkaTemplate,
             KafkaRetryConfig retryConfig,
-            ResourceCacheCleanup resourceCacheCleanup) {
+            ResourceCacheCleanup resourceCacheCleanup, ReportStatusUpdatedProducer statusProducer) {
 
         return createRetryTopicRecoverer(
                 kafkaTemplate,
                 "EvaluationRequested-Retry",
                 "EvaluationRequested-Error",
                 retryConfig,
-                resourceCacheCleanup
+                resourceCacheCleanup, statusProducer
         );
+    }
+
+    @Bean
+    public RetentionCompletionProducer retentionCompletionProducer(
+            @Qualifier("compressedKafkaTemplate") KafkaTemplate<String, RetentionCheckComplete> template) {
+        return new RetentionCompletionProducer(
+                RetentionCheckRequestedConsumer.SERVICE_NAME,
+                RetentionCheckRequestedConsumer.FAILURE_DESCRIPTION,
+                template);
+    }
+
+    @Bean
+    public ConsumerRecordRecoverer retentionCheckRequestedRecoverer(
+            @Qualifier("compressedKafkaTemplate") KafkaTemplate<?, ?> kafkaTemplate,
+            KafkaRetryConfig retryConfig,
+            RetentionCompletionProducer completionProducer) {
+        return RetentionParticipantRecoverers.create(kafkaTemplate, retryConfig, NON_RETRYABLE, completionProducer);
     }
 
     @Bean

@@ -9,12 +9,6 @@ namespace LantanaGroup.Link.Audit.Infrastructure.Logging
         //Microsoft.Extensions.Telemetry
         //Microsoft.Extensions.Compliance.Redaction
         [LoggerMessage(
-            AuditLoggingIds.EventConsumerInit,
-            LogLevel.Information,
-            "Started audit service consumer for topic(s) {topic} at {timestamp}.")]
-        public static partial void LogConsumerStarted(this ILogger logger, string topic, DateTime timestamp);
-
-        [LoggerMessage(
             AuditLoggingIds.EventConsumerObserved,
             LogLevel.Information,
             "New auditable event observed for facility {facility} from service {serviceName}.")]
@@ -49,12 +43,6 @@ namespace LantanaGroup.Link.Audit.Infrastructure.Logging
             LogLevel.Critical,
             "Consumer Exception for topic {topic}: {exceptionMessage}")]
         public static partial void LogConsumerException(this ILogger logger, string topic, string exceptionMessage);
-
-        [LoggerMessage(
-            AuditLoggingIds.EventConsumerOperationCanceled,
-            LogLevel.Critical,
-            "Consumer Operation Canceled for topic {topic} : {exceptionMessage}")]
-        public static partial void LogOperationCanceledException(this ILogger logger, string topic, string exceptionMessage);
 
         [LoggerMessage(
             AuditLoggingIds.SearchPerformed,

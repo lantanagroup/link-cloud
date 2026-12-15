@@ -103,6 +103,26 @@ export class ReportService {
     );
   }
 
+  /**
+   * How many reports are stuck: not finished, not soft-deleted, and past the Report service's stuck
+   * threshold. Asks for one record and reads the total.
+   *
+   * Errors are passed to the caller without a toast. The dashboard calls this on every visit, and a
+   * Report outage must not greet each user with an error.
+   */
+  countStuckReports(): Observable<number> {
+    const params = new HttpParams()
+      .set('stuck', 'true')
+      .set('pageSize', '1')
+      .set('pageNumber', '1');
+
+    // A background count: it must not flash the global spinner on the landing page.
+    const headers = new HttpHeaders({ 'X-Skip-Loading': 'true' });
+
+    return this.http.get<IPagedReportSchedule>(`${this.appConfigService.config?.baseApiUrl}/aggregate/reports/summaries`, { params, headers })
+      .pipe(map(page => page?.metadata?.totalCount ?? 0));
+  }
+
   searchReportSchedules(
     facilityId?: string,
     frequency?: string,
@@ -117,11 +137,16 @@ export class ReportService {
     pageSize: number = 10,
     pageNumber: number = 1,
     createDate?: Date,
-    reportScheduleId?: string
+    reportScheduleId?: string,
+    stuck?: boolean
   ): Observable<IPagedReportSchedule> {
     let params = new HttpParams()
       .set('pageSize', pageSize.toString())
       .set('pageNumber', pageNumber.toString());
+
+    if (stuck) {
+      params = params.set('stuck', 'true');
+    }
 
     if (facilityId) {
       params = params.set('facilityId', facilityId);

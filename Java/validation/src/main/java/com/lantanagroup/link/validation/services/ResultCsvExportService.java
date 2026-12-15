@@ -12,6 +12,7 @@ import java.io.Writer;
 @Service
 public class ResultCsvExportService {
     private static final int BATCH_SIZE = 1000;
+    private static final int COLUMN_COUNT = 18;
     private final JdbcTemplate jdbc;
 
     public ResultCsvExportService(JdbcTemplate jdbc) {
@@ -24,7 +25,8 @@ public class ResultCsvExportService {
 
     public void write(String facilityId, String reportId, Long upperBound, Writer writer) throws IOException {
         writer.write("resultId,facilityId,reportId,patientId,severity,code,message,location,expression,profile,"
-                + "categoryId,categoryTitle,categorySeverity,acceptable,submit,guidance\r\n");
+                + "categoryId,categoryTitle,categorySeverity,acceptable,submit,guidance,"
+                + "checkId,checkFailureMessage\r\n");
         writer.flush();
         if (upperBound == null) return;
         long after = 0;
@@ -37,16 +39,20 @@ public class ResultCsvExportService {
                 jdbc.query("""
                         SELECT r.id, r.facility_id, r.report_id, r.patient_id, r.severity, r.code,
                                r.message, r.location, r.expression, r.profile,
-                               c.id, c.title, c.severity, c.acceptable, c.submit, c.guidance
+                               c.id, c.title, c.severity, c.acceptable, c.submit, c.guidance,
+                               r.check_id, cc.guidance
                         FROM (SELECT * FROM result WHERE facility_id = ? AND report_id = ? AND id > ? AND id <= ?
                               ORDER BY id OFFSET 0 ROWS FETCH NEXT ? ROWS ONLY) r
                         LEFT JOIN result_category rc ON rc.result_id = r.id
                         LEFT JOIN category c ON c.id = rc.category_id
+                        -- A rubric check's failure message is stored with the report's count for that check.
+                        LEFT JOIN report_category_count cc ON cc.facility_id = r.facility_id
+                              AND cc.report_id = r.report_id AND cc.category_id = r.check_id
                         ORDER BY r.id, c.id
                         """, (RowCallbackHandler) row -> {
                     if (Thread.currentThread().isInterrupted()) throw new UncheckedIOException(new IOException("Export interrupted"));
                     try {
-                        for (int column = 1; column <= 16; column++) {
+                        for (int column = 1; column <= COLUMN_COUNT; column++) {
                             if (column > 1) batch.write(',');
                             String value;
                             if (column == 14 || column == 15) {

@@ -36,7 +36,6 @@ public enum KafkaTopic
     AuditableEventOccurred,
     [StringValue("AuditableEventOccurred-Retry")]
     AuditableEventOccurredRetry,
-    NotificationRequested,
     PatientCensusScheduled,
     [StringValue("PatientCensusScheduled-Retry")]
     PatientCensusScheduledRetry,
@@ -78,6 +77,11 @@ public enum KafkaTopic
     RetentionCheckCompleteRetry,
     [StringValue("RetentionCheckComplete-Error")]
     RetentionCheckCompleteError,
+    ReportStatusUpdated,
+    [StringValue("ReportStatusUpdated-Retry")]
+    ReportStatusUpdatedRetry,
+    [StringValue("ReportStatusUpdated-Error")]
+    ReportStatusUpdatedError,
     ADTAcquired,
     [StringValue("ADTAcquired-Retry")]
     ADTAcquiredRetry,

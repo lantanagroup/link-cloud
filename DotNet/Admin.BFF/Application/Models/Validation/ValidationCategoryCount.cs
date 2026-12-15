@@ -31,7 +31,8 @@ public class ValidationCategoryCount
     public string? Severity { get; set; }
 
     /// <summary>
-    /// The category's current guidance, or null when the category no longer exists.
+    /// The category's current guidance. For a rubric check, the check's failure message as validation stored it.
+    /// Null when the category no longer exists.
     /// </summary>
     public string? Guidance { get; set; }
 

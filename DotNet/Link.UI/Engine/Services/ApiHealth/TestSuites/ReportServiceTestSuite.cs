@@ -222,6 +222,14 @@ public sealed class ReportServiceTestSuite : ServiceTestSuiteBase
         results.Add(await RunStepAsync(StepNames.ReportSummaryGet404, 404, async () =>
             await _client.GetReportSummaryAsync(fakeReportId, ct), ct: ct));
 
+        // === GET /api/schedules/{id}/manifest ===
+        // An unknown id is not found before any manifest is generated. That 404 shows the route is up.
+        results.Add(await RunStepAsync(StepNames.ManifestGet404, 404, async () =>
+            await _client.GetScheduleManifestAsync(fakeReportId, cancellationToken: ct), ct: ct));
+
+        results.Add(await RunStepAsync(StepNames.ManifestGet400BadGuid, 400, async () =>
+            await _client.GetScheduleManifestAsync("not-a-valid-guid", cancellationToken: ct), ct: ct));
+
         await AddSeededOrSkipAsync(
             scheduleId != null,
             StepNames.GetSchedule200HasData,
@@ -331,6 +339,10 @@ public sealed class ReportServiceTestSuite : ServiceTestSuiteBase
 
         results.Add(await RunStepAsync(StepNames.EntriesByPatient404, 404, async () =>
             await _client.GetEntriesByPatientAsync(fakePatientId, ct), ct: ct));
+
+        // === GET /api/entries/search ===
+        results.Add(await RunStepAsync(StepNames.SearchEntries200, 200, async () =>
+            await _client.SearchEntriesAsync(facilityId: fakeFacilityId, cancellationToken: ct), ct: ct));
 
         // === GET /api/resources/search ===
         results.Add(SkipStepAsync(StepNames.ResourceGet200HasData, "Resource rows are intentionally not persisted for seeded runs in this environment, so no deterministic resource id exists."));

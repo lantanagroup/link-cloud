@@ -39,4 +39,11 @@ public class ReportCategoryCount {
 
     @Column(nullable = false)
     private long issues;
+
+    /**
+     * What to do about the findings, when the count records it: a rubric check's {@code failureMessage}. Null for a
+     * legacy category, whose guidance is read from the category when the counts are served.
+     */
+    @Column(columnDefinition = "varchar(max)")
+    private String guidance;
 }

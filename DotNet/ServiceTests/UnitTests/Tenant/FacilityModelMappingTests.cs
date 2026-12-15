@@ -19,8 +19,10 @@ public class FacilityModelMappingTests
         Assert.Equal(model.Id, entity.Id);
         Assert.Equal("facility-1", entity.FacilityId);
         Assert.Equal("Facility One", entity.FacilityName);
+        Assert.Equal("17150", entity.NhsnOrgId);
         Assert.Equal("America/Chicago", entity.TimeZone);
         Assert.True(entity.IsDeleted);
+        Assert.True(entity.IsTest);
         Assert.Equal(model.VendorVersionId, entity.VendorVersionId);
         Assert.Equal(new[] { "NHSNdQMAcuteCareHospitalInitialPopulation" }, entity.ScheduledReports.Daily);
         Assert.Equal(new[] { "NHSNGlycemicControlHypoglycemicInitialPopulation" }, entity.ScheduledReports.Weekly);
@@ -37,6 +39,30 @@ public class FacilityModelMappingTests
         var entity = FacilityModelMapping.ToEntity(model);
 
         Assert.Equal(Guid.Empty, entity.Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ToEntity_IsTest_CopiesTheValue(bool isTest)
+    {
+        var model = CreateFullModel();
+        model.IsTest = isTest;
+
+        var entity = FacilityModelMapping.ToEntity(model);
+
+        Assert.Equal(isTest, entity.IsTest);
+    }
+
+    [Fact]
+    public void ToEntity_NullIsTest_ReturnsFalse()
+    {
+        var model = CreateFullModel();
+        model.IsTest = null;
+
+        var entity = FacilityModelMapping.ToEntity(model);
+
+        Assert.False(entity.IsTest);
     }
 
     [Fact]
@@ -131,8 +157,10 @@ public class FacilityModelMappingTests
             Id = Guid.NewGuid(),
             FacilityId = "facility-1",
             FacilityName = "Facility One",
+            NhsnOrgId = "17150",
             TimeZone = "America/Chicago",
             IsDeleted = true,
+            IsTest = true,
             VendorVersionId = Guid.NewGuid(),
             ScheduledReports = new TenantScheduledReportConfig
             {

@@ -38,12 +38,14 @@ using LantanaGroup.Link.Shared.Application.Extensions.Caching;
 using LantanaGroup.Link.Shared.Application.Health;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
 
 RegisterServices(builder);
 
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 SetupMiddleware(app);
 
@@ -221,10 +223,20 @@ static void RegisterServices(WebApplicationBuilder builder)
 
     // Add header forwarding
     Log.Logger.Information("Registering Header Forwarding for the Link Admin API.");
-    builder.Services.Configure<ForwardedHeadersOptions>(options =>
-    {
-        options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    });
+    var forwardedTrust = ForwardedHostTrust.From(builder.Configuration);
+    if (forwardedTrust.AllowedHosts.Count > 0)
+        Log.Logger.Information("X-Forwarded-Host is accepted for these hosts only: {AllowedHosts}", string.Join(", ", forwardedTrust.AllowedHosts));
+    if (forwardedTrust.RestrictsProxies)
+        Log.Logger.Information(
+            "Forwarded headers are accepted only from {ProxyCount} configured proxies and {NetworkCount} configured networks.",
+            forwardedTrust.Proxies.Count,
+            forwardedTrust.Networks.Count);
+    else if (forwardedTrust.AllowedHosts.Count > 0)
+        Log.Logger.Warning(
+            "X-Forwarded-Host is limited to {AllowedHosts}, and forwarded headers are still accepted only from loopback. Set ForwardedHeaders:KnownProxies or ForwardedHeaders:KnownNetworks to the proxy that calls Admin.BFF.",
+            string.Join(", ", forwardedTrust.AllowedHosts));
+    builder.Services.Configure<ForwardedHeadersOptions>(forwardedTrust.Apply);
+    builder.Services.TryAddSingleton(TimeProvider.System);
 
     // Add Endpoints
     if (!allowAnonymousAccess)
@@ -257,7 +269,6 @@ static void RegisterServices(WebApplicationBuilder builder)
             .AddCheck<DataAcquisitionHealthCheck>(nameof(HealthCheckType.Service))
             .AddCheck<MeasureEvaluationServiceHealthCheck>(nameof(HealthCheckType.Service))
             .AddCheck<NormalizationServiceHealthCheck>(nameof(HealthCheckType.Service))
-            .AddCheck<NotificationServiceHealthCheck>(nameof(HealthCheckType.Service))
             .AddCheck<ReportServiceHealthCheck>(nameof(HealthCheckType.Service))
             .AddCheck<SubmissionServiceHealthCheck>(nameof(HealthCheckType.Service))
             .AddCheck<TenantServiceHealthCheck>(nameof(HealthCheckType.Service))
@@ -342,18 +353,15 @@ static void RegisterServices(WebApplicationBuilder builder)
 #region Setup Middleware
 static void SetupMiddleware(WebApplication app)
 {
-
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
+    if (!app.Environment.IsDevelopment())
     {
         app.UseForwardedHeaders();
-        app.UseExceptionHandler();
+        // The header remains only when it was not applied.
+        app.UseMiddleware<ForwardedHostNotAppliedMiddleware>(ForwardedHostTrust.From(app.Configuration));
     }
 
-    app.UseStatusCodePages();
+    app.UseApiProblemDetails();
+
 
     // Configure swagger
     app.ConfigureSwagger();
@@ -372,10 +380,11 @@ static void SetupMiddleware(WebApplication app)
     app.UseAuthorization();
 
     var apis = app.Services.GetServices<IApi>();
+    var apiRoutes = app.MapGroup("").WithApiProblemDetails();
     foreach (var api in apis)
     {
         if (api is null) throw new InvalidProgramException("No Endpoints were registered.");
-        api.RegisterEndpoints(app);
+        api.RegisterEndpoints(apiRoutes);
     }
 
     if (allowAnonymousAccess)
@@ -388,8 +397,8 @@ static void SetupMiddleware(WebApplication app)
     }
 
     // Map health check middleware and info endpoint
-    app.MapGroup("/api/monitor").MapMonitorEndpoints();
-    app.MapGroup("/api/aggregate/").MapAggregationEndpoints();
+    apiRoutes.MapGroup("/api/monitor").MapMonitorEndpoints();
+    apiRoutes.MapGroup("/api/aggregate/").MapAggregationEndpoints();
     app.MapHealthChecks("/api/health", new HealthCheckOptions
     {
         ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse

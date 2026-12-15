@@ -35,6 +35,7 @@ variables:
   value: 'nhsn/NHSN-App-BFF'
   
 steps:
+  - template: templates/resolve-release-version.yml
 
   - task: Bash@3
     inputs:

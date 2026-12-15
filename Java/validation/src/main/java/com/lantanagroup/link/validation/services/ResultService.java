@@ -25,15 +25,31 @@ public class ResultService {
 
     private static final String UNCATEGORIZED_CATEGORY_ID = "uncategorized";
 
+    /**
+     * A page of a report's saved findings under one stored count: a legacy category, {@code uncategorized}, or a
+     * rubric check id, whose findings are found by the check id they were saved with.
+     */
     @Transactional(readOnly = true)
     public CategoryIssuePage getCategoryIssuesPage(
             String facilityId, String reportId, String categoryId, int pageNumber, int pageSize) {
         var pageable = PageRequest.of(pageNumber - 1, pageSize,
                 Sort.by("id"));
-        var page = UNCATEGORIZED_CATEGORY_ID.equalsIgnoreCase(categoryId)
-                ? resultRepository.findUncategorizedResults(facilityId, reportId, pageable)
-                : resultRepository.findCategoryResults(facilityId, reportId, categoryId, pageable);
-        long totalCount = resultRepository.countSavedCategoryResults(facilityId, reportId, categoryId);
+        boolean uncategorized = UNCATEGORIZED_CATEGORY_ID.equalsIgnoreCase(categoryId);
+        long checkCount = uncategorized
+                ? 0
+                : resultRepository.countByFacilityIdAndReportIdAndCheckId(facilityId, reportId, categoryId);
+        List<Result> page;
+        long totalCount;
+        if (checkCount > 0) {
+            page = resultRepository.findAllByFacilityIdAndReportIdAndCheckId(
+                    facilityId, reportId, categoryId, pageable);
+            totalCount = checkCount;
+        } else {
+            page = uncategorized
+                    ? resultRepository.findUncategorizedResults(facilityId, reportId, pageable)
+                    : resultRepository.findCategoryResults(facilityId, reportId, categoryId, pageable);
+            totalCount = resultRepository.countSavedCategoryResults(facilityId, reportId, categoryId);
+        }
         var records = page.stream().map(result -> new CategoryIssueModel(
                 result.getLocation(), result.getMessage(), result.getCode().toString(),
                 result.getExpression(), result.getPatientId(), result.getProfile())).toList();
@@ -102,8 +118,24 @@ public class ResultService {
      * @param reportId   The report ID
      * @return List of CategorySummaryDTO objects
      */
+    @Transactional(readOnly = true)
     public List<CategorySummaryModel> getReportCategories(String facilityId, String reportId) {
-        List<Result> results = resultRepository.findAllByFacilityIdAndReportId(facilityId, reportId);
+        List<Result> allResults = resultRepository.findAllByFacilityIdAndReportId(facilityId, reportId);
+        // A reported rubric finding counts under its check, as its stored count does, and nowhere else.
+        List<CategorySummaryModel> checks = allResults.stream()
+                .filter(ResultService::isReportedCheckResult)
+                .collect(java.util.stream.Collectors.groupingBy(Result::getCheckId))
+                .entrySet()
+                .stream()
+                .map(entry -> new CategorySummaryModel(
+                        entry.getKey(),
+                        entry.getValue().size(),
+                        entry.getValue().stream()
+                                .noneMatch(r -> r.getSeverity() == OperationOutcome.IssueSeverity.ERROR)))
+                .toList();
+        List<Result> results = allResults.stream()
+                .filter(result -> !isReportedCheckResult(result))
+                .toList();
 
         // Count results without categories for the Uncategorized group
         long uncategorizedCount = results.stream()
@@ -132,9 +164,7 @@ public class ResultService {
                     new CategorySummaryModel(UNCATEGORIZED_CATEGORY_ID, (int) uncategorizedCount, false));
         }
 
-        return groupedCategories
-                .values()
-                .stream()
+        return java.util.stream.Stream.concat(groupedCategories.values().stream(), checks.stream())
                 .toList();
     }
 
@@ -175,5 +205,9 @@ public class ResultService {
                         result.getPatientId(),
                         result.getProfile()))
                 .toList();
+    }
+
+    private static boolean isReportedCheckResult(Result result) {
+        return result.getCheckId() != null;
     }
 }

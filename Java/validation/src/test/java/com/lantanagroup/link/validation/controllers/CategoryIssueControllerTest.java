@@ -1,6 +1,9 @@
 package com.lantanagroup.link.validation.controllers;
 
+import com.lantanagroup.link.shared.services.ReportRetentionGuard;
 import com.lantanagroup.link.validation.models.CategoryIssuePage;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import com.lantanagroup.link.validation.services.ResultService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +25,19 @@ class CategoryIssueControllerTest {
     static final String URL = "/api/validation/facilities/f/reports/r/categories/c/issues";
     @Autowired MockMvc mvc;
     @MockBean ResultService service;
+    @MockBean ReportRetentionGuard retentionGuard;
+
+    // LEGLINK-1216: an empty page would read as "no findings", so a scrubbed report is refused with the reason.
+    @Test
+    void refusesWithTheReasonWhenTheClinicalDataIsUnavailable() throws Exception {
+        doThrow(new ResponseStatusException(HttpStatus.CONFLICT, ReportRetentionGuard.PENDING_DELETION_DETAIL + " " + ReportRetentionGuard.DOWNLOAD_REFUSED))
+                .when(retentionGuard).requireClinicalData("r");
+        mvc.perform(get(URL)).andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.detail").value("The report's clinical data is pending deletion. It can no longer be downloaded."));
+        verifyNoInteractions(service);
+    }
 
     @Test
     void emptySearchReturnsRecordsAndMetadata() throws Exception {

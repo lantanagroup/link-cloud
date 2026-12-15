@@ -15,6 +15,7 @@ internal static class FacilityInfoMapper
     {
         FacilityId = source.FacilityId ?? string.Empty,
         FacilityName = source.FacilityName,
+        NhsnOrgId = source.NhsnOrgId,
         TimeZone = string.IsNullOrWhiteSpace(source.TimeZone) ? null : source.TimeZone,
         Vendor = ParseVendor(source.Vendor?.Name)
     };
@@ -29,6 +30,7 @@ internal static class FacilityInfoMapper
     {
         FacilityId = desired.FacilityId,
         FacilityName = desired.FacilityName,
+        NhsnOrgId = desired.NhsnOrgId,
         TimeZone = desired.TimeZone ?? string.Empty,
         Vendor = vendor,
         ScheduledReports = new TenantScheduledReportConfig
@@ -51,6 +53,11 @@ internal static class FacilityInfoMapper
         if (desired.FacilityName is not null)
         {
             current.FacilityName = desired.FacilityName;
+        }
+
+        if (desired.NhsnOrgId is not null)
+        {
+            current.NhsnOrgId = desired.NhsnOrgId;
         }
 
         if (desired.TimeZone is not null)

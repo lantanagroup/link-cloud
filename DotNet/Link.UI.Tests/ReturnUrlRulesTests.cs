@@ -55,6 +55,29 @@ public class ReturnUrlRulesTests
     }
 
     [Fact]
+    public void Stuck_filter_round_trips_and_drops_show_deleted()
+    {
+        var query = new ReportsListQuery
+        {
+            Stuck = true,
+            ShowDeleted = true,
+            FacilityId = "abc"
+        };
+
+        var route = query.ToRoute();
+        route.Should().ContainKey("stuck").WhoseValue.Should().Be("true");
+        route.Should().NotContainKey("showDeleted");
+        route.Should().ContainKey("facilityId");
+
+        var scoped = query.WithFacility("other", 1, 25);
+        scoped.Stuck.Should().BeTrue();
+        scoped.FacilityId.Should().Be("other");
+
+        new ReportsListQuery { Stuck = true }.AutomationFingerprint()
+            .Should().NotBe(new ReportsListQuery().AutomationFingerprint());
+    }
+
+    [Fact]
     public void Log_audit_and_facility_filters_round_trip()
     {
         var logs = new AcquisitionQuery

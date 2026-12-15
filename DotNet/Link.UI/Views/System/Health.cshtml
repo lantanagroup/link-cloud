@@ -7,7 +7,14 @@
 <partial name="_Nav" />
 <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <h1 class="h3 mb-0">Service health</h1>
-    @if (LinkUiFeatures.Value.AutomationEnabled)
+    @{
+        var shellUser = Context.Items[AdminBffUserService.HttpContextItemKey] as AdminBffUser;
+        var showAutomation = AutomationAccess.ShowInShell(
+            LinkUiFeatures.Value.AutomationEnabled,
+            LinkUiFeatures.Value.SignInRequired,
+            shellUser);
+    }
+    @if (showAutomation)
     {
         <a class="btn btn-sm btn-au-link" asp-controller="ApiHealth" asp-action="Index">API health</a>
     }

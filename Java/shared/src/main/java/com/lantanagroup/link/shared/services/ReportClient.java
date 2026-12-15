@@ -9,6 +9,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import java.net.URI;
 import java.util.Map;
@@ -47,7 +48,21 @@ public class ReportClient extends Router {
     }
 
     public ReportScheduleModel getReportSchedule(String reportId) {
-        URI uri = getUri(REPORT_SCHEDULES_ROUTE_KEY, Map.of("reportId", reportId));
+        return getReportSchedule(reportId, false);
+    }
+
+    /**
+     * Gets a report schedule from Report.
+     *
+     * @param includeDeleted whether a soft-deleted report is returned. Report answers 404 for one otherwise.
+     *                       Added here rather than to the configured route, which other callers share and an
+     *                       environment may override.
+     */
+    public ReportScheduleModel getReportSchedule(String reportId, boolean includeDeleted) {
+        URI routeUri = getUri(REPORT_SCHEDULES_ROUTE_KEY, Map.of("reportId", reportId));
+        URI uri = includeDeleted
+                ? UriComponentsBuilder.fromUri(routeUri).queryParam("includeDeleted", "true").build(true).toUri()
+                : routeUri;
         try {
             RestClient.RequestHeadersSpec<?> request = restClient.get().uri(uri);
             String token = jwtService.generateInterServiceToken();

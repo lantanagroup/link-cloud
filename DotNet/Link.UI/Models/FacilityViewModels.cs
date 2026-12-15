@@ -143,6 +143,9 @@ public sealed class FacilityViewModel
     public string? FacilityId { get; set; }
     public string? FacilityName { get; set; }
     public bool IsTest { get; set; }
+
+    /// <summary>Optional 5-digit NHSN Org ID from the facility record. Empty when none is stored.</summary>
+    public string? NhsnOrgId { get; set; }
     public bool NotFound { get; set; }
     public bool DmrpEnabled { get; set; }
     public string? LoadError { get; set; }
@@ -234,6 +237,12 @@ public sealed class FacilityReportRow
     public bool CanRestore { get; init; }
     public bool CanDownload { get; init; }
     public bool IsTest { get; set; }
+
+    /// <summary>Org id and name when known. The facility id when the lookup has no org id.</summary>
+    public string FacilityLabel { get; set; } = string.Empty;
+
+    /// <summary>When the schedule became stuck, as display text. Empty when it is not stuck.</summary>
+    public string StuckSince { get; init; } = string.Empty;
 }
 
 public sealed class LocationRow

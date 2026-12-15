@@ -25,11 +25,5 @@ public interface IBaseEntityRepository<T>
     Task DeleteAsync(T? entity, CancellationToken cancellationToken);
     Task DeleteAsync(object id, CancellationToken cancellationToken = default);
     Task<(List<T>, PaginationMetadata)> SearchAsync(Expression<Func<T, bool>> predicate, string? sortBy, SortOrder? sortOrder, int pageSize, int pageNumber, CancellationToken cancellationToken = default);
-    void StartTransaction();
-    void CommitTransaction();
-    void RollbackTransaction();
-    Task StartTransactionAsync(CancellationToken cancellationToken = default);
-    Task CommitTransactionAsync(CancellationToken cancellationToken = default);
-    Task RollbackTransactionAsync(CancellationToken cancellationToken = default);
     Task<bool> AnyAsync(Expression<Func<T, bool>> predicate, CancellationToken cancellationToken);
 }

@@ -474,7 +474,7 @@ SERVICE_DIRS = {
     "AutomationUI": "DotNet/Automation.UI", "Census": "DotNet/Census",
     "DataAcquisition": "DotNet/DataAcquisition",
     "DataAcquisitionWorker": "DotNet/DataAcquisition.AcquisitionWorker",
-    "Normalization": "DotNet/Normalization", "Notification": "DotNet/Notification",
+    "Normalization": "DotNet/Normalization",
     "QueryDispatch": "DotNet/QueryDispatch", "Report": "DotNet/Report",
     "Submission": "DotNet/Submission", "Tenant": "DotNet/Tenant",
     "Terminology": "DotNet/Terminology",
@@ -646,7 +646,7 @@ def main() -> int:
         "AutomationUI": "Automation.UI", "Census": "Census",
         "DataAcquisition": "DataAcquisition",
         "DataAcquisitionWorker": "DataAcquisition.AcquisitionWorker",
-        "Normalization": "Normalization", "Notification": "Notification",
+        "Normalization": "Normalization",
         "QueryDispatch": "QueryDispatch", "Report": "Report",
         "Submission": "Submission", "Tenant": "Tenant", "Terminology": "Terminology",
     }

@@ -16,6 +16,19 @@ public class DataAcquisitionLogStatistics
     public int TotalPatients { get; set; }
     public int TotalCompletedPatients { get; set; }
     public int TotalResourcesAcquired { get; set; }
+
+    /// <summary>
+    /// Earliest <c>ExecutionDate</c> among completed, non-deleted logs for the report.
+    /// Null when none of those logs have an execution date.
+    /// </summary>
+    public DateTime? EarliestExecutionDate { get; set; }
+
+    /// <summary>
+    /// Latest <c>ExecutionDate</c> among completed, non-deleted logs for the report.
+    /// Null when none of those logs have an execution date.
+    /// </summary>
+    public DateTime? LatestExecutionDate { get; set; }
+
     public int TotalRetryAttempts { get; set; }
     public ResourceCompletionTime FastestCompletionTimeMilliseconds { get; set; } = null!;
     public ResourceCompletionTime SlowestCompletionTimeMilliseconds { get; set; } = null!;
@@ -24,3 +37,15 @@ public class DataAcquisitionLogStatistics
 }
 
 public record ResourceCompletionTime(string ResourceType, long CompletionTimeMilliseconds);
+
+/// <summary>
+/// Earliest and latest execution dates, and the acquired-resource total, for one report.
+/// Same logs as <see cref="DataAcquisitionLogStatistics.TotalResourcesAcquired"/>:
+/// completed and not deleted. Dates ignore logs whose execution date is null.
+/// </summary>
+public sealed class CompletedAcquisition
+{
+    public DateTime? EarliestExecutionDate { get; init; }
+    public DateTime? LatestExecutionDate { get; init; }
+    public int TotalResourcesAcquired { get; init; }
+}

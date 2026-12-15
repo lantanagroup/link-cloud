@@ -35,10 +35,11 @@ required:
 #   .NET  - a compile-time constant passed to AddExternalConfiguration(), e.g.
 #           LinkAdminConstants.ServiceName = "LinkAdminBFF"
 #           (DotNet/Shared/Application/Extensions/ExternalConfigurationExtension.cs:61)
-#   Java  - the label-filter in bootstrap.yml, e.g. ',MeasureEval'
-#           (Java/measureeval/src/main/resources/bootstrap.yml:9)
-# Each service selects unlabeled keys first, then its own label, so a labeled row
-# overrides an unlabeled one for that service only. Changing a label requires a redeploy.
+#   Java  - the label-filter in application.yml, e.g. ',MeasureEval'
+#           (Java/measureeval/src/main/resources/application.yml:107)
+# Each service selects unlabeled keys first, then the label in serviceMeta, so a labeled
+# row overrides an unlabeled one for every service that selects that label. Link.UI and
+# Automation.UI both select "Link Automation UI". Changing a label requires a redeploy.
 # The environments every required: true key must be present in. Each key is the suffix of its
 # export file, so `qa2` means app-config.qa2.json. Those exports are in the private link-cac
 # repository, not this one; the tooling defaults to a sibling clone at ../link-cac/Config. A
@@ -60,7 +61,7 @@ serviceMeta:
   AdminBFF:              { label: "LinkAdminBFF",          runtime: "dotnet" }
   Audit:                 { label: "Audit",                 runtime: "dotnet" }
   AutomationUI:          { label: "Link Automation UI",    runtime: "dotnet" }
-  LinkUI:                { label: "Link UI",               runtime: "dotnet" }
+  LinkUI:                { label: "Link Automation UI",    runtime: "dotnet" }
   Census:                { label: "Census",                runtime: "dotnet" }
   DataAcquisition:       { label: "DataAcquisition",       runtime: "dotnet" }
   DataAcquisitionWorker: { label: "DataAcquisitionWorker", runtime: "dotnet" }
@@ -69,7 +70,6 @@ serviceMeta:
   NHSNAppBFF:            { label: "NHSNAppBFF",            runtime: "dotnet" }
   NHSNAppUIHarness:      { label: "NHSNAppUIHarness",      runtime: "node" }
   Normalization:         { label: "Normalization",         runtime: "dotnet" }
-  Notification:          { label: "Notification",          runtime: "dotnet" }
   QueryDispatch:         { label: "QueryDispatch",         runtime: "dotnet" }
   Report:                { label: "Report",                runtime: "dotnet" }
   Submission:            { label: "Submission",            runtime: "dotnet" }
@@ -78,20 +78,30 @@ serviceMeta:
   Validation:            { label: "Validation",            runtime: "java" }
 
 global:
+  - key: "SqlServerRetry:MaxRetryCount"
+    description: "Maximum number of retries after the initial EF Core SQL Server attempt. Zero disables retries."
+    required: false
+    defaultValue: "5"
+    consumers: ["Account", "Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
+  - key: "SqlServerRetry:MaxRetryDelaySeconds"
+    description: "Maximum delay between EF Core SQL Server retry attempts, in whole seconds."
+    required: false
+    defaultValue: "10"
+    consumers: ["Account", "Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "KafkaConnection:BootstrapServers"
     description: "Comma-separated list of Kafka bootstrap servers for event messaging."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "KafkaConnection:SaslUsername"
     description: "The SASL username for authenticating to Kafka. Read by every .NET service through the shared Kafka wiring."
     required: true
     sensitive: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "KafkaConnection:SaslPassword"
     description: "The SASL password for authenticating to Kafka. Read by every .NET service through the shared Kafka wiring."
     required: true
     sensitive: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   # SASL_PLAINTEXT is deliberate, and is catalogued so review tooling stops proposing SASL_SSL.
   # Three things would all have to change together first:
   #   1. The brokers have no TLS listener. docker-compose maps every listener to SASL_PLAINTEXT,
@@ -109,25 +119,25 @@ global:
   - key: "KafkaConnection:Protocol"
     description: "Confluent.Kafka SecurityProtocol for the .NET clients. SaslPlaintext today; see the note above before changing it."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "KafkaConnection:Mechanism"
     description: "Confluent.Kafka SaslMechanism for the .NET clients. ScramSha512, matching the brokers' SCRAM-SHA-512 credentials."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "KafkaConnection:SaslProtocolEnabled"
     description: "Whether the .NET clients send SASL credentials at all. When false, KafkaConnection.CreateConsumerConfig/CreateProducerConfig skip the security protocol, username, password and mechanism entirely, producing an unauthenticated connection."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "DatabaseProvider"
     description: "The database provider to use. SqlServer is the only value the code handles; the key exists for a future provider swap."
     required: false
     defaultValue: "SqlServer"
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "ConnectionStrings:DatabaseConnection"
     description: "The connection string for the primary service database."
     required: true
     sensitive: true
-    consumers: ["Account", "Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
 
   # Inbound-auth coordination note:
   # Automation.UI short-circuits every non-/health request with 503 when
@@ -142,11 +152,11 @@ global:
   - key: "Authentication:Schemas:LinkBearer:Authority"
     description: "The OIDC authority URL used for validating bearer tokens."
     required: true
-    consumers: ["Account", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "Authentication:EnableAnonymousAccess"
     description: "Whether services skip authentication. The effect differs by consumer and the polarity is easy to misread. In the eleven backend services, false registers UseAuthentication() and UserScopeMiddleware, so true serves requests without authenticating them. Admin.BFF additionally stops attaching a bearer token to its downstream service calls and drops the YARP authorization transforms. Automation.UI is the exception: it has no built-in authentication, so false makes it serve nothing - every non-/health request is short-circuited with 503 - and true serves the UI anonymously, intended only behind an authenticating proxy. Must be true for requests to reach UseAuthentication()/ApiBearer policy evaluation in Automation.UI. Link.UI uses the same flag for pages and hubs. When it is false and Authentication:ApiBearer:Enabled is false, Link.UI also returns 503 for /api/runs and /api/api-health-runs. When bearer auth is enabled, those bearer routes stay on ApiBearer and the other native automation routes still return 503. /health and the Admin.BFF /api proxy stay open. See the note above."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "LinkUI", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "LinkUI", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "Authentication:ApiBearer:Enabled"
     description: "Boolean flag that enables inbound API bearer-token validation in Automation.UI and Link.UI for /api/runs and POST /api/api-health-runs/start-all-for-pipeline."
     required: true
@@ -162,17 +172,17 @@ global:
   - key: "LinkTokenService:Authority"
     description: "The authority URL used by the LinkTokenService for internal token generation and validation."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "LinkTokenService:SigningKey"
     description: "The secret key used for signing internal tokens. Must be kept secure."
     required: true
     sensitive: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "Logging:HmacKey"
-    description: "The HMAC key used to pseudonymise identifiers before they reach the logs. Read by Account, Admin BFF, Audit and Notification."
+    description: "The HMAC key used to pseudonymise identifiers before they reach the logs. Read by Account, Admin BFF and Audit."
     required: true
     sensitive: true
-    consumers: ["Account", "AdminBFF", "Audit", "Notification"]
+    consumers: ["Account", "AdminBFF", "Audit"]
   # Security posture, and the stores currently contradict the shipped default: appsettings.json
   # ships Enabled: true, every store sets it to False, and App Configuration outranks the file.
   # With it off, Admin.BFF caches the serialized Account - email, name, roles and claims - into
@@ -181,7 +191,7 @@ global:
   - key: "DataProtection:Enabled"
     description: "Whether ASP.NET Data Protection encrypts values before they are cached. When false, Admin.BFF writes the serialized Account to the shared cache as plain JSON. Set to False in all three stores today, overriding the true shipped in appsettings.json."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "DataProtection:KeyRing"
     description: "The Data Protection key ring name, used to scope keys so services sharing a store do not read each other's protected payloads. Only meaningful when DataProtection:Enabled is true."
     required: true
@@ -189,11 +199,15 @@ global:
   - key: "Telemetry:EnableTelemetry"
     description: "Boolean flag to enable or disable OpenTelemetry tracing and metrics."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "Telemetry:PrometheusQueryEndpoint"
     description: "Prometheus HTTP query base URL used by Automation.UI and Link.UI at Metrics-run completion for optional stage latency enrichment. Empty skips Prom queries and marks stages unavailable. Not the OTLP collector endpoint."
     required: false
     consumers: ["AutomationUI", "LinkUI"]
+  - key: "Telemetry:DeploymentEnvironment"
+    description: "Name of the environment (e.g. dev, test, qa, qa2), sent as the deployment.environment.name resource attribute. The test environments share one Prometheus, and this is the only thing that tells their series apart; it appears on target_info, which dashboards join on. Empty leaves the attribute off. Java services read telemetry.deploymentEnvironment."
+    required: false
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "LinkUI", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
     
   # Serilog's WriteTo is an array, so sinks are addressed positionally, not by name. Index 1
   # is GrafanaLoki because every appsettings.json orders the array [GrafanaLoki, Console] and
@@ -257,27 +271,27 @@ global:
   - key: "CORS:AllowAllOrigins"
     description: "Whether any origin is accepted. When true the shared builder reflects the caller's Origin header rather than emitting a wildcard, which is legal with credentials and therefore dangerous when paired with them. False on the unlabeled rows; Admin.BFF sets it false and lists origins explicitly."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "CORS:AllowCredentials"
     description: "Whether cross-origin requests may carry cookies or TLS client certificates. False on the unlabeled rows: the backend services are reached server-side through Admin.BFF, so no browser sends them credentials. Admin.BFF sets it true, paired with an explicit AllowedOrigins list."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "CORS:AllowAllMethods"
     description: "Whether any HTTP method is accepted. When false the service uses AllowedMethods, falling back to a built-in default list."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "CORS:AllowAllHeaders"
     description: "Whether any request header is accepted. When false the service uses AllowedHeaders, falling back to a built-in default list."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "CORS:AllowedExposedHeaders"
     description: "Response headers a browser may read cross-origin. Stored element by element (CORS:AllowedExposedHeaders:0). X-Pagination, so paged responses expose their metadata."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "CORS:MaxAge"
     description: "Preflight cache lifetime in seconds."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "Census", "DataAcquisition", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "ConnectionStrings:Redis"
     description: "The Redis connection string. The password is supplied separately via Redis:Password. Required for distributed locks and Redis/Hybrid resource caching in DataAcquisition and DataAcquisitionWorker."
     required: true
@@ -286,7 +300,7 @@ global:
     description: "The password for the Redis instance addressed by ConnectionStrings:Redis. Supplied separately because that key holds only host:port."
     required: true
     sensitive: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant", "Terminology"]
   - key: "InternalBlobStorage:ConnectionString"
     description: "The connection string for the internal Azure Blob Storage (or Azurite)."
     required: true
@@ -309,59 +323,55 @@ global:
   - key: "ServiceRegistry:TenantService:TenantServiceUrl"
     description: "The base URL for the Tenant Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:AccountServiceUrl"
     description: "The base URL for the Account Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:ReportServiceUrl"
     description: "The base URL for the Report Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:MeasureServiceUrl"
     description: "The base URL for the Measure Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:CensusServiceUrl"
     description: "The base URL for the Census Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:DataAcquisitionServiceUrl"
     description: "The base URL for the Data Acquisition Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:AdminBffServiceUrl"
     description: "The base URL for the Admin BFF service used by Automation.UI and LinkSdk Admin.BFF integration calls."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:NormalizationServiceUrl"
     description: "The base URL for the Normalization Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:ValidationServiceUrl"
     description: "The base URL for the Validation Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:SubmissionServiceUrl"
     description: "The base URL for the Submission Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:TerminologyServiceUrl"
     description: "The base URL for the Terminology Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:AuditServiceUrl"
     description: "The base URL for the Audit Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:QueryDispatchServiceUrl"
     description: "The base URL for the Query Dispatch Service."
     required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
-  - key: "ServiceRegistry:NotificationServiceUrl"
-    description: "The base URL for the Notification Service."
-    required: true
-    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "Notification", "QueryDispatch", "Report", "Submission", "Tenant"]
+    consumers: ["Account", "AdminBFF", "Audit", "AutomationUI", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "ServiceRegistry:MockDmrpApiUrl"
     description: "The base URL for the Mock DMRP API, used by Automation.UI to seed and clean up DMRP enrollments for DMRP-enabled scenarios. /api is appended by the client."
     required: false
@@ -394,6 +404,11 @@ global:
     description: "Boolean flag to disable the Kafka consumer entirely for the service."
     required: true
     consumers: ["Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Report", "Submission"]
+  - key: "KafkaListenerHealth:MaxBusyTime"
+    description: "How long a Kafka listener may spend on one message before the liveness check at /health/live reports the service Unhealthy. An ISO 8601 duration such as PT10M. A listener waiting for messages is healthy however long it waits. Report ships PT30M, because it may spend 15 minutes on one retention request; a value set for Report must stay above that. See dev-docs/kafka-listener-loops.md."
+    required: false
+    defaultValue: "PT10M"
+    consumers: ["Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission"]
   # SYSTEM FEATURE SWITCH — one decision for the whole deployment, not a Tenant setting.
   # It is catalogued here, unlabeled, so every service sees the same answer: today only Tenant acts
   # on it, but the switch decides whether this deployment does NHSN measure-enrollment reporting at
@@ -525,6 +540,19 @@ services:
       description: "Request headers the Admin BFF accepts cross-origin, used because AllowAllHeaders is false under this label. Includes Authorization and Set-Cookie, which its cookie-based authentication needs."
       required: true
       consumers: ["AdminBFF"]
+    # Link.UI proxies sign-in to the BFF from its own host. See dev-docs/link-ui-sign-in.md.
+    - key: "ForwardedHeaders:AllowedHosts"
+      description: "Hosts whose X-Forwarded-Host header the Admin BFF applies, stored element by element (ForwardedHeaders:AllowedHosts:0, :1, ...). List each host that proxies sign-in to the BFF, such as the Link.UI host, so the OpenID Connect redirect URI and callback use that host. When unset, X-Forwarded-Host is ignored, as before. A host not listed is ignored. Listing a host does not trust the proxy that sent the header. Each listed host also needs its /api/signin-oidc redirect URI registered with the identity provider."
+      required: false
+      consumers: ["AdminBFF"]
+    - key: "ForwardedHeaders:KnownProxies"
+      description: "IP addresses of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers the Admin BFF accepts. When this or ForwardedHeaders:KnownNetworks is set, only the configured entries are trusted and the loopback default is replaced. When neither is set, only a loopback peer is trusted. Unlike the same key under Link.UI, where an unset list trusts every source, an unset list here does not. An invalid entry stops startup."
+      required: false
+      consumers: ["AdminBFF"]
+    - key: "ForwardedHeaders:KnownNetworks"
+      description: "CIDR ranges of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers the Admin BFF accepts. When this or ForwardedHeaders:KnownProxies is set, only the configured entries are trusted and the loopback default is replaced. When neither is set, only a loopback peer is trusted. Unlike the same key under Link.UI, where an unset list trusts every source, an unset list here does not. An invalid entry stops startup."
+      required: false
+      consumers: ["AdminBFF"]
     - key: "Authentication:Schemas:OpenIdConnect:Authority"
       description: "The OpenID Connect authority the Admin BFF authenticates against. Stored as a Key Vault reference even though it is a URL, so it is flagged sensitive to match the store."
       required: true
@@ -599,7 +627,7 @@ services:
       required: false
       defaultValue: "false"
     - key: "Automation:TestRail:Enabled"
-      description: "Master switch for publishing Automation.UI scenario and API Health results to TestRail: true or false. The code default is false. An environment publishes by setting this key to true in its App Configuration store; the service does not check the environment name. A value that is not true or false leaves publishing off and logs a warning at startup."
+      description: "Master switch for publishing Automation.UI scenario and API Health results to TestRail: true or false. The key is false by default and should be left false in environments that have no TestRail access. An environment publishes by setting this key to true in its App Configuration store; the service does not check the environment name. A value that is not true or false leaves publishing off and logs a warning at startup."
       required: false
       defaultValue: "false"
     - key: "Automation:TestRail:BaseUrl"
@@ -659,6 +687,12 @@ services:
       description: "When true, Link.UI pages without an Admin.BFF session redirect to sign-in. The shipped default is true. Local Development and Docker profiles set it to false so the shell stays browsable without a BFF session."
       required: false
       defaultValue: "true"
+    - key: "ForwardedHeaders:KnownProxies"
+      description: "IP addresses of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers Link.UI accepts. When this or ForwardedHeaders:KnownNetworks is set, only the configured entries are trusted. When neither is set, forwarded headers are accepted from any source and Link.UI logs a startup warning. Unlike the same key under Admin.BFF, where an unset list trusts only a loopback peer, an unset list here trusts every source. An invalid entry stops startup."
+      required: false
+    - key: "ForwardedHeaders:KnownNetworks"
+      description: "CIDR ranges of reverse proxies whose X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers Link.UI accepts. When this or ForwardedHeaders:KnownProxies is set, only the configured entries are trusted. When neither is set, forwarded headers are accepted from any source and Link.UI logs a startup warning. Unlike the same key under Admin.BFF, where an unset list trusts only a loopback peer, an unset list here trusts every source. An invalid entry stops startup."
+      required: false
     - key: "LinkUi:AutomationEnabled"
       description: "When true, Link.UI serves the Automation area (runs, scenarios, cleanup, and related APIs). The shipped default is true. Set to false to hide that area."
       required: false
@@ -790,11 +824,11 @@ services:
       required: false
       defaultValue: "120"
     - key: "Automation:TestRail:Enabled"
-      description: "Master switch for publishing Automation.UI and Link.UI scenario and API Health results to TestRail: true or false. The code default is false. An environment publishes by setting this key to true in its App Configuration store; the service does not check the environment name. A value that is not true or false leaves publishing off and logs a warning at startup."
+      description: "Master switch for publishing Automation.UI and Link.UI scenario and API Health results to TestRail: true or false. The key is false by default and should be left false in environments that have no TestRail access. An environment publishes by setting this key to true in its App Configuration store; the service does not check the environment name. A value that is not true or false leaves publishing off and logs a warning at startup."
       required: false
       defaultValue: "false"
     - key: "Automation:TestRail:BaseUrl"
-      description: "TestRail site address, for example https://<organization>.testrail.io. A trailing /index.php?/api/v2 is accepted and removed. Publishing stays off until this is set together with the user, API key, and project. Automation.UI and Link.UI each read the row for their own label."
+      description: "TestRail site address, for example https://<organization>.testrail.io. A trailing /index.php?/api/v2 is accepted and removed. Publishing stays off until this is set together with the user, API key, and project. Automation.UI and Link.UI both select the shared Link Automation UI label, so they read the same labeled row."
       required: false
     - key: "Automation:TestRail:Username"
       description: "Email address of the TestRail user that owns the API key. Publishing stays off until this is set."
@@ -842,6 +876,10 @@ services:
       description: "The cron expression defining how often data acquisition jobs should run."
       required: false
       defaultValue: "0/10 * * * * ?"
+    - key: "FacilityConnection:AllowInternalAddresses"
+      description: "Permits a facility's FHIR or SFTP server on a private or loopback address, both in the connection tests and when acquiring data. Cloud metadata and other reserved addresses stay refused. For local and test stacks whose servers are inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for DataAcquisition, DataAcquisitionWorker and NHSNAppBFF. Defaults to false. See dev-docs/facility-connection-tests.md."
+      required: false
+      defaultValue: "false"
     - key: "FhirSearch:PageSize"
       description: "FHIR result page size sent as _count when a search does not already set one. This is not filter-ID chunking (ResourceIdsParameter Paged). Values less than 1 fall back to 100. HAPI may cap this at max_page_size (often 200)."
       required: false
@@ -857,18 +895,12 @@ services:
       description: "ICacheService backend. Defaults to InMemory (per-process); set to Redis to share the cache (e.g. org-location conditions) across the DataAcquisition service and AcquisitionWorker so a config change in one is seen by the other. Redis requires ConnectionStrings:Redis."
       required: false
     - key: "ResourceCache:CacheImplementation"
-      description: "The resource cache implementation to register. Defaults to Hybrid; supported values are Hybrid, Redis, and ABS. Redis and Hybrid use ConnectionStrings:Redis and Redis:Password."
+      description: "The resource cache implementation to register. Defaults to Hybrid; supported values are Hybrid, Redis, and ABS. Redis and Hybrid use ConnectionStrings:Redis and Redis:Password. MeasureEval has no mode of its own: it always reads Redis first and falls back to blob storage, so it must run alongside Hybrid or ABS. Hybrid is the intended mode. ABS is correct but costs MeasureEval one Redis lookup per read, and up to its Redis timeout per read while Redis is unreachable. Redis-only gives MeasureEval nothing to fall back to, so an evicted entry evaluates as an empty bundle and the patient drops out of the report silently; do not use it where reported data matters."
       required: false
     - key: "ResourceCache:Redis:CacheEntryTtlDays"
       description: "The number of days Redis resource-cache entries remain after their most recent write. Defaults to 7."
       required: false
       defaultValue: "7"
-    - key: "ResourceCache:Redis:MemoryThresholdPercent"
-      description: "Optional percentage of ResourceCache:Redis:MaxMemoryBytes at which Hybrid caching falls back to blob storage. Defaults to 80.0."
-      required: false
-    - key: "ResourceCache:Redis:MaxMemoryBytes"
-      description: "The Redis max-memory limit in bytes, used as the denominator for Hybrid cache memory-pressure fallback. Supplied via configuration because Azure Managed Redis does not return maxmemory via INFO. Recommended for Hybrid; when unset or <= 0 Redis is always used (a warning is logged). All LCG Redis instances are currently 1 GB (1073741824); this must be updated if Redis capacity is scaled. Defaults to 268435456 (256 MB) to match local Docker Redis."
-      required: false
     # Normalization binds a top-level "CacheBlobStorage" section for the same three settings
     # (Normalization/Program.cs), while DataAcquisition and Shared bind the nested
     # ResourceCache:BlobStorage form. Both spellings are live; unifying them needs a code
@@ -883,7 +915,39 @@ services:
     - key: "ResourceCache:BlobStorage:BlobRoot"
       description: "Optional blob name prefix used by the resource cache. Defaults to empty."
       required: false
+    # The background blob writer keeps the durable write off the acquisition critical path. Every
+    # value ships a working default, so these are operational knobs rather than rows that have to
+    # exist in a store. QueueCapacity and MaxConcurrency are the two to tune together under
+    # large-census load; see dev-docs/resource-cache.md.
+    - key: "ResourceCache:AbsWriter:QueueCapacity"
+      description: "The maximum number of resource cache writes waiting to be persisted to blob storage before callers are made to wait for space. A queued write holds its deserialized resources in memory, so this bounds memory as much as throughput. Defaults to 1000."
+      required: false
+      defaultValue: "1000"
+    - key: "ResourceCache:AbsWriter:MaxConcurrency"
+      description: "How many blob writes may run at once, across distinct cache keys. Writes to the same key are always serialized regardless of this value, because the write reads that key's id list before appending to it. Defaults to 8."
+      required: false
+      defaultValue: "8"
+    - key: "ResourceCache:AbsWriter:MaxCoalescedResources"
+      description: "The most resources folded into one blob write when several writes for the same cache key are outstanding. A worker that finds a key already being written hands its batch to the worker holding it rather than waiting, and successive hand-offs merge, which is what stops one patient's writes monopolising the pool. A handed-off batch no longer occupies a queue slot, so this is the ceiling that keeps it inside the memory bound ResourceCache:AbsWriter:QueueCapacity provides; at the ceiling a worker waits for the key instead. Defaults to 2000."
+      required: false
+      defaultValue: "2000"
+    - key: "ResourceCache:AbsWriter:MaxRetryAttempts"
+      description: "How many times a failing blob write is retried before its cache key is treated as permanently undurable. That failure is surfaced to whatever is waiting on the key, so the work that produced it fails rather than advertising a key with no durable copy behind it. Defaults to 3."
+      required: false
+      defaultValue: "3"
+    - key: "ResourceCache:AbsWriter:RetryBaseDelayMilliseconds"
+      description: "The delay before the first blob-write retry, doubling on each subsequent attempt. Defaults to 200."
+      required: false
+      defaultValue: "200"
+    - key: "ResourceCache:AbsWriter:DrainTimeoutSeconds"
+      description: "How long shutdown waits for queued blob writes to finish. Writes still queued when this elapses are abandoned; their cache keys were never advertised, so the work that produced them is recovered and retried. Defaults to 30."
+      required: false
+      defaultValue: "30"
   DataAcquisitionWorker:
+    - key: "FacilityConnection:AllowInternalAddresses"
+      description: "Permits a facility's FHIR or SFTP server on a private or loopback address, both in the connection tests and when acquiring data. Cloud metadata and other reserved addresses stay refused. For local and test stacks whose servers are inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for DataAcquisition, DataAcquisitionWorker and NHSNAppBFF. Defaults to false. See dev-docs/facility-connection-tests.md."
+      required: false
+      defaultValue: "false"
     - key: "AcquisitionWorkerProcessorSettings:MaxConcurrentAcquisitions"
       description: "The maximum number of concurrent data acquisition tasks. Declared in appsettings.json as a flat colon key rather than a nested object."
       required: false
@@ -902,18 +966,12 @@ services:
       description: "ICacheService backend. Defaults to InMemory (per-process); set to Redis to share the cache (e.g. org-location conditions) across the DataAcquisition service and AcquisitionWorker so a config change in one is seen by the other. Redis requires ConnectionStrings:Redis."
       required: false
     - key: "ResourceCache:CacheImplementation"
-      description: "The resource cache implementation to register. Defaults to Hybrid; supported values are Hybrid, Redis, and ABS. Redis and Hybrid use ConnectionStrings:Redis and Redis:Password."
+      description: "The resource cache implementation to register. Defaults to Hybrid; supported values are Hybrid, Redis, and ABS. Redis and Hybrid use ConnectionStrings:Redis and Redis:Password. MeasureEval has no mode of its own: it always reads Redis first and falls back to blob storage, so it must run alongside Hybrid or ABS. Hybrid is the intended mode. ABS is correct but costs MeasureEval one Redis lookup per read, and up to its Redis timeout per read while Redis is unreachable. Redis-only gives MeasureEval nothing to fall back to, so an evicted entry evaluates as an empty bundle and the patient drops out of the report silently; do not use it where reported data matters."
       required: false
     - key: "ResourceCache:Redis:CacheEntryTtlDays"
       description: "The number of days Redis resource-cache entries remain after their most recent write. Defaults to 7."
       required: false
       defaultValue: "7"
-    - key: "ResourceCache:Redis:MemoryThresholdPercent"
-      description: "Optional percentage of ResourceCache:Redis:MaxMemoryBytes at which Hybrid caching falls back to blob storage. Defaults to 80.0."
-      required: false
-    - key: "ResourceCache:Redis:MaxMemoryBytes"
-      description: "The Redis max-memory limit in bytes, used as the denominator for Hybrid cache memory-pressure fallback. Supplied via configuration because Azure Managed Redis does not return maxmemory via INFO. Recommended for Hybrid; when unset or <= 0 Redis is always used (a warning is logged). All LCG Redis instances are currently 1 GB (1073741824); this must be updated if Redis capacity is scaled. Defaults to 268435456 (256 MB) to match local Docker Redis."
-      required: false
     - key: "ResourceCache:BlobStorage:ConnectionString"
       description: "The Azure Blob Storage connection string used by the resource cache. Required when ResourceCache:CacheImplementation is Hybrid or ABS."
       required: true
@@ -924,6 +982,34 @@ services:
     - key: "ResourceCache:BlobStorage:BlobRoot"
       description: "Optional blob name prefix used by the resource cache. Defaults to empty."
       required: false
+    # The background blob writer keeps the durable write off the acquisition critical path. Every
+    # value ships a working default, so these are operational knobs rather than rows that have to
+    # exist in a store. QueueCapacity and MaxConcurrency are the two to tune together under
+    # large-census load; see dev-docs/resource-cache.md.
+    - key: "ResourceCache:AbsWriter:QueueCapacity"
+      description: "The maximum number of resource cache writes waiting to be persisted to blob storage before callers are made to wait for space. A queued write holds its deserialized resources in memory, so this bounds memory as much as throughput. Defaults to 1000."
+      required: false
+      defaultValue: "1000"
+    - key: "ResourceCache:AbsWriter:MaxConcurrency"
+      description: "How many blob writes may run at once, across distinct cache keys. Writes to the same key are always serialized regardless of this value, because the write reads that key's id list before appending to it. Defaults to 8."
+      required: false
+      defaultValue: "8"
+    - key: "ResourceCache:AbsWriter:MaxCoalescedResources"
+      description: "The most resources folded into one blob write when several writes for the same cache key are outstanding. A worker that finds a key already being written hands its batch to the worker holding it rather than waiting, and successive hand-offs merge, which is what stops one patient's writes monopolising the pool. A handed-off batch no longer occupies a queue slot, so this is the ceiling that keeps it inside the memory bound ResourceCache:AbsWriter:QueueCapacity provides; at the ceiling a worker waits for the key instead. Defaults to 2000."
+      required: false
+      defaultValue: "2000"
+    - key: "ResourceCache:AbsWriter:MaxRetryAttempts"
+      description: "How many times a failing blob write is retried before its cache key is treated as permanently undurable. That failure is surfaced to whatever is waiting on the key, so the work that produced it fails rather than advertising a key with no durable copy behind it. Defaults to 3."
+      required: false
+      defaultValue: "3"
+    - key: "ResourceCache:AbsWriter:RetryBaseDelayMilliseconds"
+      description: "The delay before the first blob-write retry, doubling on each subsequent attempt. Defaults to 200."
+      required: false
+      defaultValue: "200"
+    - key: "ResourceCache:AbsWriter:DrainTimeoutSeconds"
+      description: "How long shutdown waits for queued blob writes to finish. Writes still queued when this elapses are abandoned; their cache keys were never advertised, so the work that produced them is recovered and retried. Defaults to 30."
+      required: false
+      defaultValue: "30"
   # No service-specific required config: this service reads only global keys. An explicit
   # empty list keeps it paired with its serviceMeta entry.
   Census: []
@@ -964,15 +1050,31 @@ services:
       description: "Boolean flag to enable CQL debugging."
       required: false
       defaultValue: "false"
-    - key: "resource-cache.blob-storage.connection-string"
-      description: "Azure Blob Storage (or Azurite) connection string for the ABS resource cache. Required only when the ABS resource-cache backend is used instead of Redis; leave empty to disable ABS caching."
+    - key: "link.retention.delete-batch-size"
+      description: "How many stored resources data retention deletes in one database call. A whole number from 1 to 5000. Lower it if a cleanup takes too much of the collection's Cosmos DB throughput at once. Read at startup; an invalid value stops MeasureEval from starting."
       required: false
+      defaultValue: "500"
+    - key: "link.retention.correlation-page-size"
+      description: "How many of a report's status documents data retention reads in one database call. A whole number from 1 to 5000. Read at startup; an invalid value stops MeasureEval from starting."
+      required: false
+      defaultValue: "100"
+    - key: "link.retention.throttle-max-attempts"
+      description: "How many times data retention tries a database call that Cosmos DB throttles, the first try included. When the tries run out, the whole cleanup request goes to RetentionCheckRequested-Retry. A whole number of at least 1. Read at startup; an invalid value stops MeasureEval from starting."
+      required: false
+      defaultValue: "10"
+    - key: "link.retention.throttle-max-backoff"
+      description: "The longest data retention waits before trying a throttled database call again, as an ISO-8601 duration. The wait is the time Cosmos DB asks for or an exponential backoff from 100 ms, whichever is longer, up to this. Read at startup; an invalid value stops MeasureEval from starting."
+      required: false
+      defaultValue: "PT30S"
+    - key: "resource-cache.blob-storage.connection-string"
+      description: "Azure Blob Storage (or Azurite) connection string for the resource cache. Required since LEGLINK-1279: ABS is the durable source for cached resources (Redis is only a cache in front of it), so MeasureEval fails at startup without it."
+      required: true
       sensitive: true
     - key: "resource-cache.blob-storage.blob-container-name"
-      description: "Name of the blob container backing the ABS resource cache. Required only when the ABS resource-cache backend is used."
-      required: false
+      description: "Name of the blob container backing the resource cache. Required since LEGLINK-1279: ABS is the durable source, so MeasureEval fails at startup without it."
+      required: true
     - key: "resource-cache.blob-storage.blob-root"
-      description: "Root path/prefix within the blob container under which cached resources are stored for the ABS resource cache. Required only when the ABS resource-cache backend is used."
+      description: "Root path/prefix within the blob container under which cached resources are stored. Optional; defaults to empty (container root). Must match the .NET writers' ResourceCache:BlobStorage:BlobRoot or MeasureEval reads the wrong prefix."
       required: false
     - key: "resource-cache.blob-storage.max-tries"
       description: "Azure SDK in-process tries per ABS resource-cache call (initial call + quick retries). Kept low deliberately: the Kafka retry-topic ladder owns real retrying, and the SDK default of 4 exponential tries blocked the single-threaded consumer executor for minutes during an ABS outage. Defaults to 2."
@@ -990,6 +1092,9 @@ services:
       description: "Boolean flag that disables the backoff-aware retry consumer. When true, failed records are routed straight to the -Error topic and the -Retry listener is not provisioned. Defaults to false."
       required: false
       defaultValue: "false"
+    - key: "telemetry.deploymentEnvironment"
+      description: "Name of the environment (e.g. dev, test, qa, qa2), sent as the deployment.environment.name resource attribute. Must match the .NET services' Telemetry:DeploymentEnvironment in the same environment, or dashboards filter MeasureEval out. Empty leaves the attribute off."
+      required: false
   NHSNAppUIHarness:
     - key: "/nhsn_app_ui/bff/base_url"
       description: "Internal BFF proxy target used by the standalone NHSN-App-UI test harness server. BFF_BASE_URL overrides this value; when neither is supplied the server uses http://nhsn-app-bff:8079/api."
@@ -1010,11 +1115,19 @@ services:
       required: true
       sensitive: true
   NHSNAppBFF:
+    - key: "FacilityConnection:AllowInternalAddresses"
+      description: "Permits a FHIR server URL on a private or loopback address to be saved. Cloud metadata and other reserved addresses stay refused. For local and test stacks whose servers are inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for DataAcquisition, DataAcquisitionWorker and NHSNAppBFF. Defaults to false. See dev-docs/facility-connection-tests.md."
+      required: false
+      defaultValue: "false"
     - key: "NhsnJwt:Issuer"
       description: "Issuer the NHSN-App-BFF requires on NHSN App JWTs. Required in deployed environment stores; local Docker Compose supplies NhsnJwt__Issuer instead. The service rejects a blank issuer during startup."
       required: true
+    - key: "NhsnJwt:PublicKeyPem"
+      description: "The public key, as a PEM 'PUBLIC KEY' (SubjectPublicKeyInfo) block, that the NHSN-App-BFF validates JWT signatures with. The key fixes the one algorithm accepted: an RSA key of at least 2048 bits (the NHSN gateway's) accepts only RS256, a P-256 ECDSA key (the NHSN-App-UI test harness's) only ES256. Takes precedence over the deprecated NhsnJwt:PublicCertificatePem, and replaces it: not yet required only so environments can move one at a time, and becomes required when that fallback is removed. Derive it from the gateway's certificate with 'openssl x509 -in cert.pem -pubkey -noout'. The service rejects a certificate, a private key, an RSA key under 2048 bits or an EC key on any other curve here at startup. Local Docker Compose supplies NhsnJwt__PublicKeyPem instead."
+      required: false
+      sensitive: true
     - key: "NhsnJwt:PublicCertificatePem"
-      description: "PEM-encoded public certificate the NHSN-App-BFF uses to validate ES256 JWT signatures. Required in deployed environment stores; local Docker Compose supplies NhsnJwt__PublicCertificatePem instead. This is a public certificate, not the private signing key."
+      description: "Deprecated: set NhsnJwt:PublicKeyPem instead. Read only when NhsnJwt:PublicKeyPem is blank, and logs a warning at startup when it is. May hold the gateway's PEM certificate or its public key; only the public key is used, and the certificate's dates and chain are never checked. Stays required until every environment sets NhsnJwt:PublicKeyPem, then is removed."
       required: true
       sensitive: true
     - key: "NhsnJwt:AccessRequestUrl"
@@ -1023,7 +1136,7 @@ services:
       required: false
   Normalization:
     - key: "ResourceCache:CacheImplementation"
-      description: "The resource cache implementation to register. Defaults to Hybrid; supported values are Hybrid, Redis, and ABS."
+      description: "The resource cache implementation to register. Defaults to Hybrid; supported values are Hybrid, Redis, and ABS. MeasureEval has no mode of its own: it always reads Redis first and falls back to blob storage, so it must run alongside Hybrid or ABS. Hybrid is the intended mode. ABS is correct but costs MeasureEval one Redis lookup per read, and up to its Redis timeout per read while Redis is unreachable. Redis-only gives MeasureEval nothing to fall back to, so an evicted entry evaluates as an empty bundle and the patient drops out of the report silently; do not use it where reported data matters."
       required: false
     - key: "ResourceCache:Redis:ConnectionString"
       description: "The Redis connection string used by the resource cache. Required when ResourceCache:CacheImplementation is Hybrid or Redis."
@@ -1036,12 +1149,6 @@ services:
       description: "The number of days Redis resource-cache entries remain after their most recent write. Defaults to 7."
       required: false
       defaultValue: "7"
-    - key: "ResourceCache:Redis:MemoryThresholdPercent"
-      description: "Optional percentage of ResourceCache:Redis:MaxMemoryBytes at which Hybrid caching falls back to blob storage. Defaults to 80.0."
-      required: false
-    - key: "ResourceCache:Redis:MaxMemoryBytes"
-      description: "The Redis max-memory limit in bytes, used as the denominator for Hybrid cache memory-pressure fallback. Supplied via configuration because Azure Managed Redis does not return maxmemory via INFO. Recommended for Hybrid; when unset or <= 0 Redis is always used (a warning is logged). All LCG Redis instances are currently 1 GB (1073741824); this must be updated if Redis capacity is scaled. Defaults to 268435456 (256 MB) to match local Docker Redis."
-      required: false
     - key: "ResourceCache:BlobStorage:ConnectionString"
       description: "The Azure Blob Storage connection string used by the resource cache. Required when ResourceCache:CacheImplementation is Hybrid or ABS."
       required: true
@@ -1052,29 +1159,34 @@ services:
     - key: "ResourceCache:BlobStorage:BlobRoot"
       description: "Optional blob name prefix used by the resource cache. Defaults to empty."
       required: false
-  Notification:
-    - key: "SmtpConnection:Host"
-      description: "The SMTP server hostname for sending notifications."
-      required: true
-    - key: "SmtpConnection:Port"
-      description: "The SMTP server port."
-      required: true
-    - key: "SmtpConnection:Username"
-      description: "The SMTP account username used to send notifications."
-      required: true
-      sensitive: true
-    - key: "SmtpConnection:ClientId"
-      description: "The Entra application (client) ID used for SMTP OAuth authentication."
-      required: true
-      sensitive: true
-    - key: "SmtpConnection:ClientSecret"
-      description: "The Entra application client secret used for SMTP OAuth authentication."
-      required: true
-      sensitive: true
-    - key: "SmtpConnection:TenantId"
-      description: "The Entra tenant ID used for SMTP OAuth authentication."
-      required: true
-      sensitive: true
+    # The background blob writer keeps the durable write off the acquisition critical path. Every
+    # value ships a working default, so these are operational knobs rather than rows that have to
+    # exist in a store. QueueCapacity and MaxConcurrency are the two to tune together under
+    # large-census load; see dev-docs/resource-cache.md.
+    - key: "ResourceCache:AbsWriter:QueueCapacity"
+      description: "The maximum number of resource cache writes waiting to be persisted to blob storage before callers are made to wait for space. A queued write holds its deserialized resources in memory, so this bounds memory as much as throughput. Defaults to 1000."
+      required: false
+      defaultValue: "1000"
+    - key: "ResourceCache:AbsWriter:MaxConcurrency"
+      description: "How many blob writes may run at once, across distinct cache keys. Writes to the same key are always serialized regardless of this value, because the write reads that key's id list before appending to it. Defaults to 8."
+      required: false
+      defaultValue: "8"
+    - key: "ResourceCache:AbsWriter:MaxCoalescedResources"
+      description: "The most resources folded into one blob write when several writes for the same cache key are outstanding. A worker that finds a key already being written hands its batch to the worker holding it rather than waiting, and successive hand-offs merge, which is what stops one patient's writes monopolising the pool. A handed-off batch no longer occupies a queue slot, so this is the ceiling that keeps it inside the memory bound ResourceCache:AbsWriter:QueueCapacity provides; at the ceiling a worker waits for the key instead. Defaults to 2000."
+      required: false
+      defaultValue: "2000"
+    - key: "ResourceCache:AbsWriter:MaxRetryAttempts"
+      description: "How many times a failing blob write is retried before its cache key is treated as permanently undurable. That failure is surfaced to whatever is waiting on the key, so the work that produced it fails rather than advertising a key with no durable copy behind it. Defaults to 3."
+      required: false
+      defaultValue: "3"
+    - key: "ResourceCache:AbsWriter:RetryBaseDelayMilliseconds"
+      description: "The delay before the first blob-write retry, doubling on each subsequent attempt. Defaults to 200."
+      required: false
+      defaultValue: "200"
+    - key: "ResourceCache:AbsWriter:DrainTimeoutSeconds"
+      description: "How long shutdown waits for queued blob writes to finish. Writes still queued when this elapses are abandoned; their cache keys were never advertised, so the work that produced them is recovered and retried. Defaults to 30."
+      required: false
+      defaultValue: "30"
   # No service-specific required config: this service reads only global keys. An explicit
   # empty list keeps it paired with its serviceMeta entry.
   QueryDispatch: []
@@ -1086,6 +1198,10 @@ services:
     - key: "PatientAggregator:IncludeOrganizationResource"
       description: "Whether to include the submitting Organization in patient bundles."
       required: false
+    - key: "Report:StuckReportThreshold"
+      description: "How long after it should have finished a report is shown as stuck on the Admin UI dashboard, as an ISO-8601 duration of weeks, or of days, hours, minutes and seconds: P7D, P2W, PT12H or PT5M. Years and months are not accepted. A report is stuck when it has not reached Submitted or CompletedNotSubmitted, is not soft-deleted, and this long has passed since the later of its reporting period end and its creation date. Greater than zero and at most 365 days. Only decides when to warn; it deletes nothing. Read at startup. An invalid value falls back to the default and Report logs an error at startup."
+      required: false
+      defaultValue: "P7D"
     - key: "Retention:Schedule:Cron"
       description: "Quartz cron expression for the daily retention check job, evaluated in UTC. The job lives in Report's clustered Quartz store, so each firing runs once across all Report instances. Read at startup; a changed value reschedules the job when Report restarts. An invalid expression is logged as an error and falls back to the default."
       required: false
@@ -1109,6 +1225,10 @@ services:
       description: "The most reports one retention cleanup may hold. A scheduled check with more eligible reports splits them across several cleanups, each its own RetentionCheckRequested message, so no participant gets a request too large to finish within its Kafka poll interval. A whole number from 1 to 1000; the upper limit keeps one request message near 350 KB, under Kafka's default 1 MB message size. Read at startup; an invalid value stops the retention check, as for Retention:Window."
       required: false
       defaultValue: "25"
+    - key: "Retention:Participant:BlobDeleteParallelism"
+      description: "How many of a report's files Report deletes from internal blob storage at once while it answers a RetentionCheckRequested message. A whole number from 1 to 128. Raise it if large reports take too long to clean up; lower it if the storage account throttles. Read at startup. An invalid value falls back to the default and Report logs an error at startup."
+      required: false
+      defaultValue: "16"
   Submission:
     - key: "SubmissionServiceConfig:SubmissionDirectory"
       description: "The local or network path where submission files are stored."
@@ -1201,6 +1321,10 @@ services:
     - key: "pre-qualification.write-expressions-in-operation-outcome"
       description: "Boolean flag (default true). When false, the expression[] of each issue is omitted from the pre-qualification OperationOutcome written by the Validation service."
       required: false
+    - key: "pre-qualification.write-rubric-details-in-operation-outcome"
+      description: "Boolean flag (default true). Applies only when the VaaS bridge validates (vaas.bridge.enabled). When true, each issue of the pre-qualification OperationOutcome carries details.text set to its rubric check's failureMessage; when false, issues have no details. The legacy validator's issues are unaffected."
+      required: false
+      defaultValue: "true"
     - key: "spring.kafka.retry.consumer-retry-duration"
       description: "List of ISO 8601 durations defining the Kafka consumer retry schedule — the single source of truth for retry depth and timing. Entry K-1 is the delay before retry K, and the total attempt count is the list size + 1, after which the record is routed to the -Error topic. An empty list disables retries (first failure is dead-lettered). Defaults to two 3-second delays (3 attempts). Each entry must be between PT0S and PT24H, or the service fails to start: spring-kafka processes a retry due more than a day ahead immediately."
       required: false
@@ -1217,6 +1341,9 @@ services:
       description: "Cap in seconds on a single Validation blob network attempt; the SDK default is effectively unbounded. Defaults to 10."
       required: false
       defaultValue: "10"
+    - key: "telemetry.deploymentEnvironment"
+      description: "Name of the environment (e.g. dev, test, qa, qa2), sent as the deployment.environment.name resource attribute. Must match the .NET services' Telemetry:DeploymentEnvironment in the same environment, or dashboards filter Validation out. Empty leaves the attribute off."
+      required: false
     # VaaS defaults below reflect Java property-binding fallbacks, which can differ
     # from application.yml. Omit defaultValue when the bound property has no default.
     # These keys do not require an App Configuration row.
@@ -1308,7 +1435,7 @@ $defs:
     properties:
       label:
         type: "string"
-        description: "The App Configuration label this service selects at startup. Hardcoded per service (a compile-time constant in .NET, the bootstrap.yml label-filter in Java, or the provider module in Node), so it cannot be changed without a redeploy. Must match exactly, including case and spaces."
+        description: "The App Configuration label this service selects at startup. Hardcoded per service (a compile-time constant in .NET, the application.yml label-filter in Java, or the provider module in Node), so it cannot be changed without a redeploy. Must match exactly, including case and spaces. More than one service may select the same label. Link.UI and Automation.UI both select Link Automation UI."
       runtime:
         type: "string"
         enum: ["dotnet", "java", "node"]

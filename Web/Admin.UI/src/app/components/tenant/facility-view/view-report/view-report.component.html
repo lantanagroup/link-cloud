@@ -22,10 +22,18 @@
         <fa-icon [icon]="faFileInvoice"></fa-icon>
         Acquisition Log
       </button>
-      <button type="button" class="link-button primary" aria-label="Download Report" (click)="onDownload()" *ngIf="reportSummary.submitted">
-        <fa-icon [icon]="faFileArrowDown"></fa-icon>
-        Download
-      </button>
+      <!-- A disabled button leaves the tab order, so the wrapper takes focus and carries the reason when
+           the report's clinical data is pending deletion or has been removed. -->
+      <span *ngIf="reportSummary.submitted" style="display: inline-block;" data-testid="download-report-control"
+            [attr.tabindex]="downloadBlockedReason ? '0' : null"
+            [attr.aria-label]="downloadBlockedReason || null"
+            [matTooltip]="downloadBlockedReason">
+        <button type="button" class="link-button primary" [attr.aria-label]="downloadBlockedReason || 'Download Report'"
+                [disabled]="!!downloadBlockedReason" (click)="onDownload()">
+          <fa-icon [icon]="faFileArrowDown"></fa-icon>
+          Download
+        </button>
+      </span>
     </div>
 
     <button type="button" class="link-button light" style="margin-left: 1em;" aria-label="Navigate to previous page" (click)="navBack()">
@@ -33,6 +41,9 @@
       Back
     </button>
   </div>
+
+  <!-- Says what happened to the clinical data. The report, its status and its history stay as they are. -->
+  <p *ngIf="retentionMessage" class="retention-notice" role="status" data-testid="retention-notice">{{ retentionMessage }}</p>
 
   <div class="link-card" style="margin-bottom: 2em;">
     <div class="link-card-row" style="justify-content: space-between;">
@@ -91,6 +102,9 @@
          <span class="data-value">
           <span [ngClass]="statusBadgeClass(reportSummary?.status ?? '')">{{ statusLabel(reportSummary?.status ?? '') }}</span>
         </span>
+        <div *ngIf="retentionLabel" class="retention-status-row">
+          <span [ngClass]="retentionBadgeClass" data-testid="retention-status">{{ retentionLabel }}</span>
+        </div>
         <div style="margin-top:5px" *ngIf="reportSummary?.submitReportDateTime">
           {{reportSummary.submitReportDateTime | date:'M/d/yy h:mm a'}}
         </div>

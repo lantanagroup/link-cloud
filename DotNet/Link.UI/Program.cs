@@ -11,7 +11,6 @@ using LantanaGroup.Link.Shared.Application.Services.Security.Token;
 using Link.UI.Hubs;
 using Link.UI.Models;
 using Link.UI.Services;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
 using Yarp.ReverseProxy.Configuration;
 using Yarp.ReverseProxy.Transforms;
@@ -26,9 +25,10 @@ var externalConfigSource = builder.Configuration
 
 if (!string.IsNullOrEmpty(externalConfigSource))
 {
-    var serviceName = builder.Configuration
-        .GetSection("ServiceInformation:ServiceName")
-        .Get<string>() ?? "Link UI";
+    // App Configuration label only. OpenTelemetry, the Loki component label, and
+    // ServiceConfigName stay "LinkUI", so this host stays distinct from Automation.UI.
+    // Both hosts select "Link Automation UI".
+    var serviceName = LinkUiHostIdentity.AppConfigurationLabel(builder.Configuration);
 
     // Tenant validates facility ids from FacilityIdSettings:NumericOnlyFacilityId.
     // An unlabeled row is already loaded for every service. This adds the Tenant
@@ -152,14 +152,8 @@ builder.Services.AddReverseProxy()
     });
 
 builder.Services.AddHealthChecks();
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor
-        | ForwardedHeaders.XForwardedProto
-        | ForwardedHeaders.XForwardedHost;
-    options.KnownNetworks.Clear();
-    options.KnownProxies.Clear();
-});
+var forwardedTrust = ForwardedHeadersTrust.From(builder.Configuration);
+builder.Services.Configure<ForwardedHeadersOptions>(forwardedTrust.Apply);
 
 builder.Services.AddControllersWithViews()
     .AddJsonOptions(opts =>
@@ -199,7 +193,7 @@ if (telemetryEnabled)
     builder.Services.AddLinkTelemetry(builder.Configuration, options =>
     {
         options.Environment = builder.Environment;
-        options.ServiceName = builder.Configuration["ServiceInformation:ServiceConfigName"] ?? "LinkUI";
+        options.ServiceName = LinkUiHostIdentity.TelemetryServiceName(builder.Configuration);
         options.ServiceVersion = assemblyVersion;
     });
 }
@@ -211,11 +205,15 @@ var app = builder.Build();
 TestRailStartupReport.Log(app.Logger, app.Services.GetRequiredService<IOptions<TestRailOptions>>().Value);
 
 app.UseForwardedHeaders();
+if (forwardedTrust.TrustAny)
+{
+    app.Logger.LogWarning(ForwardedHeadersTrust.TrustAnyWarning);
+}
 
 if (requireBffSession)
 {
     app.Logger.LogInformation(
-        "Authentication:RequireBffSession is true. Pages without an Admin.BFF session redirect to {LoginPath}.",
+        "Authentication:RequireBffSession is true. Pages without an Admin.BFF session redirect to {LoginPath}. Native automation routes return 503 unless Authentication:ApiBearer:Enabled is true, and then only the bearer-protected routes stay open.",
         SignInRules.LoginPath);
 }
 else if (!allowAnonymousAccess && apiBearerEnabled)
@@ -247,7 +245,7 @@ app.Use(async (context, next) =>
         return;
     }
 
-    if (ShellAccessGate.IsClosedNativeApi(allowAnonymousAccess, apiBearerEnabled, context.Request.Path))
+    if (ShellAccessGate.IsClosedNativeApi(allowAnonymousAccess, sessionRequired, apiBearerEnabled, context.Request.Path))
     {
         context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
         context.Response.ContentType = "text/plain; charset=utf-8";
@@ -279,6 +277,11 @@ app.Use(async (context, next) =>
         case ShellAccessGate.Decision.RedirectToLogin:
             SignInRules.RememberReturn(context, includeCurrent: true);
             context.Response.Redirect(SignInRules.LoginPath);
+            return;
+        case ShellAccessGate.Decision.Forbidden:
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            context.Response.ContentType = "text/plain; charset=utf-8";
+            await context.Response.WriteAsync(ShellAccessGate.AutomationForbiddenMessage, context.RequestAborted);
             return;
         default:
             context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;

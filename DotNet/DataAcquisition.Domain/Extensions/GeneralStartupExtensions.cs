@@ -31,11 +31,13 @@ using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Extensions.Caching;
 using LantanaGroup.Link.Shared.Application.Extensions.ExternalServices;
 using LantanaGroup.Link.Shared.Application.Extensions.Quartz;
+using LantanaGroup.Link.Shared.Application.Extensions.Security;
 using LantanaGroup.Link.Shared.Application.Factories;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Services;
+using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Domain.Repositories.Implementations;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interceptors;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
@@ -99,7 +101,7 @@ public static class GeneralStartupExtensions
 
         builder.RegisterCacheService();
         builder.Services.AddPipelineAbortRegistry(builder.Configuration);
-        builder.Services.RegisterHittpClient();
+        builder.Services.RegisterHittpClient(builder.Configuration);
         builder.Services.RegisterFhirAuthHandlers();
         builder.Services.RegisterExceptionHandlers();
         builder.Services.RegisterRepositories();
@@ -155,6 +157,7 @@ public static class GeneralStartupExtensions
         //Add DbContext
         builder.Services.AddTransient<UpdateBaseEntityInterceptor>();
 
+        var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
         builder.Services.AddDbContext<DataAcquisitionDbContext>((sp, options) =>
         {
             var updateBaseEntityInterceptor = sp.GetService<UpdateBaseEntityInterceptor>()!;
@@ -169,13 +172,7 @@ public static class GeneralStartupExtensions
                     if (string.IsNullOrEmpty(connectionString))
                         throw new InvalidOperationException("Database connection string is null or empty.");
 
-                    options.UseSqlServer(connectionString, sqlOptions =>
-                        {
-                            sqlOptions.EnableRetryOnFailure(
-                                maxRetryCount: 5,
-                                maxRetryDelay: TimeSpan.FromSeconds(10),
-                                errorNumbersToAdd: null);
-                        })
+                    options.UseSqlServer(connectionString, configureSqlRetry)
                        .AddInterceptors(updateBaseEntityInterceptor);
 
                     break;
@@ -238,14 +235,15 @@ public static class GeneralStartupExtensions
         builder.Services.AddSingleton<ICacheService, RedisCacheService>();
     }
 
-    public static void RegisterHittpClient(this IServiceCollection services)
+    public static void RegisterHittpClient(this IServiceCollection services, IConfiguration configuration)
     {
+        services.AddFacilityHostGuard(configuration);
+
+        // Its only caller sends this to a URL a facility user typed. See dev-docs/facility-connection-tests.md.
         services.AddHttpClient("FhirHttpClient")
-            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler()
-            {
-                // FhirClient configures its internal HttpClient this way
-                AutomaticDecompression = DecompressionMethods.Deflate | DecompressionMethods.GZip
-            });
+            .ConfigurePrimaryHttpMessageHandler(serviceProvider => serviceProvider
+                .GetRequiredService<IFacilityHostGuard>()
+                .CreateHttpHandler(DecompressionMethods.Deflate | DecompressionMethods.GZip));
     }
 
     public static void RegisterFhirAuthHandlers(this IServiceCollection services)
@@ -329,6 +327,7 @@ public static class GeneralStartupExtensions
         services.AddTransient<IFhirApiService, FhirApiService>();
         services.AddTransient<ILocationMappingService, LocationMappingService>();
         services.AddTransient<IResourcesAcquiredTailFinalizer, ResourcesAcquiredTailFinalizer>();
+        services.AddTransient<IAcquisitionStatusPublisher, AcquisitionStatusPublisher>();
         services.AddTransient<IPatientDataService, PatientDataService>();
         services.AddTransient<IPatientCensusService, PatientCensusService>();
         services.AddTransient<IEhrPatientListService, EhrPatientListService>();
@@ -406,6 +405,8 @@ public static class GeneralStartupExtensions
         services.RegisterKafkaProducer<string, PatientCensusScheduled>(kafkaConnection, producerConfig);
         services.RegisterKafkaProducer<ResourceKey, ResourceAcquired>(kafkaConnection, producerConfig);
         services.RegisterKafkaProducer<ResourceKey, ResourcesAcquired>(kafkaConnection, producerConfig);
+        services.RegisterKafkaProducer<ReportStatusUpdatedKey, ReportStatusUpdatedValue>(
+            kafkaConnection, AcquisitionStatusPublisher.CreateConfig());
         services.RegisterKafkaProducer<ResourceKey, MappingOutcomeEvaluatedValue>(kafkaConnection, producerConfig);
         services.RegisterKafkaProducer<string, PatientListMessage>(kafkaConnection, producerConfig, null, new IndentedJsonSerializer<PatientListMessage>());
         services.RegisterKafkaProducer<string, AuditEventMessage>(kafkaConnection, producerConfig);

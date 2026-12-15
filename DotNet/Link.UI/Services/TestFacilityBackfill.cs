@@ -90,7 +90,7 @@ public sealed class TestFacilityBackfill : BackgroundService
                 return BackfillStep.Missing;
             if (!existing.IsSuccessStatusCode || existing.Body is null)
                 return BackfillStep.Failed;
-            if (existing.Body.IsTest)
+            if (existing.Body.IsTest == true)
                 return BackfillStep.Already;
 
             existing.Body.IsTest = true;

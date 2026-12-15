@@ -493,9 +493,14 @@ public class DockerComposeDiskCleanupTests
             // tr is not a builtin. Keep the shim first so `docker` still hits the recorder.
             if (OperatingSystem.IsWindows())
             {
+            var bashDirectory = Path.GetDirectoryName(CleanupShells.Bash!)!;
+            if (File.Exists(Path.Combine(bashDirectory, "tr.exe")))
+            {
+                return shim + Path.PathSeparator + bashDirectory;
+            }
+
                 var gitUsrBin = Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                    "Git",
+                Path.GetFullPath(Path.Combine(bashDirectory, "..")),
                     "usr",
                     "bin");
                 return shim + Path.PathSeparator + gitUsrBin;
@@ -797,14 +802,18 @@ internal static class CleanupShells
 
         if (OperatingSystem.IsWindows())
         {
-            var gitBash = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                "Git",
-                "bin",
-                "bash.exe");
-            if (File.Exists(gitBash) && seen.Add(gitBash))
+            string[] installDirectories =
             {
-                candidates.Add(gitBash);
+                Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs")
+            };
+            foreach (var directory in installDirectories)
+            {
+                var gitBash = Path.Combine(directory, "Git", "bin", "bash.exe");
+                if (File.Exists(gitBash) && seen.Add(gitBash))
+                {
+                    candidates.Add(gitBash);
+                }
             }
         }
 

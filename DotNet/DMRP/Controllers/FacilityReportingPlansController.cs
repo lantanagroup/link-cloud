@@ -183,7 +183,9 @@ namespace LantanaGroup.Link.DMRP.Controllers
         /// Unpaged: a facility holds one row per measure per period, so the result stays small. This is
         /// the read behind the Admin UI's per-facility reporting plan view.
         /// </remarks>
-        /// <param name="facilityId">The reporting facility, as the Tenant service knows it (the NHSN Org Id).</param>
+        /// <param name="facilityId">
+        /// The reporting facility, as the Tenant service knows it, by its facility id (not its NHSN Org Id).
+        /// </param>
         /// <param name="month">Optional reporting month, 1 to 12. Omit to return every month.</param>
         /// <param name="year">Optional reporting year, 2000 to 2100. Omit to return every year.</param>
         /// <param name="isReporting">
@@ -279,7 +281,9 @@ namespace LantanaGroup.Link.DMRP.Controllers
         /// for, is anchored on the current month in UTC instead.
         /// </para>
         /// </remarks>
-        /// <param name="facilityId">The reporting facility, as the Tenant service knows it (the NHSN Org Id).</param>
+        /// <param name="facilityId">
+        /// The reporting facility, as the Tenant service knows it, by its facility id (not its NHSN Org Id).
+        /// </param>
         /// <param name="monthsAhead">
         /// Optional look-ahead of 1 to 24 reporting periods, counting the current one -
         /// <c>monthsAhead=6</c> is this month and the next five, where this month is the one the

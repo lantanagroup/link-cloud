@@ -192,6 +192,181 @@ public class FacilityControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task StoreAndPutFacility_NhsnOrgId_RoundTripsThroughTheDatabase()
+    {
+        var facilityId = Guid.NewGuid().ToString();
+        var facilityConfig = new FacilityModel
+        {
+            FacilityId = facilityId,
+            FacilityName = $"Org Id Test {facilityId}",
+            NhsnOrgId = "01234",
+            TimeZone = "America/Chicago",
+            ScheduledReports = new TenantScheduledReportConfig { Daily = [], Weekly = [], Monthly = [] }
+        };
+
+        var created = Assert.IsType<CreatedResult>(await _controller.StoreFacility(facilityConfig, CancellationToken.None));
+
+        Assert.Equal("01234", Assert.IsType<FacilityModel>(created.Value).NhsnOrgId);
+        Assert.Equal("01234", (await _dbContext.Facilities.AsNoTracking()
+            .SingleAsync(facility => facility.FacilityId == facilityId)).NhsnOrgId);
+
+        facilityConfig.NhsnOrgId = "";
+
+        var putResult = await _controller.PutFacility(facilityId, facilityConfig, CancellationToken.None);
+
+        var updated = Assert.IsType<FacilityModel>(Assert.IsType<OkObjectResult>(putResult.Result).Value);
+        Assert.Null(updated.NhsnOrgId);
+        Assert.Null((await _dbContext.Facilities.AsNoTracking()
+            .SingleAsync(facility => facility.FacilityId == facilityId)).NhsnOrgId);
+    }
+
+    [Fact]
+    public async Task PutFacility_NhsnOrgIdLeftOut_KeepsTheStoredOrgId()
+    {
+        var facilityId = Guid.NewGuid().ToString();
+        var orgId = await UnusedFiveDigitIdAsync();
+        Assert.IsType<CreatedResult>(
+            await _controller.StoreFacility(OrgIdFacility(facilityId, orgId), CancellationToken.None));
+
+        var result = await _controller.PutFacility(facilityId, RenameWithoutOrgId(facilityId), CancellationToken.None);
+
+        var updated = Assert.IsType<FacilityModel>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal("Renamed", updated.FacilityName);
+        Assert.Equal(orgId, updated.NhsnOrgId);
+        Assert.Equal(orgId, (await _dbContext.Facilities.AsNoTracking()
+            .SingleAsync(facility => facility.FacilityId == facilityId)).NhsnOrgId);
+    }
+
+    [Fact]
+    public async Task PutFacility_NhsnOrgIdLeftOutAndFacilityIdIsAnotherFacilitysOrgId_Updates()
+    {
+        var facilityId = await UnusedFiveDigitIdAsync();
+        var orgId = await UnusedFiveDigitIdAsync(facilityId);
+        Assert.IsType<CreatedResult>(
+            await _controller.StoreFacility(OrgIdFacility(facilityId, orgId), CancellationToken.None));
+        var other = OrgIdFacility($"other-{Guid.NewGuid():N}", facilityId);
+        Assert.IsType<CreatedResult>(await _controller.StoreFacility(other, CancellationToken.None));
+
+        var result = await _controller.PutFacility(facilityId, RenameWithoutOrgId(facilityId), CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(result.Result);
+    }
+
+    /// <summary>
+    /// A 5-digit id no stored facility uses as its facility id or org id. The fixture's database keeps every
+    /// facility earlier tests created, and the tests in this collection run one at a time.
+    /// </summary>
+    private async Task<string> UnusedFiveDigitIdAsync(params string[] alsoTaken)
+    {
+        while (true)
+        {
+            var id = Random.Shared.Next(10000, 100000).ToString();
+            if (alsoTaken.Contains(id))
+            {
+                continue;
+            }
+
+            var taken = await _dbContext.Facilities
+                .AsNoTracking()
+                .AnyAsync(facility => facility.FacilityId == id || facility.NhsnOrgId == id);
+            if (!taken)
+            {
+                return id;
+            }
+        }
+    }
+
+    // Built from JSON: a body with the field missing can't be written as an object initializer.
+    private static FacilityModel RenameWithoutOrgId(string facilityId)
+    {
+        return JsonSerializer.Deserialize<FacilityModel>(
+            $$"""
+              {
+                "facilityId": "{{facilityId}}",
+                "facilityName": "Renamed",
+                "timeZone": "America/Chicago",
+                "scheduledReports": { "daily": [], "weekly": [], "monthly": [] }
+              }
+              """)!;
+    }
+
+    [Fact]
+    public async Task StoreFacility_OrgIdIsAnotherFacilitysFacilityId_ReturnsBadRequest()
+    {
+        // The other facility has no org id, so it submits under its facility id.
+        var orgId = Random.Shared.Next(10000, 100000).ToString();
+        var first = OrgIdFacility(orgId, null);
+        Assert.IsType<CreatedResult>(await _controller.StoreFacility(first, CancellationToken.None));
+
+        var second = OrgIdFacility($"{orgId}-hfhs-{Guid.NewGuid():N}", orgId);
+        var result = await _controller.StoreFacility(second, CancellationToken.None);
+
+        Assert.Equal(400, Assert.IsType<ObjectResult>(result).StatusCode);
+        Assert.False(await _dbContext.Facilities.AnyAsync(facility => facility.FacilityId == second.FacilityId));
+    }
+
+    [Fact]
+    public async Task StoreFacility_OrgIdIsAnotherFacilitysOrgId_ReturnsBadRequest()
+    {
+        var orgId = Random.Shared.Next(10000, 100000).ToString();
+        var first = OrgIdFacility($"first-{Guid.NewGuid():N}", orgId);
+        Assert.IsType<CreatedResult>(await _controller.StoreFacility(first, CancellationToken.None));
+
+        var second = OrgIdFacility($"second-{Guid.NewGuid():N}", orgId);
+        var result = await _controller.StoreFacility(second, CancellationToken.None);
+
+        Assert.Equal(400, Assert.IsType<ObjectResult>(result).StatusCode);
+    }
+
+    [Fact]
+    public async Task PutFacility_BodyFacilityIdDiffersFromRoute_ReturnsBadRequestAndChangesNothing()
+    {
+        var target = OrgIdFacility($"target-{Guid.NewGuid():N}", null);
+        Assert.IsType<CreatedResult>(await _controller.StoreFacility(target, CancellationToken.None));
+
+        var body = OrgIdFacility($"other-{Guid.NewGuid():N}", null);
+        body.FacilityName = "Renamed through a mismatched body";
+
+        var result = await _controller.PutFacility(target.FacilityId!, body, CancellationToken.None);
+
+        Assert.Equal(400, Assert.IsType<ObjectResult>(result.Result).StatusCode);
+        var stored = await _dbContext.Facilities.AsNoTracking().SingleAsync(f => f.FacilityId == target.FacilityId);
+        Assert.Equal(target.FacilityName, stored.FacilityName);
+    }
+
+    private static FacilityModel OrgIdFacility(string facilityId, string? nhsnOrgId)
+    {
+        return new FacilityModel
+        {
+            FacilityId = facilityId,
+            FacilityName = $"Org Id Uniqueness {facilityId}",
+            NhsnOrgId = nhsnOrgId,
+            TimeZone = "America/Chicago",
+            ScheduledReports = new TenantScheduledReportConfig { Daily = [], Weekly = [], Monthly = [] }
+        };
+    }
+
+    [Fact]
+    public async Task StoreFacility_InvalidNhsnOrgId_ReturnsBadRequest()
+    {
+        var facilityId = Guid.NewGuid().ToString();
+        var facilityConfig = new FacilityModel
+        {
+            FacilityId = facilityId,
+            FacilityName = $"Bad Org Id Test {facilityId}",
+            NhsnOrgId = "17150-hfhs",
+            TimeZone = "America/Chicago",
+            ScheduledReports = new TenantScheduledReportConfig { Daily = [], Weekly = [], Monthly = [] }
+        };
+
+        var result = await _controller.StoreFacility(facilityConfig, CancellationToken.None);
+
+        var problem = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(400, problem.StatusCode);
+        Assert.False(await _dbContext.Facilities.AnyAsync(facility => facility.FacilityId == facilityId));
+    }
+
+    [Fact]
     public async Task PutFacility_Success()
     {
         var facilityId = Guid.NewGuid().ToString();
@@ -456,7 +631,7 @@ public class FacilityControllerTests : IDisposable
         };
 
 
-        var result = await _controller.RegenerateReport(facilityId, request);
+        var result = await _controller.RegenerateReport(facilityId, request, CancellationToken.None);
         var actionResult = result.Result as IActionResult;
         var objectResult = Assert.IsType<OkObjectResult>(actionResult);
         Assert.Equal(200, objectResult.StatusCode);
@@ -505,7 +680,7 @@ public class FacilityControllerTests : IDisposable
     {
         var request = new RegenerateReportRequest { ReportId = "test-report-id", BypassSubmission = false };
 
-        var result = await _controller.RegenerateReport(facilityId, request);
+        var result = await _controller.RegenerateReport(facilityId, request, CancellationToken.None);
         var actionResult = result.Result as IActionResult;
         AssertProblem(actionResult, StatusCodes.Status400BadRequest, "FacilityId must be provided");
     }
@@ -515,9 +690,84 @@ public class FacilityControllerTests : IDisposable
     {
         var request = new RegenerateReportRequest { ReportId = "test-report-id", BypassSubmission = false };
 
-        var result = await _controller.RegenerateReport(Guid.NewGuid().ToString(), request);
+        var result = await _controller.RegenerateReport(Guid.NewGuid().ToString(), request, CancellationToken.None);
         var actionResult = result.Result as IActionResult;
         AssertProblem(actionResult, StatusCodes.Status404NotFound, "Facility does not exist");
+    }
+
+    // A rerun reads the resources a retention cleanup deletes (LEGLINK-1216).
+    [Theory]
+    [InlineData("Scrubbed", "The report's clinical data has been removed. The report cannot be rerun.")]
+    [InlineData("PendingDeletion", "The report's clinical data is pending deletion. The report cannot be rerun.")]
+    public async Task RegenerateReport_ClinicalDataUnavailable_ReturnsConflict(string retentionStatus, string expectedDetail)
+    {
+        var (facilityId, reportId) = await ArrangeRegenerateAsync(
+            reportId => $"{{\"id\":\"{reportId}\",\"status\":\"Submitted\",\"retentionStatus\":\"{retentionStatus}\"}}");
+
+        var result = await _controller.RegenerateReport(
+            facilityId, new RegenerateReportRequest { ReportId = reportId, BypassSubmission = false }, CancellationToken.None);
+
+        var problem = AssertProblem(result.Result, StatusCodes.Status409Conflict, expectedDetail);
+        Assert.Equal("Conflict", problem.Title);
+    }
+
+    // A Report that predates the field sends no status, and an empty body is not a reason to refuse.
+    [Theory]
+    [InlineData("{\"id\":\"REPORT\",\"status\":\"Submitted\",\"retentionStatus\":\"None\"}")]
+    [InlineData("{\"id\":\"REPORT\",\"status\":\"Submitted\"}")]
+    [InlineData("")]
+    public async Task RegenerateReport_ClinicalDataAvailable_IsNotRefused(string scheduleJson)
+    {
+        var (facilityId, reportId) = await ArrangeRegenerateAsync(reportId => scheduleJson.Replace("REPORT", reportId));
+
+        var result = await _controller.RegenerateReport(
+            facilityId, new RegenerateReportRequest { ReportId = reportId, BypassSubmission = false }, CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(result.Result);
+    }
+
+    // The lookup of the report used to run on a timeout of its own, so a caller who had gone was still served:
+    // the report was read and the rerun produced. Now the cancellation reaches the call to Report and comes
+    // back out as a cancellation, not as a 500.
+    [Fact]
+    public async Task RegenerateReport_CallerGoesAwayDuringTheReportLookup_IsCancelled()
+    {
+        var (facilityId, reportId) = await ArrangeRegenerateAsync(_ => "{}");
+        var handler = new WaitingHttpMessageHandler();
+        typeof(FacilityController).GetField("_httpClient", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?.SetValue(_controller, new StubHttpClientFactory(new HttpClient(handler)));
+        using var caller = new CancellationTokenSource();
+
+        var rerun = _controller.RegenerateReport(
+            facilityId, new RegenerateReportRequest { ReportId = reportId, BypassSubmission = false }, caller.Token);
+        await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        caller.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => rerun.WaitAsync(TimeSpan.FromSeconds(30)));
+    }
+
+    // Creates a facility and has Report answer the schedule lookup with the given JSON.
+    private async Task<(string FacilityId, string ReportId)> ArrangeRegenerateAsync(Func<string, string> scheduleJson)
+    {
+        var reportId = Guid.NewGuid().ToString();
+        var facilityId = Guid.NewGuid().ToString();
+        await _scope.ServiceProvider.GetRequiredService<IFacilityManager>().CreateAsync(new Facility
+        {
+            FacilityId = facilityId,
+            FacilityName = $"Regen Retention Test {facilityId}",
+            TimeZone = "America/Chicago",
+            ScheduledReports = new ScheduledReportModel { Daily = new string[] { }, Weekly = new string[] { }, Monthly = new string[] { } }
+        }, CancellationToken.None);
+
+        var handler = new StubHttpMessageHandler(new HttpResponseMessage
+        {
+            StatusCode = HttpStatusCode.OK,
+            Content = new StringContent(scheduleJson(reportId))
+        });
+        typeof(FacilityController).GetField("_httpClient", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?.SetValue(_controller, new StubHttpClientFactory(new HttpClient(handler)));
+
+        return (facilityId, reportId);
     }
 
     private class StubHttpMessageHandler : HttpMessageHandler
@@ -532,6 +782,19 @@ public class FacilityControllerTests : IDisposable
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             return Task.FromResult(_response);
+        }
+    }
+
+    // Never answers: the request ends only when the token it was sent with is cancelled.
+    private class WaitingHttpMessageHandler : HttpMessageHandler
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new InvalidOperationException("unreachable");
         }
     }
 

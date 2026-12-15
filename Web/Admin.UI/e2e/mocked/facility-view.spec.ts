@@ -8,6 +8,8 @@ import { measureDefinitions } from '../fixtures/measure-defs';
 import { IPagedReportSchedule, IReportSchedule } from '../../src/app/interfaces/report/report-schedule.interface';
 
 const RESTORE_BLOCKED = 'Reports deleted mid flight cannot be restored.';
+const RERUN_BLOCKED_SCRUBBED = 'This report cannot be rerun: its clinical data has been removed.';
+const RERUN_BLOCKED_PENDING = 'This report cannot be rerun: its clinical data is pending deletion.';
 
 const facility = testFacilities[0];
 const facilityId = facility.facilityId;
@@ -240,4 +242,39 @@ test('the Org Locations tab loads its mappings only once opened', async ({ page,
   // Cell-scoped: the alias "SURG" is also a substring of its row's other columns.
   await expect(page.getByRole('cell', { name: locationMappings[0].locationName!, exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: locationMappings[1].locationAlias!, exact: true })).toBeVisible();
+});
+
+// LEGLINK-1216: the report stays in the list with its status; only its clinical data is going or gone.
+test('a report whose clinical data is going or gone says so and cannot be rerun', async ({ page, api }) => {
+  const rows: IReportSchedule[] = [
+    { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000041', facilityId, retentionStatus: 'Scrubbed' },
+    { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000042', facilityId, retentionStatus: 'PendingDeletion' },
+    { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000043', facilityId, retentionStatus: 'None' },
+  ];
+  mockFacilityView(api, pagedReportSchedules(rows));
+
+  const view = new FacilityViewPage(page);
+  await view.goto(facilityId);
+
+  const scrubbedRow = view.reportRow(rows[0].id);
+  const pendingRow = view.reportRow(rows[1].id);
+  const untouchedRow = view.reportRow(rows[2].id);
+
+  // The schedule status is still there, with the retention badge beside it.
+  await expect(scrubbedRow).toContainText('Submitted');
+  await expect(scrubbedRow.getByTestId('retention-status')).toHaveText('Clinical data removed');
+  await expect(pendingRow.getByTestId('retention-status')).toHaveText('Clinical data pending deletion');
+  await expect(untouchedRow.getByTestId('retention-status')).toHaveCount(0);
+
+  await expect(scrubbedRow.getByRole('button', { name: RERUN_BLOCKED_SCRUBBED })).toBeDisabled();
+  await expect(pendingRow.getByRole('button', { name: RERUN_BLOCKED_PENDING })).toBeDisabled();
+  await expect(untouchedRow.getByRole('button', { name: /Rerun/ })).toBeEnabled();
+  await expect(untouchedRow.getByTestId('rerun-control')).not.toHaveAttribute('tabindex');
+
+  // The button is disabled, so the reason is on the wrapper, which a keyboard user can focus.
+  const wrapper = pendingRow.getByTestId('rerun-control');
+  await expect(wrapper).toHaveAttribute('tabindex', '0');
+  await expect(wrapper).toHaveAttribute('aria-label', RERUN_BLOCKED_PENDING);
+  await wrapper.hover();
+  await expect(page.locator('.mat-mdc-tooltip-surface')).toHaveText(RERUN_BLOCKED_PENDING);
 });

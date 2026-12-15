@@ -13,6 +13,13 @@
 html, body { height: calc(100vh - 64px); }
 body { background-color: #F5F5F5; margin: 0; font-family: Roboto, "Helvetica Neue", sans-serif; }
 
+// A disabled action has to look unavailable, not only do nothing when clicked. Here rather than in
+// styles/core.scss, which most component stylesheets import and would each carry a copy of.
+.link-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 $color-variants: primary, secondary, tertiary, error, success, warning;
 
 :root {

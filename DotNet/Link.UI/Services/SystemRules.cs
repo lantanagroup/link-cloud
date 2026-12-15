@@ -37,7 +37,7 @@ public static class SystemRules
     private static readonly string[] AddressLabels =
     [
         "Account", "Audit", "Census", "Data acquisition", "MeasureEval", "Mock DMRP", "Normalization",
-        "Notification", "Admin.BFF", "Query dispatch", "Report", "Submission", "Tenant", "Terminology", "Validation"
+        "Admin.BFF", "Query dispatch", "Report", "Submission", "Tenant", "Terminology", "Validation"
     ];
 
     public static string? CheckUserQuery(UserQuery? query, bool numericOnly, out UserQuery value)
@@ -262,7 +262,6 @@ public static class SystemRules
             registry.MeasureServiceUrl,
             registry.MockDmrpApiUrl,
             registry.NormalizationServiceUrl,
-            registry.NotificationServiceUrl,
             registry.AdminBffServiceUrl,
             registry.QueryDispatchServiceUrl,
             registry.ReportServiceUrl,

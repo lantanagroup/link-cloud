@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.models;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.Severity;
@@ -42,4 +43,11 @@ public class FindingDto {
     private List<String> categoryIds;
 
     private String governingCategoryId;
+
+    /**
+     * The severity the check emitted, set whatever the response settings say, so internal reporting can judge a
+     * finding by it. Never serialized.
+     */
+    @JsonIgnore
+    private Severity emittedSeverity;
 }

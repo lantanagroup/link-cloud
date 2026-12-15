@@ -10,12 +10,24 @@
     var trendTotal = activity.Trend.Where(day => day.Reachable).Sum(day => day.Count);
     var trendKnown = activity.Trend.Any(day => day.Reachable);
     var origin = ReturnUrlRules.Here(Context.Request);
+    var showAutomationLinks = Model.AutomationVisible && Model.ShowAutomationEntry;
+    var stuckCount = Model.StuckReportCount;
+    var stuckNoun = stuckCount == 1 ? "1 report is stuck." : $"{stuckCount} reports are stuck.";
+    var stuckPronoun = stuckCount == 1 ? "It has" : "They have";
 }
 
 <div id="homeOverview">
     @if (!facilities.Reachable)
     {
         <div class="alert alert-warning">@facilities.Message</div>
+    }
+    @if (stuckCount > 0)
+    {
+        <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2" role="status">
+            <strong>@stuckNoun</strong>
+            <span>@stuckPronoun not finished long after the reporting period ended. A stuck report is never removed by retention until it finishes, or is aborted or cleaned up.</span>
+            <a asp-controller="Reports" asp-action="Index" asp-route-stuck="true">View stuck reports</a>
+        </div>
     }
     <div class="row g-3 mb-3">
         <div class="col-6 col-md-4 col-xl-2">
@@ -191,7 +203,7 @@
         <div class="col-12">
             <div class="au-card card mb-0">
                 <div class="card-header d-flex justify-content-between align-items-center">
-                    @if (Model.AutomationVisible)
+                    @if (showAutomationLinks)
                     {
                         <a class="home-card-link" asp-controller="Metrics" asp-action="Index">Service health</a>
                         <a class="btn btn-sm btn-au-link" asp-controller="Metrics" asp-action="Index">Open</a>
@@ -203,7 +215,7 @@
                     }
                 </div>
                 <div class="card-body">
-                    @if (Model.AutomationVisible)
+                    @if (showAutomationLinks)
                     {
                         if (!pulse.Reachable)
                         {
@@ -223,7 +235,7 @@
                         {
                             <span class="text-muted">@health.Message</span>
                         }
-                        @if (Model.AutomationVisible)
+                        @if (showAutomationLinks)
                         {
                             if (health.ApiHealthReachable)
                             {
@@ -274,7 +286,7 @@
             </div>
         </div>
 
-        @if (Model.AutomationVisible)
+        @if (showAutomationLinks)
         {
             var runs = Model.Runs;
             <div class="col-12 col-lg-6">

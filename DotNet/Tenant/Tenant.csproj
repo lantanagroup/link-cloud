@@ -35,6 +35,7 @@
 		<PackageReference Include="Quartz.Extensions.Hosting" />
 		<PackageReference Include="Serilog.AspNetCore" />
 		<PackageReference Include="Serilog.Enrichers.Span" />
+		<PackageReference Include="Serilog.Enrichers.Environment" />
 		<PackageReference Include="Serilog.Exceptions" />
 		<PackageReference Include="Serilog.Expressions" />
 		<PackageReference Include="Serilog.Sinks.Grafana.Loki" />

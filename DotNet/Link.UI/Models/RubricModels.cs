@@ -26,6 +26,9 @@ public sealed class RubricEnvelope<T>
 {
     public int Status { get; set; }
     public string? Message { get; set; }
+
+    /// <summary>Problem Details detail. Used when <see cref="Message"/> is empty.</summary>
+    public string? Detail { get; set; }
     public T? Data { get; set; }
     public List<string>? Errors { get; set; }
 }

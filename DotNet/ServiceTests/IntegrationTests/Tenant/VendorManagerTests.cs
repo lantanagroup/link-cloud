@@ -324,12 +324,92 @@ public class VendorManagerTests : IDisposable
             Authentication = new VendorAuthenticationSettings { SigningKeySecretId = "epic-signing-key" }
         });
 
-        await _vendorManager.UpdateVendorAsync(vendor.Id, new VendorModel { Name = "Renamed Vendor" });
+        await _vendorManager.UpdateVendorAsync(vendor.Id, new VendorModel { Name = $"Renamed-{Guid.NewGuid():N}" });
 
         var persisted = await _dbContext.Vendors
             .AsNoTracking()
             .SingleAsync(v => v.Id == vendor.Id);
 
+        Assert.Equal("epic-signing-key", persisted.Authentication?.SigningKeySecretId);
+    }
+
+    /// <summary>
+    /// A create refuses a name another vendor has, and a rename has to as well: otherwise two
+    /// vendors end up indistinguishable in every list that shows them by name.
+    /// </summary>
+    [Fact]
+    public async Task UpdateVendor_ToANameAnotherVendorHas_ThrowsAndKeepsItsOwnName()
+    {
+        var taken = await CreateVendorAsync();
+        var vendor = await CreateVendorAsync();
+        var originalName = vendor.Name;
+
+        var exception = await Assert.ThrowsAsync<VendorNameInUseException>(
+            () => _vendorManager.UpdateVendorAsync(vendor.Id, new VendorModel { Name = taken.Name }));
+
+        Assert.Contains(taken.Name, exception.Message);
+        Assert.Equal(originalName, await VendorNameAsync(vendor.Id));
+    }
+
+    /// <summary>
+    /// The refusal is about the name alone, so nothing else in the same request is saved either.
+    /// </summary>
+    [Fact]
+    public async Task UpdateVendor_ToANameAnotherVendorHas_DoesNotSaveTheAuthenticationEither()
+    {
+        var taken = await CreateVendorAsync();
+        var vendor = await CreateVendorAsync();
+
+        //read now: the helper's vendor is the instance this context tracks, so its Name would
+        //follow an assignment the manager made.
+        var originalName = vendor.Name;
+
+        await Assert.ThrowsAsync<VendorNameInUseException>(
+            () => _vendorManager.UpdateVendorAsync(vendor.Id, new VendorModel
+            {
+                Name = taken.Name,
+                Authentication = new VendorAuthenticationSettings { SigningKeySecretId = "epic-signing-key" }
+            }));
+
+        //saved again through the same context, as a later request in the same scope would: a
+        //refusal that had already assigned the new values would write them here.
+        await _dbContext.SaveChangesAsync();
+
+        var persisted = await _dbContext.Vendors
+            .AsNoTracking()
+            .SingleAsync(v => v.Id == vendor.Id);
+
+        Assert.Equal(originalName, persisted.Name);
+        Assert.Null(persisted.Authentication);
+    }
+
+    /// <summary>
+    /// Duplicates made before the rule existed are still there. A save that keeps the name is not a
+    /// rename, so either of them can still be edited - and renamed apart, which is how the
+    /// duplicate gets fixed.
+    /// </summary>
+    [Fact]
+    public async Task UpdateVendor_KeepingANameItAlreadySharesWithAnother_StillSaves()
+    {
+        var first = await CreateVendorAsync();
+        var second = new Vendor { Id = Guid.NewGuid(), Name = first.Name };
+        await _dbContext.Vendors.AddAsync(second);
+        await _dbContext.SaveChangesAsync();
+
+        await _vendorManager.UpdateVendorAsync(second.Id, new VendorModel
+        {
+            Name = second.Name,
+            Authentication = new VendorAuthenticationSettings { SigningKeySecretId = "epic-signing-key" }
+        });
+
+        var renamedApart = $"Renamed-{Guid.NewGuid():N}";
+        await _vendorManager.UpdateVendorAsync(second.Id, new VendorModel { Name = renamedApart });
+
+        var persisted = await _dbContext.Vendors
+            .AsNoTracking()
+            .SingleAsync(v => v.Id == second.Id);
+
+        Assert.Equal(renamedApart, persisted.Name);
         Assert.Equal("epic-signing-key", persisted.Authentication?.SigningKeySecretId);
     }
 

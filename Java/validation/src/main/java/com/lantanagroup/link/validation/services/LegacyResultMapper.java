@@ -52,6 +52,10 @@ public class LegacyResultMapper {
             result.setPatientId(patientId);
             result.setReportId(reportId);
             result.setCategories(toCategories(finding.getCategoryIds(), categoriesById));
+            // Only a reported finding is saved under its check, so the drill-down lists what the count counted.
+            if (ReportedRubricFindings.isReported(finding)) {
+                result.setCheckId(finding.getCheckId());
+            }
             results.add(result);
         }
         return new BridgeOutcome(results, interpretation);

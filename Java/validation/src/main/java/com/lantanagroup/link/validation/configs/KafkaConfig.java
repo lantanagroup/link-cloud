@@ -10,13 +10,20 @@ import com.lantanagroup.link.shared.kafka.Properties;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecoverer;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecovererFactory;
 import com.lantanagroup.link.shared.kafka.Topics;
+import com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdated;
+import com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdatedKey;
+import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckComplete;
+import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckRequested;
+import com.lantanagroup.link.shared.kafka.retention.RetentionCompletionProducer;
+import com.lantanagroup.link.shared.kafka.retention.RetentionParticipantRecoverers;
 import com.lantanagroup.link.validation.records.ReadyForValidation;
 import com.lantanagroup.link.validation.records.ShadowCompareEvent;
 import com.lantanagroup.link.validation.records.ValidationComplete;
+import com.lantanagroup.link.validation.services.RetentionCheckRequestedConsumer;
 import com.lantanagroup.link.validation.services.ShadowValidationConsumer;
-import io.opentelemetry.instrumentation.kafkaclients.v2_6.TracingConsumerInterceptor;
-import io.opentelemetry.instrumentation.kafkaclients.v2_6.TracingProducerInterceptor;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
+import com.lantanagroup.link.validation.services.ValidationStageFailurePublisher;
+import io.opentelemetry.instrumentation.kafkaclients.v2_6.KafkaTelemetry;
+import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.serialization.*;
@@ -40,6 +47,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -72,7 +80,11 @@ public class KafkaConfig {
                 Topics.READY_FOR_VALIDATION, new JsonDeserializer<>(ReadyForValidation.Key.class, objectMapper),
                 Topics.READY_FOR_VALIDATION_RETRY, new JsonDeserializer<>(ReadyForValidation.Key.class, objectMapper),
                 Topics.READY_FOR_VALIDATION_ERROR, new JsonDeserializer<>(ReadyForValidation.Key.class, objectMapper),
-                ShadowCompareEvent.TOPIC, new StringDeserializer());
+                ShadowCompareEvent.TOPIC, new StringDeserializer(),
+                // Keyed by the cleanup id, a plain string. A topic with no entry here reads as null.
+                Topics.RETENTION_CHECK_REQUESTED, new StringDeserializer(),
+                Topics.RETENTION_CHECK_REQUESTED_RETRY, new StringDeserializer(),
+                Topics.RETENTION_CHECK_REQUESTED_ERROR, new StringDeserializer());
         return new ErrorHandlingDeserializer<>(
                 new DelegatingByTopicDeserializer(byPattern(deserializers), new VoidDeserializer()));
     }
@@ -83,7 +95,14 @@ public class KafkaConfig {
                 Topics.READY_FOR_VALIDATION, new JsonDeserializer<>(ReadyForValidation.class, objectMapper),
                 Topics.READY_FOR_VALIDATION_RETRY, new JsonDeserializer<>(ReadyForValidation.class, objectMapper),
                 Topics.READY_FOR_VALIDATION_ERROR, new JsonDeserializer<>(ReadyForValidation.class, objectMapper),
-                ShadowCompareEvent.TOPIC, new JsonDeserializer<>(ShadowCompareEvent.class, objectMapper));
+                ShadowCompareEvent.TOPIC, new JsonDeserializer<>(ShadowCompareEvent.class, objectMapper),
+                // Built from the Spring ObjectMapper: Report writes PascalCase names, and only that mapper's
+                // case-insensitive settings read them (dev-docs/retention-events.md).
+                Topics.RETENTION_CHECK_REQUESTED, new JsonDeserializer<>(RetentionCheckRequested.class, objectMapper),
+                Topics.RETENTION_CHECK_REQUESTED_RETRY,
+                new JsonDeserializer<>(RetentionCheckRequested.class, objectMapper),
+                Topics.RETENTION_CHECK_REQUESTED_ERROR,
+                new JsonDeserializer<>(RetentionCheckRequested.class, objectMapper));
         return new ErrorHandlingDeserializer<>(
                 new DelegatingByTopicDeserializer(byPattern(deserializers), new VoidDeserializer()));
     }
@@ -93,9 +112,10 @@ public class KafkaConfig {
             KafkaProperties properties,
             ObjectProvider<SslBundles> sslBundles,
             Deserializer<?> keyDeserializer,
-            Deserializer<?> valueDeserializer) {
+            Deserializer<?> valueDeserializer,
+            KafkaTelemetry kafkaTelemetry) {
         Map<String, Object> consumerProperties = properties.buildConsumerProperties(sslBundles.getIfAvailable());
-        consumerProperties.put(ConsumerConfig.INTERCEPTOR_CLASSES_CONFIG, TracingConsumerInterceptor.class.getName());
+        consumerProperties.putAll(kafkaTelemetry.consumerInterceptorConfigProperties());
         return new DefaultKafkaConsumerFactory<>(consumerProperties, keyDeserializer, valueDeserializer);
     }
 
@@ -104,6 +124,7 @@ public class KafkaConfig {
         Map<Class<?>, Serializer<?>> serializers = Map.of(
                 String.class, new StringSerializer(),
                 ReadyForValidation.Key.class, getJsonSerializer(objectMapper, ReadyForValidation.Key.class),
+                ReportStatusUpdatedKey.class, getJsonSerializer(objectMapper, ReportStatusUpdatedKey.class),
                 // A record whose key fails to deserialize carries raw bytes, and those bytes are what the
                 // dead-letter publisher must write. Without this delegate the publication throws and the
                 // container redelivers the record forever, blocking the partition.
@@ -117,8 +138,12 @@ public class KafkaConfig {
         Map<Class<?>, Serializer<?>> serializers = Map.of(
                 String.class, new StringSerializer(),
                 ValidationComplete.class, getJsonSerializer(objectMapper, ValidationComplete.class),
+                ReportStatusUpdated.class, getJsonSerializer(objectMapper, ReportStatusUpdated.class),
                 ReadyForValidation.class, getJsonSerializer(objectMapper, ReadyForValidation.class),
                 ShadowCompareEvent.class, getJsonSerializer(objectMapper, ShadowCompareEvent.class),
+                RetentionCheckComplete.class, getJsonSerializer(objectMapper, RetentionCheckComplete.class),
+                // The request itself is written again when the recoverer moves it to -Retry or -Error.
+                RetentionCheckRequested.class, getJsonSerializer(objectMapper, RetentionCheckRequested.class),
                 // A record that fails deserialization reaches the dead-letter publisher as the raw byte[]
                 // that could not be parsed — there is no bound type to serialize. Without this delegate the
                 // publication throws, DefaultErrorHandler cannot recover, and the container redelivers the
@@ -137,10 +162,11 @@ public class KafkaConfig {
             ObjectProvider<SslBundles> sslBundles,
             Serializer<K> keySerializer,
             Serializer<V> valueSerializer,
+            KafkaTelemetry kafkaTelemetry,
             Map<String, Object> customProperties) {
         Map<String, Object> producerProperties = new HashMap<>(properties.buildProducerProperties(sslBundles.getIfAvailable()));
         producerProperties.putAll(customProperties);
-        producerProperties.put(ProducerConfig.INTERCEPTOR_CLASSES_CONFIG, TracingProducerInterceptor.class.getName());
+        producerProperties.putAll(kafkaTelemetry.producerInterceptorConfigProperties());
         return new DefaultKafkaProducerFactory<>(producerProperties, keySerializer, valueSerializer);
     }
 
@@ -149,8 +175,9 @@ public class KafkaConfig {
             KafkaProperties properties,
             ObjectProvider<SslBundles> sslBundles,
             Serializer<?> keySerializer,
-            Serializer<?> valueSerializer) {
-        return getProducerFactory(properties, sslBundles, keySerializer, valueSerializer, Map.of());
+            Serializer<?> valueSerializer,
+            KafkaTelemetry kafkaTelemetry) {
+        return getProducerFactory(properties, sslBundles, keySerializer, valueSerializer, kafkaTelemetry, Map.of());
     }
 
     @Bean
@@ -158,10 +185,16 @@ public class KafkaConfig {
             KafkaProperties properties,
             ObjectProvider<SslBundles> sslBundles,
             Serializer<?> keySerializer,
-            Serializer<?> valueSerializer) {
+            Serializer<?> valueSerializer,
+            KafkaTelemetry kafkaTelemetry) {
         Map<String, Object> overrides = new HashMap<>();
         overrides.put(ProducerConfig.COMPRESSION_TYPE_CONFIG, "zstd");
-        return new KafkaTemplate<>(getProducerFactory(properties, sslBundles, keySerializer, valueSerializer, overrides));
+        return new KafkaTemplate<>(getProducerFactory(properties,
+                                                      sslBundles,
+                                                      keySerializer,
+                                                      valueSerializer,
+                                                      kafkaTelemetry,
+                                                      overrides));
     }
 
     @Bean
@@ -169,8 +202,14 @@ public class KafkaConfig {
             KafkaProperties properties,
             ObjectProvider<SslBundles> sslBundles,
             Serializer<?> keySerializer,
-            Serializer<?> valueSerializer) {
-        return new KafkaTemplate<>(getProducerFactory(properties, sslBundles, keySerializer, valueSerializer, Map.of()));
+            Serializer<?> valueSerializer,
+            KafkaTelemetry kafkaTelemetry) {
+        return new KafkaTemplate<>(getProducerFactory(properties,
+                                                      sslBundles,
+                                                      keySerializer,
+                                                      valueSerializer,
+                                                      kafkaTelemetry,
+                                                      Map.of()));
     }
 
     @Bean
@@ -178,10 +217,17 @@ public class KafkaConfig {
             KafkaProperties properties,
             ObjectProvider<SslBundles> sslBundles,
             Serializer<String> keySerializer,
-            Serializer<String> valueSerializer) {
-        return new KafkaTemplate<>(getProducerFactory(properties, sslBundles, keySerializer, valueSerializer, Map.of(
-                ProducerConfig.MAX_BLOCK_MS_CONFIG, Properties.MAX_BLOCK_MS_CONFIG,
-                ProducerConfig.RETRIES_CONFIG, 0)));
+            Serializer<String> valueSerializer,
+            KafkaTelemetry kafkaTelemetry) {
+        return new KafkaTemplate<>(getProducerFactory(properties,
+                                                      sslBundles,
+                                                      keySerializer,
+                                                      valueSerializer,
+                                                      kafkaTelemetry,
+                                                      Map.of(ProducerConfig.MAX_BLOCK_MS_CONFIG,
+                                                             Properties.MAX_BLOCK_MS_CONFIG,
+                                                             ProducerConfig.RETRIES_CONFIG,
+                                                             0)));
     }
 
     // ============================== Retry Infrastructure ==============================
@@ -201,8 +247,10 @@ public class KafkaConfig {
             KafkaTemplate<?, ?> kafkaTemplate,
             String retryTopic,
             String errorTopic,
-            KafkaRetryConfig retryConfig) {
-        return RetryTopicRecovererFactory.create(kafkaTemplate, retryTopic, errorTopic, retryConfig, NON_RETRYABLE);
+            KafkaRetryConfig retryConfig,
+            BiConsumer<ConsumerRecord<?, ?>, Exception> onDeadLetter) {
+        return RetryTopicRecovererFactory.create(
+                kafkaTemplate, retryTopic, errorTopic, retryConfig, NON_RETRYABLE, onDeadLetter);
     }
 
     // Shadow comparison runs on its own container and consumer group, so its pace, lag, and failures
@@ -233,14 +281,38 @@ public class KafkaConfig {
     public ConsumerRecordRecoverer readyForValidationRecoverer(
             @Qualifier("compressedKafkaTemplate")
             KafkaTemplate<?, ?> kafkaTemplate,
-            KafkaRetryConfig retryConfig) {
+            KafkaRetryConfig retryConfig,
+            ValidationStageFailurePublisher validationStageFailurePublisher) {
 
+        // onDeadLetter runs only after a durable publish to ReadyForValidation-Error.
+        // Deserialization failures use deadLetterPublishingRecoverer instead and have no report or
+        // patient id, so they do not publish a status event.
         return createRetryTopicRecoverer(
                 kafkaTemplate,
                 Topics.READY_FOR_VALIDATION_RETRY,
                 Topics.READY_FOR_VALIDATION_ERROR,
-                retryConfig
+                retryConfig,
+                validationStageFailurePublisher::publishFinalFailure
         );
+    }
+
+    @Bean
+    public RetentionCompletionProducer retentionCompletionProducer(
+            @Qualifier("defaultKafkaTemplate") KafkaTemplate<String, RetentionCheckComplete> template) {
+        return new RetentionCompletionProducer(
+                RetentionCheckRequestedConsumer.SERVICE_NAME,
+                RetentionCheckRequestedConsumer.FAILURE_DESCRIPTION,
+                template);
+    }
+
+    @Bean
+    public ConsumerRecordRecoverer retentionCheckRequestedRecoverer(
+            @Qualifier("compressedKafkaTemplate")
+            KafkaTemplate<?, ?> kafkaTemplate,
+            KafkaRetryConfig retryConfig,
+            RetentionCompletionProducer completionProducer) {
+
+        return RetentionParticipantRecoverers.create(kafkaTemplate, retryConfig, NON_RETRYABLE, completionProducer);
     }
 
     @Bean
@@ -249,7 +321,7 @@ public class KafkaConfig {
         return RetryTopicConfigurationBuilder
                 .newInstance()
                 .concurrency(1)
-                .includeTopics(List.of(Topics.READY_FOR_VALIDATION))
+                .includeTopics(List.of(Topics.READY_FOR_VALIDATION, Topics.RETENTION_CHECK_REQUESTED))
                 .retryTopicSuffix("-Retry")
                 .dltSuffix("-Error")
                 .notRetryOn(DeserializationException.class)

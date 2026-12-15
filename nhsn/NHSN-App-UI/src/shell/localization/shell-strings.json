@@ -19,7 +19,7 @@
       "facilityName": "Facility Name",
       "jwtIssuer": "JWT Issuer",
       "jwtKeyId": "JWT Key ID (kid)",
-      "jwtKeyIdPlaceholder": "Certificate thumbprint / key id",
+      "jwtKeyIdPlaceholder": "Key id (optional)",
       "jwtPrivateKeyPem": "JWT Private Key PEM",
       "jwtPrivateKeyPlaceholder": "-----BEGIN PRIVATE KEY-----"
     },

@@ -31,7 +31,7 @@ public sealed class FacilityTestLookup
                 return FacilityTestRead.Known(false);
             if (!response.IsSuccessStatusCode || response.Body is null)
                 return FacilityTestRead.Miss;
-            return FacilityTestRead.Known(response.Body.IsTest);
+            return FacilityTestRead.Known(response.Body.IsTest == true);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -115,6 +115,44 @@ public sealed class FacilityTestLookup
     }
 
     /// <summary>
+    /// One paged Tenant search for a five-digit value. Deleted facilities stay in the page,
+    /// because their report schedules still exist. The page is bounded. An exact facility id
+    /// on that page wins. Otherwise one exact org id wins.
+    /// </summary>
+    public async Task<FacilityOrgResolution> ResolveOrgIdAsync(string? value, CancellationToken cancellationToken)
+    {
+        var term = value?.Trim() ?? "";
+        try
+        {
+            var response = await _facilities.SearchFacilitiesPageAsync(
+                search: term,
+                pageSize: FacilityLabelRules.OrgSearchPageSize,
+                pageNumber: 1,
+                includeDeleted: true,
+                cancellationToken: cancellationToken);
+            if (response.StatusCode == StatusCodes.Status204NoContent
+                || (response.IsSuccessStatusCode && (response.Body is null || response.Body.Records.Count == 0)))
+            {
+                return FacilityOrgResolution.None(term);
+            }
+
+            if (!response.IsSuccessStatusCode || response.Body is null)
+                return FacilityOrgResolution.Unreachable();
+
+            return FacilityOrgResolution.FromPage(term, response.Body.Records);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Facility org id search could not be read.");
+            return FacilityOrgResolution.Unreachable();
+        }
+    }
+
+    /// <summary>
     /// Chooses the facility set for a Reports or Logs page.
     /// With automation disabled the page is the caller's normal query and nothing is dropped.
     /// </summary>
@@ -187,14 +225,23 @@ public sealed class FacilityTestIndex
 
     private readonly HashSet<string> _testIds;
     private readonly HashSet<string>? _knownIds;
+    private readonly Dictionary<string, FacilityFlag> _rows;
 
-    private FacilityTestIndex(bool reachable, IReadOnlyList<string> ids, bool truncated, IEnumerable<string>? knownIds = null)
+    private FacilityTestIndex(
+        bool reachable,
+        IReadOnlyList<string> ids,
+        bool truncated,
+        IEnumerable<string>? knownIds = null,
+        IReadOnlyDictionary<string, FacilityFlag>? rows = null)
     {
         Reachable = reachable;
         Ids = ids;
         Truncated = truncated;
         _testIds = new HashSet<string>(ids, StringComparer.OrdinalIgnoreCase);
         _knownIds = knownIds is null ? null : new HashSet<string>(knownIds, StringComparer.OrdinalIgnoreCase);
+        _rows = rows is null
+            ? new Dictionary<string, FacilityFlag>(StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, FacilityFlag>(rows, StringComparer.OrdinalIgnoreCase);
     }
 
     public bool Reachable { get; }
@@ -213,17 +260,37 @@ public sealed class FacilityTestIndex
     public bool IsMissing(string? facilityId) =>
         _knownIds is not null && !string.IsNullOrWhiteSpace(facilityId) && !_knownIds.Contains(facilityId.Trim());
 
+    /// <summary>
+    /// Org id and name when Tenant returned them. The facility id when the lookup missed or the org id is empty.
+    /// </summary>
+    public string Label(string? facilityId)
+    {
+        if (string.IsNullOrWhiteSpace(facilityId))
+            return "";
+
+        var id = facilityId.Trim();
+        if (!Reachable || !_rows.TryGetValue(id, out var flag))
+            return id;
+
+        return FacilityLabelRules.Text(id, flag.NhsnOrgId, flag.FacilityName);
+    }
+
     public static FacilityTestIndex FromFlags(IEnumerable<FacilityFlag> flags)
     {
-        var ids = flags
-            .Where(flag => flag.IsTest && !string.IsNullOrWhiteSpace(flag.FacilityId))
+        var rows = new Dictionary<string, FacilityFlag>(StringComparer.OrdinalIgnoreCase);
+        foreach (var flag in flags)
+        {
+            if (string.IsNullOrWhiteSpace(flag.FacilityId))
+                continue;
+            rows.TryAdd(flag.FacilityId.Trim(), flag);
+        }
+
+        var ids = rows.Values
+            .Where(flag => flag.IsTest)
             .Select(flag => flag.FacilityId.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        var known = flags
-            .Where(flag => !string.IsNullOrWhiteSpace(flag.FacilityId))
-            .Select(flag => flag.FacilityId.Trim());
-        return new FacilityTestIndex(true, ids, false, known);
+        return new FacilityTestIndex(true, ids, false, rows.Keys, rows);
     }
 
     public static FacilityTestIndex FromIds(IReadOnlyList<string> ids, bool truncated) =>
@@ -248,4 +315,65 @@ public sealed class FacilityPageScope
     public bool Truncated { get; init; }
 
     public string? EmptyNote { get; init; }
+}
+
+/// <summary>
+/// Result of one bounded facility search for a five-digit NHSN org id.
+/// <see cref="Matched"/> means <see cref="FacilityId"/> is the id to pass to Report.
+/// </summary>
+public sealed class FacilityOrgResolution
+{
+    public bool Reachable { get; init; }
+
+    public string? FacilityId { get; init; }
+
+    public string? Note { get; init; }
+
+    public bool Matched => Reachable && !string.IsNullOrWhiteSpace(FacilityId) && string.IsNullOrWhiteSpace(Note);
+
+    public static FacilityOrgResolution Unreachable() => new()
+    {
+        Reachable = false,
+        Note = "The facility list could not be reached, so this NHSN Org ID was not resolved."
+    };
+
+    public static FacilityOrgResolution None(string term) => new()
+    {
+        Reachable = true,
+        Note = $"No facility has NHSN Org ID {term}."
+    };
+
+    public static FacilityOrgResolution FromPage(string term, IReadOnlyList<FacilityModel> records)
+    {
+        var rows = records.Where(row => !string.IsNullOrWhiteSpace(row.FacilityId)).ToList();
+        var exactId = rows.FirstOrDefault(row => string.Equals(row.FacilityId!.Trim(), term, StringComparison.OrdinalIgnoreCase));
+        if (exactId is not null)
+            return new FacilityOrgResolution { Reachable = true, FacilityId = exactId.FacilityId!.Trim() };
+
+        var exactOrg = rows
+            .Where(row => string.Equals(row.NhsnOrgId?.Trim(), term, StringComparison.Ordinal))
+            .ToList();
+        if (exactOrg.Count == 1)
+            return new FacilityOrgResolution { Reachable = true, FacilityId = exactOrg[0].FacilityId!.Trim() };
+
+        if (rows.Count == 1)
+            return new FacilityOrgResolution { Reachable = true, FacilityId = rows[0].FacilityId!.Trim() };
+
+        if (rows.Count == 0)
+            return None(term);
+
+        var candidates = exactOrg.Count > 1 ? exactOrg : rows;
+        var ids = candidates
+            .Select(row => row.FacilityId!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(FacilityLabelRules.OrgPickLimit)
+            .ToList();
+        var listed = string.Join(", ", ids);
+        var more = candidates.Count > ids.Count ? " More facilities matched than are listed." : "";
+        return new FacilityOrgResolution
+        {
+            Reachable = true,
+            Note = $"Several facilities match NHSN Org ID {term}. Enter one of these facility ids: {listed}.{more}"
+        };
+    }
 }

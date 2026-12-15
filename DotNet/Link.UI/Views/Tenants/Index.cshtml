@@ -11,19 +11,10 @@
             AutomationMarkRules.Real => "No real facilities.",
             _ => "No tenants found."
         };
-    Dictionary<string, string> PageRoute(int page, int size)
-    {
-        var route = new Dictionary<string, string> { ["pageSize"] = size.ToString() };
-        if (!string.IsNullOrWhiteSpace(Model.Search))
-            route["search"] = Model.Search;
-        if (Model.IncludeDeleted)
-            route["includeDeleted"] = "true";
-        if (scopeQuery is not null)
-            route["scope"] = scopeQuery;
-        if (page > 1)
-            route["page"] = page.ToString();
-        return route;
-    }
+    Dictionary<string, string> PageRoute(int page, int size) =>
+        TenantListRules.Route(Model.Search, Model.IncludeDeleted, scopeQuery, Model.SortBy, Model.SortOrder, page, size);
+    Dictionary<string, string> SortRoute(string column) =>
+        TenantListRules.Route(Model.Search, Model.IncludeDeleted, scopeQuery, column, TenantListRules.NextOrder(Model.SortBy, Model.SortOrder, column), 1, Model.PageSize);
 }
 
 <partial name="_BackButton" model="@(new BackLink(Url.Action("Index")!, "Back to tenants"))" />
@@ -45,10 +36,12 @@
         <form method="get" class="mb-3 lu-search" data-au-filter="300" data-au-target="tenantResults">
             <input type="hidden" name="page" value="1" />
             <input type="hidden" name="pageSize" value="@Model.PageSize" />
+            <input type="hidden" name="sortBy" value="@Model.SortBy" />
+            <input type="hidden" name="sortOrder" value="@Model.SortOrder" />
             <div class="row g-2 align-items-center">
             <div class="col-12 col-md-6">
                 <label class="visually-hidden" for="tenantSearch">Search facilities</label>
-                <input id="tenantSearch" type="search" name="search" value="@Model.Search" class="form-control" placeholder="Search facilities..." />
+                <input id="tenantSearch" type="search" name="search" value="@Model.Search" class="form-control" placeholder="Name, facility id, or NHSN org id" />
             </div>
             <div class="col-auto">
                 <button type="submit" class="btn btn-au-execute"><i class="bi bi-search me-1"></i>Search</button>
@@ -89,8 +82,9 @@
                 <table class="table table-sm table-hover align-middle mb-0">
                     <thead>
                         <tr>
-                            <th>Facility Id</th>
-                            <th>Name</th>
+                            <th><a asp-all-route-data="@SortRoute("FacilityId")">Facility ID</a></th>
+                            <th><a asp-all-route-data="@SortRoute("FacilityName")">Facility</a></th>
+                            <th><a asp-all-route-data="@SortRoute("NhsnOrgId")">NHSN Org ID</a></th>
                             <th>Status</th>
                         </tr>
                     </thead>
@@ -108,6 +102,7 @@
                                     <a class="btn btn-sm btn-au-link lu-icon-btn" asp-action="Facility" asp-route-id="@tenant.FacilityId" asp-route-returnUrl="@ReturnUrlRules.Here(Context.Request)" title="Configuration" aria-label="Configuration"><i class="bi bi-gear" aria-hidden="true"></i><span class="ms-1">Configuration</span></a>
                                 </span>
                             </td>
+                            <td>@(string.IsNullOrWhiteSpace(tenant.NhsnOrgId) ? "" : tenant.NhsnOrgId)</td>
                             <td>
                                 @if (tenant.IsDeleted)
                                 {
@@ -116,6 +111,8 @@
                                         <input type="hidden" name="search" value="@Model.Search" />
                                         <input type="hidden" name="page" value="@Model.Page" />
                                         <input type="hidden" name="pageSize" value="@Model.PageSize" />
+                                        <input type="hidden" name="sortBy" value="@Model.SortBy" />
+                                        <input type="hidden" name="sortOrder" value="@Model.SortOrder" />
                                         @if (Model.IncludeDeleted)
                                         {
                                             <input type="hidden" name="includeDeleted" value="true" />

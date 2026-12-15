@@ -378,7 +378,8 @@ public class HomeOverviewTests
         css.Should().Contain("grid-template-columns: auto minmax(0, 1fr) auto;");
         css.Should().Contain(".home-row-time { grid-column: 1 / -1; justify-self: start; }");
 
-        var gate = overview.IndexOf("@if (Model.AutomationVisible)", StringComparison.Ordinal);
+        overview.Should().Contain("PrimaryFacilityText(facilities, Model.AutomationVisible)");
+        var gate = overview.IndexOf("@if (showAutomationLinks)", StringComparison.Ordinal);
         var scope = overview.IndexOf("asp-route-scope=\"automation\"", StringComparison.Ordinal);
         var run = overview.IndexOf("asp-controller=\"Automation\" asp-action=\"Run\"", StringComparison.Ordinal);
         gate.Should().BeGreaterThan(0);
@@ -389,11 +390,53 @@ public class HomeOverviewTests
         var service = File.ReadAllText(RepoFile("DotNet/Link.UI/Services/HomeOverviewService.cs"));
         service.Should().Contain("_features.Value.AutomationEnabled");
         service.Should().Contain("CacheKey + \":off\"");
+        service.Should().Contain("WithoutAutomationEntry");
+        service.Should().Contain("SignInRequired");
         service.Should().Contain("FacilityTestLookup");
         service.Should().Contain("body.Test");
         service.Should().NotContain("AutomationOwnershipLookup");
         var options = File.ReadAllText(RepoFile("DotNet/Link.UI/Services/LinkUiFeatureOptions.cs"));
         options.Should().Contain("bool AutomationEnabled");
+    }
+
+    [Fact]
+    public void Hiding_automation_entry_keeps_facility_classification_and_drops_run_rows()
+    {
+        var cached = new HomeOverviewModel
+        {
+            AutomationVisible = true,
+            RealScope = "real",
+            Facilities = new FacilityCard { Reachable = true, Total = 3, Regular = 2, Automation = 1 },
+            Runs = new RunCard
+            {
+                Reachable = true,
+                ActiveCount = 4,
+                Active = [new HomeRunLine { Id = "run-1", Name = "nightly" }]
+            },
+            Issues =
+            [
+                new HomeIssue { Title = "Metrics are down", Href = "/Metrics" },
+                new HomeIssue { Title = "Reports are behind", Href = "/Reports" },
+                new HomeIssue { Title = "Owned facilities", Href = "/Tenants?scope=automation" }
+            ],
+            StuckReportCount = 2
+        };
+
+        var hidden = cached.WithoutAutomationEntry();
+
+        hidden.Should().NotBeSameAs(cached);
+        hidden.AutomationVisible.Should().BeTrue();
+        hidden.ShowAutomationEntry.Should().BeFalse();
+        hidden.RealScope.Should().Be("real");
+        hidden.Facilities.Regular.Should().Be(2);
+        hidden.Runs.Active.Should().BeEmpty();
+        hidden.Runs.ActiveCount.Should().Be(0);
+        hidden.Issues.Select(issue => issue.Href).Should().Equal("/Reports", "/Tenants?scope=automation");
+        hidden.StuckReportCount.Should().Be(2);
+        cached.StuckReportCount.Should().Be(2);
+        cached.Runs.Active.Should().ContainSingle();
+        cached.Issues.Should().HaveCount(3);
+        cached.ShowAutomationEntry.Should().BeTrue();
     }
 
     [Fact]

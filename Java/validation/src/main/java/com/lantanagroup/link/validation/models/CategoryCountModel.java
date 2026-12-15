@@ -13,4 +13,5 @@ public class CategoryCountModel {
     private boolean acceptable;
     private boolean submit;
     private long issues;
+    private String guidance;
 }

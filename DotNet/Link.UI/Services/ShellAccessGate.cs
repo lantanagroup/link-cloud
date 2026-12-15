@@ -20,11 +20,15 @@ public static class ShellAccessGate
         "Link UI could not confirm an Admin.BFF session. " +
         "Confirm ServiceRegistry:AdminBffServiceUrl is reachable and /api/user is available.";
 
+    public const string AutomationForbiddenMessage =
+        "Automation is limited to Link administrators.";
+
     public enum Decision
     {
         Continue,
         Unavailable,
-        RedirectToLogin
+        RedirectToLogin,
+        Forbidden
     }
 
     public static Decision Evaluate(
@@ -49,6 +53,9 @@ public static class ShellAccessGate
 
             if (!user.IsAuthenticated)
                 return Decision.RedirectToLogin;
+
+            if (AutomationSurface.IsAutomationPath(path) && !AutomationAccess.IsOperator(user))
+                return Decision.Forbidden;
 
             return Decision.Continue;
         }
@@ -88,13 +95,18 @@ public static class ShellAccessGate
         || path.StartsWithSegments("/api/report-batch-settings");
 
     /// <summary>
-    /// When anonymous access is off, native automation API routes are closed unless bearer
-    /// auth is enabled and the route is one of the bearer routes. A shell session does not
-    /// open them: no Link.UI page calls these routes.
+    /// Native automation API routes are closed unless bearer auth is enabled and the route
+    /// is one of the bearer routes. Anonymous access opens them only when sign-in is not
+    /// required. A shell session does not open them: no Link.UI page calls these routes.
     /// </summary>
-    public static bool IsClosedNativeApi(bool allowAnonymousAccess, bool apiBearerEnabled, PathString path)
+    public static bool IsClosedNativeApi(
+        bool allowAnonymousAccess,
+        bool requireBffSession,
+        bool apiBearerEnabled,
+        PathString path)
     {
-        if (allowAnonymousAccess || !IsNativeAutomationApi(path))
+        var anonymousOpensNativeApi = allowAnonymousAccess && !requireBffSession;
+        if (anonymousOpensNativeApi || !IsNativeAutomationApi(path))
             return false;
 
         return !(apiBearerEnabled && IsBearerProtectedApi(path));
@@ -102,12 +114,14 @@ public static class ShellAccessGate
 
     /// <summary>
     /// Paths that must render or redirect without a session: login/logout endpoints,
-    /// the post-logout landing, and static files. Hubs use the same sign-in rule as pages.
+    /// the post-login and post-logout landings, and static files. A trailing dotted segment on an
+    /// automation route is still that route. Hubs use the same sign-in rule as pages.
     /// </summary>
     public static bool IsSessionPublic(PathString path) =>
         IsAnonymousPublic(path)
         || path.StartsWithSegments("/Auth")
+        || SignInRules.IsLanding(path)
         || path.StartsWithSegments("/logout")
         || path.StartsWithSegments("/swagger")
-        || Path.HasExtension(path.Value);
+        || (Path.HasExtension(path.Value) && !AutomationSurface.IsAutomationPath(path));
 }

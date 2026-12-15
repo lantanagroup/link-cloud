@@ -37,6 +37,8 @@ variables:
   value: 'DotNet/Admin.BFF'
 
 steps:
+  - template: templates/resolve-release-version.yml
+
   # Pin the SDK the Dockerfiles build with; otherwise the hosted agent's newest SDK is used.
   - task: UseDotNet@2
     displayName: 'Use .NET 10 SDK'

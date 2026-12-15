@@ -8,6 +8,7 @@ using LantanaGroup.Link.Report.Application.Serialization;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Domain.Managers;
+using LantanaGroup.Link.Report.Jobs;
 using LantanaGroup.Link.Report.KafkaProducers;
 using LantanaGroup.Link.Report.Listeners;
 using LantanaGroup.Link.Report.Models;
@@ -45,11 +46,13 @@ using Serilog;
 using Serilog.Enrichers.Span;
 using Serilog.Exceptions;
 using System.Reflection;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddStandardEnvironmentConfiguration();
 
 RegisterServices(builder);
+builder.Services.AddApiProblemDetails();
 var app = builder.Build();
 SetupMiddleware(app);
 
@@ -104,6 +107,7 @@ static void RegisterServices(WebApplicationBuilder builder)
 
     string? connectionString = builder.Configuration.GetConnectionString("DatabaseConnection");
 
+    var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
     builder.Services.AddDbContext<ReportDbContext>((sp, options) =>
     {
         var querySettings = builder.Configuration.GetRequiredSection(nameof(EnhancedQueryLoggingSettings)).Get<EnhancedQueryLoggingSettings>();
@@ -114,13 +118,13 @@ static void RegisterServices(WebApplicationBuilder builder)
         if (querySettings != null && querySettings.EnableEnhancedQueryLogging)
         {
             var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
-            options.UseSqlServer(connectionString)
+            options.UseSqlServer(connectionString, configureSqlRetry)
                    .UseLoggerFactory(loggerFactory)
                    .EnableSensitiveDataLogging();
         }
         else
         {
-            options.UseSqlServer(connectionString);
+            options.UseSqlServer(connectionString, configureSqlRetry);
         }
     });
 
@@ -136,10 +140,13 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IKafkaConsumerFactory<string, PatientEventValue>, KafkaConsumerFactory<string, PatientEventValue>>();
     builder.Services.AddTransient<IKafkaConsumerFactory<string, ValidationCompleteValue>, KafkaConsumerFactory<string, ValidationCompleteValue>>();
     builder.Services.AddTransient<IKafkaConsumerFactory<PayloadSubmittedKey, PayloadSubmittedValue>, KafkaConsumerFactory<PayloadSubmittedKey, PayloadSubmittedValue>>();
+    builder.Services.AddTransient<IKafkaConsumerFactory<ReportStatusUpdatedKey, ReportStatusUpdatedValue>, KafkaConsumerFactory<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>();
     builder.Services.AddTransient<IKafkaConsumerFactory<Null, MeasureReportGeneratedValue>, KafkaConsumerFactory<Null, MeasureReportGeneratedValue>>();
     builder.Services.AddTransient<IKafkaConsumerFactory<ResourceKey, MappingOutcomeEvaluatedValue>, KafkaConsumerFactory<ResourceKey, MappingOutcomeEvaluatedValue>>();
     builder.Services.AddTransient<IKafkaConsumerFactory<string, RetentionCheckCompleteValue>,
                                   KafkaConsumerFactory<string, RetentionCheckCompleteValue>>();
+    builder.Services.AddTransient<IKafkaConsumerFactory<string, RetentionCheckRequestedValue>,
+                                  KafkaConsumerFactory<string, RetentionCheckRequestedValue>>();
 
     builder.Services.AddTransient<IRetryModelFactory, RetryModelFactory>();
 
@@ -150,6 +157,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IKafkaProducerFactory<string, GenerateReportValue>, KafkaProducerFactory<string, GenerateReportValue>>();
     builder.Services.AddTransient<IKafkaProducerFactory<string, ValidationCompleteValue>, KafkaProducerFactory<string, ValidationCompleteValue>>();
     builder.Services.AddTransient<IKafkaProducerFactory<PayloadSubmittedKey, PayloadSubmittedValue>, KafkaProducerFactory<PayloadSubmittedKey, PayloadSubmittedValue>>();
+    builder.Services.AddTransient<IKafkaProducerFactory<ReportStatusUpdatedKey, ReportStatusUpdatedValue>, KafkaProducerFactory<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>();
     builder.Services.AddTransient<IKafkaProducerFactory<string, AuditEventMessage>, KafkaProducerFactory<string, AuditEventMessage>>();
     builder.Services.AddTransient<IKafkaProducerFactory<Null, MeasureReportGeneratedValue>, KafkaProducerFactory<Null, MeasureReportGeneratedValue>>();
 
@@ -165,6 +173,10 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IKafkaProducerFactory<string, RetentionCheckCompleteValue>,
                                   KafkaProducerFactory<string, RetentionCheckCompleteValue>>();
 
+    // Republishes a failed RetentionCheckRequested onto its -Error and -Retry topics.
+    builder.Services.AddTransient<IKafkaProducerFactory<string, RetentionCheckRequestedValue>,
+                                  KafkaProducerFactory<string, RetentionCheckRequestedValue>>();
+
     builder.Services.AddTransient<IEntityRepository<ReportSchedule>, EntityRepository<ReportSchedule, ReportDbContext>>();
     builder.Services.AddTransient<IEntityRepository<ReportEntry>, EntityRepository<ReportEntry, ReportDbContext>>();
     builder.Services.AddTransient<IEntityRepository<ReportPopulation>, EntityRepository<ReportPopulation, ReportDbContext>>();
@@ -178,9 +190,19 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IReportPopulationManager, ReportPopulationManager>();
     builder.Services.AddTransient<IReportResourceManager, ReportResourceManager>();
     builder.Services.AddTransient<IReportEntryMappingOutcomeManager, ReportEntryMappingOutcomeManager>();
+    builder.Services.AddTransient<IReportStatusManager, ReportStatusManager>();
     builder.Services.TryAddSingleton(TimeProvider.System);
+    builder.Services.TryAddSingleton(StuckReportSettings.FromConfiguration(builder.Configuration));
     builder.Services.AddTransient<IRetentionCleanupManager, RetentionCleanupManager>();
     builder.Services.AddTransient<IRetentionEligibilityQuery, RetentionEligibilityQuery>();
+
+    // Report's own part in a retention cleanup, as one of its participants.
+    builder.Services.AddSingleton(RetentionParticipantSettings.FromConfiguration(builder.Configuration));
+    builder.Services.AddTransient<IReportRetentionScrubber, ReportRetentionScrubber>();
+    builder.Services.AddSingleton<RetentionCheckCompleteProducer>();
+    builder.Services.AddSingleton(sp => sp
+        .GetRequiredService<IKafkaProducerFactory<string, RetentionCheckCompleteValue>>()
+        .CreateProducer(new ProducerConfig()));
 
     builder.Services.AddPipelineAbortRegistry(builder.Configuration);
 
@@ -205,7 +227,8 @@ static void RegisterServices(WebApplicationBuilder builder)
     var kafkaHealthOptions = new KafkaHealthCheckConfiguration(kafkaConnection, serviceInformation.ServiceConfigName).GetHealthCheckOptions();
     builder.Services.AddHealthChecks()
         .AddCheck<DatabaseHealthCheck<ReportDbContext>>(HealthCheckNames.SqlServerDatabase)
-        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString());
+        .AddKafka(kafkaHealthOptions, HealthCheckType.Kafka.ToString())
+        .AddKafkaListenersHealthCheck(builder.Configuration);
 
     builder.Services.AddEndpointsApiExplorer();
     builder.Services.AddSwaggerGen(c =>
@@ -233,6 +256,10 @@ static void RegisterServices(WebApplicationBuilder builder)
         c.IncludeXmlComments(xmlPath);
         c.DocumentFilter<HealthChecksFilter>();
 
+        // Schedule summaries expose both enums named ReportStatus. Keep the existing schema ID.
+        var defaultSchemaId = c.SchemaGeneratorOptions.SchemaIdSelector;
+        c.CustomSchemaIds(type => type == typeof(LifecycleReportStatus) ? "LifecycleReportStatus" : defaultSchemaId(type));
+
         // IncludeXmlComments documents types, methods and properties but never enum members, so an enum
         // reaches the spec as a bare list of integers. This adds their names and documentation.
         c.SchemaFilter<EnumDescriptionSchemaFilter>();
@@ -245,13 +272,16 @@ static void RegisterServices(WebApplicationBuilder builder)
             KafkaTopic.PatientEventRetry.GetStringValue(),
             KafkaTopic.GenerateReportRequestedRetry.GetStringValue(),
             KafkaTopic.PayloadSubmittedRetry.GetStringValue(),
+            KafkaTopic.ReportStatusUpdatedRetry.GetStringValue(),
             KafkaTopic.ValidationCompleteRetry.GetStringValue(),
             KafkaTopic.MappingOutcomeEvaluatedRetry.GetStringValue(),
             KafkaTopic.RetentionCheckCompleteRetry.GetStringValue(),
+            KafkaTopic.RetentionCheckRequestedRetry.GetStringValue(),
         ]));
 
-    // Before RetryScheduleService: the retention job must be settled before the scheduler starts.
+    // Reconcile the recurring jobs before RetryScheduleService starts the shared scheduler.
     builder.Services.AddRetentionSchedule(builder.Configuration);
+    builder.Services.AddHostedService<ReportScheduleStatusRollupHostedService>();
     builder.Services.AddHostedService<RetryScheduleService>();
     builder.Services.AddHostedService<RetryListener>();
     builder.Services.AddHostedService<GenerateReportListener>();
@@ -259,9 +289,11 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddHostedService<PatientEventListener>();
     builder.Services.AddHostedService<ValidationCompleteListener>();
     builder.Services.AddHostedService<PayloadSubmittedListener>();
+    builder.Services.AddHostedService<ReportStatusUpdatedListener>();
     builder.Services.AddHostedService<MeasureReportGeneratedListener>();
     builder.Services.AddHostedService<MappingOutcomeListener>();
     builder.Services.AddHostedService<RetentionCheckCompleteListener>();
+    builder.Services.AddHostedService<RetentionCheckRequestedListener>();
 
     builder.Services.AddTransient<PatientAggregator>();
     builder.Services.AddTransient<MeasureReportAggregator>();
@@ -270,7 +302,9 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<ReadyForValidationProducer>();
     builder.Services.AddTransient<DataAcquisitionRequestedProducer>();
     builder.Services.AddTransient<ITenantApiService, TenantApiService>();
+    builder.Services.AddTransient<IDataAcquisitionSummaryClient, DataAcquisitionSummaryClient>();
     builder.Services.AddSingleton<BlobStorageService>();
+    builder.Services.AddSingleton<IInternalReportStorage>(sp => sp.GetRequiredService<BlobStorageService>());
 
     builder.Services.AddTransient<AuditableEventOccurredProducer>();
 
@@ -298,22 +332,20 @@ static void RegisterServices(WebApplicationBuilder builder)
 
 static void SetupMiddleware(WebApplication app)
 {
+    app.UseApiProblemDetails();
+
     app.AutoMigrateEF<ReportDbContext>();
 
-    if (app.Environment.IsDevelopment())
-    {
-        app.UseDeveloperExceptionPage();
-    }
-    else
-    {
-        app.UseExceptionHandler();
-    }
+    // Report still starts with an invalid threshold; the stuck report warning then uses the default.
+    app.Services.GetRequiredService<StuckReportSettings>().LogIfInvalid(app.Logger);
+    app.Services.GetRequiredService<RetentionParticipantSettings>().LogIfInvalid(app.Logger);
 
     app.ConfigureSwagger();
     app.MapHealthChecks("/health", new HealthCheckOptions
     {
         ResponseWriter = UIResponseWriter.WriteHealthCheckUIResponse
     });
+    app.MapLivenessHealthChecks(UIResponseWriter.WriteHealthCheckUIResponse);
     app.MapInfo(Assembly.GetExecutingAssembly(), app.Configuration, "report");
 
     app.UseRouting();

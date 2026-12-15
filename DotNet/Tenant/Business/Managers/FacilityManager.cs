@@ -1,4 +1,6 @@
-﻿using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
+﻿using Microsoft.EntityFrameworkCore.Storage;
+using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
@@ -8,7 +10,9 @@ using LantanaGroup.Link.Tenant.Business.Queries;
 using LantanaGroup.Link.Tenant.Config;
 using LantanaGroup.Link.Tenant.Entities;
 using LantanaGroup.Link.Tenant.Models;
+using LantanaGroup.Link.Tenant.Repository.Context;
 using LantanaGroup.Link.Tenant.Utils;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using OpenTelemetry.Trace;
 using System.Diagnostics;
@@ -23,13 +27,27 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
         Task CreateAsync(Facility newFacility, CancellationToken cancellationToken = default);
         Task<string> UpdateAsync(System.Guid id, Facility newFacility, CancellationToken cancellationToken = default);
         Task<string> DeleteAsync(string facilityId, CancellationToken cancellationToken = default);
+        Task<string> DeleteAsync(string facilityId, Guid expectedId, CancellationToken cancellationToken);
         Task<string> SoftDeleteAsync(string facilityId, CancellationToken cancellationToken = default);
         Task<string> RestoreAsync(string facilityId, CancellationToken cancellationToken = default);
         Task MeasureDefinitionExists(string reportType);
+
+        /// <summary>
+        /// Returns why a facility's NHSN org id can't be saved, or null when it can: not five digits, or the
+        /// value the facility would submit under is already another facility's.
+        /// </summary>
+        Task<string?> FindNhsnOrgIdProblemAsync(Guid? id,
+                                                string? facilityId,
+                                                string? nhsnOrgId,
+                                                CancellationToken cancellationToken = default);
     }
 
-    public class FacilityManager : IFacilityManager
+    public partial class FacilityManager : IFacilityManager
     {
+        // The manager is request-scoped. A SQL replay reuses the same MeasureEval validation
+        // for each report type even if schedule derivation runs again.
+        private readonly Dictionary<string, Task> _measureValidations = new(StringComparer.Ordinal);
+
         private readonly ILogger<FacilityManager> _logger;
         private readonly HttpClient _httpClient;
         private readonly IEntityRepository<Facility> _repository;
@@ -40,6 +58,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
         private readonly ICreateSystemToken _createSystemToken;
         private readonly IOptions<LinkBearerServiceOptions> _linkBearerServiceOptions;
         private readonly FacilityIdSettings _facilityIdSettings;
+        private readonly TenantDbContext? _dbContext;
 
         public FacilityManager(
             ILogger<FacilityManager> logger,
@@ -51,7 +70,8 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             IOptions<LinkTokenServiceSettings> linkTokenServiceConfig,
             ICreateSystemToken createSystemToken,
             IOptions<LinkBearerServiceOptions> linkBearerServiceOptions,
-            FacilityIdSettings facilityIdSettings)
+            FacilityIdSettings facilityIdSettings,
+            TenantDbContext? dbContext = null)
         {
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
             _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
@@ -65,6 +85,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             _linkBearerServiceOptions = linkBearerServiceOptions ??
                                         throw new ArgumentNullException(nameof(linkBearerServiceOptions));
             _facilityIdSettings = facilityIdSettings ?? throw new ArgumentNullException(nameof(facilityIdSettings));
+            _dbContext = dbContext;
         }
 
         public async Task CreateAsync(Facility newFacility, CancellationToken cancellationToken = default)
@@ -77,7 +98,10 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
 
             using (ServiceActivitySource.Instance.StartActivity("Validate the Facility Configuration"))
             {
+                newFacility.NhsnOrgId = NormalizeNhsnOrgId(newFacility.NhsnOrgId);
+
                 ValidateFacility(newFacility);
+                await ThrowOnNhsnOrgIdProblemAsync(null, newFacility, cancellationToken);
 
                 var facility =
                     await _repository.FirstOrDefaultAsync(f => f.FacilityId == newFacility.FacilityId,
@@ -92,7 +116,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                     throw new ApplicationException($"Facility {newFacility.FacilityId} already exists");
                 }
 
-                await ValidateSchedules(newFacility);
+                await ValidateSchedules(newFacility, cancellationToken);
             }
 
             try
@@ -100,14 +124,28 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 using (ServiceActivitySource.Instance.StartActivity("Create the Facility Configuration Command"))
                 {
                     newFacility.CreateDate = DateTime.UtcNow;
-                    if (newFacility.Id == default)
+                    var generatedId = newFacility.Id == default;
+                    if (generatedId)
                         newFacility.Id = Guid.NewGuid();
 
-                    await _repository.AddAsync(newFacility, cancellationToken);
-                    await _repository.SaveChangesAsync(cancellationToken);
+                    if (_dbContext is not null && _dbContext.Database.CurrentTransaction is null
+                        && _dbContext.Database.CreateExecutionStrategy().RetriesOnFailure)
+                    {
+                        await _dbContext.ExecuteInTransactionAsync(async token =>
+                        {
+                            await SaveFacilityAsync(token);
+                            return true;
+                        }, cancellationToken, verifySucceeded: generatedId
+                            ? token => _dbContext.Facilities.AsNoTracking().AnyAsync(f => f.Id == newFacility.Id, token)
+                            : null);
+                    }
+                    else
+                    {
+                        await SaveFacilityAsync(cancellationToken);
+                    }
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ExecutionStrategy.Current is null || IsConstraintViolation(ex))
             {
                 Activity.Current?.SetStatus(ActivityStatusCode.Error);
                 Activity.Current?.AddException(ex, new TagList {
@@ -118,6 +156,12 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 });
 
                 throw new ApplicationException($"Facility {newFacility.FacilityId} failed to create. " + ex.Message);
+            }
+
+            async Task SaveFacilityAsync(CancellationToken token)
+            {
+                await _repository.AddAsync(newFacility, token);
+                await _repository.SaveChangesAsync(token);
             }
         }
 
@@ -137,7 +181,10 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             {
                 existingFacility = await _repository.GetAsync(id, cancellationToken);
 
+                newFacility.NhsnOrgId = NormalizeNhsnOrgId(newFacility.NhsnOrgId);
+
                 ValidateFacility(newFacility);
+                await ThrowOnNhsnOrgIdProblemAsync(id, newFacility, cancellationToken);
 
                 var foundFacility =
                     await _repository.FirstOrDefaultAsync(f => f.FacilityId == newFacility.FacilityId,
@@ -152,7 +199,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                         $"Facility {newFacility.FacilityId} already exists under another ID: {foundFacility.Id}");
                 }
 
-                await ValidateSchedules(newFacility);
+                await ValidateSchedules(newFacility, cancellationToken);
             }
 
 
@@ -168,6 +215,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                         }
 
                         existingFacility.FacilityName = newFacility.FacilityName;
+                        existingFacility.NhsnOrgId = newFacility.NhsnOrgId;
                         existingFacility.TimeZone = newFacility.TimeZone;
                         existingFacility.IsTest = newFacility.IsTest;
                         existingFacility.VendorVersionId = newFacility.VendorVersionId;
@@ -183,7 +231,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                     }
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ExecutionStrategy.Current is null || IsConstraintViolation(ex))
             {
                 Activity.Current?.SetStatus(ActivityStatusCode.Error);
                 Activity.Current?.AddException(ex, new TagList
@@ -199,7 +247,13 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             return id.ToString();
         }
 
-        public async Task<string> DeleteAsync(string facilityId, CancellationToken cancellationToken = default)
+        public Task<string> DeleteAsync(string facilityId, CancellationToken cancellationToken = default)
+            => DeleteAsync(facilityId, expectedId: null, cancellationToken);
+
+        public Task<string> DeleteAsync(string facilityId, Guid expectedId, CancellationToken cancellationToken)
+            => DeleteAsync(facilityId, (Guid?)expectedId, cancellationToken);
+
+        private async Task<string> DeleteAsync(string facilityId, Guid? expectedId, CancellationToken cancellationToken)
         {
             Facility? existingFacility;
 
@@ -215,7 +269,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 existingFacility =
                     await _repository.FirstOrDefaultAsync(f => f.FacilityId == facilityId, cancellationToken);
 
-                if (existingFacility is null)
+                if (existingFacility is null || (expectedId.HasValue && existingFacility.Id != expectedId))
                 {
                     _logger.LogError("Facility with Id: {FacilityId} Not Found",
                         HtmlInputSanitizer.Sanitize(facilityId));
@@ -231,7 +285,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                     await _repository.SaveChangesAsync(cancellationToken);
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ExecutionStrategy.Current is null || IsConstraintViolation(ex))
             {
                 Activity.Current?.SetStatus(ActivityStatusCode.Error);
                 Activity.Current?.AddException(ex, new TagList
@@ -247,7 +301,14 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             return facilityId;
         }
 
-        public async Task MeasureDefinitionExists(string reportType)
+        private static bool IsConstraintViolation(Exception exception) =>
+            exception is Microsoft.EntityFrameworkCore.DbUpdateException
+            { InnerException: Microsoft.Data.SqlClient.SqlException { Number: 547 or 2601 or 2627 } };
+
+        public Task MeasureDefinitionExists(string reportType)
+            => MeasureDefinitionExists(reportType, CancellationToken.None);
+
+        private async Task MeasureDefinitionExists(string reportType, CancellationToken cancellationToken)
         {
             if (_measureConfig.Value.CheckIfMeasureExists)
             {
@@ -270,7 +331,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                     _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
                 }
 
-                var response = await _httpClient.GetAsync(requestUrl, CancellationToken.None);
+                var response = await _httpClient.GetAsync(requestUrl, cancellationToken);
 
                 // check respone status code
                 if (!response.IsSuccessStatusCode)
@@ -419,6 +480,11 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 validationErrors.AppendLine("FacilityName must be entered.");
             }
 
+            if (facility.NhsnOrgId is not null && !FiveDigitNhsnOrgId().IsMatch(facility.NhsnOrgId))
+            {
+                validationErrors.AppendLine("NHSN Org ID must be exactly 5 digits.");
+            }
+
             // Checked here rather than left to the lookup below. An absent timezone reaches
             // FindSystemTimeZoneById as "" or null, which answers with "Timezone Not Found: " or an
             // ArgumentNullException the caller sees as a 500 - neither of which names the field.
@@ -462,7 +528,7 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             }
         }
 
-        private async Task ValidateSchedules(Facility facility)
+        private async Task ValidateSchedules(Facility facility, CancellationToken cancellationToken)
         {
             List<string> reportTypes = new List<string>();
             reportTypes.AddRange(facility.ScheduledReports.Monthly);
@@ -479,8 +545,74 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
             // validate report types exist
             foreach (var reportType in reportTypes)
             {
-                await MeasureDefinitionExists(reportType);
+                if (ExecutionStrategy.Current is null)
+                {
+                    await MeasureDefinitionExists(reportType, cancellationToken);
+                }
+                else
+                {
+                    if (!_measureValidations.TryGetValue(reportType, out var validation))
+                    {
+                        validation = MeasureDefinitionExists(reportType, cancellationToken);
+                        _measureValidations.Add(reportType, validation);
+                    }
+
+                    await validation;
+                }
             }
+        }
+
+        public async Task<string?> FindNhsnOrgIdProblemAsync(Guid? id,
+                                                             string? facilityId,
+                                                             string? nhsnOrgId,
+                                                             CancellationToken cancellationToken = default)
+        {
+            nhsnOrgId = NormalizeNhsnOrgId(nhsnOrgId);
+
+            if (nhsnOrgId is not null && !FiveDigitNhsnOrgId().IsMatch(nhsnOrgId))
+            {
+                return "NHSN Org ID must be exactly 5 digits.";
+            }
+
+            // What the facility submits under: its org id, or its facility id when it has none. Two
+            // facilities resolving to the same value would submit, and enroll in DMRP, as one.
+            var submitsAs = nhsnOrgId ?? facilityId;
+            if (string.IsNullOrWhiteSpace(submitsAs))
+            {
+                return null;
+            }
+
+            var taken = await _repository.AnyAsync(f => f.Id != id &&
+                                                        ((f.NhsnOrgId != null && f.NhsnOrgId == submitsAs) ||
+                                                         (f.NhsnOrgId == null && f.FacilityId == submitsAs)),
+                                                   cancellationToken);
+
+            return taken
+                ? $"Another facility already submits under NHSN Org ID {submitsAs}."
+                : null;
+        }
+
+        private async Task ThrowOnNhsnOrgIdProblemAsync(Guid? id, Facility facility, CancellationToken cancellationToken)
+        {
+            var problem = await FindNhsnOrgIdProblemAsync(id, facility.FacilityId, facility.NhsnOrgId, cancellationToken);
+            if (problem is not null)
+            {
+                throw new ApplicationException(problem);
+            }
+        }
+
+        // [0-9] rather than \d, which also matches non-ASCII digits.
+        [System.Text.RegularExpressions.GeneratedRegex("^[0-9]{5}$")]
+        private static partial System.Text.RegularExpressions.Regex FiveDigitNhsnOrgId();
+
+        private static string? NormalizeNhsnOrgId(string? nhsnOrgId)
+        {
+            if (string.IsNullOrWhiteSpace(nhsnOrgId))
+            {
+                return null;
+            }
+
+            return nhsnOrgId.Trim();
         }
 
         private static HashSet<string> FindDuplicates(List<string> list)

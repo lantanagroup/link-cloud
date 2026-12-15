@@ -38,6 +38,7 @@ public class RetryTopicRecoverer implements ConsumerRecordRecoverer {
     private final IntToLongFunction backoffMsForAttempt;
     private final DeadLetterPublishingRecoverer delegate;
     private final BiFunction<ConsumerRecord<?, ?>, Exception, Decision> decide;
+    private final BiConsumer<ConsumerRecord<?, ?>, Exception> beforeDeadLetter;
     private final BiConsumer<ConsumerRecord<?, ?>, Exception> onDeadLetter;
 
     /**
@@ -46,6 +47,13 @@ public class RetryTopicRecoverer implements ConsumerRecordRecoverer {
      * @param delegate            publishes the record to the resolved {@code -Retry}/{@code -Error} topic
      * @param decide              the same decision the delegate's destination resolver applies; evaluated
      *                            after the attempts header is stamped so both see the identical count
+     * @param beforeDeadLetter    optional hook invoked when the decision is terminal (any {@code DLT_*}),
+     *                            before the dead letter is published — for work a dead-lettered record
+     *                            must never go without, such as a reply its sender is waiting for. Never
+     *                            invoked on {@link Decision#RETRY}. Failures propagate: the record is then
+     *                            not dead-lettered and not recovered, so it is redelivered, exactly as
+     *                            when the publish itself fails. It can therefore run more than once for
+     *                            the same record, and must be safe to repeat.
      * @param onDeadLetter        optional hook invoked when the decision is terminal (any {@code DLT_*}),
      *                            after the dead letter is durably published — the one moment a record's
      *                            side resources (e.g. cache entries) may safely be released, because the
@@ -57,19 +65,29 @@ public class RetryTopicRecoverer implements ConsumerRecordRecoverer {
                                IntToLongFunction backoffMsForAttempt,
                                DeadLetterPublishingRecoverer delegate,
                                BiFunction<ConsumerRecord<?, ?>, Exception, Decision> decide,
+                               BiConsumer<ConsumerRecord<?, ?>, Exception> beforeDeadLetter,
                                BiConsumer<ConsumerRecord<?, ?>, Exception> onDeadLetter) {
         this.maxAttempts = maxAttempts;
         this.backoffMsForAttempt = backoffMsForAttempt;
         this.delegate = delegate;
         this.decide = decide;
+        this.beforeDeadLetter = beforeDeadLetter;
         this.onDeadLetter = onDeadLetter;
     }
 
     public RetryTopicRecoverer(int maxAttempts,
                                IntToLongFunction backoffMsForAttempt,
                                DeadLetterPublishingRecoverer delegate,
+                               BiFunction<ConsumerRecord<?, ?>, Exception, Decision> decide,
+                               BiConsumer<ConsumerRecord<?, ?>, Exception> onDeadLetter) {
+        this(maxAttempts, backoffMsForAttempt, delegate, decide, null, onDeadLetter);
+    }
+
+    public RetryTopicRecoverer(int maxAttempts,
+                               IntToLongFunction backoffMsForAttempt,
+                               DeadLetterPublishingRecoverer delegate,
                                BiFunction<ConsumerRecord<?, ?>, Exception, Decision> decide) {
-        this(maxAttempts, backoffMsForAttempt, delegate, decide, null);
+        this(maxAttempts, backoffMsForAttempt, delegate, decide, null, null);
     }
 
     /**
@@ -124,6 +142,13 @@ public class RetryTopicRecoverer implements ConsumerRecordRecoverer {
             case DLT_DISABLED -> logger.warn(
                     "Retry consumer is disabled. Routing record from topic [{}] to DLT without retrying.",
                     record.topic());
+        }
+
+        // Work a dead-lettered record must never go without runs before the publish, so the record is
+        // never on its -Error topic without it. Deliberately not caught: a failure here leaves the record
+        // unpublished and unrecovered, to be redelivered, and so cannot produce a second dead letter.
+        if (decision != Decision.RETRY && beforeDeadLetter != null) {
+            beforeDeadLetter.accept(record, exception);
         }
 
         delegate.accept(record, exception);

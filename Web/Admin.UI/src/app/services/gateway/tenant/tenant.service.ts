@@ -21,10 +21,18 @@ export class TenantService {
   }
 
 
-  createFacility(facilityId: string, facilityName: string, timeZone: string, scheduledReports: IScheduledReportModel, vendor?: IVendorVersion): Observable<IEntityCreatedResponse> {
+  createFacility(
+    facilityId: string,
+    facilityName: string,
+    timeZone: string,
+    scheduledReports: IScheduledReportModel,
+    vendor?: IVendorVersion,
+    nhsnOrgId?: string | null
+  ): Observable<IEntityCreatedResponse> {
     let facility: IFacilityConfigModel = {
       facilityId: facilityId,
       facilityName: facilityName,
+      nhsnOrgId: nhsnOrgId || null,
       timeZone: timeZone,
       vendor: vendor ? { id: vendor.vendorId, name: vendor.vendorName } : undefined,
       vendorVersionId: vendor?.id,
@@ -41,11 +49,20 @@ export class TenantService {
       )
   }
 
-  updateFacility(id: string, facilityId: string, facilityName: string, timeZone: string, scheduledReports: IScheduledReportModel, vendor?: IVendorVersion): Observable<IEntityCreatedResponse> {
+  updateFacility(
+    id: string,
+    facilityId: string,
+    facilityName: string,
+    timeZone: string,
+    scheduledReports: IScheduledReportModel,
+    vendor?: IVendorVersion,
+    nhsnOrgId?: string | null
+  ): Observable<IEntityCreatedResponse> {
     let facility: IFacilityConfigModel = {
       id: id,
       facilityId: facilityId,
       facilityName: facilityName,
+      nhsnOrgId: nhsnOrgId || null,
       timeZone: timeZone,
       vendor: vendor ? { id: vendor.vendorId, name: vendor.vendorName } : undefined,
       vendorVersionId: vendor?.id,

@@ -1,0 +1,163 @@
+using System.Text;
+using Confluent.Kafka;
+using LantanaGroup.Link.QueryDispatch.Application.Interfaces;
+using LantanaGroup.Link.QueryDispatch.Application.Models;
+using LantanaGroup.Link.QueryDispatch.Listeners;
+using LantanaGroup.Link.Shared.Application.Error.Interfaces;
+using LantanaGroup.Link.Shared.Application.Interfaces;
+using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using LantanaGroup.Link.Shared.Settings;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Moq;
+using UnitTests.Shared.Auditing;
+using UnitTests.Shared.Listeners;
+using Task = System.Threading.Tasks.Task;
+
+namespace UnitTests.QueryDispatch;
+
+/// <summary>
+/// Covers how each QueryDispatch listener handles an error outside message handling. The loop itself is covered by
+/// KafkaListenerServiceTests.
+/// </summary>
+[Trait("Category", "UnitTests")]
+public class QueryDispatchListenerLoopErrorTests
+{
+    private const string FacilityId = "facility-a";
+
+    [Fact]
+    public async Task PatientEvent_RecordCannotBeConsumed_DeadLettersItForTheKeyFacilityAndCommits()
+    {
+        using var consumer = new ScriptedConsumer<string, PatientEventValue>();
+        var consumeHandler = new Mock<IDeadLetterExceptionHandler<PatientEventListener, string, string>>();
+        var undeserializable = ScriptedConsumer<string, PatientEventValue>
+            .UndeserializableRecord("PatientEvent", 3, Encoding.UTF8.GetBytes(FacilityId));
+        consumer.ThenThrow(undeserializable);
+        var logger = new CapturingLogger<PatientEventListener>();
+
+        await consumer.RunAsync(CreatePatientEventListener(consumer, logger, consumeHandler.Object));
+
+        consumeHandler.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
+        consumer.Mock.Verify(mock => mock.Commit(), Times.Once);
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Critical);
+    }
+
+    [Fact]
+    public async Task PatientEvent_ClientError_LogsItAndConsumesAgain()
+    {
+        using var consumer = new ScriptedConsumer<string, PatientEventValue>();
+        consumer.ThenThrow(new KafkaException(new Error(ErrorCode.Local_Transport, "broker gone")));
+        var logger = new CapturingLogger<PatientEventListener>();
+
+        await consumer.RunAsync(CreatePatientEventListener(
+            consumer,
+            logger,
+            Mock.Of<IDeadLetterExceptionHandler<PatientEventListener, string, string>>()));
+
+        var error = Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Error);
+        Assert.Contains("Kafka client error", error.Message);
+        consumer.Mock.Verify(mock => mock.Consume(It.IsAny<CancellationToken>()), Times.Exactly(2));
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Critical);
+    }
+
+    [Fact]
+    public async Task PatientEvent_AuditEventCannotBeProduced_StopsWithoutCommittingTheRecord()
+    {
+        using var consumer = new ScriptedConsumer<string, PatientEventValue>();
+        consumer.ThenReturn(new ConsumeResult<string, PatientEventValue>
+        {
+            TopicPartitionOffset = new TopicPartitionOffset("PatientEvent", 0, 7),
+            Message = new Message<string, PatientEventValue>
+            {
+                Key = FacilityId,
+                Value = new PatientEventValue(),
+                Headers = new Headers()
+            }
+        });
+        var auditFailure = new ProduceException<string, AuditEventMessage>(
+            new Error(ErrorCode.Local_QueueFull, "queue full"),
+            new DeliveryResult<string, AuditEventMessage>());
+        var auditProducer = new Mock<IProducer<string, AuditEventMessage>>();
+        auditProducer
+            .Setup(producer => producer.Produce(It.IsAny<string>(),
+                                                It.IsAny<Message<string, AuditEventMessage>>(),
+                                                It.IsAny<Action<DeliveryReport<string, AuditEventMessage>>>()))
+            .Throws(auditFailure);
+        var logger = new CapturingLogger<PatientEventListener>();
+        var listener = CreatePatientEventListener(
+            consumer,
+            logger,
+            Mock.Of<IDeadLetterExceptionHandler<PatientEventListener, string, string>>(),
+            auditProducer.Object);
+
+        var thrown = await Assert.ThrowsAsync<ProduceException<string, AuditEventMessage>>(
+            () => consumer.RunAsync(listener));
+
+        Assert.Same(auditFailure, thrown);
+        consumer.Mock.Verify(mock => mock.Commit(), Times.Never);
+        consumer.Mock.Verify(mock => mock.Commit(It.IsAny<ConsumeResult<string, PatientEventValue>>()), Times.Never);
+        consumer.Mock.Verify(mock => mock.Consume(It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Critical);
+    }
+
+    [Fact]
+    public async Task ReportScheduled_RecordCannotBeConsumed_DeadLettersItForTheHeaderFacilityAndCommitsItsOwnOffset()
+    {
+        using var consumer = new ScriptedConsumer<string, ReportScheduledValue>();
+        var deadLetter = new Mock<IDeadLetterExceptionHandler<ReportScheduledEventListener,
+                                                               string,
+                                                               ReportScheduledValue>>();
+        var headers = new Headers
+        {
+            { KafkaConstants.HeaderConstants.ExceptionFacilityId, Encoding.UTF8.GetBytes(FacilityId) }
+        };
+        var undeserializable = ScriptedConsumer<string, ReportScheduledValue>
+            .UndeserializableRecord("ReportScheduled", 5, headers: headers);
+        consumer.ThenThrow(undeserializable);
+        var logger = new CapturingLogger<ReportScheduledEventListener>();
+        var listener = new ReportScheduledEventListener(
+            logger,
+            Factory(consumer),
+            Mock.Of<IQueryDispatchFactory>(),
+            Mock.Of<IProducer<string, AuditEventMessage>>(),
+            deadLetter.Object,
+            Mock.Of<IDeadLetterExceptionHandler<ReportScheduledEventListener, string, string>>(),
+            Mock.Of<IServiceScopeFactory>());
+
+        await consumer.RunAsync(listener);
+
+        deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
+        consumer.Mock.Verify(mock => mock.Commit(It.Is<IEnumerable<TopicPartitionOffset>>(
+                                                     offsets => offsets.Single().Offset.Value == 5)),
+                             Times.Once);
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Critical);
+    }
+
+    private static PatientEventListener CreatePatientEventListener(
+        ScriptedConsumer<string, PatientEventValue> consumer,
+        ILogger<PatientEventListener> logger,
+        IDeadLetterExceptionHandler<PatientEventListener, string, string> consumeHandler,
+        IProducer<string, AuditEventMessage>? auditProducer = null)
+    {
+        return new PatientEventListener(
+            logger,
+            Factory(consumer),
+            Mock.Of<IQueryDispatchFactory>(),
+            Mock.Of<IDeadLetterExceptionHandler<PatientEventListener, string, PatientEventValue>>(),
+            consumeHandler,
+            Mock.Of<ITransientExceptionHandler<PatientEventListener, string, PatientEventValue>>(),
+            Mock.Of<IServiceScopeFactory>(),
+            auditProducer ?? Mock.Of<IProducer<string, AuditEventMessage>>());
+    }
+
+    private static IKafkaConsumerFactory<string, TValue> Factory<TValue>(ScriptedConsumer<string, TValue> consumer)
+    {
+        var factory = new Mock<IKafkaConsumerFactory<string, TValue>>();
+        factory
+            .Setup(mock => mock.CreateConsumer(It.IsAny<ConsumerConfig>(),
+                                               It.IsAny<IDeserializer<string>>(),
+                                               It.IsAny<IDeserializer<TValue>>()))
+            .Returns(consumer.Mock.Object);
+        return factory.Object;
+    }
+}

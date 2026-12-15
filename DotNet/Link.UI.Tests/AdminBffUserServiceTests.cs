@@ -32,6 +32,22 @@ public class AdminBffUserServiceTests
         user.UserName.Should().Be("Ada Lovelace");
         user.Email.Should().Be("ada@example.com");
         user.Roles.Should().ContainSingle().Which.Should().Be("LinkUser");
+        user.Permissions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Maps_permissions_from_the_user_payload()
+    {
+        var sut = CreateSut(
+            _ => Json(HttpStatusCode.OK, """
+                {"firstName":"Ada","lastName":"Lovelace","email":"ada@example.com","roles":["LinkUser"],"permissions":["IsLinkAdmin"]}
+                """),
+            out _);
+
+        var user = await sut.GetCurrentUserAsync();
+
+        user!.Permissions.Should().ContainSingle().Which.Should().Be("IsLinkAdmin");
+        AutomationAccess.IsOperator(user).Should().BeTrue();
     }
 
     [Fact]

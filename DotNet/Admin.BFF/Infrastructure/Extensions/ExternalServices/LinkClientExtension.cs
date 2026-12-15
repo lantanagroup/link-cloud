@@ -12,7 +12,6 @@ namespace LantanaGroup.Link.LinkAdmin.BFF.Infrastructure.Extensions.ExternalServ
             services.AddHttpClient<DataAcquisitionService>();
             services.AddHttpClient<MeasureEvalService>();
             services.AddHttpClient<NormalizationService>();
-            services.AddHttpClient<NotificationService>();
             services.AddHttpClient<QueryDispatchService>();
             services.AddHttpClient<ReportService>();
             services.AddHttpClient<SubmissionService>();

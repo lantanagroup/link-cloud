@@ -10,6 +10,9 @@ import com.lantanagroup.link.validation.models.ReportCategoryCountsModel;
 import com.lantanagroup.link.validation.repositories.PatientCategoryCountRepository;
 import com.lantanagroup.link.validation.repositories.ReportCategoryCountRepository;
 import com.lantanagroup.link.validation.repositories.ReportCategoryCountStatusRepository;
+import com.lantanagroup.link.validation.enums.Severity;
+import com.lantanagroup.link.validation.models.FindingDto;
+import com.lantanagroup.link.validation.models.RubricCheckInfo;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -264,6 +267,100 @@ class CategoryCountServiceJpaTest {
                 .orElseThrow();
 
         assertTrue(counts.getCategories().isEmpty());
+    }
+
+    // -------------------------------------------------------------------------
+    // recordPatientCheckCounts: rubric checks counted in place of categories
+    // -------------------------------------------------------------------------
+
+    private static final String CATEGORY_CHECK = "diagnosticreport-category-required";
+    private static final String CODE_CHECK = "diagnosticreport-code-required";
+
+    private static final Map<String, RubricCheckInfo> CHECKS = Map.of(
+            CATEGORY_CHECK, new RubricCheckInfo(Severity.ERROR, "Missing category."),
+            CODE_CHECK, new RubricCheckInfo(Severity.WARNING, "Missing code."));
+
+    private static FindingDto finding(String checkId, Severity severity) {
+        return FindingDto.builder()
+                .checkId(checkId)
+                .severity(severity)
+                .build();
+    }
+
+    @Test
+    void recordPatientCheckCounts_countsEachReportedFindingUnderItsCheck() {
+        categoryCountService.recordPatientCheckCounts(FACILITY_ID, REPORT_ID, "patient-1",
+                List.of(finding(CATEGORY_CHECK, Severity.ERROR),
+                        finding(CATEGORY_CHECK, Severity.ERROR),
+                        finding(CODE_CHECK, Severity.WARNING)),
+                CHECKS);
+        categoryCountService.recordPatientCheckCounts(FACILITY_ID, REPORT_ID, "patient-2",
+                List.of(finding(CATEGORY_CHECK, Severity.ERROR)), CHECKS);
+
+        assertEquals(Map.of(CATEGORY_CHECK, 3L, CODE_CHECK, 1L), totals());
+        ReportCategoryCount category = total(CATEGORY_CHECK);
+        assertEquals(CATEGORY_CHECK, category.getTitle());
+        assertFalse(category.isAcceptable(), "an ERROR check is unacceptable");
+        assertTrue(category.isSubmit());
+        assertEquals("Missing category.", category.getGuidance());
+        ReportCategoryCount code = total(CODE_CHECK);
+        assertTrue(code.isAcceptable(), "a WARNING check is acceptable");
+        assertEquals("Missing code.", code.getGuidance());
+    }
+
+    @Test
+    void recordPatientCheckCounts_informationAndCheckLessFindings_areNotCounted() {
+        categoryCountService.recordPatientCheckCounts(FACILITY_ID, REPORT_ID, "patient-1",
+                List.of(finding(CATEGORY_CHECK, Severity.INFORMATION),
+                        finding(null, Severity.ERROR),
+                        finding(CODE_CHECK, Severity.WARNING)),
+                CHECKS);
+
+        assertEquals(Map.of(CODE_CHECK, 1L), totals());
+    }
+
+    @Test
+    void recordPatientCheckCounts_samePatientAgain_replacesItsContribution() {
+        categoryCountService.recordPatientCheckCounts(FACILITY_ID, REPORT_ID, "patient-1",
+                List.of(finding(CATEGORY_CHECK, Severity.ERROR), finding(CODE_CHECK, Severity.WARNING)), CHECKS);
+
+        categoryCountService.recordPatientCheckCounts(FACILITY_ID, REPORT_ID, "patient-1",
+                List.of(finding(CATEGORY_CHECK, Severity.ERROR)), CHECKS);
+
+        assertEquals(Map.of(CATEGORY_CHECK, 1L), totals());
+        assertEquals(Map.of(CATEGORY_CHECK, 1L), patientCounts("patient-1"));
+    }
+
+    @Test
+    void recordPatientCheckCounts_checkNotFound_isCountedWithoutGuidance() {
+        categoryCountService.recordPatientCheckCounts(FACILITY_ID, REPORT_ID, "patient-1",
+                List.of(finding("unknown-check", Severity.WARNING)), Map.of());
+
+        ReportCategoryCount total = total("unknown-check");
+        assertEquals(1L, total.getIssues());
+        assertNull(total.getGuidance());
+        assertTrue(total.isAcceptable(), "with no check, the findings' own WARNING decides");
+    }
+
+    @Test
+    void recordPatientCheckCounts_noReportedFindings_stillMarksTheReportAsCounted() {
+        categoryCountService.recordPatientCheckCounts(FACILITY_ID, REPORT_ID, "patient-1", List.of(), CHECKS);
+
+        assertTrue(categoryCountService.getReportCounts(FACILITY_ID, REPORT_ID, null).isPresent());
+        assertTrue(totals().isEmpty());
+    }
+
+    @Test
+    void getReportCounts_returnsTheCheckGuidance() {
+        categoryCountService.recordPatientCheckCounts(FACILITY_ID, REPORT_ID, "patient-1",
+                List.of(finding(CATEGORY_CHECK, Severity.ERROR)), CHECKS);
+
+        ReportCategoryCountsModel counts = categoryCountService.getReportCounts(FACILITY_ID, REPORT_ID, true)
+                .orElseThrow();
+
+        CategoryCountModel count = counts.getCategories().get(0);
+        assertEquals(CATEGORY_CHECK, count.getCategoryId());
+        assertEquals("Missing category.", count.getGuidance());
     }
 
     private List<String> categoryIds(boolean submit) {

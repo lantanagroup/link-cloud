@@ -90,7 +90,7 @@ class RubricControllerSecurityTest {
             mockMvc.perform(get(BASE))
                     .andExpect(status().isForbidden())
                     .andExpect(jsonPath("$.status").value(403))
-                    .andExpect(jsonPath("$.message").value("You do not have permission to do this."))
+                    .andExpect(jsonPath("$.detail").value("You do not have permission to do this."))
                     .andExpect(jsonPath("$.data").doesNotExist());
             mockMvc.perform(get(BASE + "/$settings")).andExpect(status().isForbidden());
             mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0")).andExpect(status().isForbidden());
