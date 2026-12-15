@@ -13,7 +13,10 @@
     var showAutomationLinks = Model.AutomationVisible && Model.ShowAutomationEntry;
     var stuckCount = Model.StuckReportCount;
     var stuckNoun = stuckCount == 1 ? "1 report is stuck." : $"{stuckCount} reports are stuck.";
-    var stuckPronoun = stuckCount == 1 ? "It has" : "They have";
+    // An ad hoc report can be stuck before its reporting period ends, so the wording does not mention the period.
+    var stuckDetail = stuckCount == 1
+        ? "It has not finished long after it should have."
+        : "They have not finished long after they should have.";
 }
 
 <div id="homeOverview">
@@ -25,7 +28,7 @@
     {
         <div class="alert alert-warning d-flex flex-wrap align-items-center gap-2" role="status">
             <strong>@stuckNoun</strong>
-            <span>@stuckPronoun not finished long after the reporting period ended. A stuck report is never removed by retention until it finishes, or is aborted or cleaned up.</span>
+            <span>@stuckDetail A stuck report is never removed by retention until it finishes, or is aborted or cleaned up.</span>
             <a asp-controller="Reports" asp-action="Index" asp-route-stuck="true">View stuck reports</a>
         </div>
     }
