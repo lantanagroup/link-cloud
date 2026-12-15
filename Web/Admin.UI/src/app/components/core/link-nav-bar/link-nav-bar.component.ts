@@ -60,6 +60,7 @@ export class LinkNavBarComponent implements OnInit {
           { label: 'Terminology', path: '/terminology-config' },
           { label: 'Validation Categories', path: '/validation-config/validation-categories-management' },
           { label: 'Validation Rubrics', path: '/rubrics' },
+          { label: 'Validation Rubrics (V2)', path: '/rubrics-v2' },
           { label: 'Vendors', path: '/vendor' },
         ]
       },

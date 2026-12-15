@@ -1,0 +1,248 @@
+<ng-template #searchIcon>
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+</ng-template>
+<ng-template #chev>
+  <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</ng-template>
+<ng-template #funnel let-on>
+  <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5Z" [attr.fill]="on ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+</ng-template>
+<ng-template #sortIcon let-state>
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M7 10l5-5 5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" [attr.opacity]="state === 'descending' ? .25 : 1"/>
+    <path d="M7 14l5 5 5-5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" [attr.opacity]="state === 'ascending' ? .25 : 1"/>
+  </svg>
+</ng-template>
+
+<ng-template #dimsCell let-key="key" let-dims="dims">
+  <div class="cell-dims">
+    @for (d of (dims ?? []).slice(0, 2); track d) {
+      <span class="dim-chip">{{ dimensionLabel(d) }}</span>
+    }
+    @if ((dims?.length ?? 0) > 2) {
+      <button type="button" class="dim-chip more-chip" [attr.aria-expanded]="dimsPopover === key"
+        (click)="dimsPopover = dimsPopover === key ? null : key">+{{ dims.length - 2 }}</button>
+    }
+    @if (dimsPopover === key) {
+      <div class="popover-backdrop" (click)="dimsPopover = null"></div>
+      <div class="dims-popover" role="dialog" aria-label="All dimensions">
+        <div class="dims-popover-title">All dimensions</div>
+        <div class="dims-popover-list">
+          @for (d of dims; track d) { <span class="dim-chip">{{ dimensionLabel(d) }}</span> }
+        </div>
+      </div>
+    }
+  </div>
+</ng-template>
+
+<ng-template #actions let-r="r" let-v="v">
+  @if (v) {
+    <span class="act-wrap">
+      <a class="row-icon" [routerLink]="versionLink(r, v)"
+        [title]="v.status === 'DRAFT' ? 'Open draft' : 'View'"
+        [attr.aria-label]="(v.status === 'DRAFT' ? 'Open draft v' : 'View v') + v.semver">
+        @if (v.status === 'DRAFT') {
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        } @else {
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/></svg>
+        }
+      </a>
+      <button type="button" class="row-icon" [disabled]="duplicating !== null" (click)="duplicate(r, v)"
+        [title]="'Duplicate v' + v.semver" [attr.aria-label]="'Duplicate ' + (r.title || r.rubricId) + ' v' + v.semver">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.8"/></svg>
+      </button>
+    </span>
+  }
+</ng-template>
+
+<div class="rv2">
+  <section class="hero">
+    <div class="container hero-row">
+      <div>
+        <h1>Rubrics</h1>
+        <p>Data-quality rubrics registered against the validation service.</p>
+      </div>
+      <div class="head-actions">
+        @if (searchOpen || search) {
+          <div class="search">
+            <ng-container *ngTemplateOutlet="searchIcon"></ng-container>
+            <input type="text" [(ngModel)]="search" (ngModelChange)="resetPage()" (keydown.escape)="closeSearch()"
+              placeholder="Search by id, title or owner" aria-label="Search rubrics" autocomplete="off" autofocus>
+            <button type="button" class="search-x" (click)="closeSearch()" aria-label="Clear and close search">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+        } @else {
+          <button type="button" class="searchbtn" (click)="searchOpen = true" aria-label="Search rubrics" title="Search">
+            <ng-container *ngTemplateOutlet="searchIcon"></ng-container>
+          </button>
+        }
+        <a class="btn-new" [routerLink]="['/rubrics', '-', 'new']">+ New rubric</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="container overlap">
+    @if (error) {
+      <div class="card message message--error" role="alert">
+        <p><strong>The rubrics could not be loaded.</strong> {{ error }}</p>
+        <button type="button" class="btn" (click)="load()">Try again</button>
+      </div>
+    }
+
+    <div class="card table-card">
+      <table class="list-table" aria-label="Validation rubrics">
+        <colgroup><col style="width:32%"><col style="width:23%"><col style="width:13%"><col style="width:19%"><col style="width:13%"></colgroup>
+        <thead>
+          <tr>
+            <th [attr.aria-sort]="sortState('title')">
+              <button type="button" class="th-sort" [class.on]="sortState('title')" (click)="sortBy('title')" title="Sort by rubric">
+                Rubric<span class="th-ic"><ng-container *ngTemplateOutlet="sortIcon; context: { $implicit: sortState('title') }"></ng-container></span>
+              </button>
+            </th>
+            <th class="th-f">
+              <button type="button" class="th-filter" [class.on]="dimFilter.length" [attr.aria-expanded]="openMenu === 'dims'"
+                (click)="openMenu = openMenu === 'dims' ? null : 'dims'">
+                Dimensions<span class="th-ic"><ng-container *ngTemplateOutlet="funnel; context: { $implicit: dimFilter.length > 0 }"></ng-container></span>
+              </button>
+              @if (openMenu === 'dims') {
+                <div class="popover-backdrop" (click)="openMenu = null"></div>
+                <div class="th-menu" role="dialog" aria-label="Filter by dimension">
+                  <div class="th-menu-h">Show rubrics that score</div>
+                  @for (d of dimensions; track d) {
+                    <label class="th-opt">
+                      <input type="checkbox" [checked]="dimFilter.includes(d)"
+                        (change)="dimFilter = toggleFilter(dimFilter, d, $any($event.target).checked)">
+                      <span>{{ dimensionLabel(d) }}</span><span class="th-n">{{ dimCount(d) }}</span>
+                    </label>
+                  }
+                  <div class="th-menu-f">
+                    <span class="th-links">
+                      <button type="button" class="linklike" [disabled]="dimFilter.length === dimensions.length" (click)="setDims(dimensions.slice())">Select all</button>
+                      <button type="button" class="linklike" [disabled]="!dimFilter.length" (click)="setDims([])">Clear all</button>
+                    </span>
+                    <button type="button" class="btn btn-sm btn-primary" (click)="openMenu = null">Done</button>
+                  </div>
+                </div>
+              }
+            </th>
+            <th [attr.aria-sort]="sortState('updated')">
+              <button type="button" class="th-sort" [class.on]="sortState('updated')" (click)="sortBy('updated')" title="Sort by updated">
+                Updated<span class="th-ic"><ng-container *ngTemplateOutlet="sortIcon; context: { $implicit: sortState('updated') }"></ng-container></span>
+              </button>
+            </th>
+            <th class="th-f">
+              <button type="button" class="th-filter" [class.on]="statusFilter.length" [attr.aria-expanded]="openMenu === 'status'"
+                (click)="openMenu = openMenu === 'status' ? null : 'status'">
+                Status<span class="th-ic"><ng-container *ngTemplateOutlet="funnel; context: { $implicit: statusFilter.length > 0 }"></ng-container></span>
+              </button>
+              @if (openMenu === 'status') {
+                <div class="popover-backdrop" (click)="openMenu = null"></div>
+                <div class="th-menu" role="dialog" aria-label="Filter by status">
+                  <div class="th-menu-h">Show rubrics with</div>
+                  @for (s of statuses; track s) {
+                    <label class="th-opt">
+                      <input type="checkbox" [checked]="statusFilter.includes(s)"
+                        (change)="statusFilter = toggleFilter(statusFilter, s, $any($event.target).checked)">
+                      <span>{{ statusLabel(s) }}</span><span class="th-n">{{ statusCount(s) }}</span>
+                    </label>
+                  }
+                  <div class="th-menu-f">
+                    <span class="th-links">
+                      <button type="button" class="linklike" [disabled]="statusFilter.length === statuses.length" (click)="setStatuses(statuses.slice())">Select all</button>
+                      <button type="button" class="linklike" [disabled]="!statusFilter.length" (click)="setStatuses([])">Clear all</button>
+                    </span>
+                    <button type="button" class="btn btn-sm btn-primary" (click)="openMenu = null">Done</button>
+                  </div>
+                </div>
+              }
+            </th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (loading) {
+            <tr class="empty-row"><td colspan="5">Loading rubrics…</td></tr>
+          } @else if (!filtered.length) {
+            <tr class="empty-row"><td colspan="5">
+              @if (all.length) {
+                No rubrics match. <button type="button" class="linklike" (click)="clearAll()">Clear search and filters</button>
+              } @else if (!error) {
+                No rubrics yet.
+              }
+            </td></tr>
+          }
+          @for (r of loading ? [] : pageRows; track r.rubricId) {
+            @let l = latest(r);
+            @let n = r.versions?.length ?? 0;
+            @let open = isOpen(r);
+            <tr [class.is-open]="open">
+              <td>
+                <div class="rubric-cell">
+                  @if (n > 1) {
+                    <button type="button" class="expand-btn" [attr.aria-expanded]="open" (click)="toggle(r)"
+                      [attr.aria-label]="(open ? 'Hide' : 'Show') + ' versions of ' + (r.title || r.rubricId)">
+                      <ng-container *ngTemplateOutlet="chev"></ng-container>
+                    </button>
+                  } @else {
+                    <span class="expand-spacer"></span>
+                  }
+                  <div>
+                    <div class="row-title">{{ r.title || r.rubricId }}</div>
+                    <div class="row-sub">
+                      @if (l) { <span class="ver-count">v{{ l.semver }}</span> }
+                      @if (n > 1) {
+                        <button type="button" class="ver-toggle" (click)="toggle(r)">
+                          {{ statusFilter.length ? shownVersions(r).length + ' of ' + n + ' match' : n + ' versions' }}
+                        </button>
+                      }
+                    </div>
+                  </div>
+                </div>
+              </td>
+              <td><ng-container *ngTemplateOutlet="dimsCell; context: { key: r.rubricId, dims: l?.dimensions }"></ng-container></td>
+              <td class="cell-updated">{{ r.updatedAt | date: 'mediumDate' }}</td>
+              <td>@if (l) { <span class="status-badge" [class]="'status-' + l.status.toLowerCase()">{{ statusText(l) }}</span> }</td>
+              <td><ng-container *ngTemplateOutlet="actions; context: { r: r, v: primary(r) }"></ng-container></td>
+            </tr>
+            @if (open) {
+              @for (v of shownVersions(r); track v.semver) {
+                <tr class="sub-row">
+                  <td>
+                    <span class="ver-count">v{{ v.semver }}</span>
+                    @if (v === l) { <span class="sub-tag">Latest</span> }
+                    @if (v.status === 'PUBLISHED') { <span class="sub-tag live">Live</span> }
+                  </td>
+                  <td><ng-container *ngTemplateOutlet="dimsCell; context: { key: r.rubricId + '@' + v.semver, dims: v.dimensions }"></ng-container></td>
+                  <td class="cell-updated">{{ versionUpdated(v) | date: 'mediumDate' }}</td>
+                  <td><span class="status-badge" [class]="'status-' + v.status.toLowerCase()">{{ statusText(v) }}</span></td>
+                  <td><ng-container *ngTemplateOutlet="actions; context: { r: r, v: v }"></ng-container></td>
+                </tr>
+              }
+            }
+          }
+        </tbody>
+      </table>
+
+      <div class="pager" role="navigation" aria-label="Pagination">
+        <span>{{ rangeText }}</span>
+        <div class="pager-r">
+          <label class="pager-size">Rows per page
+            <select [(ngModel)]="pageSize" (ngModelChange)="resetPage()">
+              @for (s of pageSizes; track s) { <option [ngValue]="s">{{ s }}</option> }
+            </select>
+          </label>
+          <button type="button" class="pg-btn" [disabled]="page <= 1" (click)="goTo(page - 1)" aria-label="Previous page">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          @for (p of pageNumbers; track p) {
+            <button type="button" class="pg-btn" [class.on]="p === page" [attr.aria-current]="p === page ? 'page' : null" (click)="goTo(p)">{{ p }}</button>
+          }
+          <button type="button" class="pg-btn" [disabled]="page >= pages" (click)="goTo(page + 1)" aria-label="Next page">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
