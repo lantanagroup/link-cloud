@@ -155,6 +155,55 @@ public class ValidationServiceClient : LinkApiClientBase, IValidationServiceClie
             .GetAsync(cancellationToken: cancellationToken));
     }
 
+    public Task<LinkApiResponse<VaasApiResponse<RubricSettingsApiModel>>> GetRubricSettingsAsync(
+        CancellationToken cancellationToken = default) =>
+        SendAsync<VaasApiResponse<RubricSettingsApiModel>>(() =>
+            Request("validation/rubrics/$settings")
+                .GetAsync(cancellationToken: cancellationToken));
+
+    public Task<LinkApiResponse<VaasApiResponse<RubricDetailApiModel>>> GetRubricAsync(
+        string rubricId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(rubricId);
+
+        return SendAsync<VaasApiResponse<RubricDetailApiModel>>(() =>
+            Request($"validation/rubrics/{Uri.EscapeDataString(rubricId)}")
+                .GetAsync(cancellationToken: cancellationToken));
+    }
+
+    public Task<LinkApiResponse<VaasPagedData<RubricResultSummaryApiModel>>> GetRubricResultsAsync(
+        string facilityId,
+        string reportId,
+        string? patientId = null,
+        int page = 0,
+        int size = 20,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(facilityId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reportId);
+
+        if (page < 0)
+            throw new ArgumentOutOfRangeException(nameof(page));
+
+        if (size is < 1 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(size));
+
+        return SendAsync<VaasPagedData<RubricResultSummaryApiModel>>(() =>
+        {
+            var request = Request("validation/requests")
+                .SetQueryParam("facilityId", facilityId)
+                .SetQueryParam("reportId", reportId)
+                .SetQueryParam("page", page)
+                .SetQueryParam("size", size);
+
+            if (!string.IsNullOrWhiteSpace(patientId))
+                request.SetQueryParam("patientId", patientId);
+
+            return request.GetAsync(cancellationToken: cancellationToken);
+        });
+    }
+
     public async Task<LinkApiResponse> CopyValidationResultsCsvAsync(
         string facilityId, Guid reportId, Stream destination, CancellationToken cancellationToken = default)
     {

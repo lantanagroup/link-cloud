@@ -2,13 +2,15 @@
 using LantanaGroup.Link.Shared.Settings;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace LantanaGroup.Link.Shared.Application.Extensions;
 public static class SqlServerRegistration
 {
-    public static void AddSQLServerEF<T>(this WebApplicationBuilder builder, bool useUpdateBaseEntityInterceptor = false) where T : DbContext
+    public static void AddSQLServerEF<T>(this WebApplicationBuilder builder, bool useUpdateBaseEntityInterceptor = false,
+        Action<SqlServerDbContextOptionsBuilder>? configureSqlServer = null) where T : DbContext
     {
         builder.Services.AddDbContext<T>((sp, options) =>
         {
@@ -27,14 +29,14 @@ public static class SqlServerRegistration
                             if (string.IsNullOrEmpty(connectionString))
                                 throw new InvalidOperationException("Database connection string is null or empty.");
 
-                            options.UseSqlServer(connectionString)
+                            options.UseSqlServer(connectionString, configureSqlServer)
                                 .AddInterceptors(updateBaseEntityInterceptor);
                         }
                         else
                         {
                             options.UseSqlServer(
                                 builder.Configuration.GetConnectionString(ConfigurationConstants.DatabaseConnections
-                                    .DatabaseConnection));
+                                    .DatabaseConnection), configureSqlServer);
                         }
                         //a service that registered the shared audit mechanism has no AddDbContext of its
                         //own to attach the interceptor in, so it is attached here.

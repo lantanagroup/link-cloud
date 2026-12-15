@@ -14,7 +14,7 @@ import java.util.List;
  * See dev-docs/retention-events.md for the contract and the rules a participant follows.
  */
 @Data
-@Builder
+@Builder(toBuilder = true)
 @NoArgsConstructor
 @AllArgsConstructor
 @JsonInclude(JsonInclude.Include.NON_NULL)

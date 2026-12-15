@@ -58,7 +58,35 @@ public class TransientExceptionHandler<T, K, V> : ITransientExceptionHandler<T, 
         }
     }
 
+    public virtual async Task HandleExceptionAsync(ConsumeResult<K, V> consumeResult,
+                                                   TransientException ex,
+                                                   string facilityId,
+                                                   CancellationToken cancellationToken)
+    {
+        Activity.Current?.SetStatus(ActivityStatusCode.Error);
+        Activity.Current?.AddException(ex);
+
+        _exceptionHandler.Handle(ex, "Failed to process event", LogLevel.Error, facilityId,
+            new { Service = ServiceName, Topic = Topic });
+
+        var retry = BuildRetryMessage(consumeResult.Message.Key, consumeResult.Message.Value,
+            consumeResult.Message.Headers, facilityId, ex.Message, ex.StackTrace ?? string.Empty);
+
+        using var producer = ProducerFactory.CreateProducer(new ProducerConfig(), useOpenTelemetry: false);
+        await producer.ProduceAsync(Topic, retry, cancellationToken);
+    }
+
     public virtual void ProduceRetryScheduledEvent(K key, V value, Headers headers, string facilityId, string message = "", string stackTrace = "")
+    {
+        var retry = BuildRetryMessage(key, value, headers, facilityId, message, stackTrace);
+
+        using var producer = ProducerFactory.CreateProducer(new ProducerConfig(), useOpenTelemetry: false);
+        producer.Produce(Topic, retry);
+
+        producer.Flush();
+    }
+
+    private Message<K, V> BuildRetryMessage(K key, V value, Headers headers, string facilityId, string message, string stackTrace)
     {
         if (string.IsNullOrWhiteSpace(Topic))
         {
@@ -100,14 +128,11 @@ public class TransientExceptionHandler<T, K, V> : ITransientExceptionHandler<T, 
             headers.Add(KafkaConstants.HeaderConstants.ExceptionFacilityId, Encoding.UTF8.GetBytes(facilityId));
         }
 
-        using var producer = ProducerFactory.CreateProducer(new ProducerConfig(), useOpenTelemetry: false);
-        producer.Produce(Topic, new Message<K, V>
+        return new Message<K, V>
         {
             Key = key,
             Value = value,
             Headers = headers
-        });
-
-        producer.Flush();
+        };
     }
 }

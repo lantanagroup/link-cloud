@@ -25,6 +25,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         Task<ReportScheduleModel> UpdateAsync(ReportScheduleModel model, CancellationToken cancellationToken);
 
         Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken);
+        Task<ReportScheduleModel> AddWithStatusRefreshAsync(ReportScheduleModel model, CancellationToken cancellationToken);
 
         /// <summary>Stages a status refresh request for each supplied schedule ID for the caller to persist with its changes.</summary>
         void RequestStatusRefresh(params Guid[] reportScheduleIds);
@@ -244,16 +245,28 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 new ReportScheduleStatusRefreshRequest { ReportScheduleId = scheduleId }));
         }
 
-        public async Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken)
-        {
-            using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        public Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken)
+            => AddAsync(model, requestStatusRefresh: false, cancellationToken);
 
-            try
+        public Task<ReportScheduleModel> AddWithStatusRefreshAsync(ReportScheduleModel model, CancellationToken cancellationToken)
+            => AddAsync(model, requestStatusRefresh: true, cancellationToken);
+
+        private async Task<ReportScheduleModel> AddAsync(
+            ReportScheduleModel model, bool requestStatusRefresh, CancellationToken cancellationToken)
+        {
+            var scheduleId = model.Id == Guid.Empty ? Guid.NewGuid() : model.Id;
+            var createdAt = DateTime.UtcNow;
+            // An ID from the incoming request could also be used by a competing creation.
+            Func<CancellationToken, Task<bool>>? verifySucceeded = model.Id == Guid.Empty || model.GeneratedCreationId == scheduleId
+                ? token => _context.ReportSchedule.AsNoTracking().AnyAsync(schedule => schedule.Id == scheduleId, token)
+                : null;
+
+            await _context.ExecuteInTransactionAsync(async token =>
             {
                 var entity = new ReportSchedule
                 {
-                    Id = model.Id == Guid.Empty ? Guid.NewGuid() : model.Id,
-                    CreateDate = DateTime.UtcNow,
+                    Id = scheduleId,
+                    CreateDate = createdAt,
                     FacilityId = model.FacilityId,
                     ReportStartDate = model.ReportStartDate,
                     ReportEndDate = model.ReportEndDate,
@@ -273,21 +286,16 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     entity.ReportTypes.Add(new ScheduleReportType { ReportType = type });
                 }
 
-                await _context.AddAsync(entity, cancellationToken);
-                await _context.SaveChangesAsync(cancellationToken);
+                await _context.AddAsync(entity, token);
+                if (requestStatusRefresh)
+                    RequestStatusRefresh(scheduleId);
+                await _context.SaveChangesAsync(token);
 
-                await _reportPopulationManager.AddWithReportScheduleAsync(model, cancellationToken);
+                await _reportPopulationManager.AddWithReportScheduleAsync(ReportScheduleModel.FromEntity(entity), token);
+                return scheduleId;
+            }, cancellationToken, verifySucceeded: verifySucceeded);
 
-                await transaction.CommitAsync();
-
-                return await SingleAsync(r => r.Id == entity.Id);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error adding new ReportSchedule");
-                await transaction.RollbackAsync();
-                throw;
-            }
+            return await SingleAsync(schedule => schedule.Id == scheduleId, cancellationToken);
         }
 
         public async Task<PagedConfigModel<ReportScheduleModel>> SearchAsync(

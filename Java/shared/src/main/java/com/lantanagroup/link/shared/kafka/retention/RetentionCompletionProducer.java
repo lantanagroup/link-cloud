@@ -1,4 +1,4 @@
-package com.lantanagroup.link.validation.services;
+package com.lantanagroup.link.shared.kafka.retention;
 
 import com.lantanagroup.link.shared.kafka.Topics;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionCheckComplete;
@@ -7,15 +7,12 @@ import com.lantanagroup.link.shared.kafka.records.retention.RetentionReport;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionReportResult;
 import com.lantanagroup.link.shared.kafka.records.retention.RetentionResultStatus;
 import com.lantanagroup.link.shared.utils.LogUtils;
-import com.lantanagroup.link.validation.exceptions.ReportResultsDeletionException;
-import com.lantanagroup.link.validation.exceptions.RetentionRequestFailedException;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.kafka.core.KafkaTemplate;
-import org.springframework.stereotype.Service;
+import org.springframework.util.Assert;
 import org.springframework.util.StringUtils;
 
 import java.time.OffsetDateTime;
@@ -26,21 +23,36 @@ import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 
 /**
- * Sends validation's reply to a retention cleanup request: one {@code RetentionCheckComplete} per request, listing
- * every report in it. See dev-docs/retention-events.md and the contract it links.
+ * Sends a participant's reply to a retention cleanup request: one {@code RetentionCheckComplete} per request,
+ * listing every report in it. Each participating service declares one as a bean, with its own name and failure
+ * description. See dev-docs/retention-events.md and the contract it links.
  */
-@Service
 public class RetentionCompletionProducer {
     private static final Logger logger = LoggerFactory.getLogger(RetentionCompletionProducer.class);
 
-    /** The name Report's {@code Retention:Participants} configuration knows this service by. */
-    public static final String SERVICE_NAME = "Validation";
-
+    private final String serviceName;
+    private final String failureDescription;
     private final KafkaTemplate<String, RetentionCheckComplete> template;
 
+    /**
+     * @param serviceName        the name Report's {@code Retention:Participants} configuration knows the service by
+     * @param failureDescription what a failed delete is called in a result's {@code ErrorMessage}, for example
+     *                           "Deleting the report's validation results failed"; the failure's type is added to it
+     * @param template           template used to send the reply
+     */
     public RetentionCompletionProducer(
-            @Qualifier("defaultKafkaTemplate") KafkaTemplate<String, RetentionCheckComplete> template) {
+            String serviceName,
+            String failureDescription,
+            KafkaTemplate<String, RetentionCheckComplete> template) {
+        Assert.hasText(serviceName, "serviceName is required");
+        Assert.hasText(failureDescription, "failureDescription is required");
+        this.serviceName = serviceName;
+        this.failureDescription = failureDescription;
         this.template = template;
+    }
+
+    public String getServiceName() {
+        return serviceName;
     }
 
     /**
@@ -52,7 +64,7 @@ public class RetentionCompletionProducer {
     public void send(String retentionCleanupId, List<RetentionReportResult> reports) {
         RetentionCheckComplete completion = RetentionCheckComplete.builder()
                 .retentionCleanupId(retentionCleanupId)
-                .serviceName(SERVICE_NAME)
+                .serviceName(serviceName)
                 .completedDateTime(now())
                 .reports(reports)
                 .build();
@@ -71,8 +83,8 @@ public class RetentionCompletionProducer {
     /**
      * Replies to a request that is about to be routed to its {@code -Error} topic, listing every report in it as
      * failed with the same message: being dead-lettered never replaces the completion. A report's count is what
-     * the failed attempt deleted for it, when the failure says so, because those rows are gone even though the
-     * request failed; otherwise 0. Rows deleted by earlier attempts are not counted. Runs as the recoverer's
+     * the failed attempt deleted for it, when the failure says so, because those records are gone even though the
+     * request failed; otherwise 0. Records deleted by earlier attempts are not counted. Runs as the recoverer's
      * hook before the request is published to {@code -Error}. If the reply cannot be sent this throws, and the
      * request is then redelivered and not dead-lettered, so this can run more than once for one request.
      */
@@ -120,17 +132,16 @@ public class RetentionCompletionProducer {
     }
 
     /**
-     * What a failed result says went wrong: a description written here and the exception's type. Never the
+     * What a failed result says went wrong: a fixed description and the exception's type. Never the
      * exception's own message, which can quote data; the full exception goes to the log.
      */
-    public static String errorMessage(Throwable failure) {
+    public String errorMessage(Throwable failure) {
         if (failure instanceof RetentionRequestFailedException && failure.getCause() != null) {
             // Only the carrier for the attempt's counts; what went wrong is its cause.
             failure = failure.getCause();
         }
-        if (failure instanceof ReportResultsDeletionException && failure.getCause() != null) {
-            return "Deleting the report's validation results failed: "
-                    + failure.getCause().getClass().getSimpleName();
+        if (failure instanceof ReportDataDeletionException && failure.getCause() != null) {
+            return failureDescription + ": " + failure.getCause().getClass().getSimpleName();
         }
         return "Processing the retention request failed: " + failure.getClass().getSimpleName();
     }

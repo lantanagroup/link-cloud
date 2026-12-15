@@ -64,63 +64,78 @@ public class AdtEventService : IAdtEventService
             throw new ArgumentException("FacilityId cannot be null or empty", nameof(facilityId));
         }
 
-        var messages = new List<IBaseResponse>();
-
         if (adtAcquired.Events is null || adtAcquired.Events.Count == 0)
         {
-            return messages;
+            return [];
         }
 
-        await using var transaction = await _patientEventQueries.StartTransaction(cancellationToken);
-
+        List<IBaseResponse> messages;
         try
         {
-            foreach (var entry in adtAcquired.Events)
+            messages = await _patientEventQueries.ExecuteInTransactionAsync(async token =>
             {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                var payload = AdtPayloadFactory.Create(entry);
-                if (payload is null)
+                var responses = new List<IBaseResponse>();
+                foreach (var entry in adtAcquired.Events)
                 {
-                    _logger.LogDebug("Ignoring ADT message type {MessageType} for facility {FacilityId}", entry.MessageType.SanitizeForLog(), facilityId.SanitizeForLog());
-                    continue;
+                    token.ThrowIfCancellationRequested();
+
+                    var payload = AdtPayloadFactory.Create(entry);
+                    if (payload is null)
+                    {
+                        _logger.LogDebug("Ignoring ADT message type {MessageType} for facility {FacilityId}", entry.MessageType.SanitizeForLog(), facilityId.SanitizeForLog());
+                        continue;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(payload.PatientId))
+                    {
+                        _logger.LogError("Ignoring ADT {MessageType} message with no FHIR Patient.Id for facility {FacilityId}", entry.MessageType.SanitizeForLog(), facilityId.SanitizeForLog());
+                        continue;
+                    }
+
+                    // A file can be read twice, such as when moving it failed after producing its events
+                    if (payload.MessageDateTime is { } messageDateTime
+                        && await _patientEventQueries.AdtEventExists(facilityId, payload.PatientId, payload.EventType, messageDateTime, payload.EncounterId, token))
+                    {
+                        _logger.LogDebug("Ignoring repeated ADT {MessageType} message for facility {FacilityId}", entry.MessageType.SanitizeForLog(), facilityId.SanitizeForLog());
+                        continue;
+                    }
+
+                    switch (payload)
+                    {
+                        case AdtPatientMergePayload merge:
+                            await ProcessMerge(facilityId, merge, token);
+                            break;
+                        case AdtVisitChangePayload visitChange:
+                            await ProcessVisitChange(facilityId, visitChange, token);
+                            break;
+                        default:
+                            await ProcessEncounterEvent(facilityId, payload, responses, token);
+                            break;
+                    }
                 }
 
-                if (string.IsNullOrWhiteSpace(payload.PatientId))
-                {
-                    _logger.LogError("Ignoring ADT {MessageType} message with no FHIR Patient.Id for facility {FacilityId}", entry.MessageType.SanitizeForLog(), facilityId.SanitizeForLog());
-                    continue;
-                }
-
-                // A file can be read twice, such as when moving it failed after producing its events
-                if (payload.MessageDateTime is { } messageDateTime
-                    && await _patientEventQueries.AdtEventExists(facilityId, payload.PatientId, payload.EventType, messageDateTime, payload.EncounterId, cancellationToken))
-                {
-                    _logger.LogDebug("Ignoring repeated ADT {MessageType} message for facility {FacilityId}", entry.MessageType.SanitizeForLog(), facilityId.SanitizeForLog());
-                    continue;
-                }
-
-                switch (payload)
-                {
-                    case AdtPatientMergePayload merge:
-                        await ProcessMerge(facilityId, merge, cancellationToken);
-                        break;
-                    case AdtVisitChangePayload visitChange:
-                        await ProcessVisitChange(facilityId, visitChange, cancellationToken);
-                        break;
-                    default:
-                        await ProcessEncounterEvent(facilityId, payload, messages, cancellationToken);
-                        break;
-                }
-            }
-
-            await _patientEventQueries.CommitTransaction(transaction, cancellationToken);
+                return responses;
+            }, cancellationToken);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error processing ADT events for facility {FacilityId}", facilityId.SanitizeForLog());
-            await _patientEventQueries.RollbackTransaction(transaction, cancellationToken);
             throw;
+        }
+
+        foreach (var response in messages.OfType<PatientEventResponse>())
+        {
+            var eventType = response.PatientEvent.EventType;
+            List<KeyValuePair<string, object?>> tags =
+            [
+                new(DiagnosticNames.FacilityId, facilityId),
+                new(DiagnosticNames.PatientEvent, eventType)
+            ];
+
+            if (eventType == nameof(PatientEvents.Admit))
+                _metrics.IncrementPatientAdmittedCounter(tags);
+            else
+                _metrics.IncrementPatientDischargedCounter(tags);
         }
 
         return messages;
@@ -257,7 +272,7 @@ public class AdtEventService : IAdtEventService
             : encounters.FirstOrDefault(e => e.DischargeDate is null);
     }
 
-    private void AddMessage(List<IBaseResponse> messages, string facilityId, string patientId, string correlationId, PatientEvents eventType)
+    private static void AddMessage(List<IBaseResponse> messages, string facilityId, string patientId, string correlationId, PatientEvents eventType)
     {
         messages.Add(new PatientEventResponse
         {
@@ -271,19 +286,5 @@ public class AdtEventService : IAdtEventService
             }
         });
 
-        List<KeyValuePair<string, object?>> tags =
-        [
-            new(DiagnosticNames.FacilityId, facilityId),
-            new(DiagnosticNames.PatientEvent, eventType.ToString())
-        ];
-
-        if (eventType == PatientEvents.Admit)
-        {
-            _metrics.IncrementPatientAdmittedCounter(tags);
-        }
-        else
-        {
-            _metrics.IncrementPatientDischargedCounter(tags);
-        }
     }
 }

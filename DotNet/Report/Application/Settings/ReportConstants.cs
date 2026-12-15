@@ -4,6 +4,12 @@
     {
         public const string ServiceName = "Report";
 
+        /// <summary>
+        /// The name Report answers retention requests under, and its name in the default
+        /// <c>Retention:Participants</c> list.
+        /// </summary>
+        public const string RetentionParticipantServiceName = "Report";
+
         public static class AppSettingsSectionNames
         {
             public const string ServiceInformation = "ServiceInformation";

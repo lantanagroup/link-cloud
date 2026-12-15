@@ -114,6 +114,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     }
 
     //Add database context
+    var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
     builder.Services.AddDbContext<AuditDbContext>((sp, options) =>
     {
 
@@ -123,7 +124,7 @@ static void RegisterServices(WebApplicationBuilder builder)
         {
             case ConfigurationConstants.AppSettings.SqlServerDatabaseProvider:
                 options
-                    .UseSqlServer(databaseConnectionString)
+                    .UseSqlServer(databaseConnectionString, configureSqlRetry)
                     .AddInterceptors(updateBaseEntityInterceptor);
                 break;
             default:

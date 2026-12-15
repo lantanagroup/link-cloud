@@ -3,11 +3,14 @@ using KellermanSoftware.CompareNetObjects;
 using LantanaGroup.Link.QueryDispatch.Domain.Entities;
 using LantanaGroup.Link.QueryDispatch.Presentation.Services;
 using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
+using Microsoft.EntityFrameworkCore;
 using Quartz;
 using QueryDispatch.Application.Settings;
+using QueryDispatch.Domain.Context;
 
 namespace QueryDispatch.Domain.Managers
 {
@@ -25,8 +28,9 @@ namespace QueryDispatch.Domain.Managers
         private readonly IProducer<string, AuditEventMessage> _producer;
         private readonly CompareLogic _compareLogic;
         private readonly ISchedulerFactory _schedulerFactory;
+        private readonly QueryDispatchDbContext _context;
 
-        public PatientDispatchManager(ILogger<QueryDispatchConfigurationManager> logger, IDatabase database, ISchedulerFactory schedulerFactory, IProducer<string, AuditEventMessage> producer)
+        public PatientDispatchManager(ILogger<QueryDispatchConfigurationManager> logger, IDatabase database, ISchedulerFactory schedulerFactory, IProducer<string, AuditEventMessage> producer, QueryDispatchDbContext context)
         {
             _repository = database.PatientDispatchRepo;
             _logger = logger;
@@ -34,6 +38,7 @@ namespace QueryDispatch.Domain.Managers
             _compareLogic.Config.MaxDifferences = 25;
             _schedulerFactory = schedulerFactory ?? throw new ArgumentNullException(nameof(schedulerFactory));
             _producer = producer ?? throw new ArgumentNullException(nameof(producer));
+            _context = context;
         }
 
 
@@ -42,8 +47,10 @@ namespace QueryDispatch.Domain.Managers
         {
             try
             {
-                //_datastore.Add(patientDispatch);
-                await _repository.AddAsync(patientDispatch, cancellationToken);
+                // The factory assigns a new dispatch ID before this write.
+                await _context.ExecuteInTransactionAsync(token => _repository.AddAsync(patientDispatch, token), cancellationToken,
+                    verifySucceeded: token => _context.Set<PatientDispatchEntity>().AsNoTracking()
+                        .AnyAsync(dispatch => dispatch.Id == patientDispatch.Id, token));
 
                 _logger.LogInformation("Created patient dispatch for patient id {PatientId} in facility {FacilityId}", HtmlInputSanitizer.Sanitize(patientDispatch.PatientId), HtmlInputSanitizer.Sanitize(patientDispatch.FacilityId));
 

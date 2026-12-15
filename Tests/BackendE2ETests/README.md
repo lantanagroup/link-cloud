@@ -140,7 +140,7 @@ Key environment variables used by this project:
 | `AUTOMATION_UI_SMOKE_TIMEOUT_MINUTES` | Timeout for `AutomationUiApiSmokeTest` | `20` |
 | `API_STABILITY_TIMEOUT_MINUTES` | Timeout for `ApiStabilityTest` API Health run-all polling | `30` |
 
-These tests do not read a bearer token. `POST /api/runs/start` and `POST /api/api-health-runs/start-all` send the antiforgery token scraped from `GET /Runs`. The Azure pipeline in `Tests/AutomationUI.Pipeline` is the caller that uses `LINK_UI_API_ACCESS_TOKEN` / `AUTOMATION_UI_API_ACCESS_TOKEN` and `LINK_UI_API_AUDIENCE` / `AUTOMATION_UI_API_AUDIENCE`.
+These tests do not read a bearer token. `POST /api/runs/start` and `POST /api/api-health-runs/start-all` send the antiforgery token scraped from `GET /Runs`. The Azure pipeline in `Tests/AutomationUI.Pipeline` is the caller that uses `AUTOMATION_UI_API_ACCESS_TOKEN` and `AUTOMATION_UI_API_AUDIENCE`.
 
 Other service URL variables in `TestConfig` still exist for compatibility. The scenario and API Health tests call Link.UI, which then calls those services.
 

@@ -202,7 +202,7 @@ jobs:
           # Evaluate each compose container using inspect data so we can:
           # - ignore successful one-shot init containers (exited with code 0)
           # - detect unhealthy running services (like link-admin-bff)
-          for container_id in $(docker compose ps -q); do
+          for container_id in $(docker compose ps --all -q); do
             service=$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.service" }}' "$container_id" 2>/dev/null)
             state=$(docker inspect --format '{{ .State.Status }}' "$container_id" 2>/dev/null)
             exit_code=$(docker inspect --format '{{ .State.ExitCode }}' "$container_id" 2>/dev/null)

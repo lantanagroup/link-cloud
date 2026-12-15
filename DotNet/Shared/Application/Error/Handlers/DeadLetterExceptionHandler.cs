@@ -75,7 +75,39 @@ public class DeadLetterExceptionHandler<T, K, V> : IDeadLetterExceptionHandler<T
         }
     }
 
+    public virtual async Task HandleExceptionAsync(ConsumeResult<K, V> consumeResult,
+                                                   DeadLetterException ex,
+                                                   string facilityId,
+                                                   CancellationToken cancellationToken)
+    {
+        Activity.Current?.SetStatus(ActivityStatusCode.Error);
+        Activity.Current?.AddException(ex);
+
+        _exceptionHandler.Handle(ex, "Failed to process event", LogLevel.Error, facilityId,
+            new { Service = ServiceName, Topic = Topic, Partition = consumeResult.Partition.Value, Offset = consumeResult.Offset.Value });
+
+        var deadLetter = BuildDeadLetter(consumeResult, ex.Message);
+
+        using var producer = CreateDeadLetterProducer();
+        await producer.ProduceAsync(Topic, deadLetter, cancellationToken);
+    }
+
     public virtual void ProduceDeadLetter(ConsumeResult<K, V> consumeResult, string exceptionMessage)
+    {
+        var deadLetter = BuildDeadLetter(consumeResult, exceptionMessage);
+
+        using var producer = CreateDeadLetterProducer();
+        producer.Produce(Topic, deadLetter);
+
+        producer.Flush();
+    }
+
+    private IProducer<K, V> CreateDeadLetterProducer()
+    {
+        return ProducerFactory.CreateProducer(new ProducerConfig() { CompressionType = CompressionType.Zstd });
+    }
+
+    private Message<K, V> BuildDeadLetter(ConsumeResult<K, V> consumeResult, string exceptionMessage)
     {
         if (string.IsNullOrWhiteSpace(Topic))
         {
@@ -91,15 +123,12 @@ public class DeadLetterExceptionHandler<T, K, V> : IDeadLetterExceptionHandler<T
         consumeResult.Message.Headers.Add(KafkaConstants.HeaderConstants.ExceptionOffset, Encoding.UTF8.GetBytes(consumeResult.Offset.Value.ToString()));
         consumeResult.Message.Headers.Add(KafkaConstants.HeaderConstants.ExceptionMessage, Encoding.UTF8.GetBytes(exceptionMessage));
 
-        using var producer = ProducerFactory.CreateProducer(new ProducerConfig() { CompressionType = CompressionType.Zstd });
-        producer.Produce(Topic, new Message<K, V>
+        return new Message<K, V>
         {
             Key = consumeResult.Message.Key,
             Value = consumeResult.Message.Value,
             Headers = consumeResult.Message.Headers
-        });
-
-        producer.Flush();
+        };
     }
 
     public virtual void HandleConsumeException(ConsumeException ex, string facilityId)
@@ -109,21 +138,7 @@ public class DeadLetterExceptionHandler<T, K, V> : IDeadLetterExceptionHandler<T
             Activity.Current?.SetStatus(ActivityStatusCode.Error);
             Activity.Current?.AddException(ex);
 
-            if (ex?.ConsumerRecord?.Message == null)
-            {
-                throw new Exception("Error in HandleConsumeException: ex.ConsumerRecord.Message contains null properties");
-            }
-
-            var message = new Message<string, string>()
-            {
-                Headers = ex.ConsumerRecord.Message.Headers,
-                Key = ex.ConsumerRecord.Message.Key != null
-                    ? Encoding.UTF8.GetString(ex.ConsumerRecord.Message.Key)
-                    : string.Empty,
-                Value = ex.ConsumerRecord.Message.Value != null
-                    ? Encoding.UTF8.GetString(ex.ConsumerRecord.Message.Value)
-                    : string.Empty
-            };
+            var message = ReadRawMessage(ex);
 
             _exceptionHandler.Handle(ex, "Error consuming message", LogLevel.Error, facilityId,
                 new { Topic = Topic });
@@ -136,7 +151,54 @@ public class DeadLetterExceptionHandler<T, K, V> : IDeadLetterExceptionHandler<T
         }
     }
 
+    public virtual async Task HandleConsumeExceptionAsync(ConsumeException ex,
+                                                          string facilityId,
+                                                          CancellationToken cancellationToken)
+    {
+        Activity.Current?.SetStatus(ActivityStatusCode.Error);
+        Activity.Current?.AddException(ex);
+
+        var message = ReadRawMessage(ex);
+
+        _exceptionHandler.Handle(ex, "Error consuming message", LogLevel.Error, facilityId,
+            new { Topic = Topic });
+
+        var deadLetter = BuildConsumeExceptionDeadLetter(message.Key, message.Value, message.Headers, ex.Message);
+
+        using var producer = NullConsumeResultProducerFactory.CreateProducer(new ProducerConfig());
+        await producer.ProduceAsync(Topic, deadLetter, cancellationToken);
+    }
+
     protected void ProduceConsumeExceptionDeadLetter(string key, string value, Headers headers, string exceptionMessage)
+    {
+        var deadLetter = BuildConsumeExceptionDeadLetter(key, value, headers, exceptionMessage);
+
+        using var producer = NullConsumeResultProducerFactory.CreateProducer(new ProducerConfig());
+        producer.Produce(Topic, deadLetter);
+
+        producer.Flush();
+    }
+
+    private static Message<string, string> ReadRawMessage(ConsumeException ex)
+    {
+        if (ex?.ConsumerRecord?.Message == null)
+        {
+            throw new Exception("Error in HandleConsumeException: ex.ConsumerRecord.Message contains null properties");
+        }
+
+        return new Message<string, string>()
+        {
+            Headers = ex.ConsumerRecord.Message.Headers,
+            Key = ex.ConsumerRecord.Message.Key != null
+                ? Encoding.UTF8.GetString(ex.ConsumerRecord.Message.Key)
+                : string.Empty,
+            Value = ex.ConsumerRecord.Message.Value != null
+                ? Encoding.UTF8.GetString(ex.ConsumerRecord.Message.Value)
+                : string.Empty
+        };
+    }
+
+    private Message<string, string> BuildConsumeExceptionDeadLetter(string key, string value, Headers headers, string exceptionMessage)
     {
         if (string.IsNullOrWhiteSpace(Topic))
         {
@@ -150,14 +212,11 @@ public class DeadLetterExceptionHandler<T, K, V> : IDeadLetterExceptionHandler<T
 
         headers.Add(KafkaConstants.HeaderConstants.ExceptionMessage, Encoding.UTF8.GetBytes(exceptionMessage));
 
-        using var producer = NullConsumeResultProducerFactory.CreateProducer(new ProducerConfig());
-        producer.Produce(Topic, new Message<string, string>
+        return new Message<string, string>
         {
             Key = key,
             Value = value,
             Headers = headers
-        });
-
-        producer.Flush();
+        };
     }
 }
