@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Automation.UI.Models;
 using Automation.UI.Services.Persistence;
 using LantanaGroup.Link.Automation.Link.Models;
@@ -358,6 +359,8 @@ public sealed class ReportBatchDispatcher : IHostedService
         var cap = ReportBatchConcurrencyPolicy.ResolveBatchCap(maxConcurrency, savedCap);
         var now = _clock.GetUtcNow();
         var items = new List<ReportBatchItemDocument>(scenarioIds.Count);
+        var snapshots = new List<ReportBatchScenarioSnapshot>();
+        var snapshotted = new HashSet<Guid>();
         for (var index = 0; index < scenarioIds.Count; index++)
         {
             var scenarioId = scenarioIds[index];
@@ -367,6 +370,15 @@ public sealed class ReportBatchDispatcher : IHostedService
             var scenario = await _scenarios.GetByIdAsync(scenarioId, cancellationToken);
             if (scenario is null)
                 throw new InvalidOperationException($"Scenario {scenarioId} was not found.");
+
+            if (snapshotted.Add(scenario.Id))
+            {
+                snapshots.Add(new ReportBatchScenarioSnapshot
+                {
+                    ScenarioId = scenario.Id,
+                    DefinitionJson = StartScenarioRequest.DefinitionSnapshot(scenario)
+                });
+            }
 
             items.Add(new ReportBatchItemDocument
             {
@@ -386,6 +398,7 @@ public sealed class ReportBatchDispatcher : IHostedService
             MaxConcurrency = cap,
             Status = ReportBatchStatus.Queued,
             Items = items,
+            ScenarioSnapshots = snapshots,
             CreatedAt = now
         };
     }
@@ -438,7 +451,8 @@ public sealed class ReportBatchDispatcher : IHostedService
         ReportBatchItemDocument item,
         CancellationToken cancellationToken)
     {
-        var scenario = await _scenarios.GetByIdAsync(item.ScenarioId, cancellationToken);
+        var scenario = ScenarioFromSnapshot(batch, item.ScenarioId)
+            ?? await _scenarios.GetByIdAsync(item.ScenarioId, cancellationToken);
         if (scenario is null)
         {
             item.Status = ReportBatchItemStatus.Failed;
@@ -616,6 +630,24 @@ public sealed class ReportBatchDispatcher : IHostedService
             _ => item.Status
         };
         item.Error = summary.Error;
+    }
+
+    private static TestScenarioDefinition? ScenarioFromSnapshot(ReportBatchDocument batch, Guid scenarioId)
+    {
+        var json = batch.ScenarioSnapshots?
+            .FirstOrDefault(row => row.ScenarioId == scenarioId)
+            ?.DefinitionJson;
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+
+        try
+        {
+            return StartScenarioRequest.ReadDefinitionSnapshot(json);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     private static bool BlockedByOwnMetricsRun(ReportBatchDocument batch, ReportBatchItemDocument item)

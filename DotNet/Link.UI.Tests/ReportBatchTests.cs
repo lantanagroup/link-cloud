@@ -189,6 +189,32 @@ public class ReportBatchTests
     }
 
     [Fact]
+    public async Task A_queued_copy_keeps_the_scenario_from_launch()
+    {
+        var harness = Harness();
+        var scenario = harness.AddScenario("alpha");
+        scenario.PatientCount = 3;
+
+        var batch = await harness.Dispatcher.StartBatchAsync(
+            "local",
+            [scenario.Id, scenario.Id],
+            1,
+            CancellationToken.None);
+
+        harness.Runs.Started.Should().ContainSingle().Which.PatientCount.Should().Be(3);
+        batch.Items[1].Status.Should().Be(ReportBatchItemStatus.Queued);
+        harness.Runs.Status[batch.Items[0].RunId!.Value] = AutomationRunStatus.Succeeded;
+
+        scenario.PatientCount = 9;
+        await harness.Scenarios.DeleteAsync(scenario.Id);
+        await harness.Dispatcher.PumpAsync(CancellationToken.None);
+
+        harness.Runs.Started.Should().HaveCount(2);
+        harness.Runs.Started[1].PatientCount.Should().Be(3);
+        harness.Runs.Started[1].ScenarioName.Should().Be("alpha");
+    }
+
+    [Fact]
     public async Task Cancel_does_not_start_queued_runs_and_cancels_the_running_one()
     {
         var harness = Harness();
@@ -1082,6 +1108,11 @@ public class ReportBatchTests
                 CreatedAt = batch.CreatedAt,
                 StartedAt = batch.StartedAt,
                 FinishedAt = batch.FinishedAt,
+                ScenarioSnapshots = batch.ScenarioSnapshots?.Select(row => new ReportBatchScenarioSnapshot
+                {
+                    ScenarioId = row.ScenarioId,
+                    DefinitionJson = row.DefinitionJson
+                }).ToList(),
                 Items = batch.Items.Select(item => new ReportBatchItemDocument
                 {
                     Ordinal = item.Ordinal,

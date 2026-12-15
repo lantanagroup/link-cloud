@@ -189,7 +189,27 @@ public class StartScenarioRequest : IValidatableObject
         FailRunOnBenchmark = scenario.FailRunOnBenchmark,
     };
 
-    private static string SerializeScenarioConfiguration(TestScenarioDefinition scenario)
+    /// <summary>
+    /// The scenario as it was when the batch was launched. A later edit or
+    /// delete of the saved scenario does not change a copy that is still queued.
+    /// </summary>
+    public static string DefinitionSnapshot(TestScenarioDefinition scenario)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        return JsonSerializer.Serialize(scenario, ScenarioJson);
+    }
+
+    public static TestScenarioDefinition? ReadDefinitionSnapshot(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+            return null;
+
+        return JsonSerializer.Deserialize<TestScenarioDefinition>(json, ScenarioJson);
+    }
+
+    private static readonly JsonSerializerOptions ScenarioJson = CreateScenarioJson();
+
+    private static JsonSerializerOptions CreateScenarioJson()
     {
         var options = new JsonSerializerOptions
         {
@@ -197,6 +217,9 @@ public class StartScenarioRequest : IValidatableObject
             DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
         };
         options.Converters.Add(new JsonStringEnumConverter());
-        return JsonSerializer.Serialize(scenario, options);
+        return options;
     }
+
+    private static string SerializeScenarioConfiguration(TestScenarioDefinition scenario)
+        => JsonSerializer.Serialize(scenario, ScenarioJson);
 }

@@ -61,6 +61,22 @@ public sealed class ReportBatchDocument
 
     [BsonRepresentation(BsonType.DateTime)]
     public DateTimeOffset? FinishedAt { get; set; }
+
+    /// <summary>
+    /// One copy of each scenario as it was at launch. Queued items start from
+    /// this, not from a later read of the scenario store.
+    /// </summary>
+    [BsonIgnoreIfNull]
+    public List<ReportBatchScenarioSnapshot>? ScenarioSnapshots { get; set; }
+}
+
+[BsonIgnoreExtraElements]
+public sealed class ReportBatchScenarioSnapshot
+{
+    [BsonRepresentation(BsonType.String)]
+    public Guid ScenarioId { get; set; }
+
+    public string DefinitionJson { get; set; } = string.Empty;
 }
 
 [BsonIgnoreExtraElements]
