@@ -224,9 +224,9 @@ public sealed class ConcurrentReportBatchTest : IClassFixture<BackendE2ETestFixt
             foreach (var patientId in run.Patients)
             {
                 using var patient = await fhir.GetAsync($"{fhirBase}/Patient/{Uri.EscapeDataString(patientId)}", cancellationToken);
-                Assert.False(
-                    patient.IsSuccessStatusCode,
-                    $"{run.ScenarioName} patient {patientId} is still on the FHIR server (HTTP {(int)patient.StatusCode}).");
+                Assert.True(
+                    patient.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone,
+                    $"{run.ScenarioName} patient {patientId} was not removed (HTTP {(int)patient.StatusCode}).");
             }
         }
     }
