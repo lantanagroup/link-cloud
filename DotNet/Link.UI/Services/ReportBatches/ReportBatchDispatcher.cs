@@ -1,8 +1,11 @@
 using System.Text.Json;
 using Automation.UI.Models;
+using Automation.UI.Services;
 using Automation.UI.Services.Persistence;
 using LantanaGroup.Link.Automation.Link.Models;
 using LantanaGroup.Link.Shared.Application.Services.Security;
+using Link.UI.Services;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Link.UI.Services.ReportBatches;
 
@@ -23,6 +26,7 @@ public sealed class ReportBatchDispatcher : IHostedService
     private readonly IReportBatchRunGateway _runs;
     private readonly TimeProvider _clock;
     private readonly ILogger<ReportBatchDispatcher> _logger;
+    private readonly IServiceProvider? _services;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly SemaphoreSlim _wake = new(0, 1);
     private readonly CancellationTokenSource _stop = new();
@@ -36,7 +40,8 @@ public sealed class ReportBatchDispatcher : IHostedService
         IReportBatchEhrLookup ehr,
         IReportBatchRunGateway runs,
         TimeProvider clock,
-        ILogger<ReportBatchDispatcher> logger)
+        ILogger<ReportBatchDispatcher> logger,
+        IServiceProvider? services = null)
     {
         _batches = batches;
         _settings = settings;
@@ -45,6 +50,7 @@ public sealed class ReportBatchDispatcher : IHostedService
         _runs = runs;
         _clock = clock;
         _logger = logger;
+        _services = services;
     }
 
     public async Task StartAsync(CancellationToken cancellationToken)
@@ -91,12 +97,20 @@ public sealed class ReportBatchDispatcher : IHostedService
         IReadOnlyList<Guid>? scenarioIds,
         int? maxConcurrency,
         CancellationToken cancellationToken,
-        Guid? launchId = null)
+        Guid? launchId = null,
+        AutomationRunInitiator? initiator = null)
     {
+        var launchingUser = await ResolveLaunchInitiatorAsync(initiator, cancellationToken);
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            var batch = await CreateBatchAsync(ehrSystem, scenarioIds, maxConcurrency, launchId, cancellationToken);
+            var batch = await CreateBatchAsync(
+                ehrSystem,
+                scenarioIds,
+                maxConcurrency,
+                launchId,
+                launchingUser,
+                cancellationToken);
             await _batches.InsertAsync(batch, cancellationToken);
             await DispatchOneAsync(batch, cancellationToken);
             _logger.LogInformation(
@@ -340,6 +354,7 @@ public sealed class ReportBatchDispatcher : IHostedService
         IReadOnlyList<Guid>? scenarioIds,
         int? maxConcurrency,
         Guid? launchId,
+        AutomationRunInitiator? initiator,
         CancellationToken cancellationToken)
     {
         var ehr = _ehr.CanonicalName((ehrSystem ?? string.Empty).Trim());
@@ -395,6 +410,8 @@ public sealed class ReportBatchDispatcher : IHostedService
             BatchId = Guid.NewGuid(),
             EhrSystem = ehr,
             LaunchId = launchId,
+            InitiatorId = initiator?.Id,
+            InitiatorName = initiator?.Name,
             MaxConcurrency = cap,
             Status = ReportBatchStatus.Queued,
             Items = items,
@@ -464,7 +481,7 @@ public sealed class ReportBatchDispatcher : IHostedService
         request.EhrSystem = batch.EhrSystem;
         try
         {
-            item.RunId = await _runs.StartAsync(request, cancellationToken);
+            item.RunId = await _runs.StartAsync(request, LaunchInitiator(batch), cancellationToken);
             item.Status = ReportBatchItemStatus.Running;
             item.Error = null;
             item.IsMetricsRun = scenario.IsMetricsRun;
@@ -630,6 +647,38 @@ public sealed class ReportBatchDispatcher : IHostedService
             _ => item.Status
         };
         item.Error = summary.Error;
+    }
+
+    private async Task<AutomationRunInitiator?> ResolveLaunchInitiatorAsync(
+        AutomationRunInitiator? explicitInitiator,
+        CancellationToken cancellationToken)
+    {
+        if (explicitInitiator is not null)
+            return explicitInitiator;
+
+        var users = _services?.GetService<IAdminBffUserService>();
+        if (users is null)
+            return null;
+
+        try
+        {
+            return AutomationRunInitiator.FromUser(await users.GetCurrentUserAsync(cancellationToken));
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(
+                ex,
+                "The signed-in user could not be read. The batch is recorded as started by the system.");
+            return AutomationRunInitiator.System;
+        }
+    }
+
+    private static AutomationRunInitiator? LaunchInitiator(ReportBatchDocument batch)
+    {
+        if (string.IsNullOrWhiteSpace(batch.InitiatorId))
+            return null;
+
+        return new AutomationRunInitiator(batch.InitiatorId, batch.InitiatorName);
     }
 
     private static TestScenarioDefinition? ScenarioFromSnapshot(ReportBatchDocument batch, Guid scenarioId)

@@ -6,8 +6,18 @@ namespace Link.UI.Services.ReportBatches;
 
 internal sealed class AutomationRunManagerBatchGateway(IAutomationRunManager runs) : IReportBatchRunGateway
 {
-    public Task<Guid> StartAsync(StartScenarioRequest request, CancellationToken cancellationToken = default)
-        => runs.StartAsync(request, cancellationToken);
+    public async Task<Guid> StartAsync(
+        StartScenarioRequest request,
+        AutomationRunInitiator? initiator = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (initiator is null)
+            return await runs.StartAsync(request, cancellationToken);
+
+        // Names the run only. The start still uses the caller's own credential.
+        using (LaunchedRunInitiator.Begin(initiator))
+            return await runs.StartAsync(request, cancellationToken);
+    }
 
     public Task<bool> CancelRunAsync(Guid runId, CancellationToken cancellationToken = default)
         => runs.CancelRunAsync(runId, cancellationToken);

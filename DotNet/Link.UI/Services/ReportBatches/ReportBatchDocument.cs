@@ -44,6 +44,16 @@ public sealed class ReportBatchDocument
     [BsonRepresentation(BsonType.String)]
     public Guid? LaunchId { get; set; }
 
+    /// <summary>
+    /// The user who launched the batch. Queued starts, including ones after a
+    /// restart, use this. Absent when the launch had no signed-in user to record.
+    /// </summary>
+    [BsonIgnoreIfNull]
+    public string? InitiatorId { get; set; }
+
+    [BsonIgnoreIfNull]
+    public string? InitiatorName { get; set; }
+
     /// <summary>Cap copied when the batch was dispatched. A later settings change does not resize it.</summary>
     public int MaxConcurrency { get; set; }
 

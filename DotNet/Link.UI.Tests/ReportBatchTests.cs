@@ -1,10 +1,13 @@
+using System.Reflection;
 using Automation.UI.Models;
+using Automation.UI.Services;
 using Automation.UI.Services.Persistence;
 using FluentAssertions;
 using LantanaGroup.Link.Automation.Link.Models;
 using Link.UI.Controllers;
 using Link.UI.Controllers.Api;
 using Link.UI.Models;
+using Link.UI.Services;
 using Link.UI.Services.ReportBatches;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -212,6 +215,89 @@ public class ReportBatchTests
         harness.Runs.Started.Should().HaveCount(2);
         harness.Runs.Started[1].PatientCount.Should().Be(3);
         harness.Runs.Started[1].ScenarioName.Should().Be("alpha");
+    }
+
+    [Fact]
+    public async Task A_queued_run_keeps_the_user_who_launched_the_batch()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<IAdminBffUserService, FixedLaunchUser>();
+        var harness = new BatchHarness(new MemorySettings(), services.BuildServiceProvider());
+        var scenario = harness.AddScenario("alpha");
+
+        var batch = await harness.Dispatcher.StartBatchAsync(
+            "local",
+            [scenario.Id, scenario.Id],
+            1,
+            CancellationToken.None);
+
+        var user = new AutomationRunInitiator("nick@example.com", "Nick");
+        batch.InitiatorId.Should().Be(user.Id);
+        batch.InitiatorName.Should().Be(user.Name);
+        harness.Runs.Initiators.Should().Equal(user);
+
+        harness.Runs.Status[batch.Items[0].RunId!.Value] = AutomationRunStatus.Succeeded;
+        await harness.Dispatcher.PumpAsync(CancellationToken.None);
+
+        harness.Runs.Initiators.Should().Equal(user, user);
+        (await harness.Batches.GetAsync(batch.BatchId))!.InitiatorId.Should().Be(user.Id);
+    }
+
+    [Fact]
+    public async Task A_run_started_after_restart_keeps_the_user_stored_on_the_batch()
+    {
+        var harness = Harness();
+        var queued = harness.AddScenario("queued");
+        await harness.Batches.InsertAsync(new ReportBatchDocument
+        {
+            BatchId = Guid.NewGuid(),
+            EhrSystem = "local",
+            MaxConcurrency = 1,
+            Status = ReportBatchStatus.Queued,
+            InitiatorId = "nick@example.com",
+            InitiatorName = "Nick",
+            CreatedAt = DateTimeOffset.UtcNow,
+            Items =
+            [
+                new ReportBatchItemDocument
+                {
+                    Ordinal = 0,
+                    ScenarioId = queued.Id,
+                    ScenarioName = queued.Name,
+                    Status = ReportBatchItemStatus.Queued
+                }
+            ]
+        });
+
+        await harness.Dispatcher.PumpAsync(CancellationToken.None);
+
+        harness.Runs.Initiators.Should().Equal(new AutomationRunInitiator("nick@example.com", "Nick"));
+    }
+
+    [Fact]
+    public async Task A_batch_without_a_signed_in_user_does_not_invent_one()
+    {
+        var harness = Harness();
+        var batch = await harness.Dispatcher.StartBatchAsync("local", Ids(harness, 1), null, CancellationToken.None);
+
+        batch.InitiatorId.Should().BeNull();
+        harness.Runs.Initiators.Should().Equal((AutomationRunInitiator?)null);
+    }
+
+    [Fact]
+    public async Task The_batch_gateway_names_the_launching_user_without_switching_credentials()
+    {
+        var proxy = DispatchProxy.Create<IAutomationRunManager, LaunchStartProbe>();
+        var probe = (LaunchStartProbe)(object)proxy;
+        var gateway = new AutomationRunManagerBatchGateway(proxy);
+        var user = new AutomationRunInitiator("nick@example.com", "Nick");
+
+        await gateway.StartAsync(new StartScenarioRequest(), user);
+
+        probe.Seen.Should().Be(user);
+        probe.SawCredentialScope.Should().BeFalse();
+        LaunchedRunInitiator.Current.Should().BeNull();
+        BackgroundServiceCallScope.Current.Should().BeNull();
     }
 
     [Fact]
@@ -962,7 +1048,7 @@ public class ReportBatchTests
 
     private sealed class BatchHarness
     {
-        public BatchHarness(MemorySettings settings)
+        public BatchHarness(MemorySettings settings, IServiceProvider? services = null)
         {
             Settings = settings;
             Batches = new MemoryBatches();
@@ -975,7 +1061,8 @@ public class ReportBatchTests
                 new FakeEhr(),
                 Runs,
                 TimeProvider.System,
-                NullLogger<ReportBatchDispatcher>.Instance);
+                NullLogger<ReportBatchDispatcher>.Instance,
+                services);
         }
 
         public MemorySettings Settings { get; }
@@ -1102,6 +1189,8 @@ public class ReportBatchTests
                 BatchId = batch.BatchId,
                 EhrSystem = batch.EhrSystem,
                 LaunchId = batch.LaunchId,
+                InitiatorId = batch.InitiatorId,
+                InitiatorName = batch.InitiatorName,
                 MaxConcurrency = batch.MaxConcurrency,
                 Status = batch.Status,
                 CancelRequested = batch.CancelRequested,
@@ -1152,13 +1241,17 @@ public class ReportBatchTests
     private sealed class FakeRuns : IReportBatchRunGateway
     {
         public List<StartScenarioRequest> Started { get; } = [];
+        public List<AutomationRunInitiator?> Initiators { get; } = [];
         public List<Guid> Cancelled { get; } = [];
         public Dictionary<Guid, AutomationRunStatus> Status { get; } = [];
         public Dictionary<Guid, string?> Errors { get; } = [];
         public HashSet<Guid> FailScenarioIds { get; } = [];
         public bool ThrowMetricsRefusal { get; set; }
 
-        public Task<Guid> StartAsync(StartScenarioRequest request, CancellationToken cancellationToken = default)
+        public Task<Guid> StartAsync(
+            StartScenarioRequest request,
+            AutomationRunInitiator? initiator = null,
+            CancellationToken cancellationToken = default)
         {
             if (request.ScenarioId is Guid scenarioId && FailScenarioIds.Contains(scenarioId))
                 throw new InvalidOperationException("start failed");
@@ -1168,6 +1261,7 @@ public class ReportBatchTests
 
             var runId = Guid.NewGuid();
             Started.Add(request);
+            Initiators.Add(initiator);
             Status[runId] = AutomationRunStatus.Running;
             return Task.FromResult(runId);
         }
@@ -1200,6 +1294,34 @@ public class ReportBatchTests
                         _ => null
                     }
             });
+        }
+    }
+
+    private sealed class FixedLaunchUser : IAdminBffUserService
+    {
+        public Task<AdminBffUser?> GetCurrentUserAsync(CancellationToken cancellationToken = default)
+            => Task.FromResult<AdminBffUser?>(new AdminBffUser
+            {
+                IsAuthenticated = true,
+                Email = "nick@example.com",
+                UserName = "Nick"
+            });
+    }
+
+    public class LaunchStartProbe : DispatchProxy
+    {
+        public AutomationRunInitiator? Seen { get; private set; }
+
+        public bool SawCredentialScope { get; private set; }
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name != nameof(IAutomationRunManager.StartAsync))
+                throw new NotImplementedException(targetMethod?.Name);
+
+            Seen = LaunchedRunInitiator.Current;
+            SawCredentialScope = BackgroundServiceCallScope.Current is not null;
+            return Task.FromResult(Guid.NewGuid());
         }
     }
 

@@ -234,6 +234,12 @@ public class AutomationRunManager : IAutomationRunManager
 
     private async Task<AutomationRunInitiator> ResolveInitiatorAsync(CancellationToken cancellationToken)
     {
+        // A batch start that has left the launching request (the queue, or a
+        // start after restart) names the user stored on the batch. The request
+        // cookie is not available on that path, and a bearer token is not a user.
+        if (LaunchedRunInitiator.Current is { } launched)
+            return launched;
+
         var userService = _hostServices.GetService<IAdminBffUserService>();
         if (userService is null)
             return AutomationRunInitiator.System;

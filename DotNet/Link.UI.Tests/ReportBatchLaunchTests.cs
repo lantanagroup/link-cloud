@@ -1,5 +1,6 @@
 using System.Net;
 using Automation.UI.Models;
+using Automation.UI.Services;
 using Automation.UI.Services.Persistence;
 using FluentAssertions;
 using LantanaGroup.Link.Automation.Link.Configuration;
@@ -743,7 +744,10 @@ public class ReportBatchLaunchTests
     {
         public List<StartScenarioRequest> Started { get; } = [];
 
-        public Task<Guid> StartAsync(StartScenarioRequest request, CancellationToken cancellationToken = default)
+        public Task<Guid> StartAsync(
+            StartScenarioRequest request,
+            AutomationRunInitiator? initiator = null,
+            CancellationToken cancellationToken = default)
         {
             Started.Add(request);
             return Task.FromResult(Guid.NewGuid());
