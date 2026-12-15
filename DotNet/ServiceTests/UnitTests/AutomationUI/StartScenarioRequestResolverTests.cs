@@ -740,4 +740,87 @@ public class StartScenarioRequestResolverTests
         options.IsMetricsRun.Should().BeFalse();
         options.Concurrency.Should().BeNull();
     }
+
+    [Fact]
+    public void Vaas_defaults_to_disabled()
+    {
+        var scenario = new TestScenarioDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "Default VaaS scenario"
+        };
+
+        var request = StartScenarioRequest.FromScenario(scenario);
+        var options = StartScenarioRequestResolver.Resolve(request);
+
+        scenario.EnableVaas.Should().BeFalse();
+        request.EnableVaas.Should().BeFalse();
+        options.EnableVaas.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Vaas_flag_reads_from_typed_request(bool enabled)
+    {
+        var options = StartScenarioRequestResolver.Resolve(
+            new StartScenarioRequest
+            {
+                Scenario = AutomationScenarioKind.Custom,
+                EnableVaas = enabled
+            });
+
+        options.EnableVaas.Should().Be(enabled);
+    }
+
+    [Theory]
+    [InlineData(true, "{}", true)]
+    [InlineData(false, "{}", false)]
+    [InlineData(false, "{\"enableVaas\":true}", true)]
+    [InlineData(false, "{\"enableVaas\":false}", false)]
+    [InlineData(true, "{\"enableVaas\":false}", true)]
+    [InlineData(false, "{ not valid json", false)]
+    public void Vaas_flag_resolves_from_request_and_json(
+    bool requestEnabled,
+    string json,
+    bool expected)
+    {
+        var options = StartScenarioRequestResolver.Resolve(
+            new StartScenarioRequest
+            {
+                Scenario = AutomationScenarioKind.Custom,
+                EnableVaas = requestEnabled,
+                RunConfigurationJson = json
+            });
+
+        options.EnableVaas.Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void FromScenario_preserves_vaas_configuration(bool enabled)
+    {
+        var scenario = new TestScenarioDefinition
+        {
+            Id = Guid.NewGuid(),
+            Name = "VaaS scenario",
+            EnableVaas = enabled
+        };
+
+        var request = StartScenarioRequest.FromScenario(scenario);
+        var options = StartScenarioRequestResolver.Resolve(request);
+
+        request.ScenarioId.Should().Be(scenario.Id);
+        request.EnableVaas.Should().Be(enabled);
+        options.EnableVaas.Should().Be(enabled);
+
+        using var configuration = System.Text.Json.JsonDocument.Parse(
+            request.RunConfigurationJson!);
+
+        configuration.RootElement
+            .GetProperty("enableVaas")
+            .GetBoolean()
+            .Should().Be(enabled);
+    }
 }
