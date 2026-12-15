@@ -227,6 +227,7 @@ public class ReportBatchLaunchTests
         script.Should().NotContain("signalR");
         script.Should().NotContain("/api/report-batches");
         script.Should().Contain("if (response.status === 404)");
+        script.Should().Contain("if (inFlight) return;");
 
         var nav = File.ReadAllText(RepoFile("DotNet/Link.UI/Views/Automation/_Nav.cshtml"));
         nav.Should().Contain("asp-controller=\"ReportBatchLaunch\"");
