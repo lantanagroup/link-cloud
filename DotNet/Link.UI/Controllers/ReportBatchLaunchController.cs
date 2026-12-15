@@ -34,6 +34,10 @@ public sealed class ReportBatchLaunchController(IServiceProvider services) : Con
         CancellationToken cancellationToken)
     {
         SetView();
+        var bindingErrors = BindingErrors(ehrs);
+        if (bindingErrors.Count > 0)
+            return View(await BuildPageAsync(ehrs, bindingErrors, cancellationToken));
+
         var dispatcher = services.GetService<ReportBatchDispatcher>();
         var decision = await DecideAsync(dispatcher, ehrs, cancellationToken);
         if (decision.Errors.Count > 0 || dispatcher is null)
@@ -287,6 +291,58 @@ public sealed class ReportBatchLaunchController(IServiceProvider services) : Con
             return new LaunchDecision(errors, []);
 
         return new LaunchDecision(errors, slices);
+    }
+
+    /// <summary>
+    /// A posted value that is not a whole number leaves the property at its
+    /// initializer, so Copies=1.5 would start one copy. Unselected rows are
+    /// ignored: their inputs are disabled and are not part of the launch.
+    /// </summary>
+    private IReadOnlyList<string> BindingErrors(IReadOnlyList<ReportBatchLaunchEhrForm>? ehrs)
+    {
+        if (ModelState.IsValid)
+            return [];
+
+        var errors = new List<string>();
+        foreach (var entry in ModelState)
+        {
+            if (entry.Value is null || entry.Value.Errors.Count == 0)
+                continue;
+
+            if (!TryPostedIndex(entry.Key, out var index))
+            {
+                errors.Add("The launch form has a value that is not valid.");
+                continue;
+            }
+
+            if (ehrs is null || index < 0 || index >= ehrs.Count || !ehrs[index].Selected)
+                continue;
+
+            var postedName = ehrs[index].Name;
+            var name = string.IsNullOrWhiteSpace(postedName) ? "An EHR" : postedName.Trim();
+            if (entry.Key.EndsWith(".Copies", StringComparison.Ordinal))
+                errors.Add($"{name}: Copies must be a whole number of at least 1.");
+            else if (entry.Key.EndsWith(".MaxConcurrency", StringComparison.Ordinal))
+                errors.Add($"{name}: The concurrency cap must be a whole number.");
+            else
+                errors.Add($"{name}: The launch form has a value that is not valid.");
+        }
+
+        return errors.Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    private static bool TryPostedIndex(string key, out int index)
+    {
+        index = -1;
+        const string prefix = "ehrs[";
+        if (!key.StartsWith(prefix, StringComparison.Ordinal))
+            return false;
+
+        var end = key.IndexOf(']', prefix.Length);
+        if (end < 0)
+            return false;
+
+        return int.TryParse(key[prefix.Length..end], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out index);
     }
 
     private static void AddScenarioErrors(string ehr, TestScenarioDefinition scenario, List<string> errors)

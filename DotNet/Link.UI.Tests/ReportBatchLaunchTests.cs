@@ -105,6 +105,22 @@ public class ReportBatchLaunchTests
     }
 
     [Fact]
+    public async Task A_fractional_copy_count_is_rejected()
+    {
+        var harness = new LaunchHarness();
+        var scenario = harness.AddScenario("alpha");
+        var controller = harness.Controller();
+        controller.ModelState.AddModelError("ehrs[0].Copies", "The value '1.5' is not valid.");
+
+        var model = Page(await controller.Index(
+            [Row("local", [scenario.Id], copies: 1)],
+            CancellationToken.None));
+
+        model.Errors.Should().Contain("local: Copies must be a whole number of at least 1.");
+        harness.Batches.Count.Should().Be(0);
+    }
+
+    [Fact]
     public async Task Too_many_copies_is_rejected()
     {
         var harness = new LaunchHarness();
