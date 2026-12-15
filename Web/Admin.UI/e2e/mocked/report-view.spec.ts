@@ -95,6 +95,10 @@ test('the patient dialog disables the evaluation input download once the clinica
   await expect(control).toHaveAttribute('aria-label', reason);
   await control.hover();
   await expect(page.locator('.mat-mdc-tooltip-surface')).toHaveText(reason);
+
+  const entryFilesControl = page.getByTestId('download-report-entry-files-control');
+  await expect(entryFilesControl.getByRole('button')).toBeDisabled();
+  await expect(entryFilesControl).toHaveAttribute('aria-label', reason);
 });
 
 test('the patient dialog offers the evaluation input download for a report that has never been in a cleanup', async ({ page, api }) => {
@@ -106,4 +110,26 @@ test('the patient dialog offers the evaluation input download for a report that 
   const control = page.getByTestId('download-measure-eval-input-control');
   await expect(control.getByRole('button', { name: 'Download Measure Eval Input' })).toBeEnabled();
   await expect(control).not.toHaveAttribute('tabindex');
+
+  const entryFilesControl = page.getByTestId('download-report-entry-files-control');
+  await expect(entryFilesControl.getByRole('button', { name: 'Download Patient Bundle' })).toBeEnabled();
+  await expect(entryFilesControl).not.toHaveAttribute('tabindex');
+});
+
+test('the patient dialog downloads the report entry files as a ZIP', async ({ page, api }) => {
+  mockReportView(api, 'None', [patientEntry]);
+  api.mock(`GET /api/submission/entries/${patientEntry.id}/files`, {
+    status: 200,
+    body: 'zip contents',
+    contentType: 'application/zip',
+  });
+  await page.goto(path);
+  await page.getByRole('button', { name: 'View Details' }).click();
+
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download Patient Bundle' }).click();
+  const download = await downloading;
+
+  expect(download.suggestedFilename()).toBe(`${patientEntry.patientId}.zip`);
+  expect(api.unmatched).toEqual([]);
 });

@@ -193,6 +193,47 @@ namespace LantanaGroup.Link.Submission.Application.Services
             return WriteContainerPrefixAsZipAsync(_externalContainerClient!, prefix, destination, cancellationToken);
         }
 
+        public Task WriteReportEntryAsZipAsync(
+            string payloadRootUri,
+            IReadOnlyCollection<string> blobNames,
+            Stream destination,
+            CancellationToken cancellationToken = default)
+        {
+            if (!HasInternalClient())
+                throw new InvalidOperationException("Not configured for internal blob storage.");
+
+            var prefix = new BlobUriBuilder(new Uri(payloadRootUri)).BlobName.TrimEnd('/') + "/";
+            var entries = blobNames.Select(blobName =>
+            {
+                if (!blobName.StartsWith(prefix, StringComparison.Ordinal))
+                    throw new InvalidOperationException($"Report entry blob '{blobName}' is outside its payload root.");
+
+                var fileName = blobName[prefix.Length..];
+                if (string.IsNullOrWhiteSpace(fileName) || fileName.Contains('/') || fileName.Contains('\\'))
+                    throw new InvalidOperationException($"Report entry blob '{blobName}' is not a file directly under its payload root.");
+
+                return new SubmissionZipWriter.Entry(fileName, async token =>
+                {
+                    _logger.LogDebug("Adding report-entry blob {BlobName} to download zip.", blobName);
+                    var blobClient = _internalContainerClient!.GetBlockBlobClient(blobName);
+                    return await blobClient.OpenReadAsync(cancellationToken: token).ConfigureAwait(false);
+                });
+            }).ToArray();
+
+            return SubmissionZipWriter.WriteAsync(destination, EnumerateEntriesAsync(entries, cancellationToken), cancellationToken);
+        }
+
+        private static async IAsyncEnumerable<SubmissionZipWriter.Entry> EnumerateEntriesAsync(
+            IReadOnlyCollection<SubmissionZipWriter.Entry> entries,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            foreach (var entry in entries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return entry;
+            }
+        }
+
         private Task WriteContainerPrefixAsZipAsync(
             BlobContainerClient container,
             string prefix,

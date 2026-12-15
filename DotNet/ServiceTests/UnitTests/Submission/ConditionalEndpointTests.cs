@@ -15,8 +15,10 @@ namespace UnitTests.Submission;
 [Trait("Category", "UnitTests")]
 public class ConditionalEndpointTests
 {
-    [Fact]
-    public async Task DisabledDownload_ReturnsNotFoundProblemDetails()
+    [Theory]
+    [InlineData("/api/submission/facility/report")]
+    [InlineData("/api/submission/entries/44444444-4444-4444-4444-444444444444/files")]
+    public async Task DisabledDownload_ReturnsNotFoundProblemDetails(string path)
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -36,7 +38,7 @@ public class ConditionalEndpointTests
         await app.StartAsync();
 
         using var client = app.GetTestClient();
-        using var response = await client.GetAsync("/api/submission/facility/report");
+        using var response = await client.GetAsync(path);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);

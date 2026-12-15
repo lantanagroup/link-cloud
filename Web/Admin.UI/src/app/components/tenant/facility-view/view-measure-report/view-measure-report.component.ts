@@ -113,6 +113,33 @@ export class ViewMeasureReportComponent implements OnInit {
       });
   }
 
+  downloadReportEntryFiles(): void {
+    if (this.downloadBlockedReason) {
+      return;
+    }
+
+    const entryId = this.measureReport.id;
+    this.fileService.downloadFileFromBlob(
+      `${this.appConfigService.config?.baseApiUrl}/submission/entries/${entryId}/files`,
+      `${this.measureReport.patientId}.zip`
+    ).subscribe({
+      next: () => console.log('Report entry download started'),
+      error: (error: HttpErrorResponse) => {
+        console.error('Error downloading report entry files:', error.message);
+        this.snackBar.open(
+          error.status === 404 ? 'Report entry files not found.' : 'Error downloading report entry files.',
+          '',
+          {
+            duration: 3500,
+            panelClass: 'error-snackbar',
+            horizontalPosition: 'end',
+            verticalPosition: 'top'
+          }
+        );
+      }
+    });
+  }
+
   getReportingStatusText(status: ReportingStatus | undefined): string {
     switch (status) {
       case ReportingStatus.PatientIdentified:

@@ -34,8 +34,9 @@ describe('ViewMeasureReportComponent evaluation input download', () => {
   }
 
   beforeEach(() => {
-    files = jasmine.createSpyObj<FileDownloadService>('FileDownloadService', ['downloadFileFromJson']);
+    files = jasmine.createSpyObj<FileDownloadService>('FileDownloadService', ['downloadFileFromJson', 'downloadFileFromBlob']);
     files.downloadFileFromJson.and.returnValue(of(undefined) as never);
+    files.downloadFileFromBlob.and.returnValue(of(undefined) as never);
   });
 
   [undefined, null, 'None'].forEach(status => {
@@ -57,6 +58,28 @@ describe('ViewMeasureReportComponent evaluation input download', () => {
       component.downloadReport();
 
       expect(files.downloadFileFromJson).not.toHaveBeenCalled();
+    });
+  });
+
+  it('downloads the report entry files as a ZIP', () => {
+    const component = create('None');
+    component.measureReport.id = 'entry-1';
+
+    component.downloadReportEntryFiles();
+
+    expect(files.downloadFileFromBlob).toHaveBeenCalledOnceWith(
+      '/api/submission/entries/entry-1/files',
+      'patient-1.zip'
+    );
+  });
+
+  ['Scrubbed', 'PendingDeletion'].forEach(status => {
+    it(`blocks report entry file downloads when retention status is ${status}`, () => {
+      const component = create(status);
+
+      component.downloadReportEntryFiles();
+
+      expect(files.downloadFileFromBlob).not.toHaveBeenCalled();
     });
   });
 });
