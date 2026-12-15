@@ -144,7 +144,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
     }
 
     /// <summary>
-    /// Sends a record that could not be consumed to the error topic and commits its offset; the base class handles
+    /// Sends a record that could not be consumed to the error topic and commits past it; the base class handles
     /// anything else.
     /// </summary>
     protected override Task HandleLoopErrorAsync(IConsumer<ResourceKey, ResourcesAcquiredValue> consumer,
@@ -178,15 +178,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
 
         _consumeExceptionHandler.HandleConsumeException(consumeException, facilityId);
 
-        TopicPartitionOffset? offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
-        if (offset == null)
-        {
-            consumer.SafeCommit(_logger);
-        }
-        else
-        {
-            consumer.SafeCommit(new List<TopicPartitionOffset> { offset }, _logger);
-        }
+        consumer.SafeCommitPastUnreadable(consumeException, _logger);
 
         return Task.CompletedTask;
     }

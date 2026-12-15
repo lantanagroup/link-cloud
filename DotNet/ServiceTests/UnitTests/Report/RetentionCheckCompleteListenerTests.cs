@@ -162,7 +162,7 @@ public class RetentionCheckCompleteListenerTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_RecordCannotBeConsumed_SendsItToTheErrorTopicAndCommitsItsOwnOffset()
+    public async Task ExecuteAsync_RecordCannotBeConsumed_SendsItToTheErrorTopicAndCommitsPastIt()
     {
         using var consumer = new ScriptedConsumer<string, RetentionCheckCompleteValue>();
         var undeserializable = ScriptedConsumer<string, RetentionCheckCompleteValue>
@@ -175,7 +175,7 @@ public class RetentionCheckCompleteListenerTests
 
         _consumeHandler.Verify(item => item.HandleConsumeException(undeserializable, string.Empty), Times.Once);
         consumer.Mock.Verify(item => item.Commit(It.Is<IEnumerable<TopicPartitionOffset>>(
-                                                     offsets => offsets.Single().Offset.Value == 4)),
+                                                     offsets => offsets.Single().Offset.Value == 5)),
                              Times.Once);
         Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Critical);
     }

@@ -108,7 +108,7 @@ public class ADTAcquiredListener : KafkaListenerService<string, ADTAcquired>
     }
 
     /// <summary>
-    /// Sends a record that could not be consumed to the error topic and commits its offset; logs anything else.
+    /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
     /// </summary>
     protected override Task HandleLoopErrorAsync(IConsumer<string, ADTAcquired> consumer,
                                                  Exception exception,
@@ -128,9 +128,7 @@ public class ADTAcquiredListener : KafkaListenerService<string, ADTAcquired>
 
         _deadLetterExceptionHandler.HandleConsumeException(consumeException, string.Empty);
 
-        var offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
-        var offsets = offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset };
-        consumer.SafeCommit(offsets, _logger);
+        consumer.SafeCommitPastUnreadable(consumeException, _logger);
         return Task.CompletedTask;
     }
 
