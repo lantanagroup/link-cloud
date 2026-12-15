@@ -234,11 +234,64 @@ public sealed class TerminologyResourceRow
     public string Version { get; init; } = "";
 }
 
+/// <summary>
+/// Query string for the Terminology page. Each table has its own page, size, search, and sort
+/// so changing one table does not reset the other.
+/// </summary>
+public sealed class TerminologyQuery
+{
+    public string? VsSearch { get; set; }
+    public string? VsSort { get; set; }
+    public string? VsDir { get; set; }
+    public int? VsPage { get; set; }
+    public int? VsPageSize { get; set; }
+    public string? CsSearch { get; set; }
+    public string? CsSort { get; set; }
+    public string? CsDir { get; set; }
+    public int? CsPage { get; set; }
+    public int? CsPageSize { get; set; }
+
+    public TerminologyTableQuery ForValueSets() =>
+        TerminologyTableQuery.From(VsSearch, VsSort, VsDir, VsPage, VsPageSize);
+
+    public TerminologyTableQuery ForCodeSystems() =>
+        TerminologyTableQuery.From(CsSearch, CsSort, CsDir, CsPage, CsPageSize);
+}
+
+public sealed class TerminologyTableQuery
+{
+    public const string SortUrl = "url";
+    public const string SortVersion = "version";
+    public const string SortId = "id";
+    public const string Ascending = "asc";
+    public const string Descending = "desc";
+
+    public string? Search { get; init; }
+    public string? Sort { get; init; }
+    public string? Dir { get; init; }
+    public int? Page { get; init; }
+    public int? PageSize { get; init; }
+
+    public static TerminologyTableQuery From(string? search, string? sort, string? dir, int? page, int? pageSize) =>
+        new()
+        {
+            Search = search,
+            Sort = sort,
+            Dir = dir,
+            Page = page,
+            PageSize = pageSize
+        };
+}
+
 public sealed class TerminologyPage
 {
     public bool Configured { get; init; }
     public string? ValueSetError { get; set; }
     public string? CodeSystemError { get; set; }
+    public TerminologyTableQuery ValueSetQuery { get; set; } = new();
+    public TerminologyTableQuery CodeSystemQuery { get; set; } = new();
+    public PageBar ValueSetPaging { get; set; } = new();
+    public PageBar CodeSystemPaging { get; set; } = new();
     public IReadOnlyList<TerminologyResourceRow> ValueSets { get; set; } = Array.Empty<TerminologyResourceRow>();
     public IReadOnlyList<TerminologyResourceRow> CodeSystems { get; set; } = Array.Empty<TerminologyResourceRow>();
 }

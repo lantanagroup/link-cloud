@@ -234,10 +234,10 @@ public sealed partial class ConfigurationController : Controller
     }
 
     [HttpGet("Terminology")]
-    public async Task<IActionResult> Terminology(CancellationToken cancellationToken)
+    public async Task<IActionResult> Terminology(TerminologyQuery query, CancellationToken cancellationToken)
     {
         Section("terminology", "Terminology");
-        return View(await _configuration.LoadTerminologyAsync(cancellationToken));
+        return View(await _configuration.LoadTerminologyAsync(query, cancellationToken));
     }
 
     [HttpGet("Terminology/codes")]

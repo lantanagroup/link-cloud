@@ -1031,13 +1031,33 @@ public sealed partial class ConfigurationService
         return page;
     }
 
-    public async Task<TerminologyPage> LoadTerminologyAsync(CancellationToken cancellationToken)
+    public async Task<TerminologyPage> LoadTerminologyAsync(TerminologyQuery? query, CancellationToken cancellationToken)
     {
-        var page = new TerminologyPage { Configured = _terminology is not null };
+        var request = query ?? new TerminologyQuery();
+        var page = new TerminologyPage
+        {
+            Configured = _terminology is not null,
+            ValueSetQuery = request.ForValueSets(),
+            CodeSystemQuery = request.ForCodeSystems()
+        };
+
+        void Apply(IReadOnlyList<TerminologyResourceRow> valueSets, IReadOnlyList<TerminologyResourceRow> codeSystems)
+        {
+            var valueSetPage = ConfigurationRules.PageTerminology(valueSets, page.ValueSetQuery);
+            var codeSystemPage = ConfigurationRules.PageTerminology(codeSystems, page.CodeSystemQuery);
+            page.ValueSets = valueSetPage.Page;
+            page.ValueSetPaging = valueSetPage.Bar;
+            page.ValueSetQuery = valueSetPage.Query;
+            page.CodeSystems = codeSystemPage.Page;
+            page.CodeSystemPaging = codeSystemPage.Bar;
+            page.CodeSystemQuery = codeSystemPage.Query;
+        }
+
         if (_terminology is null)
         {
             page.ValueSetError = TerminologyNotConfigured;
             page.CodeSystemError = TerminologyNotConfigured;
+            Apply(Array.Empty<TerminologyResourceRow>(), Array.Empty<TerminologyResourceRow>());
             return page;
         }
 
@@ -1046,15 +1066,17 @@ public sealed partial class ConfigurationService
             var valueSetsTask = _terminology.GetValueSetSummariesAsync(cancellationToken);
             var codeSystemsTask = _terminology.GetCodeSystemSummariesAsync(cancellationToken);
             await Task.WhenAll(valueSetsTask, codeSystemsTask);
-            page.ValueSets = ReadResources(await valueSetsTask, "ValueSet", "Value sets were not a bundle.", out var valueSetError);
-            page.CodeSystems = ReadResources(await codeSystemsTask, "CodeSystem", "Code systems were not a bundle.", out var codeSystemError);
+            var valueSets = ReadResources(await valueSetsTask, "ValueSet", "Value sets were not a bundle.", out var valueSetError);
+            var codeSystems = ReadResources(await codeSystemsTask, "CodeSystem", "Code systems were not a bundle.", out var codeSystemError);
             page.ValueSetError = valueSetError;
             page.CodeSystemError = codeSystemError;
+            Apply(valueSets, codeSystems);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Terminology list failed");
             page.ValueSetError = "Terminology service call failed: " + ex.Message;
+            Apply(Array.Empty<TerminologyResourceRow>(), Array.Empty<TerminologyResourceRow>());
         }
 
         return page;

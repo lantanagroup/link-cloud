@@ -1,4 +1,73 @@
 @model TerminologyPage
+@using Link.UI.Services
+@{
+    var vs = Model.ValueSetQuery;
+    var cs = Model.CodeSystemQuery;
+    string NextDir(TerminologyTableQuery query, string column)
+    {
+        var onColumn = string.Equals(query.Sort, column, StringComparison.OrdinalIgnoreCase);
+        var ascending = !string.Equals(query.Dir, TerminologyTableQuery.Descending, StringComparison.OrdinalIgnoreCase);
+        return onColumn && ascending ? TerminologyTableQuery.Descending : TerminologyTableQuery.Ascending;
+    }
+    string Mark(TerminologyTableQuery query, string column) =>
+        string.Equals(query.Sort, column, StringComparison.OrdinalIgnoreCase)
+            ? (string.Equals(query.Dir, TerminologyTableQuery.Descending, StringComparison.OrdinalIgnoreCase) ? " ↓" : " ↑")
+            : "";
+    Dictionary<string, string> ValueSetPage(int page, int pageSize)
+    {
+        var route = new Dictionary<string, string>();
+        ConfigurationRules.WriteTerminologyQuery(route, "cs", cs);
+        ConfigurationRules.WriteTerminologyQuery(route, "vs", vs, page, pageSize);
+        return route;
+    }
+    Dictionary<string, string> CodeSystemPage(int page, int pageSize)
+    {
+        var route = new Dictionary<string, string>();
+        ConfigurationRules.WriteTerminologyQuery(route, "vs", vs);
+        ConfigurationRules.WriteTerminologyQuery(route, "cs", cs, page, pageSize);
+        return route;
+    }
+    Dictionary<string, string> ValueSetSort(string column)
+    {
+        var route = new Dictionary<string, string>();
+        ConfigurationRules.WriteTerminologyQuery(route, "cs", cs);
+        ConfigurationRules.WriteTerminologyQuery(route, "vs", vs, page: 1, sort: column, dir: NextDir(vs, column));
+        return route;
+    }
+    Dictionary<string, string> CodeSystemSort(string column)
+    {
+        var route = new Dictionary<string, string>();
+        ConfigurationRules.WriteTerminologyQuery(route, "vs", vs);
+        ConfigurationRules.WriteTerminologyQuery(route, "cs", cs, page: 1, sort: column, dir: NextDir(cs, column));
+        return route;
+    }
+    Dictionary<string, string> ValueSetSearchFields()
+    {
+        var route = new Dictionary<string, string>();
+        ConfigurationRules.WriteTerminologyQuery(route, "cs", cs);
+        ConfigurationRules.WriteTerminologyQuery(route, "vs", vs, page: 1, includeSearch: false);
+        return route;
+    }
+    Dictionary<string, string> CodeSystemSearchFields()
+    {
+        var route = new Dictionary<string, string>();
+        ConfigurationRules.WriteTerminologyQuery(route, "vs", vs);
+        ConfigurationRules.WriteTerminologyQuery(route, "cs", cs, page: 1, includeSearch: false);
+        return route;
+    }
+    Dictionary<string, string> CodeSystemsOnly()
+    {
+        var route = new Dictionary<string, string>();
+        ConfigurationRules.WriteTerminologyQuery(route, "cs", cs);
+        return route;
+    }
+    Dictionary<string, string> ValueSetsOnly()
+    {
+        var route = new Dictionary<string, string>();
+        ConfigurationRules.WriteTerminologyQuery(route, "vs", vs);
+        return route;
+    }
+}
 
 <div class="mb-3">
     <partial name="_BackButton" model="@(new BackLink(Url.Action("Index")!, "Back to configuration"))" />
@@ -19,6 +88,22 @@
 <div class="au-card card mb-3">
     <div class="card-header">Value sets</div>
     <div class="card-body">
+        <form method="get" class="lu-search mb-3">
+            @foreach (var pair in ValueSetSearchFields())
+            {
+                <input type="hidden" name="@pair.Key" value="@pair.Value" />
+            }
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-6">
+                    <label class="form-label" for="vsSearch">Search</label>
+                    <input id="vsSearch" name="vsSearch" value="@vs.Search" class="form-control" maxlength="255" placeholder="URL, id, or version" />
+                </div>
+                <div class="col-12 d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-au-execute"><i class="bi bi-search me-1"></i>Search</button>
+                    <a class="btn btn-warning" asp-action="Terminology" asp-all-route-data="@CodeSystemsOnly()">Clear</a>
+                </div>
+            </div>
+        </form>
         @if (Model.ValueSets.Count == 0)
         {
             <p class="mb-0">No value sets found.</p>
@@ -26,12 +111,12 @@
         else
         {
             <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0 lu-wide-table">
+                <table class="table table-sm align-middle mb-2 lu-wide-table">
                     <thead>
                         <tr>
-                            <th scope="col">URL</th>
-                            <th scope="col">Version</th>
-                            <th scope="col">Id</th>
+                            <th scope="col"><a asp-all-route-data="@ValueSetSort(TerminologyTableQuery.SortUrl)">URL@(Mark(vs, TerminologyTableQuery.SortUrl))</a></th>
+                            <th scope="col"><a asp-all-route-data="@ValueSetSort(TerminologyTableQuery.SortVersion)">Version@(Mark(vs, TerminologyTableQuery.SortVersion))</a></th>
+                            <th scope="col"><a asp-all-route-data="@ValueSetSort(TerminologyTableQuery.SortId)">Id@(Mark(vs, TerminologyTableQuery.SortId))</a></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -47,6 +132,10 @@
                 </table>
             </div>
         }
+        @if (string.IsNullOrWhiteSpace(Model.ValueSetError))
+        {
+            <partial name="_BottomPager" model="@(new BottomPager { Label = "Value set pages", Page = Model.ValueSetPaging.Page, Pages = Model.ValueSetPaging.TotalPages < 1 ? 1 : Model.ValueSetPaging.TotalPages, Total = Model.ValueSetPaging.TotalCount, PageSize = Model.ValueSetPaging.PageSize, Sizes = ConfigurationRules.PageSizes, PageKey = "vsPage", Route = ValueSetPage })" />
+        }
     </div>
 </div>
 
@@ -58,6 +147,22 @@
 <div class="au-card card">
     <div class="card-header">Code systems</div>
     <div class="card-body">
+        <form method="get" class="lu-search mb-3">
+            @foreach (var pair in CodeSystemSearchFields())
+            {
+                <input type="hidden" name="@pair.Key" value="@pair.Value" />
+            }
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-md-6">
+                    <label class="form-label" for="csSearch">Search</label>
+                    <input id="csSearch" name="csSearch" value="@cs.Search" class="form-control" maxlength="255" placeholder="URL, id, or version" />
+                </div>
+                <div class="col-12 d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-au-execute"><i class="bi bi-search me-1"></i>Search</button>
+                    <a class="btn btn-warning" asp-action="Terminology" asp-all-route-data="@ValueSetsOnly()">Clear</a>
+                </div>
+            </div>
+        </form>
         @if (Model.CodeSystems.Count == 0)
         {
             <p class="mb-0">No code systems found.</p>
@@ -65,12 +170,12 @@
         else
         {
             <div class="table-responsive">
-                <table class="table table-sm align-middle mb-0 lu-wide-table">
+                <table class="table table-sm align-middle mb-2 lu-wide-table">
                     <thead>
                         <tr>
-                            <th scope="col">URL</th>
-                            <th scope="col">Version</th>
-                            <th scope="col">Id</th>
+                            <th scope="col"><a asp-all-route-data="@CodeSystemSort(TerminologyTableQuery.SortUrl)">URL@(Mark(cs, TerminologyTableQuery.SortUrl))</a></th>
+                            <th scope="col"><a asp-all-route-data="@CodeSystemSort(TerminologyTableQuery.SortVersion)">Version@(Mark(cs, TerminologyTableQuery.SortVersion))</a></th>
+                            <th scope="col"><a asp-all-route-data="@CodeSystemSort(TerminologyTableQuery.SortId)">Id@(Mark(cs, TerminologyTableQuery.SortId))</a></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -85,6 +190,10 @@
                     </tbody>
                 </table>
             </div>
+        }
+        @if (string.IsNullOrWhiteSpace(Model.CodeSystemError))
+        {
+            <partial name="_BottomPager" model="@(new BottomPager { Label = "Code system pages", Page = Model.CodeSystemPaging.Page, Pages = Model.CodeSystemPaging.TotalPages < 1 ? 1 : Model.CodeSystemPaging.TotalPages, Total = Model.CodeSystemPaging.TotalCount, PageSize = Model.CodeSystemPaging.PageSize, Sizes = ConfigurationRules.PageSizes, PageKey = "csPage", Route = CodeSystemPage })" />
         }
     </div>
 </div>

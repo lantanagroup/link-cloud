@@ -264,4 +264,133 @@ public class ConfigurationRulesTests
         ignored.EditType.Should().BeNull();
         ignored.EditId.Should().BeNull();
     }
+
+    [Fact]
+    public void Terminology_search_matches_url_id_and_version_across_the_whole_list()
+    {
+        var rows = new List<TerminologyResourceRow>
+        {
+            Row("id-m", "http://example.org/mid", "1"),
+            Row("id-z", "http://example.org/zeta", "9"),
+            Row("id-a", "http://example.org/alpha", "10"),
+            Row("id-A", "http://example.org/Alpha", "2")
+        };
+        for (var index = 1; index <= 11; index++)
+            rows.Add(Row("n" + index, "http://example.org/item-" + index.ToString("00"), "1"));
+        rows.Add(Row("hidden", "http://example.org/item-99", "unique-version"));
+
+        var byUrl = ConfigurationRules.PageTerminology(rows, new TerminologyTableQuery { Search = "ALPHA" });
+        byUrl.Bar.TotalCount.Should().Be(2);
+        byUrl.Page.Select(row => row.Id).Should().Equal("id-a", "id-A");
+
+        var byId = ConfigurationRules.PageTerminology(rows, new TerminologyTableQuery { Search = "ID-Z" });
+        byId.Page.Should().ContainSingle().Which.Id.Should().Be("id-z");
+
+        var byVersion = ConfigurationRules.PageTerminology(rows, new TerminologyTableQuery { Search = "UNIQUE-VERSION", Page = 1, PageSize = 10 });
+        byVersion.Bar.TotalCount.Should().Be(1);
+        byVersion.Page.Should().ContainSingle().Which.Id.Should().Be("hidden");
+
+        var blank = ConfigurationRules.PageTerminology(rows, new TerminologyTableQuery { Search = "   " });
+        blank.Query.Search.Should().BeNull();
+        blank.Bar.TotalCount.Should().Be(rows.Count);
+    }
+
+    [Fact]
+    public void Terminology_sort_runs_before_paging()
+    {
+        var rows = new[]
+        {
+            Row("id-m", "http://example.org/mid", "1"),
+            Row("id-z", "http://example.org/zeta", "9"),
+            Row("id-a", "http://example.org/alpha", "10"),
+            Row("id-A", "http://example.org/Alpha", "2")
+        };
+
+        var byUrl = ConfigurationRules.PageTerminology(rows, new TerminologyTableQuery { Sort = "URL", Dir = "asc", PageSize = 2 });
+        byUrl.Page.Select(row => row.Id).Should().Equal("id-a", "id-A");
+        byUrl.Query.Sort.Should().Be(TerminologyTableQuery.SortUrl);
+        byUrl.Query.Dir.Should().Be(TerminologyTableQuery.Ascending);
+
+        var byUrlDesc = ConfigurationRules.PageTerminology(rows, new TerminologyTableQuery { Sort = "url", Dir = "DESC", PageSize = 1 });
+        byUrlDesc.Page.Should().ContainSingle().Which.Id.Should().Be("id-z");
+
+        var byId = ConfigurationRules.PageTerminology(rows, new TerminologyTableQuery { Sort = "id", Dir = "desc", PageSize = 2 });
+        byId.Page.Select(row => row.Id).Should().Equal("id-z", "id-m");
+
+        var byVersion = ConfigurationRules.PageTerminology(rows, new TerminologyTableQuery { Sort = "version", PageSize = 4 });
+        byVersion.Page.Select(row => row.Version).Should().Equal("1", "10", "2", "9");
+
+        var unknown = ConfigurationRules.PageTerminology(rows, new TerminologyTableQuery { Sort = "name", Dir = "sideways" });
+        unknown.Query.Sort.Should().Be(TerminologyTableQuery.SortUrl);
+        unknown.Query.Dir.Should().Be(TerminologyTableQuery.Ascending);
+        unknown.Page.Select(row => row.Id).Should().StartWith("id-a", "id-A");
+    }
+
+    [Fact]
+    public void Terminology_page_size_clamps_to_the_configuration_maximum_and_a_high_page_falls_back()
+    {
+        var rows = Enumerable.Range(1, 60)
+            .Select(index => Row("id-" + index.ToString("00"), "http://example.org/" + index.ToString("00"), "1"))
+            .ToList();
+
+        var clamped = ConfigurationRules.PageTerminology(rows, new TerminologyTableQuery { Page = 2, PageSize = 100 });
+        clamped.Query.PageSize.Should().Be(ConfigurationRules.MaxPageSize);
+        clamped.Bar.PageSize.Should().Be(50);
+        clamped.Bar.Page.Should().Be(2);
+        clamped.Page.Should().HaveCount(10);
+        clamped.Bar.TotalCount.Should().Be(60);
+        clamped.Page[0].Id.Should().Be("id-51");
+
+        var accepted = ConfigurationRules.PageTerminology(rows, new TerminologyTableQuery { PageSize = 15, Page = 2 });
+        accepted.Query.PageSize.Should().Be(15);
+        accepted.Page.Should().HaveCount(15);
+
+        var last = ConfigurationRules.PageTerminology(rows, new TerminologyTableQuery { Page = 99, PageSize = 10 });
+        last.Bar.Page.Should().Be(6);
+        last.Page.Should().HaveCount(10);
+        last.Page.Should().NotBeEmpty();
+
+        var missing = ConfigurationRules.PageTerminology(rows, new TerminologyTableQuery { Page = 0, PageSize = -3 });
+        missing.Query.Page.Should().Be(1);
+        missing.Query.PageSize.Should().Be(ConfigurationRules.DefaultPageSize);
+        missing.Page.Should().HaveCount(10);
+
+        var none = ConfigurationRules.PageTerminology(Array.Empty<TerminologyResourceRow>(), new TerminologyTableQuery { Page = 4 });
+        none.Bar.Page.Should().Be(1);
+        none.Bar.TotalPages.Should().Be(1);
+        none.Page.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Terminology_route_keeps_the_other_table()
+    {
+        var route = new Dictionary<string, string>();
+        ConfigurationRules.WriteTerminologyQuery(route, "cs", new TerminologyTableQuery
+        {
+            Search = "loinc",
+            Sort = TerminologyTableQuery.SortId,
+            Dir = TerminologyTableQuery.Descending,
+            Page = 3,
+            PageSize = 20
+        });
+        ConfigurationRules.WriteTerminologyQuery(
+            route,
+            "vs",
+            new TerminologyTableQuery { Search = "snomed", Sort = TerminologyTableQuery.SortUrl, Dir = TerminologyTableQuery.Ascending, Page = 2, PageSize = 10 },
+            page: 4,
+            pageSize: 50);
+
+        route["csSearch"].Should().Be("loinc");
+        route["csSort"].Should().Be("id");
+        route["csDir"].Should().Be("desc");
+        route["csPage"].Should().Be("3");
+        route["csPageSize"].Should().Be("20");
+        route["vsSearch"].Should().Be("snomed");
+        route["vsPage"].Should().Be("4");
+        route["vsPageSize"].Should().Be("50");
+        route["vsSort"].Should().Be("url");
+    }
+
+    private static TerminologyResourceRow Row(string id, string url, string version) =>
+        new() { Id = id, Url = url, Version = version };
 }

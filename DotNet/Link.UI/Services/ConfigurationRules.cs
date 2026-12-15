@@ -550,6 +550,117 @@ public static class ConfigurationRules
         return (slice, Bar(page, size, matches.Count, pages));
     }
 
+    /// <summary>
+    /// Normalizes one Terminology table request. An unknown sort falls back to URL ascending.
+    /// Page size uses <see cref="ClampPageSize"/>, whose maximum is <see cref="MaxPageSize"/>.
+    /// </summary>
+    public static TerminologyTableQuery CleanTerminologyQuery(TerminologyTableQuery? query)
+    {
+        query ??= new TerminologyTableQuery();
+        var sort = query.Sort?.Trim();
+        if (string.Equals(sort, TerminologyTableQuery.SortVersion, StringComparison.OrdinalIgnoreCase))
+            sort = TerminologyTableQuery.SortVersion;
+        else if (string.Equals(sort, TerminologyTableQuery.SortId, StringComparison.OrdinalIgnoreCase))
+            sort = TerminologyTableQuery.SortId;
+        else
+            sort = TerminologyTableQuery.SortUrl;
+
+        var dir = string.Equals(query.Dir?.Trim(), TerminologyTableQuery.Descending, StringComparison.OrdinalIgnoreCase)
+            ? TerminologyTableQuery.Descending
+            : TerminologyTableQuery.Ascending;
+
+        return new TerminologyTableQuery
+        {
+            Search = Limit(query.Search),
+            Sort = sort,
+            Dir = dir,
+            Page = ClampPage(query.Page),
+            PageSize = ClampPageSize(query.PageSize)
+        };
+    }
+
+    /// <summary>
+    /// Filters, sorts, then slices one Terminology table. Search matches URL, id, and version
+    /// across the whole list. A page past the end returns the last page that still has rows.
+    /// </summary>
+    public static (IReadOnlyList<TerminologyResourceRow> Page, PageBar Bar, TerminologyTableQuery Query) PageTerminology(
+        IReadOnlyList<TerminologyResourceRow>? rows,
+        TerminologyTableQuery? query)
+    {
+        var cleaned = CleanTerminologyQuery(query);
+        IEnumerable<TerminologyResourceRow> filtered = rows ?? Array.Empty<TerminologyResourceRow>();
+        if (!string.IsNullOrEmpty(cleaned.Search))
+        {
+            var text = cleaned.Search;
+            filtered = filtered.Where(row =>
+                row.Url.Contains(text, StringComparison.OrdinalIgnoreCase)
+                || row.Id.Contains(text, StringComparison.OrdinalIgnoreCase)
+                || row.Version.Contains(text, StringComparison.OrdinalIgnoreCase));
+        }
+
+        var matches = SortTerminology(filtered, cleaned.Sort!, cleaned.Dir!);
+        var size = cleaned.PageSize ?? DefaultPageSize;
+        var pages = Math.Max(1, (int)Math.Ceiling(matches.Count / (double)size));
+        var page = cleaned.Page ?? 1;
+        if (page > pages)
+            page = pages;
+        var slice = matches.Skip((page - 1) * size).Take(size).ToList();
+        var applied = new TerminologyTableQuery
+        {
+            Search = cleaned.Search,
+            Sort = cleaned.Sort,
+            Dir = cleaned.Dir,
+            Page = page,
+            PageSize = size
+        };
+        return (slice, Bar(page, size, matches.Count, pages), applied);
+    }
+
+    /// <summary>
+    /// Writes one table's query string. <paramref name="prefix"/> is <c>vs</c> or <c>cs</c>.
+    /// Call it twice to keep the other table's page, search, and sort on the same link.
+    /// </summary>
+    public static void WriteTerminologyQuery(
+        IDictionary<string, string> route,
+        string prefix,
+        TerminologyTableQuery query,
+        int? page = null,
+        int? pageSize = null,
+        string? sort = null,
+        string? dir = null,
+        bool includeSearch = true)
+    {
+        if (includeSearch && !string.IsNullOrWhiteSpace(query.Search))
+            route[prefix + "Search"] = query.Search;
+        route[prefix + "Sort"] = sort ?? query.Sort ?? TerminologyTableQuery.SortUrl;
+        route[prefix + "Dir"] = dir ?? query.Dir ?? TerminologyTableQuery.Ascending;
+        route[prefix + "Page"] = (page ?? query.Page ?? 1).ToString(CultureInfo.InvariantCulture);
+        route[prefix + "PageSize"] = (pageSize ?? query.PageSize ?? DefaultPageSize).ToString(CultureInfo.InvariantCulture);
+    }
+
+    private static List<TerminologyResourceRow> SortTerminology(
+        IEnumerable<TerminologyResourceRow> rows,
+        string sort,
+        string dir)
+    {
+        string Key(TerminologyResourceRow row) => sort switch
+        {
+            TerminologyTableQuery.SortVersion => row.Version,
+            TerminologyTableQuery.SortId => row.Id,
+            _ => row.Url
+        };
+
+        var ordered = string.Equals(dir, TerminologyTableQuery.Descending, StringComparison.Ordinal)
+            ? rows.OrderByDescending(Key, StringComparer.OrdinalIgnoreCase)
+            : rows.OrderBy(Key, StringComparer.OrdinalIgnoreCase);
+
+        return ordered
+            .ThenBy(row => row.Url, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(row => row.Version, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(row => row.Id, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     public static string SortOrder(string? dir) =>
         string.Equals(dir, "asc", StringComparison.OrdinalIgnoreCase) ? "Ascending" : "Descending";
 
