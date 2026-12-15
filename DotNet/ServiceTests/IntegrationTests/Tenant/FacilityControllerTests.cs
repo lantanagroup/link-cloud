@@ -221,6 +221,76 @@ public class FacilityControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task PutFacility_NhsnOrgIdLeftOut_KeepsTheStoredOrgId()
+    {
+        var facilityId = Guid.NewGuid().ToString();
+        var orgId = await UnusedFiveDigitIdAsync();
+        Assert.IsType<CreatedResult>(
+            await _controller.StoreFacility(OrgIdFacility(facilityId, orgId), CancellationToken.None));
+
+        var result = await _controller.PutFacility(facilityId, RenameWithoutOrgId(facilityId), CancellationToken.None);
+
+        var updated = Assert.IsType<FacilityModel>(Assert.IsType<OkObjectResult>(result.Result).Value);
+        Assert.Equal("Renamed", updated.FacilityName);
+        Assert.Equal(orgId, updated.NhsnOrgId);
+        Assert.Equal(orgId, (await _dbContext.Facilities.AsNoTracking()
+            .SingleAsync(facility => facility.FacilityId == facilityId)).NhsnOrgId);
+    }
+
+    [Fact]
+    public async Task PutFacility_NhsnOrgIdLeftOutAndFacilityIdIsAnotherFacilitysOrgId_Updates()
+    {
+        var facilityId = await UnusedFiveDigitIdAsync();
+        var orgId = await UnusedFiveDigitIdAsync(facilityId);
+        Assert.IsType<CreatedResult>(
+            await _controller.StoreFacility(OrgIdFacility(facilityId, orgId), CancellationToken.None));
+        var other = OrgIdFacility($"other-{Guid.NewGuid():N}", facilityId);
+        Assert.IsType<CreatedResult>(await _controller.StoreFacility(other, CancellationToken.None));
+
+        var result = await _controller.PutFacility(facilityId, RenameWithoutOrgId(facilityId), CancellationToken.None);
+
+        Assert.IsType<OkObjectResult>(result.Result);
+    }
+
+    /// <summary>
+    /// A 5-digit id no stored facility uses as its facility id or org id. The fixture's database keeps every
+    /// facility earlier tests created, and the tests in this collection run one at a time.
+    /// </summary>
+    private async Task<string> UnusedFiveDigitIdAsync(params string[] alsoTaken)
+    {
+        while (true)
+        {
+            var id = Random.Shared.Next(10000, 100000).ToString();
+            if (alsoTaken.Contains(id))
+            {
+                continue;
+            }
+
+            var taken = await _dbContext.Facilities
+                .AsNoTracking()
+                .AnyAsync(facility => facility.FacilityId == id || facility.NhsnOrgId == id);
+            if (!taken)
+            {
+                return id;
+            }
+        }
+    }
+
+    // Built from JSON: a body with the field missing can't be written as an object initializer.
+    private static FacilityModel RenameWithoutOrgId(string facilityId)
+    {
+        return JsonSerializer.Deserialize<FacilityModel>(
+            $$"""
+              {
+                "facilityId": "{{facilityId}}",
+                "facilityName": "Renamed",
+                "timeZone": "America/Chicago",
+                "scheduledReports": { "daily": [], "weekly": [], "monthly": [] }
+              }
+              """)!;
+    }
+
+    [Fact]
     public async Task StoreFacility_OrgIdIsAnotherFacilitysFacilityId_ReturnsBadRequest()
     {
         // The other facility has no org id, so it submits under its facility id.
