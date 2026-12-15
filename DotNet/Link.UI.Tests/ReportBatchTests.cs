@@ -856,6 +856,7 @@ public class ReportBatchTests
         script.Should().NotContain("/api/report-batches");
         script.Should().Contain("if (response.status === 404)");
         script.Should().Contain("if (!response.ok) return null;");
+        script.Should().Contain("if (inFlight) return;");
         script.Should().Contain("if (error.textContent !== next) error.textContent = next;");
     }
 

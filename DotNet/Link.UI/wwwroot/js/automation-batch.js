@@ -25,6 +25,7 @@
 
     var timer = 0;
     var ticket = 0;
+    var inFlight = false;
 
     function stop() {
         if (timer) clearInterval(timer);
@@ -101,6 +102,8 @@
     }
 
     function refresh() {
+        if (inFlight) return;
+        inFlight = true;
         var current = ++ticket;
         fetch(url, { headers: { "Accept": "application/json" }, cache: "no-store" })
             .then(function (response) {
@@ -116,7 +119,8 @@
                 if (current !== ticket || !page) return;
                 apply(page);
             })
-            .catch(function () { });
+            .catch(function () { })
+            .then(function () { inFlight = false; });
     }
 
     refresh();
