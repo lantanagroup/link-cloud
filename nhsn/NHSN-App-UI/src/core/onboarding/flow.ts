@@ -6,6 +6,7 @@ import {STEP_IDS} from './types';
 import {CENSUS_LIST_KEYS} from './steps/census/validate';
 import {isFacilityInfoComplete} from './steps/facility-info/validate';
 import {isFhirComplete} from './steps/fhir/validate';
+import {isEncounterComplete} from './steps/encounter/validate';
 import {isHslocComplete} from './steps/hsloc/validate';
 import {isMrnIntakeComplete} from './steps/mrn-intake/validate';
 import {isReportComplete} from './steps/report/validate';
@@ -126,7 +127,7 @@ export const STEPS: Step[] = [
     id: 'encounter',
     labelKey: 'onboarding:steps.encounter',
     Component: lazyStep(() => import('./steps/encounter/EncounterStep')),
-    isComplete: () => true
+    isComplete: isEncounterComplete
   },
   {
     id: 'report',

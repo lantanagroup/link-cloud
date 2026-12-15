@@ -79,6 +79,7 @@ function completeDraftAt(unlocked: StepId[]): FacilityDraft {
       accuracyAcknowledged: true
     },
     hsloc: {mappings: [{sourceCode: 'ICU', sourceDisplay: 'ICU', hslocCode: '1024-9'}]},
+    encounter: {codeSystems: ['http://example.invalid/encounter-type'], mappings: []},
     report: {lastRequestedReportId: 'R1'}
   });
 }
@@ -271,6 +272,17 @@ describe('furthestLegalStep', () => {
     const draft = draftAt(['welcome', 'reporting-plan', 'facility-info', 'manual-upload']);
     // facility-info has no vendor or timezone, so it blocks manual-upload.
     expect(furthestLegalStep(draft, user)).toBe('facility-info');
+  });
+
+  it('stops at encounter when no Encounter.type Code System is recorded', () => {
+    const unlocked: StepId[] = ['welcome', 'reporting-plan', 'facility-info', 'manual-upload', 'fhir',
+      'census', 'location-org', 'hsloc', 'encounter', 'report'];
+    const draft = completeDraftAt(unlocked);
+    expect(furthestLegalStep(draft, user, epicProfile)).toBe('report');
+
+    draft.encounter = {};
+    expect(furthestLegalStep(draft, user, epicProfile)).toBe('encounter');
+    expect(isUnlocked('report', draft, user, epicProfile)).toBe(false);
   });
 });
 
