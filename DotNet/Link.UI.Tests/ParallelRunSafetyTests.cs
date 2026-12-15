@@ -185,6 +185,45 @@ public class ParallelRunSafetyTests
     }
 
     [Fact]
+    public void An_absolute_create_location_matches_the_relative_claim()
+    {
+        FhirResourcePath.Canonical("https://ehr.example/fhir/Patient/shared/_history/1")
+            .Should().Be("Patient/shared");
+        FhirResourcePath.Canonical("Patient/shared").Should().Be("Patient/shared");
+
+        var registry = new SharedEhrWorkRegistry();
+        var creator = Guid.NewGuid();
+        var reader = Guid.NewGuid();
+        registry.Begin(creator, "https://ehr.example/fhir", "10001");
+        registry.Begin(reader, "https://ehr.example/fhir", "10002");
+        registry.Claim(reader, ["Patient/shared"]);
+
+        var safe = ParallelRunSafety.PathsSafeToExpunge(
+            [
+                "https://ehr.example/fhir/Patient/shared/_history/1",
+                "https://ehr.example/fhir/Patient/only-creator/_history/1"
+            ],
+            registry.PathsHeldByOthers(creator));
+
+        safe.Should().Equal("https://ehr.example/fhir/Patient/only-creator/_history/1");
+
+        var reserved = registry.ReserveCleanup(
+            creator,
+            [
+                "https://ehr.example/fhir/Patient/shared/_history/1",
+                "https://ehr.example/fhir/Patient/only-creator/_history/1"
+            ],
+            "10001",
+            cleaningPaths: true,
+            cleaningFacility: false);
+        reserved.SafePaths.Should().Equal("https://ehr.example/fhir/Patient/only-creator/_history/1");
+
+        var claimDuringCleanup = () => registry.Claim(reader, ["Patient/only-creator"]);
+        claimDuringCleanup.Should().Throw<InvalidOperationException>()
+            .WithMessage("*removing Patient/only-creator*Retry after that run finishes*");
+    }
+
+    [Fact]
     public void A_cleanup_reservation_rejects_a_claim_until_the_run_releases()
     {
         var registry = new SharedEhrWorkRegistry();

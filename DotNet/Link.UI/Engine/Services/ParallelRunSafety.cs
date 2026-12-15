@@ -33,11 +33,22 @@ internal static class ParallelRunSafety
     {
         ArgumentNullException.ThrowIfNull(createdPaths);
         ArgumentNullException.ThrowIfNull(heldByOtherRuns);
-        var held = new HashSet<string>(
-            heldByOtherRuns.Where(path => !string.IsNullOrWhiteSpace(path)),
-            StringComparer.Ordinal);
+        var held = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var path in heldByOtherRuns)
+        {
+            var canonical = FhirResourcePath.Canonical(path);
+            if (canonical != null)
+                held.Add(canonical);
+        }
+
         return createdPaths
-            .Where(path => !string.IsNullOrWhiteSpace(path) && !held.Contains(path))
+            .Where(path =>
+            {
+                if (string.IsNullOrWhiteSpace(path))
+                    return false;
+                var canonical = FhirResourcePath.Canonical(path);
+                return canonical == null || !held.Contains(canonical);
+            })
             .Distinct(StringComparer.Ordinal)
             .ToList();
     }
@@ -405,15 +416,21 @@ internal sealed class SharedEhrWorkRegistry
             var pending = new List<string>();
             foreach (var path in resourcePaths)
             {
-                if (string.IsNullOrWhiteSpace(path))
-                    continue;
-                if (PathIsBeingCleanedByAnother(runId, work.EhrKey, path))
+                var stored = FhirResourcePath.Canonical(path);
+                if (stored == null)
                 {
-                    throw new InvalidOperationException(
-                        $"Another run is removing {path} on this EHR right now. Retry after that run finishes.");
+                    if (string.IsNullOrWhiteSpace(path))
+                        continue;
+                    stored = path.Trim();
                 }
 
-                pending.Add(path);
+                if (PathIsBeingCleanedByAnother(runId, work.EhrKey, stored))
+                {
+                    throw new InvalidOperationException(
+                        $"Another run is removing {stored} on this EHR right now. Retry after that run finishes.");
+                }
+
+                pending.Add(stored);
             }
 
             foreach (var path in pending)
@@ -449,7 +466,7 @@ internal sealed class SharedEhrWorkRegistry
             if (cleaningPaths)
             {
                 foreach (var path in safe)
-                    work.PathsBeingCleaned.Add(path);
+                    work.PathsBeingCleaned.Add(FhirResourcePath.Canonical(path) ?? path);
             }
 
             var facilityHeld = ParallelRunSafety.FacilityIsHeldByAnotherRun(
@@ -565,3 +582,82 @@ internal sealed class SharedEhrWorkRegistry
 internal readonly record struct CleanupReservation(
     IReadOnlyList<string> SafePaths,
     bool FacilityHeldByAnotherRun);
+
+/// <summary>
+/// One FHIR resource as <c>Type/id</c>. Transaction responses often return an
+/// absolute location, while a run's claim is the relative path. Cleanup compares
+/// these forms as the same resource.
+/// </summary>
+internal static class FhirResourcePath
+{
+    public static string? Canonical(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        var value = path.Trim();
+        var cut = value.IndexOfAny(['?', '#']);
+        if (cut >= 0)
+            value = value[..cut];
+
+        var historyAt = value.IndexOf("/_history", StringComparison.OrdinalIgnoreCase);
+        if (historyAt >= 0)
+            value = value[..historyAt];
+
+        value = value.TrimEnd('/');
+        if (value.Contains("://", StringComparison.Ordinal))
+        {
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri))
+                return null;
+
+            value = Uri.UnescapeDataString(uri.AbsolutePath).Trim('/');
+        }
+        else
+        {
+            value = value.Trim('/');
+        }
+
+        var slash = value.LastIndexOf('/');
+        if (slash <= 0 || slash == value.Length - 1)
+            return null;
+
+        var type = value[..slash];
+        var typeSlash = type.LastIndexOf('/');
+        if (typeSlash >= 0)
+            type = type[(typeSlash + 1)..];
+
+        var id = value[(slash + 1)..];
+        if (!IsResourceType(type) || !IsLogicalId(id))
+            return null;
+
+        return type + "/" + id;
+    }
+
+    private static bool IsResourceType(string type)
+    {
+        if (type.Length == 0)
+            return false;
+
+        foreach (var character in type)
+        {
+            if (!char.IsAsciiLetter(character))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsLogicalId(string id)
+    {
+        if (id.Length is < 1 or > 64 || id is "." or "..")
+            return false;
+
+        foreach (var character in id)
+        {
+            if (!char.IsAsciiLetterOrDigit(character) && character is not '-' and not '.')
+                return false;
+        }
+
+        return true;
+    }
+}
