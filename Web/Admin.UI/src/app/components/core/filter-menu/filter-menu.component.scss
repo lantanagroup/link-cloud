@@ -76,11 +76,11 @@ button:focus-visible { outline: 2px solid #0b5394; outline-offset: 2px; }
 
 .filter-menu__done {
   padding: 7px 12px;
-  border: 1px solid #064173;
+  border: 1px solid #0b5394;
   border-radius: 8px;
-  background: #064173;
+  background: #0b5394;
   color: #fff;
   font-size: 13.5px;
   font-weight: 600;
-  &:hover { background: #0b5394; }
+  &:hover { background: #064173; border-color: #064173; }
 }

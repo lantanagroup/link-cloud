@@ -1,3 +1,4 @@
+import { CdkDrag, CdkDragDrop, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { Component, computed, input, model, signal } from '@angular/core';
 
 export interface PickerColumn {
@@ -16,12 +17,20 @@ export function moveKey(keys: string[], key: string, by: -1 | 1): string[] {
   return moved;
 }
 
+/** The keys with the one at `from` dropped at `to`; a drop among the hidden columns, after the shown ones, lands last. */
+export function dropKey(keys: string[], from: number, to: number): string[] {
+  const moved = [...keys];
+  moveItemInArray(moved, from, Math.min(to, keys.length - 1));
+  return moved;
+}
+
 /**
  * A button that opens a menu to show, hide and order a table's columns. Changes go to a working copy;
  * `shown` changes only on Apply.
  */
 @Component({
   selector: 'app-column-picker',
+  imports: [CdkDrag, CdkDropList],
   templateUrl: './column-picker.component.html',
   styleUrl: './column-picker.component.scss'
 })
@@ -58,6 +67,10 @@ export class ColumnPickerComponent {
 
   move(key: string, by: -1 | 1): void {
     this.draft.update(keys => moveKey(keys, key, by));
+  }
+
+  drop(event: CdkDragDrop<unknown>): void {
+    this.draft.update(keys => dropKey(keys, event.previousIndex, event.currentIndex));
   }
 
   reset(): void {

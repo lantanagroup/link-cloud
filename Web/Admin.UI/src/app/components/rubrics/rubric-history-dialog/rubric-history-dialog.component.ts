@@ -1,0 +1,121 @@
+import { DatePipe } from '@angular/common';
+import { Component, Inject, OnDestroy, OnInit, ViewEncapsulation } from '@angular/core';
+import { MAT_DIALOG_DATA, MatDialogClose } from '@angular/material/dialog';
+import { Subscription } from 'rxjs';
+
+import {
+  IRubricLifecycleEvent,
+  IRubricSummary,
+  RubricLifecycleAction
+} from '../../../interfaces/validation/rubric.interface';
+import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
+import { DropdownComponent, DropdownOption } from '../../core/dropdown/dropdown.component';
+import { actionLabel, statusLabel } from '../rubric-display';
+
+export interface RubricHistoryDialogData {
+  rubric: IRubricSummary;
+  /** The version to show first; all versions when absent. */
+  semver?: string;
+}
+
+const ACTIONS: RubricLifecycleAction[] = ['REGISTERED', 'PUBLISHED', 'RETIRED', 'DELETED'];
+
+/** The events of one version and of one kind; an empty choice keeps them all. */
+export function filterEvents(events: IRubricLifecycleEvent[], semver: string, action: string): IRubricLifecycleEvent[] {
+  return events.filter(event => (!semver || event.semver === semver) && (!action || event.action === action));
+}
+
+/** "Today" or "Yesterday" for a time on either day, in the viewer's time zone; otherwise null. */
+export function dayLabel(iso: string, now = new Date()): string | null {
+  const day = new Date(iso).toDateString(), yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  return day === now.toDateString() ? 'Today' : day === yesterday.toDateString() ? 'Yesterday' : null;
+}
+
+/** The popup calls registering a version "Created", as the mockup does; elsewhere it is "Saved as draft". */
+export function historyActionLabel(action: RubricLifecycleAction): string {
+  return action === 'REGISTERED' ? 'Created' : actionLabel(action);
+}
+
+/** The "History of changes" popup: a rubric's lifecycle events, newest first, by version and kind of change. */
+@Component({
+  selector: 'app-rubric-history-dialog',
+  imports: [DatePipe, DropdownComponent, MatDialogClose],
+  templateUrl: './rubric-history-dialog.component.html',
+  // Styled by styles/rubric-list.scss, loaded once for the application.
+  encapsulation: ViewEncapsulation.None
+})
+export class RubricHistoryDialogComponent implements OnInit, OnDestroy {
+  readonly dayLabel = dayLabel;
+  readonly historyActionLabel = historyActionLabel;
+
+  events: IRubricLifecycleEvent[] = [];
+  loading = true;
+  error: string | null = null;
+  semver: string;
+  action = '';
+  /** The filters' choices, set once the history has loaded. */
+  versionOptions: DropdownOption[] = [{ value: '', label: 'All versions' }];
+  actionOptions: DropdownOption[] = [{ value: '', label: 'All changes' }];
+  /** The checksum just copied, to say so. */
+  copied: string | null = null;
+
+  private request?: Subscription;
+
+  constructor(@Inject(MAT_DIALOG_DATA) readonly data: RubricHistoryDialogData, private rubricService: RubricService) {
+    this.semver = data.semver ?? '';
+  }
+
+  ngOnInit(): void {
+    this.request = this.rubricService.getEvents(this.data.rubric.rubricId).subscribe({
+      next: events => {
+        this.events = events;
+        this.versionOptions = [this.versionOptions[0], ...this.versions.map(semver => ({ value: semver, label: `v${semver} · ${this.versionStatus(semver)}` }))];
+        this.actionOptions = [this.actionOptions[0], ...this.actions.map(action => ({ value: action, label: historyActionLabel(action) }))];
+        this.loading = false;
+      },
+      error: (error: RubricApiError) => {
+        this.error = error.message;
+        this.loading = false;
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.request?.unsubscribe();
+  }
+
+  get shown(): IRubricLifecycleEvent[] {
+    return filterEvents(this.events, this.semver, this.action);
+  }
+
+  /** Every version the history mentions, newest first. */
+  get versions(): string[] {
+    return [...new Set(this.events.map(event => event.semver))]
+      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  }
+
+  get actions(): RubricLifecycleAction[] {
+    return ACTIONS.filter(action => this.events.some(event => event.action === action));
+  }
+
+  /** What the version is now: its status, or Deleted when it is no longer there. */
+  versionStatus(semver: string): string {
+    const status = this.data.rubric.versions?.find(version => version.semver === semver)?.status;
+    return status ? statusLabel(status) : 'Deleted';
+  }
+
+  statusClass(semver: string): string {
+    const status = this.data.rubric.versions?.find(version => version.semver === semver)?.status;
+    return 'rubric-list__status rubric-history__status ' + (status ? 'rubric-list__status--' + status.toLowerCase() : 'rubric-history__status--deleted');
+  }
+
+  clearFilters(): void {
+    this.semver = '';
+    this.action = '';
+  }
+
+  copy(checksum: string): void {
+    void navigator.clipboard?.writeText(checksum).then(() => this.copied = checksum);
+  }
+}

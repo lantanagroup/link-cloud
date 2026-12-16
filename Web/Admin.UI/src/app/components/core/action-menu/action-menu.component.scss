@@ -28,7 +28,7 @@
   background: #fff;
   border: 1px solid #e3e4ec;
   border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(40, 42, 60, .12);
+  box-shadow: 0 1px 2px rgba(40, 42, 60, .05), 0 6px 18px rgba(40, 42, 60, .05);
   &[hidden] { display: none; }
 }
 
@@ -55,3 +55,6 @@ a.action-menu__item {
   &:hover, &:focus-visible { background: #eef3f9; outline: none; svg { color: #0b5394; } }
   &:disabled { opacity: .45; cursor: default; }
 }
+
+// The menu's main item, such as New version: in the brand colour.
+a.action-menu__item--primary, .action-menu__item--primary { color: #064173; svg { color: #0b5394; } }

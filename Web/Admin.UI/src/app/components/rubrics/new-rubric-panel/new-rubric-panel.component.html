@@ -1,13 +1,9 @@
-<ng-template #fieldErrors let-field>
-  @for (message of messages(field); track message) { <div class="new-rubric-panel__error" [id]="'new-rubric-' + field + '-error'">{{ message }}</div> }
-</ng-template>
-
 <app-side-panel heading="New rubric" subheading="Starts as a draft. Nothing is live until you publish it." (closed)="closed.emit()">
   <div class="new-rubric-panel">
-    @if (!started) {
+    @if (!importOpen) {
       <p class="new-rubric-panel__question">How do you want to start?</p>
       <div class="new-rubric-panel__options">
-        <button type="button" class="new-rubric-panel__option" (click)="begin()">
+        <button type="button" class="new-rubric-panel__option" (click)="startNew()">
           <span class="new-rubric-panel__option-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
           <span><b>Start new</b><small>Build it from scratch: name it, pick what it scores, add checks.</small><span class="new-rubric-panel__path">Opens the full editor</span></span>
         </button>
@@ -15,96 +11,44 @@
           <span class="new-rubric-panel__option-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.8"/></svg></span>
           <span><b>Copy existing</b><small>{{ rubrics().length ? 'Reuse the dimensions, scoring and checks of a rubric you already have, then adjust.' : 'No rubrics to copy yet.' }}</small><span class="new-rubric-panel__path">Opens the full editor</span></span>
         </button>
-        <button type="button" class="new-rubric-panel__option" (click)="importFile()">
+        <button type="button" class="new-rubric-panel__option" (click)="importOpen = true">
           <span class="new-rubric-panel__option-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M9 3.6h6v1.8a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V3.6Z" fill="currentColor"/><path d="M8.5 12h7M8.5 16h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-          <span><b>Import file</b><small>Bring in a YAML or JSON definition and review it.</small><span class="new-rubric-panel__path">Import file &rarr; Editor</span></span>
+          <span><b>Import file</b><small>Bring in a YAML or JSON definition and review it in the editor.</small><span class="new-rubric-panel__path">Import file &rarr; Editor</span></span>
         </button>
       </div>
     } @else {
       <ol class="new-rubric-panel__steps" aria-label="Steps to a new rubric">
-        @for (label of ['Name it', 'Dimensions', 'Editor']; track label; let i = $index) {
-          <li [class.new-rubric-panel__step--done]="i < stepIndex" [class.new-rubric-panel__step--now]="i === stepIndex"
-            [attr.aria-current]="i === stepIndex ? 'step' : null">
-            <span class="new-rubric-panel__step-number">{{ i < stepIndex ? '✓' : i + 1 }}</span>{{ label }}
-          </li>
-        }
+        <li class="new-rubric-panel__step--now" aria-current="step"><span class="new-rubric-panel__step-number">1</span>Import file</li>
+        <li><span class="new-rubric-panel__step-number">2</span>Editor</li>
       </ol>
-      <p class="new-rubric-panel__note">
-        @if (step === 'scoring') {
-          Choose what the rubric scores. Create opens the full editor, where you add checks.
-        } @else {
-          Name it first. Next you pick what it scores, then it opens in the full editor.
-        }
-      </p>
-
-      @if (step === 'name') {
-        <div class="new-rubric-panel__grid">
-          <div class="new-rubric-panel__field">
-            <label for="new-rubric-id">Rubric id <span class="new-rubric-panel__required">*</span></label>
-            <input id="new-rubric-id" type="text" [(ngModel)]="definition.id" placeholder="bundle-all-dimensions-v1" maxlength="128"
-              autocomplete="off" [attr.aria-invalid]="messages('id').length > 0" [attr.aria-describedby]="messages('id').length ? 'new-rubric-id-error' : null">
-            <ng-container *ngTemplateOutlet="fieldErrors; context: { $implicit: 'id' }"></ng-container>
-            <div class="new-rubric-panel__hint">Lower-case letters and digits, in parts separated by a dot or a hyphen. Permanent once the draft is saved.</div>
-          </div>
-          <div class="new-rubric-panel__field">
-            <label for="new-rubric-semver">First version <span class="new-rubric-panel__required">*</span></label>
-            <input id="new-rubric-semver" type="text" [(ngModel)]="definition.semver" placeholder="1.0.0" maxlength="32"
-              autocomplete="off" [attr.aria-invalid]="messages('semver').length > 0" [attr.aria-describedby]="messages('semver').length ? 'new-rubric-semver-error' : null">
-            <ng-container *ngTemplateOutlet="fieldErrors; context: { $implicit: 'semver' }"></ng-container>
-            <div class="new-rubric-panel__hint">Three numbers with dots, like 1.0.0 or 2.1.0.</div>
-          </div>
-        </div>
-        <div class="new-rubric-panel__group">More about this rubric</div>
-        <div class="new-rubric-panel__field">
-          <label for="new-rubric-title">Title <span class="new-rubric-panel__optional">(optional)</span></label>
-          <input id="new-rubric-title" type="text" [(ngModel)]="definition.title" placeholder="All-dimensions demo rubric" autocomplete="off"
-            [attr.aria-invalid]="messages('title').length > 0" [attr.aria-describedby]="messages('title').length ? 'new-rubric-title-error' : null">
-          <ng-container *ngTemplateOutlet="fieldErrors; context: { $implicit: 'title' }"></ng-container>
-        </div>
-        <div class="new-rubric-panel__field">
-          <label for="new-rubric-owner">Owner <span class="new-rubric-panel__optional">(optional)</span></label>
-          <input id="new-rubric-owner" type="text" [(ngModel)]="definition.owner" placeholder="QA team" autocomplete="off"
-            [attr.aria-invalid]="messages('owner').length > 0" [attr.aria-describedby]="messages('owner').length ? 'new-rubric-owner-error' : null">
-          <ng-container *ngTemplateOutlet="fieldErrors; context: { $implicit: 'owner' }"></ng-container>
-        </div>
-      } @else {
-        <div class="new-rubric-panel__field">
-          <span class="new-rubric-panel__label" id="new-rubric-dimensions">What does this rubric score? <span class="new-rubric-panel__required">*</span></span>
-          <div class="new-rubric-panel__dimensions" role="group" aria-labelledby="new-rubric-dimensions">
-            @for (dimension of dimensions; track dimension) {
-              <button type="button" class="new-rubric-panel__dimension" [attr.aria-pressed]="definition.dimensions.includes(dimension)"
-                (click)="toggleDimension(dimension)">{{ dimensionLabel(dimension) }}</button>
-            }
-          </div>
-          <ng-container *ngTemplateOutlet="fieldErrors; context: { $implicit: 'dimensions' }"></ng-container>
-        </div>
-        <div class="new-rubric-panel__field">
-          <span class="new-rubric-panel__label">How is it scored?</span>
-          <div class="new-rubric-panel__scoring">
-            <select aria-label="Scoring policy" [ngModel]="definition.scoringPolicy.type" (ngModelChange)="setScoringType($event)">
-              @for (type of scoringTypes; track type) { <option [ngValue]="type">{{ scoringTypeLabel(type) }}</option> }
-            </select>
-            @if (needsRollup) {
-              <span class="new-rubric-panel__join">combined using</span>
-              <select aria-label="Roll-up" [(ngModel)]="definition.scoringPolicy.rollup">
-                @for (rollup of rollups; track rollup) { <option [ngValue]="rollup">{{ rollupLabel(rollup) }}</option> }
-              </select>
-            }
-          </div>
-          <ng-container *ngTemplateOutlet="fieldErrors; context: { $implicit: 'scoringPolicy.type' }"></ng-container>
-          <ng-container *ngTemplateOutlet="fieldErrors; context: { $implicit: 'scoringPolicy.rollup' }"></ng-container>
-        </div>
-      }
+      <div class="new-rubric-panel__field new-rubric-panel__field--import">
+        <label for="new-rubric-import">Rubric definition</label>
+        <textarea id="new-rubric-import" class="new-rubric-panel__definition" spellcheck="false" [(ngModel)]="importText"
+          [class.new-rubric-panel__definition--drop]="dropping" (dragover)="$event.preventDefault(); dropping = true"
+          (dragleave)="dropping = false" (drop)="onFileDropped($event)"
+          (ngModelChange)="fileName = null; importError = null" placeholder="Paste YAML or JSON, or drop a file here. If the id already exists, it's added as a new version."
+          [attr.aria-invalid]="importError ? true : null" [attr.aria-describedby]="importError ? 'new-rubric-import-error' : null"></textarea>
+        @if (importError) { <div class="new-rubric-panel__error" id="new-rubric-import-error" role="alert">{{ importError }}</div> }
+      </div>
+      <div class="new-rubric-panel__import-actions">
+        <input id="new-rubric-import-file" class="new-rubric-panel__file" type="file" accept=".yaml,.yml,.json" (change)="onFileChosen($event)">
+        <label for="new-rubric-import-file" class="rubric-v2-button rubric-v2-button--small new-rubric-panel__upload">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>Upload file
+        </label>
+        <span class="new-rubric-panel__or">or</span>
+        <button type="button" class="new-rubric-panel__sample" (click)="loadSample()">Load sample data</button>
+        <button type="button" class="new-rubric-panel__clear" (click)="clearImport()">Clear</button>
+      </div>
     }
   </div>
 
   <ng-container ngProjectAs="[sidePanelFooter]">
-    @if (!started) {
-      <button type="button" class="rubric-v2-button" (click)="closed.emit()">Cancel</button>
+    @if (!importOpen) {
+      <button type="button" class="rubric-v2-button rubric-v2-button--small" (click)="closed.emit()">Cancel</button>
     } @else {
-      <button type="button" class="rubric-v2-button new-rubric-panel__back" (click)="back()">&larr; Back</button>
-      <button type="button" class="rubric-v2-button rubric-v2-button--primary" (click)="next()">
-        {{ step === 'name' ? 'Next: dimensions' : 'Create and open editor' }}
+      <button type="button" class="rubric-v2-button rubric-v2-button--small new-rubric-panel__back" (click)="importOpen = false">&larr; Back</button>
+      <button type="button" class="rubric-v2-button rubric-v2-button--primary new-rubric-panel__go" [disabled]="importing" (click)="importDefinition()">
+        {{ importing ? 'Importing…' : 'Import and open editor' }}
       </button>
     }
   </ng-container>

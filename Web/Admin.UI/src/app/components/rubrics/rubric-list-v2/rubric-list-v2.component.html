@@ -44,7 +44,7 @@
         <td><ng-container *ngTemplateOutlet="dimensionsCell; context: { key: isRubricRow ? rubric.rubricId : rubric.rubricId + '@' + version?.semver, dimensions: version?.dimensions }"></ng-container></td>
       }
       @case ('updated') {
-        <td class="rubric-list__date">{{ (isRubricRow ? rubric.updatedAt : versionUpdated(version)) | date: 'mediumDate' }}</td>
+        <td class="rubric-list__date">{{ (isRubricRow ? rubric.updatedAt : versionUpdated(version)) | date: 'd MMM y' }}</td>
       }
       @case ('status') {
         <td>@if (version) { <span class="rubric-list__status" [class]="'rubric-list__status--' + version.status.toLowerCase()">{{ statusText(version) }}</span> }</td>
@@ -53,14 +53,14 @@
         <td>@if (isRubricRow && rubric.owner) { {{ rubric.owner }} } @else if (isRubricRow) { <span class="rubric-list__none">—</span> }</td>
       }
       @case ('created') {
-        <td class="rubric-list__date">@if (version?.createdAt) { {{ version.createdAt | date: 'mediumDate' }} } @else { <span class="rubric-list__none">—</span> }</td>
+        <td class="rubric-list__date">@if (version?.createdAt) { {{ version.createdAt | date: 'd MMM y' }} } @else { <span class="rubric-list__none">—</span> }</td>
       }
     }
   }
-  <td><ng-container *ngTemplateOutlet="actions; context: { rubric: rubric, version: isRubricRow ? primary(rubric) : version }"></ng-container></td>
+  <td><ng-container *ngTemplateOutlet="actions; context: { rubric: rubric, version: isRubricRow ? primary(rubric) : version, isRubricRow: isRubricRow }"></ng-container></td>
 </ng-template>
 
-<ng-template #actions let-rubric="rubric" let-version="version">
+<ng-template #actions let-rubric="rubric" let-version="version" let-isRubricRow="isRubricRow">
   @if (version) {
     <span class="rubric-list__row-actions">
       <a class="rubric-list__row-main" [routerLink]="versionLink(rubric, version)"
@@ -73,16 +73,16 @@
       </a>
       <app-action-menu [label]="'More actions for ' + (rubric.title || rubric.rubricId) + ' v' + version.semver">
         @if (version.status === 'PUBLISHED') {
-          <a role="menuitem" class="action-menu__item" [routerLink]="['/rubrics', rubric.rubricId, 'versions', 'new']">
+          <a role="menuitem" class="action-menu__item action-menu__item--primary" [routerLink]="['/rubrics', rubric.rubricId, 'versions', 'new']">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M12 8.5v7M8.5 12h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>New version
           </a>
         }
         <button type="button" role="menuitem" class="action-menu__item" [disabled]="duplicating !== null" (click)="duplicate(rubric, version)">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.8"/></svg>Duplicate v{{ version.semver }}
         </button>
-        <a role="menuitem" class="action-menu__item" [routerLink]="['/rubrics', rubric.rubricId]">
+        <button type="button" role="menuitem" class="action-menu__item" (click)="openHistory(rubric, isRubricRow ? undefined : version.semver)">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3 4v4h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>View history
-        </a>
+        </button>
         @if ((rubric.versions?.length ?? 0) > 1) {
           <a role="menuitem" class="action-menu__item" [routerLink]="['/rubrics', rubric.rubricId, 'compare']" [queryParams]="{ to: version.semver }">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 4v16M16 4v16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M4 8l4-4 4 4M12 16l4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Compare versions
@@ -106,7 +106,7 @@
           label="Search rubrics" placeholder="Search by id, title or owner"></app-search-popover>
         <app-column-picker [columns]="listColumns" [fixed]="['Rubric', 'Actions']" [defaults]="defaultColumns"
           [(shown)]="shownColumns"></app-column-picker>
-        <button type="button" class="rubric-v2-button rubric-v2-button--primary" (click)="newRubricOpen = true">+ New rubric</button>
+        <button type="button" class="rubric-v2-button rubric-v2-button--primary rubric-list__new" (click)="newRubricOpen = true">+ New rubric</button>
       </div>
     </div>
 
@@ -117,7 +117,7 @@
       </div>
     }
 
-    <div class="rubric-list__card">
+    <div class="rubric-list__card rubric-list__table-card">
       <div class="rubric-list__scroll">
         <table class="rubric-list__table" aria-label="Validation rubrics" [style.min-width.px]="columnWidths.total">
           <colgroup>

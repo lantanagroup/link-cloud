@@ -1,4 +1,4 @@
-:host { position: relative; display: inline-flex; font-family: Arial, sans-serif; }
+:host { position: relative; display: inline-flex; font-family: Figtree, -apple-system, "Segoe UI", sans-serif; }
 
 button { font-family: inherit; cursor: pointer; }
 button:disabled { cursor: default; }
@@ -107,8 +107,31 @@ button:focus-visible { outline: 2px solid #0b5394; outline-offset: 2px; }
 }
 
 .column-picker__button--primary {
-  background: #064173;
-  border-color: #064173;
+  background: #0b5394;
+  border-color: #0b5394;
   color: #fff;
-  &:hover { background: #0b5394; }
+  &:hover { background: #064173; border-color: #064173; }
+}
+
+// Dragging a shown column reorders it; the arrows do the same from the keyboard.
+.column-picker__row.cdk-drag:not(.cdk-drag-disabled) { cursor: grab; }
+.column-picker__grip { display: inline-flex; flex: none; margin-left: 2px; color: #a8aabb; }
+.column-picker__row:not(.column-picker__row--off):hover .column-picker__grip { color: #2a2c3a; }
+.column-picker__row--off .column-picker__grip { visibility: hidden; }
+.column-picker__option--fixed { padding-left: 30px; }
+.cdk-drag-placeholder { opacity: .45; }
+.column-picker__row.cdk-drag-preview {
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(40, 42, 60, .12);
+  font-family: Figtree, -apple-system, "Segoe UI", sans-serif;
+  color: #0d0d12;
+}
+.cdk-drop-list-dragging .column-picker__row:not(.cdk-drag-placeholder) { transition: transform .2s cubic-bezier(0, 0, .2, 1); }
+
+.column-picker__button--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: #6b6e85;
+  &:hover { background: #f0f0f7; color: #b8566a; }
 }

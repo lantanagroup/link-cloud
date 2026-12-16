@@ -1,6 +1,7 @@
-import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, ViewEncapsulation } from '@angular/core';
+import { DOCUMENT, DatePipe, NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, ViewEncapsulation, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 
@@ -18,6 +19,7 @@ import { FilterMenuComponent, FilterOption } from '../../core/filter-menu/filter
 import { KpiCardComponent } from '../../core/kpi-card/kpi-card.component';
 import { SearchPopoverComponent } from '../../core/search-popover/search-popover.component';
 import { NewRubricPanelComponent } from '../new-rubric-panel/new-rubric-panel.component';
+import { RubricHistoryDialogComponent, RubricHistoryDialogData } from '../rubric-history-dialog/rubric-history-dialog.component';
 import { dimensionLabel, statusLabel } from '../rubric-display';
 import { openInEditor } from '../rubric-editor/rubric-editor-state';
 
@@ -90,6 +92,16 @@ export function statusText(version: IRubricVersionSummary): string {
   return version.status === 'RETIRED' ? `Retired · was ${version.publishedAt ? 'published' : 'draft'}` : statusLabel(version.status);
 }
 
+/** The mockup's fonts. Loaded by this page, not index.html, so no other page of the application changes. */
+export const RUBRIC_V2_FONTS = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Montserrat:wght@600;700&display=swap';
+
+/** Adds the stylesheet link once, however often the page is opened. */
+export function loadFonts(doc: Document, href = RUBRIC_V2_FONTS): void {
+  if (!doc.head.querySelector(`link[href="${href}"]`)) {
+    doc.head.appendChild(Object.assign(doc.createElement('link'), { rel: 'stylesheet', href }));
+  }
+}
+
 /**
  * The rubric list from the V2 mockup: KPI cards, search, column filters and choice, sorting, expandable
  * versions and paging. The API pages, searches and sorts; opening, creating and duplicating reuse the
@@ -145,7 +157,9 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   private request?: Subscription;
   private searchTimer?: ReturnType<typeof setTimeout>;
 
-  constructor(private rubricService: RubricService, private router: Router, private changeDetector: ChangeDetectorRef) {
+  constructor(private rubricService: RubricService, private router: Router, private changeDetector: ChangeDetectorRef,
+              private dialog: MatDialog) {
+    loadFonts(inject(DOCUMENT));
   }
 
   ngOnInit(): void {
@@ -291,6 +305,14 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   reload(): void {
     this.page = 1;
     this.load();
+  }
+
+  /** The rubric's history in a popup; on a version row, filtered to that version. */
+  openHistory(rubric: IRubricSummary, semver?: string): void {
+    this.dialog.open<RubricHistoryDialogComponent, RubricHistoryDialogData>(RubricHistoryDialogComponent, {
+      data: { rubric, semver }, width: 'min(1080px, 96vw)', maxWidth: '96vw', autoFocus: 'dialog', ariaLabel: 'History of changes',
+      panelClass: 'rubric-history-panel', backdropClass: 'rubric-history-backdrop'
+    });
   }
 
   @HostListener('document:keydown.escape')

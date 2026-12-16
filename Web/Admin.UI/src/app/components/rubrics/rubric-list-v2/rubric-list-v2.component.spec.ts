@@ -1,5 +1,5 @@
 import { IRubricSummary, IRubricVersionSummary } from '../../../interfaces/validation/rubric.interface';
-import { listQuery, pageFilter, statusText, versionUpdated } from './rubric-list-v2.component';
+import { loadFonts, listQuery, pageFilter, statusText, versionUpdated } from './rubric-list-v2.component';
 
 function version(semver: string, status: IRubricVersionSummary['status'], extra: Partial<IRubricVersionSummary> = {}): IRubricVersionSummary {
   return { rubricVersionId: 1, rubricId: 'r', semver, status, checksum: 'c', ...extra };
@@ -43,5 +43,12 @@ describe('rubric list v2', () => {
   it('dates a version by its newest lifecycle stamp', () => {
     expect(versionUpdated(version('1', 'RETIRED', { createdAt: '2026-01-01', publishedAt: '2026-02-01', retiredAt: '2026-03-01' })))
       .toBe('2026-03-01');
+  });
+
+  it('adds the font stylesheet once', () => {
+    const doc = document.implementation.createHTMLDocument();
+    loadFonts(doc, 'https://fonts.example/css');
+    loadFonts(doc, 'https://fonts.example/css');
+    expect(doc.head.querySelectorAll('link[rel="stylesheet"]').length).toBe(1);
   });
 });
