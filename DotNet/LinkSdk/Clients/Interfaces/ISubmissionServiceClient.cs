@@ -25,4 +25,8 @@ public interface ISubmissionServiceClient
         Stream destination,
         bool external = true,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Streams a report entry's ZIP into <paramref name="destination"/> on success.</summary>
+    Task<SubmissionDownloadResult> CopyReportEntryFilesAsync(
+        Guid entryId, Stream destination, CancellationToken cancellationToken = default);
 }

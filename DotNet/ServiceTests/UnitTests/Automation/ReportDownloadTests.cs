@@ -172,6 +172,10 @@ public class ReportDownloadTests
             bool external = true,
             CancellationToken cancellationToken = default) =>
             _copy(destination, cancellationToken);
+
+        public Task<SubmissionDownloadResult> CopyReportEntryFilesAsync(
+            Guid entryId, Stream destination, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private sealed class ListOutput : IAutomationOutput

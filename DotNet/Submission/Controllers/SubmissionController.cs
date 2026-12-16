@@ -65,7 +65,7 @@ public class SubmissionController(
             }
 
             logger.LogError("Report service returned {StatusCode} for {ReportUrl}.",
-                reportResponse.StatusCode, reportResponse.RequestUrl?.Sanitize());
+                reportResponse.StatusCode.SanitizeForLog(), reportResponse.RequestUrl?.Sanitize());
             return StatusCode(reportResponse.StatusCode, "Unable to retrieve report metadata.");
         }
 
@@ -150,7 +150,7 @@ public class SubmissionController(
                 throw new HttpRequestException("Unable to retrieve report entry metadata from the Report service.");
 
             logger.LogError("Report service returned {StatusCode} for report entry {EntryId}.",
-                entryResponse.StatusCode, parsedEntryId);
+                entryResponse.StatusCode.SanitizeForLog(), parsedEntryId.SanitizeForLog());
             return StatusCode(entryResponse.StatusCode, "Unable to retrieve report entry metadata.");
         }
 
@@ -164,7 +164,7 @@ public class SubmissionController(
                 throw new HttpRequestException("Unable to retrieve report metadata from the Report service.");
 
             logger.LogError("Report service returned {StatusCode} for report {ReportId}.",
-                reportResponse.StatusCode, entry.ReportScheduleId);
+                reportResponse.StatusCode.SanitizeForLog(), entry.ReportScheduleId.SanitizeForLog());
             return StatusCode(reportResponse.StatusCode, "Unable to retrieve report metadata.");
         }
 
@@ -174,7 +174,7 @@ public class SubmissionController(
         if (schedule.RetentionStatus.ClinicalDataUnavailableDetail() is { } unavailableDetail)
         {
             logger.LogInformation("Refused the download of report entry {EntryId}: retention status is {RetentionStatus}.",
-                parsedEntryId, schedule.RetentionStatus);
+                parsedEntryId.SanitizeForLog(), schedule.RetentionStatus.SanitizeForLog());
             return Problem(
                 detail: $"{unavailableDetail} It can no longer be downloaded.",
                 statusCode: StatusCodes.Status409Conflict);
@@ -189,7 +189,7 @@ public class SubmissionController(
 
         if (schedule.PayloadRootUri is null)
         {
-            logger.LogError("Missing 'payloadRootUri' for report {ReportId}.", entry.ReportScheduleId);
+            logger.LogError("Missing 'payloadRootUri' for report {ReportId}.", entry.ReportScheduleId.SanitizeForLog());
             throw new InvalidOperationException("Missing 'payloadRootUri' in the report response.");
         }
 

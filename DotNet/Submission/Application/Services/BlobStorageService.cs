@@ -52,12 +52,23 @@ namespace LantanaGroup.Link.Submission.Application.Services
             ILogger<BlobStorageService> logger,
             IOptions<InternalBlobStorageSettings> internalSettings,
             IOptions<ExternalBlobStorageSettings> externalSettings)
+            : this(logger, internalSettings, externalSettings, GetContainerClient(internalSettings.Value),
+                GetContainerClient(externalSettings.Value))
+        {
+        }
+
+        internal BlobStorageService(
+            ILogger<BlobStorageService> logger,
+            IOptions<InternalBlobStorageSettings> internalSettings,
+            IOptions<ExternalBlobStorageSettings> externalSettings,
+            BlobContainerClient? internalContainerClient,
+            BlobContainerClient? externalContainerClient)
         {
             _logger = logger;
             _internalSettings = internalSettings.Value;
             _externalSettings = externalSettings.Value;
-            _internalContainerClient = GetContainerClient(_internalSettings);
-            _externalContainerClient = GetContainerClient(_externalSettings);
+            _internalContainerClient = internalContainerClient;
+            _externalContainerClient = externalContainerClient;
         }
 
         private string ChangeBlobRoot(string? measurePrefix, string blobName)
@@ -214,7 +225,7 @@ namespace LantanaGroup.Link.Submission.Application.Services
 
                 return new SubmissionZipWriter.Entry(fileName, async token =>
                 {
-                    var blobClient = _internalContainerClient!.GetBlockBlobClient(blobName);
+                    var blobClient = _internalContainerClient!.GetBlobClient(blobName);
                     return await blobClient.OpenReadAsync(cancellationToken: token).ConfigureAwait(false);
                 });
             }).ToArray();

@@ -160,19 +160,73 @@ public class SubmissionControllerEntryDownloadTests
         harness.Storage.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData(" ")]
+    [InlineData("not-a-guid")]
+    public async Task DownloadReportEntryFiles_InvalidId_ReturnsBadRequest(string id)
+    {
+        var harness = new Harness(new ReportEntryApiModel(), new ReportScheduleApiModel());
+
+        Assert.IsType<BadRequestObjectResult>(await harness.Controller.DownloadReportEntryFiles(id));
+        harness.ReportClient.VerifyNoOtherCalls();
+        harness.Storage.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false, StatusCodes.Status404NotFound)]
+    [InlineData(true, StatusCodes.Status503ServiceUnavailable)]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, StatusCodes.Status200OK)]
+    [InlineData(true, StatusCodes.Status200OK)]
+    public async Task DownloadReportEntryFiles_MetadataFailure_StopsBeforeStorage(bool scheduleLookup, int status)
+    {
+        var harness = new Harness(new ReportEntryApiModel { ReportScheduleId = Guid.Parse(ScheduleId) },
+            new ReportScheduleApiModel());
+
+        if (scheduleLookup)
+        {
+            harness.ReportClient.Setup(client => client.GetScheduleAsync(
+                    ScheduleId, It.IsAny<CancellationToken>(), It.IsAny<bool>()))
+                .ReturnsAsync(new LinkApiResponse<ReportScheduleApiModel> { StatusCode = status });
+        }
+        else
+        {
+            harness.ReportClient.Setup(client => client.GetEntryByIdAsync(EntryId, It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new LinkApiResponse<ReportEntryApiModel> { StatusCode = status });
+        }
+
+        switch (status)
+        {
+            case 0:
+                await Assert.ThrowsAsync<HttpRequestException>(() => harness.Controller.DownloadReportEntryFiles(EntryId));
+                break;
+            case StatusCodes.Status200OK:
+                await Assert.ThrowsAsync<InvalidOperationException>(() => harness.Controller.DownloadReportEntryFiles(EntryId));
+                break;
+            default:
+                var result = Assert.IsType<ObjectResult>(await harness.Controller.DownloadReportEntryFiles(EntryId));
+                Assert.Equal(status, result.StatusCode);
+                break;
+        }
+
+        harness.ReportClient.Verify(client => client.GetScheduleAsync(
+            ScheduleId, It.IsAny<CancellationToken>(), It.IsAny<bool>()), scheduleLookup ? Times.Once() : Times.Never());
+        harness.Storage.VerifyNoOtherCalls();
+    }
+
     private sealed class Harness
     {
         public Harness(ReportEntryApiModel entry, ReportScheduleApiModel schedule)
         {
-            var reportClient = new Mock<IReportServiceClient>();
-            reportClient
+            ReportClient
                 .Setup(client => client.GetEntryByIdAsync(EntryId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new LinkApiResponse<ReportEntryApiModel>
                 {
                     StatusCode = StatusCodes.Status200OK,
                     Body = entry
                 });
-            reportClient
+            ReportClient
                 .Setup(client => client.GetScheduleAsync(
                     ScheduleId, It.IsAny<CancellationToken>(), It.IsAny<bool>()))
                 .ReturnsAsync(new LinkApiResponse<ReportScheduleApiModel>
@@ -190,7 +244,7 @@ public class SubmissionControllerEntryDownloadTests
                 NullLogger<SubmissionController>.Instance,
                 Options.Create(new SubmissionServiceConfig()),
                 new PathNamingService(Options.Create(new SubmissionServiceConfig()), NullLogger<PathNamingService>.Instance),
-                reportClient.Object,
+                ReportClient.Object,
                 Storage.Object)
             {
                 ControllerContext = new ControllerContext
@@ -202,6 +256,7 @@ public class SubmissionControllerEntryDownloadTests
 
         public IServiceProvider Services { get; }
         public SubmissionController Controller { get; }
+        public Mock<IReportServiceClient> ReportClient { get; } = new();
         public Mock<IStorageService> Storage { get; } = new();
     }
 }

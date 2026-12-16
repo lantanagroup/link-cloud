@@ -1,3 +1,8 @@
+using System.IO.Compression;
+using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
+using Moq;
+using Task = System.Threading.Tasks.Task;
 using LantanaGroup.Link.Submission.Application.Config;
 using LantanaGroup.Link.Submission.Application.Services;
 using Microsoft.Extensions.Configuration;
@@ -89,6 +94,50 @@ namespace UnitTests.Submission
 
             Assert.Equal([$"{key} is required."], exception.Failures);
         }
+
+        [Fact]
+        public async Task WriteReportEntryAsZipAsync_DirectChild_WritesFile()
+        {
+            var container = new Mock<BlobContainerClient>();
+            var blob = new Mock<BlobClient>();
+            blob.Setup(client => client.OpenReadAsync(0, null, It.IsAny<BlobRequestConditions>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new MemoryStream("payload"u8.ToArray()));
+            container.Setup(client => client.GetBlobClient("report/file.ndjson")).Returns(blob.Object);
+            using var destination = new MemoryStream();
+
+            await CreateStorage(container.Object).WriteReportEntryAsZipAsync(
+                "https://storage.example/container/report", ["report/file.ndjson"], destination);
+
+            destination.Position = 0;
+            using var archive = new ZipArchive(destination, ZipArchiveMode.Read);
+            var entry = Assert.Single(archive.Entries);
+            Assert.Equal("file.ndjson", entry.FullName);
+            using var reader = new StreamReader(entry.Open());
+            Assert.Equal("payload", await reader.ReadToEndAsync());
+        }
+
+        [Theory]
+        [InlineData("other/file.ndjson", "outside its payload root")]
+        [InlineData("report/", "not a file directly under its payload root")]
+        [InlineData("report/sub/file.ndjson", "not a file directly under its payload root")]
+        [InlineData("report/sub\\file.ndjson", "not a file directly under its payload root")]
+        public async Task WriteReportEntryAsZipAsync_InvalidName_FailsBeforeWriting(string name, string reason)
+        {
+            var container = new Mock<BlobContainerClient>();
+            using var destination = new MemoryStream();
+
+            var exception = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                CreateStorage(container.Object).WriteReportEntryAsZipAsync(
+                    "https://storage.example/container/report", ["report/valid.ndjson", name], destination));
+
+            Assert.Contains(reason, exception.Message);
+            Assert.Equal(0L, destination.Length);
+            container.VerifyNoOtherCalls();
+        }
+
+        private static BlobStorageService CreateStorage(BlobContainerClient container) => new(
+            NullLogger<BlobStorageService>.Instance, Options.Create(new InternalBlobStorageSettings()),
+            Options.Create(new ExternalBlobStorageSettings()), container, null);
 
         private static Dictionary<string, string?> RequiredSettings() => new()
         {
