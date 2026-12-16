@@ -132,18 +132,27 @@ namespace LantanaGroup.Link.Tenant.Controllers
         /// <param name="cancellationToken"></param>
         /// <param name="facilityId"></param>
         /// <param name="facilityName"></param>
+        /// <param name="timeZone"></param>
+        /// <param name="vendorId">
+        /// Only facilities of this vendor. Sent as <c>vendor.id</c>, the name the Admin UI uses. It is
+        /// bound by name from the query string on purpose: a complex parameter on an
+        /// <c>[ApiController]</c> action is read from the request body, which a GET does not have, so
+        /// the filter was silently skipped.
+        /// </param>
         /// <param name="sortBy"></param>
         /// <param name="sortOrder"></param>
         /// <param name="pageSize"></param>
         /// <param name="pageNumber"></param>
         /// <param name="includeDeleted"></param>
-        /// <returns></returns>
+        /// <param name="isTest"></param>
+        /// <returns>The matching page. A search that matches nothing answers 200 with no records.</returns>
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedConfigModel<FacilityModel>))]
-        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         [HttpGet(Name = "GetFacilities")]
         public async Task<ActionResult<PagedConfigModel<FacilityModel>>> GetFacilities(string? facilityId,
-            string? facilityName, string? timeZone, VendorModel? vendor, string? sortBy, SortOrder? sortOrder,
+            string? facilityName, string? timeZone, [FromQuery(Name = "vendor.id")] Guid? vendorId,
+            string? sortBy, SortOrder? sortOrder,
             int pageSize = 10, int pageNumber = 1, bool includeDeleted = false, bool? isTest = null,
             CancellationToken cancellationToken = default)
         {
@@ -180,16 +189,12 @@ namespace LantanaGroup.Link.Tenant.Controllers
                 // facility that the table underneath reported as "not found".
                 PartialMatch = true,
                 TimeZone = timeZone,
-                Vendor = vendor,
+                Vendor = vendorId is Guid id ? new VendorModel { Id = id } : null,
                 IsTest = isTest
             };
             var pagedFacilityConfigModelDto = await _facilityQueries.PagedSearchAsync(searchModel, sortBy, sortOrder.Value, pageSize, pageNumber, includeDeleted, cancellationToken);
 
-            if (pagedFacilityConfigModelDto.Records.Count == 0)
-            {
-                return NoContent();
-            }
-
+            // An empty page is still a page: the caller needs the metadata to render paging.
             return Ok(pagedFacilityConfigModelDto);
         }
 
