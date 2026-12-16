@@ -23,11 +23,11 @@
     </button>
     <!-- A disabled link leaves the tab order, so the wrapper takes focus and carries the reason when
          the report's clinical data is pending deletion or has been removed. -->
-    <span *ngIf="reportSummary.submitReportDateTime" style="display: inline-block;" data-testid="download-report-control"
+    <span style="display: inline-block;" data-testid="download-report-control"
           [attr.tabindex]="downloadBlockedReason ? '0' : null"
           [attr.aria-label]="downloadBlockedReason || null"
           [matTooltip]="downloadBlockedReason">
-      <a role="link" class="link-button primary" [attr.aria-label]="downloadBlockedReason || 'Download Report'"
+      <a role="link" class="link-button primary download-report-button" aria-label="Download Report"
               [attr.aria-disabled]="downloadBlockedReason ? true : null" [attr.href]="reportDownloadUrl">
         <fa-icon [icon]="faFileArrowDown"></fa-icon>
         Download

@@ -52,7 +52,7 @@ import {
   ReportingStatus,
   SubmissionStatus
 } from '../../../../interfaces/report/report-entry.interface';
-import { scheduleStatusBadgeClass, scheduleStatusLabel } from '../../../../interfaces/report/schedule-status';
+import { ScheduleStatus, scheduleStatusBadgeClass, scheduleStatusLabel } from '../../../../interfaces/report/schedule-status';
 import {
   downloadBlockedReason,
   retentionStatusBadgeClass,
@@ -352,7 +352,10 @@ export class ViewReportComponent implements OnInit {
 
   /** Why the report download is unavailable, or an empty string when it is available. */
   get downloadBlockedReason(): string {
-    return downloadBlockedReason(this.reportSummary?.retentionStatus);
+    const retentionReason = downloadBlockedReason(this.reportSummary?.retentionStatus);
+    const status = this.reportSummary?.status;
+    const completed = status === ScheduleStatus.Submitted || status === ScheduleStatus.CompletedNotSubmitted;
+    return retentionReason || (completed ? '' : 'Unavailable: this report has not completed.');
   }
 
   clearFilters(): void {

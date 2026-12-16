@@ -55,10 +55,10 @@
             </button>
           </span>
           <span style="display: inline-block;" data-testid="download-report-entry-files-control"
-            [attr.tabindex]="downloadBlockedReason ? '0' : null" [attr.aria-label]="downloadBlockedReason || null"
-            [matTooltip]="downloadBlockedReason">
-            <a class="link-button primary" role="link" [attr.href]="patientBundleUrl"
-               [attr.aria-disabled]="downloadBlockedReason ? 'true' : null">
+            [attr.tabindex]="patientBundleBlockedReason ? '0' : null" [attr.aria-label]="patientBundleBlockedReason || null"
+            [matTooltip]="patientBundleBlockedReason">
+            <a class="link-button primary patient-bundle-download" role="link" [attr.href]="patientBundleUrl"
+               [attr.aria-disabled]="patientBundleBlockedReason ? 'true' : null">
               <fa-icon [icon]="faDownload"></fa-icon>
               Download Patient Bundle
             </a>

@@ -3,7 +3,7 @@ import { MatDialogRef } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { ViewMeasureReportComponent } from './view-measure-report.component';
-import { IReportEntry } from '../../../../interfaces/report/report-entry.interface';
+import { IReportEntry, SubmissionStatus } from '../../../../interfaces/report/report-entry.interface';
 import { FileDownloadService } from '../../../core/file-downlaod/file-download.service';
 import { AppConfigService } from '../../../../services/app-config.service';
 
@@ -30,6 +30,7 @@ describe('ViewMeasureReportComponent evaluation input download', () => {
       {} as MatSnackBar);
     component.facilityId = 'facility-1';
     component.measureReport = component.data.measureReport;
+    component.measureReport.submissionStatus = SubmissionStatus.Submitted;
     return component;
   }
 
