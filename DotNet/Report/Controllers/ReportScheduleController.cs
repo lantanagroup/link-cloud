@@ -276,13 +276,18 @@ namespace LantanaGroup.Link.Report.Controllers
         /// <param name="status">Optional status filter � supports multiple values (e.g. status=New&amp;status=Submitted)</param>
         /// <param name="endOfReportPeriodJobHasRun">Optional end of report period job flag filter</param>
         /// <param name="includeDeleted">Optional include deleted filter</param>
-        /// <param name="sortBy">Optional sort field (e.g., "CreateDate", "ReportStartDate")</param>
+        /// <param name="sortBy">
+        /// Optional sort field: "CreateDate", "FacilityId", "ReportStartDate", "ReportEndDate", "Status" or
+        /// "StuckSince". "StuckSince" orders by the date each report became stuck, or would become stuck if it
+        /// never finished, so use it with <paramref name="stuck"/>.
+        /// </param>
         /// <param name="sortOrder">Optional sort order (Ascending or Descending)</param>
         /// <param name="pageSize">Number of records per page (default: 10)</param>
         /// <param name="pageNumber">Page number (default: 1)</param>
         /// <param name="stuck">
         /// When true, returns only stuck reports: not finished, not soft-deleted (whatever
-        /// <paramref name="includeDeleted"/> says), and past Report:StuckReportThreshold since the later of the
+        /// <paramref name="includeDeleted"/> says), and past Report:StuckReportThreshold. For a New (ad hoc)
+        /// report the threshold runs from the creation date; for any other report it runs from the later of the
         /// reporting period end and the creation date. Each record's <c>stuckSince</c> is filled either way.
         /// </param>
         [HttpGet("search")]

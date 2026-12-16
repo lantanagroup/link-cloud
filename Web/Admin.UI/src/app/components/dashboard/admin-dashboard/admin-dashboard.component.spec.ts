@@ -56,6 +56,9 @@ describe('AdminDashboardComponent', () => {
 
     expect(warning()?.getAttribute('role')).toBe('status');
     expect(count()).toBe('3 reports are stuck.');
+    // An ad hoc report can be stuck before its reporting period ends, so the wording does not mention the period.
+    expect(warning()?.textContent).toContain('They have not finished long after they should have.');
+    expect(warning()?.textContent).not.toContain('reporting period');
     const link: HTMLAnchorElement = fixture.nativeElement.querySelector('[data-testid="stuck-reports-link"]');
     expect(link.getAttribute('href')).toBe('/reports?stuck=true');
   });
@@ -66,7 +69,7 @@ describe('AdminDashboardComponent', () => {
     await create();
 
     expect(count()).toBe('1 report is stuck.');
-    expect(warning()?.textContent).toContain('It has not finished');
+    expect(warning()?.textContent).toContain('It has not finished long after it should have.');
   });
 
   it('shows no warning when the count cannot be read', async () => {

@@ -91,7 +91,8 @@ public static class AggregationMapping
             .WithSummary("Get Report Summaries")
             .WithDescription("Retrieves a list of report summaries. " +
                 "With stuck=true, returns only stuck reports: not finished, not soft-deleted, and past the " +
-                "Report service's Report:StuckReportThreshold since the later of the reporting period end and " +
+                "Report service's Report:StuckReportThreshold. For a New (ad hoc) report the threshold runs from " +
+                "the creation date; for any other report it runs from the later of the reporting period end and " +
                 "the creation date. Each record's stuckSince is the date it became stuck, or null.");
 
         routes.MapGet("/reports/summaries/{reportScheduleId}", GetReportSummaries.Get)
