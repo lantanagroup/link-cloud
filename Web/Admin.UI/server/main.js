@@ -113,7 +113,7 @@ function extraConnectOriginsFromConfig(config) {
   ]);
 }
 
-function buildHelmetOptions(extraConnectOrigins, { upgradeInsecureRequests }) {
+function buildHelmetOptions(extraConnectOrigins, { upgradeInsecureRequests } = { upgradeInsecureRequests: false }) {
   return {
     contentSecurityPolicy: {
       useDefaults: true,
