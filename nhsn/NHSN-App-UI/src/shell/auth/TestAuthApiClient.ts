@@ -2,39 +2,43 @@ import {importPKCS8, SignJWT} from 'jose';
 import type {ApiClient} from '../../core/api/ApiClient';
 import type {TestUserProfile} from './models';
 
-/**
- * Adds a signed test JWT to every call, then delegates.
- *
- * A decorator rather than a third adapter: wrapping keeps `BffApiClient` free
- * of any signing code path, so the embed bundle cannot reach `jose` even by
- * accident. In production the NHSN gateway injects the token and nothing here
- * is built at all.
- *
- * This file — and this folder — is exactly what must never appear in
- * `dist/embed/nhsn-link.js`.
- */
 export class TestAuthApiClient implements ApiClient {
   constructor(
     private readonly inner: ApiClient,
-    private readonly profile: TestUserProfile
+    private readonly profile: TestUserProfile,
+    private readonly onFacilityRenamed?: (facilityName: string) => void
   ) {
     installAuthHeaderInterceptor(profile);
   }
 
   // Every method delegates; the header is attached by the interceptor below.
   getUserInfo = () => this.inner.getUserInfo();
-  getDraft = () => this.inner.getDraft();
-  saveDraft: ApiClient['saveDraft'] = draft => this.inner.saveDraft(draft);
   importDraft: ApiClient['importDraft'] = file => this.inner.importDraft(file);
   exportDraft = () => this.inner.exportDraft();
   completeOnboarding = () => this.inner.completeOnboarding();
   getCommitState = () => this.inner.getCommitState();
 
+  getOnboardingTasks = () => this.inner.getOnboardingTasks();
+  getOnboardingTask: ApiClient['getOnboardingTask'] = task => this.inner.getOnboardingTask(task);
+  saveOnboardingTask: ApiClient['saveOnboardingTask'] = (task, values, rowVersion, options) =>
+    this.inner.saveOnboardingTask(task, values, rowVersion, options);
+  testServerConnection: ApiClient['testServerConnection'] = rowVersion => this.inner.testServerConnection(rowVersion);
+  pullCensus: ApiClient['pullCensus'] = rowVersion => this.inner.pullCensus(rowVersion);
+  reviewCensus: ApiClient['reviewCensus'] = (answer, rowVersion) => this.inner.reviewCensus(answer, rowVersion);
+  completeOnboardingTask: ApiClient['completeOnboardingTask'] = task => this.inner.completeOnboardingTask(task);
+  selectVendor: ApiClient['selectVendor'] = vendor => this.inner.selectVendor(vendor);
+  renameFacility: ApiClient['renameFacility'] = async facilityName => {
+    await this.inner.renameFacility(facilityName);
+    this.onFacilityRenamed?.(facilityName);
+  };
+
   getVendorProfiles = () => this.inner.getVendorProfiles();
   getTimezones = () => this.inner.getTimezones();
   getMeasures = () => this.inner.getMeasures();
   getHslocCodes = () => this.inner.getHslocCodes();
+  getHslocCodesPage: ApiClient['getHslocCodesPage'] = request => this.inner.getHslocCodesPage(request);
   getEncounterCodes: ApiClient['getEncounterCodes'] = q => this.inner.getEncounterCodes(q);
+  getEncounterCodesPage: ApiClient['getEncounterCodesPage'] = request => this.inner.getEncounterCodesPage(request);
   lookupEncounterCode: ApiClient['lookupEncounterCode'] = (system, code) => this.inner.lookupEncounterCode(system, code);
   getDocument: ApiClient['getDocument'] = key => this.inner.getDocument(key);
 
@@ -84,16 +88,12 @@ export class TestAuthApiClient implements ApiClient {
   getJwksInstructionsPdf: ApiClient['getJwksInstructionsPdf'] = vendor =>
     this.inner.getJwksInstructionsPdf(vendor);
   getLocationOrgResolutionPdf = () => this.inner.getLocationOrgResolutionPdf();
+  getHslocWorksheet = () => this.inner.getHslocWorksheet();
+  getEncounterWorksheet = () => this.inner.getEncounterWorksheet();
   getCensusInstructionsPdf: ApiClient['getCensusInstructionsPdf'] = vendor =>
     this.inner.getCensusInstructionsPdf(vendor);
 }
 
-/**
- * `http.ts` deliberately has no auth seam — an ADR requirement is that the
- * production client cannot attach a token at all. The shell therefore patches
- * `fetch` rather than threading a header through core, which keeps the
- * decision visible in one shell-only place.
- */
 let installed = false;
 let currentProfile: TestUserProfile | null = null;
 

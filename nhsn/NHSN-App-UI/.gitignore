@@ -21,9 +21,3 @@ yarn-error.log
 app.config.local.json
 
 packages/
-
-# Playwright e2e artifacts
-/test-results
-/playwright-report
-/blob-report
-/.playwright-mcp

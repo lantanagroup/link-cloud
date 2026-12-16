@@ -1,0 +1,130 @@
+/* NHSN design-system tokens, from Design/claude-design-export/nhsn-tokens.css.
+   Components only use var(--nhsn-*) and friends; edit a value here, not in a component.
+   Declared on .nhsn-link, not :root, because the component is embedded in a host page.
+   The design's lavender --nhsn-focus / --ring-focus are omitted: the project's
+   --nhsn-focus-ring-* in NHSNLink.css wins for accessibility. */
+.nhsn-link,
+.nhsn-link__toast-stack {
+  /* Brand & ink */
+  --nhsn-header: #4b4f6c;
+  --nhsn-primary: #4f5472;
+  --nhsn-primary-hover: #3f435d;
+  --nhsn-primary-border: #2c2f44;
+  --nhsn-on-primary: #ffffff;
+  --nhsn-ink: #0d0d12;
+  --nhsn-ink-2: #2a2c3a;
+  --nhsn-ink-3: #3b3d4f;
+  --nhsn-muted: #6b6e85;
+  --nhsn-outline: #1f2030;
+
+  /* Surfaces & lines */
+  --nhsn-surface: #ffffff;
+  --nhsn-surface-2: #f6f6fa;
+  --nhsn-surface-3: #ececf4;
+  --nhsn-surface-drawer: #f8f8fc;
+  --nhsn-chip: #f0f0f7;
+  --nhsn-stepper: #f3f3f8;
+  --nhsn-ehr-option: #ececf6;
+  --nhsn-border: #c9cad6;
+  --nhsn-border-soft: #e3e4ec;
+  --nhsn-input-border: #e1e2ea;
+  --nhsn-divider: #e6e7ee;
+  --nhsn-disabled: #a8aabb;
+  --nhsn-na: #d5d6e0;
+  --nhsn-na-ring: #dcdde8;
+  --nhsn-border-card: #e6e7ef;
+  --nhsn-border-2: #c3c4d2;
+  --nhsn-divider-2: #ececf3;
+  --nhsn-faq-border: #dcdde6;
+  --nhsn-ehr-selected: #b9bbd6;
+  --nhsn-ring-soft: #b9bbd0;
+  --nhsn-link-underline: #9a9cb5;
+
+  /* Semantic */
+  --nhsn-info: #1a8ad3;
+  --nhsn-info-bg: #e3effa;
+  --nhsn-info-ink: #1a6fa8;
+  --nhsn-success: #5c9c1e;
+  --nhsn-success-bg: #eef5e4;
+  --nhsn-success-border: #93bf62;
+  --nhsn-success-ink: #3f7a12;
+  --nhsn-success-tint: #f6faf0;
+  --nhsn-warning: #b4521c;
+  --nhsn-warning-bg: #fff1ea;
+  --nhsn-warning-border: #f4a37c;
+  --nhsn-warning-ink: #c2581f;
+  --nhsn-danger: #e3204f;
+  --nhsn-danger-bg: #fde8ec;
+  --nhsn-danger-border: #e7798b;
+  --nhsn-row-selected: #e3effa;
+  --nhsn-badge-lock-bg: #e8e8f2;
+  --nhsn-toggle-off: #c9cbe0;
+  --nhsn-toast: #1b1c2b;
+  --nhsn-scrim: rgba(40, 42, 60, 0.45);
+
+  /* Data viz */
+  --nhsn-viz-passed: #a5d63f;
+  --nhsn-viz-failed: #e3204f;
+  --nhsn-viz-not-eligible: #9a9bb6;
+  --nhsn-viz-patient: #b67ee8;
+  --nhsn-viz-location: #ef6b84;
+  --nhsn-viz-encounter: #2fc7c0;
+  --nhsn-viz-medication: #f5a142;
+
+  /* Validation timeline */
+  --nhsn-tl-done-bg: #eef5e4;    --nhsn-tl-done-border: #93bf62;
+  --nhsn-tl-current-bg: #dfeccd; --nhsn-tl-current-border: #5c9c1e;
+  --nhsn-tl-fail-bg: #fde8ec;    --nhsn-tl-fail-border: #e7798b;
+  --nhsn-tl-warn-bg: #fff1ea;    --nhsn-tl-warn-border: #f4a37c;
+  --nhsn-tl-idle-bg: #f3f3fa;    --nhsn-tl-idle-border: #9a9cb5;
+  --nhsn-tl-arrow: #8b8fb5;
+
+  /* Typography — Inter */
+  --nhsn-font: "Inter", system-ui, sans-serif;
+  --nhsn-mono: ui-monospace, Menlo, monospace;
+  --fs-display: 80px;
+  --fs-h1: 64px;
+  --fs-h1-sub: 44px;
+  --fs-h2-modal: 40px;
+  --fs-step: 40px;
+  --fs-h2: 32px;
+  --fs-h3: 24px;
+  --fs-card: 20px;
+  --fs-body: 16px;
+  --fs-label: 15px;
+  --fs-small: 14px;
+  --fs-caption: 13px;
+  --fs-badge: 12px;
+
+  /* Radius */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-pill: 24px;
+
+  /* Spacing */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px;
+  --s-8: 32px; --s-10: 40px; --s-12: 48px; --s-14: 56px; --s-18: 72px;
+
+  /* Elevation */
+  --shadow-modal: 0 24px 60px rgba(20, 22, 40, 0.25);
+  --shadow-drawer: -12px 0 32px rgba(30, 32, 50, 0.12);
+  --shadow-toast: 0 12px 32px rgba(20, 22, 40, 0.3);
+  --shadow-rail: -6px 0 16px rgba(30, 32, 50, 0.1);
+  --shadow-menu: 0 12px 32px rgba(30, 32, 50, 0.16);
+
+  /* Layout */
+  --header-h: 56px;
+  --rail-w: 52px;
+  --drawer-w: 640px;
+  --page-pad-x: 48px;
+  --content-max: 1240px;
+  --control-h: 48px;
+}
+
+@keyframes nhsn-link-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

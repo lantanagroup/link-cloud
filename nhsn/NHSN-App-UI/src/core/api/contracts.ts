@@ -1,27 +1,4 @@
-/**
- * Request/response types for the NHSN-App-BFF endpoints.
- *
- * Property casing follows what the BFF actually serializes. The endpoints that
- * exist today (`/userinfo`, `/facilities/{id}/onboarding`) return PascalCase;
- * the onboarding endpoints added for this flow return camelCase. Do not
- * "tidy" either one — these mirror the wire format.
- */
-
-// ---------------------------------------------------------------- session
-
 export type AccessState = 'Allowed' | 'MissingFacility' | 'MissingRequiredRole';
-
-/** Where one section of the assembled draft came from, and whether it arrived. */
-export interface SectionSource {
-  section: string;
-  /** "Tenant", "DataAcquisition", "Census" or "Bff". */
-  origin: string;
-  status: SectionStatus;
-  traceId?: string;
-  detail?: string;
-}
-
-export type SectionStatus = 'Ok' | 'Unavailable';
 
 export type EhrVendor = 'Epic' | 'Cerner';
 
@@ -32,28 +9,11 @@ export type OnboardingStatus =
   | 'Complete'
   | 'CommitFailed';
 
-/**
- * Backend capabilities that do not exist yet. The BFF serves fixtures behind
- * these flags and reports the resolved set here, so a step can render an
- * honest "not connected to live data" state instead of presenting a fixture
- * as facility data.
- */
 export interface Capabilities {
   patientListWithNames: boolean;
   fhirConnectionProbe: boolean;
   sftpFileListing: boolean;
-  /**
-   * Not a real-vs-fixture adapter flag like the others above — a UX toggle. When true, a facility
-   * whose onboarding already completed keeps an "Onboarding" item in the main navigation and can
-   * freely revisit/edit every step; when false, onboarding is a one-way door once complete.
-   */
   onboardingRevisit: boolean;
-  /**
-   * Report Details' HSLOC "+ Add Mapping" flow lets a facility type a display name for an
-   * already-acquired Location. Normalization has no endpoint to update that Location's display
-   * name once acquisition has already created it (which discovery-sourced codes always have) --
-   * see HslocMappingService.EnsureFacilityLocationAsync (BFF). Off until that update path exists.
-   */
   hslocLocationDisplayUpdate: boolean;
 }
 
@@ -81,8 +41,6 @@ export interface FacilitySummaryResponse {
   isOnboarded: boolean;
 }
 
-// ---------------------------------------------------------------- reference data
-
 export type LocationMethod =
   | 'managing-org'
   | 'location-identifier'
@@ -91,24 +49,17 @@ export type LocationMethod =
 
 export type CensusAcquisition = 'PatientList' | 'Sftp';
 
-/**
- * Everything that differs between Epic and Cerner, served as data so no step
- * component contains a vendor name. Adding a vendor is a backend seed row.
- */
 export interface VendorProfile {
   vendor: EhrVendor;
   displayName: string;
   censusAcquisition: CensusAcquisition;
-  /** Which patient-list keys this vendor expects, empty when it uses sFTP. */
   patientListKeys: CensusListKey[];
   locationMethods: LocationMethod[];
-  /** Keys for `getDocument` — never a filename. */
   documentKeys: {
     censusInstructions?: string;
     jwksInstructions?: string;
     locationOrgResolution?: string;
   };
-  /** Column label for the vendor's own location code in the HSLOC table. */
   hslocSourceLabel: string;
 }
 
@@ -122,21 +73,11 @@ export interface Measure {
   name: string;
 }
 
-/**
- * One NHSN measure the current facility is enrolled in AND MeasureEval can actually evaluate.
- * The single source both the Reporting Plan step's completion gate and the Generate Test Report
- * step's picker read from — unlike `Measure` above, this is facility-specific and not cached.
- */
 export interface AvailableMeasure {
   name: string;
   digitalQualityMeasure: string;
 }
 
-/**
- * Facility types NHSN groups HSLOC codes by, shown as badges in the reference
- * table ("Facilities" column). Matches the flags the POC's HSLOC_CODES fixture
- * carries per row.
- */
 export type HslocFacilityType =
   | 'acuteCareAll'
   | 'ltac'
@@ -147,14 +88,10 @@ export type HslocFacilityType =
   | 'oncology'
   | 'inpatientPsych';
 
-/**
- * A row of the NHSN HSLOC reference vocabulary. `category`/`type`/`definition`/
- * `facilityTypes` back the searchable reference table and are optional so a
- * thinner future feed (just `code`/`display`) still satisfies this contract.
- */
 export interface HslocCode {
   code: string;
   display: string;
+  cdcLabel?: string;
   category?: string;
   type?: string;
   definition?: string;
@@ -177,13 +114,10 @@ export interface EncounterCodeDetail {
   version?: string;
 }
 
-// ---------------------------------------------------------------- fhir server
-
 export interface FhirConfig {
   fhirServerBaseUrl: string;
   maxConcurrentRequests?: number;
   maxRetries?: number;
-  /** ISO 8601 durations, e.g. `PT30M`. */
   minAcquisitionPullTime?: string;
   maxAcquisitionPullTime?: string;
   lagDuration?: string;
@@ -193,11 +127,8 @@ export interface ConnectionResult {
   success: boolean;
   messageKey: string;
   detail?: string;
-  /** True when answered by a fixture adapter rather than a live service. */
   simulated?: boolean;
 }
-
-// ---------------------------------------------------------------- patients of interest
 
 export type CensusListKey =
   | 'admit-lt-24'
@@ -219,7 +150,6 @@ export interface CensusListResult {
   simulated?: boolean;
 }
 
-/** Identified by fileName - the endpoint has no file id. Patients arrive attached, no separate preview call. */
 export interface SftpFile {
   fileName: string;
   queriedAt: string;
@@ -232,12 +162,10 @@ export interface SftpConfig {
   port: number;
   remoteDirectory: string;
   removeAfterProcessing: boolean;
-  /** Write-only. Only sent when the user typed new credentials; never returned by a read. */
   username?: string;
   password?: string;
 }
 
-/** Write-only. Never returned by a read, never stored in the draft. */
 export interface SftpCredentials {
   username: string;
   password: string;
@@ -251,9 +179,6 @@ export interface Acknowledgement {
   statementKey: string;
 }
 
-// ---------------------------------------------------------------- mapping steps
-
-/** One coding of a Location.type CodeableConcept - a Location commonly carries more than one. */
 export interface LocationTypeCoding {
   system?: string;
   code?: string;
@@ -272,6 +197,8 @@ export interface LocationCandidate {
 export interface HslocMapping {
   sourceCode: string;
   sourceDisplay?: string;
+  identifierSystem?: string;
+  identifierValue?: string;
   hslocCode: string;
 }
 
@@ -282,17 +209,11 @@ export interface EncounterMapping {
   encounterType: string;
 }
 
-// ---------------------------------------------------------------- mrn intake
-
 export interface MrnIdentifierRule {
   ordinal: number;
   element: string;
   rule: string;
   value: string;
-  // Set only for a rule added from a specific patient's identifier card (the "+ Add rule" button
-  // inside the modal) -- scopes the rule to that one identifier instead of every identifier with
-  // this element. Absent for a rule added through the plain "Rule to identify..." list, which is
-  // intentionally general (applies wherever the element matches).
   patientId?: string;
   identifierIndex?: number;
 }
@@ -339,9 +260,8 @@ export interface MrnIntake {
   changeOtherText?: string;
   rules: MrnIdentifierRule[];
   observations: Array<{ patientId: string; elements: string[] }>;
+  sampleSource?: MrnSampleSource;
 }
-
-// ---------------------------------------------------------------- reporting
 
 export interface ReportRequest {
   measures: string[];
@@ -366,11 +286,6 @@ export interface ReportDetail extends ReportSummary {
   measureMapping: Array<{ nhsnMeasure: string; digitalQualityMeasure: string }>;
 }
 
-/**
- * Link exposes five reporting statuses; this view renders an eleven-node
- * pipeline. The BFF owns that projection — the UI renders the nodes it is
- * given and never maps a Link enum itself (see §7 of the BFF plan).
- */
 export type PipelineNodeState = 'complete' | 'current' | 'pending';
 
 export interface PatientPipeline {
@@ -386,14 +301,12 @@ export interface QueryPlan {
   planJson: string;
 }
 
-/** A real Validation category an issue was classified under -- see PreQualIssue. */
 export interface PreQualCategory {
   title: string;
   acceptable: boolean;
   guidance: string;
 }
 
-/** One real FHIR validation issue Validation recorded for a patient, from its own results. */
 export interface PreQualIssue {
   category: PreQualCategory;
   message: string;
@@ -401,7 +314,6 @@ export interface PreQualIssue {
   location: string;
 }
 
-/** Link's per-entry reporting-status vocabulary, as the Report Details patient table sees it. */
 export type ReportingStatus =
   | 'PatientIdentified'
   | 'NotReportable'
@@ -409,14 +321,12 @@ export type ReportingStatus =
   | 'PassedValidation'
   | 'FailedValidation';
 
-/** One dQM this patient was evaluated against, with the resource count specific to it. */
 export interface PatientMeasureReport {
   reportType: string;
   resourceCount: number;
   resourceCountsByType: Record<string, number>;
 }
 
-/** One patient's row in the Report Details patient table. */
 export interface ReportPatientEntry {
   patientId: string;
   reportingStatus: ReportingStatus;
@@ -425,17 +335,10 @@ export interface ReportPatientEntry {
   locationOrgMapped: boolean;
   encounterMapped: boolean;
   hslocMapped: boolean;
-  /** Whether Validation has recorded any pre-qualification results for this patient. */
   hasPreQualResults: boolean;
-  /**
-   * Per-dQM resource counts. ReportingStatus above is one value for the whole patient -- Link
-   * has no per-dQM validation outcome -- but resource counts genuinely differ per dQM, which is
-   * what lets the Report Details view scope its population and counts to the active DQM tab.
-   */
   measureReports: PatientMeasureReport[];
 }
 
-/** One location Acquisition matched against the patient's encounters, real evidence behind the Location Org indicator. */
 export interface LocationOrgMatch {
   locationId: string;
   locationName?: string;
@@ -451,7 +354,6 @@ export interface LocationOrgEvidence {
   matches: LocationOrgMatch[];
 }
 
-/** One code map Normalization ran, real evidence behind the HSLOC/Encounter mapping indicators. */
 export interface CodeMapEvidence {
   sourceSystem: string;
   targetSystem: string;
@@ -461,7 +363,6 @@ export interface CodeMapEvidence {
   unmappedCodes: string[];
 }
 
-/** The real evidence behind one patient's Location Org / HSLOC / Encounter mapping indicators. */
 export interface PatientMappingEvidence {
   locationOrg?: LocationOrgEvidence;
   codeMaps: CodeMapEvidence[];
@@ -477,43 +378,32 @@ export interface LocationOrgMapping {
   isActive: boolean;
 }
 
-/**
- * One FHIR query DataAcquisition ran while acquiring a report -- one row per query, matching the
- * granularity of the onboarding POC's acquisition log table. There is no timeline/timestamp here:
- * DataAcquisition only records completion time once a log finishes, which the POC's own log view
- * never showed either.
- */
 export interface AcquisitionLogEntry {
   patientId: string;
-  /** The FHIR resource type(s) this query acquired, e.g. "Encounter". */
   resource: string;
-  /** "Initial" or "Supplemental". */
   queryPhase: string;
-  /** "Read", "Search", "SearchPost", "BulkDataRequest" or "BulkDataPoll" -- absent for a log with no dispatched query yet. */
   queryType?: string;
   parameters: string[];
   status: string;
 }
 
-// ---------------------------------------------------------------- reporting plan
+export type ReportingFrequency = 'Discharge' | 'Daily' | 'Weekly' | 'Monthly' | 'Adhoc';
 
-/** One reporting period of the facility's plan, as DMRP holds it. */
-export interface ReportingPlanRow {
-  year: number;
-  /** 1-12, as DMRP read the period in the facility's timezone. */
-  month: number;
-  /** The NHSN measures the facility reports in the period. Never empty. */
-  measures: string[];
-  /** True when DMRP has no plan on record for the period and derived it from the current enrollment. */
-  projected: boolean;
+export interface ReportingPlanMeasure {
+  name: string;
+  frequency: ReportingFrequency | null;
 }
 
-/** Chronological. Empty when the facility has no plan on record yet. */
+export interface ReportingPlanRow {
+  month: string;
+  monthNumber?: number;
+  year: number;
+  measures: ReportingPlanMeasure[];
+}
+
 export interface ReportingPlan {
   rows: ReportingPlanRow[];
 }
-
-// ---------------------------------------------------------------- commit
 
 export type CommitTargetStatus = 'committed' | 'failed' | 'pending';
 
@@ -527,36 +417,14 @@ export interface CommitResult {
   }>;
 }
 
-// ---------------------------------------------------------------- import/export
-
 export interface ImportResult {
-  /** True whenever the sheet itself was well-formed - a section that then failed to actually save
-   *  (cross-service precondition, a downstream validator) does NOT flip this false, so the caller
-   *  still applies whatever DID save. Check `cellErrors` regardless of this flag. */
   accepted: boolean;
-  /** `section` is the StepId (see onboarding/types.ts) the failing field belongs to, when known -
-   *  used to flag the right step in the onboarding nav. Absent for sheet-level errors like invalidFormat.
-   *  `detail`, when present, is a downstream service's own English explanation for a save-time
-   *  failure (messageKey `onboarding:manualUpload.errors.saveFailed`) - interpolate it into that key. */
   cellErrors: Array<{ sheet: string; cell: string; messageKey: string; section?: string; detail?: string; label?: string }>;
-  /** How many recognized fields had a non-empty value in the uploaded sheet. */
   fieldsImported: number;
-  /** How many fields the import sheet defines in total. */
   totalFields: number;
-  /** The sheet's values, shaped for `OnboardingProvider.patch()`. Absent sections had nothing to import. */
   fields?: ImportedFields;
 }
 
-/**
- * Values read out of an uploaded import sheet, one optional slice per step the sheet covers.
- * Deliberately its own wire shape rather than reusing the `*Draft` types from onboarding/types.ts
- * (importing them here would cycle back into this file) - each slice is structurally identical to
- * its `*Draft` counterpart, so callers pass it straight into `patch(section, ...)`. See
- * ManualUploadStep's `handleSelect`. The BFF already saves everything itself (including SFTP
- * credentials, straight to Data Acquisition) before responding - `census.sftpUsername`/
- * `sftpPassword` are never present on what comes back, only `hasCredentials`, so a secret is never
- * round-tripped to the browser once it's been saved.
- */
 export interface ImportedFields {
   fhir?: {
     fhirServerBaseUrl?: string;
@@ -591,8 +459,6 @@ export interface ImportedFields {
   };
 }
 
-// ---------------------------------------------------------------- paging
-
 export interface PageRequest {
   page: number;
   pageSize: number;
@@ -603,4 +469,156 @@ export interface Paged<T> {
   page: number;
   pageSize: number;
   totalCount: number;
+}
+
+export type OnboardingTaskKey =
+  | 'Facility'
+  | 'Server'
+  | 'Hsloc'
+  | 'Encounter'
+  | 'Poi'
+  | 'Identity'
+  | 'Mrn'
+  | 'Test'
+  | 'Status';
+
+export type ActionCompletedTaskKey = Extract<OnboardingTaskKey, 'Test' | 'Status'>;
+
+export type TaskDisplayStatus = 'NotAvailable' | 'Ready' | 'InProgress' | 'Recheck' | 'Complete' | 'NeedsAttention';
+
+export type CensusReviewAnswer = 'Valid' | 'DoesNotMatch' | 'NeedsApprover';
+
+export type MrnSampleSource = 'Census' | 'Upload';
+
+export interface OnboardingTaskState {
+  key: OnboardingTaskKey;
+  status: TaskDisplayStatus;
+  recheckReason?: OnboardingTaskKey;
+}
+
+export interface TaskSaved {
+  rowVersion: string;
+  tasks: OnboardingTaskState[];
+}
+
+export interface ConnectionTestSummary {
+  success: boolean;
+  testedOn: string;
+  isCurrent: boolean;
+}
+
+export interface CensusPullSummary {
+  allListsFound: boolean;
+  failedListKey?: CensusListKey;
+  pulledOn: string;
+  isCurrent: boolean;
+}
+
+export interface CensusReviewSummary {
+  answer: CensusReviewAnswer;
+  reviewedOn: string;
+  isCurrent: boolean;
+}
+
+export interface TaskEvidence {
+  connectionTest?: ConnectionTestSummary;
+  censusPull?: CensusPullSummary;
+  censusReview?: CensusReviewSummary;
+}
+
+export interface FacilityTaskValues {
+  timeZone?: string;
+  vendor?: EhrVendor;
+  reportingPlanAcknowledged?: boolean;
+}
+
+export interface ServerTaskValues {
+  fhirServerBaseUrl?: string;
+  maxConcurrentRequests?: number;
+  maxRetries?: number;
+  minAcquisitionPullTime?: string;
+  maxAcquisitionPullTime?: string;
+  lagDuration?: string;
+  authAcknowledged?: boolean;
+}
+
+export interface HslocTaskRow {
+  sourceCode?: string;
+  sourceDisplay?: string;
+  identifierSystem?: string;
+  identifierValue?: string;
+  hslocCode?: string;
+}
+
+export interface HslocTaskValues {
+  mappings?: HslocTaskRow[];
+}
+
+export interface EncounterTaskRow {
+  system?: string;
+  code?: string;
+  display?: string;
+  encounterType?: string;
+}
+
+export interface EncounterTaskValues {
+  codeSystems?: string[];
+  mappings?: EncounterTaskRow[];
+}
+
+export interface PoiTaskValues {
+  patientListIds?: Partial<Record<CensusListKey, string>>;
+  acquisitionFrequency?: string;
+}
+
+export type IdentityMethod = 'managing-org' | 'location-type' | 'location-identifier' | 'custom-fhir-path';
+
+export interface IdentityTaskValues {
+  hasMultipleFacilities?: boolean;
+  method?: IdentityMethod;
+  managingOrganizationIds?: string[];
+  locationTypes?: Array<{code: string; alias: string}>;
+  locationIdentifiers?: Array<{system: string; code: string}>;
+  customFhirPath?: string;
+}
+
+export interface MrnTaskValues
+  extends Partial<Omit<MrnIntake, 'hasMultipleMrn' | 'isCalledMrn' | 'canSearchByIdentifier' | 'variesByFacility' | 'changesOverTime'>> {
+  hasMultipleMrn?: boolean;
+  isCalledMrn?: boolean;
+  canSearchByIdentifier?: boolean;
+  variesByFacility?: boolean;
+  changesOverTime?: boolean;
+  sampleSource?: MrnSampleSource;
+}
+
+export interface TaskValuesByKey {
+  Facility: FacilityTaskValues;
+  Server: ServerTaskValues;
+  Hsloc: HslocTaskValues;
+  Encounter: EncounterTaskValues;
+  Poi: PoiTaskValues;
+  Identity: IdentityTaskValues;
+  Mrn: MrnTaskValues;
+}
+
+export type AutoSavedTaskKey = keyof TaskValuesByKey;
+
+export interface OnboardingTaskDetail<K extends OnboardingTaskKey = OnboardingTaskKey> {
+  key: K;
+  status: TaskDisplayStatus;
+  recheckReason?: OnboardingTaskKey;
+  rowVersion: string | null;
+  values: K extends AutoSavedTaskKey ? TaskValuesByKey[K] : null;
+  evidence: TaskEvidence;
+}
+
+export interface ConnectionTestResponse extends TaskSaved {
+  result: ConnectionResult;
+}
+
+export interface CensusPullResponse extends TaskSaved {
+  allListsFound: boolean;
+  failedListKey?: CensusListKey;
+  lists: CensusListResult[];
 }

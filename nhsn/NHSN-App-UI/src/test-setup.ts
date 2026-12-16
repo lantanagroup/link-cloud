@@ -56,14 +56,7 @@ void i18n.use(initReactI18next).init({
           mrnIntake: 'MRN Identifier Intake',
           complete: 'Enrollment Complete'
         },
-        welcome: {
-          title: 'Welcome to DQM Onboarding',
-          intro: 'Intro copy.',
-          audienceTitle: 'Intended Audience',
-          audienceBody: 'Audience copy.',
-          workflowTitle: 'Workflow',
-          workflowBody: 'Workflow copy.'
-        },
+        welcome: {getStarted: 'Get Started'},
         reportingPlan: {title: 'Facility Reporting Plan'},
         messages: {
           stepNotImplemented: 'This step is not implemented yet.',

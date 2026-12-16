@@ -1,0 +1,105 @@
+import {describe, expect, it} from 'vitest';
+import {DASHBOARD_STEPS, TASK_IDS, isOpenStatus, isStepLocked, isTaskAvailable, nextTask, taskStatus} from './tasks';
+import type {TaskId, TaskProgress} from './tasks';
+
+const STEP_1_TASKS: TaskId[] = ['facility', 'server'];
+const STEP_2_TASKS: TaskId[] = ['hsloc', 'encounter', 'poi', 'identity', 'mrn'];
+
+function progress(completed: TaskId[] = [], started: TaskId[] = [], ehrSelected = true, attention: TaskId[] = []): TaskProgress {
+  return {ehrSelected, completed: new Set(completed), started: new Set([...started, ...attention]), attention: new Set(attention)};
+}
+
+describe('isTaskAvailable', () => {
+  it('opens Facility Details only once an EHR is chosen', () => {
+    expect(isTaskAvailable('facility', progress([], [], false))).toBe(false);
+    expect(isTaskAvailable('facility', progress())).toBe(true);
+  });
+
+  it('opens Server Connection after Facility Details', () => {
+    expect(isTaskAvailable('server', progress())).toBe(false);
+    expect(isTaskAvailable('server', progress(['facility']))).toBe(true);
+  });
+
+  it.each(STEP_2_TASKS)('opens %s only after all of step 1', task => {
+    expect(isTaskAvailable(task, progress(['facility']))).toBe(false);
+    expect(isTaskAvailable(task, progress(STEP_1_TASKS))).toBe(true);
+  });
+
+  it('opens Test FHIR Reports after every step 2 task, then Report Status after it', () => {
+    const almost = [...STEP_1_TASKS, ...STEP_2_TASKS.slice(1)];
+    expect(isTaskAvailable('test', progress(almost))).toBe(false);
+    expect(isTaskAvailable('test', progress([...STEP_1_TASKS, ...STEP_2_TASKS]))).toBe(true);
+    expect(isTaskAvailable('status', progress([...STEP_1_TASKS, ...STEP_2_TASKS]))).toBe(false);
+    expect(isTaskAvailable('status', progress([...STEP_1_TASKS, ...STEP_2_TASKS, 'test']))).toBe(true);
+  });
+});
+
+describe('taskStatus', () => {
+  it('reports complete before checking availability', () => {
+    expect(taskStatus('server', progress(['server']))).toBe('complete');
+  });
+
+  it('reports na, ready and in progress', () => {
+    expect(taskStatus('server', progress())).toBe('na');
+    expect(taskStatus('facility', progress())).toBe('ready');
+    expect(taskStatus('facility', progress([], ['facility']))).toBe('progress');
+  });
+
+  it('keeps a started task na while it is not available', () => {
+    expect(taskStatus('server', progress([], ['server']))).toBe('na');
+  });
+
+  it('reports a started task the BFF flags as needing attention', () => {
+    expect(taskStatus('server', progress(['facility'], [], true, ['server']))).toBe('attention');
+  });
+
+  it('keeps a flagged task na while it is not available', () => {
+    expect(taskStatus('server', progress([], [], true, ['server']))).toBe('na');
+  });
+});
+
+describe('isOpenStatus', () => {
+  it('opens ready, in-progress and needs-attention tasks only', () => {
+    expect(isOpenStatus('ready')).toBe(true);
+    expect(isOpenStatus('progress')).toBe(true);
+    expect(isOpenStatus('attention')).toBe(true);
+    expect(isOpenStatus('na')).toBe(false);
+    expect(isOpenStatus('complete')).toBe(false);
+    expect(isOpenStatus(undefined)).toBe(false);
+  });
+});
+
+describe('nextTask', () => {
+  it('is nothing before an EHR is chosen', () => {
+    expect(nextTask(progress([], [], false))).toBeUndefined();
+  });
+
+  it('is the first ready or in-progress task in step order', () => {
+    expect(nextTask(progress())).toBe('facility');
+    expect(nextTask(progress(['facility'], ['server']))).toBe('server');
+    expect(nextTask(progress(STEP_1_TASKS))).toBe('hsloc');
+  });
+
+  it('sends the user to a task that needs attention', () => {
+    expect(nextTask(progress(['facility'], [], true, ['server']))).toBe('server');
+  });
+
+  it('is nothing once every task is complete', () => {
+    expect(nextTask(progress([...TASK_IDS]))).toBeUndefined();
+  });
+});
+
+describe('isStepLocked', () => {
+  const [step1, step2, step3] = DASHBOARD_STEPS;
+
+  it('locks a step while none of its tasks is available', () => {
+    expect(isStepLocked(step1, progress([], [], false))).toBe(true);
+    expect(isStepLocked(step2, progress(['facility']))).toBe(true);
+    expect(isStepLocked(step3, progress(STEP_1_TASKS))).toBe(true);
+  });
+
+  it('unlocks a step once any task in it is available', () => {
+    expect(isStepLocked(step1, progress())).toBe(false);
+    expect(isStepLocked(step2, progress(STEP_1_TASKS))).toBe(false);
+  });
+});
