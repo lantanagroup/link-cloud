@@ -1,0 +1,92 @@
+:host { position: relative; display: inline-flex; font-family: Arial, sans-serif; }
+
+.search-popover__toggle {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid #c9cad6;
+  background: #fff;
+  color: #2a2c3a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+
+  &:hover { background: #eef3f9; color: #064173; }
+  &:focus-visible { outline: 2px solid #0b5394; outline-offset: 2px; }
+}
+
+.search-popover__toggle--active { border-color: #0b5394; background: #e6eef7; color: #064173; }
+
+.search-popover__dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #0b5394;
+  box-shadow: 0 0 0 2px #e6eef7;
+}
+
+.search-popover__backdrop { position: fixed; inset: 0; z-index: 44; }
+
+.search-popover__panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 45;
+  width: min(380px, calc(100vw - 32px));
+  padding: 10px;
+  background: #fff;
+  border: 1px solid #e3e4ec;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(40, 42, 60, .12);
+}
+
+.search-popover__field {
+  position: relative;
+
+  > svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #6b6e85; }
+
+  input {
+    width: 100%;
+    box-sizing: border-box;
+    height: 40px;
+    padding: 0 40px 0 36px;
+    border: 1px solid #0b5394;
+    border-radius: 10px;
+    font: inherit;
+    font-size: 16px;
+    color: #0d0d12;
+    &:focus { outline: 2px solid #5b8fc7; outline-offset: 1px; }
+  }
+}
+
+.search-popover__clear {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: none;
+  border-radius: 8px;
+  color: #6b6e85;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  &:hover { background: #f0f0f7; color: #0d0d12; }
+}
+
+.search-popover__meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 2px 0;
+  font-size: 13px;
+  color: #6b6e85;
+}

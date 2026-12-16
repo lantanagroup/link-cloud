@@ -1,3 +1,5 @@
+import { Router } from '@angular/router';
+
 import { IRubricDefinition } from '../../../interfaces/validation/rubric.interface';
 
 // What is handed to the draft editor through the browser's history when a page sends someone there. It is
@@ -8,6 +10,9 @@ export const EDITOR_DEFINITION_STATE = 'rubricEditorDefinition';
 
 /** A message for the editor to show once it has opened. */
 export const EDITOR_NOTICE_STATE = 'rubricEditorNotice';
+
+/** The rubric a new draft was copied from, so the editor can offer to copy another one instead. */
+export const EDITOR_COPY_FROM_STATE = 'rubricEditorCopyFrom';
 
 function take<T>(key: string, accept: (value: unknown) => value is T): T | null {
   const state = window.history.state as Record<string, unknown> | null;
@@ -25,8 +30,20 @@ export function takeEditorNotice(): string | null {
   return take(EDITOR_NOTICE_STATE, (value): value is string => typeof value === 'string');
 }
 
+/** The rubric the handed definition was copied from, read once. */
+export function takeEditorCopyFrom(): string | null {
+  return take(EDITOR_COPY_FROM_STATE, (value): value is string => typeof value === 'string');
+}
+
 /** The definition handed to the editor, read once. */
 export function takeEditorDefinition(): IRubricDefinition | null {
   return take(EDITOR_DEFINITION_STATE,
     (value): value is IRubricDefinition => !!value && typeof value === 'object' && 'id' in value && 'semver' in value);
+}
+
+/** Opens the new-rubric editor on a definition, unsaved, with a message shown once it opens; `copyFrom` names the rubric it copies. */
+export function openInEditor(router: Router, definition: IRubricDefinition, notice: string, copyFrom?: string): Promise<boolean> {
+  return router.navigate(['/rubrics', '-', 'new'], {
+    state: { [EDITOR_DEFINITION_STATE]: definition, [EDITOR_NOTICE_STATE]: notice, [EDITOR_COPY_FROM_STATE]: copyFrom }
+  });
 }

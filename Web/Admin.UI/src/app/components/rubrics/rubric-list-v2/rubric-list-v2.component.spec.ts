@@ -1,5 +1,5 @@
 import { IRubricSummary, IRubricVersionSummary } from '../../../interfaces/validation/rubric.interface';
-import { filterRubrics, statusText, versionUpdated } from './rubric-list-v2.component';
+import { listQuery, pageFilter, statusText, versionUpdated } from './rubric-list-v2.component';
 
 function version(semver: string, status: IRubricVersionSummary['status'], extra: Partial<IRubricVersionSummary> = {}): IRubricVersionSummary {
   return { rubricVersionId: 1, rubricId: 'r', semver, status, checksum: 'c', ...extra };
@@ -14,20 +14,24 @@ const rubrics: IRubricSummary[] = [
 const ids = (list: IRubricSummary[]) => list.map(r => r.rubricId);
 
 describe('rubric list v2', () => {
-  it('finds rubrics by id, title, owner or version number', () => {
-    expect(ids(filterRubrics(rubrics, 'vital', [], []))).toEqual(['vitals']);
-    expect(ids(filterRubrics(rubrics, 'qa', [], []))).toEqual(['vitals']);
-    expect(ids(filterRubrics(rubrics, '2.0.0', [], []))).toEqual(['labs']);
+  it('asks the API for the page, the search, one status and the sort', () => {
+    expect(listQuery(2, 10, '  labs ', ['DRAFT'], null)).toEqual({
+      page: 1, size: 10, search: 'labs', status: 'DRAFT', allVersions: true, sortBy: 'updatedAt', sortDirection: 'desc'
+    });
+    const query = listQuery(1, 25, '', ['DRAFT', 'RETIRED'], { key: 'created', dir: 'asc' });
+    expect(query.search).toBeUndefined();
+    expect(query.status).toBeUndefined();
+    expect([query.sortBy, query.sortDirection]).toEqual(['createdAt', 'asc']);
   });
 
-  it('keeps a rubric with a version in any selected status', () => {
-    expect(ids(filterRubrics(rubrics, '', ['PUBLISHED'], []))).toEqual(['labs']);
-    expect(ids(filterRubrics(rubrics, '', ['PUBLISHED', 'RETIRED'], []))).toEqual(['labs', 'vitals']);
+  it('filters the page on two or more statuses, leaving one status to the API', () => {
+    expect(ids(pageFilter(rubrics, ['PUBLISHED'], []))).toEqual(['labs', 'vitals']);
+    expect(ids(pageFilter(rubrics, ['PUBLISHED', 'DRAFT'], []))).toEqual(['labs']);
   });
 
   it('filters dimensions on the latest version only', () => {
-    expect(ids(filterRubrics(rubrics, '', [], ['TERMINOLOGY']))).toEqual(['labs']);
-    expect(ids(filterRubrics(rubrics, '', [], ['CURRENCY', 'CONFORMANCE']))).toEqual(['labs', 'vitals']);
+    expect(ids(pageFilter(rubrics, [], ['TERMINOLOGY']))).toEqual(['labs']);
+    expect(ids(pageFilter(rubrics, [], ['CURRENCY', 'CONFORMANCE']))).toEqual(['labs', 'vitals']);
   });
 
   it('says what a retired version was', () => {

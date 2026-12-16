@@ -98,6 +98,19 @@
         <mat-tab [label]="'Details' + (detailIssueCount ? ' (' + detailIssueCount + ' to fix)' : '')">
           <div class="rubric-editor-panel">
             <div class="rubric-editor-grid">
+              @if (copyFrom) {
+                <div class="rubric-editor-field rubric-editor-field--wide">
+                  <label for="rubricCopyFromField">Copy from</label>
+                  <select id="rubricCopyFromField" [ngModel]="copyFrom" (ngModelChange)="copyFromChanged($event)" aria-describedby="rubricCopyFromHelp">
+                    @for (source of copySources; track source.rubricId) {
+                      <option [ngValue]="source.rubricId">{{ source.title || source.rubricId }} · {{ source.rubricId }} v{{ source.versions?.[0]?.semver }}</option>
+                    }
+                  </select>
+                  <span id="rubricCopyFromHelp" class="rubric-editor-help">
+                    Dimensions, scoring and checks come from its latest version. Picking another replaces them.
+                  </span>
+                </div>
+              }
               <div class="rubric-editor-field rubric-editor-field--wide">
                 <label for="rubricIdField">Rubric id</label>
                 <input id="rubricIdField" type="text" class="rubric-mono" [(ngModel)]="definition.id"
