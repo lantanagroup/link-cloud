@@ -2,6 +2,7 @@ package com.lantanagroup.link.validation.entities;
 
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.enums.RubricVersionStatus;
+import com.lantanagroup.link.validation.utils.DateTimeUtils;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -87,6 +88,14 @@ public class RubricVersion {
     @Column(name = "dry_run_status", length = 32)
     private RubricResultStatus dryRunStatus;
 
+    // The version's own title and owner, copied from its definition on each save. Null when the definition has
+    // none, and for versions saved before these columns existed without a stored definition.
+    @Column(length = 256)
+    private String title;
+
+    @Column(length = 128)
+    private String owner;
+
     @Column(length = 64, nullable = false)
     private String checksum;
 
@@ -113,11 +122,35 @@ public class RubricVersion {
     @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
+    // Set once, by whoever first registered the version. A later draft save does not change it.
     @Column(name = "created_by", length = 128)
     private String createdBy;
 
+    // When and by whom the definition last changed: a save that leaves the checksum the same does not move them.
+    // Publish, retire and dry runs are recorded in their own columns and do not move them either.
+    @Column(name = "updated_at", nullable = false)
+    private OffsetDateTime updatedAt;
+
+    @Column(name = "updated_by", length = 128)
+    private String updatedBy;
+
+    /**
+     * The status a RETIRED version was retired from: PUBLISHED when it had been published, DRAFT when it was retired
+     * before ever being published. Null for a version that is not retired. Not stored: publishedAt is enough.
+     */
+    public RubricVersionStatus retiredFrom() {
+        if (status != RubricVersionStatus.RETIRED) {
+            return null;
+        }
+        return publishedAt != null ? RubricVersionStatus.PUBLISHED : RubricVersionStatus.DRAFT;
+    }
+
     @PrePersist
     void onCreate() {
-        createdAt = OffsetDateTime.now();
+        createdAt = DateTimeUtils.now();
+        updatedAt = createdAt;
+        if (updatedBy == null) {
+            updatedBy = createdBy;
+        }
     }
 }

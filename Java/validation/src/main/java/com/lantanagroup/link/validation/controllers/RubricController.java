@@ -4,7 +4,9 @@ import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import com.fasterxml.jackson.dataformat.yaml.YAMLGenerator;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
@@ -17,6 +19,8 @@ import com.lantanagroup.link.validation.exceptions.PayloadParseException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import com.lantanagroup.link.validation.models.RubricDetailDto;
 import com.lantanagroup.link.validation.models.RubricLifecycleEventDto;
+import com.lantanagroup.link.validation.models.RubricSearchRequest;
+import com.lantanagroup.link.validation.models.RubricSearchResultDto;
 import com.lantanagroup.link.validation.models.RubricSettingsDto;
 import com.lantanagroup.link.validation.models.RubricSummaryDto;
 import com.lantanagroup.link.validation.models.RubricValidationResultDto;
@@ -27,6 +31,7 @@ import com.lantanagroup.link.validation.records.ApiResponse;
 import com.lantanagroup.link.validation.records.PagedData;
 import com.lantanagroup.link.validation.records.RubricSavePrecondition;
 import com.lantanagroup.link.validation.records.RubricSearch;
+import com.lantanagroup.link.validation.records.RubricSearchResult;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -58,6 +63,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -77,6 +83,7 @@ public class RubricController {
 
     // What the list can be sorted by. A sort on anything else is refused rather than passed to the query.
     private static final Set<String> SORTABLE = Set.of("rubricId", "title", "owner", "createdAt", "updatedAt");
+    private static final String INVALID_SEARCH = "Invalid rubric search request";
 
     private final RubricRegistryService registry;
     private final RubricSettingsService settings;
@@ -116,7 +123,8 @@ public class RubricController {
     }
 
     @Operation(summary = "List rubrics (paged), each with its versions. Optional filters: status (only rubrics "
-            + "having a version in that status), search (text found in the id, title or owner) and owner (exact). "
+            + "having a version in that status), search (text found in the rubric's id, title or owner, or in the own "
+            + "title or owner of a version in that status) and owner (exact). "
             + "With a status the versions are trimmed to it, unless allVersions=true. "
             + "Sortable by rubricId, title, owner, createdAt and updatedAt")
     @GetMapping
@@ -150,6 +158,68 @@ public class RubricController {
                 ? pageable.getSort()
                 : pageable.getSort().and(Sort.by("rubricId"));
         return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+    }
+
+    @Operation(summary = "Search rubrics (paged). Every filter is optional: status and dimension keep the versions "
+            + "matching any of their values, search keeps the versions whose rubric's id, title or owner, or whose "
+            + "own title or owner, contains the text. All filters apply to the same version; a rubric is returned "
+            + "with only the versions kept. Sortable by rubricId, rubricTitle and updatedAt (the newest update among "
+            + "the versions kept); default updatedAt,desc")
+    @PostMapping(value = "/$search", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<PagedData<RubricSearchResultDto>>> searchRubrics(
+            @RequestBody(required = false) String rawBody) {
+        RubricSearchResult found = registry.search(parseSearchRequest(rawBody));
+        PagedData<RubricSearchResultDto> page = PagedData.from(found.rubrics(), r -> RubricSearchResultDto.from(r,
+                found.versions().getOrDefault(r.getRubricId(), List.of()), objectMapper));
+        return ResponseEntity.ok(ApiResponse.ok("Rubrics fetched successfully", page));
+    }
+
+    // An empty body is a search for everything. The body is read with the strict mapper, so an unknown field is a 400
+    // rather than a filter that is silently dropped.
+    private RubricSearchRequest parseSearchRequest(String rawBody) {
+        if (rawBody == null || rawBody.isBlank()) {
+            return RubricSearchRequest.EMPTY;
+        }
+        RubricSearchRequest request;
+        try {
+            request = strictJsonMapper.readValue(rawBody, RubricSearchRequest.class);
+        } catch (UnrecognizedPropertyException e) {
+            throw new InvalidRubricRequestException(INVALID_SEARCH,
+                    List.of("unknown property '" + e.getPropertyName() + "'"));
+        } catch (InvalidFormatException e) {
+            if (e.getTargetType() == null || !e.getTargetType().isEnum()) {
+                throw new PayloadParseException("Malformed JSON search request: " + e.getOriginalMessage(), e);
+            }
+            throw new InvalidRubricRequestException(INVALID_SEARCH, List.of(jsonPath(e) + ": '" + e.getValue()
+                    + "' is not one of " + Arrays.toString(e.getTargetType().getEnumConstants())));
+        } catch (JacksonException e) {
+            throw new PayloadParseException("Malformed JSON search request: " + e.getOriginalMessage(), e);
+        }
+        if (request == null) {
+            return RubricSearchRequest.EMPTY;
+        }
+        var violations = validator.validate(request);
+        if (!violations.isEmpty()) {
+            throw new InvalidRubricRequestException(INVALID_SEARCH, violations.stream()
+                    .map(v -> v.getPropertyPath() + ": " + v.getMessage())
+                    .sorted()
+                    .toList());
+        }
+        return request;
+    }
+
+    // Where in the body a value was rejected, e.g. "status[1]".
+    private static String jsonPath(JsonMappingException e) {
+        StringBuilder path = new StringBuilder();
+        for (var ref : e.getPath()) {
+            if (ref.getFieldName() != null) {
+                if (!path.isEmpty()) path.append('.');
+                path.append(ref.getFieldName());
+            } else if (ref.getIndex() >= 0) {
+                path.append('[').append(ref.getIndex()).append(']');
+            }
+        }
+        return path.isEmpty() ? "body" : path.toString();
     }
 
     @Operation(summary = "The owners rubrics have, in order, for a filter to offer")
@@ -203,8 +273,8 @@ public class RubricController {
             @PathVariable String rubricId,
             @PathVariable String semver) {
         RubricVersion version = registry.getVersion(rubricId, semver);
-        RubricVersionDetailDto dto = RubricVersionDetailDto.from(
-                version, registry.getChecks(version.getRubricVersionId()), objectMapper);
+        RubricVersionDetailDto dto = RubricVersionDetailDto.from(version, registry.getRubric(version.getRubricId()),
+                registry.getChecks(version.getRubricVersionId()), objectMapper);
         return ResponseEntity.ok(ApiResponse.ok("Rubric version fetched successfully", dto));
     }
 
@@ -325,7 +395,9 @@ public class RubricController {
                     List.of("id: body id '" + payload.getId() + "' does not match path id '" + rubricId + "'"));
         }
         RubricVersion version = registry.registerVersion(payload, actor(principal), precondition(ifMatch, ifNoneMatch));
-        RubricVersionSummaryDto dto = RubricVersionSummaryDto.from(version, objectMapper);
+        // the rubric as this save left it, so the response shows the title and owner just sent
+        RubricVersionSummaryDto dto = RubricVersionSummaryDto.from(version,
+                registry.getRubric(version.getRubricId()), objectMapper);
         // Build the Location from the persisted version's canonical semver rather than the raw payload,
         // so the header and body agree even when the input contains leading zeros.
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
@@ -395,7 +467,7 @@ public class RubricController {
         StringBuilder path = new StringBuilder();
         for (var ref : e.getPath()) {
             if (ref.getFieldName() != null && !ref.getFieldName().equals(e.getPropertyName())) {
-                if (path.length() > 0) path.append('.');
+                if (!path.isEmpty()) path.append('.');
                 path.append(ref.getFieldName());
             } else if (ref.getIndex() >= 0) {
                 path.append('[').append(ref.getIndex()).append(']');

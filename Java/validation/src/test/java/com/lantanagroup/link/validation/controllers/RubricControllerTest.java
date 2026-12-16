@@ -157,6 +157,34 @@ class RubricControllerTest {
         }
 
         @Test
+        @DisplayName("201 body carries the rubric's current title and owner and the version's own title, owner and update audit")
+        void register_returnsTitleOwnerAndUpdateAudit() throws Exception {
+            RubricVersion saved = version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT);
+            saved.setTitle("Version title");
+            saved.setOwner("Version owner");
+            saved.setUpdatedAt(OffsetDateTime.now());
+            saved.setUpdatedBy("editor");
+            when(registry.registerVersion(any(), any(), any())).thenReturn(saved);
+            when(registry.getRubric("piqi.core")).thenReturn(rubric("piqi.core"));
+
+            mockMvc.perform(post(BASE + "/piqi.core/versions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(validPayload("piqi.core", "1.0.0")))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.message").value("Rubric version registered"))
+                    .andExpect(jsonPath("$.data.rubricTitle").value("Demo Rubric"))
+                    .andExpect(jsonPath("$.data.rubricOwner").value("qa"))
+                    .andExpect(jsonPath("$.data.title").value("Version title"))
+                    .andExpect(jsonPath("$.data.owner").value("Version owner"))
+                    .andExpect(jsonPath("$.data.createdBy").value("qa"))
+                    .andExpect(jsonPath("$.data.updatedBy").value("editor"))
+                    .andExpect(jsonPath("$.data.updatedAt").exists())
+                    .andExpect(jsonPath("$.data.publishedAt").doesNotExist())
+                    .andExpect(jsonPath("$.data.retiredFrom").doesNotExist())
+                    .andExpect(jsonPath("$.data.checkCount").doesNotExist());
+        }
+
+        @Test
         @DisplayName("leading-zero semver -> 201 with canonical Location and body, not the raw input")
         void register_leadingZeroSemverCanonicalized() throws Exception {
             // service returns the persisted (canonical) version; the controller must echo that in
@@ -653,11 +681,23 @@ class RubricControllerTest {
         @DisplayName("get version -> 200")
         void getVersion() throws Exception {
             RubricVersion v = version("piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED);
+            v.setTitle("Core v1");
+            v.setOwner("Team A");
+            v.setUpdatedBy("editor");
             when(registry.getVersion("piqi.core", "1.0.0")).thenReturn(v);
+            when(registry.getRubric("piqi.core")).thenReturn(Rubric.builder()
+                    .rubricId("piqi.core").title("Core").owner("Team B").build());
             when(registry.getChecks(any())).thenReturn(List.of());
             mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.data.semver").value("1.0.0"));
+                    .andExpect(jsonPath("$.message").value("Rubric version fetched successfully"))
+                    .andExpect(jsonPath("$.data.semver").value("1.0.0"))
+                    .andExpect(jsonPath("$.data.rubricTitle").value("Core"))
+                    .andExpect(jsonPath("$.data.rubricOwner").value("Team B"))
+                    .andExpect(jsonPath("$.data.title").value("Core v1"))
+                    .andExpect(jsonPath("$.data.owner").value("Team A"))
+                    .andExpect(jsonPath("$.data.updatedBy").value("editor"))
+                    .andExpect(jsonPath("$.data.retiredFrom").doesNotExist());
         }
 
         @Test

@@ -1,6 +1,7 @@
 package com.lantanagroup.link.validation.entities;
 
 import com.lantanagroup.link.validation.enums.RubricLifecycleAction;
+import com.lantanagroup.link.validation.utils.DateTimeUtils;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -73,7 +74,7 @@ public class RubricLifecycleEvent {
             eventId = UUID.randomUUID();
         }
         if (occurredAt == null) {
-            occurredAt = OffsetDateTime.now();
+            occurredAt = DateTimeUtils.now();
         }
     }
 }

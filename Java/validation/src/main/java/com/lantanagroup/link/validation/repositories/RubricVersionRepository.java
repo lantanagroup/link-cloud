@@ -4,6 +4,7 @@ import com.lantanagroup.link.validation.entities.RubricVersion;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.enums.RubricVersionStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,7 +17,8 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public interface RubricVersionRepository extends JpaRepository<RubricVersion, Long> {
+public interface RubricVersionRepository extends JpaRepository<RubricVersion, Long>,
+        JpaSpecificationExecutor<RubricVersion> {
 
     // Semver ordering is semantic, not lexical — callers sort with Semver.versionComparator()
     List<RubricVersion> findByRubricId(String rubricId);
@@ -60,11 +62,15 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
     // instead of writing a DRAFT back over a version published in between, or over another person's save.
     // The dry run is cleared only when the definition changes; the CASE reads the row's checksum before the
     // update, so a dry run recorded since the caller's read survives a save that changes nothing.
+    // updatedAt/updatedBy move the same way, only when the definition changes. createdBy is never touched: it
+    // stays whoever first registered the version.
     @Transactional
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update RubricVersion v set v.checksum = :checksum, v.definitionJson = :definitionJson, "
             + "v.dimensionsJson = :dimensionsJson, v.applicableContextJson = :applicableContextJson, "
-            + "v.scoringPolicyJson = :scoringPolicyJson, v.createdBy = :createdBy, "
+            + "v.scoringPolicyJson = :scoringPolicyJson, v.title = :title, v.owner = :owner, "
+            + "v.updatedAt = case when v.checksum = :checksum then v.updatedAt else :updatedAt end, "
+            + "v.updatedBy = case when v.checksum = :checksum then v.updatedBy else :updatedBy end, "
             + "v.dryRunCompletedAt = case when v.checksum = :checksum then v.dryRunCompletedAt else null end, "
             + "v.dryRunStatus = case when v.checksum = :checksum then v.dryRunStatus else null end "
             + "where v.rubricVersionId = :rubricVersionId and v.status = :draft "
@@ -77,7 +83,10 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
                                 @Param("dimensionsJson") String dimensionsJson,
                                 @Param("applicableContextJson") String applicableContextJson,
                                 @Param("scoringPolicyJson") String scoringPolicyJson,
-                                @Param("createdBy") String createdBy);
+                                @Param("title") String title,
+                                @Param("owner") String owner,
+                                @Param("updatedAt") OffsetDateTime updatedAt,
+                                @Param("updatedBy") String updatedBy);
 
     // same trick for retire: status <> RETIRED makes a double retire a no-op (0 rows) so we don't
     // overwrite retiredAt/retiredBy or record a second event

@@ -92,7 +92,7 @@ class RubricRegistryServiceManagementTest {
                 .thenReturn(Optional.of(Rubric.builder().rubricId("piqi.core").title("PIQI Core").build()));
         when(rubricRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(versionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(versionRepository.replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
+        when(versionRepository.replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
         when(versionRepository.saveAndFlush(any())).thenAnswer(inv -> {
             RubricVersion saved = inv.getArgument(0);
             saved.setRubricVersionId(2L);
@@ -127,7 +127,7 @@ class RubricRegistryServiceManagementTest {
 
             // the guard uses the stored checksum, so the database compares like with like whatever its collation
             verify(versionRepository).replaceDraftIfUnchanged(eq(1L), eq(RubricVersionStatus.DRAFT), eq("abc123"),
-                    any(), any(), any(), any(), any(), eq("author"));
+                    any(), any(), any(), any(), any(), any(), any(), any(), eq("author"));
         }
 
         @Test
@@ -199,7 +199,7 @@ class RubricRegistryServiceManagementTest {
 
             // guarded on the status only: a draft is still replaced whatever it holds
             verify(versionRepository, org.mockito.Mockito.times(3)).replaceDraftIfUnchanged(eq(1L),
-                    eq(RubricVersionStatus.DRAFT), isNull(), any(), any(), any(), any(), any(), eq("author"));
+                    eq(RubricVersionStatus.DRAFT), isNull(), any(), any(), any(), any(), any(), any(), any(), any(), eq("author"));
             verify(versionRepository, never()).save(any());
         }
 
@@ -208,7 +208,7 @@ class RubricRegistryServiceManagementTest {
         void lostRaceToAnotherSave() {
             stubExisting(version(RubricVersionStatus.DRAFT));
             stubSave();
-            when(versionRepository.replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
+            when(versionRepository.replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
             RubricVersion savedByOther = version(RubricVersionStatus.DRAFT);
             savedByOther.setChecksum("other");
             when(versionRepository.findById(1L)).thenReturn(Optional.of(savedByOther));
@@ -226,7 +226,7 @@ class RubricRegistryServiceManagementTest {
         void lostRaceToPublish() {
             stubExisting(version(RubricVersionStatus.DRAFT));
             stubSave();
-            when(versionRepository.replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
+            when(versionRepository.replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
             when(versionRepository.findById(1L)).thenReturn(Optional.of(version(RubricVersionStatus.PUBLISHED)));
 
             assertThatThrownBy(() -> service().registerVersion(payload(), "author"))
@@ -241,7 +241,7 @@ class RubricRegistryServiceManagementTest {
         void lostRaceToDelete() {
             stubExisting(version(RubricVersionStatus.DRAFT));
             stubSave();
-            when(versionRepository.replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
+            when(versionRepository.replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
             when(versionRepository.findById(1L)).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> service().registerVersion(payload(), "author", new RubricSavePrecondition("abc123", false)))
@@ -264,7 +264,7 @@ class RubricRegistryServiceManagementTest {
 
         private void verifyNothingWritten() {
             verify(versionRepository, never()).save(any());
-            verify(versionRepository, never()).replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any());
+            verify(versionRepository, never()).replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
             verify(versionRepository, never()).saveAndFlush(any());
             verify(rubricRepository, never()).save(any());
             verify(checkRepository, never()).softDeleteByRubricVersionId(any());

@@ -23,9 +23,11 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
+import java.time.OffsetDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -190,6 +192,128 @@ class RubricManagementRepositoriesJpaTest {
         assertThat(second.getTotalPages()).isEqualTo(2);
         // titles descending: Retired thing, Cross-Measure Patient, ACH Monthly...
         assertThat(second.getContent()).extracting(Rubric::getRubricId).containsExactly("bare-minimum-requirements");
+    }
+
+    // ------------------------------------------------------------------
+    // $search: the versions listed, and the sort on their newest update
+    // ------------------------------------------------------------------
+
+    private static final OffsetDateTime T1 = OffsetDateTime.parse("2026-12-01T10:00:00Z");
+    private static final OffsetDateTime T2 = OffsetDateTime.parse("2026-12-02T10:00:00Z");
+    private static final OffsetDateTime T3 = OffsetDateTime.parse("2026-12-03T10:00:00Z");
+
+    private void persistVersion(String rubricId, String semver, RubricVersionStatus status, String title, String owner,
+                                String dimensionsJson, OffsetDateTime updatedAt) {
+        RubricVersion version = entityManager.persistAndFlush(RubricVersion.builder()
+                .rubricId(rubricId).semver(semver).status(status).checksum("checksum-" + semver)
+                .title(title).owner(owner).dimensionsJson(dimensionsJson).build());
+        // creation sets updatedAt to now; move it to the time the test needs
+        version.setUpdatedAt(updatedAt);
+        entityManager.flush();
+    }
+
+    /**
+     * The example in the API contract: vitals-check is owned by Team A, its 1.0.0 is PUBLISHED and owned by Team A,
+     * its 2.0.0 is a DRAFT owned by Team B. labs has one PUBLISHED version updated between the two.
+     */
+    private void persistVitalsAndLabs() {
+        persistRubric("vitals-check", "Vitals Check", "Team A");
+        persistVersion("vitals-check", "1.0.0", RubricVersionStatus.PUBLISHED, "Vitals Check", "Team A",
+                "[\"CONFORMANCE\"]", T1);
+        persistVersion("vitals-check", "2.0.0", RubricVersionStatus.DRAFT, "Vitals Check v2", "Team B",
+                "[\"TERMINOLOGY\"]", T3);
+        persistRubric("labs", "Labs", "Team C");
+        persistVersion("labs", "1.0.0", RubricVersionStatus.PUBLISHED, "Labs", "Team C",
+                "[\"COMPLETENESS\",\"CONFORMANCE\"]", T2);
+        entityManager.clear();
+    }
+
+    private static RubricSearch search(Set<RubricVersionStatus> statuses, Set<PiqiDimension> dimensions, String text) {
+        return new RubricSearch(statuses, dimensions, text, null);
+    }
+
+    private List<String> listedSemvers(String rubricId, RubricSearch search) {
+        return versionRepository.findAll(RubricSpecifications.listedVersionsOf(List.of(rubricId), search)).stream()
+                .map(RubricVersion::getSemver).sorted().toList();
+    }
+
+    @Test
+    @DisplayName("$search: status and dimension apply to the same version")
+    void searchFiltersApplyToTheSameVersion() {
+        persistVitalsAndLabs();
+
+        // vitals-check's TERMINOLOGY version is a DRAFT, not PUBLISHED
+        assertThat(search(search(Set.of(RubricVersionStatus.PUBLISHED), Set.of(PiqiDimension.TERMINOLOGY), null))).isEmpty();
+        assertThat(search(search(Set.of(RubricVersionStatus.PUBLISHED), Set.of(PiqiDimension.CONFORMANCE), null)))
+                .containsExactly("labs", "vitals-check");
+        // values inside one filter are "any of"
+        assertThat(search(search(Set.of(), Set.of(PiqiDimension.TERMINOLOGY, PiqiDimension.COMPLETENESS), null)))
+                .containsExactly("labs", "vitals-check");
+        assertThat(search(search(Set.of(RubricVersionStatus.RETIRED, RubricVersionStatus.DRAFT), Set.of(), null)))
+                .containsExactly("vitals-check");
+
+        assertThat(listedSemvers("vitals-check", search(Set.of(), Set.of(PiqiDimension.CONFORMANCE), null)))
+                .containsExactly("1.0.0");
+        assertThat(listedSemvers("vitals-check", RubricSearch.ANY)).containsExactly("1.0.0", "2.0.0");
+    }
+
+    @Test
+    @DisplayName("$search: text in the rubric lists all its kept versions, text only in some versions lists only those")
+    void searchPicksVersions() {
+        persistVitalsAndLabs();
+
+        // only 2.0.0 is owned by Team B
+        assertThat(search(search(Set.of(), Set.of(), "team b"))).containsExactly("vitals-check");
+        assertThat(listedSemvers("vitals-check", search(Set.of(), Set.of(), "team b"))).containsExactly("2.0.0");
+        assertThat(listedSemvers("vitals-check", search(Set.of(), Set.of(), "V2"))).containsExactly("2.0.0");
+
+        // the rubric itself matches: every version is listed
+        assertThat(listedSemvers("vitals-check", search(Set.of(), Set.of(), "Team A"))).containsExactly("1.0.0", "2.0.0");
+        assertThat(listedSemvers("vitals-check", search(Set.of(), Set.of(), "vitals-check"))).containsExactly("1.0.0", "2.0.0");
+        // ... but still only the versions the other filters kept
+        assertThat(listedSemvers("vitals-check", search(Set.of(RubricVersionStatus.DRAFT), Set.of(), "Team A")))
+                .containsExactly("2.0.0");
+
+        // a match in a version the status removed does not count
+        assertThat(search(search(Set.of(RubricVersionStatus.PUBLISHED), Set.of(), "team b"))).isEmpty();
+        assertThat(listedSemvers("vitals-check", search(Set.of(RubricVersionStatus.PUBLISHED), Set.of(), "team b")))
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("the GET list's search also finds a version's own owner")
+    void searchFindsAVersionsOwnOwnerForTheGetList() {
+        persistVitalsAndLabs();
+
+        assertThat(search(new RubricSearch(null, "team b", null))).containsExactly("vitals-check");
+        assertThat(search(new RubricSearch(RubricVersionStatus.PUBLISHED, "team b", null))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("$search sorts on the newest update among the listed versions, then the id, and still counts")
+    void searchSortsOnTheNewestListedVersionUpdate() {
+        persistVitalsAndLabs();
+
+        // vitals-check's newest version (T3) is newer than labs (T2)
+        assertThat(sortedByUpdate(RubricSearch.ANY, Sort.Direction.DESC)).containsExactly("vitals-check", "labs");
+        assertThat(sortedByUpdate(RubricSearch.ANY, Sort.Direction.ASC)).containsExactly("labs", "vitals-check");
+        // with only PUBLISHED listed, vitals-check's newest is 1.0.0 (T1), older than labs
+        assertThat(sortedByUpdate(search(Set.of(RubricVersionStatus.PUBLISHED), Set.of(), null), Sort.Direction.DESC))
+                .containsExactly("labs", "vitals-check");
+
+        // a page smaller than the result makes Spring run the count query, which must not carry the order
+        Page<Rubric> first = rubricRepository.findAll(RubricSpecifications.matching(RubricSearch.ANY)
+                        .and(RubricSpecifications.orderedByLatestListedVersionUpdate(RubricSearch.ANY, Sort.Direction.DESC)),
+                PageRequest.of(0, 1));
+        assertThat(first.getTotalElements()).isEqualTo(2);
+        assertThat(first.getContent()).extracting(Rubric::getRubricId).containsExactly("vitals-check");
+    }
+
+    private List<String> sortedByUpdate(RubricSearch search, Sort.Direction direction) {
+        return rubricRepository.findAll(RubricSpecifications.matching(search)
+                                .and(RubricSpecifications.orderedByLatestListedVersionUpdate(search, direction)),
+                        PageRequest.of(0, 10))
+                .map(Rubric::getRubricId).getContent();
     }
 
     @Test

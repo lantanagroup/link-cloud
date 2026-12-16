@@ -1,0 +1,184 @@
+package com.lantanagroup.link.validation.services;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lantanagroup.link.validation.configs.PipelineRubricConfig;
+import com.lantanagroup.link.validation.configs.RubricDryRunConfig;
+import com.lantanagroup.link.validation.entities.Rubric;
+import com.lantanagroup.link.validation.entities.RubricVersion;
+import com.lantanagroup.link.validation.enums.PiqiDimension;
+import com.lantanagroup.link.validation.enums.RubricVersionStatus;
+import com.lantanagroup.link.validation.exceptions.InvalidRubricRequestException;
+import com.lantanagroup.link.validation.models.RubricSearchRequest;
+import com.lantanagroup.link.validation.providers.RubricCacheService;
+import com.lantanagroup.link.validation.records.RubricSearch;
+import com.lantanagroup.link.validation.records.RubricSearchResult;
+import com.lantanagroup.link.validation.repositories.RubricCheckRepository;
+import com.lantanagroup.link.validation.repositories.RubricLifecycleEventRepository;
+import com.lantanagroup.link.validation.repositories.RubricRepository;
+import com.lantanagroup.link.validation.repositories.RubricVersionRepository;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+
+import java.util.List;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * {@link RubricRegistryService#search}: which query a search request runs, how it is sorted and paged, and the
+ * versions each rubric on the page is listed with. What the queries return is covered against a real database in
+ * the sample-data tests; here the repositories are mocks.
+ */
+class RubricRegistryServiceSearchTest {
+
+    private final RubricRepository rubricRepository = mock(RubricRepository.class);
+    private final RubricVersionRepository versionRepository = mock(RubricVersionRepository.class);
+
+    private final RubricRegistryService service = spy(new RubricRegistryService(
+            rubricRepository, versionRepository, mock(RubricCheckRepository.class),
+            mock(RubricLifecycleEventRepository.class), mock(RubricDefinitionValidator.class), new ObjectMapper(),
+            new RubricDryRunConfig(), mock(RubricCacheService.class), new PipelineRubricConfig()));
+
+    private static Rubric rubric(String rubricId) {
+        return Rubric.builder().rubricId(rubricId).title(rubricId).build();
+    }
+
+    private static RubricVersion version(String rubricId, String semver) {
+        return RubricVersion.builder().rubricVersionId((long) (rubricId + semver).hashCode()).rubricId(rubricId)
+                .semver(semver).status(RubricVersionStatus.DRAFT).build();
+    }
+
+    private static RubricSearchRequest request(String sort, Integer page, Integer size) {
+        return new RubricSearchRequest(null, null, null, page, size, sort);
+    }
+
+    private void onePageOfRubrics() {
+        when(rubricRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenAnswer(call -> new PageImpl<>(List.of(rubric("piqi.core")), call.getArgument(1), 1));
+    }
+
+    private Pageable pageQueried() {
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(rubricRepository).findAll(any(Specification.class), pageable.capture());
+        return pageable.getValue();
+    }
+
+    @Test
+    @DisplayName("the empty request: everything, first page of 20, newest update first")
+    void emptyRequestUsesTheDefaults() {
+        onePageOfRubrics();
+
+        service.search(RubricSearchRequest.EMPTY);
+
+        verify(service).searchRubricsByLatestVersionUpdate(eq(RubricSearch.ANY), eq(Sort.Direction.DESC), eq(0), eq(20));
+        Pageable page = pageQueried();
+        assertThat(page.getPageNumber()).isZero();
+        assertThat(page.getPageSize()).isEqualTo(20);
+    }
+
+    @Test
+    @DisplayName("the filters become one search, trimmed, and the same search picks each rubric's versions")
+    void filtersBecomeOneSearch() {
+        onePageOfRubrics();
+
+        service.search(new RubricSearchRequest(
+                List.of(RubricVersionStatus.DRAFT, RubricVersionStatus.PUBLISHED, RubricVersionStatus.DRAFT),
+                List.of(PiqiDimension.CONFORMANCE), " vital ", null, null, null));
+
+        RubricSearch expected = new RubricSearch(Set.of(RubricVersionStatus.DRAFT, RubricVersionStatus.PUBLISHED),
+                Set.of(PiqiDimension.CONFORMANCE), "vital", null);
+        verify(service).searchRubricsByLatestVersionUpdate(eq(expected), any(), anyInt(), anyInt());
+        verify(service).listedVersionsByRubricId(eq(List.of("piqi.core")), eq(expected));
+    }
+
+    @Test
+    @DisplayName("a title sort is on the title, with the id as the tie-break, on the page asked for")
+    void sortsByTitle() {
+        onePageOfRubrics();
+
+        service.search(request("rubricTitle,desc", 2, 5));
+        Pageable byTitle = pageQueried();
+        assertThat(byTitle.getPageNumber()).isEqualTo(2);
+        assertThat(byTitle.getPageSize()).isEqualTo(5);
+        assertThat(byTitle.getSort()).isEqualTo(Sort.by(Sort.Order.desc("title"), Sort.Order.asc("rubricId")));
+    }
+
+    @Test
+    @DisplayName("a sort with no direction is ascending, and the direction is not case sensitive")
+    void directionDefaultsToAscending() {
+        onePageOfRubrics();
+
+        service.search(request("rubricId", null, null));
+        service.search(request(" updatedAt , ASC ", null, null));
+
+        verify(service).searchRubrics(any(), eq(org.springframework.data.domain.PageRequest.of(0, 20,
+                Sort.by(Sort.Order.asc("rubricId")))));
+        verify(service).searchRubricsByLatestVersionUpdate(any(), eq(Sort.Direction.ASC), anyInt(), anyInt());
+    }
+
+    @Test
+    @DisplayName("a size over 100 is capped at 100")
+    void capsTheSize() {
+        onePageOfRubrics();
+
+        service.search(request(null, null, 500));
+
+        assertThat(pageQueried().getPageSize()).isEqualTo(100);
+    }
+
+    @Test
+    @DisplayName("a sort on another field or in another direction is refused, and nothing is queried")
+    void refusesABadSort() {
+        assertThatThrownBy(() -> service.search(request("owner,asc", null, null)))
+                .isInstanceOf(InvalidRubricRequestException.class)
+                .hasMessageStartingWith("Cannot sort by 'owner,asc'; use one of [rubricId, rubricTitle, updatedAt]");
+        assertThatThrownBy(() -> service.search(request("updatedAt,sideways", null, null)))
+                .isInstanceOf(InvalidRubricRequestException.class)
+                .hasMessage("Cannot sort in direction 'sideways'; use asc or desc");
+        assertThatThrownBy(() -> service.search(request("updatedAt,desc,asc", null, null)))
+                .isInstanceOf(InvalidRubricRequestException.class);
+
+        verifyNoInteractions(rubricRepository, versionRepository);
+    }
+
+    @Test
+    @DisplayName("each rubric on the page comes with its listed versions, newest semver first")
+    void listsTheVersionsNewestFirst() {
+        onePageOfRubrics();
+        when(versionRepository.findAll(any(Specification.class)))
+                .thenReturn(List.of(version("piqi.core", "1.0.0"), version("piqi.core", "2.0.0")));
+
+        RubricSearchResult result = service.search(RubricSearchRequest.EMPTY);
+
+        assertThat(result.rubrics().getContent()).extracting(Rubric::getRubricId).containsExactly("piqi.core");
+        assertThat(result.versions().get("piqi.core")).extracting(RubricVersion::getSemver)
+                .containsExactly("2.0.0", "1.0.0");
+    }
+
+    @Test
+    @DisplayName("a page with no rubrics lists no versions and asks the version table nothing")
+    void anEmptyPageQueriesNoVersions() {
+        when(rubricRepository.findAll(any(Specification.class), any(Pageable.class)))
+                .thenAnswer(call -> new PageImpl<Rubric>(List.of(), call.getArgument(1), 0));
+
+        RubricSearchResult result = service.search(RubricSearchRequest.EMPTY);
+
+        assertThat(result.rubrics().getContent()).isEmpty();
+        assertThat(result.versions()).isEmpty();
+        verifyNoInteractions(versionRepository);
+    }
+}

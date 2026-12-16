@@ -25,6 +25,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -93,11 +94,15 @@ class RubricControllerSecurityTest {
                     .andExpect(jsonPath("$.detail").value("You do not have permission to do this."))
                     .andExpect(jsonPath("$.data").doesNotExist());
             mockMvc.perform(get(BASE + "/$settings")).andExpect(status().isForbidden());
+            mockMvc.perform(post(BASE + "/$search")
+                            .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isForbidden());
             mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0")).andExpect(status().isForbidden());
             mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$publish")).andExpect(status().isForbidden());
             mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$retire")).andExpect(status().isForbidden());
             mockMvc.perform(delete(BASE + "/piqi.core/versions/1.0.0")).andExpect(status().isForbidden());
 
+            verify(registry, never()).searchRubricsByLatestVersionUpdate(any(), any(), anyInt(), anyInt());
             verify(registry, never()).publish(any(), any(), any());
             verify(registry, never()).retire(any(), any(), any());
             verify(registry, never()).deleteDraft(any(), any(), any(), any());

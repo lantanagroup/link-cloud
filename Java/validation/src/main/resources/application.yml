@@ -62,6 +62,12 @@ spring:
       resourceserver:
         jwt:
           issuer-uri: ''
+  jpa:
+    properties:
+      hibernate:
+        # Times go to and come from the database in UTC, whatever zone the server runs in.
+        jdbc:
+          time_zone: UTC
   datasource:
     hikari:
       data-source-properties:

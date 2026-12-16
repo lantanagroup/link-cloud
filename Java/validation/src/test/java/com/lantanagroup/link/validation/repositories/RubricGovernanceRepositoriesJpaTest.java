@@ -584,17 +584,51 @@ class RubricGovernanceRepositoriesJpaTest {
 
         // same definition: the dry run still counts
         assertThat(versionRepository.replaceDraftIfUnchanged(version.getRubricVersionId(), RubricVersionStatus.DRAFT,
-                "checksum-1.0.0", "checksum-1.0.0", "{}", null, null, null, "author")).isEqualTo(1);
+                "checksum-1.0.0", "checksum-1.0.0", "{}", null, null, null, null, null, OffsetDateTime.now(), "author"))
+                .isEqualTo(1);
         assertThat(versionRepository.findById(version.getRubricVersionId()).orElseThrow().getDryRunCompletedAt()).isNotNull();
 
         // new definition: the dry run was against the old one
         assertThat(versionRepository.replaceDraftIfUnchanged(version.getRubricVersionId(), RubricVersionStatus.DRAFT,
-                null, "checksum-new", "{\"new\":true}", null, null, null, "author")).isEqualTo(1);
+                null, "checksum-new", "{\"new\":true}", null, null, null, null, null, OffsetDateTime.now(), "author"))
+                .isEqualTo(1);
         RubricVersion reloaded = versionRepository.findById(version.getRubricVersionId()).orElseThrow();
         assertThat(reloaded.getChecksum()).isEqualTo("checksum-new");
         assertThat(reloaded.getDefinitionJson()).isEqualTo("{\"new\":true}");
         assertThat(reloaded.getDryRunCompletedAt()).isNull();
         assertThat(reloaded.getDryRunStatus()).isNull();
+    }
+
+    @Test
+    void replaceDraftIfUnchanged_movesUpdatedOnlyWhenTheDefinitionChangesAndNeverTouchesCreatedBy() {
+        persistRubric("piqi.core");
+        RubricVersion version = entityManager.persistAndFlush(RubricVersion.builder()
+                .rubricId("piqi.core").semver("1.0.0").status(RubricVersionStatus.DRAFT).checksum("checksum-1.0.0")
+                .createdBy("creator").build());
+        OffsetDateTime createdAt = version.getCreatedAt();
+        assertThat(version.getUpdatedAt()).isEqualTo(createdAt);
+        assertThat(version.getUpdatedBy()).isEqualTo("creator");
+        entityManager.clear();
+
+        // same definition: title and owner are written, the audit stays
+        versionRepository.replaceDraftIfUnchanged(version.getRubricVersionId(), RubricVersionStatus.DRAFT, null,
+                "checksum-1.0.0", "{}", null, null, null, "Core", "Team A", createdAt.plusHours(1), "editor");
+        RubricVersion unchanged = versionRepository.findById(version.getRubricVersionId()).orElseThrow();
+        assertThat(unchanged.getTitle()).isEqualTo("Core");
+        assertThat(unchanged.getOwner()).isEqualTo("Team A");
+        assertThat(unchanged.getUpdatedBy()).isEqualTo("creator");
+        assertThat(unchanged.getUpdatedAt().toInstant()).isCloseTo(createdAt.toInstant(), org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MILLIS));
+        entityManager.clear();
+
+        // new definition: the audit moves, createdBy does not
+        OffsetDateTime changedAt = createdAt.plusHours(2);
+        versionRepository.replaceDraftIfUnchanged(version.getRubricVersionId(), RubricVersionStatus.DRAFT, null,
+                "checksum-new", "{}", null, null, null, "Core", "Team B", changedAt, "editor");
+        RubricVersion changed = versionRepository.findById(version.getRubricVersionId()).orElseThrow();
+        assertThat(changed.getOwner()).isEqualTo("Team B");
+        assertThat(changed.getUpdatedBy()).isEqualTo("editor");
+        assertThat(changed.getUpdatedAt().toInstant()).isCloseTo(changedAt.toInstant(), org.assertj.core.api.Assertions.within(1, java.time.temporal.ChronoUnit.MILLIS));
+        assertThat(changed.getCreatedBy()).isEqualTo("creator");
     }
 
     @Test
@@ -606,10 +640,10 @@ class RubricGovernanceRepositoriesJpaTest {
 
         // another save got there first: the checksum the caller read is gone
         assertThat(versionRepository.replaceDraftIfUnchanged(draft.getRubricVersionId(), RubricVersionStatus.DRAFT,
-                "stale", "checksum-new", "{}", null, null, null, "author")).isZero();
+                "stale", "checksum-new", "{}", null, null, null, null, null, OffsetDateTime.now(), "author")).isZero();
         // published in the meantime: even with no checksum expected, a published row is never written back to DRAFT
         assertThat(versionRepository.replaceDraftIfUnchanged(published.getRubricVersionId(), RubricVersionStatus.DRAFT,
-                null, "checksum-new", "{}", null, null, null, "author")).isZero();
+                null, "checksum-new", "{}", null, null, null, null, null, OffsetDateTime.now(), "author")).isZero();
 
         assertThat(versionRepository.findById(draft.getRubricVersionId()).orElseThrow().getChecksum()).isEqualTo("checksum-1.0.0");
         RubricVersion stillPublished = versionRepository.findById(published.getRubricVersionId()).orElseThrow();
