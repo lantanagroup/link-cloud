@@ -492,7 +492,7 @@ public class RubricController {
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Version is already published or retired, or dry-run enforcement is enabled and no acceptable dry run exists for this version")
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Version is already published or retired, dry-run enforcement is enabled and no dry run has completed for this version, or the draft was saved again while it was being published")
     })
     @PostMapping("/{rubricId}/versions/{semver}/$publish")
     public ResponseEntity<ApiResponse<RubricVersionSummaryDto>> publish(
@@ -500,8 +500,9 @@ public class RubricController {
             @PathVariable String semver,
             Principal principal) {
         RubricVersion version = registry.publish(rubricId, semver, actor(principal));
+        // with the rubric's current title and owner, as a save returns them
         return ResponseEntity.ok(ApiResponse.ok("Rubric version published",
-                RubricVersionSummaryDto.from(version, objectMapper)));
+                RubricVersionSummaryDto.from(version, registry.getRubric(version.getRubricId()), objectMapper)));
     }
 
     @Operation(summary = "Mark a version RETIRED. Both DRAFT (abandon without publishing) and PUBLISHED versions can be retired")

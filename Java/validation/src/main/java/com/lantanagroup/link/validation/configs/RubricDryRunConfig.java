@@ -15,8 +15,8 @@ import org.springframework.context.annotation.Configuration;
 @ConfigurationProperties("link.rubric.dry-run")
 public class RubricDryRunConfig {
     /**
-     * When true, $publish is blocked unless a dry run was completed for the version with
-     * status ACCEPTABLE or ACCEPTABLE_WITH_WARNINGS. When false (default), no check.
+     * When true, $publish is blocked unless a dry run has completed for the version's
+     * current definition. Any result counts, UNACCEPTABLE and INCONCLUSIVE included. When false (default), no check.
      */
     private boolean requiredForPublish = false;
 }
