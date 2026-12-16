@@ -115,6 +115,26 @@ public sealed class OnboardingCompletionService : IOnboardingCompletionService
         return result;
     }
 
+    public async Task MarkIncompleteAsync(string facilityId, CancellationToken cancellationToken = default)
+    {
+        // Local first: the caller usually already tracks this row, possibly as a not-yet-saved insert
+        // that a database query would not see.
+        var facility = _dbContext.Facilities.Local.FirstOrDefault(x => x.FacilityId == facilityId)
+                       ?? await _dbContext.Facilities.SingleOrDefaultAsync(x => x.FacilityId == facilityId, cancellationToken);
+
+        if (facility is null || facility.OnboardingStatus != OnboardingStatus.Complete)
+        {
+            return;
+        }
+
+        facility.OnboardingStatus = OnboardingStatus.InProgress;
+        facility.CompletedOn = null;
+        facility.LastModifiedOn = DateTime.UtcNow;
+        facility.LastModifiedBy = _userContext.ExternalUserId;
+
+        _logger.LogInformation("Facility {FacilityId} is no longer marked onboarded: its report accuracy sign-off was withdrawn.", facilityId);
+    }
+
     public async Task<CommitResultResponse?> GetCommitStateAsync(CancellationToken cancellationToken = default)
     {
         var facilityId = _userContext.RequireFacilityId();

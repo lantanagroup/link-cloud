@@ -12,12 +12,9 @@ using LantanaGroup.Link.Nhsn.App.Bff.Domain.Exceptions;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.VendorProfiles;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link;
 using LantanaGroup.Link.Nhsn.App.Bff.Persistence;
-using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
 using LantanaGroup.Link.Shared.Application.Services.Security;
-using LantanaGroup.Link.Shared.Application.Services.Security;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding;
 
@@ -34,12 +31,18 @@ namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding;
 // one read-modify-write cycle. It does nothing for staleness, and scoping does nothing for
 // interleaving. Both are needed.
 //
+// The measure enrollment and query plan are provisioned in the facility-info case, after the Tenant
+// facility has been saved: DMRP rejects an enrollment for a facility Tenant doesn't know yet.
+//
 // currentStepId means the step whose data this payload carries, sent before the transition is
 // applied. If a client ever sends it post-transition, the BFF scopes the write to the step the user
 // is entering while the payload holds the step they're leaving, and that step's values are silently
 // never written.
 public sealed class OnboardingWriteService : IOnboardingWriteService
 {
+    private const string FacilityInfoStepId = "facility-info";
+    private const string ReportingPlanStepId = "reporting-plan";
+
     private readonly NhsnAppDbContext _dbContext;
     private readonly INhsnUserContext _userContext;
     private readonly IOnboardingDraftStore _draftStore;
@@ -56,11 +59,7 @@ public sealed class OnboardingWriteService : IOnboardingWriteService
     private readonly IReportingService _reportingService;
     private readonly IFhirConfigurationGateway _fhirGateway;
     private readonly IFacilityWriteLock _writeLock;
-    private readonly IDataAcquisitionGateway _dataAcquisitionGateway;
-    private readonly IQueryPlanTemplateProvider _queryPlanTemplateProvider;
-    private readonly QueryPlanAutoSeedSettings _queryPlanAutoSeedSettings;
-    private readonly IReportingPlanGateway _reportingPlanGateway;
-    private readonly MeasureReportingAutoEnrollSettings _measureReportingAutoEnrollSettings;
+    private readonly IFacilityProvisioningService _provisioningService;
     private readonly ILogger<OnboardingWriteService> _logger;
 
     public OnboardingWriteService(
@@ -80,11 +79,7 @@ public sealed class OnboardingWriteService : IOnboardingWriteService
         IReportingService reportingService,
         IFhirConfigurationGateway fhirGateway,
         IFacilityWriteLock writeLock,
-        IDataAcquisitionGateway dataAcquisitionGateway,
-        IQueryPlanTemplateProvider queryPlanTemplateProvider,
-        IOptions<QueryPlanAutoSeedSettings> queryPlanAutoSeedSettings,
-        IReportingPlanGateway reportingPlanGateway,
-        IOptions<MeasureReportingAutoEnrollSettings> measureReportingAutoEnrollSettings,
+        IFacilityProvisioningService provisioningService,
         ILogger<OnboardingWriteService> logger)
     {
         _dbContext = dbContext;
@@ -103,11 +98,7 @@ public sealed class OnboardingWriteService : IOnboardingWriteService
         _reportingService = reportingService;
         _fhirGateway = fhirGateway;
         _writeLock = writeLock;
-        _dataAcquisitionGateway = dataAcquisitionGateway;
-        _queryPlanTemplateProvider = queryPlanTemplateProvider;
-        _queryPlanAutoSeedSettings = queryPlanAutoSeedSettings.Value;
-        _reportingPlanGateway = reportingPlanGateway;
-        _measureReportingAutoEnrollSettings = measureReportingAutoEnrollSettings.Value;
+        _provisioningService = provisioningService;
         _logger = logger;
     }
 
@@ -505,13 +496,13 @@ public sealed class OnboardingWriteService : IOnboardingWriteService
                 }
             },
 
-            "reporting-plan" => state with { ReportingPlan = new ReportingPlanWorkflowState { Reviewed = draft.ReportingPlan.Reviewed } },
+            FacilityInfoStepId or ReportingPlanStepId => state with { ReportingPlan = new ReportingPlanWorkflowState { Reviewed = draft.ReportingPlan.Reviewed } },
 
             // Every method's rows, not only the selected one's: Data Acquisition is sent the
             // selected method alone, so this is the only place the others survive a reload.
             "location-org" => state with { LocationOrg = LocationOrgDraftMerge.ToWorkflowState(draft.LocationOrg) },
 
-            // welcome, facility-info, hsloc, mrn-intake, complete: no
+            // welcome, hsloc, mrn-intake, complete: no
             // workflow slice of their own. Their data is configuration, or a BFF table written
             // through its own endpoint.
             _ => state
@@ -567,19 +558,13 @@ public sealed class OnboardingWriteService : IOnboardingWriteService
     {
         switch (stepId)
         {
-            case "reporting-plan":
-                // Enrolls a facility Tenant already holds. A new facility is not created until the
-                // facility-info save below, which is where it gets enrolled.
-                await AutoEnrollInMeasureReportingAsync(facility.FacilityId, facilityJustSaved: false, cancellationToken);
-                break;
-
-            case "facility-info":
+            case FacilityInfoStepId:
                 var previousVendor = facility.Vendor;
 
                 await _facilityGateway.SaveAsync(new FacilityInfo
                 {
                     FacilityId = facility.FacilityId,
-                    FacilityName = _userContext.FacilityName,
+                    FacilityName = facility.FacilityName ?? _userContext.FacilityName,
                     NhsnOrgId = NhsnOrgIdClaim.ToNhsnOrgId(facility.FacilityId),
                     TimeZone = draft.FacilityInfo.TimeZone,
                     Vendor = draft.FacilityInfo.Vendor
@@ -594,14 +579,7 @@ public sealed class OnboardingWriteService : IOnboardingWriteService
                     await RevokeAccuracyAcknowledgementsAsync(cancellationToken);
                 }
 
-                if (_queryPlanAutoSeedSettings.Enabled && draft.FacilityInfo.Vendor is not null)
-                {
-                    await AutoSeedQueryPlanAsync(facility.FacilityId, previousVendor, draft.FacilityInfo.Vendor.Value, cancellationToken);
-                }
-
-                // The save above is what creates a new facility in Tenant, so this is the first
-                // point at which DMRP will accept a reporting plan for it.
-                await AutoEnrollInMeasureReportingAsync(facility.FacilityId, facilityJustSaved: true, cancellationToken);
+                await _provisioningService.ProvisionAsync(facility.FacilityId, draft.FacilityInfo.Vendor ?? facility.Vendor, cancellationToken);
                 break;
 
             case "census":
@@ -795,76 +773,5 @@ public sealed class OnboardingWriteService : IOnboardingWriteService
 
         facility.Vendor = vendor;
         await _dbContext.SaveChangesAsync(cancellationToken);
-    }
-
-    // Enrolls the facility in the ACH Monthly reporting plan -- behind
-    // MeasureReportingAutoEnrollSettings, off by default. DMRP rejects a plan for a facility Tenant
-    // does not hold, and a step save carries the step being left, so on a first pass reporting-plan
-    // is saved before facility-info has created the facility. That save skips, and the
-    // facility-info save enrolls instead. Both call sites are needed: a facility that already
-    // existed may never save facility-info again, and a new one cannot be enrolled any earlier.
-    // Failures are logged and swallowed so a Tenant or DMRP problem never fails the step save
-    // itself; only the caller cancelling the request is let through.
-    private async Task AutoEnrollInMeasureReportingAsync(string facilityId, bool facilityJustSaved, CancellationToken cancellationToken)
-    {
-        if (!_measureReportingAutoEnrollSettings.Enabled)
-        {
-            return;
-        }
-
-        try
-        {
-            if (!facilityJustSaved && await _facilityGateway.GetAsync(facilityId, cancellationToken) is null)
-            {
-                _logger.LogInformation(
-                    "Measure reporting auto-enroll deferred for facility {FacilityId}: Tenant has no record of it yet, so the facility-info save will enroll it.",
-                    facilityId.SanitizeForLog());
-                return;
-            }
-
-            await _reportingPlanGateway.EnsureFacilityEnrolledInMeasureAsync(facilityId, cancellationToken);
-        }
-        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            _logger.LogError(ex, "Measure reporting auto-enroll failed for facility {FacilityId}.", facilityId.SanitizeForLog());
-        }
-    }
-
-    // Auto-seeds a facility's DataAcquisition QueryPlan from the vendor's static template --
-    // behind QueryPlanAutoSeedSettings, off by default because a production facility may already
-    // carry a hand-configured plan that must never be overwritten. previousVendor null means this
-    // is the facility's first vendor selection (create); a change means the vendor switched
-    // (replace). Failures are logged and swallowed so a template or DataAcquisition problem never
-    // fails the facility-info save itself.
-    private async Task AutoSeedQueryPlanAsync(string facilityId, EhrVendor? previousVendor, EhrVendor vendor, CancellationToken cancellationToken)
-    {
-        if (previousVendor == vendor)
-        {
-            return;
-        }
-
-        try
-        {
-            var template = await _queryPlanTemplateProvider.GetTemplateAsync(vendor, cancellationToken);
-            if (template is null)
-            {
-                return;
-            }
-
-            template.FacilityId = facilityId;
-
-            if (previousVendor is null)
-            {
-                await _dataAcquisitionGateway.CreateQueryPlanAsync(facilityId, template, cancellationToken);
-            }
-            else
-            {
-                await _dataAcquisitionGateway.UpdateQueryPlanAsync(facilityId, template, cancellationToken);
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "QueryPlan auto-seed failed for facility {FacilityId}, vendor {Vendor}.", facilityId.SanitizeForLog(), vendor);
-        }
     }
 }

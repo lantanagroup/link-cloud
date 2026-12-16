@@ -147,6 +147,22 @@ public class DataAcquisitionServiceClient : LinkApiClientBase, IDataAcquisitionS
         SendAsync(() => Request($"data-acquisition/{facilityId}/fhirQueryList")
             .DeleteAsync(cancellationToken: cancellationToken));
 
+    // Data Acquisition does not serve the two routes below yet: no request is sent.
+    public Task<LinkApiResponse> GetFhirListPatientsAsync(
+        string facilityId,
+        string status,
+        string timeFrame,
+        int? pageNumber = null,
+        int? pageSize = null,
+        bool all = false,
+        CancellationToken cancellationToken = default) =>
+        LinkApiNotImplemented.Response("GET", $"data-acquisition/{facilityId}/fhirQueryList/lists/{status}/{timeFrame}/patients");
+
+    public Task<LinkApiResponse> GetFhirListSummariesAsync(
+        string facilityId,
+        CancellationToken cancellationToken = default) =>
+        LinkApiNotImplemented.Response("GET", $"data-acquisition/{facilityId}/fhirQueryList/lists/summary");
+
     public Task<LinkApiResponse> GetQueryPlanAsync(
         string facilityId,
         string type,

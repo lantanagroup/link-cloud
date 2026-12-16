@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using ClosedXML.Excel;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Onboarding;
+using LantanaGroup.Link.Nhsn.App.Bff.Domain.VendorProfiles;
 using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 using Microsoft.Extensions.Options;
 
@@ -380,12 +381,12 @@ public sealed class ManualUploadTemplateService : IManualUploadTemplateService
 
     private static readonly Dictionary<string, string> CensusListKeyByFieldKey = new(StringComparer.OrdinalIgnoreCase)
     {
-        ["admitLt24"] = "admit-lt-24",
-        ["admit24to48"] = "admit-24-to-48",
-        ["admitGt48"] = "admit-gt-48",
-        ["dischargeLt24"] = "discharge-lt-24",
-        ["discharge24to48"] = "discharge-24-to-48",
-        ["dischargeGt48"] = "discharge-gt-48"
+        ["admitLt24"] = CensusListKeys.AdmitLt24,
+        ["admit24to48"] = CensusListKeys.Admit24To48,
+        ["admitGt48"] = CensusListKeys.AdmitGt48,
+        ["dischargeLt24"] = CensusListKeys.DischargeLt24,
+        ["discharge24to48"] = CensusListKeys.Discharge24To48,
+        ["dischargeGt48"] = CensusListKeys.DischargeGt48
     };
 
     private static readonly HashSet<string> FhirIdKeys = new(StringComparer.OrdinalIgnoreCase)

@@ -7,6 +7,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Entities;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Exceptions;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding;
 using LantanaGroup.Link.Nhsn.App.Bff.Persistence;
 using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 using LantanaGroup.Link.Shared.Application.Services.Security;
@@ -94,38 +95,9 @@ public class FacilityAdministrationService : IFacilityAdministrationService
         }
     }
 
-    private static bool HasRealDomain(string host)
-    {
-        var normalized = host.EndsWith('.') ? host[..^1] : host;
-        var labels = normalized.Split('.');
-        return labels.Length >= 2 && labels.All(label => label.Length > 0);
-    }
-
-    private static bool IsValidFhirServerUrl(string? value)
-    {
-        // IsWellFormedUriString rejects what TryCreate alone doesn't: unescaped characters like '<'
-        // or '[' that TryCreate silently re-encodes instead of refusing. Data Acquisition's own FHIR
-        // List validation enforces the same rule - matching it here means a bad URL is caught at
-        // this step's save instead of surfacing later, when Census carries it forward.
-        if (!Uri.IsWellFormedUriString(value, UriKind.Absolute) ||
-            !Uri.TryCreate(value, UriKind.Absolute, out var parsedBaseUrl) ||
-            (parsedBaseUrl.Scheme != Uri.UriSchemeHttp && parsedBaseUrl.Scheme != Uri.UriSchemeHttps))
-        {
-            return false;
-        }
-
-        var host = parsedBaseUrl.Host;
-        return host == "localhost" || Uri.CheckHostName(host) switch
-        {
-            UriHostNameType.IPv4 or UriHostNameType.IPv6 => true,
-            UriHostNameType.Dns => HasRealDomain(host),
-            _ => false
-        };
-    }
-
     public async Task<FhirServerInfoResponse?> UpdateFhirServerInfoAsync(string facilityId, UpdateFhirServerInfoRequest request, CancellationToken cancellationToken = default)
     {
-        if (!IsValidFhirServerUrl(request.FhirServerBaseUrl))
+        if (!FieldValidationRules.IsValidFhirServerUrl(request.FhirServerBaseUrl))
         {
             // InvalidFhirConfigurationException, not InvalidOperationException: this one needs a
             // translated message on the frontend (see OnboardingProvider's SAVE_ERROR_CODE_KEYS),
@@ -216,7 +188,7 @@ public class FacilityAdministrationService : IFacilityAdministrationService
 
     public async Task<ConnectionResult> TestFhirConnectionAsync(string fhirServerBaseUrl, CancellationToken cancellationToken = default)
     {
-        if (!IsValidFhirServerUrl(fhirServerBaseUrl))
+        if (!FieldValidationRules.IsValidFhirServerUrl(fhirServerBaseUrl))
         {
             return new ConnectionResult { Success = false, MessageKey = "fhirServerInfo.messages.invalidBaseUrl" };
         }

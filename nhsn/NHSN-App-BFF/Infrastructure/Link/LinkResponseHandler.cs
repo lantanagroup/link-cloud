@@ -32,6 +32,21 @@ internal static class LinkResponseHandler
                    new InvalidOperationException("Link returned success with an empty body where one was required."));
     }
 
+    // Returns the body, or null when the response says the resource is not there: a 404, or a 400 whose
+    // body contains `absentMarker`. For a service that answers 400 instead of 404 for an absent
+    // resource; any other 400 is a real error and throws.
+    public static T? OptionalOrBadRequestContaining<T>(LinkApiResponse<T> response, string absentMarker, string service, string operation)
+        where T : class
+    {
+        if (response.StatusCode == StatusCodes.Status400BadRequest
+            && response.RawBody?.Contains(absentMarker, StringComparison.Ordinal) == true)
+        {
+            return null;
+        }
+
+        return Optional(response, service, operation);
+    }
+
     // Returns the body, or null on 404. Any other failure throws. Use for read-modify-write, where
     // "absent" decides POST versus PUT and is not an error.
     public static T? Optional<T>(LinkApiResponse<T> response, string service, string operation)

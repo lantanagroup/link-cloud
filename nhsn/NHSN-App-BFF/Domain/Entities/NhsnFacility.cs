@@ -20,6 +20,11 @@ public class NhsnFacility
     // against it.
     public EhrVendor? Vendor { get; set; }
 
+    // Set when a facility admin renames the facility (PUT /onboarding/facility-name); null means the
+    // name from the user's token. Written to Tenant with Facility Details.
+    [MaxLength(100)]
+    public string? FacilityName { get; set; }
+
     [MaxLength(64)]
     public string? CurrentStepId { get; set; }
 

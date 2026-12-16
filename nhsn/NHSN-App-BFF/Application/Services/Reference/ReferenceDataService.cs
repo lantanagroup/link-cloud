@@ -7,6 +7,9 @@ using LantanaGroup.Link.Nhsn.App.Bff.Domain.VendorProfiles;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link;
 using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 using LantanaGroup.Link.Sdk.Clients;
+using LantanaGroup.Link.Shared.Application.Models.Requests;
+using LantanaGroup.Link.Shared.Application.Models.Responses;
+using LantanaGroup.Link.Shared.Application.Models.Terminology;
 using Microsoft.Extensions.Options;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Reference;
@@ -41,10 +44,6 @@ public sealed class ReferenceDataService : IReferenceDataService
         _logger = logger;
     }
 
-    // The IANA time zones for the US and its territories - matches the onboarding POC's own
-    // US_TIME_ZONES list (NHSN-Onboarding-POC/index.html) verbatim, one entry per distinct
-    // zone rather than one per region, since several (e.g. the Indiana and North Dakota
-    // counties) have historically diverged on DST even though they currently agree.
     private static readonly (string Id, string Label)[] UsTimezoneDefinitions =
     {
         ("America/New_York", "Eastern Time"),
@@ -84,15 +83,13 @@ public sealed class ReferenceDataService : IReferenceDataService
 
     public IReadOnlyList<VendorProfile> GetVendorProfiles() => VendorProfileCatalog.All;
 
-    // Built fresh on every call rather than cached, so the displayed UTC offset keeps tracking
-    // Daylight Saving Time across the BFF's lifetime instead of freezing at whatever offset was
-    // in effect the first time this ran.
     public IReadOnlyList<TimezoneResponse> GetTimezones() => BuildTimezones();
 
-    // Terminology clamps pageSize to this internally; requesting it directly keeps the page count
-    // (and therefore the round-trip count) as low as the service allows.
     private const int MaxPageSize = 100;
 
+    // Reads encounter codes from Terminology for each configured code system, page by page, up to a
+    // fixed page cap per system. Systems with a blank URL are skipped, and one Terminology has not loaded
+    // is logged and skipped.
     public async Task<IReadOnlyList<EncounterCode>> GetEncounterCodesAsync(CancellationToken cancellationToken = default)
     {
         var codes = new List<EncounterCode>();
@@ -105,7 +102,6 @@ public sealed class ReferenceDataService : IReferenceDataService
             }
 
             var pageNumber = 1;
-            //TODO: Daniel - The Encounter mapping page was not loading due to the large amount of codes being returned back for CPT and Snomed. Setting a max page count like this is needed. But we also must update the UI to support paged searching.
             var maxPages = 10;
             long totalPages;
             do
@@ -123,21 +119,10 @@ public sealed class ReferenceDataService : IReferenceDataService
                     break;
                 }
 
-                foreach (var record in page.Records)
-                {
-                    codes.Add(new EncounterCode
-                    {
-                        System = record.System,
-                        Code = record.Code,
-                        Display = record.Display,
-                        Category = null,
-                        CategoryName = null
-                    });
-                }
+                codes.AddRange(page.Records.Select(ToEncounterCode));
 
                 totalPages = page.Metadata.TotalPages;
 
-                //TODO: Temporary log. Remove after test
                 _logger.LogInformation(
                         "Completed {system} terminology code request for page {pageNumber}", system, pageNumber);
 
@@ -148,6 +133,116 @@ public sealed class ReferenceDataService : IReferenceDataService
         return codes;
     }
 
+    // Returns one page of encounter codes, optionally filtered by search text and code system.
+    // Only configured code systems are queried, so `system` (a label such as "CPT", or the url) cannot
+    // point Terminology at an arbitrary url; an unconfigured one matches nothing. A system whose own label
+    // matches the search is read without a text filter. When several systems match they are paged as one
+    // list: each is counted with a one-row call to find which systems fall inside the requested window,
+    // then only those rows are fetched.
+    public async Task<PagedConfigModel<EncounterCode>> GetEncounterCodePageAsync(
+        string? search, string? system, int pageNumber, int? pageSize = null, CancellationToken cancellationToken = default)
+    {
+        var size = pageSize ?? PagingRequest.DefaultPageSize;
+
+        var systems = _encounterCodeSettings.CodeSystemUrls
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.Value))
+            .Where(entry => system is null
+                || string.Equals(entry.Key, system, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(entry.Value, system, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(entry => entry.Key, StringComparer.Ordinal)
+            .Select(entry => (
+                Url: entry.Value,
+                Search: search is not null && entry.Key.Contains(search, StringComparison.OrdinalIgnoreCase) ? null : search))
+            .ToList();
+
+        if (systems.Count == 0)
+        {
+            return EmptyEncounterCodePage(size, pageNumber);
+        }
+
+        if (systems.Count == 1)
+        {
+            var body = await SearchEncounterCodesAsync(systems[0].Url, systems[0].Search, pageNumber, size, cancellationToken);
+            return body is null
+                ? EmptyEncounterCodePage(size, pageNumber)
+                : new PagedConfigModel<EncounterCode>(body.Records.Select(ToEncounterCode).ToList(), body.Metadata);
+        }
+
+        var totals = await Task.WhenAll(systems.Select(async entry =>
+            (await SearchEncounterCodesAsync(entry.Url, entry.Search, 1, 1, cancellationToken))?.Metadata.TotalCount ?? 0));
+
+        var windowStart = (long)(pageNumber - 1) * size;
+        var windowEnd = windowStart + size;
+        var records = new List<EncounterCode>(size);
+        long systemStart = 0;
+
+        for (var i = 0; i < systems.Count; i++)
+        {
+            var systemEnd = systemStart + totals[i];
+            var from = Math.Max(windowStart, systemStart) - systemStart;
+            var to = Math.Min(windowEnd, systemEnd) - systemStart;
+            systemStart = systemEnd;
+            if (from >= to)
+            {
+                continue;
+            }
+
+            for (var page = (int)(from / size) + 1; page <= (int)((to - 1) / size) + 1; page++)
+            {
+                var body = await SearchEncounterCodesAsync(systems[i].Url, systems[i].Search, page, size, cancellationToken);
+                if (body is null)
+                {
+                    break;
+                }
+
+                var firstIndex = (long)(page - 1) * size;
+                records.AddRange(body.Records
+                    .Where((_, row) => firstIndex + row >= from && firstIndex + row < to)
+                    .Select(ToEncounterCode));
+            }
+        }
+
+        return new PagedConfigModel<EncounterCode>(records, new PaginationMetadata(size, pageNumber, totals.Sum()));
+    }
+
+    // Runs one Terminology search over a single code system. Terminology answers 400 (not 404) when the
+    // code system is absent; that case yields null (logged) rather than failing the whole list, while any
+    // other 400, such as a too-short search, is a real error.
+    private async Task<PagedConfigModel<TerminologyCodeModel>?> SearchEncounterCodesAsync(
+        string codeSystemUrl, string? search, int pageNumber, int pageSize, CancellationToken cancellationToken)
+    {
+        var response = await _terminologyClient.SearchCodesAsync(
+            search: search,
+            codeSystem: codeSystemUrl,
+            pageNumber: pageNumber,
+            pageSize: pageSize,
+            cancellationToken: cancellationToken);
+
+        var page = LinkResponseHandler.OptionalOrBadRequestContaining(
+            response, "is loaded with the URI", TerminologyServiceName, nameof(GetEncounterCodePageAsync));
+        if (page is null)
+        {
+            _logger.LogWarning(
+                "No CodeSystem is loaded in Terminology for encounter code system url {Url}; treating it as empty.", codeSystemUrl);
+        }
+
+        return page;
+    }
+
+    private static PagedConfigModel<EncounterCode> EmptyEncounterCodePage(int pageSize, int pageNumber) =>
+        new([], new PaginationMetadata(pageSize, pageNumber, 0));
+
+    private static EncounterCode ToEncounterCode(TerminologyCodeModel record) => new()
+    {
+        System = record.System,
+        Code = record.Code,
+        Display = record.Display,
+        Category = null,
+        CategoryName = null
+    };
+
+    // Looks up one code in a code system through Terminology and returns its display, name and version,
+    // or null when the code is not found or has no display.
     public async Task<EncounterCodeDetail?> LookupEncounterCodeAsync(string system, string code, CancellationToken cancellationToken = default)
     {
         var response = await _terminologyClient.LookupCodeInCodeSystemAsync(system: system, code: code, cancellationToken: cancellationToken);
@@ -186,16 +281,36 @@ public sealed class ReferenceDataService : IReferenceDataService
         }
     }
 
-    // The NHSN HSLOC reference vocabulary, read live from Normalization's HSLOC reference-data,
-    // Normalization's HSLOC entity has no Category/Type/Definition/
-    // FacilityTypes fields, so those stay null on every row; Code and Display are the only fields
-    // HslocCode requires.
+    // Reads the NHSN HSLOC reference vocabulary live from Normalization. Normalization's HSLOC entity has
+    // no Category, Type, Definition or FacilityTypes, so those stay null; only Code and Display are set.
+    // Rows missing a code or any description are logged and skipped.
     public async Task<IReadOnlyList<HslocCode>> GetHslocCodesAsync(CancellationToken cancellationToken = default)
     {
         var response = await _normalizationClient.GetHslocCodesAsync(includeInactive: false, cancellationToken: cancellationToken);
         var rows = LinkResponseHandler.OptionalFromRawBody<List<HslocReferenceCodeJson>>(response, NormalizationServiceName, nameof(GetHslocCodesAsync))
                    ?? [];
 
+        return ToHslocCodes(rows);
+    }
+
+    public async Task<PagedConfigModel<HslocCode>> GetHslocCodesPageAsync(
+        string? search, int pageNumber, int? pageSize = null, CancellationToken cancellationToken = default)
+    {
+        var response = pageSize is { } size
+            ? await _normalizationClient.SearchHslocCodesAsync(
+                search, includeInactive: false, pageNumber, size, cancellationToken)
+            : await _normalizationClient.SearchHslocCodesAsync(
+                search, includeInactive: false, pageNumber: pageNumber, cancellationToken: cancellationToken);
+        var page = LinkResponseHandler.OptionalFromRawBody<PagedConfigModel<HslocReferenceCodeJson>>(
+            response, NormalizationServiceName, nameof(GetHslocCodesPageAsync));
+
+        return new PagedConfigModel<HslocCode>(
+            ToHslocCodes(page?.Records ?? []),
+            page?.Metadata ?? new PaginationMetadata(pageSize ?? PagingRequest.DefaultPageSize, pageNumber, 0));
+    }
+
+    private List<HslocCode> ToHslocCodes(IReadOnlyCollection<HslocReferenceCodeJson> rows)
+    {
         var codes = new List<HslocCode>(rows.Count);
         foreach (var row in rows)
         {
@@ -212,13 +327,16 @@ public sealed class ReferenceDataService : IReferenceDataService
             codes.Add(new HslocCode
             {
                 Code = row.HSLOCCode,
-                Display = display
+                Display = display,
+                CdcLabel = string.IsNullOrWhiteSpace(row.CDCCode) ? null : row.CDCCode
             });
         }
 
         return codes;
     }
 
+    // Builds the US time zone list with each zone's current UTC offset, ordered from the most negative
+    // offset to the most positive; zones sharing an offset keep their declared order.
     private static IReadOnlyList<TimezoneResponse> BuildTimezones()
     {
         var now = DateTimeOffset.UtcNow;
@@ -234,13 +352,11 @@ public sealed class ReferenceDataService : IReferenceDataService
                     BaseUtcOffset = offset
                 };
             })
-            // Ascending, most-negative offset first (e.g. Pago Pago) to most-positive last (e.g.
-            // Guam) - ties (the many zones sharing a region's current offset) keep the array's
-            // declaration order via OrderBy's stable sort.
             .OrderBy(zone => zone.BaseUtcOffset)
             .ToArray();
     }
 
+    // Formats a UTC offset as a sign followed by hh:mm, for example -05:00.
     private static string FormatOffset(TimeSpan offset) =>
         $"{(offset < TimeSpan.Zero ? "-" : "+")}{offset.Duration():hh\\:mm}";
 }

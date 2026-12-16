@@ -152,6 +152,10 @@ namespace LantanaGroup.Link.Nhsn.App.Bff.Persistence.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("nvarchar(64)");
 
+                    b.Property<string>("FacilityName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("LastModifiedBy")
                         .HasMaxLength(256)
                         .HasColumnType("nvarchar(256)");
@@ -290,6 +294,75 @@ namespace LantanaGroup.Link.Nhsn.App.Bff.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("OnboardingDrafts", (string)null);
+                });
+
+            modelBuilder.Entity("LantanaGroup.Link.Nhsn.App.Bff.Domain.Entities.OnboardingTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("DataHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("DraftJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("FacilityId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("RecheckReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("SchemaVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<string>("TaskKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<DateTime>("UpdatedOn")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("WorkflowJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id")
+                        .HasName("PK_OnboardingTask");
+
+                    b.HasIndex("FacilityId", "TaskKey")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_OnboardingTask_FacilityId_TaskKey");
+
+                    b.ToTable("OnboardingTask", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OnboardingTask_RecheckReason", "[RecheckReason] IS NULL OR [RecheckReason] IN (N'Facility', N'Server', N'Hsloc', N'Encounter', N'Poi', N'Identity', N'Mrn', N'Test', N'Status')");
+
+                            t.HasCheckConstraint("CK_OnboardingTask_Status", "[Status] IN (N'InProgress', N'Complete')");
+
+                            t.HasCheckConstraint("CK_OnboardingTask_TaskKey", "[TaskKey] IN (N'Facility', N'Server', N'Hsloc', N'Encounter', N'Poi', N'Identity', N'Mrn', N'Test', N'Status')");
+                        });
                 });
 #pragma warning restore 612, 618
         }

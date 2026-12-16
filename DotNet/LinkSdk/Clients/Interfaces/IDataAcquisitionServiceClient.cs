@@ -49,6 +49,18 @@ public interface IDataAcquisitionServiceClient
         CancellationToken cancellationToken = default);
 
     Task<LinkApiResponse> GetFhirListConfigurationAsync(string facilityId, bool includePatients = false, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// One configured patient list's patients: <c>GET /api/data-acquisition/{facilityId}/fhirQueryList/lists/{status}/{timeFrame}/patients</c>.
+    /// Stub: Data Acquisition does not serve this route yet, so it answers 501 without a request.
+    /// </summary>
+    Task<LinkApiResponse> GetFhirListPatientsAsync(string facilityId, string status, string timeFrame, int? pageNumber = null, int? pageSize = null, bool all = false, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Each configured patient list's outcome and patient count: <c>GET /api/data-acquisition/{facilityId}/fhirQueryList/lists/summary</c>.
+    /// Stub: Data Acquisition does not serve this route yet, so it answers 501 without a request.
+    /// </summary>
+    Task<LinkApiResponse> GetFhirListSummariesAsync(string facilityId, CancellationToken cancellationToken = default);
     Task<LinkApiResponse> CreateFhirListConfigurationAsync(object request, CancellationToken cancellationToken = default);
 
     /// <summary>Saves/updates the Epic patient-list configurations: <c>PUT /api/data-acquisition/fhirQueryList</c>.</summary>

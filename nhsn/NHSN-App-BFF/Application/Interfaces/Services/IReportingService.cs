@@ -66,4 +66,10 @@ public interface IReportingService
 
     /// <summary>Reads Validation's real per-patient FHIR validation issues for this report, categorized.</summary>
     Task<IReadOnlyList<PreQualIssue>> GetPatientPreQualResultsAsync(string reportId, string patientId, CancellationToken cancellationToken = default);
+
+    /// <summary>Reads the current facility's 6-month reporting-plan look-ahead, one row per month.</summary>
+    Task<ReportingPlan> GetReportingPlanAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Reads the current facility's reporting-plan measures that MeasureEval can evaluate; empty when none.</summary>
+    Task<IReadOnlyList<AvailableMeasure>> GetAvailableMeasuresAsync(CancellationToken cancellationToken = default);
 }

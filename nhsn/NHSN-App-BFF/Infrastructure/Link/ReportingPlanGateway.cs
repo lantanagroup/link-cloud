@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Text.Json;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Infrastructure;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Reporting;
+using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 using LantanaGroup.Link.Sdk.Clients;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DMRP;
@@ -23,11 +25,6 @@ internal sealed class ReportingPlanGateway : IReportingPlanGateway
     // The Reporting Plan step's look-ahead: the current period and the five after it.
     private const int LookAheadMonths = 6;
 
-    // Matches Scripts/seed_data/seed-facility-105-monthly.ps1's fixed values.
-    private const string AchMonthlyMeasureName = "NHSN Acute Care Hospital Monthly Initial Population";
-    private const string AchMonthlyDqm = "NHSNAcuteCareHospitalMonthlyInitialPopulation";
-    private const string AchMonthlyComponent = "MSC";
-
     private static readonly JsonSerializerOptions MeasureDefinitionOptions = new()
     {
         PropertyNameCaseInsensitive = true
@@ -35,15 +32,18 @@ internal sealed class ReportingPlanGateway : IReportingPlanGateway
 
     private readonly IDmrpServiceClient _dmrpClient;
     private readonly IMeasureEvalServiceClient _measureEvalClient;
+    private readonly IWebHostEnvironment _environment;
     private readonly ILogger<ReportingPlanGateway> _logger;
 
     public ReportingPlanGateway(
         IDmrpServiceClient dmrpClient,
         IMeasureEvalServiceClient measureEvalClient,
+        IWebHostEnvironment environment,
         ILogger<ReportingPlanGateway> logger)
     {
         _dmrpClient = dmrpClient;
         _measureEvalClient = measureEvalClient;
+        _environment = environment;
         _logger = logger;
     }
 
@@ -57,18 +57,20 @@ internal sealed class ReportingPlanGateway : IReportingPlanGateway
         var periods = LinkResponseHandler.Require(periodsResponse, DmrpServiceName, nameof(GetReportingPlanAsync));
 
         var rows = periods.Records
+            .OrderBy(period => period.ReportingYear)
+            .ThenBy(period => period.ReportingMonth)
             .Select(period => new ReportingPlanRow
             {
+                Month = CultureInfo.InvariantCulture.DateTimeFormat.GetMonthName(period.ReportingMonth),
+                MonthNumber = period.ReportingMonth,
                 Year = period.ReportingYear,
-                Month = period.ReportingMonth,
+                // Two mappings of one measure would repeat it in the table, so the first one wins.
                 Measures = period.Measures
                     .Where(measure => measure.IsReporting && !string.IsNullOrWhiteSpace(measure.Measure))
-                    .Select(measure => measure.Measure!)
-                    .Distinct(StringComparer.Ordinal)
-                    .ToList(),
-                Projected = period.IsProjected
+                    .DistinctBy(measure => measure.Measure)
+                    .Select(measure => new ReportingPlanMeasure {Name = measure.Measure!, Frequency = measure.Frequency})
+                    .ToList()
             })
-            .Where(row => row.Measures.Count > 0)
             .ToList();
 
         return new ReportingPlan {Rows = rows};
@@ -126,6 +128,7 @@ internal sealed class ReportingPlanGateway : IReportingPlanGateway
 
     public async Task<bool> EnsureFacilityEnrolledInMeasureAsync(string facilityId, CancellationToken cancellationToken = default)
     {
+        await EnsureAchMonthlyMeasureDefinitionAsync(cancellationToken);
         var mappingId = await EnsureAchMonthlyMeasureMappingAsync(cancellationToken);
 
         var now = DateTime.UtcNow;
@@ -133,16 +136,34 @@ internal sealed class ReportingPlanGateway : IReportingPlanGateway
             facilityId, month: now.Month, year: now.Year, cancellationToken: cancellationToken);
         var plans = LinkResponseHandler.Require(plansResponse, DmrpServiceName, nameof(EnsureFacilityEnrolledInMeasureAsync));
 
-        if (plans.Any(plan => string.Equals(plan.MeasureMappingId, mappingId, StringComparison.Ordinal)))
+        var existing = plans.FirstOrDefault(plan => string.Equals(plan.MeasureMappingId, mappingId, StringComparison.Ordinal));
+        if (existing is { IsReporting: true })
         {
             return false;
+        }
+
+        if (existing is not null)
+        {
+            var reactivated = await _dmrpClient.UpdateFacilityReportingPlanAsync(existing.Id!, new FacilityReportingPlanUpdateRequest
+            {
+                Id = existing.Id,
+                FacilityId = facilityId,
+                MeasureMappingId = mappingId,
+                Component = existing.Component,
+                ReportingMonth = existing.ReportingMonth,
+                ReportingYear = existing.ReportingYear,
+                IsReporting = true
+            }, cancellationToken);
+            LinkResponseHandler.EnsureSuccess(reactivated, DmrpServiceName, nameof(EnsureFacilityEnrolledInMeasureAsync));
+
+            return true;
         }
 
         var created = await _dmrpClient.CreateFacilityReportingPlanAsync(new FacilityReportingPlanRequest
         {
             FacilityId = facilityId,
             MeasureMappingId = mappingId,
-            Component = AchMonthlyComponent,
+            Component = NhsnAppConstants.AchMonthlyComponent,
             ReportingMonth = now.Month,
             ReportingYear = now.Year,
             IsReporting = true
@@ -159,6 +180,25 @@ internal sealed class ReportingPlanGateway : IReportingPlanGateway
         return true;
     }
 
+    // DMRP refuses a mapping whose dQM MeasureEval does not hold, so the definition is loaded first.
+    // MeasureEval's PUT is an upsert, but it is only sent when the definition is missing: the bundle
+    // is large.
+    private async Task EnsureAchMonthlyMeasureDefinitionAsync(CancellationToken cancellationToken)
+    {
+        if ((await GetSupportedDigitalQualityMeasuresAsync(cancellationToken)).Contains(NhsnAppConstants.AchMonthlyDqm))
+        {
+            return;
+        }
+
+        var path = Path.Combine(_environment.ContentRootPath, NhsnAppConstants.StaticAssetsDirectory, NhsnAppConstants.MeasureDefinitionsDirectory, $"{NhsnAppConstants.AchMonthlyDqm}.json");
+        var bundle = await File.ReadAllTextAsync(path, cancellationToken);
+
+        var response = await _measureEvalClient.PutMeasureDefinitionAsync(bundle, cancellationToken);
+        LinkResponseHandler.EnsureSuccess(response, MeasureEvalServiceName, nameof(EnsureAchMonthlyMeasureDefinitionAsync));
+
+        _logger.LogInformation("Loaded measure definition {Dqm} into MeasureEval.", NhsnAppConstants.AchMonthlyDqm);
+    }
+
     private async Task<string> EnsureAchMonthlyMeasureMappingAsync(CancellationToken cancellationToken)
     {
         var existingId = await FindAchMonthlyMeasureMappingIdAsync(cancellationToken);
@@ -169,8 +209,8 @@ internal sealed class ReportingPlanGateway : IReportingPlanGateway
 
         var created = await _dmrpClient.CreateMeasureMappingAsync(new MeasureMappingModel
         {
-            Measure = AchMonthlyMeasureName,
-            DQM = AchMonthlyDqm,
+            Measure = NhsnAppConstants.AchMonthlyMeasureName,
+            DQM = NhsnAppConstants.AchMonthlyDqm,
             Frequency = Frequency.Monthly
         }, cancellationToken);
 
@@ -187,7 +227,7 @@ internal sealed class ReportingPlanGateway : IReportingPlanGateway
 
         var mapping = LinkResponseHandler.Require(created, DmrpServiceName, nameof(EnsureAchMonthlyMeasureMappingAsync));
         return mapping.Id ?? throw new InvalidOperationException(
-            $"DMRP created the '{AchMonthlyMeasureName}' measure mapping but returned no id.");
+            $"DMRP created the '{NhsnAppConstants.AchMonthlyMeasureName}' measure mapping but returned no id.");
     }
 
     private async Task<string?> FindAchMonthlyMeasureMappingIdAsync(CancellationToken cancellationToken)
@@ -196,17 +236,17 @@ internal sealed class ReportingPlanGateway : IReportingPlanGateway
         // uniquely -- filtering on dQM/frequency too would miss an existing row under a different
         // frequency.
         var search = await _dmrpClient.SearchMeasureMappingsAsync(
-            measure: AchMonthlyMeasureName, pageSize: 1, pageNumber: 1, cancellationToken: cancellationToken);
+            measure: NhsnAppConstants.AchMonthlyMeasureName, pageSize: 1, pageNumber: 1, cancellationToken: cancellationToken);
         var page = LinkResponseHandler.Optional(search, DmrpServiceName, nameof(FindAchMonthlyMeasureMappingIdAsync));
         var existing = page?.Records?.FirstOrDefault();
 
-        if (existing is not null && !string.Equals(existing.DQM, AchMonthlyDqm, StringComparison.Ordinal))
+        if (existing is not null && !string.Equals(existing.DQM, NhsnAppConstants.AchMonthlyDqm, StringComparison.Ordinal))
         {
             // Reassigning an existing mapping's dQM is an admin decision, not this auto-enroll's --
             // reuse it as-is.
             _logger.LogWarning(
                 "DMRP's mapping for '{Measure}' points at dQM '{ActualDqm}', not the expected '{ExpectedDqm}'. Reusing it as-is.",
-                AchMonthlyMeasureName, existing.DQM, AchMonthlyDqm);
+                NhsnAppConstants.AchMonthlyMeasureName, existing.DQM, NhsnAppConstants.AchMonthlyDqm);
         }
 
         return existing?.Id;

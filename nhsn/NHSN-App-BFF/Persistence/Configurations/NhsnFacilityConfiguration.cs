@@ -1,3 +1,4 @@
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -18,6 +19,7 @@ public class NhsnFacilityConfiguration : IEntityTypeConfiguration<NhsnFacility>
         builder.Property(x => x.OnboardingStatus).HasConversion<string>().HasMaxLength(32).IsRequired();
         builder.Property(x => x.Vendor).HasConversion<string>().HasMaxLength(32);
 
+        builder.Property(x => x.FacilityName).HasMaxLength(FieldValidationRules.FacilityNameMaxLength);
         builder.Property(x => x.CurrentStepId).HasMaxLength(64);
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.Property(x => x.CreatedBy).HasMaxLength(256);

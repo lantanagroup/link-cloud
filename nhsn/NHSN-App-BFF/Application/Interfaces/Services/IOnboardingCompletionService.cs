@@ -13,4 +13,9 @@ public interface IOnboardingCompletionService
 
     // The last completion attempt's result, or null before one has been made.
     Task<CommitResultResponse?> GetCommitStateAsync(CancellationToken cancellationToken = default);
+
+    // Walks a Complete facility back to InProgress after a change withdrew its report sign-off.
+    // Stages the change on the shared NhsnAppDbContext without saving, so it commits or rolls back
+    // with the caller's write-lock transaction. Any other status is left alone.
+    Task MarkIncompleteAsync(string facilityId, CancellationToken cancellationToken = default);
 }

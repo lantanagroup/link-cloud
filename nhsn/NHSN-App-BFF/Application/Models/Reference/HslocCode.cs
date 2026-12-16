@@ -10,6 +10,8 @@ public sealed record HslocCode
 
     public required string Display { get; init; }
 
+    public string? CdcLabel { get; init; }
+
     public string? Category { get; init; }
 
     public string? Type { get; init; }

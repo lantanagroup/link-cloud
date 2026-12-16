@@ -2,9 +2,9 @@
   "steps": {
     "welcome": "Welcome",
     "reportingPlan": "Facility Reporting Plan",
-    "facilityInfo": "Facility Information",
+    "facilityInfo": "Facility Details",
     "manualUpload": "Manual Upload",
-    "fhir": "FHIR Server Information",
+    "fhir": "Set Up Server Connection",
     "census": "Patients of Interest Configuration",
     "locationOrg": "Organization Identification",
     "hsloc": "Location Identification (HSLOC)",
@@ -12,15 +12,54 @@
     "report": "Generate Test Report",
     "reportResults": "Report Results",
     "mrnIntake": "MRN Identifier Intake",
-    "complete": "Enrollment Complete"
+    "complete": "Enrollment Complete",
+    "dashboard": "Dashboard"
   },
   "welcome": {
-    "title": "Welcome to DQM Onboarding",
+    "title": "Welcome to dQM Onboarding via NHSNLink",
     "intro": "The National Healthcare Safety Network (NHSN) uses <nhsnlink>NHSNLink</nhsnlink>, an open-source Fast Healthcare Interoperability Resources (<fhir>FHIR®</fhir>) application, to enable reporting of Digital Quality Measures (dQMs) to NHSN. The enrollment information populated in this web form supports secure and successful authentication of NHSNLink with your facility’s FHIR endpoint, adequate understanding by NHSN of your FHIR data submissions, and successful reporting of dQMs to NHSN.",
     "audienceTitle": "Intended Audience",
     "audienceBody": "The onboarding steps that follow should be completed by the site’s information technology team.",
     "workflowTitle": "Workflow",
-    "workflowBody": "Each onboarding section includes downloadable materials and instructions to facilitate completion. Onboarding steps do not have to be completed at one time; the user can save the information and return at a later time."
+    "workflowBody": "Each onboarding section includes downloadable materials and instructions to facilitate completion. Onboarding steps do not have to be completed at one time; the user can save the information and return at a later time.",
+    "expect": {
+      "title": "What to expect",
+      "steps": {
+        "title": "Three steps, with tasks in each",
+        "body": "Onboarding is divided into three steps, with a set of tasks within each step. Some tasks become available only after earlier work is complete, and your dashboard will always show what’s ready, what’s underway, and what comes next."
+      },
+      "visits": {
+        "title": "Plan for multiple visits",
+        "body": "You’ll need time to gather information, coordinate with experts, and complete validation. All of your progress will be saved so you can pause and return to revisit tasks when you have new or updated information to apply."
+      }
+    },
+    "team": {
+      "title": "Working with your team",
+      "body": "Some tasks require information from technical or clinical experts within your organization. We’ll help you identify the right contributors and collect what you need.",
+      "worksheets": {
+        "title": "Collecting information",
+        "body": "Download and share worksheets (CSV) with the appropriate experts, then upload the completed files to populate the related fields.",
+        "link": "Collecting information"
+      },
+      "experts": {
+        "title": "Finding the right expert",
+        "body": "Icons throughout onboarding indicate which type of technical or clinical expertise is recommended for each task.",
+        "link": "Identify your experts"
+      },
+      "faq": {
+        "title": "Get help when needed",
+        "body": "Open the help drawer, on the right hand side of your screen, at any time to find task-specific guidance, FAQs, and a link to submit a NHSN ServiceNow ticket.",
+        "link": "Explore the drawer"
+      }
+    },
+    "experts": {
+      "mapping": "Needs EHR Mapping Analyst",
+      "it": "Needs IT/EHR technical staff",
+      "clinical": "Needs Clinical or Data Quality Analyst"
+    },
+    "learnMore": "Learn more:",
+    "learnMoreAbout": "Learn more: {{topic}}",
+    "getStarted": "Get Started"
   },
   "reportingPlan": {
     "title": "Facility Reporting Plan",
@@ -237,8 +276,7 @@
       "incomplete": "Please complete all required fields before continuing.",
       "notAcknowledged": "Acknowledge that the results are accurate before continuing.",
       "vendorRequired": "Complete Facility Information before configuring patients of interest.",
-      "ackError": "Unable to record the acknowledgement.",
-      "saveRejected": "The patients of interest configuration could not be saved. Double-check the values and try again."
+      "ackError": "Unable to record the acknowledgement."
     },
     "errors": {
       "listIdRequired": "{{list}} List Id is required.",
@@ -690,6 +728,606 @@
     "stepNotImplemented": "This step is not implemented yet.",
     "stepUnavailable": "That step is not available.",
     "draftConflict": "This facility was updated in another window. Reload to see the latest version.",
-    "notConnected": "Not yet connected to live data. The values shown are simulated."
+    "notConnected": "Not yet connected to live data. The values shown are simulated.",
+    "downloadFailed": "Unable to download the file. Please try again."
+  },
+  "tasks": {
+    "errors": {
+      "invalidFormat": "This value isn't in a format we can read.",
+      "invalidUrl": "Enter a full http:// or https:// address with a real host name.",
+      "outOfRange": "This value is outside the allowed range.",
+      "invalidTime": "Enter a time as HH:MM, using the 24-hour clock.",
+      "pullTimeOrder": "The end time must be later than the start time.",
+      "invalidDuration": "This duration isn't in a valid format.",
+      "invalidFhirId": "Use only letters, numbers, hyphens and periods, up to 64 characters.",
+      "invalidFhirPath": "The FHIR path could not be compiled. Check it and try again.",
+      "invalidOption": "Choose one of the listed options.",
+      "duplicateRow": "This duplicates another row.",
+      "contradictoryRule": "This rule contradicts another rule for the same identifier field.",
+      "tooLong": "This value is too long.",
+      "tooManyRows": "There are too many rows. Remove some and try again.",
+      "taskNotAvailable": "Finish the tasks before this one first.",
+      "taskNotEditable": "This task completes on its own and has nothing to save.",
+      "taskCompletesBySave": "This task completes when its details are filled in.",
+      "taskNotStarted": "Fill in this task before running this action.",
+      "connectionDetailsRequired": "Enter a valid FHIR server base URL before testing the connection.",
+      "censusListsIncomplete": "Enter all six list IDs before pulling the census.",
+      "censusPullRequired": "Pull the census and find all six lists before reviewing the results.",
+      "reportRequired": "Generate a test report first.",
+      "accurateReportRequired": "Mark at least one report as accurate first.",
+      "facilityNotRegistered": "This facility isn't registered yet. Complete Facility Details first.",
+      "unknownTask": "There's no onboarding task with that name.",
+      "required": "This field is required."
+    },
+    "autosave": {
+      "pending": "Unsaved changes",
+      "saving": "Saving…",
+      "saved": "All changes saved",
+      "invalid": "Fix the highlighted fields to save",
+      "retrying": "Couldn't save · retrying",
+      "conflict": "This task was changed in another tab or by another person.",
+      "reload": "Reload task",
+      "leaveWhileRetrying": "Your latest changes haven't saved yet. Leave anyway? The last saved version will be kept.",
+      "backupDiscarded": "Unsaved changes from an earlier session were discarded because this task has since been changed.",
+      "blocked": "This task can't be saved right now. Reload the page or go back to the task list."
+    },
+    "titles": {
+      "Facility": "Facility Details",
+      "Server": "Set Up Server Connection",
+      "Hsloc": "Map Location Codes",
+      "Encounter": "Map Encounter Codes",
+      "Poi": "Configure Patient of Interest List",
+      "Identity": "Confirm Facility's Identity",
+      "Mrn": "Map MRN Rules",
+      "Test": "Generate Test Reports",
+      "Status": "Review Report Status"
+    },
+    "page": {
+      "loadFailed": "This task couldn't be loaded.",
+      "recheck": "Check this task again: {{task}} has changed since it was completed.",
+      "fixToContinue": "Fix the highlighted fields to continue.",
+      "notSaved": "Your changes haven't been saved yet. Try again, or discard them to continue."
+    }
+  },
+  "facilityDetails": {
+    "timeZone": {
+      "label": "Time zone",
+      "placeholder": "Select a time zone"
+    },
+    "vendor": {
+      "label": "EHR vendor",
+      "placeholder": "Select your EHR vendor"
+    },
+    "reportingPlan": {
+      "label": "I have reviewed the facility reporting plan."
+    }
+  },
+  "dashboard": {
+    "upload": {
+      "applied": "Worksheet applied",
+      "appliedItem": "Recognized values were applied to {{tasks, list}}. Review them in each task.",
+      "title": "Upload Completed Technical Worksheets",
+      "body": "As you get documents from your IT department, you can upload them here to automatically fill in the information for steps in the onboarding process. You can continually upload worksheets as you receive them. You will also have the option to upload the worksheets as you go through the process.",
+      "action": "Upload Completed Worksheets"
+    },
+    "title": "NHSN dQM Onboarding Dashboard",
+    "intro": "Onboarding is organized into three stages: Facility Details and Connections, Mapping and Configuration, and Test and Validate. While the stages build on one another, onboarding is an iterative process—you may need to revisit earlier tasks as you gather information from your team, test your setup, and identify updates. This dashboard will help you track your progress, understand what is ready to complete, and see where additional information or support may be needed.",
+    "stepsHeading": "Onboarding steps",
+    "stepLabel": "STEP {{step}}",
+    "steps": {
+      "1": {
+        "title": "Facility Details and Connections"
+      },
+      "2": {
+        "title": "Mapping and Configuration"
+      },
+      "3": {
+        "title": "Test and Validate"
+      }
+    },
+    "orderedNote": "The tasks below must be completed in the listed order",
+    "anyOrderNote": "The tasks below can be completed in any order",
+    "locked": "Complete previous step first",
+    "tasks": {
+      "facility": "Facility Details",
+      "server": "Set Up Server Connection",
+      "hsloc": "Map Location Codes",
+      "encounter": "Map Encounter Codes",
+      "poi": "Configure Patient of Interest List",
+      "identity": "Confirm Your Facility’s Identity",
+      "mrn": "Map MRN Rules",
+      "test": "Test FHIR Reports",
+      "status": "FHIR Report Status"
+    },
+    "requires": {
+      "facility": "Requires: select your EHR system",
+      "server": "Requires: Enter Facility Details",
+      "hsloc": "Requires: Step 1 complete",
+      "encounter": "Requires: Step 1 complete",
+      "poi": "Requires: Step 1 complete",
+      "identity": "Requires: Step 1 complete",
+      "mrn": "Requires: Step 1 complete",
+      "test": "Requires: all Step 2 tasks complete",
+      "status": "Requires: a generated test report"
+    },
+    "status": {
+      "na": "Not Available",
+      "ready": "Ready",
+      "progress": "In Progress",
+      "attention": "Needs Attention",
+      "complete": "Complete"
+    },
+    "supportLegend": "Recommended support",
+    "statusLegend": "Task status",
+    "learnMore": {
+      "experts": "How to identify and work with your experts",
+      "worksheets": "Sharing and Uploading Worksheets"
+    },
+    "next": "Next: {{task}}",
+    "nextLabel": {
+      "facility": "Enter Facility Details",
+      "server": "Set Up Server Connection",
+      "hsloc": "Begin Step 2 - Map Location Codes",
+      "encounter": "Map Encounter Codes",
+      "poi": "Configure Patient of Interest List",
+      "identity": "Confirm Your Facility’s Identity",
+      "mrn": "Map MRN Rules",
+      "test": "Begin Step 3 - Test FHIR Reports",
+      "status": "FHIR Report Status"
+    },
+    "download": {
+      "title": "Download NHSN dQM Onboarding Packet",
+      "body": "The onboarding process requires significant amount of technical information, from server addresses to HSLOC mapping. To help you coordinate gathering this information across your organization, download the packet of instructions and technical worksheets to share with your IT department and partners. The completed worksheets can be uploaded to fill in required information. The download will contain three total worksheets (CSVs) and XX accompanying instructions (PDFs).",
+      "action": "Download NHSN dQM Onboarding Packet"
+    },
+    "notAvailableYet": "This isn’t available in the app yet."
+  },
+  "help": {
+    "region": "Help",
+    "label": "Help",
+    "open": "Open help panel",
+    "close": "Close help panel",
+    "faq": "FAQs and guidance",
+    "language": "Change language",
+    "languageMenu": "Language",
+    "languages": {
+      "en": "English",
+      "es": "Español"
+    },
+    "languageNotice": "Translations are not available yet.",
+    "stepLabel": "Step {{step}} resources",
+    "experts": "Identify your experts",
+    "tabs": {
+      "faqs": "FAQs",
+      "hsloc": "HSLOC Reference Table",
+      "worksheets": "Worksheets and Instructions"
+    },
+    "comingSoon": "This view is not available yet.",
+    "downloaded": "Downloaded {{name}}",
+    "ticket": {
+      "back": "Back to FAQs",
+      "title": "Create a ServiceNow Support Ticket",
+      "intro": "Describe the issue and NHSN support will follow up by email. Your facility and EHR system are included with the ticket.",
+      "facility": "Facility",
+      "ehr": "EHR System",
+      "ehrNotSelected": "Not selected",
+      "name": "Your name",
+      "namePlaceholder": "First and last name",
+      "email": "Email",
+      "emailPlaceholder": "name@facility.org",
+      "task": "Related task",
+      "category": "Category",
+      "subject": "Subject",
+      "subjectPlaceholder": "Short summary of the issue",
+      "description": "Description",
+      "descriptionPlaceholder": "What were you trying to do, and what happened? Include any error messages.",
+      "submit": "Submit Ticket",
+      "another": "Create Another Ticket",
+      "submittedTitle": "Ticket {{number}} submitted",
+      "submittedBody": "NHSN support will follow up at {{email}}. Your onboarding progress is saved.",
+      "toast": "ServiceNow ticket {{number}} submitted",
+      "errors": {
+        "name": "Enter your name.",
+        "emailRequired": "Enter your email address.",
+        "emailInvalid": "Enter a valid email address, e.g. name@facility.org",
+        "subject": "Enter a subject.",
+        "description": "Describe the issue."
+      },
+      "tasks": {
+        "general": "General onboarding"
+      },
+      "categories": {
+        "technical": "Technical issue",
+        "question": "Question about a task",
+        "plan": "Reporting plan",
+        "accuracy": "Data or report accuracy",
+        "other": "Other"
+      }
+    },
+    "faqs": {
+      "1": {
+        "q": "FAQ 1",
+        "a": "Answer content to be provided."
+      },
+      "2": {
+        "q": "FAQ 2",
+        "a": "Answer content to be provided."
+      },
+      "3": {
+        "q": "FAQ 3",
+        "a": "Answer content to be provided."
+      },
+      "4": {
+        "q": "FAQ 4",
+        "a": "Answer content to be provided."
+      },
+      "5": {
+        "q": "FAQ 5",
+        "a": "Answer content to be provided."
+      }
+    },
+    "guidance": {
+      "title": "Guidance for all of onboarding",
+      "items": {
+        "saved": {
+          "title": "Your progress is saved.",
+          "text": "Leave at any time and pick up where you left off."
+        },
+        "revisit": {
+          "title": "Revisit tasks as needed.",
+          "text": "Return to completed tasks to update information when it changes."
+        },
+        "experts": {
+          "title": "Bring in your experts.",
+          "text": "Icons show which tasks need IT/EHR technical staff or an EHR Mapping Analyst."
+        },
+        "worksheets": {
+          "title": "Worksheets are optional.",
+          "text": "Share them with partners and upload them to fill in fields, or enter information directly."
+        }
+      }
+    },
+    "faqsTitle": "FAQs",
+    "stillNeedHelp": {
+      "title": "Still need help?",
+      "text": "Create a ServiceNow ticket and NHSN support will follow up by email.",
+      "button": "Create a ServiceNow Support Ticket"
+    },
+    "status": {
+      "na": "Not Available",
+      "ready": "Ready",
+      "progress": "In Progress",
+      "complete": "Complete"
+    },
+    "step": {
+      "title": "Step {{step}} resources",
+      "guidanceSuffix": "Guidance and resources for each task are below.",
+      "titles": {
+        "1": "Facility Details and Connections",
+        "2": "Mapping and Configuration",
+        "3": "Test and Validate"
+      },
+      "descriptions": {
+        "1": "The tasks below must be completed in the listed order",
+        "2": "The tasks below can be completed in any order",
+        "3": "The tasks below must be completed in the listed order"
+      },
+      "recommendedSupport": "Recommended support: {{experts}}",
+      "openTask": "Open Task",
+      "downloadPacket": "Download NHSN dQM Onboarding Packet",
+      "packetFile": "NHSN dQM Onboarding Packet (.zip)"
+    },
+    "tasks": {
+      "facility": {
+        "label": "Facility Details",
+        "tip": "Confirm the detected time zone and review the six-month reporting plan. Plan corrections are made in the NHSN application and take 7–10 business days.",
+        "prereq": "Requires: select your EHR system"
+      },
+      "server": {
+        "label": "Set Up Server Connection",
+        "tip": "Share the onboarding packet with IT to enable NHSNLink authentication and collect the FHIR server details, then test the connection.",
+        "prereq": "Requires: Enter Facility Details",
+        "resource": "Download Server Connection Worksheet",
+        "resourceFile": "Server Connection Worksheet"
+      },
+      "hsloc": {
+        "label": "Map Location Codes",
+        "tip": "Map each patient-care location to an NHSN HSLOC code. Use the HSLOC reference table to find the right code.",
+        "prereq": "Requires: Step 1 complete",
+        "resource": "Download HSLOC Mapping Worksheet",
+        "resourceFile": "HSLOC Mapping Worksheet"
+      },
+      "encounter": {
+        "label": "Map Encounter Codes",
+        "tip": "Map your local Encounter.type codes to CPT or SNOMED codes, grouped by code system.",
+        "prereq": "Requires: Step 1 complete",
+        "resource": "Download Encounter Mapping Worksheet",
+        "resourceFile": "Encounter Mapping Worksheet"
+      },
+      "poi": {
+        "label": "Configure Patient of Interest List",
+        "tip": "IT creates the six patient lists in your EHR. Enter their FHIR List IDs, validate the census and confirm the results.",
+        "prereq": "Requires: Step 1 complete",
+        "resource": "Download POI Configuration Worksheet",
+        "resourceFile": "POI Configuration Worksheet"
+      },
+      "identity": {
+        "label": "Confirm Your Facility’s Identity",
+        "tip": "If your organization has multiple facilities, tell NHSNLink how to identify yours by Org ID or a custom FHIR path.",
+        "prereq": "Requires: Step 1 complete",
+        "resource": "Download Org ID Worksheet",
+        "resourceFile": "Org ID Worksheet"
+      },
+      "mrn": {
+        "label": "Map MRN Rules",
+        "tip": "Answer how MRNs are used at your facility, then build rules that identify the usable MRN from FHIR identifiers.",
+        "prereq": "Requires: Step 1 complete"
+      },
+      "test": {
+        "label": "Test FHIR Reports",
+        "tip": "Generate a test report for a past reporting period with up to 20 Patient IDs.",
+        "prereq": "Requires: all Step 2 tasks complete",
+        "resource": "Download Patient ID CSV Template",
+        "resourceFile": "Patient ID CSV Template"
+      },
+      "status": {
+        "label": "FHIR Report Status",
+        "tip": "Review generated reports, resolve issues and confirm at least one report is accurate.",
+        "prereq": "Requires: a generated test report"
+      }
+    },
+    "expertsView": {
+      "intro": "Icons throughout onboarding indicate which type of technical or clinical expertise is recommended for each task.",
+      "it": {
+        "name": "IT/EHR technical staff",
+        "tasks": "Set Up Server Connection · Map Location Codes · Map Encounter Codes · Configure Patient of Interest List · Confirm Your Facility’s Identity · Map MRN Rules"
+      },
+      "mapping": {
+        "name": "EHR Mapping Analyst",
+        "tasks": "Map Location Codes · Map Encounter Codes · Map MRN Rules"
+      },
+      "clinical": {
+        "name": "Clinical or Data Quality Analyst",
+        "tasks": "Validating report accuracy in Test and Validate"
+      }
+    },
+    "hslocView": {
+      "intro": "CDC location codes (HSLOC) used when mapping your facility’s patient care areas. Codes already mapped to one of your locations are marked.",
+      "searchLabel": "Search HSLOC reference table",
+      "searchPlaceholder": "Search by code, location or CDC label",
+      "code": "Code",
+      "location": "Location",
+      "cdcLabel": "CDC Label",
+      "yourMapping": "Your Mapping",
+      "empty": "No HSLOC codes match your search."
+    },
+    "worksheetsView": {
+      "intro": "Download and share worksheets (CSV) with the appropriate experts, then upload the completed files to populate the related fields.",
+      "download": "Download",
+      "items": {
+        "server": {
+          "name": "Server Connection Worksheet (CSV)",
+          "desc": "FHIR server details and authentication setup — for IT/EHR technical staff"
+        },
+        "mapping": {
+          "name": "Location & Encounter Mapping Worksheet (CSV)",
+          "desc": "Local location codes to HSLOC and Encounter.type codes to SNOMED/CPT"
+        },
+        "poi": {
+          "name": "Patients of Interest & Org ID Worksheet (CSV)",
+          "desc": "FHIR List IDs for census management and NHSN Org ID values"
+        },
+        "instructions": {
+          "name": "Instructions (PDF)",
+          "desc": "Step-by-step instructions for your EHR system"
+        }
+      }
+    }
+  },
+  "ehrModal": {
+    "title": "Required: Select your Electronic Health Records (EHR) System",
+    "description": "To get started you will need to first select your EHR system so NHSNLink can tailor the required fields, downloadable worksheets, instructions, and validation steps to your facility’s system.",
+    "back": "Back to Welcome screen",
+    "backToDashboard": "Back to Dashboard",
+    "optionsLegend": "EHR system",
+    "help": "Don’t know what EHR you use?",
+    "helpBody": "Ask your IT department or EHR vendor support which EHR system your facility uses.",
+    "submit": "Submit",
+    "submitHint": "Select your EHR system to submit.",
+    "saved": "EHR system set to {{ehr}}. Worksheets and instructions are tailored to {{ehr}}.",
+    "saveFailed": "Your EHR system couldn’t be saved. Try submitting again."
+  },
+  "facilityNameModal": {
+    "title": "Edit facility name",
+    "label": "Facility name",
+    "required": "Enter a facility name.",
+    "tooLong": "Facility name must be {{max}} characters or fewer.",
+    "invalidCharacters": "Facility name can’t contain < or > or hidden characters.",
+    "saved": "Facility name saved.",
+    "saveFailed": "Your facility name couldn’t be saved. Try again."
+  },
+  "subnav": {
+    "label": "Onboarding navigation",
+    "dashboard": "Dashboard",
+    "facilityLabel": "Facility Name:",
+    "ehrLabel": "EHR System:",
+    "changeEhr": "Change EHR system, currently {{ehr}}",
+    "saving": "Saving"
+  },
+  "facility": {
+    "title": "Enter Facility Details",
+    "intro": "Start by providing some basic information about the facility and confirm your Digital Measure Reporting Plan (DMRP).",
+    "facilityName": "Facility Name:",
+    "ehr": "EHR System:",
+    "editFacilityName": "Edit facility name",
+    "changeEhr": "Change EHR system",
+    "subtasks": {
+      "facility": "Facility Details",
+      "server": "Set Up Server Connection"
+    },
+    "timeZone": {
+      "label": "Select facility time zone",
+      "placeholder": "Select a time zone",
+      "hint": "The facility time zone is used to schedule dQM reporting. It was detected from your device — select a different zone if it’s incorrect. Includes IANA time zones in the US and US territories.",
+      "loadFailed": "Time zones couldn’t be loaded."
+    },
+    "dmrp": {
+      "title": "Confirm Your Digital Measure Reporting Plan (DMRP)",
+      "body": "Below is a 6-month look-ahead of the NHSN measures your facility is scheduled to report against. Review the plan and acknowledge its accuracy to complete enrollment.",
+      "learnMore": "Updating your reporting plan",
+      "caption": "Digital Measure Reporting Plan, next 6 months",
+      "columns": {
+        "month": "Report Month",
+        "year": "Report Year",
+        "modules": "NHSN Modules",
+        "type": "Measure Type"
+      },
+      "types": {
+        "daily": "ACH Daily",
+        "monthly": "ACH Monthly"
+      },
+      "typeMissing": "Not provided",
+      "loading": "Loading your reporting plan…",
+      "unavailableTitle": "Your reporting plan isn’t available yet",
+      "unavailableBody": "NHSN hasn’t published a reporting plan for this facility. Check back later, or update your enrollment in the NHSN application.",
+      "retry": "Try again",
+      "previewTitle": "Preview of your reporting plan",
+      "previewBody": "NHSN hasn’t published a reporting plan for this facility yet, so this is a sample 6-month look-ahead. Your actual plan will appear here once it is available.",
+      "ack": "I acknowledge that this reporting plan is accurate.",
+      "ackLocked": "Available once your reporting plan is shown.",
+      "inaccurate": "This plan is inaccurate",
+      "hideInaccurate": "Hide reporting plan correction steps"
+    },
+    "issue": {
+      "title": "Correct your reporting plan in NHSN",
+      "body": "Reporting plan changes are made in the NHSN application, outside of onboarding. After you submit your correction, NHSN will review it and respond. The current expected response time is 7–10 business days. Your progress here is saved, so return to this task once your plan has been updated.",
+      "openNhsn": "Go to NHSN Application",
+      "openNhsnUnavailable": "The link to the NHSN application isn’t available in the app yet.",
+      "saveExit": "Save and Return to Dashboard",
+      "savedExit": "Progress saved. Return once NHSN has responded to your reporting plan correction."
+    },
+    "previous": "Previous",
+    "next": "Next: Set Up Server Connection",
+    "nextHint": "Select a facility time zone and acknowledge the reporting plan to continue.",
+    "saved": {
+      "complete": "Task complete",
+      "draft": "Draft saved"
+    },
+    "saveFailed": "Couldn’t save your changes",
+    "retry": "Retry",
+    "dismiss": "Dismiss"
+  },
+  "server": {
+    "title": "Set Up Server Connection",
+    "intro": "NHSNLink connects to your facility's electronic health record (EHR) system using application programming interfaces based on a standard called <fhir>FHIR (Fast Healthcare Interoperability Resources)</fhir>. This allows the information needed for reporting to be pulled in securely. A few of the details required here are technical, like a server address and authentication setup, so you'll need help from your IT department or EHR vendor support to complete this step.",
+    "fhirLinkLabel": "Learn more about FHIR",
+    "recommendedSupport": "Recommended Support",
+    "supportIt": "IT/EHR technical staff",
+    "contact": {
+      "title": "Contact IT to Enable Authentication and Collect Server Information",
+      "body": "The NHSN dQM Onboarding Packet includes a worksheet for the IT department to fill out with the EHR server technical details, plus step-by-step instructions for enabling authentication in the EHR system for NHSNLink.",
+      "body2": "Once the worksheet is complete, upload it below to automatically populate the server configuration settings below or enter the information manually.",
+      "download": "Download NHSN dQM Onboarding Packet",
+      "downloading": "Preparing packet…",
+      "downloadFailed": "The onboarding packet couldn’t be downloaded. Try again.",
+      "learnMore": "Sharing and Uploading Worksheets"
+    },
+    "info": {
+      "title": "FHIR Server Information",
+      "body": "Below are the configuration settings needed for NHSNLink to establish connectivity to your facility's FHIR server. Upload the worksheet completed by your IT department to populate these fields or enter the information manually."
+    },
+    "upload": {
+      "title": "Autofill Information",
+      "body": "Upload the worksheet completed by IT to autofill the information below.",
+      "action": "Upload Completed Worksheet",
+      "uploading": "Uploading worksheet…",
+      "applied": "Worksheet applied",
+      "appliedBody": "Fields below were populated from your worksheet. You can still edit them.",
+      "partial": "Some worksheet values weren’t applied",
+      "partialBody": "The values below weren’t recognized. Everything else was applied.",
+      "failed": "Upload failed",
+      "failedBody": "The file isn’t a recognized NHSN worksheet or couldn’t be read. No fields were changed.",
+      "cellItem": "{{cell}} ({{label}})",
+      "nothing": "The worksheet had no server settings",
+      "nothingBody": "Enter the information below, or upload the worksheet once IT has completed it."
+    },
+    "url": {
+      "label": "FHIR Server Base URL",
+      "info": "The base URL of your EHR's FHIR R4 endpoint",
+      "placeholder": "https://"
+    },
+    "acquisition": {
+      "title": "Acquisition Settings",
+      "info": "How NHSNLink pulls data from your FHIR server: how many requests run at once, how often a failed request is retried, and the daily window in which pulls may run.",
+      "hint": "The pull window is optional. If you set one pull time, set both, and Min must be earlier than Max.",
+      "maxConc": "Max Concurrent Requests",
+      "maxRetries": "Max Retries",
+      "minPull": "Min Acquisition Pull Time (hh:mm, 24-hour)",
+      "maxPull": "Max Acquisition Pull Time (hh:mm, 24-hour)",
+      "pullPlaceholder": "hh:mm"
+    },
+    "lag": {
+      "title": "Patient Resource Acquisition Lag Duration",
+      "limit": "(up to 60 days)",
+      "info": "How long after a patient event NHSNLink waits before acquiring the patient's resources.",
+      "days": "Days",
+      "hours": "Hours",
+      "minutes": "Minutes"
+    },
+    "decrease": "Decrease {{field}}",
+    "increase": "Increase {{field}}",
+    "test": {
+      "title": "Test Connection",
+      "body": "Select \"Test Connection\" to check that NHSNLink can connect to the EHR system. Authentication in the EHR must be completed by your IT department for the connection to be successful.",
+      "auth": "Authentication has been completed by IT",
+      "action": "Test Connection",
+      "testing": "Testing connection…",
+      "failed": "Connection Failed",
+      "success": "Connection Successful",
+      "hintFix": "Fix the highlighted fields to test the connection.",
+      "hintMissing": "Complete the required fields and confirm that IT has completed authentication to test the connection.",
+      "troubleshootTitle": "Troubleshooting Information",
+      "troubleshootBody": "The attempt to connect to the server was unsuccessful. Contact IT to confirm that authorization is complete in the EHR, or to troubleshoot. Download the error messages to share with your EHR System Administrator.",
+      "invalidUrl": "NHSNLink couldn’t use this base URL. Check it with IT and try again.",
+      "requestFailed": "The connection test couldn’t be run. Try again.",
+      "downloadErrors": "Download Error Messages",
+      "errorFile": {
+        "heading": "NHSNLink server connection test",
+        "testedAt": "Tested at: {{time}}",
+        "baseUrl": "FHIR Server Base URL: {{url}}",
+        "outcome": "Outcome: Connection Failed",
+        "detail": "Details: {{detail}}",
+        "noDetail": "Details: none returned by the server"
+      }
+    },
+    "errors": {
+      "urlRequired": "Enter the FHIR server base URL.",
+      "urlInvalid": "Enter a properly formatted URL, e.g. https://fhir.example.org/api/FHIR/R4",
+      "maxConcRequired": "Enter a number from 1 to 8.",
+      "maxConcInvalid": "Must be a whole number from 1 to 8.",
+      "maxRetriesInvalid": "Must be a whole number from 0 to 10.",
+      "minPullInvalid": "Use 24-hour time, hh:mm (e.g. 01:00).",
+      "maxPullInvalid": "Use 24-hour time, hh:mm (e.g. 05:00).",
+      "minPullRequired": "Required when Max Acquisition Pull Time is set.",
+      "maxPullRequired": "Required when Min Acquisition Pull Time is set.",
+      "maxPullOrder": "Must be later than Min Acquisition Pull Time.",
+      "lagRequired": "Required.",
+      "lagDInvalid": "Days must be 0–60.",
+      "lagHInvalid": "Hours must be 0–23.",
+      "lagMInvalid": "Minutes must be 0–59.",
+      "lagTooLong": "Lag duration cannot exceed 60 days.",
+      "authRequired": "Confirm that IT has completed authentication."
+    },
+    "fixBeforeLeaving": "Fix the highlighted fields before leaving.",
+    "previous": "Previous",
+    "next": "Next: Dashboard - Begin Step 2",
+    "nextHint": "Available after a successful connection test. Your entries are saved — use the navigation above to return to the dashboard.",
+    "saved": {
+      "complete": "Task complete",
+      "draft": "Draft saved"
+    },
+    "saveFailed": "Couldn’t save your changes",
+    "retry": "Retry",
+    "dismiss": "Dismiss"
   }
 }

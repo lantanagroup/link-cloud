@@ -15,15 +15,7 @@ public static class VendorProfileCatalog
 {
     // The six patient-list slots Epic uses: a 2x3 grid of admit/discharge against age band. Six
     // exist because Epic caps a query at roughly 1500 patients.
-    private static readonly string[] EpicPatientListKeys =
-    [
-        "admit-lt-24",
-        "admit-24-to-48",
-        "admit-gt-48",
-        "discharge-lt-24",
-        "discharge-24-to-48",
-        "discharge-gt-48"
-    ];
+    private static readonly IReadOnlyList<string> EpicPatientListKeys = CensusListKeys.All;
 
     private static readonly VendorProfile Epic = new()
     {

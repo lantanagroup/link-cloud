@@ -17,6 +17,7 @@ public class NhsnAppDbContext : DbContext
     public DbSet<MrnIntakeRecord> MrnIntakeRecords { get; set; } = null!;
     public DbSet<OnboardingCommit> OnboardingCommits { get; set; } = null!;
     public DbSet<MrnIntakeOptionSet> MrnIntakeOptionSets { get; set; } = null!;
+    public DbSet<OnboardingTask> OnboardingTasks { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

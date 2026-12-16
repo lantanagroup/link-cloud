@@ -1,4 +1,5 @@
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Models;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Presentation.Endpoints;
@@ -7,6 +8,8 @@ namespace LantanaGroup.Link.Nhsn.App.Bff.Presentation.Endpoints;
 // served live by Data Acquisition.
 public class PatientsOfInterestEndpoints : IApi
 {
+    private const int MaxPageSize = 100;
+
     public void RegisterEndpoints(WebApplication app)
     {
         var group = app.MapGroup("/api/nhsn-app-bff/patients-of-interest")
@@ -54,8 +57,30 @@ public class PatientsOfInterestEndpoints : IApi
             .Produces<CensusListResult>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .WithSummary("Run one of Epic's six patient-list census queries.")
-            .WithDescription("Epic only. Reads the list's current patients from the facility's EHR through " +
-                "Data Acquisition. An unknown or unconfigured list returns no patients.");
+            .WithDescription("Epic only. Reads every patient on this one list from the facility's EHR through " +
+                "Data Acquisition (one EHR read of that list, not all six), for downloads. An " +
+                "unknown or unconfigured list returns no patients.");
+
+        group.MapGet("/lists/{listKey}/patients", async (
+                string listKey,
+                IPatientsOfInterestService service,
+                CancellationToken cancellationToken,
+                int page = 1,
+                int pageSize = 10) =>
+            {
+                var result = await service.GetPatientListPageAsync(
+                    listKey, page < 1 ? 1 : page, Math.Clamp(pageSize, 1, MaxPageSize), cancellationToken);
+                return result is null ? Results.NotFound() : Results.Ok(result);
+            })
+            .WithName("GetPatientListPage")
+            .Produces<Paged<CensusPatient>>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status424FailedDependency)
+            .WithSummary("One page of one Epic patient list's patients.")
+            .WithDescription("Epic only. Reads this one list from the facility's EHR through Data Acquisition " +
+                "and returns the requested page (default 10, at most 100). 404 for an unknown list " +
+                "key or a list that is not configured; 424 when the EHR cannot read the list.");
 
         group.MapGet("/list-queries", async (
                 IPatientsOfInterestService service,
