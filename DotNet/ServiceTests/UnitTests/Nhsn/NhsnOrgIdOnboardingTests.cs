@@ -3,6 +3,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link;
 using LantanaGroup.Link.Sdk.ApiClient;
 using LantanaGroup.Link.Sdk.Clients;
+using LantanaGroup.Link.Shared.Application.Models.Integration.DMRP;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -16,6 +17,15 @@ public class NhsnOrgIdOnboardingTests
     private const string Claim = "17150";
 
     private readonly Mock<IFacilityServiceClient> _tenant = new();
+
+    // DMRP reports itself off, so an update keeps the overlaid schedule (FacilityGateway.SaveAsync).
+    private readonly Mock<IDmrpServiceClient> _dmrp = new();
+
+    public NhsnOrgIdOnboardingTests()
+    {
+        _dmrp.Setup(d => d.GetDmrpStatusAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LinkApiResponse<DmrpStatusModel> { StatusCode = 200, Body = new DmrpStatusModel() });
+    }
 
     [Theory]
     [InlineData("17150", "17150")]
@@ -88,6 +98,6 @@ public class NhsnOrgIdOnboardingTests
 
     private FacilityGateway CreateGateway()
     {
-        return new FacilityGateway(_tenant.Object, NullLogger<FacilityGateway>.Instance);
+        return new FacilityGateway(_tenant.Object, _dmrp.Object, NullLogger<FacilityGateway>.Instance);
     }
 }

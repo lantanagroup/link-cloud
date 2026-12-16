@@ -2,8 +2,10 @@ using LantanaGroup.Link.Nhsn.App.Bff.Domain.Exceptions;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link;
 using LantanaGroup.Link.Sdk.ApiClient;
 using LantanaGroup.Link.Sdk.Clients;
+using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DMRP;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Task = System.Threading.Tasks.Task;
@@ -24,6 +26,7 @@ public class ReportingPlanGatewayTests
     private ReportingPlanGateway BuildSut() => new(
         _dmrp.Object,
         new Mock<IMeasureEvalServiceClient>(MockBehavior.Strict).Object,
+        Mock.Of<IWebHostEnvironment>(),
         NullLogger<ReportingPlanGateway>.Instance);
 
     private void DmrpAnswers(CancellationToken cancellationToken, params FacilityReportingPlanPeriodModel[] periods) =>
@@ -40,38 +43,38 @@ public class ReportingPlanGatewayTests
         _dmrp.Setup(c => c.GetFacilityReportingPlanPeriodsAsync(FacilityId, 6, null, false, 6, 1, cancellationToken))
             .ReturnsAsync(response);
 
-    private static FacilityReportingPlanPeriodModel Period(int year, int month, bool projected,
-        params FacilityReportingPlanMeasureModel[] measures) => new()
+    private static FacilityReportingPlanPeriodModel Period(int year, int month, params FacilityReportingPlanMeasureModel[] measures) => new()
     {
         ReportingYear = year,
         ReportingMonth = month,
-        IsProjected = projected,
         Measures = [.. measures]
     };
 
-    private static FacilityReportingPlanMeasureModel Measure(string? name, bool isReporting = true) =>
-        new() { Measure = name, DQM = "dqm", IsReporting = isReporting };
+    private static FacilityReportingPlanMeasureModel Measure(string? name, bool isReporting = true, Frequency? frequency = Frequency.Monthly) =>
+        new() { Measure = name, DQM = "dqm", IsReporting = isReporting, Frequency = frequency };
 
     [Fact]
-    public async Task GetReportingPlan_ReturnsOneRowPerPeriod_InTheOrderDmrpGave()
+    public async Task GetReportingPlan_ReturnsOneRowPerPeriod_InDateOrder_WithEachMeasuresFrequency()
     {
         using var cancellation = new CancellationTokenSource();
         DmrpAnswers(cancellation.Token,
-            Period(2026, 12, projected: false, Measure("ACH Monthly"), Measure("Glycemic Control")),
-            Period(2027, 1, projected: true, Measure("ACH Monthly"), Measure("Glycemic Control")));
+            Period(2027, 1, Measure("ACH Monthly"), Measure("ACH Daily", frequency: Frequency.Daily)),
+            Period(2026, 12, Measure("ACH Monthly")));
 
         var plan = await BuildSut().GetReportingPlanAsync(FacilityId, cancellation.Token);
 
         Assert.Collection(plan.Rows,
             row =>
             {
-                Assert.Equal((2026, 12, false), (row.Year, row.Month, row.Projected));
-                Assert.Equal(["ACH Monthly", "Glycemic Control"], row.Measures);
+                Assert.Equal((2026, 12, "December"), (row.Year, row.MonthNumber, row.Month));
+                Assert.Equal([("ACH Monthly", (Frequency?)Frequency.Monthly)], row.Measures.Select(m => (m.Name, m.Frequency)));
             },
             row =>
             {
-                Assert.Equal((2027, 1, true), (row.Year, row.Month, row.Projected));
-                Assert.Equal(["ACH Monthly", "Glycemic Control"], row.Measures);
+                Assert.Equal((2027, 1, "January"), (row.Year, row.MonthNumber, row.Month));
+                Assert.Equal(
+                    [("ACH Monthly", (Frequency?)Frequency.Monthly), ("ACH Daily", (Frequency?)Frequency.Daily)],
+                    row.Measures.Select(m => (m.Name, m.Frequency)));
             });
         _dmrp.VerifyAll();
     }
@@ -92,7 +95,7 @@ public class ReportingPlanGatewayTests
     public async Task GetReportingPlan_LeavesOutMeasuresTheFacilityIsNotReporting_AndUnnamedOnes()
     {
         DmrpAnswers(CancellationToken.None,
-            Period(2026, 12, projected: false,
+            Period(2026, 12,
                 Measure("ACH Monthly"),
                 Measure("Withdrawn Measure", isReporting: false),
                 Measure(null),
@@ -100,31 +103,35 @@ public class ReportingPlanGatewayTests
 
         var plan = await BuildSut().GetReportingPlanAsync(FacilityId);
 
-        Assert.Equal(["ACH Monthly"], Assert.Single(plan.Rows).Measures);
+        Assert.Equal(["ACH Monthly"], Assert.Single(plan.Rows).Measures.Select(m => m.Name));
     }
 
     [Fact]
     public async Task GetReportingPlan_NamesAMeasureOnce_WhenTwoMappingsShareItsName()
     {
         DmrpAnswers(CancellationToken.None,
-            Period(2026, 12, projected: false, Measure("ACH Monthly"), Measure("ACH Monthly")));
+            Period(2026, 12, Measure("ACH Monthly"), Measure("ACH Monthly", frequency: Frequency.Daily)));
 
         var plan = await BuildSut().GetReportingPlanAsync(FacilityId);
 
-        Assert.Equal(["ACH Monthly"], Assert.Single(plan.Rows).Measures);
+        var measure = Assert.Single(Assert.Single(plan.Rows).Measures);
+        Assert.Equal(("ACH Monthly", (Frequency?)Frequency.Monthly), (measure.Name, measure.Frequency));
     }
 
+    // The table shows every month of the look-ahead, so a period with nothing to report keeps its
+    // row and shows no measures.
     [Fact]
-    public async Task GetReportingPlan_LeavesOutAPeriodWithNothingToReport()
+    public async Task GetReportingPlan_KeepsAPeriodWithNothingToReport_WithNoMeasures()
     {
         DmrpAnswers(CancellationToken.None,
-            Period(2026, 12, projected: false, Measure("Withdrawn Measure", isReporting: false)),
-            Period(2027, 1, projected: false, Measure("ACH Monthly")));
+            Period(2026, 12, Measure("Withdrawn Measure", isReporting: false)),
+            Period(2027, 1, Measure("ACH Monthly")));
 
         var plan = await BuildSut().GetReportingPlanAsync(FacilityId);
 
-        var row = Assert.Single(plan.Rows);
-        Assert.Equal((2027, 1), (row.Year, row.Month));
+        Assert.Collection(plan.Rows,
+            row => Assert.Empty(row.Measures),
+            row => Assert.Single(row.Measures));
     }
 
     [Theory]
