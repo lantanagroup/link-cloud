@@ -52,14 +52,22 @@ default.
 
 ## The API
 
-No new endpoint. The existing report search gained one parameter and one field:
+No new endpoint. The existing report search gained one parameter, one field and one sort:
 
 | Where | Change |
 | --- | --- |
 | Report `GET api/schedules/search` | `stuck=true` returns stuck reports only. It combines with every other filter, and it leaves soft-deleted reports out even with `includeDeleted=true`. |
 | Same endpoint, every record | `stuckSince`: the date the report became stuck, or null. Returned whether or not `stuck` was asked for. |
+| Same endpoint | `sortBy=StuckSince` orders by that date, with the report id settling ties ([LEGLINK-1945](https://lantana.atlassian.net/browse/LEGLINK-1945)). The Admin BFF and the SDK pass `sortBy` through unchanged. |
 | Admin BFF `GET api/aggregate/reports/summaries` | Passes `stuck` through and returns `stuckSince`. |
 | LinkSdk `IReportServiceClient.SearchSchedulesAsync` | Optional `stuck` argument; the model it returns carries `StuckSince`. |
+
+The sort orders by the date the threshold runs from, which is the stuck date less the threshold: the
+threshold is the same for every report, so the order is the same and SQL does no date arithmetic.
+The creation date is cast to a `datetimeoffset` so that it is compared with the reporting period end
+as an instant. Without `stuck=true` the sort still applies, by the date each report would become
+stuck if it never finished, so finished and deleted reports, whose `stuckSince` is null, are mixed
+in by that date. The Admin UI only offers the sort while the stuck filter is on.
 
 The dashboard reads the count from the paging metadata: it asks for `stuck=true&pageSize=1` and
 uses `metadata.totalCount`.
@@ -72,7 +80,10 @@ uses `metadata.totalCount`.
   server error, the dashboard shows no warning and no error. A 401 or 403 is handled as on every
   other page: the user is sent to `/login` or `/unauthorized`.
 - **Reports** (`reports-dashboard`): a "Stuck only" filter, and a "Stuck Since" column while it is
-  on. The filter is kept in the address (`?stuck=true`), so the list can be linked to. While it is
+  on. The column sorts in both directions like the other date columns; ascending puts the reports
+  stuck the longest first. Turning the filter off removes the column, so a list sorted by it returns
+  to the default order, newest first. The filter is kept in the address (`?stuck=true`), so the list
+  can be linked to. While it is
   on, "Show deleted" is cleared and disabled, because a deleted report is never stuck. The existing
   row actions are how a stuck report is dealt with: Abort for `New` and `EndOfPeriod`, Clean up for
   `Scheduled`.
@@ -84,14 +95,14 @@ uses `metadata.totalCount`.
 | Setting formats, limits and fallback | `UnitTests/Report/StuckReportSettingsTests.cs` |
 | The rule and its boundary | `UnitTests/Report/StuckReportRuleTests.cs` |
 | Endpoint: cutoff from the clock and threshold, `stuckSince` | `UnitTests/Report/ReportScheduleControllerStuckSearchTests.cs` |
-| The SQL filter | `IntegrationTests/Report/Managers/ReportScheduledManagerStuckSearchTests.cs` |
+| The SQL filter and the Stuck Since sort | `IntegrationTests/Report/Managers/ReportScheduledManagerStuckSearchTests.cs` |
 | BFF pass-through | `UnitTests/Admin.BFF/Aggregation/GetReportSummariesStuckTests.cs` |
 | SDK search | `UnitTests/LinkSdk/ReportServiceClientSearchTests.cs` |
-| Dashboard warning, Reports filter | `Web/Admin.UI/e2e/mocked/dashboard.spec.ts`, `reports-dashboard.spec.ts`, and the two component specs |
+| Dashboard warning, Reports filter and sort | `Web/Admin.UI/e2e/mocked/dashboard.spec.ts`, `reports-dashboard.spec.ts`, and the two component specs |
 
-The SQL filter is tested on the SQL Server fixture, not the SQLite one the other report search
-tests use: it compares `ReportEndDate`, a `datetimeoffset`, in the database, which SQLite cannot
-translate.
+The SQL filter and the sort are tested on the SQL Server fixture, not the SQLite one the other
+report search tests use: they compare `ReportEndDate`, a `datetimeoffset`, in the database, which
+SQLite cannot translate.
 
 ## Trying it locally
 
