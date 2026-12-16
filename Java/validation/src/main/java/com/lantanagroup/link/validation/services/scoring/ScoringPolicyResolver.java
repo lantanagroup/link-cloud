@@ -21,8 +21,18 @@ public class ScoringPolicyResolver {
 
     public ScoringPolicyDto resolve(ScoringPolicyDto policy) {
         ScoringPolicyDto safe = policy != null ? policy : ScoringPolicyDto.defaultPolicy();
+        ScoringPolicyType type = safe.getType() != null ? safe.getType() : ScoringPolicyType.PIQI_DIMENSION_SCORECARD;
+        if (type.isNumeric()) {
+            // no rollup for numeric types, thresholds and warningCredit are passed through as-is
+            return ScoringPolicyDto.builder()
+                    .type(type)
+                    .acceptableThreshold(safe.getAcceptableThreshold())
+                    .acceptableWithWarningsThreshold(safe.getAcceptableWithWarningsThreshold())
+                    .warningCredit(safe.getWarningCredit())
+                    .build();
+        }
         return ScoringPolicyDto.builder()
-                .type(safe.getType() != null ? safe.getType() : ScoringPolicyType.PIQI_DIMENSION_SCORECARD)
+                .type(type)
                 .rollup(resolveRollup(safe.getRollup()))
                 .build();
     }

@@ -66,7 +66,7 @@ public class RubricSettingsService {
                 .severities(List.of(Severity.values()))
                 .scoringPolicies(Arrays.stream(ScoringPolicyType.values())
                         .map(type -> new RubricSettingsDto.ScoringPolicySetting(
-                                type.getValue(), type != ScoringPolicyType.PIQI_PASS_FAIL))
+                                type.getValue(), type.isRollupRequired()))
                         .toList())
                 .rollups(RollupStrategy.allowedValues())
                 .matchModes(RubricDefinitionValidator.COMBINATOR_MATCH_MODES.stream().sorted().toList())

@@ -53,6 +53,7 @@ public class RubricVersionSnapshot {
         private Severity severityOverride;
         private Integer ordinal;
         private boolean enabled;
+        private Integer weight;
     }
 
     public static RubricVersionSnapshot from(RubricVersion version, List<RubricCheck> checks) {
@@ -74,6 +75,7 @@ public class RubricVersionSnapshot {
                                 .severityOverride(c.getSeverityOverride())
                                 .ordinal(c.getOrdinal())
                                 .enabled(c.isEnabled())
+                                .weight(c.getWeight())
                                 .build())
                         .toList())
                 .build();
@@ -104,6 +106,7 @@ public class RubricVersionSnapshot {
                         .severityOverride(c.getSeverityOverride())
                         .ordinal(c.getOrdinal())
                         .enabled(c.isEnabled())
+                        .weight(c.getWeight())
                         .build())
                 .toList();
     }

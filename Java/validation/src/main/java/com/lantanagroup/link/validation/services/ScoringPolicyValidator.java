@@ -3,8 +3,11 @@ package com.lantanagroup.link.validation.services;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.lantanagroup.link.validation.enums.RollupStrategy;
 import com.lantanagroup.link.validation.enums.ScoringPolicyType;
+import com.lantanagroup.link.validation.models.CheckDto;
+import com.lantanagroup.link.validation.services.scoring.NumericScoreAggregator;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
 /**
@@ -18,11 +21,24 @@ import java.util.Set;
  * for {@code piqi-pass-fail} — {@code ScoreAggregator.aggregatePassFail} never reads it, since
  * WORST_OF/BEST_OF/MAJORITY/etc. are scorecard rollup concepts that don't apply to a single
  * check-based pass/fail verdict.
+ * <p>
+ * The numeric types ({@code piqi-numeric-*}) don't take a {@code rollup}. They accept optional
+ * {@code thresholds} and {@code warningCredit}, and their checks an optional {@code weight}; those fields are
+ * rejected on the other types.
  */
 @Component
 public class ScoringPolicyValidator {
 
-    private static final Set<String> ALLOWED_KEYS = Set.of("type", "rollup");
+    // value out of range
+    public static final String NUMERIC_VALUE_INVALID = "NUMERIC_VALUE_INVALID";
+    // numeric-only field used on another policy type, or on a combinator child
+    public static final String NUMERIC_FIELD_NOT_ALLOWED = "NUMERIC_FIELD_NOT_ALLOWED";
+
+    private static final Set<String> ALLOWED_KEYS = Set.of("type", "rollup", "thresholds", "warningCredit");
+    private static final Set<String> NUMERIC_ONLY_KEYS = Set.of("thresholds", "warningCredit");
+    private static final Set<String> THRESHOLD_KEYS = Set.of("acceptable", "acceptableWithWarnings");
+    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
+    private static final int MAX_WEIGHT = 100;
 
     public void validate(JsonNode scoringPolicy, List<String> errors) {
         if (scoringPolicy == null || scoringPolicy.isNull()) {
@@ -48,6 +64,19 @@ public class ScoringPolicyValidator {
             resolvedType = ScoringPolicyType.fromValue(type.asText()).orElse(null);
         }
 
+        if (resolvedType != null && resolvedType.isNumeric()) {
+            validateNumeric(scoringPolicy, resolvedType, errors);
+            return;
+        }
+        if (resolvedType != null) {
+            for (String key : NUMERIC_ONLY_KEYS) {
+                if (scoringPolicy.has(key)) {
+                    errors.add(NUMERIC_FIELD_NOT_ALLOWED + ": scoringPolicy." + key
+                            + ": allowed only for the numeric scoring policy types, not " + resolvedType.getValue());
+                }
+            }
+        }
+
         JsonNode rollup = scoringPolicy.get("rollup");
         if (resolvedType == ScoringPolicyType.PIQI_PASS_FAIL) {
             // rollup means nothing for a single pass/fail verdict ΓÇö reject its presence outright
@@ -61,5 +90,118 @@ public class ScoringPolicyValidator {
         } else if (!rollup.isTextual() || RollupStrategy.fromValue(rollup.asText()).isEmpty()) {
             errors.add("scoringPolicy.rollup: must be one of " + RollupStrategy.allowedValues());
         }
+    }
+
+    /**
+     * Weights are only allowed on top-level checks of a numeric rubric, as whole numbers 1-100. A combinator
+     * scores as one check, so its child checks can't have one.
+     */
+    public void validateWeights(JsonNode scoringPolicy, List<CheckDto> checks, List<String> errors) {
+        if (checks == null) {
+            return;
+        }
+        ScoringPolicyType type = scoringPolicy != null && scoringPolicy.path("type").isTextual()
+                ? ScoringPolicyType.fromValue(scoringPolicy.path("type").asText()).orElse(null)
+                : null;
+        boolean numeric = type != null && type.isNumeric();
+        for (CheckDto check : checks) {
+            String label = check.getId() != null ? check.getId() : "<no id>";
+            BigDecimal weight = check.getWeight();
+            if (weight != null) {
+                if (!numeric) {
+                    // unknown type is reported elsewhere
+                    if (type != null) {
+                        errors.add(NUMERIC_FIELD_NOT_ALLOWED + ": checks[" + label + "].weight: allowed only for the "
+                                + "numeric scoring policy types, not " + type.getValue());
+                    }
+                } else if (!isWholeNumber(weight) || weight.compareTo(BigDecimal.ONE) < 0
+                        || weight.compareTo(BigDecimal.valueOf(MAX_WEIGHT)) > 0) {
+                    errors.add(NUMERIC_VALUE_INVALID + ": checks[" + label + "].weight: must be a whole number from 1 to "
+                            + MAX_WEIGHT + " (got " + weight.toPlainString() + ")");
+                }
+            }
+            rejectChildWeights(check.getParameters(), "checks[" + label + "]", errors);
+        }
+    }
+
+    private void rejectChildWeights(JsonNode params, String label, List<String> errors) {
+        JsonNode children = params != null ? params.get("checks") : null;
+        if (children == null || !children.isArray()) {
+            return;
+        }
+        for (int i = 0; i < children.size(); i++) {
+            JsonNode child = children.get(i);
+            String childLabel = label + ".parameters.checks[" + i + "]";
+            if (child.has("weight")) {
+                errors.add(NUMERIC_FIELD_NOT_ALLOWED + ": " + childLabel
+                        + ".weight: not allowed on a combinator child check; weight the combinator itself");
+            }
+            rejectChildWeights(child.get("parameters"), childLabel, errors);
+        }
+    }
+
+    private void validateNumeric(JsonNode scoringPolicy, ScoringPolicyType type, List<String> errors) {
+        if (scoringPolicy.has("rollup")) {
+            errors.add(NUMERIC_FIELD_NOT_ALLOWED + ": scoringPolicy.rollup: must not be present for " + type.getValue()
+                    + " (the verdict comes from the score and thresholds)");
+        }
+
+        BigDecimal acceptable = NumericScoreAggregator.DEFAULT_ACCEPTABLE;
+        BigDecimal acceptableWithWarnings = NumericScoreAggregator.DEFAULT_ACCEPTABLE_WITH_WARNINGS;
+        boolean thresholdsValid = true;
+        JsonNode thresholds = scoringPolicy.get("thresholds");
+        if (thresholds != null) {
+            if (!thresholds.isObject()) {
+                errors.add(NUMERIC_VALUE_INVALID + ": scoringPolicy.thresholds: must be an object");
+                thresholdsValid = false;
+            } else {
+                thresholds.fieldNames().forEachRemaining(key -> {
+                    if (!THRESHOLD_KEYS.contains(key)) {
+                        errors.add("scoringPolicy.thresholds: unknown property '" + key + "'");
+                    }
+                });
+                BigDecimal a = percentage(thresholds.get("acceptable"), "scoringPolicy.thresholds.acceptable", errors);
+                BigDecimal w = percentage(thresholds.get("acceptableWithWarnings"),
+                        "scoringPolicy.thresholds.acceptableWithWarnings", errors);
+                thresholdsValid = (a != null || !thresholds.has("acceptable"))
+                        && (w != null || !thresholds.has("acceptableWithWarnings"));
+                if (a != null) acceptable = a;
+                if (w != null) acceptableWithWarnings = w;
+            }
+        }
+        // compare after applying defaults, e.g. acceptable: 60 on its own fails against the default 70
+        if (thresholdsValid && acceptableWithWarnings.compareTo(acceptable) >= 0) {
+            errors.add(NUMERIC_VALUE_INVALID + ": scoringPolicy.thresholds: acceptableWithWarnings ("
+                    + acceptableWithWarnings.toPlainString() + ") must be below acceptable ("
+                    + acceptable.toPlainString() + "), after defaults of "
+                    + NumericScoreAggregator.DEFAULT_ACCEPTABLE + " / "
+                    + NumericScoreAggregator.DEFAULT_ACCEPTABLE_WITH_WARNINGS + " are filled in");
+        }
+
+        JsonNode warningCredit = scoringPolicy.get("warningCredit");
+        if (warningCredit != null) {
+            if (!warningCredit.isNumber()
+                    || warningCredit.decimalValue().signum() < 0
+                    || warningCredit.decimalValue().compareTo(BigDecimal.ONE) > 0
+                    || warningCredit.decimalValue().stripTrailingZeros().scale() > 2) {
+                errors.add(NUMERIC_VALUE_INVALID + ": scoringPolicy.warningCredit: must be a number from 0 to 1 "
+                        + "with at most 2 decimals (got " + warningCredit + ")");
+            }
+        }
+    }
+
+    private BigDecimal percentage(JsonNode node, String path, List<String> errors) {
+        if (node == null) {
+            return null;
+        }
+        if (!node.isNumber() || node.decimalValue().signum() < 0 || node.decimalValue().compareTo(HUNDRED) > 0) {
+            errors.add(NUMERIC_VALUE_INVALID + ": " + path + ": must be a number from 0 to 100 (got " + node + ")");
+            return null;
+        }
+        return node.decimalValue();
+    }
+
+    private static boolean isWholeNumber(BigDecimal value) {
+        return value.signum() == 0 || value.stripTrailingZeros().scale() <= 0;
     }
 }

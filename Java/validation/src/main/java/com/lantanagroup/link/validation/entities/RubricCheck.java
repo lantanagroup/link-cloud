@@ -87,6 +87,10 @@ public class RubricCheck {
     @Column(nullable = false)
     private boolean enabled;
 
+    // numeric scoring only. null means weight 1 (always null for the other policy types)
+    @Column
+    private Integer weight;
+
     // Soft-deleted when a draft re-registration replaces this version's checks.
 // Retained for history but excluded from evaluation, dry-runs, and read APIs.
     @Column(nullable = false)

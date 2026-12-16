@@ -180,6 +180,7 @@ public class RubricRegistryService {
                     .severityOverride(c.getSeverityOverride())
                     .ordinal(c.getOrdinal())
                     .enabled(c.isEnabled())
+                    .weight(c.getWeight() != null ? c.getWeight().intValueExact() : null)
                     .build());
         }
         rubricCheckRepository.saveAll(checks);
