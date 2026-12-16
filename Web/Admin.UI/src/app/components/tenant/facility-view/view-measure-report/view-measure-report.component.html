@@ -57,11 +57,12 @@
           <span style="display: inline-block;" data-testid="download-report-entry-files-control"
             [attr.tabindex]="downloadBlockedReason ? '0' : null" [attr.aria-label]="downloadBlockedReason || null"
             [matTooltip]="downloadBlockedReason">
-            <button type="button" class="link-button primary" [disabled]="!!downloadBlockedReason"
-              [attr.aria-label]="downloadBlockedReason || null" (click)="downloadReportEntryFiles()">
+            <a class="link-button primary" role="link" [attr.href]="patientBundleUrl"
+               target="attachment-download" [attr.aria-disabled]="downloadBlockedReason ? 'true' : null">
               <fa-icon [icon]="faDownload"></fa-icon>
               Download Patient Bundle
-            </button>
+            </a>
+            <iframe name="attachment-download" title="Patient bundle download" hidden></iframe>
           </span>
       </div>
     </div>

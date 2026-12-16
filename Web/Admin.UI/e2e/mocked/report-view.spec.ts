@@ -55,7 +55,7 @@ for (const [retentionStatus, notice, badge] of [
     mockReportView(api, retentionStatus);
     await page.goto(path);
 
-    await expect(page.getByTestId('download-report-control').getByRole('button')).toBeDisabled();
+    await expect(page.getByTestId('download-report-control').getByRole('link')).toBeDisabled();
     await expect(page.getByTestId('retention-notice')).toHaveText(notice);
     await expect(page.getByTestId('retention-notice')).toHaveAttribute('role', 'status');
     await expect(page.getByTestId('retention-status')).toHaveText(badge);
@@ -68,7 +68,7 @@ test('a report that has never been in a cleanup shows no retention notice or bad
   await page.goto(path);
 
   await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Download Report' })).toBeEnabled();
+  await expect(page.getByRole('link', { name: 'Download Report' })).toHaveAttribute('href', `/api/Submission/${report.facilityId}/${report.id}`);
   await expect(page.getByTestId('retention-notice')).toHaveCount(0);
   await expect(page.getByTestId('retention-status')).toHaveCount(0);
 });
@@ -97,7 +97,7 @@ test('the patient dialog disables the evaluation input download once the clinica
   await expect(page.locator('.mat-mdc-tooltip-surface')).toHaveText(reason);
 
   const entryFilesControl = page.getByTestId('download-report-entry-files-control');
-  await expect(entryFilesControl.getByRole('button')).toBeDisabled();
+  await expect(entryFilesControl.getByRole('link')).toBeDisabled();
   await expect(entryFilesControl).toHaveAttribute('aria-label', reason);
 });
 
@@ -112,7 +112,7 @@ test('the patient dialog offers the evaluation input download for a report that 
   await expect(control).not.toHaveAttribute('tabindex');
 
   const entryFilesControl = page.getByTestId('download-report-entry-files-control');
-  await expect(entryFilesControl.getByRole('button', { name: 'Download Patient Bundle' })).toBeEnabled();
+  await expect(entryFilesControl.getByRole('link', { name: 'Download Patient Bundle' })).toBeEnabled();
   await expect(entryFilesControl).not.toHaveAttribute('tabindex');
 });
 
@@ -128,9 +128,32 @@ test('the patient dialog downloads the report entry files as a ZIP', async ({ pa
   await page.getByRole('button', { name: 'View Details' }).click();
 
   const downloading = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Download Patient Bundle' }).click();
+  await page.getByRole('link', { name: 'Download Patient Bundle' }).click();
   const download = await downloading;
 
   expect(download.suggestedFilename()).toBe(`${patientEntry.patientId}.zip`);
+  expect(api.unmatched).toEqual([]);
+});
+
+test('a patient bundle conflict keeps the report and patient dialog open', async ({ page, api }) => {
+  mockReportView(api, 'None', [patientEntry]);
+  api.mock(`GET /api/submission/entries/${patientEntry.id}/files`, route => route.fulfill({
+    status: 409,
+    contentType: 'application/problem+json',
+    body: JSON.stringify({ detail: 'Clinical data is pending deletion.' }),
+  }));
+  await page.goto(path);
+  await page.getByRole('button', { name: 'View Details' }).click();
+
+  const conflict = page.waitForResponse(response =>
+    response.url().endsWith(`/submission/entries/${patientEntry.id}/files`) && response.status() === 409
+  );
+  await page.getByRole('link', { name: 'Download Patient Bundle' }).click();
+
+  const response = await conflict;
+  expect(response.frame().parentFrame()).toBe(page.mainFrame());
+  await expect(page.frameLocator('iframe[name="attachment-download"]').getByText('Clinical data is pending deletion.')).toBeAttached();
+  await expect(page).toHaveURL(path);
+  await expect(page.getByRole('dialog')).toBeVisible();
   expect(api.unmatched).toEqual([]);
 });

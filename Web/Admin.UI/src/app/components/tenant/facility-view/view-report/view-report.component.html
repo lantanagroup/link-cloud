@@ -21,17 +21,18 @@
       <fa-icon [icon]="faFileInvoice"></fa-icon>
       Acquisition Log
     </button>
-    <!-- A disabled button leaves the tab order, so the wrapper takes focus and carries the reason when
+    <!-- A disabled link leaves the tab order, so the wrapper takes focus and carries the reason when
          the report's clinical data is pending deletion or has been removed. -->
     <span *ngIf="reportSummary.submitReportDateTime" style="display: inline-block;" data-testid="download-report-control"
           [attr.tabindex]="downloadBlockedReason ? '0' : null"
           [attr.aria-label]="downloadBlockedReason || null"
           [matTooltip]="downloadBlockedReason">
-      <button type="button" class="link-button primary" [attr.aria-label]="downloadBlockedReason || 'Download Report'"
-              [disabled]="!!downloadBlockedReason" (click)="onDownload()">
+      <a role="link" class="link-button primary" [attr.aria-label]="downloadBlockedReason || 'Download Report'"
+              [attr.aria-disabled]="downloadBlockedReason ? true : null" [attr.href]="reportDownloadUrl" target="report-download">
         <fa-icon [icon]="faFileArrowDown"></fa-icon>
         Download
-      </button>
+      </a>
+      <iframe name="report-download" title="Report download" hidden></iframe>
     </span>
     <button type="button" class="link-button light" aria-label="Navigate to previous page" (click)="navBack()">
       <fa-icon [icon]="faArrowLeft"></fa-icon>

@@ -332,11 +332,9 @@ export class ViewReportComponent implements OnInit {
     this.dialog.open(ViewMeasureReportComponent, dialogConfig);
   }
 
-  onDownload() {
-    if (this.downloadBlockedReason) {
-      return;
-    }
-    this.facilityViewService.downloadReport(this.facilityId, this.reportId);
+  get reportDownloadUrl(): string | null {
+    if (this.downloadBlockedReason) return null;
+    return this.facilityViewService.getReportDownloadUrl(this.facilityId, this.reportId);
   }
 
   /** What happened to the report's clinical data, or an empty string when nothing has. */

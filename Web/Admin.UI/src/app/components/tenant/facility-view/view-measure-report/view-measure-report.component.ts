@@ -113,15 +113,10 @@ export class ViewMeasureReportComponent implements OnInit {
       });
   }
 
-  downloadReportEntryFiles(): void {
-    if (this.downloadBlockedReason) {
-      return;
-    }
-
+  get patientBundleUrl(): string | null {
+    if (this.downloadBlockedReason) return null;
     const entryId = encodeURIComponent(this.measureReport.id);
-    this.fileService.downloadAttachment(
-      `${this.appConfigService.config?.baseApiUrl}/submission/entries/${entryId}/files`
-    );
+    return `${this.appConfigService.config?.baseApiUrl}/submission/entries/${entryId}/files`;
   }
 
   getReportingStatusText(status: ReportingStatus | undefined): string {

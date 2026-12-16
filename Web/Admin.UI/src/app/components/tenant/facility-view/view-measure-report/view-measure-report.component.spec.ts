@@ -34,7 +34,7 @@ describe('ViewMeasureReportComponent evaluation input download', () => {
   }
 
   beforeEach(() => {
-    files = jasmine.createSpyObj<FileDownloadService>('FileDownloadService', ['downloadFileFromJson', 'downloadAttachment']);
+    files = jasmine.createSpyObj<FileDownloadService>('FileDownloadService', ['downloadFileFromJson']);
     files.downloadFileFromJson.and.returnValue(of(undefined) as never);
   });
 
@@ -64,9 +64,7 @@ describe('ViewMeasureReportComponent evaluation input download', () => {
     const component = create('None');
     component.measureReport.id = 'entry-1';
 
-    component.downloadReportEntryFiles();
-
-    expect(files.downloadAttachment).toHaveBeenCalledOnceWith(
+    expect(component.patientBundleUrl).toBe(
       '/api/submission/entries/entry-1/files'
     );
   });
@@ -75,9 +73,7 @@ describe('ViewMeasureReportComponent evaluation input download', () => {
     it(`blocks report entry file downloads when retention status is ${status}`, () => {
       const component = create(status);
 
-      component.downloadReportEntryFiles();
-
-      expect(files.downloadAttachment).not.toHaveBeenCalled();
+      expect(component.patientBundleUrl).toBeNull();
     });
   });
 });
