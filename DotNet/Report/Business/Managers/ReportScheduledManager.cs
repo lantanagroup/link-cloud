@@ -38,8 +38,9 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
         /// <param name="stuckBefore">
         /// When set, only stuck reports are returned: not finished, not soft-deleted (whatever
-        /// <paramref name="includeDeleted"/> says), and with both the reporting period end and the creation
-        /// date strictly before this moment. Pass <see cref="StuckReportRule.Cutoff"/>.
+        /// <paramref name="includeDeleted"/> says), and with the creation date strictly before this moment. A
+        /// report that is not <see cref="ScheduleStatus.New"/> also needs its reporting period end strictly
+        /// before it. Pass <see cref="StuckReportRule.Cutoff"/>.
         /// </param>
         Task<PagedConfigModel<ReportScheduleModel>> SearchAsync(
             string? facilityId, Frequency? frequency, string? reportType,
@@ -310,16 +311,19 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
             if (stuckBefore.HasValue)
             {
-                // "The later of the two dates is before the cutoff" is the same as "both are before it", which
-                // needs no date arithmetic in SQL. CreateDate is stored in UTC without an offset.
+                // The same test as StuckReportRule.StuckSince, without date arithmetic in SQL. The creation date
+                // must be before the cutoff for every report. A New report is ad hoc and does not wait for its
+                // reporting period to end, so that is all it needs (LEGLINK-2045). Any other report also needs
+                // its period end before the cutoff: "the later of the two dates is before the cutoff" is the same
+                // as "both are before it". CreateDate is stored in UTC without an offset.
                 var terminalStatuses = ScheduleStatusExtensions.TerminalStatuses;
                 var cutoff = stuckBefore.Value.ToUniversalTime();
                 var cutoffUtc = cutoff.UtcDateTime;
 
                 predicate = predicate.And(q => !terminalStatuses.Contains(q.Status)
                                                && (!q.IsDeleted.HasValue || q.IsDeleted == false)
-                                               && q.ReportEndDate < cutoff
-                                               && q.CreateDate < cutoffUtc);
+                                               && q.CreateDate < cutoffUtc
+                                               && (q.Status == ScheduleStatus.New || q.ReportEndDate < cutoff));
             }
 
             if (id.HasValue)

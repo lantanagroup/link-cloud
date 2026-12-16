@@ -282,7 +282,8 @@ namespace LantanaGroup.Link.Report.Controllers
         /// <param name="pageNumber">Page number (default: 1)</param>
         /// <param name="stuck">
         /// When true, returns only stuck reports: not finished, not soft-deleted (whatever
-        /// <paramref name="includeDeleted"/> says), and past Report:StuckReportThreshold since the later of the
+        /// <paramref name="includeDeleted"/> says), and past Report:StuckReportThreshold. For a New (ad hoc)
+        /// report the threshold runs from the creation date; for any other report it runs from the later of the
         /// reporting period end and the creation date. Each record's <c>stuckSince</c> is filled either way.
         /// </param>
         [HttpGet("search")]

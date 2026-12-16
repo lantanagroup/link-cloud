@@ -10,7 +10,7 @@
     <mat-icon aria-hidden="true">warning</mat-icon>
     <span>
       <strong data-testid="stuck-reports-count">{{ stuckReportCount }} report{{ stuckReportCount === 1 ? ' is' : 's are' }} stuck.</strong>
-      {{ stuckReportCount === 1 ? 'It has' : 'They have' }} not finished long after the reporting period ended.
+      {{ stuckReportCount === 1 ? 'It has not finished long after it should have.' : 'They have not finished long after they should have.' }}
       A stuck report is never removed by retention until it finishes, or is aborted or cleaned up.
     </span>
     <a routerLink="/reports" [queryParams]="{ stuck: 'true' }" data-testid="stuck-reports-link">View stuck reports</a>

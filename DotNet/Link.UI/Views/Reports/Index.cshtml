@@ -97,7 +97,7 @@
                         <input class="form-check-input me-1" type="checkbox" name="showDeleted" value="true" @(Model.Query.ShowDeleted ? "checked" : null) @(Model.Query.Stuck ? "disabled" : null) />
                         Show deleted
                     </label>
-                    <label class="form-check-label" title="Reports that have not finished long after their reporting period ended">
+                    <label class="form-check-label" title="Reports that have not finished long after they should have">
                         <input class="form-check-input me-1" type="checkbox" name="stuck" value="true" @(Model.Query.Stuck ? "checked" : null) />
                         Stuck only
                     </label>

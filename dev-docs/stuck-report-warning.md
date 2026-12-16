@@ -16,15 +16,28 @@ A report is stuck when all three hold:
 - its status is not `Submitted` or `CompletedNotSubmitted` (`ScheduleStatusExtensions.TerminalStatuses`),
   so `New`, `Scheduled` and `EndOfPeriod` all count;
 - it is not soft-deleted, because a soft-deleted report has started its retention clock;
-- the threshold has passed since the **later** of its reporting period end and its creation date.
-  Creation matters for an ad hoc report requested for a period that has already ended.
+- the threshold has passed since the date the report was due to start finishing, which depends on
+  its status:
 
-The date it became stuck is that later date plus the threshold. A report exactly on the boundary is
-not stuck yet.
+  | Status | The threshold runs from |
+  | --- | --- |
+  | `New` | its creation date |
+  | `Scheduled`, `EndOfPeriod` | the **later** of its reporting period end and its creation date |
 
-The rule lives in `StuckReportRule` (`DotNet/Report/Domain`). The search applies it in SQL as
-"both dates are before now minus the threshold", which is the same test without date arithmetic in
-the database, and `StuckReportRule.StuckSince` works out the date for each record returned.
+The date it became stuck is that date plus the threshold. A report exactly on the boundary is not
+stuck yet.
+
+`New` is the status of an ad hoc report and of nothing else. `GenerateReportListener` creates it
+with the end-of-period flag already set, so it starts as soon as it is requested and does not wait
+for its reporting period to end. Counting from the period end would delay the warning by however
+much of the period is left ([LEGLINK-2045](https://lantana.atlassian.net/browse/LEGLINK-2045)). A
+scheduled report is created `Scheduled` and moves to `EndOfPeriod` when its end-of-period job runs;
+it cannot finish before its period ends, so its period end counts. It is never `New`.
+
+The rule lives in `StuckReportRule` (`DotNet/Report/Domain`). The search applies it in SQL without
+date arithmetic in the database: the creation date is before now minus the threshold, and the
+report either is `New` or has its reporting period end before that moment too.
+`StuckReportRule.StuckSince` works out the date for each record returned.
 
 ## The setting
 
@@ -82,6 +95,10 @@ translate.
 
 ## Trying it locally
 
-Set `Report__StuckReportThreshold=PT5M` on the Report service and restart it. Any unfinished report
-whose reporting period ended, and which was created, more than five minutes ago then counts as
-stuck.
+Set `Report__StuckReportThreshold=PT5M` on the Report service and restart it. An unfinished ad hoc
+report (`New`) then counts as stuck five minutes after it was created, whenever its reporting
+period ends. Any other unfinished report counts as stuck once its reporting period ended, and it
+was created, more than five minutes ago.
+
+In an environment that reads Azure App Configuration, change the value in the store instead: the
+store outranks an environment variable set on the service.
