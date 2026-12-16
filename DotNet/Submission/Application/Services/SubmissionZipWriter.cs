@@ -20,7 +20,8 @@ public static class SubmissionZipWriter
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(entries);
 
-        using var zip = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: true);
+        await using var zip = await ZipArchive.CreateAsync(
+            destination, ZipArchiveMode.Create, leaveOpen: true, entryNameEncoding: null, cancellationToken: cancellationToken).ConfigureAwait(false);
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
         await foreach (var entry in entries.WithCancellation(cancellationToken))
@@ -34,7 +35,7 @@ public static class SubmissionZipWriter
 
             var zipEntry = zip.CreateEntry(entry.Name, CompressionLevel.Optimal);
             await using var source = await entry.OpenRead(cancellationToken).ConfigureAwait(false);
-            await using var target = zipEntry.Open();
+            await using var target = await zipEntry.OpenAsync(cancellationToken).ConfigureAwait(false);
             await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
         }
     }

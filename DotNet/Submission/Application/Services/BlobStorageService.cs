@@ -214,7 +214,6 @@ namespace LantanaGroup.Link.Submission.Application.Services
 
                 return new SubmissionZipWriter.Entry(fileName, async token =>
                 {
-                    _logger.LogDebug("Adding report-entry blob {BlobName} to download zip.", blobName);
                     var blobClient = _internalContainerClient!.GetBlockBlobClient(blobName);
                     return await blobClient.OpenReadAsync(cancellationToken: token).ConfigureAwait(false);
                 });

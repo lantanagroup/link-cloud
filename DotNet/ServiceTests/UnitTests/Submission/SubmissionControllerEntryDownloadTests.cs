@@ -31,6 +31,7 @@ public class SubmissionControllerEntryDownloadTests
             new ReportEntryApiModel
             {
                 Id = Guid.Parse(EntryId),
+                PatientId = "patient-1",
                 ReportScheduleId = Guid.Parse(ScheduleId),
                 AggregateReportBlobName = "report/patient-1.ndjson",
                 MeasureReports =
@@ -71,7 +72,7 @@ public class SubmissionControllerEntryDownloadTests
 
         Assert.Equal(StatusCodes.Status200OK, httpContext.Response.StatusCode);
         Assert.Equal("application/zip", httpContext.Response.ContentType);
-        Assert.Contains($"{EntryId}.zip", httpContext.Response.Headers.ContentDisposition.ToString(), StringComparison.Ordinal);
+        Assert.Equal("attachment; filename=patient-1.zip", httpContext.Response.Headers.ContentDisposition.ToString());
         harness.Storage.Verify(storage => storage.WriteReportEntryAsZipAsync(
             "https://storage.example/container/report",
             It.Is<IReadOnlyCollection<string>>(names => names.SequenceEqual(

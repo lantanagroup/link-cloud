@@ -118,11 +118,12 @@ test('the patient dialog offers the evaluation input download for a report that 
 
 test('the patient dialog downloads the report entry files as a ZIP', async ({ page, api }) => {
   mockReportView(api, 'None', [patientEntry]);
-  api.mock(`GET /api/submission/entries/${patientEntry.id}/files`, {
+  api.mock(`GET /api/submission/entries/${patientEntry.id}/files`, route => route.fulfill({
     status: 200,
     body: 'zip contents',
     contentType: 'application/zip',
-  });
+    headers: { 'Content-Disposition': `attachment; filename="${patientEntry.patientId}.zip"` },
+  }));
   await page.goto(path);
   await page.getByRole('button', { name: 'View Details' }).click();
 

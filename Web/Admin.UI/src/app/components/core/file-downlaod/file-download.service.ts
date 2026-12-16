@@ -42,23 +42,10 @@ export class FileDownloadService {
     );
   }
 
-  downloadFileFromBlob(url: string, fileName: string): Observable<void> {
-    return this.http.get(url, { responseType: 'blob' }).pipe(
-      tap(blob => {
-        const blobUrl = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = blobUrl;
-        link.download = fileName;
-        link.click();
-
-        window.URL.revokeObjectURL(blobUrl);
-      }),
-      map(() => undefined),
-      catchError(err => {
-        console.error('File download failed', err);
-        throw err;
-      })
-    );
+  downloadAttachment(url: string): void {
+    const link = document.createElement('a');
+    link.href = url;
+    link.click();
   }
 
 }
