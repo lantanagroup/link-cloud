@@ -24,14 +24,17 @@ public class SubmissionControllerEntryDownloadTests
     private const string EntryId = "44444444-4444-4444-4444-444444444444";
     private const string ScheduleId = "55555555-5555-5555-5555-555555555555";
 
-    [Fact]
-    public async Task DownloadReportEntryFiles_WritesEntryArtifactsToZipAttachment()
+    [Theory]
+    [InlineData(SubmissionStatus.Submitted)]
+    [InlineData(SubmissionStatus.NotSubmitted)]
+    public async Task DownloadReportEntryFiles_WritesEntryArtifactsToZipAttachment(SubmissionStatus status)
     {
         var harness = new Harness(
             new ReportEntryApiModel
             {
                 Id = Guid.Parse(EntryId),
                 PatientId = "patient-1",
+                SubmissionStatus = status,
                 ReportScheduleId = Guid.Parse(ScheduleId),
                 AggregateReportBlobName = "report/patient-1.ndjson",
                 MeasureReports =
@@ -100,7 +103,37 @@ public class SubmissionControllerEntryDownloadTests
 
         var objectResult = Assert.IsType<ObjectResult>(result);
         Assert.Equal(StatusCodes.Status409Conflict, objectResult.StatusCode);
-        Assert.IsType<ProblemDetails>(objectResult.Value);
+        var problem = Assert.IsType<ProblemDetails>(objectResult.Value);
+        Assert.Contains("It can no longer be downloaded.", problem.Detail);
+        harness.Storage.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(SubmissionStatus.PendingValidation)]
+    [InlineData(SubmissionStatus.Submitting)]
+    public async Task DownloadReportEntryFiles_IncompleteEntryWithArtifacts_ReturnsConflict(SubmissionStatus? status)
+    {
+        var harness = new Harness(
+            new ReportEntryApiModel
+            {
+                Id = Guid.Parse(EntryId),
+                ReportScheduleId = Guid.Parse(ScheduleId),
+                SubmissionStatus = status,
+                AggregateReportBlobName = "report/patient-1.ndjson"
+            },
+            new ReportScheduleApiModel
+            {
+                Id = Guid.Parse(ScheduleId),
+                PayloadRootUri = "https://storage.example/container/report"
+            });
+
+        var result = await harness.Controller.DownloadReportEntryFiles(EntryId);
+
+        var objectResult = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status409Conflict, objectResult.StatusCode);
+        var problem = Assert.IsType<ProblemDetails>(objectResult.Value);
+        Assert.Equal("This report entry has not completed.", problem.Detail);
         harness.Storage.VerifyNoOtherCalls();
     }
 
@@ -111,7 +144,8 @@ public class SubmissionControllerEntryDownloadTests
             new ReportEntryApiModel
             {
                 Id = Guid.Parse(EntryId),
-                ReportScheduleId = Guid.Parse(ScheduleId)
+                ReportScheduleId = Guid.Parse(ScheduleId),
+                SubmissionStatus = SubmissionStatus.Submitted
             },
             new ReportScheduleApiModel
             {

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using LantanaGroup.Link.Sdk.ApiClient;
 using LantanaGroup.Link.Sdk.Clients;
+using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Submission.Application.Config;
@@ -58,12 +59,12 @@ public class SubmissionControllerRetentionTests
     }
 
     [Theory]
-    [InlineData(",\"retentionStatus\":\"None\"")]
-    [InlineData("")]
-    public async Task DownloadReport_ClinicalDataAvailable_IsNotRefused(string retentionStatusJson)
+    [InlineData(ScheduleStatus.Submitted, ",\"retentionStatus\":\"None\"")]
+    [InlineData(ScheduleStatus.CompletedNotSubmitted, "")]
+    public async Task DownloadReport_ClinicalDataAvailable_IsNotRefused(ScheduleStatus status, string retentionStatusJson)
     {
         var harness = new Harness(
-            $"{{\"id\":\"{ReportId}\",\"payloadRootUri\":\"root\",\"reportTypes\":[\"ACH\"]{retentionStatusJson}}}");
+            $"{{\"id\":\"{ReportId}\",\"status\":{(int)status},\"payloadRootUri\":\"root\",\"reportTypes\":[\"ACH\"]{retentionStatusJson}}}");
         harness.Storage.Setup(s => s.HasInternalClient()).Returns(true);
 
         var result = await harness.Controller.DownloadReport("facility-1", ReportId);
@@ -71,6 +72,20 @@ public class SubmissionControllerRetentionTests
         // The ZIP result, which writes the archive when the response is executed.
         Assert.IsNotType<ObjectResult>(result);
         harness.Storage.Verify(s => s.HasInternalClient(), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DownloadReport_IncompleteReport_ReturnsConflict(bool external)
+    {
+        var harness = new Harness(
+            $"{{\"id\":\"{ReportId}\",\"status\":{(int)ScheduleStatus.New},\"payloadRootUri\":\"root\"}}");
+
+        var result = await harness.Controller.DownloadReport("facility-1", ReportId, external);
+
+        Assert.Equal("This report has not completed.", AssertConflict(result).Detail);
+        harness.Storage.VerifyNoOtherCalls();
     }
 
     [Fact]

@@ -1,6 +1,8 @@
 using System.Net.Http.Headers;
 using LantanaGroup.Link.Sdk.Clients;
+using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Extensions;
+using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Submission.Application.Config;
 using LantanaGroup.Link.Submission.Application.Interfaces;
@@ -78,6 +80,13 @@ public class SubmissionController(
             logger.LogInformation("Refused the download of report {ReportId}: retention status is {RetentionStatus}.", sanitizedReportId.Sanitize(), retentionStatus);
             return Problem(
                 detail: $"{unavailableDetail} It can no longer be downloaded.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (schedule.Status is not (ScheduleStatus.Submitted or ScheduleStatus.CompletedNotSubmitted))
+        {
+            return Problem(
+                detail: "This report has not completed.",
                 statusCode: StatusCodes.Status409Conflict);
         }
 
@@ -168,6 +177,13 @@ public class SubmissionController(
                 parsedEntryId, schedule.RetentionStatus);
             return Problem(
                 detail: $"{unavailableDetail} It can no longer be downloaded.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (entry.SubmissionStatus is not (SubmissionStatus.Submitted or SubmissionStatus.NotSubmitted))
+        {
+            return Problem(
+                detail: "This report entry has not completed.",
                 statusCode: StatusCodes.Status409Conflict);
         }
 
