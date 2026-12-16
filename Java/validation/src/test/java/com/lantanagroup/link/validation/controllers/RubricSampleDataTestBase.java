@@ -94,6 +94,8 @@ abstract class RubricSampleDataTestBase {
 
     MockMvc mvc;
     RubricRegistryService registry;
+    // the dry-run gate on publish, off as in application.yml; a test turns it on with setRequiredForPublish(true)
+    RubricDryRunConfig dryRunConfig;
 
     /** file name -> YAML text, and the parsed tree, for every sample. */
     static final Map<String, String> SAMPLE_TEXT = new LinkedHashMap<>();
@@ -152,8 +154,9 @@ abstract class RubricSampleDataTestBase {
         RubricDefinitionValidator definitionValidator = new RubricDefinitionValidator(
                 mock(CustomCheckExecutor.class), FHIR_CONTEXT.newFhirPath(), new ScoringPolicyValidator(),
                 new ApplicableContextValidator(FHIR_CONTEXT), 200);
+        dryRunConfig = new RubricDryRunConfig();
         registry = new RubricRegistryService(rubricRepository, versionRepository, checkRepository, eventRepository,
-                definitionValidator, mapper, new RubricDryRunConfig(), mock(RubricCacheService.class),
+                definitionValidator, mapper, dryRunConfig, mock(RubricCacheService.class),
                 new PipelineRubricConfig());
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
