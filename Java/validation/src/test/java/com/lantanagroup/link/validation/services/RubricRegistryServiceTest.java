@@ -65,6 +65,8 @@ class RubricRegistryServiceTest {
                 .semver("1.0.0")
                 .status(RubricVersionStatus.DRAFT)
                 .checksum("abc123")
+                .createdBy("author1")
+                .updatedBy("author1")
                 .build();
     }
 
@@ -74,7 +76,7 @@ class RubricRegistryServiceTest {
         when(versionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         // atomic guarded transitions win by default (1 row affected)
         when(versionRepository.publishIfStatus(any(), any(), any(), any(), any(), any())).thenReturn(1);
-        when(versionRepository.replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
+        when(versionRepository.replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
         when(versionRepository.retireIfNotRetired(any(), any(), any(), any())).thenReturn(1);
     }
 
@@ -117,7 +119,7 @@ class RubricRegistryServiceTest {
                 .thenReturn(Optional.of(Rubric.builder().rubricId("piqi.core").title("PIQI Core").build()));
         when(rubricRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(versionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(versionRepository.replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
+        when(versionRepository.replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
     }
 
     // mirrors the service's definition checksum (SHA-256 over the payload's JSON serialization)
@@ -144,7 +146,12 @@ class RubricRegistryServiceTest {
         assertThat(result.getStatus()).isEqualTo(RubricVersionStatus.DRAFT);
         assertThat(result.getDefinitionJson()).contains("c-new");
         assertThat(result.getChecksum()).isNotEqualTo("abc123");
-        assertThat(result.getCreatedBy()).isEqualTo("author2");
+        // the definition changed: the version records who changed it, but keeps who created it
+        assertThat(result.getCreatedBy()).isEqualTo("author1");
+        assertThat(result.getUpdatedBy()).isEqualTo("author2");
+        assertThat(result.getUpdatedAt()).isNotNull();
+        assertThat(result.getTitle()).isEqualTo("PIQI Core");
+        assertThat(result.getOwner()).isNull();
         verify(versionRepository, never()).saveAndFlush(any());
 
         // old checks removed, replacement checks inserted
@@ -214,6 +221,43 @@ class RubricRegistryServiceTest {
 
         assertThat(result.getDryRunCompletedAt()).isEqualTo(dryRunAt);
         assertThat(result.getDryRunStatus()).isEqualTo(RubricResultStatus.ACCEPTABLE);
+    }
+
+    @Test
+    @DisplayName("re-registering a DRAFT with an identical definition keeps who last changed it")
+    void reRegisterDraftWithIdenticalDefinitionKeepsUpdatedBy() throws Exception {
+        RubricVersionPayloadDto payload = payloadWithCheck("c1");
+        RubricVersion draft = draftVersion();
+        draft.setChecksum(checksumOf(payload));
+        OffsetDateTime updatedAt = OffsetDateTime.now().minusDays(1);
+        draft.setUpdatedAt(updatedAt);
+        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+                .thenReturn(Optional.of(draft));
+        stubRubricUpsert();
+
+        RubricVersion result = service().registerVersion(payload, "qa");
+
+        assertThat(result.getCreatedBy()).isEqualTo("author1");
+        assertThat(result.getUpdatedBy()).isEqualTo("author1");
+        assertThat(result.getUpdatedAt()).isEqualTo(updatedAt);
+    }
+
+    @Test
+    @DisplayName("a first-time registration records the version's title, owner, creator and updater")
+    void firstRegistrationRecordsTitleOwnerAndAudit() {
+        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0")).thenReturn(Optional.empty());
+        when(rubricRepository.findById("piqi.core")).thenReturn(Optional.empty());
+        when(rubricRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(versionRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        RubricVersionPayloadDto payload = payloadWithCheck("c1");
+        payload.setOwner("Team A");
+
+        RubricVersion result = service().registerVersion(payload, "qa");
+
+        assertThat(result.getTitle()).isEqualTo("PIQI Core");
+        assertThat(result.getOwner()).isEqualTo("Team A");
+        assertThat(result.getCreatedBy()).isEqualTo("qa");
+        assertThat(result.getUpdatedBy()).isEqualTo("qa");
     }
 
     @ParameterizedTest

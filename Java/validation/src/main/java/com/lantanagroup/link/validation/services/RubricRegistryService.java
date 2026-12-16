@@ -9,6 +9,7 @@ import com.lantanagroup.link.validation.entities.RubricLifecycleEvent;
 import com.lantanagroup.link.validation.entities.RubricVersion;
 import com.lantanagroup.link.validation.enums.RubricLifecycleAction;
 import com.lantanagroup.link.validation.enums.RubricVersionStatus;
+import com.lantanagroup.link.validation.exceptions.InvalidRubricRequestException;
 import com.lantanagroup.link.validation.exceptions.RubricDryRunRequiredException;
 import com.lantanagroup.link.validation.exceptions.RubricInUseException;
 import com.lantanagroup.link.validation.exceptions.RubricLifecycleException;
@@ -17,23 +18,29 @@ import com.lantanagroup.link.validation.exceptions.RubricPreconditionFailedExcep
 import com.lantanagroup.link.validation.exceptions.RubricVersionConflictException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import com.lantanagroup.link.validation.models.CheckDto;
+import com.lantanagroup.link.validation.models.RubricSearchRequest;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
 import com.lantanagroup.link.validation.models.Semver;
 import com.lantanagroup.link.validation.providers.RubricCacheService;
 import com.lantanagroup.link.validation.records.RubricSavePrecondition;
 import com.lantanagroup.link.validation.records.RubricSearch;
+import com.lantanagroup.link.validation.records.RubricSearchResult;
+import com.lantanagroup.link.validation.records.RubricSearchSort;
 import com.lantanagroup.link.validation.repositories.RubricCheckRepository;
 import com.lantanagroup.link.validation.repositories.RubricLifecycleEventRepository;
 import com.lantanagroup.link.validation.repositories.RubricRepository;
 import com.lantanagroup.link.validation.repositories.RubricSpecifications;
 import com.lantanagroup.link.validation.repositories.RubricVersionRepository;
+import com.lantanagroup.link.validation.utils.DateTimeUtils;
 import com.lantanagroup.link.shared.utils.LogUtils;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -129,9 +136,11 @@ public class RubricRegistryService {
             String dimensionsJson = writeJson(payload.getDimensions());
             String applicableContextJson = writeJson(payload.getApplicableContext());
             String scoringPolicyJson = writeJson(payload.getScoringPolicy());
+            OffsetDateTime updatedAt = DateTimeUtils.now();
             int updated = rubricVersionRepository.replaceDraftIfUnchanged(version.getRubricVersionId(),
                     RubricVersionStatus.DRAFT, expectedChecksum, checksum, definitionJson, dimensionsJson,
-                    applicableContextJson, scoringPolicyJson, actor);
+                    applicableContextJson, scoringPolicyJson, payload.getTitle(), payload.getOwner(),
+                    updatedAt, actor);
             if (updated == 0) {
                 throw lostDraftRace(payload, version.getRubricVersionId());
             }
@@ -139,13 +148,16 @@ public class RubricRegistryService {
             if (!checksum.equals(version.getChecksum())) {
                 version.setDryRunCompletedAt(null);
                 version.setDryRunStatus(null);
+                version.setUpdatedAt(updatedAt);
+                version.setUpdatedBy(actor);
             }
             version.setChecksum(checksum);
             version.setDefinitionJson(definitionJson);
             version.setDimensionsJson(dimensionsJson);
             version.setApplicableContextJson(applicableContextJson);
             version.setScoringPolicyJson(scoringPolicyJson);
-            version.setCreatedBy(actor);
+            version.setTitle(payload.getTitle());
+            version.setOwner(payload.getOwner());
             // soft-delete the old checks, the new payload's checks replace them
             rubricCheckRepository.softDeleteByRubricVersionId(version.getRubricVersionId());
         } else {
@@ -158,7 +170,10 @@ public class RubricRegistryService {
                     .dimensionsJson(writeJson(payload.getDimensions()))
                     .applicableContextJson(writeJson(payload.getApplicableContext()))
                     .scoringPolicyJson(writeJson(payload.getScoringPolicy()))
+                    .title(payload.getTitle())
+                    .owner(payload.getOwner())
                     .createdBy(actor)
+                    .updatedBy(actor)
                     .build();
             try {
                 // flush so a concurrent registration that won the uq_rv_rubric_semver race
@@ -212,7 +227,7 @@ public class RubricRegistryService {
         }
         // the status check above can go stale before we write, so flip it with a guarded update
         // instead of setStatus + save. only one concurrent publish gets a row back.
-        OffsetDateTime publishedAt = OffsetDateTime.now();
+        OffsetDateTime publishedAt = DateTimeUtils.now();
         // the checksum is guarded as well, so a draft replaced after the dry-run check above is not published
         int updated = rubricVersionRepository.publishIfStatus(v.getRubricVersionId(), RubricVersionStatus.DRAFT,
                 v.getChecksum(), RubricVersionStatus.PUBLISHED, publishedAt, publishedBy);
@@ -261,7 +276,7 @@ public class RubricRegistryService {
             throw new RubricInUseException(rubricId, normalizedSemver);
         }
         // guarded update like publish — if it was retired between our read and here we get 0 rows
-        OffsetDateTime retiredAt = OffsetDateTime.now();
+        OffsetDateTime retiredAt = DateTimeUtils.now();
         int updated = rubricVersionRepository.retireIfNotRetired(
                 v.getRubricVersionId(), RubricVersionStatus.RETIRED, retiredAt, retiredBy);
         if (updated == 0) {
@@ -381,9 +396,61 @@ public class RubricRegistryService {
     public record DefinitionPreview(String checksum, RubricVersion existing, boolean rubricExists) {
     }
 
+    /**
+     * Searches rubrics as the search request asks: its filters, its sort and its page. Each rubric comes with only the
+     * versions the filters keep.
+     *
+     * Runs in one read-only transaction, so the page of rubrics and their versions come from the same view of the data.
+     *
+     * @throws InvalidRubricRequestException when the sort names a field or direction the search does not offer
+     */
+    @Transactional(readOnly = true)
+    public RubricSearchResult search(RubricSearchRequest request) {
+        RubricSearch search = request.toSearch();
+        Page<Rubric> rubrics = searchPage(search, request.sortOrDefault(), request.pageOrDefault(),
+                request.sizeOrDefault());
+        return new RubricSearchResult(rubrics, listedVersionsByRubricId(
+                rubrics.getContent().stream().map(Rubric::getRubricId).toList(), search));
+    }
+
+    // Ties always end on the id, so rubrics keep one order from page to page. A rubric with no title sorts first
+    // ascending and last descending (nulls are the lowest value); Hibernate cannot ask SQL Server for NULLS LAST.
+    private Page<Rubric> searchPage(RubricSearch search, String sort, int page, int size) {
+        RubricSearchSort order = RubricSearchSort.parse(sort);
+        return switch (order.field()) {
+            case "updatedAt" -> searchRubricsByLatestVersionUpdate(search, order.direction(), page, size);
+            case "rubricTitle" -> searchRubrics(search, PageRequest.of(page, size,
+                    Sort.by(order.direction(), "title").and(Sort.by("rubricId"))));
+            default -> searchRubrics(search, PageRequest.of(page, size, Sort.by(order.direction(), "rubricId")));
+        };
+    }
+
     /** Rubrics matching the search, paged and sorted as asked. */
     public Page<Rubric> searchRubrics(RubricSearch search, Pageable pageable) {
         return rubricRepository.findAll(RubricSpecifications.matching(search), pageable);
+    }
+
+    /**
+     * Rubrics matching the search, paged, ordered by the newest update among their listed versions, then by id.
+     *
+     * @param page zero-based page index
+     * @param size page size
+     */
+    public Page<Rubric> searchRubricsByLatestVersionUpdate(RubricSearch search, Sort.Direction direction, int page,
+                                                          int size) {
+        return rubricRepository.findAll(RubricSpecifications.matching(search)
+                        .and(RubricSpecifications.orderedByLatestListedVersionUpdate(search, direction)),
+                PageRequest.of(page, size));
+    }
+
+    /**
+     * The versions the search lists for each of these rubrics, newest semver first. A rubric with none is absent.
+     */
+    public Map<String, List<RubricVersion>> listedVersionsByRubricId(Collection<String> rubricIds,
+                                                                     RubricSearch search) {
+        if (rubricIds.isEmpty()) return Map.of();
+        return groupNewestFirst(rubricVersionRepository.findAll(
+                RubricSpecifications.listedVersionsOf(rubricIds, search)));
     }
 
     /** Every owner a rubric has, in order, for a filter to offer. */
@@ -430,6 +497,10 @@ public class RubricRegistryService {
         List<RubricVersion> versions = status != null
                 ? rubricVersionRepository.findByRubricIdInAndStatus(rubricIds, status)
                 : rubricVersionRepository.findByRubricIdIn(rubricIds);
+        return groupNewestFirst(versions);
+    }
+
+    private static Map<String, List<RubricVersion>> groupNewestFirst(List<RubricVersion> versions) {
         Map<String, List<RubricVersion>> grouped = versions.stream()
                 .collect(Collectors.groupingBy(RubricVersion::getRubricId));
         grouped.values().forEach(list -> list.sort(Semver.versionComparator().reversed()));

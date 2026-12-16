@@ -78,6 +78,16 @@ serviceMeta:
   Validation:            { label: "Validation",            runtime: "java" }
 
 global:
+  - key: "SqlServerRetry:MaxRetryCount"
+    description: "Maximum number of retries after the initial EF Core SQL Server attempt. Zero disables retries."
+    required: false
+    defaultValue: "5"
+    consumers: ["Account", "Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
+  - key: "SqlServerRetry:MaxRetryDelaySeconds"
+    description: "Maximum delay between EF Core SQL Server retry attempts, in whole seconds."
+    required: false
+    defaultValue: "10"
+    consumers: ["Account", "Audit", "Census", "DataAcquisition", "DataAcquisitionWorker", "Normalization", "QueryDispatch", "Report", "Submission", "Tenant"]
   - key: "KafkaConnection:BootstrapServers"
     description: "Comma-separated list of Kafka bootstrap servers for event messaging."
     required: true
@@ -814,6 +824,10 @@ services:
       description: "The cron expression defining how often data acquisition jobs should run."
       required: false
       defaultValue: "0/10 * * * * ?"
+    - key: "FacilityConnection:AllowInternalAddresses"
+      description: "Permits a facility's FHIR or SFTP server on a private or loopback address, both in the connection tests and when acquiring data. Cloud metadata and other reserved addresses stay refused. For local and test stacks whose servers are inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for DataAcquisition, DataAcquisitionWorker and NHSNAppBFF. Defaults to false. See dev-docs/facility-connection-tests.md."
+      required: false
+      defaultValue: "false"
     - key: "FhirSearch:PageSize"
       description: "FHIR result page size sent as _count when a search does not already set one. This is not filter-ID chunking (ResourceIdsParameter Paged). Values less than 1 fall back to 100. HAPI may cap this at max_page_size (often 200)."
       required: false
@@ -878,6 +892,10 @@ services:
       required: false
       defaultValue: "30"
   DataAcquisitionWorker:
+    - key: "FacilityConnection:AllowInternalAddresses"
+      description: "Permits a facility's FHIR or SFTP server on a private or loopback address, both in the connection tests and when acquiring data. Cloud metadata and other reserved addresses stay refused. For local and test stacks whose servers are inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for DataAcquisition, DataAcquisitionWorker and NHSNAppBFF. Defaults to false. See dev-docs/facility-connection-tests.md."
+      required: false
+      defaultValue: "false"
     - key: "AcquisitionWorkerProcessorSettings:MaxConcurrentAcquisitions"
       description: "The maximum number of concurrent data acquisition tasks. Declared in appsettings.json as a flat colon key rather than a nested object."
       required: false
@@ -1045,11 +1063,19 @@ services:
       required: true
       sensitive: true
   NHSNAppBFF:
+    - key: "FacilityConnection:AllowInternalAddresses"
+      description: "Permits a FHIR server URL on a private or loopback address to be saved. Cloud metadata and other reserved addresses stay refused. For local and test stacks whose servers are inside the cluster; leave false in production, where it is the protection against server-side request forgery. Set it the same for DataAcquisition, DataAcquisitionWorker and NHSNAppBFF. Defaults to false. See dev-docs/facility-connection-tests.md."
+      required: false
+      defaultValue: "false"
     - key: "NhsnJwt:Issuer"
       description: "Issuer the NHSN-App-BFF requires on NHSN App JWTs. Required in deployed environment stores; local Docker Compose supplies NhsnJwt__Issuer instead. The service rejects a blank issuer during startup."
       required: true
+    - key: "NhsnJwt:PublicKeyPem"
+      description: "The public key, as a PEM 'PUBLIC KEY' (SubjectPublicKeyInfo) block, that the NHSN-App-BFF validates JWT signatures with. The key fixes the one algorithm accepted: an RSA key of at least 2048 bits (the NHSN gateway's) accepts only RS256, a P-256 ECDSA key (the NHSN-App-UI test harness's) only ES256. Takes precedence over the deprecated NhsnJwt:PublicCertificatePem, and replaces it: not yet required only so environments can move one at a time, and becomes required when that fallback is removed. Derive it from the gateway's certificate with 'openssl x509 -in cert.pem -pubkey -noout'. The service rejects a certificate, a private key, an RSA key under 2048 bits or an EC key on any other curve here at startup. Local Docker Compose supplies NhsnJwt__PublicKeyPem instead."
+      required: false
+      sensitive: true
     - key: "NhsnJwt:PublicCertificatePem"
-      description: "PEM-encoded public certificate the NHSN-App-BFF uses to validate NHSN App JWT signatures. The certificate's key type sets the accepted algorithm: an ECDSA P-256 key verifies ES256 tokens, an RSA key verifies RS256 tokens. Required in deployed environment stores; local Docker Compose supplies NhsnJwt__PublicCertificatePem instead. This is a public certificate, not the private signing key."
+      description: "Deprecated: set NhsnJwt:PublicKeyPem instead. Read only when NhsnJwt:PublicKeyPem is blank, and logs a warning at startup when it is. May hold the gateway's PEM certificate or its public key; only the public key is used, and the certificate's dates and chain are never checked. Stays required until every environment sets NhsnJwt:PublicKeyPem, then is removed."
       required: true
       sensitive: true
     - key: "NhsnJwt:AccessRequestUrl"
@@ -1121,7 +1147,7 @@ services:
       description: "Whether to include the submitting Organization in patient bundles."
       required: false
     - key: "Report:StuckReportThreshold"
-      description: "How long after it should have finished a report is shown as stuck on the Admin UI dashboard, as an ISO-8601 duration of weeks, or of days, hours, minutes and seconds: P7D, P2W, PT12H or PT5M. Years and months are not accepted. A report is stuck when it has not reached Submitted or CompletedNotSubmitted, is not soft-deleted, and this long has passed since the later of its reporting period end and its creation date. Greater than zero and at most 365 days. Only decides when to warn; it deletes nothing. Read at startup. An invalid value falls back to the default and Report logs an error at startup."
+      description: "How long after it should have finished a report is shown as stuck on the Admin UI dashboard, as an ISO-8601 duration of weeks, or of days, hours, minutes and seconds: P7D, P2W, PT12H or PT5M. Years and months are not accepted. A report is stuck when it has not reached Submitted or CompletedNotSubmitted, is not soft-deleted, and this long has passed since its creation date for a New (ad hoc) report, or since the later of its reporting period end and its creation date for any other report. Greater than zero and at most 365 days. Only decides when to warn; it deletes nothing. Read at startup. An invalid value falls back to the default and Report logs an error at startup."
       required: false
       defaultValue: "P7D"
     - key: "Retention:Schedule:Cron"

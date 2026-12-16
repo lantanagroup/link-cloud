@@ -627,6 +627,8 @@ namespace LantanaGroup.Link.Audit.Migrations
 
                     b.HasIndex("Action");
 
+                    b.HasIndex("AuditId");
+
                     b.HasIndex("CreatedOn");
 
                     b.HasIndex("EventDate");

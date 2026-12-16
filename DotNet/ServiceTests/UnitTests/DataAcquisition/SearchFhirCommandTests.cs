@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using LantanaGroup.Link.Shared.Application.Services.Security;
 using System.Text;
 using DataAcquisition.Domain.Application.Models;
 using Hl7.Fhir.Rest;
@@ -39,7 +40,7 @@ public class SearchFhirCommandTests
             IAuthenticationRetrievalService authService,
             IOptionsMonitor<TelemetrySettings> telemetrySettings,
             HttpMessageHandler stubHandler)
-            : base(logger, new HttpClient(), metrics, semaphoreProvider, lockSettings, authService, telemetrySettings)
+            : base(logger, new HttpClient(), metrics, semaphoreProvider, lockSettings, authService, telemetrySettings, Mock.Of<IFacilityHostGuard>())
         {
             _stubHandler = stubHandler;
         }

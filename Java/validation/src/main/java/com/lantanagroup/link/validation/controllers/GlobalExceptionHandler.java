@@ -69,8 +69,15 @@ public class GlobalExceptionHandler extends ApiExceptionHandler {
         return ApiProblems.response(HttpStatus.BAD_REQUEST, ex.getMessage(), ex.getErrors());
     }
 
-    @ExceptionHandler({InvalidRubricRequestException.class, PayloadParseException.class})
-    public ResponseEntity<Object> handleInvalidRequest(RuntimeException ex) {
+    @ExceptionHandler(InvalidRubricRequestException.class)
+    public ResponseEntity<Object> handleInvalidRubricRequest(InvalidRubricRequestException ex) {
+        logger.warn("Rejected validation request: {} {}",
+                LogUtils.sanitize(ex.getMessage()), LogUtils.sanitize(ex.getErrors()));
+        return ApiProblems.response(HttpStatus.BAD_REQUEST, ex.getMessage(), ex.getErrors());
+    }
+
+    @ExceptionHandler(PayloadParseException.class)
+    public ResponseEntity<Object> handlePayloadParse(PayloadParseException ex) {
         logger.warn("Rejected validation request: {}", LogUtils.sanitize(ex.getMessage()));
         return ApiProblems.response(HttpStatus.BAD_REQUEST, ex.getMessage(), null);
     }

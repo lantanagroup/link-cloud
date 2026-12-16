@@ -7,13 +7,16 @@ import com.lantanagroup.link.validation.entities.Rubric;
 import com.lantanagroup.link.validation.entities.RubricVersion;
 import com.lantanagroup.link.validation.enums.RubricVersionStatus;
 import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionException;
+import com.lantanagroup.link.validation.exceptions.InvalidRubricRequestException;
 import com.lantanagroup.link.validation.exceptions.RubricLifecycleException;
 import com.lantanagroup.link.validation.exceptions.RubricPreconditionFailedException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
+import com.lantanagroup.link.validation.models.RubricSearchRequest;
 import com.lantanagroup.link.validation.models.RubricSettingsDto;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
 import com.lantanagroup.link.validation.records.RubricSavePrecondition;
 import com.lantanagroup.link.validation.records.RubricSearch;
+import com.lantanagroup.link.validation.records.RubricSearchResult;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricRegistryService.DefinitionPreview;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
@@ -144,6 +147,10 @@ class RubricControllerManagementTest {
         return new PageImpl<>(List.of(rubric("piqi.core")), Pageable.ofSize(20), 1);
     }
 
+    private RubricSearchResult found() {
+        return new RubricSearchResult(onePage(), Map.of());
+    }
+
     // ---------------------------------------------------------------------------------------------
     @Nested
     @DisplayName("GET /  (search, filter, sort)")
@@ -259,6 +266,149 @@ class RubricControllerManagementTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.content", hasSize(0)))
                     .andExpect(jsonPath("$.data.totalElements").value(0));
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    @Nested
+    @DisplayName("POST /$search")
+    class SearchRubrics {
+
+        private static final String SEARCH = BASE + "/$search";
+
+        private org.springframework.test.web.servlet.ResultActions search(String body) throws Exception {
+            var request = post(SEARCH).contentType(MediaType.APPLICATION_JSON);
+            return mockMvc.perform(body == null ? request : request.content(body));
+        }
+
+        // Which rubrics come back, in what order and with which versions is the registry's job, and is tested in
+        // RubricRegistryServiceSearchTest. These tests cover what the controller does: read the body, hand the
+        // request to the registry, shape the response, and turn a refusal into a 400.
+
+        @Test
+        @DisplayName("an empty body, or {}, is the empty request: everything, with the defaults left to the registry")
+        void emptyBodyIsTheEmptyRequest() throws Exception {
+            when(registry.search(any())).thenReturn(found());
+
+            search(null).andExpect(status().isOk());
+            search("{}").andExpect(status().isOk());
+
+            verify(registry, org.mockito.Mockito.times(2)).search(eq(RubricSearchRequest.EMPTY));
+        }
+
+        @Test
+        @DisplayName("every field of the body reaches the registry as sent")
+        void passesTheRequest() throws Exception {
+            when(registry.search(any())).thenReturn(found());
+
+            search("""
+                    { "status": ["DRAFT", "PUBLISHED"], "dimension": ["CONFORMANCE"], "search": " vital ",
+                      "page": 2, "size": 5, "sort": "rubricTitle,desc" }
+                    """).andExpect(status().isOk());
+
+            verify(registry).search(eq(new RubricSearchRequest(
+                    List.of(RubricVersionStatus.DRAFT, RubricVersionStatus.PUBLISHED),
+                    List.of(com.lantanagroup.link.validation.enums.PiqiDimension.CONFORMANCE),
+                    " vital ", 2, 5, "rubricTitle,desc")));
+        }
+
+        @Test
+        @DisplayName("the response carries the rubric's title and owner, and only the listed versions with their own")
+        void responseShape() throws Exception {
+            OffsetDateTime older = OffsetDateTime.parse("2026-12-01T10:00:00Z");
+            OffsetDateTime newer = OffsetDateTime.parse("2026-12-03T10:00:00Z");
+            RubricVersion draft = version(7L, "piqi.core", "2.0.0", RubricVersionStatus.DRAFT);
+            draft.setTitle("Demo v2");
+            draft.setOwner("Team B");
+            draft.setDimensionsJson("[\"TERMINOLOGY\"]");
+            draft.setUpdatedAt(newer);
+            RubricVersion retired = version(8L, "piqi.core", "1.0.0", RubricVersionStatus.RETIRED);
+            retired.setPublishedAt(older);
+            retired.setUpdatedAt(older);
+            when(registry.search(any())).thenReturn(
+                    new RubricSearchResult(onePage(), Map.of("piqi.core", List.of(draft, retired))));
+
+            search("{}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.message").value("Rubrics fetched successfully"))
+                    .andExpect(jsonPath("$.data.content[0].rubricId").value("piqi.core"))
+                    .andExpect(jsonPath("$.data.content[0].rubricTitle").value("Demo Rubric"))
+                    .andExpect(jsonPath("$.data.content[0].rubricOwner").value("qa"))
+                    .andExpect(jsonPath("$.data.content[0].title").doesNotExist())
+                    .andExpect(jsonPath("$.data.content[0].updatedAt").value(containsString("2026-12-03")))
+                    .andExpect(jsonPath("$.data.content[0].versions", hasSize(2)))
+                    .andExpect(jsonPath("$.data.content[0].versions[0].title").value("Demo v2"))
+                    .andExpect(jsonPath("$.data.content[0].versions[0].owner").value("Team B"))
+                    .andExpect(jsonPath("$.data.content[0].versions[0].rubricVersionId").value(7))
+                    .andExpect(jsonPath("$.data.content[0].versions[0].semver").value("2.0.0"))
+                    .andExpect(jsonPath("$.data.content[0].versions[0].status").value("DRAFT"))
+                    .andExpect(jsonPath("$.data.content[0].versions[0].dimensions[0]").value("TERMINOLOGY"))
+                    .andExpect(jsonPath("$.data.content[0].versions[0].retiredFrom").doesNotExist())
+                    .andExpect(jsonPath("$.data.content[0].versions[0].checkCount").doesNotExist())
+                    .andExpect(jsonPath("$.data.content[0].versions[1].title").doesNotExist())
+                    .andExpect(jsonPath("$.data.content[0].versions[1].retiredFrom").value("PUBLISHED"))
+                    .andExpect(jsonPath("$.data.page").value(0))
+                    .andExpect(jsonPath("$.data.totalElements").value(1));
+        }
+
+        @Test
+        @DisplayName("an unknown field -> 400 naming it, and no query is run")
+        void refusesUnknownField() throws Exception {
+            search("{ \"owner\": \"qa\" }")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Invalid rubric search request"))
+                    .andExpect(jsonPath("$.errors[0]").value("unknown property 'owner'"));
+
+            verify(registry, never()).search(any());
+        }
+
+        @Test
+        @DisplayName("a negative page or a size of 0 -> 400 listing each rule broken")
+        void refusesBadPaging() throws Exception {
+            search("{ \"page\": -1, \"size\": 0 }")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Invalid rubric search request"))
+                    .andExpect(jsonPath("$.errors", hasSize(2)))
+                    .andExpect(jsonPath("$.errors[0]").value(startsWith("page:")))
+                    .andExpect(jsonPath("$.errors[1]").value(startsWith("size:")));
+
+            verify(registry, never()).search(any());
+        }
+
+        @Test
+        @DisplayName("a status or dimension that does not exist -> 400 naming the allowed values")
+        void refusesUnknownEnumValue() throws Exception {
+            search("{ \"status\": [\"DRAFT\", \"ARCHIVED\"] }")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value(startsWith("status[1]: 'ARCHIVED' is not one of [DRAFT")));
+            search("{ \"dimension\": [\"SPEED\"] }")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value(startsWith("dimension[0]: 'SPEED' is not one of")));
+        }
+
+        @Test
+        @DisplayName("a null inside status -> 400 rather than a server error")
+        void refusesNullStatus() throws Exception {
+            search("{ \"status\": [null] }").andExpect(status().isBadRequest());
+        }
+
+        @Test
+        @DisplayName("a sort the registry refuses -> 400 carrying its message")
+        void refusesBadSort() throws Exception {
+            when(registry.search(any())).thenThrow(new InvalidRubricRequestException(
+                    "Cannot sort by 'owner,asc'; use one of [rubricId, rubricTitle, updatedAt]"));
+
+            search("{ \"sort\": \"owner,asc\" }")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value(startsWith("Cannot sort by 'owner,asc'; use one of")));
+        }
+
+        @Test
+        @DisplayName("a body that is not JSON, or not an object -> 400")
+        void refusesMalformedBody() throws Exception {
+            search("{ not json").andExpect(status().isBadRequest());
+            search("[]").andExpect(status().isBadRequest());
+            search("{ \"page\": \"first\" }").andExpect(status().isBadRequest());
         }
     }
 

@@ -1,4 +1,5 @@
-﻿using LantanaGroup.Link.DMRP.Api;
+﻿using LantanaGroup.Link.Shared.Application.Extensions;
+using LantanaGroup.Link.DMRP.Api;
 using LantanaGroup.Link.DMRP.Business;
 using LantanaGroup.Link.DMRP.Business.Managers;
 using LantanaGroup.Link.DMRP.Business.Queries;
@@ -184,8 +185,10 @@ namespace LantanaGroup.Link.DMRP.DependencyInjection
             builder.Services.TryAddScoped<THostFacilityOperations>();
             builder.Services.AddScoped<IFacilityOperations>(sp =>
             {
+                Func<Func<CancellationToken, Task>, CancellationToken, Task> executeInTransaction =
+                    (operation, token) => sp.GetRequiredService<TDbContext>().ExecuteInTransactionAsync(operation, token);
                 IFacilityOperations dmrpOperations = ActivatorUtilities.CreateInstance<DmrpFacilityOperations>(sp,
-                    sp.GetRequiredService<THostFacilityOperations>());
+                    sp.GetRequiredService<THostFacilityOperations>(), executeInTransaction);
 
                 // With the Mock DMRP API switched on, one more layer outside: the facility form's selection
                 // is written to the mock before the DMRP operations derive the schedule from it.

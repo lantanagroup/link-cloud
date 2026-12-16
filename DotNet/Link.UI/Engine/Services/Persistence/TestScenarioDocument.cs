@@ -47,6 +47,7 @@ public sealed class TestScenarioDocument
     public string PatientCohortsJson { get; set; } = "[]";
 
     public bool EnableDmrp { get; set; }
+    public bool EnableVaas { get; set; }
 
     [BsonRepresentation(BsonType.String)]
     public Guid? QueryPlanTemplateId { get; set; }

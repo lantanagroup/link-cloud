@@ -51,8 +51,16 @@ public class SearchFhirCommand : ISearchFhirCommand
     private readonly DistributedLockSettings _distributedLockSettings;
     private readonly IAuthenticationRetrievalService _authenticationRetrievalService;
     private readonly IOptionsMonitor<TelemetrySettings> _telemetrySettings;
+    private readonly IFacilityHostGuard _hostGuard;
 
-    public SearchFhirCommand(ILogger<SearchFhirCommand> logger, HttpClient httpClient, IDataAcquisitionServiceMetrics metrics, IDistributedSemaphoreProvider distributedSemaphoreProvider, IOptions<DistributedLockSettings> distributedLockSettings, IAuthenticationRetrievalService authenticationRetrievalService, IOptionsMonitor<TelemetrySettings> telemetrySettings)
+    public SearchFhirCommand(ILogger<SearchFhirCommand> logger,
+                             HttpClient httpClient,
+                             IDataAcquisitionServiceMetrics metrics,
+                             IDistributedSemaphoreProvider distributedSemaphoreProvider,
+                             IOptions<DistributedLockSettings> distributedLockSettings,
+                             IAuthenticationRetrievalService authenticationRetrievalService,
+                             IOptionsMonitor<TelemetrySettings> telemetrySettings,
+                             IFacilityHostGuard hostGuard)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
@@ -61,9 +69,12 @@ public class SearchFhirCommand : ISearchFhirCommand
         _distributedLockSettings = distributedLockSettings?.Value ?? throw new ArgumentNullException(nameof(distributedLockSettings));
         _authenticationRetrievalService = authenticationRetrievalService ?? throw new ArgumentNullException(nameof(authenticationRetrievalService));
         _telemetrySettings = telemetrySettings ?? throw new ArgumentNullException(nameof(telemetrySettings));
+        _hostGuard = hostGuard ?? throw new ArgumentNullException(nameof(hostGuard));
     }
 
-    protected virtual HttpMessageHandler CreateInnerHttpMessageHandler() => new HttpClientHandler();
+    // The base URL is the facility's own, and a bundle's next link can name any host, so every connection goes
+    // through the guard. See dev-docs/facility-connection-tests.md.
+    protected virtual HttpMessageHandler CreateInnerHttpMessageHandler() => _hostGuard.CreateHttpHandler();
 
     public async IAsyncEnumerable<Bundle> ExecuteAsync(SearchFhirCommandRequest request, CancellationToken cancellationToken = default)
     {

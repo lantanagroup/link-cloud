@@ -1141,6 +1141,39 @@ public class ReadyForValidationConsumerTest {
     }
 
     @Test
+    void process_bridgeEnabled_withNoFindings_stillRecordsCheckCounts() throws Exception {
+        stubRestRetrieval();
+
+        ValidationResultEnvelope envelope = ValidationResultEnvelope.builder()
+                .findings(Collections.emptyList())
+                .build();
+
+        when(rubricExecutionService.evaluate(
+                eq(RUBRIC_ID), isNull(), any(SubjectDto.class),
+                any(Bundle.class), eq(true), isNull()))
+                .thenReturn(envelope);
+
+        when(legacyResultMapper.toResults(
+                envelope, FACILITY_ID, PATIENT_ID, REPORT_ID))
+                .thenReturn(new BridgeOutcome(
+                        Collections.emptyList(), RubricResultStatus.ACCEPTABLE));
+
+        consumerWithBridgeEnabled.process(buildRecord(null));
+
+        InOrder order = inOrder(categoryCountService, resultService);
+
+        order.verify(categoryCountService).recordPatientCheckCounts(
+                FACILITY_ID, REPORT_ID, PATIENT_ID,
+                Collections.emptyList(), Collections.emptyMap());
+
+        order.verify(resultService).replacePatientResults(
+                FACILITY_ID, REPORT_ID, PATIENT_ID, Collections.emptyList());
+
+        verify(categoryCountService, never())
+                .recordPatientCounts(any(), any(), any(), anyList());
+    }
+
+    @Test
     void process_bridgeEnabled_acceptableStatus_producesValidTrue() throws Exception {
         assertTrue(captureBridgeValidationComplete(
                 new BridgeOutcome(List.of(), RubricResultStatus.ACCEPTABLE)).isValid());

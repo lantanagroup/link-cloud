@@ -21,6 +21,7 @@ import com.lantanagroup.link.validation.services.execution.CheckExecutorRegistry
 import com.lantanagroup.link.validation.services.execution.CheckOutcome;
 import com.lantanagroup.link.validation.services.execution.EvaluatedFinding;
 import com.lantanagroup.link.validation.enums.Severity;
+import com.lantanagroup.link.validation.utils.DateTimeUtils;
 import com.lantanagroup.link.shared.utils.LogUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.hl7.fhir.instance.model.api.IBaseResource;
@@ -85,7 +86,7 @@ public class RubricExecutionService {
     /** Evaluates a payload received as JSON (the REST endpoints). */
     public ValidationResultEnvelope evaluate(
             String rubricId, String semver, EvaluateRequestDto request, boolean persist, String correlationId) {
-        OffsetDateTime requestedAt = OffsetDateTime.now();
+        OffsetDateTime requestedAt = DateTimeUtils.now();
         return evaluate(rubricId, semver, request.getSubject(), request.getContext(),
                 parseResource(request.getPayload()), request.getPayload(), persist, correlationId, requestedAt);
     }
@@ -96,7 +97,7 @@ public class RubricExecutionService {
      */
     public ValidationResultEnvelope evaluate(
             String rubricId, String semver, SubjectDto subject, IBaseResource resource, boolean persist, String correlationId) {
-        OffsetDateTime requestedAt = OffsetDateTime.now();
+        OffsetDateTime requestedAt = DateTimeUtils.now();
         return evaluate(rubricId, semver, subject, null, resource, null, persist, correlationId, requestedAt);
     }
 
@@ -183,7 +184,7 @@ public class RubricExecutionService {
                     .build());
         }
 
-        OffsetDateTime completedAt = OffsetDateTime.now();
+        OffsetDateTime completedAt = DateTimeUtils.now();
         ResultEnvelopeAssembler.AssembleOutput out =
                 envelopeAssembler.assemble(ctx, version, evaluated, checkResults, checkDurations, completedAt);
 

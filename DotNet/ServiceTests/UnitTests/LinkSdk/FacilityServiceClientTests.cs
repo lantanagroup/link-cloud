@@ -202,6 +202,57 @@ public class FacilityServiceClientTests
         Assert.Equal(204, result.StatusCode);
     }
 
+    [Fact]
+    public async System.Threading.Tasks.Task UpdateAsync_NhsnOrgIdNeverSet_LeavesTheFieldOut()
+    {
+        var body = await SendUpdateAsync(new FacilityModel { FacilityId = "facility-1", FacilityName = "Renamed" });
+
+        using var document = JsonDocument.Parse(body);
+        Assert.False(document.RootElement.TryGetProperty("nhsnOrgId", out _));
+        Assert.Equal("Renamed", document.RootElement.GetProperty("facilityName").GetString());
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task UpdateAsync_NhsnOrgIdSetToNull_SendsNull()
+    {
+        var body = await SendUpdateAsync(new FacilityModel { FacilityId = "facility-1", NhsnOrgId = null });
+
+        using var document = JsonDocument.Parse(body);
+        Assert.Equal(JsonValueKind.Null, document.RootElement.GetProperty("nhsnOrgId").ValueKind);
+    }
+
+    [Fact]
+    public async System.Threading.Tasks.Task UpdateAsync_ModelReadFromTenant_SendsTheStoredOrgId()
+    {
+        FacilityModel facility;
+        using (var getServer = new OneShotServer("{\"facilityId\":\"facility-1\",\"nhsnOrgId\":\"17150\"}"))
+        using (var getClient = CreateClient(getServer.BaseUrl))
+        {
+            var getTask = getClient.GetAsync("facility-1");
+            await getServer.WaitForRequestAsync();
+            facility = (await getTask).Body!;
+        }
+
+        facility.FacilityName = "Renamed";
+        var body = await SendUpdateAsync(facility);
+
+        Assert.Equal("17150", GetProperty(body, "nhsnOrgId"));
+    }
+
+    private static async System.Threading.Tasks.Task<string> SendUpdateAsync(FacilityModel facility)
+    {
+        using var server = new OneShotServer("{\"facilityId\":\"facility-1\"}");
+        using var client = CreateClient(server.BaseUrl);
+
+        var callTask = client.UpdateAsync("facility-1", facility);
+        var request = await server.WaitForRequestAsync();
+        await callTask;
+
+        Assert.Equal("PUT", request.Method);
+        Assert.Equal("/api/Facility/facility-1", request.Path);
+        return request.Body;
+    }
+
     private static FacilityServiceClient CreateClient(string baseUrl)
     {
         return new FacilityServiceClient(

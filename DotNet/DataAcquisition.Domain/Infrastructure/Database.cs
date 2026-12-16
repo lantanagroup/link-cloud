@@ -1,7 +1,7 @@
-﻿using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Context;
+using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Context;
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Entities;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
-using Microsoft.EntityFrameworkCore;
 
 namespace LantanaGroup.Link.DataAcquisition.Domain.Infrastructure
 {
@@ -26,9 +26,7 @@ namespace LantanaGroup.Link.DataAcquisition.Domain.Infrastructure
 
         /// <summary>
         /// Runs <paramref name="operation"/> inside a database transaction using the context's
-        /// configured execution strategy, so it is safe to use with connection-resiliency
-        /// (EnableRetryOnFailure). The whole unit is retried atomically on transient failure;
-        /// any exception rolls the transaction back and is rethrown.
+        /// configured execution strategy. The operation must tolerate replay on transient failure.
         /// </summary>
         Task ExecuteInTransactionAsync(Func<Task> operation, CancellationToken cancellationToken = default);
 
@@ -104,27 +102,9 @@ namespace LantanaGroup.Link.DataAcquisition.Domain.Infrastructure
             await _context.SaveChangesAsync(cancellationToken);
         }
 
-        public async Task ExecuteInTransactionAsync(Func<Task> operation, CancellationToken cancellationToken = default)
+        public Task ExecuteInTransactionAsync(Func<Task> operation, CancellationToken cancellationToken = default)
         {
-            var strategy = _context.Database.CreateExecutionStrategy();
-            await strategy.ExecuteAsync(async () =>
-            {
-                // Each attempt starts from a clean slate so a retry re-reads state instead of
-                // reusing entities mutated by a prior failed attempt.
-                _context.ChangeTracker.Clear();
-
-                await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
-                try
-                {
-                    await operation();
-                    await transaction.CommitAsync(cancellationToken);
-                }
-                catch
-                {
-                    await transaction.RollbackAsync(cancellationToken);
-                    throw;
-                }
-            });
+            return _context.ExecuteInTransactionAsync(_ => operation(), cancellationToken);
         }
     }
 }

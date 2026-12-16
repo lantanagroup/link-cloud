@@ -25,6 +25,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         Task<ReportScheduleModel> UpdateAsync(ReportScheduleModel model, CancellationToken cancellationToken);
 
         Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken);
+        Task<ReportScheduleModel> AddWithStatusRefreshAsync(ReportScheduleModel model, CancellationToken cancellationToken);
 
         /// <summary>Stages a status refresh request for each supplied schedule ID for the caller to persist with its changes.</summary>
         void RequestStatusRefresh(params Guid[] reportScheduleIds);
@@ -37,8 +38,9 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
         /// <param name="stuckBefore">
         /// When set, only stuck reports are returned: not finished, not soft-deleted (whatever
-        /// <paramref name="includeDeleted"/> says), and with both the reporting period end and the creation
-        /// date strictly before this moment. Pass <see cref="StuckReportRule.Cutoff"/>.
+        /// <paramref name="includeDeleted"/> says), and with the creation date strictly before this moment. A
+        /// report that is not <see cref="ScheduleStatus.New"/> also needs its reporting period end strictly
+        /// before it. Pass <see cref="StuckReportRule.Cutoff"/>.
         /// </param>
         Task<PagedConfigModel<ReportScheduleModel>> SearchAsync(
             string? facilityId, Frequency? frequency, string? reportType,
@@ -244,16 +246,28 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 new ReportScheduleStatusRefreshRequest { ReportScheduleId = scheduleId }));
         }
 
-        public async Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken)
-        {
-            using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken);
+        public Task<ReportScheduleModel> AddAsync(ReportScheduleModel model, CancellationToken cancellationToken)
+            => AddAsync(model, requestStatusRefresh: false, cancellationToken);
 
-            try
+        public Task<ReportScheduleModel> AddWithStatusRefreshAsync(ReportScheduleModel model, CancellationToken cancellationToken)
+            => AddAsync(model, requestStatusRefresh: true, cancellationToken);
+
+        private async Task<ReportScheduleModel> AddAsync(
+            ReportScheduleModel model, bool requestStatusRefresh, CancellationToken cancellationToken)
+        {
+            var scheduleId = model.Id == Guid.Empty ? Guid.NewGuid() : model.Id;
+            var createdAt = DateTime.UtcNow;
+            // An ID from the incoming request could also be used by a competing creation.
+            Func<CancellationToken, Task<bool>>? verifySucceeded = model.Id == Guid.Empty || model.GeneratedCreationId == scheduleId
+                ? token => _context.ReportSchedule.AsNoTracking().AnyAsync(schedule => schedule.Id == scheduleId, token)
+                : null;
+
+            await _context.ExecuteInTransactionAsync(async token =>
             {
                 var entity = new ReportSchedule
                 {
-                    Id = model.Id == Guid.Empty ? Guid.NewGuid() : model.Id,
-                    CreateDate = DateTime.UtcNow,
+                    Id = scheduleId,
+                    CreateDate = createdAt,
                     FacilityId = model.FacilityId,
                     ReportStartDate = model.ReportStartDate,
                     ReportEndDate = model.ReportEndDate,
@@ -273,21 +287,16 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     entity.ReportTypes.Add(new ScheduleReportType { ReportType = type });
                 }
 
-                await _context.AddAsync(entity, cancellationToken);
-                await _context.SaveChangesAsync(cancellationToken);
+                await _context.AddAsync(entity, token);
+                if (requestStatusRefresh)
+                    RequestStatusRefresh(scheduleId);
+                await _context.SaveChangesAsync(token);
 
-                await _reportPopulationManager.AddWithReportScheduleAsync(model, cancellationToken);
+                await _reportPopulationManager.AddWithReportScheduleAsync(ReportScheduleModel.FromEntity(entity), token);
+                return scheduleId;
+            }, cancellationToken, verifySucceeded: verifySucceeded);
 
-                await transaction.CommitAsync();
-
-                return await SingleAsync(r => r.Id == entity.Id);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error adding new ReportSchedule");
-                await transaction.RollbackAsync();
-                throw;
-            }
+            return await SingleAsync(schedule => schedule.Id == scheduleId, cancellationToken);
         }
 
         public async Task<PagedConfigModel<ReportScheduleModel>> SearchAsync(
@@ -302,16 +311,19 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
             if (stuckBefore.HasValue)
             {
-                // "The later of the two dates is before the cutoff" is the same as "both are before it", which
-                // needs no date arithmetic in SQL. CreateDate is stored in UTC without an offset.
+                // The same test as StuckReportRule.StuckSince, without date arithmetic in SQL. The creation date
+                // must be before the cutoff for every report. A New report is ad hoc and does not wait for its
+                // reporting period to end, so that is all it needs (LEGLINK-2045). Any other report also needs
+                // its period end before the cutoff: "the later of the two dates is before the cutoff" is the same
+                // as "both are before it". CreateDate is stored in UTC without an offset.
                 var terminalStatuses = ScheduleStatusExtensions.TerminalStatuses;
                 var cutoff = stuckBefore.Value.ToUniversalTime();
                 var cutoffUtc = cutoff.UtcDateTime;
 
                 predicate = predicate.And(q => !terminalStatuses.Contains(q.Status)
                                                && (!q.IsDeleted.HasValue || q.IsDeleted == false)
-                                               && q.ReportEndDate < cutoff
-                                               && q.CreateDate < cutoffUtc);
+                                               && q.CreateDate < cutoffUtc
+                                               && (q.Status == ScheduleStatus.New || q.ReportEndDate < cutoff));
             }
 
             if (id.HasValue)

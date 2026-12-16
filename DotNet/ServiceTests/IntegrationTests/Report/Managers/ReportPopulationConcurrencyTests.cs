@@ -1,3 +1,4 @@
+using LantanaGroup.Link.Shared.Application.Extensions;
 using System.Collections.Concurrent;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
@@ -486,7 +487,11 @@ public sealed class LocalDbReportDatabase : IAsyncDisposable
         var services = new ServiceCollection();
         services.AddLogging(logging => logging.SetMinimumLevel(LogLevel.Warning));
         services.AddDbContext<ReportDbContext>(options =>
-            options.UseSqlServer(connectionString, sql => sql.CommandTimeout(180)));
+            options.UseSqlServer(connectionString, sql =>
+            {
+                sql.CommandTimeout(180);
+                sql.EnableLinkSqlServerRetry();
+            }));
         services.AddScoped<IReportPopulationManager, ReportPopulationManager>();
         var provider = services.BuildServiceProvider();
 
