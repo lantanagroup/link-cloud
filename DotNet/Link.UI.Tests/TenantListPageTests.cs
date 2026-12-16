@@ -92,6 +92,33 @@ public class TenantListPageTests
     }
 
     [Fact]
+    public async Task An_empty_page_is_the_same_empty_list_as_no_content()
+    {
+        // Tenant answers a search that matches nothing with 200 and no records (LEGLINK-1713).
+        var facilities = Stub.Create<IFacilityServiceClient>(new Dictionary<string, Func<object?[]?, object?>>(StringComparer.Ordinal)
+        {
+            ["SearchFacilitiesPageAsync"] = _ => Task.FromResult(new LinkApiResponse<PagedConfigModel<FacilityModel>>
+            {
+                StatusCode = StatusCodes.Status200OK,
+                Body = new PagedConfigModel<FacilityModel>
+                {
+                    Records = [],
+                    Metadata = new PaginationMetadata(25, 3, 0)
+                }
+            })
+        });
+
+        var model = await Index(facilities, automation: false, scope: null, search: "nothing matches", includeDeleted: false, sortBy: "FacilityId", sortOrder: "Ascending", page: 3, pageSize: 25);
+
+        Assert.True(model.LoadedSuccessfully);
+        Assert.Empty(model.Tenants);
+        Assert.Equal(0, model.TotalCount);
+        Assert.Equal(0, model.TotalPages);
+        Assert.Equal(1, model.Page);
+        Assert.Equal("nothing matches", model.Search);
+    }
+
+    [Fact]
     public async Task An_unknown_sort_and_page_size_are_clamped_before_the_call()
     {
         object?[]? seen = null;
