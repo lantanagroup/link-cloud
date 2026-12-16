@@ -517,8 +517,9 @@ public class RubricController {
             @PathVariable String semver,
             Principal principal) {
         RubricVersion version = registry.retire(rubricId, semver, actor(principal));
+        // with the rubric's current title and owner, as a save and a publish return them
         return ResponseEntity.ok(ApiResponse.ok("Rubric version retired",
-                RubricVersionSummaryDto.from(version, objectMapper)));
+                RubricVersionSummaryDto.from(version, registry.getRubric(version.getRubricId()), objectMapper)));
     }
 
     @Operation(summary = "Delete a version that is still a DRAFT. A PUBLISHED or RETIRED version cannot be deleted. "

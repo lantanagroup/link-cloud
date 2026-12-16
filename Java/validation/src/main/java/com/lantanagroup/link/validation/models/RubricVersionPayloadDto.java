@@ -25,10 +25,16 @@ import java.util.List;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public class RubricVersionPayloadDto {
 
+    // the limits on the fields a client sets, which the settings tell the client
+    public static final int ID_MIN_LENGTH = 3;
+    public static final int ID_MAX_LENGTH = 128;
+    public static final int TITLE_MAX_LENGTH = 256;
+    public static final int OWNER_MAX_LENGTH = 128;
+
     // max sizes mirror the rubric / rubric_version column widths so oversized values fail
     // with a 400 here instead of a SQL truncation error at insert time
     @NotBlank
-    @Size(min = 3, max = 128)
+    @Size(min = ID_MIN_LENGTH, max = ID_MAX_LENGTH)
     @Pattern(regexp = "^[a-z0-9]+([.-][a-z0-9]+)*$",
             message = "must be lowercase letters/digits in segments separated by '.' or '-' (e.g. piqi.core, bundle-all-dimensions-v1)")
     private String id;
@@ -39,10 +45,10 @@ public class RubricVersionPayloadDto {
             message = "must be a semantic version like 1.2.0 (MAJOR.MINOR.PATCH, no pre-release tag)")
     private String semver;
 
-    @Size(max = 256)
+    @Size(max = TITLE_MAX_LENGTH)
     private String title;
 
-    @Size(max = 128)
+    @Size(max = OWNER_MAX_LENGTH)
     private String owner;
 
     @NotEmpty

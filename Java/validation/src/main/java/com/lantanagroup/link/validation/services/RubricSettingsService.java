@@ -3,10 +3,12 @@ package com.lantanagroup.link.validation.services;
 import com.lantanagroup.link.validation.configs.RubricDryRunConfig;
 import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
+import com.lantanagroup.link.validation.enums.RubricListColumn;
 import com.lantanagroup.link.validation.enums.RollupStrategy;
 import com.lantanagroup.link.validation.enums.ScoringPolicyType;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.RubricSettingsDto;
+import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
 import com.lantanagroup.link.validation.services.execution.executors.CustomCheckExecutor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -61,8 +63,15 @@ public class RubricSettingsService {
                 .maxCombinatorChecks(RubricDefinitionValidator.MAX_COMBINATOR_CHECKS)
                 .maxCombinatorDepth(RubricDefinitionValidator.MAX_COMBINATOR_DEPTH)
                 .maxApplicableContextEntries(ApplicableContextValidator.MAX_ENTRIES)
+                .idMinLength(RubricVersionPayloadDto.ID_MIN_LENGTH)
+                .idMaxLength(RubricVersionPayloadDto.ID_MAX_LENGTH)
+                .titleMaxLength(RubricVersionPayloadDto.TITLE_MAX_LENGTH)
+                .ownerMaxLength(RubricVersionPayloadDto.OWNER_MAX_LENGTH)
                 .checkTypes(Arrays.stream(CheckType.values()).map(this::describe).toList())
                 .dimensions(List.of(PiqiDimension.values()))
+                .dimensionDetails(Arrays.stream(PiqiDimension.values())
+                        .map(d -> new RubricSettingsDto.DimensionSetting(d, d.getLabel(), d.getDescription()))
+                        .toList())
                 .severities(List.of(Severity.values()))
                 .scoringPolicies(Arrays.stream(ScoringPolicyType.values())
                         .map(type -> new RubricSettingsDto.ScoringPolicySetting(
@@ -71,6 +80,10 @@ public class RubricSettingsService {
                 .rollups(RollupStrategy.allowedValues())
                 .matchModes(RubricDefinitionValidator.COMBINATOR_MATCH_MODES.stream().sorted().toList())
                 .fhirResourceTypes(applicableContextValidator.getFhirResourceTypes().stream().sorted().toList())
+                .rubricListColumns(Arrays.stream(RubricListColumn.values())
+                        .map(c -> new RubricSettingsDto.ListColumnSetting(c.getFieldName(), c.getLabel(),
+                                c.isFilterable(), c.isSortable(), c.isOptional()))
+                        .toList())
                 .build();
     }
 
@@ -81,6 +94,8 @@ public class RubricSettingsService {
                 type,
                 RubricDefinitionValidator.requiredDimension(type),
                 RubricDefinitionValidator.allowedParameterKeys(type).stream().sorted().toList(),
-                supported);
+                supported,
+                type.getLabel(),
+                type.getDescription());
     }
 }

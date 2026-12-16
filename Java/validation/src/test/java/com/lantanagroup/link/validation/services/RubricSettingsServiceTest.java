@@ -4,9 +4,13 @@ import ca.uhn.fhir.context.FhirContext;
 import com.lantanagroup.link.validation.configs.RubricDryRunConfig;
 import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
+import com.lantanagroup.link.validation.enums.RubricListColumn;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.RubricSettingsDto;
 import com.lantanagroup.link.validation.models.RubricSettingsDto.CheckTypeSetting;
+import com.lantanagroup.link.validation.models.RubricSettingsDto.DimensionSetting;
+import com.lantanagroup.link.validation.models.RubricSettingsDto.ListColumnSetting;
+import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
 import com.lantanagroup.link.validation.models.RubricSettingsDto.ScoringPolicySetting;
 import com.lantanagroup.link.validation.services.execution.executors.CustomCheckExecutor;
 import org.junit.jupiter.api.DisplayName;
@@ -75,6 +79,98 @@ class RubricSettingsServiceTest {
         assertThat(type(settings, CheckType.FHIRPATH).dimension()).isNull();
         assertThat(type(settings, CheckType.FHIRPATH).parameters()).containsExactly("code", "expression", "failureMessage");
         assertThat(type(settings, CheckType.FHIR_CONFORMANCE).parameters()).containsExactly("profiles");
+    }
+
+    @Test
+    @DisplayName("every check type carries a label and a description")
+    void checkTypeText() {
+        for (CheckTypeSetting setting : settings().getCheckTypes()) {
+            assertThat(setting.label()).as(setting.type() + " label").isNotBlank().isEqualTo(setting.type().getLabel());
+            assertThat(setting.description()).as(setting.type() + " description").isNotBlank()
+                    .isEqualTo(setting.type().getDescription());
+        }
+        assertThat(type(settings(), CheckType.FHIRPATH).label()).isEqualTo("FHIRPath");
+        assertThat(type(settings(), CheckType.VALUESET).label()).isEqualTo("Value set");
+    }
+
+    @Test
+    @DisplayName("each dimension is described by a code, a label and a description, in the order of the dimensions list")
+    void dimensionDetails() {
+        RubricSettingsDto settings = settings();
+
+        assertThat(settings.getDimensionDetails()).extracting(DimensionSetting::code).containsExactly(PiqiDimension.values());
+        assertThat(settings.getDimensionDetails()).extracting(DimensionSetting::code).isEqualTo(settings.getDimensions());
+        for (DimensionSetting detail : settings.getDimensionDetails()) {
+            assertThat(detail.label()).as(detail.code() + " label").isNotBlank().isEqualTo(detail.code().getLabel());
+            assertThat(detail.description()).as(detail.code() + " description").isNotBlank();
+        }
+    }
+
+    @Test
+    @DisplayName("the limits on a rubric's id, title and owner are the ones a save enforces")
+    void fieldLimits() {
+        RubricSettingsDto settings = settings();
+
+        assertThat(settings.getIdMinLength()).isEqualTo(3);
+        assertThat(settings.getIdMaxLength()).isEqualTo(128);
+        assertThat(settings.getTitleMaxLength()).isEqualTo(256);
+        assertThat(settings.getOwnerMaxLength()).isEqualTo(128);
+
+        var validator = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        assertThat(violations(validator, "a".repeat(settings.getIdMinLength()), "t", "o")).isEmpty();
+        assertThat(violations(validator, "a".repeat(settings.getIdMinLength() - 1), "t", "o")).containsExactly("id");
+        assertThat(violations(validator, "a".repeat(settings.getIdMaxLength()), "t", "o")).isEmpty();
+        assertThat(violations(validator, "a".repeat(settings.getIdMaxLength() + 1), "t", "o")).containsExactly("id");
+        assertThat(violations(validator, "abc", "t".repeat(settings.getTitleMaxLength()), "o")).isEmpty();
+        assertThat(violations(validator, "abc", "t".repeat(settings.getTitleMaxLength() + 1), "o")).containsExactly("title");
+        assertThat(violations(validator, "abc", "t", "o".repeat(settings.getOwnerMaxLength()))).isEmpty();
+        assertThat(violations(validator, "abc", "t", "o".repeat(settings.getOwnerMaxLength() + 1))).containsExactly("owner");
+    }
+
+    // the names of the id, title and owner properties a save would refuse
+    private static List<String> violations(jakarta.validation.Validator validator, String id, String title, String owner) {
+        RubricVersionPayloadDto payload = RubricVersionPayloadDto.builder().id(id).semver("1.0.0").title(title)
+                .owner(owner).dimensions(List.of(PiqiDimension.CONFORMANCE)).checks(List.of()).build();
+        return validator.validate(payload).stream().map(v -> v.getPropertyPath().toString())
+                .filter(p -> p.equals("id") || p.equals("title") || p.equals("owner")).distinct().sorted().toList();
+    }
+
+    @Test
+    @DisplayName("the rubric list's columns, in display order, with what each can do")
+    void rubricListColumns() {
+        List<ListColumnSetting> columns = settings().getRubricListColumns();
+
+        assertThat(columns).containsExactly(
+                new ListColumnSetting("rubricTitle", "Rubric", false, true, false),
+                new ListColumnSetting("dimensions", "Dimensions", true, false, true),
+                new ListColumnSetting("updatedAt", "Updated on", false, true, true),
+                new ListColumnSetting("status", "Status", true, false, true),
+                new ListColumnSetting("rubricOwner", "Owner", false, false, true),
+                new ListColumnSetting("createdAt", "Created on", false, false, true),
+                new ListColumnSetting("actions", "Actions", false, false, false));
+        assertThat(columns).hasSameSizeAs(RubricListColumn.values());
+    }
+
+    @Test
+    @DisplayName("the response, as JSON, has the fields the contract lists and no others")
+    void jsonShape() throws Exception {
+        var json = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(settings());
+
+        assertThat(json.fieldNames()).toIterable().containsExactlyInAnyOrder("dryRunRequiredForPublish",
+                "pipelineRubricId", "pipelineEnabled", "pipelineShadowEnabled", "maxChecks", "maxPayloadBytes",
+                "maxProfiles", "maxCombinatorChecks", "maxCombinatorDepth", "maxApplicableContextEntries",
+                "idMinLength", "idMaxLength", "titleMaxLength", "ownerMaxLength", "checkTypes", "dimensions",
+                "dimensionDetails", "severities", "scoringPolicies", "rollups", "matchModes", "fhirResourceTypes",
+                "rubricListColumns");
+        assertThat(json.get("checkTypes").get(0).fieldNames()).toIterable()
+                .containsExactly("type", "dimension", "parameters", "supported", "label", "description");
+        assertThat(json.get("dimensionDetails").get(0).fieldNames()).toIterable()
+                .containsExactly("code", "label", "description");
+        assertThat(json.get("rubricListColumns").get(0).fieldNames()).toIterable()
+                .containsExactly("name", "label", "isFilterable", "isSortable", "isOptional");
+        // a type that may use any dimension has none pinned: the field is there, null
+        assertThat(json.get("checkTypes").get(2).get("type").asText()).isEqualTo("FHIRPATH");
+        assertThat(json.get("checkTypes").get(2).get("dimension").isNull()).isTrue();
     }
 
     @Test
