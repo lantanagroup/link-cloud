@@ -58,11 +58,10 @@
             [attr.tabindex]="downloadBlockedReason ? '0' : null" [attr.aria-label]="downloadBlockedReason || null"
             [matTooltip]="downloadBlockedReason">
             <a class="link-button primary" role="link" [attr.href]="patientBundleUrl"
-               target="attachment-download" [attr.aria-disabled]="downloadBlockedReason ? 'true' : null">
+               [attr.aria-disabled]="downloadBlockedReason ? 'true' : null">
               <fa-icon [icon]="faDownload"></fa-icon>
               Download Patient Bundle
             </a>
-            <iframe name="attachment-download" title="Patient bundle download" hidden></iframe>
           </span>
       </div>
     </div>

@@ -135,7 +135,7 @@ test('the patient dialog downloads the report entry files as a ZIP', async ({ pa
   expect(api.unmatched).toEqual([]);
 });
 
-test('a patient bundle conflict keeps the report and patient dialog open', async ({ page, api }) => {
+test('a patient bundle conflict displays the error in the main page', async ({ page, api }) => {
   mockReportView(api, 'None', [patientEntry]);
   api.mock(`GET /api/submission/entries/${patientEntry.id}/files`, route => route.fulfill({
     status: 409,
@@ -151,9 +151,8 @@ test('a patient bundle conflict keeps the report and patient dialog open', async
   await page.getByRole('link', { name: 'Download Patient Bundle' }).click();
 
   const response = await conflict;
-  expect(response.frame().parentFrame()).toBe(page.mainFrame());
-  await expect(page.frameLocator('iframe[name="attachment-download"]').getByText('Clinical data is pending deletion.')).toBeAttached();
-  await expect(page).toHaveURL(path);
-  await expect(page.getByRole('dialog')).toBeVisible();
+  expect(response.frame()).toBe(page.mainFrame());
+  await expect(page).toHaveURL(response.url());
+  await expect(page.getByText('Clinical data is pending deletion.')).toBeVisible();
   expect(api.unmatched).toEqual([]);
 });

@@ -11,6 +11,7 @@ public class ScheduledReportListSummary
     public string FacilityId { get; set; } = string.Empty;
     public DateTime ReportStartDate { get; set; }
     public DateTime ReportEndDate { get; set; }
+    public bool Submitted => SubmitReportDateTime.HasValue;
     public DateTime? SubmitReportDateTime { get; set; }
     public List<string> ReportTypes { get; set; } = [];
     public Frequency Frequency { get; set; }

@@ -77,7 +77,8 @@ public class GetReportSummariesRetentionTests
         var result = await GetReportSummaries.Get(_loggerFactory, new DefaultHttpContext(), report, ReportId);
 
         var ok = Assert.IsType<Ok<ScheduledReportListSummary>>(result);
-        Assert.Equal(expected, ok.Value!.SubmitReportDateTime?.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ"));
+        Assert.Equal(expected is not null, ok.Value!.Submitted);
+        Assert.Equal(expected, ok.Value.SubmitReportDateTime?.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ"));
     }
 
     private static string Schedule(string retentionStatus) =>

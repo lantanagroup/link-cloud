@@ -40,9 +40,8 @@ if (config.production || process.env.NODE_ENV === 'production') {
   if (extraConnectOrigins.length) {
     console.log('Helmet connect-src extra origins:', extraConnectOrigins.join(', '));
   }
-  const apiOrigin = originFromAbsoluteUrl(config.baseApiUrl);
-  const httpHelmet = helmet(buildHelmetOptions(extraConnectOrigins, apiOrigin, { upgradeInsecureRequests: false }));
-  const httpsHelmet = helmet(buildHelmetOptions(extraConnectOrigins, apiOrigin, { upgradeInsecureRequests: true }));
+  const httpHelmet = helmet(buildHelmetOptions(extraConnectOrigins, { upgradeInsecureRequests: false }));
+  const httpsHelmet = helmet(buildHelmetOptions(extraConnectOrigins, { upgradeInsecureRequests: true }));
   app.use((req, res, next) => (req.secure ? httpsHelmet : httpHelmet)(req, res, next));
 }
 
@@ -114,14 +113,12 @@ function extraConnectOriginsFromConfig(config) {
   ]);
 }
 
-function buildHelmetOptions(extraConnectOrigins, apiOrigin, { upgradeInsecureRequests }) {
+function buildHelmetOptions(extraConnectOrigins, { upgradeInsecureRequests }) {
   return {
     contentSecurityPolicy: {
       useDefaults: true,
       directives: {
         'connect-src': ["'self'", ...extraConnectOrigins],
-        // Native attachment downloads target a frame so errors stay off the report page.
-        'frame-src': ["'self'", ...uniqueOrigins([apiOrigin])],
         'upgrade-insecure-requests': upgradeInsecureRequests ? [] : null
       }
     },
