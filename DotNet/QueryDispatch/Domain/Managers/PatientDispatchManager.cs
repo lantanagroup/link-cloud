@@ -1,15 +1,10 @@
-﻿using Confluent.Kafka;
-using KellermanSoftware.CompareNetObjects;
-using LantanaGroup.Link.QueryDispatch.Domain.Entities;
+﻿using LantanaGroup.Link.QueryDispatch.Domain.Entities;
 using LantanaGroup.Link.QueryDispatch.Presentation.Services;
-using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Extensions;
-using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
-using QueryDispatch.Application.Settings;
 using QueryDispatch.Domain.Context;
 
 namespace QueryDispatch.Domain.Managers
@@ -25,19 +20,14 @@ namespace QueryDispatch.Domain.Managers
     {
         private readonly IBaseEntityRepository<PatientDispatchEntity> _repository;
         private readonly ILogger<QueryDispatchConfigurationManager> _logger;
-        private readonly IProducer<string, AuditEventMessage> _producer;
-        private readonly CompareLogic _compareLogic;
         private readonly ISchedulerFactory _schedulerFactory;
         private readonly QueryDispatchDbContext _context;
 
-        public PatientDispatchManager(ILogger<QueryDispatchConfigurationManager> logger, IDatabase database, ISchedulerFactory schedulerFactory, IProducer<string, AuditEventMessage> producer, QueryDispatchDbContext context)
+        public PatientDispatchManager(ILogger<QueryDispatchConfigurationManager> logger, IDatabase database, ISchedulerFactory schedulerFactory, QueryDispatchDbContext context)
         {
             _repository = database.PatientDispatchRepo;
             _logger = logger;
-            _compareLogic = new CompareLogic();
-            _compareLogic.Config.MaxDifferences = 25;
             _schedulerFactory = schedulerFactory ?? throw new ArgumentNullException(nameof(schedulerFactory));
-            _producer = producer ?? throw new ArgumentNullException(nameof(producer));
             _context = context;
         }
 
@@ -55,29 +45,6 @@ namespace QueryDispatch.Domain.Managers
                 _logger.LogInformation("Created patient dispatch for patient id {PatientId} in facility {FacilityId}", HtmlInputSanitizer.Sanitize(patientDispatch.PatientId), HtmlInputSanitizer.Sanitize(patientDispatch.FacilityId));
 
                 await ScheduleService.CreateJobAndTrigger(patientDispatch, await _schedulerFactory.GetScheduler(cancellationToken), cancellationToken);
-
-                var headers = new Headers
-                    {
-                        { "X-Correlation-Id", Guid.NewGuid().ToByteArray() }
-                    };
-
-                var auditMessage = new AuditEventMessage
-                {
-                    FacilityId = patientDispatch.FacilityId,
-                    ServiceName = QueryDispatchConstants.ServiceName,
-                    Action = AuditEventType.Create,
-                    EventDate = DateTime.UtcNow,
-                    Resource = typeof(PatientDispatchEntity).Name,
-                    Notes = $"Created patient dispatch for patient id {HtmlInputSanitizer.Sanitize(patientDispatch.PatientId)} in facility {HtmlInputSanitizer.Sanitize(patientDispatch.FacilityId)}"
-                };
-
-                _producer.Produce(nameof(KafkaTopic.AuditableEventOccurred), new Message<string, AuditEventMessage>
-                {
-                    Value = auditMessage,
-                    Headers = headers
-                });
-
-                _producer.Flush();
 
                 return patientDispatch.FacilityId;
             }
@@ -102,30 +69,6 @@ namespace QueryDispatch.Domain.Managers
                     await _repository.RemoveAsync(entity);
                 }
                 _logger.LogInformation("Deleted Patient Dispatch record for patient id {PatientId} in facility {FacilityId}", HtmlInputSanitizer.Sanitize(patientId), HtmlInputSanitizer.Sanitize(facilityId));
-
-
-                var headers = new Headers
-                        {
-                            { "X-Correlation-Id", Guid.NewGuid().ToByteArray() }
-                        };
-
-                var auditMessage = new AuditEventMessage
-                {
-                    FacilityId = facilityId,
-                    ServiceName = QueryDispatchConstants.ServiceName,
-                    Action = AuditEventType.Delete,
-                    EventDate = DateTime.UtcNow,
-                    Resource = typeof(PatientDispatchEntity).Name,
-                    Notes = $"Deleted Patient Dispatch record for patient id {patientId} in facility {facilityId}"
-                };
-
-                _producer.Produce(nameof(KafkaTopic.AuditableEventOccurred), new Message<string, AuditEventMessage>
-                {
-                    Value = auditMessage,
-                    Headers = headers
-                });
-
-                _producer.Flush();
 
 
                 return true;

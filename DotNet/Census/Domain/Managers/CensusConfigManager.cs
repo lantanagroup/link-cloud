@@ -14,12 +14,22 @@ namespace LantanaGroup.Link.Census.Domain.Managers;
 public interface ICensusConfigManager
 {
     Task<IEnumerable<CensusConfigEntity>> GetAllFacilities(CancellationToken cancellationToken = default);
-    Task DeleteCensusConfigByFacilityId(string facilityId, CancellationToken cancellationToken = default);
-    Task<CensusConfigEntity?> GetCensusConfigByFacilityId(string facilityId);
-    Task<CensusConfigEntity> AddOrUpdateCensusConfig(CensusConfigModel entity, CancellationToken cancellationToken = default);
-    Task DisableFacility(string facilityId, CancellationToken cancellationToken = default);
-    Task EnableFacility(string facilityId, CancellationToken cancellationToken = default);
+    /// <returns>The configuration that was deleted, or null when the facility had none.</returns>
+    Task<CensusConfigEntity?> DeleteCensusConfigByFacilityId(string facilityId, CancellationToken cancellationToken = default);
+    Task<CensusConfigEntity?> GetCensusConfigByFacilityId(string facilityId, CancellationToken cancellationToken = default);
+    /// <returns>The configuration as saved, and whether saving it created the row or updated one.</returns>
+    Task<CensusConfigSaveResult> AddOrUpdateCensusConfig(CensusConfigModel entity, CancellationToken cancellationToken = default);
+    /// <returns>The configuration whose jobs were removed, or null when the facility had none.</returns>
+    Task<CensusConfigEntity?> DisableFacility(string facilityId, CancellationToken cancellationToken = default);
+    /// <returns>The configuration whose jobs were restored, or null when the facility had none.</returns>
+    Task<CensusConfigEntity?> EnableFacility(string facilityId, CancellationToken cancellationToken = default);
 }
+
+/// <summary>
+/// What saving a census configuration did. <see cref="Created"/> is decided inside the transaction
+/// that wrote the row, so it is true of the attempt that committed.
+/// </summary>
+public sealed record CensusConfigSaveResult(CensusConfigEntity Config, bool Created);
 
 public class CensusConfigManager : ICensusConfigManager
 {
@@ -47,22 +57,23 @@ public class CensusConfigManager : ICensusConfigManager
         return await _censusConfigRepository.GetAllAsync(cancellationToken);
     }
 
-    public async Task DeleteCensusConfigByFacilityId(string facilityId, CancellationToken cancellationToken = default)
+    public async Task<CensusConfigEntity?> DeleteCensusConfigByFacilityId(string facilityId, CancellationToken cancellationToken = default)
     {
         var existing = await _censusConfigRepository.SingleOrDefaultAsync(c => c.FacilityID == facilityId, cancellationToken);
         if (existing == null)
         {
-            return;
+            return null;
         }
         await _censusConfigRepository.DeleteAsync(existing, cancellationToken);
+        return existing;
     }
 
-    public async Task<CensusConfigEntity?> GetCensusConfigByFacilityId(string facilityId)
+    public async Task<CensusConfigEntity?> GetCensusConfigByFacilityId(string facilityId, CancellationToken cancellationToken = default)
     {
-        return await _censusConfigRepository.SingleOrDefaultAsync(c => c.FacilityID == facilityId);
+        return await _censusConfigRepository.SingleOrDefaultAsync(c => c.FacilityID == facilityId, cancellationToken);
     }
 
-    public async Task<CensusConfigEntity> AddOrUpdateCensusConfig(CensusConfigModel entity, CancellationToken cancellationToken = default)
+    public async Task<CensusConfigSaveResult> AddOrUpdateCensusConfig(CensusConfigModel entity, CancellationToken cancellationToken = default)
     {
         if (await _tenantApiService.CheckFacilityExists(entity.FacilityId, cancellationToken) == false)
         {
@@ -92,7 +103,7 @@ public class CensusConfigManager : ICensusConfigManager
                     await _censusConfigRepository.AddAsync(config, token);
                     if (config.Enabled == true)
                         await ApplyScheduleAsync(config, token);
-                    return config;
+                    return new CensusConfigSaveResult(config, Created: true);
                 }
 
                 existing.ScheduledTrigger = entity.ScheduledTrigger;
@@ -100,7 +111,7 @@ public class CensusConfigManager : ICensusConfigManager
                 existing.Enabled = entity.Enabled ?? true;
                 await _censusConfigRepository.UpdateAsync(existing, token);
                 await ApplyScheduleAsync(existing, token);
-                return existing;
+                return new CensusConfigSaveResult(existing, Created: false);
             }, cancellationToken);
         }
         catch (ScheduleUpdateException ex)
@@ -115,26 +126,29 @@ public class CensusConfigManager : ICensusConfigManager
         }
     }
 
-    public Task DisableFacility(string facilityId, CancellationToken cancellationToken = default)
+    public Task<CensusConfigEntity?> DisableFacility(string facilityId, CancellationToken cancellationToken = default)
         => SetFacilityEnabledAsync(facilityId, false, cancellationToken);
 
-    public Task EnableFacility(string facilityId, CancellationToken cancellationToken = default)
+    public Task<CensusConfigEntity?> EnableFacility(string facilityId, CancellationToken cancellationToken = default)
         => SetFacilityEnabledAsync(facilityId, true, cancellationToken);
 
-    private async Task SetFacilityEnabledAsync(string facilityId, bool enabled, CancellationToken cancellationToken)
+    private async Task<CensusConfigEntity?> SetFacilityEnabledAsync(string facilityId, bool enabled, CancellationToken cancellationToken)
     {
         try
         {
-            await _patienteventQueries.ExecuteInTransactionAsync(async token =>
+            //the configuration is handed back so the caller can say which row was acted on: it is
+            //read inside the transaction, so it is the row the change was made to.
+            return await _patienteventQueries.ExecuteInTransactionAsync<CensusConfigEntity?>(async token =>
             {
                 var existing = await _censusConfigRepository.SingleOrDefaultAsync(c => c.FacilityID == facilityId, token);
                 if (existing is null)
-                    return;
+                    return null;
 
                 existing.Enabled = enabled;
                 existing.ModifyDate = DateTime.UtcNow;
                 await _censusConfigRepository.UpdateAsync(existing, token);
                 await ApplyScheduleAsync(existing, token);
+                return existing;
             }, cancellationToken);
         }
         catch (ScheduleUpdateException ex)
