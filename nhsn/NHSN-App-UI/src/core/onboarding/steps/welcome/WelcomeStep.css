@@ -1,0 +1,181 @@
+/* Welcome screen. Container queries, not media queries: the component sits in a host page of unknown width. */
+
+.nhsn-link__welcome {
+  box-sizing: border-box;
+  min-height: 100%;
+  background: var(--nhsn-surface);
+  font-family: var(--nhsn-font);
+  color: var(--nhsn-ink);
+  container-type: inline-size;
+  /* Spare window height, shared out between the gaps so the page breathes on tall windows and still fits short ones. */
+  --welcome-x: clamp(0px, calc(100vh - 776px), 150px);
+  --welcome-section-gap: var(--s-8);
+}
+
+.nhsn-link__welcome-main {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-width: 1260px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: calc(28px + var(--welcome-x) * 0.12) var(--s-6) 0 var(--s-10);
+}
+
+.nhsn-link__welcome-main :is(h1, h2, h3, p) {
+  margin: 0;
+}
+
+.nhsn-link__welcome-main h1 {
+  font: 700 30px / 38px var(--nhsn-font);
+  text-wrap: balance;
+}
+
+.nhsn-link__welcome-main h2 {
+  margin-bottom: var(--s-1);
+  font: 700 var(--fs-card) / 28px var(--nhsn-font);
+}
+
+.nhsn-link__welcome-main h3 {
+  margin-bottom: var(--s-1);
+  font: 700 var(--fs-body) / 24px var(--nhsn-font);
+}
+
+.nhsn-link__welcome-main p {
+  font-size: var(--fs-label);
+  line-height: 23px;
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link__welcome-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-4);
+  margin-bottom: calc(var(--s-6) + var(--welcome-x) * 0.08);
+}
+
+/* The action is a text button: its padding is optical, so it lines up with the title and the right edge. */
+.nhsn-link__welcome-title-row .nhsn-link__ds-button-wrap {
+  flex: none;
+  margin: -3px -10px -3px 0;
+}
+
+.nhsn-link__welcome-main > section + section {
+  margin-top: calc(var(--welcome-section-gap) + var(--welcome-x) * 0.26);
+}
+
+.nhsn-link__welcome-main section {
+  min-width: 0;
+}
+
+.nhsn-link__welcome-expect,
+.nhsn-link__welcome-team {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--s-6) var(--s-12);
+}
+
+.nhsn-link__welcome-expect {
+  margin-top: calc(var(--s-2) + var(--welcome-x) * 0.03);
+}
+
+.nhsn-link__welcome-expect > section:last-child {
+  grid-column: 2 / 4;
+  max-width: 640px;
+}
+
+.nhsn-link__welcome-team {
+  margin-top: calc(22px + var(--welcome-x) * 0.12);
+}
+
+.nhsn-link__welcome-team > section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.nhsn-link__welcome-experts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  line-height: 21px;
+}
+
+.nhsn-link__welcome-more {
+  margin-top: auto;
+  padding-top: calc(14px + var(--welcome-x) * 0.08);
+}
+
+.nhsn-link__welcome-cta {
+  display: flex;
+  justify-content: center;
+  margin-top: calc(var(--s-4) + var(--welcome-x) * 0.28);
+  padding: var(--s-3) 0 var(--s-5);
+}
+
+@media (max-height: 783px) and (min-width: 901px) {
+  .nhsn-link__welcome {
+    --welcome-x: clamp(0px, calc(100vh - 656px), 120px);
+    --welcome-section-gap: var(--s-6);
+  }
+
+  .nhsn-link__welcome-main {
+    padding-top: calc(20px + var(--welcome-x) * 0.12);
+  }
+
+  .nhsn-link__welcome-title-row {
+    margin-bottom: calc(var(--s-4) + var(--welcome-x) * 0.08);
+  }
+
+  .nhsn-link__welcome-main p {
+    font-size: var(--fs-small);
+    line-height: 21px;
+  }
+
+  .nhsn-link__welcome-main h2 {
+    margin-bottom: 2px;
+  }
+
+  .nhsn-link__welcome-expect {
+    margin-top: calc(5px + var(--welcome-x) * 0.03);
+  }
+
+  .nhsn-link__welcome-team {
+    margin-top: calc(15px + var(--welcome-x) * 0.12);
+  }
+
+  .nhsn-link__welcome-experts {
+    margin-top: var(--s-2);
+    gap: 2px;
+  }
+
+  .nhsn-link__welcome-more {
+    padding-top: calc(var(--s-2) + var(--welcome-x) * 0.08);
+  }
+
+  .nhsn-link__welcome-cta {
+    margin-top: calc(var(--s-2) + var(--welcome-x) * 0.28);
+    padding: var(--s-2) 0 var(--s-3);
+  }
+}
+
+@container (max-width: 900px) {
+  .nhsn-link__welcome-main {
+    padding-left: var(--s-4);
+    padding-right: var(--s-4);
+  }
+
+  .nhsn-link__welcome-expect,
+  .nhsn-link__welcome-team {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nhsn-link__welcome-expect > section:last-child {
+    grid-column: auto;
+    max-width: none;
+  }
+}
