@@ -250,8 +250,12 @@ public sealed class MeasureReportPage : ReportSectionPage
     public bool JsonTooLarge { get; set; }
     public string? Json { get; set; }
     public string? JsonError { get; set; }
-    public bool CanDownloadJson { get; set; }
+    public Guid EntryId { get; set; }
+    public string? MeasureInputBlockedReason { get; set; }
+    public string? PatientBundleBlockedReason { get; set; }
 }
+
+public sealed record ReportDownloadLink(string Label, string? Url, string? BlockedReason);
 
 public sealed class MeasureReportLine
 {

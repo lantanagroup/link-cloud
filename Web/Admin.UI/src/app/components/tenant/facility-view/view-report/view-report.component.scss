@@ -93,6 +93,13 @@ $failed-status: #a1030eb3;
   margin-top: 1em;
 }
 
+.download-report-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
 @keyframes spin {
   0% {
     transform: translateY(-50%) rotate(0deg);

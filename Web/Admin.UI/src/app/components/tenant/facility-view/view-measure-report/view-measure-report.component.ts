@@ -113,6 +113,18 @@ export class ViewMeasureReportComponent implements OnInit {
       });
   }
 
+  get patientBundleBlockedReason(): string {
+    const status = this.measureReport.submissionStatus;
+    const completed = status === SubmissionStatus.Submitted || status === SubmissionStatus.NotSubmitted;
+    return this.downloadBlockedReason || (completed ? '' : 'Unavailable: this report entry has not completed.');
+  }
+
+  get patientBundleUrl(): string | null {
+    if (this.patientBundleBlockedReason) return null;
+    const entryId = encodeURIComponent(this.measureReport.id);
+    return `${this.appConfigService.config?.baseApiUrl}/submission/entries/${entryId}/files`;
+  }
+
   getReportingStatusText(status: ReportingStatus | undefined): string {
     switch (status) {
       case ReportingStatus.PatientIdentified:
@@ -142,6 +154,8 @@ export class ViewMeasureReportComponent implements OnInit {
         return 'Failed Submission';
       case SubmissionStatus.NotEligable:
         return 'Not Eligible';
+      case SubmissionStatus.NotSubmitted:
+        return 'Submission Skipped';
       default:
         return '';
     }

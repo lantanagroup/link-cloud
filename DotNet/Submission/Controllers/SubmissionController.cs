@@ -1,9 +1,8 @@
-﻿using System.Net.Http.Headers;
-using System.Text.Json;
+using System.Net.Http.Headers;
+using LantanaGroup.Link.Sdk.Clients;
+using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Extensions;
-using LantanaGroup.Link.Shared.Application.Extensions.Security;
-using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
-using LantanaGroup.Link.Shared.Application.Models.Configs;
+using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Submission.Application.Config;
 using LantanaGroup.Link.Submission.Application.Interfaces;
@@ -22,11 +21,7 @@ public class SubmissionController(
     ILogger<SubmissionController> logger,
     IOptions<SubmissionServiceConfig> config,
     PathNamingService pathNamingService,
-    IOptions<BackendAuthenticationServiceExtension.LinkBearerServiceOptions> linkBearerServiceOptions,
-    IOptions<LinkTokenServiceSettings> tokenServiceSettings,
-    ICreateSystemToken createSystemToken,
-    IHttpClientFactory httpClientFactory,
-    IOptions<ServiceRegistry> serviceRegistry,
+    IReportServiceClient reportServiceClient,
     IStorageService blobStorageService) : Controller
 {
     /**
@@ -35,17 +30,20 @@ public class SubmissionController(
      * <param name="reportId">The ID of the report to download</param>
      * <param name="external">Whether to download from external or internal (default) storage</param>
      * <param name="cancellationToken">Token that cancels the metadata read and the ZIP write.</param>
+     * <param name="allowPartial">Allows diagnostics exports to download the internal files already available for an incomplete report.</param>
      * <remarks>Gets information about the report from the report service in order to construct the directory/path for the report.
      * A report whose clinical data is pending deletion or has been removed is refused with 409, for internal and external storage alike.</remarks>
      */
     [HttpGet("{facilityId}/{reportId}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> DownloadReport(
         [FromRoute] string facilityId,
         [FromRoute] string reportId,
         [FromQuery] bool external = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool allowPartial = false)
     {
         string sanitizedFacilityId = facilityId.SanitizeAndRemove();
 
@@ -61,70 +59,58 @@ public class SubmissionController(
             return BadRequest("ReportId must not be null, empty, or white space");
         }
 
-        if (string.IsNullOrEmpty(serviceRegistry.Value?.ReportServiceApiUrl))
-        {
-            logger.LogError("Report Service API Url is missing from Service Registry.");
-            throw new Exception("Report Service API Url is missing from Service Registry.");
-        }
-
-        HttpClient client = httpClientFactory.CreateClient();
-
-        if (!linkBearerServiceOptions.Value.AllowAnonymous)
-        {
-            if (tokenServiceSettings.Value.SigningKey is null)
-                throw new Exception("Link Token Service Signing Key is missing.");
-
-            //Add link token
-            var token = await createSystemToken.ExecuteAsync(tokenServiceSettings.Value.SigningKey, 5);
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        }
-
-        string reportUrl = $"{serviceRegistry.Value.ReportServiceApiUrl.TrimEnd('/')}/schedules/{sanitizedReportId.SanitizeAndRemove()}";
-        using var reportResponse = await client.GetAsync(reportUrl, cancellationToken);
-
+        var reportResponse = await reportServiceClient.GetScheduleAsync(sanitizedReportId, cancellationToken);
         if (!reportResponse.IsSuccessStatusCode)
         {
-            logger.LogError("Report service return {StatusCode} for {ReportUrl}: {ReasonPhrase}", reportResponse.StatusCode, reportUrl.Sanitize(), reportResponse.ReasonPhrase.Sanitize());
-            return StatusCode((int)reportResponse.StatusCode, "Unable to retrieve report metadata.");
+            if (reportResponse.StatusCode == 0)
+            {
+                throw new HttpRequestException("Unable to retrieve report metadata from the Report service.");
+            }
+
+            logger.LogError("Report service returned {StatusCode} for {ReportUrl}.",
+                reportResponse.StatusCode.SanitizeForLog(), reportResponse.RequestUrl?.Sanitize());
+            return StatusCode(reportResponse.StatusCode, "Unable to retrieve report metadata.");
         }
 
-        using var jsonResponse = JsonDocument.Parse(
-            await reportResponse.Content.ReadAsStringAsync(cancellationToken));
+        var schedule = reportResponse.Body
+            ?? throw new InvalidOperationException("Report service returned an empty schedule response.");
 
         // Before anything else is read from the schedule: a scrubbed report may no longer have a payload
         // root, and that is not an error. The external copy is the same clinical data, so it is refused too.
-        var retentionStatus = ReportRetentionStatusExtensions.ReadRetentionStatus(jsonResponse.RootElement);
-        if (retentionStatus.ClinicalDataUnavailableDetail() is { } unavailableDetail)
+        if (schedule.RetentionStatus.ClinicalDataUnavailableDetail() is { } unavailableDetail)
         {
+            var retentionStatus = schedule.RetentionStatus;
             logger.LogInformation("Refused the download of report {ReportId}: retention status is {RetentionStatus}.", sanitizedReportId.Sanitize(), retentionStatus);
             return Problem(
                 detail: $"{unavailableDetail} It can no longer be downloaded.",
                 statusCode: StatusCodes.Status409Conflict);
         }
 
-        if (!jsonResponse.RootElement.TryGetProperty("payloadRootUri", out var payloadRootUri) ||
-            payloadRootUri.GetString() == null)
+        var internalDiagnosticsDownload = allowPartial && !external;
+        if (!internalDiagnosticsDownload && schedule.Status is not (ScheduleStatus.Submitted or ScheduleStatus.CompletedNotSubmitted))
+        {
+            return Problem(
+                detail: "This report has not completed.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (internalDiagnosticsDownload && string.IsNullOrWhiteSpace(schedule.PayloadRootUri))
+        {
+            return Problem(detail: "This report has no stored files available for diagnostics.",
+                statusCode: StatusCodes.Status404NotFound);
+        }
+
+        if (schedule.PayloadRootUri is null)
         {
             logger.LogError("Missing 'payloadRootUri' in the response.");
             throw new Exception("Missing 'payloadRootUri' in the response.");
         }
 
-        var payloadRoot = payloadRootUri.GetString()!;
-        var reportTypes = new List<string>();
-        if (jsonResponse.RootElement.TryGetProperty("reportTypes", out var reportTypesElement))
-        {
-            foreach (JsonElement reportTypeElement in reportTypesElement.EnumerateArray())
-            {
-                string? reportType = reportTypeElement.GetString();
-                if (reportType != null)
-                {
-                    reportTypes.Add(reportType);
-                }
-            }
-        }
+        var payloadRoot = schedule.PayloadRootUri;
+        var reportTypes = schedule.ReportTypes;
 
-        // Metadata is loaded before the body starts, so a missing container still
-        // returns an error status. The ZIP itself is written one blob at a time.
+        // The first blob is opened before the ZIP is created, so initial storage
+        // failures return an error status. Later streaming failures abort the response.
         if (external)
         {
             if (!blobStorageService.HasExternalClient())
@@ -139,6 +125,103 @@ public class SubmissionController(
             external
                 ? blobStorageService.WriteExternalAsZipAsync(reportTypes, payloadRoot, body, token)
                 : blobStorageService.WriteInternalAsZipAsync(payloadRoot, body, token));
+    }
+
+    /// <summary>
+    /// Downloads one report entry's NDJSON and MeasureReport files as a ZIP archive.
+    /// </summary>
+    /// <param name="entryId">The ID of the report entry.</param>
+    /// <param name="cancellationToken">Token that cancels metadata reads and the ZIP write.</param>
+    /// <remarks>
+    /// The entry and schedule metadata are read from the Report service. Clinical data for reports
+    /// pending deletion or already scrubbed is not downloadable.
+    /// </remarks>
+    [HttpGet("entries/{entryId}/files")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> DownloadReportEntryFiles(
+        [FromRoute] string entryId,
+        CancellationToken cancellationToken = default)
+    {
+        var sanitizedEntryId = entryId.SanitizeAndRemove();
+        if (string.IsNullOrWhiteSpace(sanitizedEntryId))
+            return BadRequest("entryId must not be null, empty, or white space");
+
+        if (!Guid.TryParse(sanitizedEntryId, out var parsedEntryId))
+            return BadRequest("Invalid Id format");
+
+        var entryResponse = await reportServiceClient.GetEntryByIdAsync(sanitizedEntryId, cancellationToken);
+        if (!entryResponse.IsSuccessStatusCode)
+        {
+            if (entryResponse.StatusCode == 0)
+                throw new HttpRequestException("Unable to retrieve report entry metadata from the Report service.");
+
+            logger.LogError("Report service returned {StatusCode} for report entry {EntryId}.",
+                entryResponse.StatusCode.SanitizeForLog(), parsedEntryId.SanitizeForLog());
+            return StatusCode(entryResponse.StatusCode, "Unable to retrieve report entry metadata.");
+        }
+
+        var entry = entryResponse.Body
+            ?? throw new InvalidOperationException("Report service returned an empty report entry response.");
+
+        var reportResponse = await reportServiceClient.GetScheduleAsync(entry.ReportScheduleId.ToString(), cancellationToken);
+        if (!reportResponse.IsSuccessStatusCode)
+        {
+            if (reportResponse.StatusCode == 0)
+                throw new HttpRequestException("Unable to retrieve report metadata from the Report service.");
+
+            logger.LogError("Report service returned {StatusCode} for report {ReportId}.",
+                reportResponse.StatusCode.SanitizeForLog(), entry.ReportScheduleId.SanitizeForLog());
+            return StatusCode(reportResponse.StatusCode, "Unable to retrieve report metadata.");
+        }
+
+        var schedule = reportResponse.Body
+            ?? throw new InvalidOperationException("Report service returned an empty schedule response.");
+
+        if (schedule.RetentionStatus.ClinicalDataUnavailableDetail() is { } unavailableDetail)
+        {
+            logger.LogInformation("Refused the download of report entry {EntryId}: retention status is {RetentionStatus}.",
+                parsedEntryId.SanitizeForLog(), schedule.RetentionStatus.SanitizeForLog());
+            return Problem(
+                detail: $"{unavailableDetail} It can no longer be downloaded.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (entry.SubmissionStatus is not (SubmissionStatus.Submitted or SubmissionStatus.NotSubmitted))
+        {
+            return Problem(
+                detail: "This report entry has not completed.",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (schedule.PayloadRootUri is null)
+        {
+            logger.LogError("Missing 'payloadRootUri' for report {ReportId}.", entry.ReportScheduleId.SanitizeForLog());
+            throw new InvalidOperationException("Missing 'payloadRootUri' in the report response.");
+        }
+
+        var blobNames = new[] { entry.AggregateReportBlobName }
+            .Concat(entry.MeasureReports.Select(measureReport => measureReport.MeasureReportFileName))
+            .Where(blobName => !string.IsNullOrWhiteSpace(blobName))
+            .Select(blobName => blobName!)
+            .Where(blobName =>
+                blobName.EndsWith(".ndjson", StringComparison.OrdinalIgnoreCase) ||
+                blobName.EndsWith(".mr", StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (blobNames.Length == 0)
+            return NotFound("No downloadable files are available for this report entry.");
+
+        if (!blobStorageService.HasInternalClient())
+            throw new InvalidOperationException("Not configured for internal blob storage.");
+
+        var payloadRoot = schedule.PayloadRootUri;
+        return new ZipAttachmentResult($"{entry.PatientId}.zip", (body, token) =>
+            blobStorageService.WriteReportEntryAsZipAsync(payloadRoot, blobNames, body, token));
     }
 
     /// <summary>
@@ -165,9 +248,7 @@ public class SubmissionController(
                 FileName = _fileName
             }.ToString();
 
-            // ZipArchive finalizes with a synchronous write. Build the file first,
-            // then copy it to the response so Kestrel never sees that write.
-            await SubmissionZipResponse.CopyToAsync(response.Body, _write, context.HttpContext.RequestAborted);
+            await SubmissionZipResponse.CopyToAsync(response.BodyWriter, _write, context.HttpContext.RequestAborted);
         }
     }
 }

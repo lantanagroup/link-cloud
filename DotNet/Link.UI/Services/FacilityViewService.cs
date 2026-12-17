@@ -661,7 +661,7 @@ public sealed class FacilityViewService
             CanAbort = FacilityViewRules.CanAbort(schedule.Status, deleted),
             CanCleanUp = FacilityViewRules.CanCleanUp(schedule.Status, deleted),
             CanRestore = FacilityViewRules.CanRestore(schedule.Status, deleted),
-            CanDownload = ReportsRules.CanDownload(deleted, schedule.PayloadRootUri),
+            DownloadBlockedReason = ReportsRules.ReportDownloadBlockedReason(schedule),
             StuckSince = schedule.StuckSince is DateTimeOffset stuck
                 ? FacilityViewRules.When(stuck.UtcDateTime)
                 : string.Empty

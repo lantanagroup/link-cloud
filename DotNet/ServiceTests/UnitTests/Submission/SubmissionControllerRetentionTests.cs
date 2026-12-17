@@ -1,9 +1,9 @@
-using System.Net;
-using System.Text;
+using System.Text.Json;
+using LantanaGroup.Link.Sdk.ApiClient;
+using LantanaGroup.Link.Sdk.Clients;
+using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Extensions;
-using LantanaGroup.Link.Shared.Application.Extensions.Security;
-using LantanaGroup.Link.Shared.Application.Interfaces.Services.Security.Token;
-using LantanaGroup.Link.Shared.Application.Models.Configs;
+using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Submission.Application.Config;
 using LantanaGroup.Link.Submission.Application.Interfaces;
 using LantanaGroup.Link.Submission.Application.Services;
@@ -59,12 +59,12 @@ public class SubmissionControllerRetentionTests
     }
 
     [Theory]
-    [InlineData(",\"retentionStatus\":\"None\"")]
-    [InlineData("")]
-    public async Task DownloadReport_ClinicalDataAvailable_IsNotRefused(string retentionStatusJson)
+    [InlineData(ScheduleStatus.Submitted, ",\"retentionStatus\":\"None\"")]
+    [InlineData(ScheduleStatus.CompletedNotSubmitted, "")]
+    public async Task DownloadReport_ClinicalDataAvailable_IsNotRefused(ScheduleStatus status, string retentionStatusJson)
     {
         var harness = new Harness(
-            $"{{\"id\":\"{ReportId}\",\"payloadRootUri\":\"root\",\"reportTypes\":[\"ACH\"]{retentionStatusJson}}}");
+            $"{{\"id\":\"{ReportId}\",\"status\":{(int)status},\"payloadRootUri\":\"root\",\"reportTypes\":[\"ACH\"]{retentionStatusJson}}}");
         harness.Storage.Setup(s => s.HasInternalClient()).Returns(true);
 
         var result = await harness.Controller.DownloadReport("facility-1", ReportId);
@@ -72,6 +72,89 @@ public class SubmissionControllerRetentionTests
         // The ZIP result, which writes the archive when the response is executed.
         Assert.IsNotType<ObjectResult>(result);
         harness.Storage.Verify(s => s.HasInternalClient(), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DownloadReport_IncompleteReport_ReturnsConflict(bool external)
+    {
+        var harness = new Harness(
+            $"{{\"id\":\"{ReportId}\",\"status\":{(int)ScheduleStatus.New},\"payloadRootUri\":\"root\"}}");
+
+        var result = await harness.Controller.DownloadReport("facility-1", ReportId, external);
+
+        Assert.Equal("This report has not completed.", AssertConflict(result).Detail);
+        harness.Storage.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DownloadReport_PartialOption_OnlyAllowsInternalDownloads(bool external)
+    {
+        var harness = new Harness("""{"status":"EndOfPeriod","payloadRootUri":"root"}""");
+        harness.Storage.Setup(s => s.HasInternalClient()).Returns(true);
+
+        var result = await harness.Controller.DownloadReport("facility-1", ReportId, external, allowPartial: true);
+
+        if (external)
+        {
+            Assert.Equal("This report has not completed.", AssertConflict(result).Detail);
+            harness.Storage.VerifyNoOtherCalls();
+        }
+        else
+        {
+            Assert.IsNotType<ObjectResult>(result);
+            harness.Storage.Verify(s => s.HasInternalClient(), Times.Once);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task DownloadReport_PartialOption_WithMissingPayloadRoot_Returns404(string? payloadRootUri)
+    {
+        var harness = new Harness(JsonSerializer.Serialize(new
+        {
+            status = "EndOfPeriod",
+            payloadRootUri
+        }));
+
+        var result = await harness.Controller.DownloadReport(
+            "facility-1", ReportId, external: false, allowPartial: true);
+
+        var objectResult = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status404NotFound, objectResult.StatusCode);
+        var problem = Assert.IsType<ProblemDetails>(objectResult.Value);
+        Assert.Equal(StatusCodes.Status404NotFound, problem.Status);
+        Assert.Equal("This report has no stored files available for diagnostics.", problem.Detail);
+        harness.Storage.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData("PendingDeletion")]
+    [InlineData("Scrubbed")]
+    public async Task DownloadReport_PartialOption_StillBlocksRetention(string retentionStatus)
+    {
+        var harness = new Harness($$"""{"status":"EndOfPeriod","payloadRootUri":"root","retentionStatus":"{{retentionStatus}}"}""");
+
+        AssertConflict(await harness.Controller.DownloadReport("facility-1", ReportId, allowPartial: true));
+        harness.Storage.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task DownloadReport_ReportServiceFailure_PropagatesStatusCode()
+    {
+        var harness = new Harness(
+            $"{{\"id\":\"{ReportId}\",\"payloadRootUri\":\"root\",\"reportTypes\":[\"ACH\"]}}",
+            StatusCodes.Status503ServiceUnavailable);
+
+        var result = await harness.Controller.DownloadReport("facility-1", ReportId);
+
+        var status = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status503ServiceUnavailable, status.StatusCode);
     }
 
     private static ProblemDetails AssertConflict(IActionResult result)
@@ -85,9 +168,20 @@ public class SubmissionControllerRetentionTests
 
     private sealed class Harness
     {
-        public Harness(string scheduleJson)
+        public Harness(string scheduleJson, int responseStatus = StatusCodes.Status200OK)
         {
             var config = Options.Create(new SubmissionServiceConfig());
+            var reportClient = new Mock<IReportServiceClient>();
+            reportClient
+                .Setup(client => client.GetScheduleAsync(
+                    It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()))
+                .ReturnsAsync(new LinkApiResponse<ReportScheduleApiModel>
+                {
+                    StatusCode = responseStatus,
+                    Body = JsonSerializer.Deserialize<ReportScheduleApiModel>(scheduleJson,
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+                });
+
             var services = new ServiceCollection();
             services.AddLogging();
             services.AddControllers();
@@ -96,11 +190,7 @@ public class SubmissionControllerRetentionTests
                 NullLogger<SubmissionController>.Instance,
                 config,
                 new PathNamingService(config, NullLogger<PathNamingService>.Instance),
-                Options.Create(new BackendAuthenticationServiceExtension.LinkBearerServiceOptions { AllowAnonymous = true }),
-                Options.Create(new LinkTokenServiceSettings()),
-                new Mock<ICreateSystemToken>().Object,
-                new StubHttpClientFactory(scheduleJson),
-                Options.Create(new ServiceRegistry { ReportServiceUrl = "http://report/" }),
+                reportClient.Object,
                 Storage.Object)
             {
                 ControllerContext = new ControllerContext
@@ -113,19 +203,5 @@ public class SubmissionControllerRetentionTests
         public SubmissionController Controller { get; }
 
         public Mock<IStorageService> Storage { get; } = new();
-    }
-
-    private sealed class StubHttpClientFactory(string scheduleJson) : IHttpClientFactory
-    {
-        public HttpClient CreateClient(string name) => new(new StubHandler(scheduleJson));
-    }
-
-    private sealed class StubHandler(string scheduleJson) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(scheduleJson, Encoding.UTF8, "application/json")
-            });
     }
 }

@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.IO.Pipelines;
 using System.Text;
 using LantanaGroup.Link.Submission.Application.Services;
 using Task = System.Threading.Tasks.Task;
@@ -8,6 +9,22 @@ namespace UnitTests.Submission;
 [Trait("Category", "UnitTests")]
 public class SubmissionZipWriterTests
 {
+    [Fact]
+    public async Task WriteAsync_FirstBlobOpenFailsWithoutWritingResponseBytes()
+    {
+        var failure = new IOException("Blob unavailable");
+        async IAsyncEnumerable<SubmissionZipWriter.Entry> Entries()
+        {
+            yield return new SubmissionZipWriter.Entry("a.ndjson", _ => Task.FromException<Stream>(failure));
+        }
+
+        await using var destination = new SyncWriteForbiddenStream();
+        var actual = await Assert.ThrowsAsync<IOException>(() =>
+            SubmissionZipWriter.WriteAsync(destination, Entries(), CancellationToken.None));
+
+        Assert.Same(failure, actual);
+        Assert.Empty(destination.ToArray());
+    }
     [Fact]
     public async Task WriteAsync_OpensTheNextBlobOnlyAfterThePreviousStreamIsDisposed()
     {
@@ -93,11 +110,18 @@ public class SubmissionZipWriterTests
     public async Task CopyToAsync_WritesTheResponseAsynchronously()
     {
         await using var destination = new SyncWriteForbiddenStream();
-
-        await SubmissionZipResponse.CopyToAsync(
-            destination,
-            (file, token) => SubmissionZipWriter.WriteAsync(file, OneEntry(), token),
-            CancellationToken.None);
+        var responsePipe = PipeWriter.Create(destination, new StreamPipeWriterOptions(leaveOpen: true));
+        try
+        {
+            await SubmissionZipResponse.CopyToAsync(
+                responsePipe,
+                (file, token) => SubmissionZipWriter.WriteAsync(file, OneEntry(), token),
+                CancellationToken.None);
+        }
+        finally
+        {
+            responsePipe.Complete();
+        }
 
         using var zip = new ZipArchive(new MemoryStream(destination.ToArray()), ZipArchiveMode.Read);
         Assert.Equal("a.ndjson", Assert.Single(zip.Entries).Name);

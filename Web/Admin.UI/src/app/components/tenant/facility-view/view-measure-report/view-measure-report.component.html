@@ -31,19 +31,7 @@
       </div>
       <div class="data-label">
         Patient
-        <span class="data-value selectable-value">{{measureReport.patientId}}
-          <!-- A disabled button leaves the tab order, so the wrapper takes focus and carries the reason when
-               the report's clinical data is pending deletion or has been removed. -->
-          <span style="display: inline-block;" data-testid="download-measure-eval-input-control"
-                [attr.tabindex]="downloadBlockedReason ? '0' : null"
-                [attr.aria-label]="downloadBlockedReason || null"
-                [matTooltip]="downloadBlockedReason">
-            <button type="button" class="link-button primary" [disabled]="!!downloadBlockedReason"
-                    [attr.aria-label]="downloadBlockedReason || null" (click)="downloadReport()">
-              <fa-icon [icon]="faDownload"></fa-icon>
-              Download Measure Eval Input
-            </button>
-          </span></span>
+        <span class="data-value selectable-value">{{measureReport.patientId}} </span>
       </div>
 
       <div class="data-label">
@@ -53,6 +41,28 @@
       <div class="data-label">
         Submission Status
         <span class="data-value">{{getSubmissionStatusText(measureReport.submissionStatus)}}</span>
+      </div>
+      <div class="data-label">
+        <!-- A disabled button leaves the tab order, so the wrapper takes focus and carries the reason when
+                         the report's clinical data is pending deletion or has been removed. -->
+          <span style="display: inline-block; margin-right: 10px;" data-testid="download-measure-eval-input-control"
+            [attr.tabindex]="downloadBlockedReason ? '0' : null" [attr.aria-label]="downloadBlockedReason || null"
+            [matTooltip]="downloadBlockedReason">
+            <button type="button" class="link-button primary" [disabled]="!!downloadBlockedReason"
+              [attr.aria-label]="downloadBlockedReason || null" (click)="downloadReport()">
+              <fa-icon [icon]="faDownload"></fa-icon>
+              Download Measure Eval Input
+            </button>
+          </span>
+          <span style="display: inline-block;" data-testid="download-report-entry-files-control"
+            [attr.tabindex]="patientBundleBlockedReason ? '0' : null" [attr.aria-label]="patientBundleBlockedReason || null"
+            [matTooltip]="patientBundleBlockedReason">
+            <a class="link-button primary patient-bundle-download" role="link" [attr.href]="patientBundleUrl"
+               [attr.aria-disabled]="patientBundleBlockedReason ? 'true' : null">
+              <fa-icon [icon]="faDownload"></fa-icon>
+              Download Patient Bundle
+            </a>
+          </span>
       </div>
     </div>
     <div class="right-pane" style="display: flex; align-items: center;">
