@@ -212,7 +212,7 @@ export function RouterProvider({baseUrl, history, user, onRouteChange, onDirtyCh
     };
   }, []);
 
-  const href = useCallback((target: RouteTarget) => build(target, baseUrl), [baseUrl]);
+  const href = useCallback((target: RouteTarget) => history.href(build(target, baseUrl)), [history, baseUrl]);
 
   const value = useMemo<RouterContextValue | null>(
     () => (route ? {route, navigating, navigate, href, registerLeaveGuard, setDirty: setDirtyState} : null),

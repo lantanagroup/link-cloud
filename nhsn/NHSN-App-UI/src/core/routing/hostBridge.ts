@@ -1,5 +1,14 @@
-import {HOST_EVENT, NAVIGATION_OUTCOME, ROUTE_ID, ROUTING_MODE, type NavigationOutcome, type RoutingMode} from './constants';
-import {createMemoryHistory, createPathHistory, type HistoryAdapter} from './history';
+import {
+  DEFAULT_EMBED_BASE_URL,
+  HOST_EVENT,
+  NAVIGATION_OUTCOME,
+  ROOT_BASE_URL,
+  ROUTE_ID,
+  ROUTING_MODE,
+  type NavigationOutcome,
+  type RoutingMode
+} from './constants';
+import {createHashHistory, createMemoryHistory, createPathHistory, type HistoryAdapter} from './history';
 import {build} from './paths';
 import type {RouteChange, RouterHandle} from './RouterProvider';
 
@@ -29,12 +38,27 @@ export function createHostBridge(element: HTMLElement): HostBridge {
   };
 }
 
-/** Anything other than `memory` is the default, path routing. */
+/** The embed's `routing` attribute. `path` and `memory` only when asked for; anything else is hash (see createHashHistory). */
 export function routingMode(attribute: string | null): RoutingMode {
-  return attribute === ROUTING_MODE.MEMORY ? ROUTING_MODE.MEMORY : ROUTING_MODE.PATH;
+  if (attribute === ROUTING_MODE.PATH || attribute === ROUTING_MODE.MEMORY) {
+    return attribute;
+  }
+  return ROUTING_MODE.HASH;
+}
+
+/** The embed's base when the host sets no `baseurl`. */
+export function defaultEmbedBaseUrl(mode: RoutingMode): string {
+  return mode === ROUTING_MODE.HASH ? ROOT_BASE_URL : DEFAULT_EMBED_BASE_URL;
 }
 
 /** Memory mode starts at the component's root and never reads or writes the window URL. */
 export function createHistory(mode: RoutingMode, baseUrl: string): HistoryAdapter {
-  return mode === ROUTING_MODE.MEMORY ? createMemoryHistory(build({id: ROUTE_ID.ROOT}, baseUrl)) : createPathHistory();
+  switch (mode) {
+    case ROUTING_MODE.MEMORY:
+      return createMemoryHistory(build({id: ROUTE_ID.ROOT}, baseUrl));
+    case ROUTING_MODE.HASH:
+      return createHashHistory();
+    default:
+      return createPathHistory();
+  }
 }
