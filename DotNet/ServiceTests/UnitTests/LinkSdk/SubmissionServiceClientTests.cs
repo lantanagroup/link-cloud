@@ -13,6 +13,28 @@ namespace UnitTests.LinkSdk;
 [Trait("Category", "UnitTests")]
 public class SubmissionServiceClientTests
 {
+    [Fact]
+    public async Task CopyDiagnosticSubmissionAsync_RequestsPartialInternalFiles()
+    {
+        using var http = new HttpTest();
+        http.RespondWith("zip");
+        using var client = new SubmissionServiceClient(
+            Options.Create(new ServiceRegistry { SubmissionServiceUrl = "http://link.test" }),
+            Options.Create(new BackendAuthenticationServiceExtension.LinkBearerServiceOptions { AllowAnonymous = true }),
+            Options.Create(new LinkTokenServiceSettings { SigningKey = "test" }),
+            new Mock<ICreateSystemToken>().Object);
+        using var destination = new MemoryStream();
+
+        var result = await client.CopyDiagnosticSubmissionAsync("facility-1", "report-1", destination);
+
+        http.ShouldHaveCalled("http://link.test/api/Submission/facility-1/report-1*")
+            .WithQueryParam("allowPartial", "true")
+            .WithQueryParam("external", "false")
+            .Times(1);
+        Assert.True(result.IsSuccess);
+        Assert.Equal("zip", System.Text.Encoding.UTF8.GetString(destination.ToArray()));
+    }
+
     [Theory]
     [InlineData(200)]
     [InlineData(409)]

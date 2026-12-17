@@ -88,6 +88,62 @@ public class SubmissionControllerRetentionTests
         harness.Storage.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DownloadReport_PartialOption_OnlyAllowsInternalDownloads(bool external)
+    {
+        var harness = new Harness("""{"status":"EndOfPeriod","payloadRootUri":"root"}""");
+        harness.Storage.Setup(s => s.HasInternalClient()).Returns(true);
+
+        var result = await harness.Controller.DownloadReport("facility-1", ReportId, external, allowPartial: true);
+
+        if (external)
+        {
+            Assert.Equal("This report has not completed.", AssertConflict(result).Detail);
+            harness.Storage.VerifyNoOtherCalls();
+        }
+        else
+        {
+            Assert.IsNotType<ObjectResult>(result);
+            harness.Storage.Verify(s => s.HasInternalClient(), Times.Once);
+        }
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task DownloadReport_PartialOption_WithMissingPayloadRoot_Returns404(string? payloadRootUri)
+    {
+        var harness = new Harness(JsonSerializer.Serialize(new
+        {
+            status = "EndOfPeriod",
+            payloadRootUri
+        }));
+
+        var result = await harness.Controller.DownloadReport(
+            "facility-1", ReportId, external: false, allowPartial: true);
+
+        var objectResult = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(StatusCodes.Status404NotFound, objectResult.StatusCode);
+        var problem = Assert.IsType<ProblemDetails>(objectResult.Value);
+        Assert.Equal(StatusCodes.Status404NotFound, problem.Status);
+        Assert.Equal("This report has no stored files available for diagnostics.", problem.Detail);
+        harness.Storage.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData("PendingDeletion")]
+    [InlineData("Scrubbed")]
+    public async Task DownloadReport_PartialOption_StillBlocksRetention(string retentionStatus)
+    {
+        var harness = new Harness($$"""{"status":"EndOfPeriod","payloadRootUri":"root","retentionStatus":"{{retentionStatus}}"}""");
+
+        AssertConflict(await harness.Controller.DownloadReport("facility-1", ReportId, allowPartial: true));
+        harness.Storage.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task DownloadReport_ReportServiceFailure_PropagatesStatusCode()
     {

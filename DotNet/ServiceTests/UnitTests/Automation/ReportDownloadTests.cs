@@ -173,6 +173,10 @@ public class ReportDownloadTests
             CancellationToken cancellationToken = default) =>
             _copy(destination, cancellationToken);
 
+        public Task<SubmissionDownloadResult> CopyDiagnosticSubmissionAsync(
+            string facilityId, string reportId, Stream destination, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
         public Task<SubmissionDownloadResult> CopyReportEntryFilesAsync(
             Guid entryId, Stream destination, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

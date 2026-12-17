@@ -30,17 +30,20 @@ public class SubmissionController(
      * <param name="reportId">The ID of the report to download</param>
      * <param name="external">Whether to download from external or internal (default) storage</param>
      * <param name="cancellationToken">Token that cancels the metadata read and the ZIP write.</param>
+     * <param name="allowPartial">Allows diagnostics exports to download the internal files already available for an incomplete report.</param>
      * <remarks>Gets information about the report from the report service in order to construct the directory/path for the report.
      * A report whose clinical data is pending deletion or has been removed is refused with 409, for internal and external storage alike.</remarks>
      */
     [HttpGet("{facilityId}/{reportId}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> DownloadReport(
         [FromRoute] string facilityId,
         [FromRoute] string reportId,
         [FromQuery] bool external = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromQuery] bool allowPartial = false)
     {
         string sanitizedFacilityId = facilityId.SanitizeAndRemove();
 
@@ -83,11 +86,18 @@ public class SubmissionController(
                 statusCode: StatusCodes.Status409Conflict);
         }
 
-        if (schedule.Status is not (ScheduleStatus.Submitted or ScheduleStatus.CompletedNotSubmitted))
+        var internalDiagnosticsDownload = allowPartial && !external;
+        if (!internalDiagnosticsDownload && schedule.Status is not (ScheduleStatus.Submitted or ScheduleStatus.CompletedNotSubmitted))
         {
             return Problem(
                 detail: "This report has not completed.",
                 statusCode: StatusCodes.Status409Conflict);
+        }
+
+        if (internalDiagnosticsDownload && string.IsNullOrWhiteSpace(schedule.PayloadRootUri))
+        {
+            return Problem(detail: "This report has no stored files available for diagnostics.",
+                statusCode: StatusCodes.Status404NotFound);
         }
 
         if (schedule.PayloadRootUri is null)

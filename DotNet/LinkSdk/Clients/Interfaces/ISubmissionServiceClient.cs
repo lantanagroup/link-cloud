@@ -26,6 +26,10 @@ public interface ISubmissionServiceClient
         bool external = true,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Streams available internal report files for diagnostics, including files from incomplete reports.</summary>
+    Task<SubmissionDownloadResult> CopyDiagnosticSubmissionAsync(
+        string facilityId, string reportId, Stream destination, CancellationToken cancellationToken = default);
+
     /// <summary>Streams a report entry's ZIP into <paramref name="destination"/> on success.</summary>
     Task<SubmissionDownloadResult> CopyReportEntryFilesAsync(
         Guid entryId, Stream destination, CancellationToken cancellationToken = default);

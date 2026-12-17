@@ -48,6 +48,12 @@ public class SubmissionServiceClient : LinkApiClientBase, ISubmissionServiceClie
         CopyZipAsync(() => Request($"Submission/{facilityId}/{reportId}")
             .SetQueryParam("external", external.ToString().ToLowerInvariant()), destination, cancellationToken);
 
+    public Task<SubmissionDownloadResult> CopyDiagnosticSubmissionAsync(
+        string facilityId, string reportId, Stream destination, CancellationToken cancellationToken = default) =>
+        CopyZipAsync(() => Request($"Submission/{facilityId}/{reportId}")
+            .SetQueryParam("external", "false")
+            .SetQueryParam("allowPartial", "true"), destination, cancellationToken);
+
     public Task<SubmissionDownloadResult> CopyReportEntryFilesAsync(
         Guid entryId, Stream destination, CancellationToken cancellationToken = default) =>
         CopyZipAsync(() => Request($"Submission/entries/{entryId}/files"), destination, cancellationToken);
