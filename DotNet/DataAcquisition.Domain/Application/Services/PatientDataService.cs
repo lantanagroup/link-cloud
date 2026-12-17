@@ -498,12 +498,13 @@ public class PatientDataService : IPatientDataService
         // default retry limit until it is loaded.
         FhirQueryConfigurationModel? fhirQueryConfiguration = null;
 
+        // The notes loaded from the database are replaced; this collection gathers the notes added by this
+        // execution, which the success and failure handlers below both save.
+        log.Notes = new List<string>();
+
         try
         {
             ValidateLogQueries(log, request.facilityId);
-
-            // The notes loaded from the database are replaced; this collection gathers the notes added by this execution.
-            log.Notes = new List<string>();
 
             if (log.IsCensus)
             {
@@ -884,8 +885,9 @@ public class PatientDataService : IPatientDataService
     }
 
     /// <summary>
-    /// Records the outcome of a FHIR OperationOutcome response: 404 and 410 complete the log, a 403 or a second 401
-    /// marks it AccessDenied, and anything else is retried.
+    /// Records the outcome of a FHIR OperationOutcome response: 404 and 410 on a read complete the log, 404 and 410
+    /// on a search mark it MaxRetriesReached without a retry, a 403 or a second 401 marks it AccessDenied, and
+    /// anything else is retried. See dev-docs/data-acquisition-id-batching.md.
     /// </summary>
     private async Task RecordFhirOutcomeAsync(DataAcquisitionLogModel log,
                                               OpOutcomeException ex,
@@ -901,10 +903,21 @@ public class PatientDataService : IPatientDataService
 
         string? newNote = null;
 
-        if (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+        if (ex.StatusCode is (HttpStatusCode.NotFound or HttpStatusCode.Gone) && !ex.IsSearch)
         {
             log.Status = RequestStatus.Completed;
             log.CompletionDate = DateTime.UtcNow;
+        }
+        else if (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+        {
+            // FHIR answers a search that matches nothing with 200 and an empty bundle, so a 404 or 410 on a
+            // search means that the server rejected the request, and the same request gets the same answer.
+            log.RetryAttempts = (log.RetryAttempts ?? 0) + 1;
+            log.Status = RequestStatus.MaxRetriesReached;
+            log.CompletionDate = DateTime.UtcNow;
+            newNote = $"[{DateTime.UtcNow}] {OutcomeNotePrefix(ex.StatusCode)} on a search for {resourceTypes}. " +
+                      "Not retried: a search that finds nothing answers 200, so the FHIR server rejected the " +
+                      "request. See application logs for details.";
         }
         else if (ex.StatusCode == HttpStatusCode.Forbidden)
         {
@@ -956,9 +969,24 @@ public class PatientDataService : IPatientDataService
             CompletionTimeMilliseconds = log.CompletionTimeMilliseconds,
             TraceId = log.TraceId,
             ExecutionDate = log.ExecutionDate,
-            NewNotes = newNote != null ? [newNote] : null,
+            NewNotes = WithExecutionNotes(log, newNote),
             Status = log.Status,
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// The notes this execution added to <paramref name="log"/>, followed by <paramref name="outcomeNote"/>,
+    /// or null when there are none.
+    /// </summary>
+    private static List<string>? WithExecutionNotes(DataAcquisitionLogModel log, string? outcomeNote)
+    {
+        var notes = new List<string>(log.Notes ?? []);
+        if (outcomeNote != null)
+        {
+            notes.Add(outcomeNote);
+        }
+
+        return notes.Count > 0 ? notes : null;
     }
 
     /// <summary>
@@ -989,7 +1017,7 @@ public class PatientDataService : IPatientDataService
             RetryAttempts = log.RetryAttempts,
             ExecutionDate = log.ExecutionDate,
             Status = log.Status,
-            NewNotes = [newNote],
+            NewNotes = WithExecutionNotes(log, newNote),
             CompletionDate = log.CompletionDate,
             CompletionTimeMilliseconds = log.CompletionTimeMilliseconds,
             TraceId = log.TraceId
@@ -1036,7 +1064,7 @@ public class PatientDataService : IPatientDataService
             CompletionTimeMilliseconds = log.CompletionTimeMilliseconds,
             TraceId = log.TraceId,
             ExecutionDate = log.ExecutionDate,
-            NewNotes = [newNote],
+            NewNotes = WithExecutionNotes(log, newNote),
             Status = log.Status,
         }, cancellationToken);
     }

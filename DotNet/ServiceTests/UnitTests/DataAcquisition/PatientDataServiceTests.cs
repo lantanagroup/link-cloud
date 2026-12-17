@@ -1972,6 +1972,157 @@ public class PatientDataServiceTests
     private static OpOutcomeException OutcomeWithStatus(HttpStatusCode status) =>
         new("OperationOutcome encountered", new FhirOperationException(status.ToString(), status));
 
+    private const string ExecutionNote = "[note] HTTP NotFound returned for Search operation.";
+
+    // A queued Observation search whose FHIR call adds a note to the log, as FhirApiService does, then throws.
+    private void ArrangeQueuedObservationSearchThatFails(int? retryAttempts, int? maxRetries, Exception fhirException)
+    {
+        var log = new DataAcquisitionLog
+        {
+            Id = 1,
+            FacilityId = "facilityId",
+            PatientId = "patient-1",
+            CorrelationId = "corr-1",
+            Status = RequestStatus.Queued,
+            RetryAttempts = retryAttempts,
+            FhirQueries = new List<FhirQuery>
+            {
+                new FhirQuery
+                {
+                    QueryType = FhirQueryType.Search,
+                    FhirQueryResourceTypes = new List<FhirQueryResourceType>
+                    {
+                        new FhirQueryResourceType { ResourceType = ResourceType.Observation }
+                    },
+                    QueryParameters = new List<string> { "patient=Patient/patient-1" },
+                    ResourceReferenceTypes = new List<ResourceReferenceType>()
+                }
+            }
+        };
+
+        _mockLogQueries
+            .Setup(q => q.GetAsync(1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                var model = DataAcquisitionLogModel.FromDomain(log);
+                model.Notes = ["[stored] A note saved by an earlier execution."];
+                return model;
+            });
+
+        _mockFhirQueryQueries
+            .Setup(m => m.GetByFacilityIdAsync("facilityId", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FhirQueryConfigurationModel
+            {
+                FacilityId = "facilityId",
+                FhirServerBaseUrl = "http://example.com",
+                MaxRetries = maxRetries
+            });
+
+        _mockLogManager
+            .Setup(q => q.TrySetLogStatusAsync(1, It.IsAny<List<RequestStatus>>(), RequestStatus.Processing, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        _mockFhirApiService
+            .Setup(x => x.ExecuteSearch(
+                It.IsAny<DataAcquisitionLogModel>(),
+                It.IsAny<FhirQueryModel>(),
+                It.IsAny<FhirQueryConfigurationModel>(),
+                It.IsAny<ResourceType>(),
+                It.IsAny<DiscoveredReferenceAccumulator>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<DataAcquisitionLogModel, FhirQueryModel, FhirQueryConfigurationModel, ResourceType, DiscoveredReferenceAccumulator?, CancellationToken>(
+                (model, _, _, _, _, _) => model.Notes!.Add(ExecutionNote))
+            .ThrowsAsync(fhirException);
+
+        _mockLogManager
+            .Setup(manager => manager.UpdateAsync(It.IsAny<UpdateDataAcquisitionLogModel>(), It.IsAny<CancellationToken>()))
+            .Callback<UpdateDataAcquisitionLogModel, CancellationToken>((m, _) => _capturedUpdate = m)
+            .Returns(Task.CompletedTask);
+    }
+
+    private static OpOutcomeException SearchOutcomeWithStatus(HttpStatusCode status) =>
+        new("OperationOutcome encountered", new FhirOperationException(status.ToString(), status), isSearch: true);
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Gone)]
+    public async Task ExecuteLogRequest_SearchNotFoundOrGone_SetsMaxRetriesReachedWithoutRetry(HttpStatusCode status)
+    {
+        ArrangeQueuedObservationSearchThatFails(retryAttempts: null, maxRetries: 5, SearchOutcomeWithStatus(status));
+
+        await _service.ExecuteLogRequest(new AcquisitionRequest(1, "facilityId"), CancellationToken.None);
+
+        Assert.NotNull(_capturedUpdate);
+        Assert.Equal(RequestStatus.MaxRetriesReached, _capturedUpdate.Status);
+        Assert.Equal(1, _capturedUpdate.RetryAttempts);
+        Assert.NotNull(_capturedUpdate.CompletionDate);
+        Assert.Contains($"(HTTP {status}) on a search for Observation. Not retried", _capturedUpdate.NewNotes!.Last());
+    }
+
+    [Fact]
+    public async Task ExecuteLogRequest_SearchOutcome_SavesExecutionNotesBeforeTheOutcomeNote()
+    {
+        ArrangeQueuedObservationSearchThatFails(retryAttempts: null, maxRetries: 5, SearchOutcomeWithStatus(HttpStatusCode.NotFound));
+
+        await _service.ExecuteLogRequest(new AcquisitionRequest(1, "facilityId"), CancellationToken.None);
+
+        Assert.NotNull(_capturedUpdate?.NewNotes);
+        Assert.Equal(2, _capturedUpdate.NewNotes.Count);
+        Assert.Equal(ExecutionNote, _capturedUpdate.NewNotes[0]);
+        Assert.Contains("Not retried", _capturedUpdate.NewNotes[1]);
+    }
+
+    [Fact]
+    public async Task ExecuteLogRequest_ReadNotFound_StillCompletesTheLog()
+    {
+        ArrangeQueuedCoverageReadThatFails(retryAttempts: null, maxRetries: 5, OutcomeWithStatus(HttpStatusCode.NotFound));
+
+        await _service.ExecuteLogRequest(new AcquisitionRequest(1, "facilityId"), CancellationToken.None);
+
+        Assert.NotNull(_capturedUpdate);
+        Assert.Equal(RequestStatus.Completed, _capturedUpdate.Status);
+        Assert.Null(_capturedUpdate.NewNotes);
+    }
+
+    [Fact]
+    public async Task ExecuteLogRequest_Throttled_SavesExecutionNotes()
+    {
+        ArrangeQueuedObservationSearchThatFails(retryAttempts: null, maxRetries: 5,
+                                                new TooManyRequestsException("throttled", TimeSpan.FromSeconds(30)));
+
+        await _service.ExecuteLogRequest(new AcquisitionRequest(1, "facilityId"), CancellationToken.None);
+
+        Assert.NotNull(_capturedUpdate?.NewNotes);
+        Assert.Equal(ExecutionNote, _capturedUpdate.NewNotes[0]);
+        Assert.Contains("Throttled (429)", _capturedUpdate.NewNotes[1]);
+    }
+
+    [Fact]
+    public async Task ExecuteLogRequest_UnexpectedFailure_SavesExecutionNotes()
+    {
+        ArrangeQueuedObservationSearchThatFails(retryAttempts: null, maxRetries: 5, new InvalidOperationException("boom"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _service.ExecuteLogRequest(new AcquisitionRequest(1, "facilityId"), CancellationToken.None));
+
+        Assert.NotNull(_capturedUpdate?.NewNotes);
+        Assert.Equal(ExecutionNote, _capturedUpdate.NewNotes[0]);
+        Assert.Contains("Error encountered. Retrying.", _capturedUpdate.NewNotes[1]);
+    }
+
+    [Fact]
+    public async Task ExecuteLogRequest_FailsBeforeExecution_DoesNotSaveStoredNotesAgain()
+    {
+        ArrangeQueuedObservationSearchThatFails(retryAttempts: null, maxRetries: 5, new InvalidOperationException("unused"));
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            _service.ExecuteLogRequest(new AcquisitionRequest(1, "otherFacility"), CancellationToken.None));
+
+        Assert.NotNull(_capturedUpdate?.NewNotes);
+        var note = Assert.Single(_capturedUpdate.NewNotes);
+        Assert.DoesNotContain("[stored]", note);
+    }
+
     [Fact]
     public async Task ExecuteLogRequest_Forbidden_IsTerminalOnTheFirstOccurrence()
     {

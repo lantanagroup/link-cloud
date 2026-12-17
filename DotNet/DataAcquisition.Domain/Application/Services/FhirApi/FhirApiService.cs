@@ -52,6 +52,7 @@ public class FhirApiService : IFhirApiService
     private readonly ILocationMappingService _locationMappingService;
     private readonly IAuthenticationRetrievalService? _authenticationRetrievalService;
     private readonly int _searchPageSize;
+    private readonly int _maxQueryStringLength;
 
     public FhirApiService(
         IReferenceResourcesManager referenceResourceManager,
@@ -73,6 +74,8 @@ public class FhirApiService : IFhirApiService
         _resourceCache = resourceCache;
         _locationMappingService = locationMappingService;
         _searchPageSize = fhirSearchSettings?.Value.ResolvePageSize() ?? FhirSearchSettings.DefaultPageSize;
+        _maxQueryStringLength = fhirSearchSettings?.Value.ResolveMaxQueryStringLength() ??
+                                FhirSearchSettings.DefaultMaxQueryStringLength;
     }
 
     #region Interface Implementation
@@ -218,9 +221,13 @@ public class FhirApiService : IFhirApiService
                 batchSize = int.MaxValue;
             }
             var resourceIdsToAcquire = fhirQuery.IdQueryParameterValues.ToList();
-            for (int batchStart = 0; batchStart < resourceIdsToAcquire.Count; batchStart += batchSize)
+            var queryLengthLimit = QueryStringLengthLimit(fhirQuery);
+            var maxIdsLength = queryLengthLimit == int.MaxValue
+                ? int.MaxValue
+                : queryLengthLimit - "_id=".Length;
+            var idBatches = FhirSearchLimits.ChunkByEncodedLength(resourceIdsToAcquire, batchSize, maxIdsLength);
+            foreach (var batchIds in idBatches)
             {
-                var batchIds = resourceIdsToAcquire.Skip(batchStart).Take(batchSize);
                 var searchParams = BuildSearchParams([$"_id={string.Join(',', batchIds)}"]);
                 var ids = await ExecutePagingSearch(log, fhirQuery, searchParams, fhirQueryConfiguration, resourceType, referenceAccumulator, cancellationToken);
                 resourceIds.AddRange(ids);
@@ -229,7 +236,11 @@ public class FhirApiService : IFhirApiService
         }
         else
         {
-            var parameterBatches = FhirSearchLimits.SplitOversizedIdParameters(fhirQuery.QueryParameters);
+            var queryLengthLimit = QueryStringLengthLimit(fhirQuery);
+            var parameterBatches = FhirSearchLimits.SplitOversizedIdParameters(
+                fhirQuery.QueryParameters,
+                FhirSearchLimits.MaxIdsPerParameter,
+                queryLengthLimit == int.MaxValue ? 0 : queryLengthLimit);
             foreach (var batch in parameterBatches)
             {
                 var searchParams = BuildSearchParams(batch);
@@ -390,8 +401,32 @@ public class FhirApiService : IFhirApiService
                                log.Id.SanitizeForLog(),
                                log.FacilityId.SanitizeForLog(),
                                note.SanitizeForLog());
-            throw new OpOutcomeException(note, ex);
+            throw new OpOutcomeException(note, ex, isSearch: true);
         }
+    }
+
+    /// <summary>
+    /// The longest query string the search parameters of <paramref name="fhirQuery"/> may use, after room for
+    /// the <c>_count</c> parameter that <see cref="ApplySearchPageSize"/> adds. A POST search sends its
+    /// parameters in the body, so it has no limit (<see cref="int.MaxValue"/>).
+    /// See dev-docs/data-acquisition-id-batching.md.
+    /// </summary>
+    private int QueryStringLengthLimit(FhirQueryModel fhirQuery)
+    {
+        if (fhirQuery.QueryType == FhirQueryType.SearchPost)
+        {
+            return int.MaxValue;
+        }
+
+        var hasCount = fhirQuery.QueryParameters?.Any(parameter =>
+            parameter.StartsWith("_count=", StringComparison.OrdinalIgnoreCase)) == true;
+        if (hasCount)
+        {
+            return _maxQueryStringLength;
+        }
+
+        var pageSize = fhirQuery.Paged is > 0 ? fhirQuery.Paged.Value : _searchPageSize;
+        return _maxQueryStringLength - $"&_count={pageSize}".Length;
     }
 
     private async Task UpdateResourceMappingsAsync(

@@ -90,4 +90,144 @@ public class FhirSearchParameterBatcherTests
         Assert.Single(batches);
         Assert.Empty(batches[0]);
     }
+
+    // Epic ids are 45 characters. With "%2C" between them, 42 fit in a 2,048-character value and 43 do not.
+    private static List<string> EpicLikeIds(int count) => Enumerable
+        .Range(1, count)
+        .Select(i => $"e{i:D4}".PadRight(45, 'A'))
+        .ToList();
+
+    [Fact]
+    public void ChunkByEncodedLength_LongIds_CutsAtTheLengthLimit()
+    {
+        var ids = EpicLikeIds(100);
+
+        var batches = FhirSearchLimits.ChunkByEncodedLength(ids, maxValues: 100, maxEncodedLength: 2048);
+
+        Assert.Equal(new[] { 42, 42, 16 }, batches.Select(batch => batch.Length));
+        Assert.All(batches, batch => Assert.True(EncodedValueLength(batch) <= 2048));
+        Assert.Equal(ids, batches.SelectMany(batch => batch));
+    }
+
+    [Fact]
+    public void ChunkByEncodedLength_ShortIds_CutsAtTheCountLimit()
+    {
+        var ids = Enumerable
+            .Range(1, 250)
+            .Select(i => $"id-{i}")
+            .ToList();
+
+        var batches = FhirSearchLimits.ChunkByEncodedLength(ids, maxValues: 100, maxEncodedLength: 2048);
+
+        Assert.Equal(new[] { 100, 100, 50 }, batches.Select(batch => batch.Length));
+        Assert.Equal(ids, batches.SelectMany(batch => batch));
+    }
+
+    [Fact]
+    public void ChunkByEncodedLength_IdLongerThanTheLimit_GoesInABatchOfItsOwn()
+    {
+        var longId = new string('x', 60);
+        List<string> ids = ["a", longId, "b"];
+
+        var batches = FhirSearchLimits.ChunkByEncodedLength(ids, maxValues: 10, maxEncodedLength: 50);
+
+        Assert.Equal(3, batches.Count);
+        Assert.Equal(new[] { longId }, batches[1]);
+        Assert.Equal(ids, batches.SelectMany(batch => batch));
+    }
+
+    [Fact]
+    public void ChunkByEncodedLength_CountsEncodedCharacters()
+    {
+        // "a/b" encodes to "a%2Fb" (5 characters); two of them with "%2C" between are 13 characters.
+        List<string> ids = ["a/b", "c/d", "e/f"];
+
+        var batches = FhirSearchLimits.ChunkByEncodedLength(ids, maxValues: 10, maxEncodedLength: 13);
+
+        Assert.Equal(new[] { 2, 1 }, batches.Select(batch => batch.Length));
+    }
+
+    [Fact]
+    public void ChunkByEncodedLength_NoIds_ReturnsNoBatches()
+    {
+        var batches = FhirSearchLimits.ChunkByEncodedLength([], maxValues: 10, maxEncodedLength: 100);
+
+        Assert.Empty(batches);
+    }
+
+    [Fact]
+    public void EncodedQueryLength_EncodesValuesAndCountsSeparators()
+    {
+        List<string> parameters = ["_id=a,b", "_count=10"];
+
+        // "_id=a%2Cb" (9) + "&" (1) + "_count=10" (9)
+        Assert.Equal(19, FhirSearchLimits.EncodedQueryLength(parameters));
+    }
+
+    [Fact]
+    public void Split_QueryStringOverTheLengthLimit_SplitsTheLongestParameter()
+    {
+        var encounters = EpicLikeIds(60)
+            .Select(id => $"Encounter/{id}")
+            .ToList();
+        List<string> parameters = ["patient=Patient/p-1", $"encounter={string.Join(',', encounters)}"];
+
+        var batches = FhirSearchLimits.SplitOversizedIdParameters(parameters, maxIds: 100, maxQueryStringLength: 2048);
+
+        Assert.True(batches.Count > 1);
+        Assert.All(batches, batch =>
+        {
+            Assert.Contains("patient=Patient/p-1", batch);
+            Assert.True(FhirSearchLimits.EncodedQueryLength(batch) <= 2048);
+        });
+        var sentEncounters = batches
+            .SelectMany(batch => batch.Single(p => p.StartsWith("encounter=")).Split('=')[1].Split(','))
+            .ToList();
+        Assert.Equal(encounters, sentEncounters);
+    }
+
+    [Fact]
+    public void Split_TwoLongParameters_EveryBatchFitsAndEveryPairIsSent()
+    {
+        var encounters = EpicLikeIds(30);
+        var ids = EpicLikeIds(30)
+            .Select(id => $"x{id}")
+            .ToList();
+        List<string> parameters = [$"encounter={string.Join(',', encounters)}", $"_id={string.Join(',', ids)}"];
+
+        var batches = FhirSearchLimits.SplitOversizedIdParameters(parameters, maxIds: 100, maxQueryStringLength: 1000);
+
+        Assert.All(batches, batch => Assert.True(FhirSearchLimits.EncodedQueryLength(batch) <= 1000));
+        var pairs = batches
+            .SelectMany(batch =>
+                from encounter in batch[0].Split('=')[1].Split(',')
+                from id in batch[1].Split('=')[1].Split(',')
+                select (encounter, id))
+            .ToList();
+        Assert.Equal(30 * 30, pairs.Count);
+        Assert.Equal(pairs.Count, pairs.Distinct().Count());
+    }
+
+    [Fact]
+    public void Split_NoLengthLimit_KeepsCountOnlyBehavior()
+    {
+        List<string> parameters = [$"_id={string.Join(',', EpicLikeIds(100))}"];
+
+        var batches = FhirSearchLimits.SplitOversizedIdParameters(parameters, maxIds: 100);
+
+        Assert.Single(batches);
+    }
+
+    [Fact]
+    public void Split_SingleValueOverTheLimit_IsSentAsItIs()
+    {
+        List<string> parameters = [$"_id={new string('x', 3000)}"];
+
+        var batches = FhirSearchLimits.SplitOversizedIdParameters(parameters, maxIds: 100, maxQueryStringLength: 2048);
+
+        Assert.Equal(parameters, Assert.Single(batches));
+    }
+
+    private static int EncodedValueLength(IEnumerable<string> values) =>
+        Uri.EscapeDataString(string.Join(',', values)).Length;
 }
