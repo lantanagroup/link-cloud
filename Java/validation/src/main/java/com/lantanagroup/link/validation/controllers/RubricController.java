@@ -1,6 +1,7 @@
 package com.lantanagroup.link.validation.controllers;
 
 import com.fasterxml.jackson.core.JacksonException;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -34,6 +35,7 @@ import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.records.RubricSearchResult;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
+import com.lantanagroup.link.validation.utils.Sha256;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -46,6 +48,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -230,9 +233,51 @@ public class RubricController {
 
     @Operation(summary = "How this service treats rubrics: the limits and values a definition must keep to, whether "
             + "publishing requires a dry run, and which rubric the reporting pipeline uses")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "304", description = "If-None-Match holds the ETag of the settings as they are now, so the caller's copy is current")
+    })
     @GetMapping("/$settings")
-    public ResponseEntity<ApiResponse<RubricSettingsDto>> getSettings() {
-        return ResponseEntity.ok(ApiResponse.ok("Rubric settings fetched successfully", settings.getSettings()));
+    public ResponseEntity<ApiResponse<RubricSettingsDto>> getSettings(
+            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch)
+            throws JsonProcessingException {
+        RubricSettingsDto current = settings.getSettings();
+        // the ETag is the hash of the settings alone, so it moves only when a setting does, not with the timestamp
+        String etag = "\"" + Sha256.hex(objectMapper.writeValueAsString(current)) + "\"";
+        if (etagMatches(ifNoneMatch, etag)) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).build();
+        }
+        return ResponseEntity.ok().eTag(etag)
+                .body(ApiResponse.ok("Rubric settings fetched successfully", current));
+    }
+
+    // True when the If-None-Match header names the current ETag: any of the tags it lists, as a strong or weak tag or
+    // bare, or "*". The weak comparison is the one HTTP uses for a conditional read.
+    static boolean etagMatches(String ifNoneMatch, String etag) {
+        if (ifNoneMatch == null || ifNoneMatch.isBlank()) {
+            return false;
+        }
+        if ("*".equals(ifNoneMatch.trim())) {
+            return true;
+        }
+        String current = unquoteTag(etag);
+        for (String tag : ifNoneMatch.split(",")) {
+            if (unquoteTag(tag).equals(current)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String unquoteTag(String tag) {
+        String t = tag.trim();
+        if (t.startsWith("W/")) {
+            t = t.substring(2);
+        }
+        if (t.length() >= 2 && t.startsWith("\"") && t.endsWith("\"")) {
+            t = t.substring(1, t.length() - 1);
+        }
+        return t;
     }
 
     @Operation(summary = "Get a rubric with all its versions (each with status and per-version metadata)")
