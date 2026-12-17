@@ -147,6 +147,36 @@ public class ParallelRunSafetyTests
     }
 
     [Fact]
+    public void Runs_that_share_an_eight_hex_prefix_still_get_different_imported_ids()
+    {
+        var first = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var second = Guid.Parse("11111111-2222-2222-2222-222222222222");
+        var firstTag = ImportedResourceRunScope.RunTag(first);
+        var secondTag = ImportedResourceRunScope.RunTag(second);
+
+        firstTag.Should().Be(first.ToString("N"));
+        secondTag.Should().Be(second.ToString("N"));
+        firstTag.Should().NotBe(secondTag);
+
+        var firstCopy = IsolateCopy(SharedBundle, firstTag);
+        var secondCopy = IsolateCopy(SharedBundle, secondTag);
+        firstCopy.Paths.Should().NotIntersectWith(secondCopy.Paths);
+        firstCopy.PatientId.Should().NotBe(secondCopy.PatientId);
+
+        // A UUID original id plus the full run id is over the 64-character FHIR limit,
+        // so the scoped id is the run id plus a hash of the original.
+        const string longOriginal = "11111111-1111-1111-1111-111111111111";
+        var firstScoped = ImportedResourceRunScope.ScopeLogicalId(firstTag, longOriginal);
+        var secondScoped = ImportedResourceRunScope.ScopeLogicalId(secondTag, longOriginal);
+        firstScoped.Should().NotBe(secondScoped);
+        firstScoped.Should().StartWith(firstTag + "-");
+        secondScoped.Should().StartWith(secondTag + "-");
+        firstScoped.Length.Should().Be(firstTag.Length + 1 + 12);
+        secondScoped.Length.Should().Be(secondTag.Length + 1 + 12);
+        firstScoped.Length.Should().BeLessThanOrEqualTo(ImportedResourceRunScope.MaxLogicalIdLength);
+    }
+
+    [Fact]
     public void An_absolute_reference_to_another_server_keeps_its_id()
     {
         const string bundle = """

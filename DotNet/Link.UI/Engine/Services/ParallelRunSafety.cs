@@ -123,7 +123,7 @@ internal static class ImportedResourceRunScope
 {
     public const int MaxLogicalIdLength = 64;
 
-    public static string RunTag(Guid runId) => runId.ToString("N")[..8];
+    public static string RunTag(Guid runId) => runId.ToString("N");
 
     public static string ScopeLogicalId(string runTag, string originalId)
     {
