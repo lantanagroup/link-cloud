@@ -8,14 +8,17 @@ import {
 } from '../../../../interfaces/validation/rubric.interface';
 import { MultiSelectComponent } from '../../../core/multi-select/multi-select.component';
 import { PillSelectComponent, SelectOption } from '../../../core/pill-select/pill-select.component';
-import { dimensionLabel, rollupLabel, scoringTypeLabel } from '../../rubric-display';
+import { rollupLabel, scoringTypeLabel } from '../../rubric-display';
 import { DEFAULT_DIMENSIONS, issuesFor, RubricIssue } from '../../rubric-draft';
+import { dimensionDescription, dimensionName } from '../../rubric-v2-shared/settings-labels';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { NumericScoringComponent } from '../numeric-scoring/numeric-scoring.component';
 import { hasRollup, isNumericScoring, rollups, scoringTypes, withScoringType } from '../state/scoring';
 
 /** The service's limits, used when its settings could not be read. */
 const MAX_TAG = 128;
+const DEFAULT_TITLE_MAX = 256;
+const DEFAULT_OWNER_MAX = 128;
 const DEFAULT_MAX_ENTRIES = 50;
 
 type ContextList = 'fhirResources' | 'workflowTags';
@@ -44,7 +47,9 @@ export class OverviewCardComponent {
   readonly definitionChange = output<IRubricDefinition>();
 
   protected readonly text = RUBRIC_V2_TEXT.overview;
-  protected readonly dimensionLabel = dimensionLabel;
+  /** The service's limits on the title and owner; the service refuses longer ones. */
+  protected readonly titleMax = computed(() => this.settings()?.titleMaxLength ?? DEFAULT_TITLE_MAX);
+  protected readonly ownerMax = computed(() => this.settings()?.ownerMaxLength ?? DEFAULT_OWNER_MAX);
   protected readonly maxTag = MAX_TAG;
   /** Why the typed tag was not added; cleared as soon as the user types again. */
   protected readonly tagError = signal<string | null>(null);
@@ -60,6 +65,15 @@ export class OverviewCardComponent {
     return this.allDimensions().map(id => ({ id, on: used.has(id) }));
   });
   protected readonly selectedDimensions = computed(() => this.definition().dimensions);
+
+  protected dimensionLabel(dimension: RubricDimension): string {
+    return dimensionName(dimension, this.settings());
+  }
+
+  /** What the dimension measures, shown when its chip is hovered. */
+  protected dimensionHint(dimension: RubricDimension): string {
+    return dimensionDescription(dimension, this.settings()) ?? '';
+  }
   protected readonly resources = computed(() => this.definition().applicableContext?.fhirResources ?? []);
   protected readonly tags = computed(() => this.definition().applicableContext?.workflowTags ?? []);
   /** The service's resource types, plus any the rubric lists that the service does not, so they can be removed. */

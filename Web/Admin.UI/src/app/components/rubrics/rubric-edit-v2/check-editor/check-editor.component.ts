@@ -8,11 +8,11 @@ import {
   RubricDimension,
   RubricSeverity
 } from '../../../../interfaces/validation/rubric.interface';
-import { SelectOption } from '../../../core/pill-select/pill-select.component';
 import { SelectComponent } from '../../../core/select/select.component';
-import { dimensionLabel } from '../../rubric-display';
+import { severityLabel } from '../../rubric-display';
 import { issuesFor, requiredDimension, RubricIssue } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
+import { checkTypeOption, dimensionName, dimensionOption } from '../../rubric-v2-shared/settings-labels';
 import { checkTypes, DEFAULT_MAX_DEPTH, severities, withCheckType } from '../state/checks';
 import { CheckParametersComponent } from './check-parameters.component';
 
@@ -53,20 +53,27 @@ export class CheckEditorComponent {
   readonly addDimension = output<RubricDimension>();
 
   protected readonly text = RUBRIC_V2_TEXT.checks;
-  protected readonly dimensionLabel = dimensionLabel;
   protected readonly types = computed(() => checkTypes(this.settings()));
   protected readonly severities = computed(() => severities(this.settings()));
   protected readonly pinned = computed(() => requiredDimension(this.check().type, this.settings()));
   /** The supported types, plus the check's own when the service no longer lists it, so the field can show it. */
-  protected readonly typeOptions = computed(() => withOwn(this.types(), this.check().type).map(asOption));
+  protected readonly typeOptions = computed(() => withOwn(this.types(), this.check().type).map(type => checkTypeOption(type, this.settings())));
+  /** The types a condition of a combined value set may have, named as the service names them. */
+  protected readonly conditionTypeOptions = computed(() => this.types().map(type => checkTypeOption(type, this.settings())));
   /** The rubric's dimensions, plus the check's own when the rubric does not score it. */
   protected readonly dimensionSelectOptions = computed(() => withOwn(this.dimensions(), this.check().dimension)
-    .map(dimension => ({ value: dimension, label: dimensionLabel(dimension) })));
-  protected readonly severityOptions = computed(() => withOwn(this.severities(), this.check().severityOverride).map(asOption));
+    .map(dimension => dimensionOption(dimension, this.settings())));
+  /** The service sends severities as codes only, so their names are the local ones (rubric-display.ts). */
+  protected readonly severityOptions = computed(() => withOwn(this.severities(), this.check().severityOverride)
+    .map(severity => ({ value: severity, label: severityLabel(severity) })));
   protected readonly missingDimension = computed(() => {
     const own = this.check().dimension;
     return own && !this.dimensions().includes(own) ? own : null;
   });
+  protected dimensionLabel(dimension: RubricDimension): string {
+    return dimensionName(dimension, this.settings());
+  }
+
   protected readonly enabled = computed(() => this.check().enabled !== false);
   protected readonly maxDepth = computed(() => this.settings()?.maxCombinatorDepth || DEFAULT_MAX_DEPTH);
   protected readonly maxConditions = computed(() => this.settings()?.maxCombinatorChecks || 20);
@@ -108,8 +115,4 @@ export class CheckEditorComponent {
 
 function withOwn<T extends string>(list: readonly T[], own: T | null | undefined): T[] {
   return own && !list.includes(own) ? [...list, own] : [...list];
-}
-
-function asOption<T extends string>(value: T): SelectOption<T> {
-  return { value, label: value };
 }

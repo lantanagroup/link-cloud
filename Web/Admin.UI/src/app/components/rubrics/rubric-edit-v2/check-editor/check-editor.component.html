@@ -62,7 +62,7 @@
 
   <rb-check-parameters [type]="check().type" [parameters]="check().parameters" [readOnly]="readOnly()" [issues]="shown()"
                        [maxDepth]="maxDepth()" [maxConditions]="maxConditions()" [maxProfiles]="maxProfiles()" [ownerId]="check().id"
-                       [types]="types()" [uid]="uid()" (parametersChange)="setParameters($event)" />
+                       [typeOptions]="conditionTypeOptions()" [uid]="uid()" (parametersChange)="setParameters($event)" />
 
   @if (shown().length) {
     <div class="problems" role="alert">@for (problem of shown(); track $index) { <p class="err">{{ problem.message }}</p> }</div>

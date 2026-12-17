@@ -69,12 +69,25 @@ const SETTINGS: IRubricSettings = {
   maxCombinatorDepth: 2,
   maxApplicableContextEntries: 50,
   checkTypes: [
-    { type: 'FHIR_CONFORMANCE', dimension: 'CONFORMANCE', parameters: ['profiles'], supported: true },
-    { type: 'FHIRPATH', parameters: ['expression', 'failureMessage', 'code'], supported: true },
-    { type: 'COMPLETENESS', dimension: 'COMPLETENESS', parameters: ['expression', 'failureMessage', 'code'], supported: true },
-    { type: 'VALUESET', dimension: 'TERMINOLOGY', parameters: ['path', 'valueSet', 'system', 'matchMode', 'checks'], supported: true }
+    { type: 'FHIR_CONFORMANCE', dimension: 'CONFORMANCE', parameters: ['profiles'], supported: true,
+      label: 'FHIR conformance', description: 'Validates a resource against FHIR profiles.' },
+    { type: 'FHIRPATH', parameters: ['expression', 'failureMessage', 'code'], supported: true,
+      label: 'FHIRPath', description: 'Evaluates a FHIRPath expression against the resource.' },
+    { type: 'COMPLETENESS', dimension: 'COMPLETENESS', parameters: ['expression', 'failureMessage', 'code'], supported: true,
+      label: 'Completeness', description: 'Checks that expected data is present, using a FHIRPath expression.' },
+    { type: 'VALUESET', dimension: 'TERMINOLOGY', parameters: ['path', 'valueSet', 'system', 'matchMode', 'checks'], supported: true,
+      label: 'Value set', description: 'Checks that a code is in a value set.' }
   ],
   dimensions: ['CONFORMANCE', 'TERMINOLOGY', 'COMPLETENESS', 'PLAUSIBILITY', 'CURRENCY'],
+  dimensionDetails: [
+    { code: 'CONFORMANCE', label: 'Conformance', description: 'Data follows the structure and rules of the FHIR profiles it claims.' },
+    { code: 'TERMINOLOGY', label: 'Terminology', description: 'Codes come from the expected code systems and value sets.' },
+    { code: 'COMPLETENESS', label: 'Completeness', description: 'Required and expected data is present.' },
+    { code: 'PLAUSIBILITY', label: 'Plausibility', description: 'Values are believable and consistent with each other.' },
+    { code: 'CURRENCY', label: 'Currency', description: 'Data is recent enough to be relied on.' }
+  ],
+  titleMaxLength: 256,
+  ownerMaxLength: 128,
   severities: DEFAULT_SEVERITIES,
   scoringPolicies: DEFAULT_SCORING_POLICIES,
   rollups: DEFAULT_ROLLUPS,

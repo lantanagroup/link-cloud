@@ -16,7 +16,7 @@ describe('CheckParametersComponent', () => {
     fixture.componentRef.setInput('type', type);
     fixture.componentRef.setInput('parameters', parameters);
     fixture.componentRef.setInput('uid', 'p');
-    fixture.componentRef.setInput('types', ['FHIRPATH', 'VALUESET']);
+    fixture.componentRef.setInput('typeOptions', [{ value: 'FHIRPATH', label: 'FHIRPath' }, { value: 'VALUESET', label: 'Value set' }]);
     Object.entries(inputs).forEach(([name, value]) => fixture.componentRef.setInput(name, value));
     changes = [];
     fixture.componentInstance.parametersChange.subscribe(value => {

@@ -37,14 +37,27 @@ describe('CheckEditorComponent', () => {
     (el().querySelector(selector) as HTMLButtonElement).click();
     fixture.detectChanges();
     const items = Array.from(document.querySelectorAll('.app-select-panel [mat-menu-item]')) as HTMLButtonElement[];
-    items.find(item => item.textContent?.trim() === label)!.click();
+    // an option shows its name, and under it the service's description when there is one
+    items.find(item => item.querySelector('.option-label')?.textContent?.trim() === label)!.click();
     fixture.detectChanges();
   }
+
+  it('names the types and describes them as the service settings do', () => {
+    create({ settings: { checkTypes: [
+      { type: 'FHIRPATH', parameters: [], supported: true, label: 'FHIRPath', description: 'Evaluates a FHIRPath expression.' },
+      { type: 'VALUESET', parameters: [], supported: true, label: 'Value set', description: 'Checks that a code is in a value set.' }
+    ] } });
+    (el().querySelector('#t-type') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const items = Array.from(document.querySelectorAll('.app-select-panel [mat-menu-item]'));
+    expect(items.map(item => item.querySelector('.option-label')?.textContent?.trim())).toEqual(['FHIRPath', 'Value set']);
+    expect(items[1].querySelector('small')?.textContent?.trim()).toBe('Checks that a code is in a value set.');
+  });
 
   it('changing the type pins its dimension and swaps the settings fields', () => {
     create();
     expect(el().querySelector('#t-expression')).not.toBeNull();
-    choose('#t-type', 'FHIR_CONFORMANCE');
+    choose('#t-type', 'FHIR conformance');
     expect(last().dimension).toBe('CONFORMANCE');
     expect((el().querySelector('#t-dimension') as HTMLButtonElement).disabled).toBeTrue();
     expect(el().querySelector('#t-expression')).toBeNull();
@@ -91,9 +104,9 @@ describe('CheckEditorComponent', () => {
 
   it('shows the type, dimension and severity in dropdowns, and changes the severity', () => {
     create();
-    expect(el().querySelector('#t-type')?.textContent?.trim()).toBe('FHIRPATH');
+    expect(el().querySelector('#t-type')?.textContent?.trim()).toBe('FHIRPath');
     expect(el().querySelector('#t-dimension')?.textContent?.trim()).toBe('Plausibility');
-    choose('#t-severity', 'WARNING');
+    choose('#t-severity', 'Warning');
     expect(last().severityOverride).toBe('WARNING');
   });
 });

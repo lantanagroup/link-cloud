@@ -17,13 +17,13 @@
     </div>
     <div class="detail">
       <label for="ov-title">{{ text.titleField }} @if (!readOnly()) {<span class="optional">{{ text.optional }}</span>}</label>
-      <input id="ov-title" class="input" [value]="definition().title ?? ''" [placeholder]="readOnly() ? '' : text.titlePlaceholder"
+      <input id="ov-title" class="input" [attr.maxlength]="titleMax()" [value]="definition().title ?? ''" [placeholder]="readOnly() ? '' : text.titlePlaceholder"
              [disabled]="readOnly()" [class.invalid]="issuesOf('title').length" (input)="setText('title', $any($event.target).value)">
       @for (issue of issuesOf('title'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
     </div>
     <div class="detail">
       <label for="ov-owner">{{ text.owner }} @if (!readOnly()) {<span class="optional">{{ text.optional }}</span>}</label>
-      <input id="ov-owner" class="input" [value]="definition().owner ?? ''" [placeholder]="readOnly() ? '' : text.ownerPlaceholder"
+      <input id="ov-owner" class="input" [attr.maxlength]="ownerMax()" [value]="definition().owner ?? ''" [placeholder]="readOnly() ? '' : text.ownerPlaceholder"
              [disabled]="readOnly()" [class.invalid]="issuesOf('owner').length" (input)="setText('owner', $any($event.target).value)">
       @for (issue of issuesOf('owner'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
     </div>
@@ -36,7 +36,7 @@
         @if (readOnly()) {
           @if (selectedDimensions().length) {
             <ul class="tags" aria-labelledby="dims-label">
-              @for (id of selectedDimensions(); track id) { <li class="tag">{{ dimensionLabel(id) }}</li> }
+              @for (id of selectedDimensions(); track id) { <li class="tag" [title]="dimensionHint(id)">{{ dimensionLabel(id) }}</li> }
             </ul>
           } @else {
             <span class="muted">{{ text.noDimensions }}</span>
@@ -45,10 +45,10 @@
           <div class="tags" role="group" aria-labelledby="dims-label">
             @for (d of dimensions(); track d.id) {
               @if (d.on) {
-                <button type="button" class="tag tag-button" aria-pressed="true" [attr.aria-label]="text.remove(dimensionLabel(d.id))"
+                <button type="button" class="tag tag-button" aria-pressed="true" [title]="dimensionHint(d.id)" [attr.aria-label]="text.remove(dimensionLabel(d.id))"
                         (click)="toggleDimension(d.id)">{{ dimensionLabel(d.id) }} <span class="x" aria-hidden="true">&times;</span></button>
               } @else {
-                <button type="button" class="tag-off" aria-pressed="false" [attr.aria-label]="text.addDimension(dimensionLabel(d.id))"
+                <button type="button" class="tag-off" aria-pressed="false" [title]="dimensionHint(d.id)" [attr.aria-label]="text.addDimension(dimensionLabel(d.id))"
                         (click)="toggleDimension(d.id)">{{ dimensionLabel(d.id) }}</button>
               }
             }

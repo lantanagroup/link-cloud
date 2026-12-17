@@ -143,7 +143,7 @@
               <rb-check-parameters [type]="condition.type" [parameters]="condition.parameters" [readOnly]="readOnly()" [issues]="issues()"
                                    [fieldPrefix]="childPrefix(k)" [depth]="depth() + 1" [maxDepth]="maxDepth()" [maxConditions]="maxConditions()"
                                    [maxProfiles]="maxProfiles()" [ownerId]="(ownerId() || 'rule') + '.' + (condition.id || 'id')"
-                                   [types]="types()" [uid]="uid() + '-c' + k"
+                                   [typeOptions]="typeOptions()" [uid]="uid() + '-c' + k"
                                    (parametersChange)="updateCondition(k, { parameters: $event })" />
             </div>
           } @empty {

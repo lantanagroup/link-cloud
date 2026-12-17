@@ -11,8 +11,8 @@ import {
 } from '../../../../interfaces/validation/rubric.interface';
 import { openConfirm } from '../../../core/confirm-dialog/confirm-dialog.component';
 import { showToast } from '../../../core/toast/toast';
-import { dimensionLabel } from '../../rubric-display';
 import { DEFAULT_DIMENSIONS, RubricIssue } from '../../rubric-draft';
+import { dimensionName } from '../../rubric-v2-shared/settings-labels';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { checkChanged, checkProblems, duplicateCheck, isDuplicateId, startCheck } from '../state/checks';
 import { isNumericScoring } from '../state/scoring';
@@ -314,7 +314,7 @@ export class ChecksCardComponent {
     const order = this.settings()?.dimensions?.length ? this.settings()!.dimensions : DEFAULT_DIMENSIONS;
     const wanted = new Set([...this.definition().dimensions, dimension]);
     this.definitionChange.emit({ ...this.definition(), dimensions: order.filter(candidate => wanted.has(candidate)) });
-    this.toast(this.text.dimensionAdded(dimensionLabel(dimension)));
+    this.toast(this.text.dimensionAdded(dimensionName(dimension, this.settings())));
   }
 
   private nameOf(check: IRubricCheck): string {

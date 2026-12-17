@@ -184,6 +184,28 @@ export interface IRubricCheckTypeSetting {
   parameters: string[];
   /** False for a type the engine defines but cannot run yet. */
   supported: boolean;
+  /** The name a person sees for the type, e.g. "Value set". */
+  label?: string;
+  /** One sentence on what a check of the type does. */
+  description?: string;
+}
+
+/** A dimension as the settings describe it. */
+export interface IRubricDimensionSetting {
+  code: RubricDimension;
+  label: string;
+  description?: string;
+}
+
+/** A column of the rubric list, in display order. */
+export interface IRubricListColumnSetting {
+  /** The field the column shows, as the list response names it; for a sortable column also its sort field. */
+  name: string;
+  label: string;
+  isFilterable: boolean;
+  isSortable: boolean;
+  /** True when the user may hide it. */
+  isOptional: boolean;
 }
 
 export interface IRubricScoringPolicySetting {
@@ -207,11 +229,19 @@ export interface IRubricSettings {
   maxApplicableContextEntries: number;
   checkTypes: IRubricCheckTypeSetting[];
   dimensions: RubricDimension[];
+  /** The dimensions with their names and descriptions. */
+  dimensionDetails?: IRubricDimensionSetting[];
   severities: RubricSeverity[];
   scoringPolicies: IRubricScoringPolicySetting[];
   rollups: string[];
   matchModes: string[];
   fhirResourceTypes: string[];
+  /** The limits on a rubric's id, title and owner. */
+  idMinLength?: number;
+  idMaxLength?: number;
+  titleMaxLength?: number;
+  ownerMaxLength?: number;
+  rubricListColumns?: IRubricListColumnSetting[];
 }
 
 export type RubricDefinitionFormat = 'json' | 'yaml';

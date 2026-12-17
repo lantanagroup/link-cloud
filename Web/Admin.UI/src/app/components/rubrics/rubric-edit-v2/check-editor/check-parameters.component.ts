@@ -35,7 +35,9 @@ export class CheckParametersComponent {
   readonly maxProfiles = input(20);
   /** The id findings of a condition are reported under: `parent.condition`. */
   readonly ownerId = input('');
-  readonly types = input<RubricCheckType[]>([]);
+  /** The types a condition may have, with the service's names and descriptions. */
+  readonly typeOptions = input<SelectOption<RubricCheckType>[]>([]);
+  private readonly types = computed(() => this.typeOptions().map(option => option.value));
   /** Makes element ids unique when several checks are open. */
   readonly uid = input.required<string>();
   readonly parametersChange = output<IRubricCheckParameters>();
@@ -47,7 +49,6 @@ export class CheckParametersComponent {
   ];
   protected readonly params = computed(() => this.parameters() ?? {});
   /** A condition whose type is not listed still shows it: the field falls back to the value. */
-  protected readonly typeOptions = computed(() => this.types().map((type): SelectOption<RubricCheckType> => ({ value: type, label: type })));
   protected readonly kind = computed(() => checkKind({ type: this.type(), parameters: this.parameters() }));
   protected readonly conditions = computed(() => this.params().checks ?? []);
   protected readonly profiles = computed(() => this.params().profiles ?? []);
