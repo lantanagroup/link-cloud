@@ -368,6 +368,9 @@ public class FhirApiService : IFhirApiService
                     log.FacilityId.SanitizeForLog(),
                     log.CorrelationId.SanitizeForLog(),
                     log.ReportTrackingId.SanitizeForLog());
+
+                // The next page can use a token minted since the search began, and a 401 must be able to discard it.
+                requestStartedUtc = DateTimeOffset.UtcNow;
             }
 
             return resourceIds;

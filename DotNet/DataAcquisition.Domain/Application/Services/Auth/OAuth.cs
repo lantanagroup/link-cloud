@@ -53,8 +53,8 @@ public class OAuth : IAuth
             if (string.IsNullOrWhiteSpace(authSettings.ClientSecret))
                 throw new ArgumentException("A secret name for ClientSecret must be provided for OAuth authentication.");
 
-            var clientId = await _secretManager.GetSecretAsync(authSettings.ClientId, CancellationToken.None);
-            var clientSecret = await _secretManager.GetSecretAsync(authSettings.ClientSecret, CancellationToken.None);
+            var clientId = await _secretManager.GetSecretAsync(authSettings.ClientId, cancellationToken);
+            var clientSecret = await _secretManager.GetSecretAsync(authSettings.ClientSecret, cancellationToken);
 
             if (string.IsNullOrWhiteSpace(clientId))
                 throw new InvalidOperationException($"No value found in secret manager for ClientId");
@@ -75,9 +75,9 @@ public class OAuth : IAuth
 
             request.Content = new FormUrlEncodedContent(parameters);
 
-            var responseMessage = await _httpClient.SendAsync(request);
+            var responseMessage = await _httpClient.SendAsync(request, cancellationToken);
             responseMessage.EnsureSuccessStatusCode();
-            var responseBody = await responseMessage.Content.ReadAsStringAsync();
+            var responseBody = await responseMessage.Content.ReadAsStringAsync(cancellationToken);
             var responseJson = System.Text.Json.JsonDocument.Parse(responseBody);
 
             if (responseJson != null)
@@ -90,6 +90,10 @@ public class OAuth : IAuth
                     return (accessToken, expirationInSeconds);
                 }
             }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex) when (ex is not ArgumentException && ex is not InvalidOperationException)
         {

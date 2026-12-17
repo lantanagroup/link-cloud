@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using System.Net.Http.Headers;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using System.Text;
 using DataAcquisition.Domain.Application.Models;
@@ -416,5 +417,100 @@ public class SearchFhirCommandTests
         metrics.Verify(
             m => m.RecordSemaphoreWaitDuration("test-facility", It.Is<double>(d => d >= 0)),
             Times.Once());
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_TokenReplacedBetweenPages_SendsTheNewTokenOnTheNextPage()
+    {
+        var stub = TwoPages();
+        var auth = new Mock<IAuth>();
+        SetupAuthentication(auth, Bearer("T1"), Bearer("T2"));
+
+        await ReadAllPagesAsync(stub, auth);
+
+        Assert.Equal(["Bearer T1", "Bearer T2"], stub.CapturedRequests.Select(r => r.Headers.Authorization?.ToString()));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_NoTokenForTheNextPage_KeepsThePreviousToken()
+    {
+        var stub = TwoPages();
+        var auth = new Mock<IAuth>();
+        SetupAuthentication(auth, Bearer("T1"), null);
+
+        await ReadAllPagesAsync(stub, auth);
+
+        Assert.Equal(["Bearer T1", "Bearer T1"], stub.CapturedRequests.Select(r => r.Headers.Authorization?.ToString()));
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_BasicCredentials_AreReadOncePerSearch()
+    {
+        var stub = TwoPages();
+        var auth = new Mock<IAuth>();
+        SetupAuthentication(auth, new AuthenticationHeaderValue("basic", "credentials"));
+
+        await ReadAllPagesAsync(stub, auth);
+
+        Assert.All(stub.CapturedRequests, r => Assert.Equal("basic credentials", r.Headers.Authorization?.ToString()));
+        VerifyAuthenticatedOnce(auth);
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_CustomHeaders_AreReadOncePerSearchAndSentOncePerPage()
+    {
+        var stub = TwoPages();
+        var auth = new Mock<IAuth>();
+        SetupAuthentication(auth, new Dictionary<string, string> { ["X-Api-Key"] = "key" });
+
+        await ReadAllPagesAsync(stub, auth);
+
+        Assert.All(stub.CapturedRequests, r => Assert.Equal(["key"], r.Headers.GetValues("X-Api-Key")));
+        VerifyAuthenticatedOnce(auth);
+    }
+
+    private static StubHttpMessageHandler TwoPages()
+    {
+        var stub = new StubHttpMessageHandler();
+        stub.Enqueue(OkBundleResponse(BundleWithNextLink("p1", "http://fhir.test/Patient?page=2")));
+        stub.Enqueue(OkBundleResponse(BundleWithNoNext("p2")));
+        return stub;
+    }
+
+    private static AuthenticationHeaderValue Bearer(string token) => new("Bearer", token);
+
+    private static void SetupAuthentication(Mock<IAuth> auth, params object?[] results)
+    {
+        var queue = new Queue<object?>(results);
+        auth.Setup(a => a.SetAuthentication(It.IsAny<string>(),
+                                            It.IsAny<AuthenticationConfigurationModel>(),
+                                            It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => (false, queue.Dequeue()!));
+    }
+
+    private static void VerifyAuthenticatedOnce(Mock<IAuth> auth)
+    {
+        auth.Verify(a => a.SetAuthentication(It.IsAny<string>(),
+                                             It.IsAny<AuthenticationConfigurationModel>(),
+                                             It.IsAny<CancellationToken>()),
+                    Times.Once);
+    }
+
+    private static async Task ReadAllPagesAsync(StubHttpMessageHandler stub, Mock<IAuth> auth)
+    {
+        var (semProvider, _, _) = SetupSemaphoreMocks();
+        var retrieval = new Mock<IAuthenticationRetrievalService>();
+        retrieval
+            .Setup(a => a.GetAuthenticationService(It.IsAny<AuthenticationConfigurationModel>()))
+            .Returns(auth.Object);
+        var sut = BuildSut(stub, semProvider, SetupMetricsMock(), retrieval);
+
+        var pages = 0;
+        await foreach (var _ in sut.ExecuteAsync(CreateRequest()))
+        {
+            pages++;
+        }
+
+        Assert.Equal(2, pages);
     }
 }
