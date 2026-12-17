@@ -673,18 +673,22 @@ public class LogController : Controller
     /// <response code="202">The purge was queued.</response>
     /// <response code="400">If the facility ID is null or empty.</response>
     /// <response code="503">If the purge could not be queued; the cache entries are left to expire.</response>
+    [ValidateAntiForgeryOrBearerToken]
     [HttpPost("facility/{facilityId}/resource-cache/purge")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
     public IActionResult PurgeResourceCacheByFacility(string facilityId)
     {
-        if (string.IsNullOrWhiteSpace(facilityId))
+        // Sanitize before the empty check. "!!!" is not whitespace, and SanitizeAndRemove turns it into
+        // an empty string that RequestResourceCachePurgeByFacility rejects as 500.
+        var sanitizedFacilityId = facilityId.SanitizeAndRemove();
+        if (string.IsNullOrWhiteSpace(sanitizedFacilityId))
         {
             return BadRequest("facilityId cannot be null or empty.");
         }
 
-        return _logManager.RequestResourceCachePurgeByFacility(facilityId.SanitizeAndRemove())
+        return _logManager.RequestResourceCachePurgeByFacility(sanitizedFacilityId)
             ? Accepted()
             : Problem(title: "The resource cache purge could not be queued", statusCode: StatusCodes.Status503ServiceUnavailable);
     }
@@ -700,6 +704,7 @@ public class LogController : Controller
     /// <response code="202">The purge was queued.</response>
     /// <response code="400">If the report tracking ID is not a GUID.</response>
     /// <response code="503">If the purge could not be queued; the cache entries are left to expire.</response>
+    [ValidateAntiForgeryOrBearerToken]
     [HttpPost("report/{reportTrackingId}/resource-cache/purge")]
     [ProducesResponseType(StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]

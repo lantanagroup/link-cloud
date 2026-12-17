@@ -24,6 +24,8 @@ public class ResourceCachePurgeServiceTests : IDisposable
     /// <summary>Correlations whose lock cannot be taken, as when their logs are being written.</summary>
     private readonly HashSet<string> _busyCorrelations = [];
 
+    private readonly List<TimeSpan> _acquireTimeouts = [];
+
     /// <summary>Runs when a correlation's lock is taken, before it is granted.</summary>
     private Action<string>? _onLock;
 
@@ -53,8 +55,9 @@ public class ResourceCachePurgeServiceTests : IDisposable
                 var semaphore = new Mock<IDistributedSemaphore>();
                 semaphore
                     .Setup(s => s.TryAcquireAsync(It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
-                    .Returns<TimeSpan, CancellationToken>((_, _) =>
+                    .Returns<TimeSpan, CancellationToken>((timeout, _) =>
                     {
+                        _acquireTimeouts.Add(timeout);
                         var correlationId = name[ResourceCacheCorrelationLock.Name("").Length..];
                         _lockedCorrelations.Add(correlationId);
                         _onLock?.Invoke(correlationId);
@@ -371,6 +374,8 @@ public class ResourceCachePurgeServiceTests : IDisposable
         Assert.Equal(["free", "free:Encounter"], DeletedKeys.OrderBy(k => k));
         Assert.Equal(1, result.CorrelationsPurged);
         Assert.Equal(1, result.CorrelationsInUse);
+        Assert.NotEmpty(_acquireTimeouts);
+        Assert.All(_acquireTimeouts, timeout => Assert.Equal(TimeSpan.Zero, timeout));
     }
 
     [Theory]

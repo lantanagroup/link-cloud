@@ -89,8 +89,12 @@ public class ResourceCachePurgeService : IResourceCachePurgeService
     public const int MaxConcurrentDeletes = 4;
     private const int LegacyLogBatchSize = 100;
 
-    /// <summary>How long a correlation's lock is waited for before the correlation is left for the next purge.</summary>
-    public static readonly TimeSpan LockWaitTimeout = TimeSpan.FromSeconds(30);
+    /// <summary>
+    /// A busy lock is not waited on. Waiting while holding locks already taken in the same batch can
+    /// keep the first correlation locked longer than <c>PatientDataService</c> will wait to create logs.
+    /// A correlation whose lock is busy is left for the next purge; cache expiry covers it until then.
+    /// </summary>
+    public static readonly TimeSpan LockWaitTimeout = TimeSpan.Zero;
 
     private readonly DataAcquisitionDbContext _dbContext;
     private readonly IResourceCache _resourceCache;
@@ -213,8 +217,9 @@ public class ResourceCachePurgeService : IResourceCachePurgeService
     }
 
     /// <summary>
-    /// Purges up to <see cref="CorrelationLockBatchSize"/> correlations while holding all of their locks, taken in
-    /// a fixed order so two purges never wait on each other.
+    /// Purges up to <see cref="CorrelationLockBatchSize"/> correlations while holding the locks that were free,
+    /// taken in a fixed order. A lock that is not free is skipped instead of waited on, so a lock already held
+    /// is not kept across another correlation's wait.
     /// </summary>
     private async Task PurgeCorrelationsAsync(
         ResourceCachePurgeRequest request,
@@ -238,8 +243,8 @@ public class ResourceCachePurgeService : IResourceCachePurgeService
                     // request does, picks it up; until then the cache's own expiry is the backstop.
                     totals.InUse++;
                     _logger.LogWarning(
-                        "Resource cache purge for {Scope} {Id} skipped correlation {CorrelationId}: its lock was not free within {WaitSeconds}s.",
-                        request.Scope, request.Id.SanitizeForLog(), correlationId.SanitizeForLog(), LockWaitTimeout.TotalSeconds);
+                        "Resource cache purge for {Scope} {Id} skipped correlation {CorrelationId}: its lock was not free.",
+                        request.Scope, request.Id.SanitizeForLog(), correlationId.SanitizeForLog());
                     continue;
                 }
 

@@ -10,9 +10,11 @@ using LantanaGroup.Link.DataAcquisition.Domain.Application.Queries;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Services;
 using LantanaGroup.Link.DataAcquisition.Domain.Models;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Filters;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using Microsoft.AspNetCore.Mvc;
+using System.Reflection;
 using Moq;
 using Moq.AutoMock;
 using Task = System.Threading.Tasks.Task;
@@ -364,6 +366,27 @@ public class LogControllerTests
         Assert.IsType<BadRequestObjectResult>(result);
         mocker.GetMock<IDataAcquisitionLogManager>()
             .Verify(m => m.RequestResourceCachePurgeByFacility(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public void PurgeResourceCacheByFacility_SymbolsThatSanitizeAway_ReturnsBadRequest()
+    {
+        var mocker = new AutoMocker();
+
+        var result = CreateController(mocker).PurgeResourceCacheByFacility("!!!");
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        mocker.GetMock<IDataAcquisitionLogManager>()
+            .Verify(m => m.RequestResourceCachePurgeByFacility(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public void PurgeResourceCachePosts_ValidateAntiforgeryOrBearer()
+    {
+        Assert.NotNull(typeof(LogController).GetMethod(nameof(LogController.PurgeResourceCacheByFacility))!
+            .GetCustomAttribute<ValidateAntiForgeryOrBearerTokenAttribute>());
+        Assert.NotNull(typeof(LogController).GetMethod(nameof(LogController.PurgeResourceCacheByReportTrackingId))!
+            .GetCustomAttribute<ValidateAntiForgeryOrBearerTokenAttribute>());
     }
 
     [Fact]

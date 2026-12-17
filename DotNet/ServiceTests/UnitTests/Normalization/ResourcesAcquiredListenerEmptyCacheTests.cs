@@ -85,6 +85,51 @@ public class ResourcesAcquiredListenerEmptyCacheTests
     }
 
     [Fact]
+    public async Task ProcessMessageAsync_ListedCacheKeyEmptiedAfterAbort_PurgesAndDoesNotDeadLetter()
+    {
+        // The opening check runs before the key is read. The abort lands, and the purge empties the key,
+        // before this pass observes it.
+        var reads = 0;
+        var abort = new Mock<IPipelineAbortRegistry>();
+        abort
+            .Setup(item => item.IsAbortedAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => reads > 0);
+
+        var resourceCache = new Mock<IResourceCache>();
+        resourceCache
+            .Setup(item => item.GetResourceTypeByCacheKey(PatientCacheKey))
+            .Returns(FhirResourceType.Patient);
+        resourceCache
+            .Setup(item => item.GetAsync(PatientCacheKey, It.IsAny<CancellationToken>()))
+            .Callback(() => reads++)
+            .ReturnsAsync([]);
+        resourceCache
+            .Setup(item => item.HasResourcesAsync(CorrelationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var purger = new Mock<IResourceCachePurger>();
+        var status = new Mock<INormalizationStatusPublisher>();
+        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var listener = BuildListener(resourceCache, producer, abort.Object, purger.Object, statusPublisher: status.Object);
+
+        await listener.ProcessMessageAsync(BuildConsumeResult([PatientCacheKey]), CancellationToken.None);
+
+        purger.Verify(
+            item => item.PurgeAsync(
+                It.Is<ResourcesAcquiredValue>(value => value.CacheKeys.Contains(CorrelationId)),
+                "pipeline aborted",
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        status.VerifyNoOtherCalls();
+        producer.Verify(
+            item => item.ProduceAsync(
+                It.IsAny<string>(),
+                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task ProcessMessageAsync_ListedCacheKeyPopulated_CopiesThenDeletesSourceKey()
     {
         var patient = new Patient { Id = "patient-1" };
@@ -262,7 +307,10 @@ public class ResourcesAcquiredListenerEmptyCacheTests
         await listener.ProcessMessageAsync(BuildConsumeResult([]), CancellationToken.None);
 
         purger.Verify(
-            item => item.PurgeAsync(It.IsAny<ResourcesAcquiredValue>(), "pipeline aborted", It.IsAny<CancellationToken>()),
+            item => item.PurgeAsync(
+                It.Is<ResourcesAcquiredValue>(value => value.CacheKeys.Contains(CorrelationId)),
+                "pipeline aborted",
+                It.IsAny<CancellationToken>()),
             Times.Once);
         resourceCache.Verify(
             item => item.WaitForDurableAsync(

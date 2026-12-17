@@ -80,7 +80,8 @@ the cache. Restore, and the rollbacks that call the soft delete, never request a
   the same acquisition run can serve more than one report. Each correlation is checked and deleted
   while holding the `da:resource-cache:{correlationId}` lock, which `PatientDataService.CreateLogEntries`
   also holds while it writes the correlation's logs for every report. The purge therefore never checks
-  between two reports' logs, and a correlation whose lock is busy is left for the next purge.
+  between two reports' logs. A correlation whose lock is busy is skipped immediately and left for the next
+  purge, so a lock this purge already holds is not kept while another correlation is waited on.
 - **Scale.** Correlation IDs are read in keyset pages of 500 and never all held at once. Every lookup by
   correlation (is a live log using it, and which types did its logs record) seeks
   `IX_DataAcquisitionLogs_CorrelationId_IsDeleted` and the per-log type tables, so no lookup scans other
@@ -88,8 +89,11 @@ the cache. Restore, and the rollbacks that call the soft delete, never request a
   are deleted in batches of 100, four batches at a time, under locks taken for 100 correlations at once.
 - **Aborted reports.** AbortReport writes the abort flag before it soft-deletes the logs and requests the
   purge. A normalizer already running when the abort lands checks the flag again after its own writes are
-  durable and, when every report it serves is aborted, deletes the correlation's keys itself. A write
-  that lands after the purge is always followed by that check, which sees the flag.
+  durable and, when every report it serves is aborted, deletes the correlation's keys itself. A message
+  that lists no acquisition keys still removes the bare correlation key, because restoring that entry can
+  recreate it after the purge. A listed key that is already empty is the same check: the message is
+  acknowledged, not failed. A write that lands after the purge is always followed by that check, which sees
+  the flag.
 - **Failures.** A failed batch is logged and counted, and the delete still succeeds. What a purge
   misses is left to the Redis TTL and the ABS lifecycle rule. The queue is in-process, so a purge
   still queued when a pod stops is lost the same way; requesting the purge again queues it again.
