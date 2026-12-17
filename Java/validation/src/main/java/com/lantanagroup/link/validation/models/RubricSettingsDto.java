@@ -3,6 +3,7 @@ package com.lantanagroup.link.validation.models;
 import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.Severity;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -31,23 +32,55 @@ public class RubricSettingsDto {
     private int maxCombinatorChecks;
     private int maxCombinatorDepth;
     private int maxApplicableContextEntries;
+    // the limits on a rubric's id, title and owner
+    private int idMinLength;
+    private int idMaxLength;
+    private int titleMaxLength;
+    private int ownerMaxLength;
 
     private List<CheckTypeSetting> checkTypes;
     private List<PiqiDimension> dimensions;
+    private List<DimensionSetting> dimensionDetails;
     private List<Severity> severities;
     private List<ScoringPolicySetting> scoringPolicies;
     private List<String> rollups;
     private List<String> matchModes;
     // the FHIR resource types applicableContext.fhirResources accepts
     private List<String> fhirResourceTypes;
+    // the columns of the rubric list, in display order
+    private List<ListColumnSetting> rubricListColumns;
 
     /**
      * @param type            the check type
      * @param dimension       the dimension a check of this type must use; null when it may use any the rubric declares
      * @param parameters      the parameter keys a check of this type accepts
      * @param supported       false for a type the engine defines but cannot run yet
+     * @param label           the name a person sees for the type
+     * @param description     one sentence on what a check of the type does
      */
-    public record CheckTypeSetting(CheckType type, PiqiDimension dimension, List<String> parameters, boolean supported) {
+    public record CheckTypeSetting(CheckType type, PiqiDimension dimension, List<String> parameters, boolean supported,
+                                   String label, String description) {
+    }
+
+    /**
+     * @param code        the dimension
+     * @param label       the name a person sees for it
+     * @param description one sentence on what it measures
+     */
+    public record DimensionSetting(PiqiDimension code, String label, String description) {
+    }
+
+    /**
+     * @param name         the field the column shows, as the list response names it; for a sortable column also its sort field
+     * @param label        the column heading
+     * @param isFilterable true when the search can filter on it
+     * @param isSortable   true when the search can sort on it
+     * @param isOptional   true when the user may hide it; false for a column that is always shown
+     */
+    public record ListColumnSetting(String name, String label,
+                                    @JsonProperty("isFilterable") boolean isFilterable,
+                                    @JsonProperty("isSortable") boolean isSortable,
+                                    @JsonProperty("isOptional") boolean isOptional) {
     }
 
     /**

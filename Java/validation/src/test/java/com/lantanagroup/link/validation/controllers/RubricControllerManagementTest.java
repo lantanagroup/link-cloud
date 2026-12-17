@@ -469,6 +469,134 @@ class RubricControllerManagementTest {
         }
     }
 
+    @Nested
+    @DisplayName("GET /$settings, ETag and If-None-Match")
+    class SettingsEtag {
+
+        private RubricSettingsDto current(int maxChecks) {
+            return RubricSettingsDto.builder().dryRunRequiredForPublish(true).maxChecks(maxChecks).build();
+        }
+
+        private String etagOf(MvcResult result) {
+            return result.getResponse().getHeader(HttpHeaders.ETAG);
+        }
+
+        private MvcResult read(String ifNoneMatch) throws Exception {
+            var request = get(BASE + "/$settings");
+            if (ifNoneMatch != null) {
+                request.header(HttpHeaders.IF_NONE_MATCH, ifNoneMatch);
+            }
+            return mockMvc.perform(request).andReturn();
+        }
+
+        @Test
+        @DisplayName("a read carries a strong ETag: the quoted SHA-256 of the settings")
+        void carriesAnEtag() throws Exception {
+            when(settings.getSettings()).thenReturn(current(200));
+
+            MvcResult result = read(null);
+
+            assertEquals(200, result.getResponse().getStatus());
+            assertTrue(etagOf(result).matches("\"[0-9a-f]{64}\""), etagOf(result));
+            assertTrue(result.getResponse().getContentAsString().contains("Rubric settings fetched successfully"));
+        }
+
+        @Test
+        @DisplayName("the same settings give the same ETag, on every read")
+        void sameSettingsSameEtag() throws Exception {
+            when(settings.getSettings()).thenReturn(current(200));
+
+            assertEquals(etagOf(read(null)), etagOf(read(null)));
+        }
+
+        @Test
+        @DisplayName("the ETag does not move with the timestamp in the envelope")
+        void notTheTimestamp() throws Exception {
+            when(settings.getSettings()).thenReturn(current(200));
+            String first = etagOf(read(null));
+            Thread.sleep(5);
+
+            assertEquals(first, etagOf(read(null)));
+        }
+
+        @Test
+        @DisplayName("another setting value gives another ETag")
+        void changedSettingChangesTheEtag() throws Exception {
+            when(settings.getSettings()).thenReturn(current(200));
+            String before = etagOf(read(null));
+            when(settings.getSettings()).thenReturn(current(150));
+
+            String after = etagOf(read(null));
+
+            assertFalse(before.equals(after));
+        }
+
+        @Test
+        @DisplayName("If-None-Match holding the current ETag -> 304, no body, the ETag repeated")
+        void matchingTagIs304() throws Exception {
+            when(settings.getSettings()).thenReturn(current(200));
+            String etag = etagOf(read(null));
+
+            MvcResult result = read(etag);
+
+            assertEquals(304, result.getResponse().getStatus());
+            assertEquals("", result.getResponse().getContentAsString());
+            assertEquals(etag, etagOf(result));
+        }
+
+        @Test
+        @DisplayName("a weak tag, a bare tag, a list that holds it, and * all match")
+        void otherFormsOfAMatch() throws Exception {
+            when(settings.getSettings()).thenReturn(current(200));
+            String etag = etagOf(read(null));
+            String bare = etag.substring(1, etag.length() - 1);
+
+            assertEquals(304, read("W/" + etag).getResponse().getStatus());
+            assertEquals(304, read(bare).getResponse().getStatus());
+            assertEquals(304, read("\"other\", " + etag + " , W/\"another\"").getResponse().getStatus());
+            assertEquals(304, read("*").getResponse().getStatus());
+        }
+
+        @Test
+        @DisplayName("an ETag from before a setting changed -> 200 with the new settings and the new ETag")
+        void staleTagIs200() throws Exception {
+            when(settings.getSettings()).thenReturn(current(200));
+            String stale = etagOf(read(null));
+            when(settings.getSettings()).thenReturn(current(150));
+
+            MvcResult result = read(stale);
+
+            assertEquals(200, result.getResponse().getStatus());
+            assertFalse(stale.equals(etagOf(result)));
+            assertTrue(result.getResponse().getContentAsString().contains("\"maxChecks\":150"));
+        }
+
+        @Test
+        @DisplayName("a tag that is not the current one, an empty header and a blank one -> 200")
+        void noMatchIs200() throws Exception {
+            when(settings.getSettings()).thenReturn(current(200));
+
+            assertEquals(200, read("\"nope\"").getResponse().getStatus());
+            assertEquals(200, read("").getResponse().getStatus());
+            assertEquals(200, read("   ").getResponse().getStatus());
+            assertEquals(200, read("W/\"nope\", \"also-not\"").getResponse().getStatus());
+        }
+
+        @Test
+        @DisplayName("etagMatches reads the header as HTTP does")
+        void etagMatchesRules() {
+            assertTrue(RubricController.etagMatches("\"a\"", "\"a\""));
+            assertTrue(RubricController.etagMatches("W/\"a\"", "\"a\""));
+            assertTrue(RubricController.etagMatches("a", "\"a\""));
+            assertTrue(RubricController.etagMatches("\"b\",\"a\"", "\"a\""));
+            assertTrue(RubricController.etagMatches(" * ", "\"a\""));
+            assertFalse(RubricController.etagMatches(null, "\"a\""));
+            assertFalse(RubricController.etagMatches("", "\"a\""));
+            assertFalse(RubricController.etagMatches("\"ab\"", "\"a\""));
+            assertFalse(RubricController.etagMatches("\"\"", "\"a\""));
+        }
+    }
+
     // ---------------------------------------------------------------------------------------------
     @Nested
     @DisplayName("POST /$validate")
