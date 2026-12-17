@@ -1,0 +1,49 @@
+@use '../../rubric-v2-shared/tokens' as t;
+
+:host { display: flex; flex-direction: column; gap: 16px; font-family: t.$font; color: t.$ink; }
+
+.card { background: t.$panel; border: 1px solid t.$line; border-radius: t.$radius-lg; box-shadow: t.$shadow-md; padding: 18px 20px; }
+
+.progress { padding: 0; overflow: hidden; }
+.head { background: t.$primary-dark; color: #fff; padding: 18px 20px; }
+.big { font-size: 14px; b { font-size: 20px; font-weight: 700; margin-right: 2px; } }
+.segments { display: flex; gap: 4px; margin: 14px 0 12px; }
+.segments i { flex: 1; height: 5px; border-radius: 3px; background: rgba(255, 255, 255, .35); }
+.segments i.on { background: #5c9c1e; }
+.meta { display: flex; align-items: center; font-size: 14px; }
+.meta b { font-weight: 700; }
+.meta span + span { margin-left: 14px; padding-left: 14px; border-left: 1px solid rgba(255, 255, 255, .4); }
+
+.group {
+  display: flex; justify-content: space-between; gap: 8px; padding: 14px 20px 6px; font-size: 12px; font-weight: 600;
+  letter-spacing: .04em; text-transform: uppercase; color: t.$ink-soft;
+}
+.item {
+  display: flex; gap: 12px; align-items: flex-start; width: 100%; text-align: left; padding: 10px 20px; border: none; border-top: 1px solid t.$line;
+  background: none; color: t.$ink; font: inherit; cursor: pointer;
+  &:hover { background: t.$hover; }
+  &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: -2px; }
+  b { display: block; font-weight: 600; font-size: 15px; line-height: 1.35; }
+  small { display: block; font-size: 13px; color: t.$ink-soft; }
+}
+.ic {
+  width: 22px; height: 22px; flex: none; border-radius: 50%; border: 2px solid t.$ink-soft; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; margin-top: 1px;
+}
+.done .ic { border: none; color: t.$success-ink; svg { width: 16px; height: 16px; } }
+.ic.warn { border-color: t.$warning-ink; color: t.$warning-ink; font-size: 13px; font-weight: 700; }
+
+.title { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; }
+.title h2 { margin: 0; font-family: t.$heading-font; font-size: 16px; font-weight: 600; }
+.card-icon {
+  width: 28px; height: 28px; border-radius: 8px; background: t.$primary-soft; color: t.$primary-dark;
+  display: flex; align-items: center; justify-content: center; flex: none;
+}
+.note { margin: 0 0 12px; font-size: 14.5px; color: t.$ink-soft; }
+.last { margin: 0 0 12px; font-size: 14px; color: t.$ink-soft; }
+.btn {
+  width: 100%; height: 38px; border-radius: t.$radius; border: 1px solid t.$line-strong; background: t.$panel; color: t.$ink;
+  font: 600 15px t.$font; cursor: pointer;
+  &:disabled { background: t.$tint; border-color: t.$line; color: t.$ink-mute; cursor: not-allowed; }
+}
+.later { margin: 8px 0 0; font-size: 13px; color: t.$ink-mute; }

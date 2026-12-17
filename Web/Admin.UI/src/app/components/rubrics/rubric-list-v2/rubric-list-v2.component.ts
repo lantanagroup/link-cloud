@@ -248,10 +248,9 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     return (rubric.versions ?? []).filter(version => !this.statusFilter.length || this.statusFilter.includes(version.status));
   }
 
+  /** Every status opens the V2 editor: a draft editable, a published or retired version locked. */
   versionLink(rubric: IRubricSummary, version: IRubricVersionSummary): string[] {
-    return version.status === 'DRAFT'
-      ? ['/rubrics', rubric.rubricId, 'versions', version.semver, 'edit']
-      : ['/rubrics', rubric.rubricId, 'versions', version.semver];
+    return ['/rubrics-v2', rubric.rubricId, 'versions', version.semver];
   }
 
   setDimensionFilter(list: RubricDimension[]): void {

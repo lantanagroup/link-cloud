@@ -1,0 +1,50 @@
+<section class="card progress" [attr.aria-label]="text.progress">
+  <div class="head">
+    <div class="big"><b>{{ done() }} / {{ total() }}</b> {{ headline() }}</div>
+    <div class="segments" aria-hidden="true">
+      @for (item of readiness(); track item.key) { <i [class.on]="item.ok"></i> }
+    </div>
+    <div class="meta">
+      @if (!locked()) { <span><b>{{ todo() }}</b> {{ text.toDo }}</span> }
+      <span><b>{{ checkCount() }}</b> {{ text.checks(checkCount()) }}</span>
+    </div>
+  </div>
+
+  <div class="group">
+    <span>{{ locked() ? text.publishingChecklist : text.beforePublish }}</span>
+    <span>{{ done() }}/{{ total() }}</span>
+  </div>
+  @for (item of items(); track item.key) {
+    <button type="button" class="item" [class.done]="item.ok" (click)="go.emit(item.target)">
+      <span class="ic" aria-hidden="true">
+        @if (item.ok) {
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>
+        }
+      </span>
+      <span><b>{{ item.label }}</b><small>{{ item.ok ? text.done : text.todo }}</small></span>
+    </button>
+  }
+  @if (issueCount()) {
+    <button type="button" class="item" (click)="go.emit('overview')">
+      <span class="ic warn" aria-hidden="true">!</span>
+      <span><b>{{ text.issuesItem(issueCount()) }}</b><small>{{ text.todo }}</small></span>
+    </button>
+  }
+</section>
+
+<section id="rv2-dry-run" class="card dry-run" aria-labelledby="dry-run-heading">
+  <div class="title">
+    <span class="card-icon" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14l11-7z"/></svg>
+    </span>
+    <h2 id="dry-run-heading">{{ text.dryRun }}</h2>
+  </div>
+  <p class="note">{{ text.dryRunNote }}</p>
+  @if (dryRunCompletedAt(); as at) {
+    <p class="last">{{ text.lastRun }}: <b>{{ at | date: 'medium' }}</b></p>
+  }
+  @if (!locked()) {
+    <button type="button" class="btn" disabled [attr.aria-describedby]="'dry-run-later'">{{ dryRunCompletedAt() ? text.dryRunAgain : text.dryRun }}</button>
+    <p id="dry-run-later" class="later">{{ text.dryRunComing }}</p>
+  }
+</section>

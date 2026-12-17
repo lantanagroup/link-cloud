@@ -1,0 +1,160 @@
+@switch (kind()) {
+  @case ('expression') {
+    <div class="field">
+      <label [for]="uid() + '-expression'">{{ text.expression }} <span class="req" aria-hidden="true">*</span></label>
+      <textarea class="control" [id]="uid() + '-expression'" placeholder="Patient.name.exists()" [value]="params().expression ?? ''"
+                [disabled]="readOnly()" [attr.aria-invalid]="issuesOf('expression').length > 0"
+                (input)="set('expression', $any($event.target).value)"></textarea>
+      <div class="hint">{{ text.expressionHint }}</div>
+      @for (issue of issuesOf('expression'); track issue.message) { <p class="err">{{ issue.message }}</p> }
+    </div>
+    <div class="grid">
+      <div class="field">
+        <label [for]="uid() + '-message'">{{ text.failureMessage }} <span class="opt">{{ text.optional }}</span></label>
+        <input class="control" type="text" [id]="uid() + '-message'" placeholder="Patient has no name" [value]="params().failureMessage ?? ''"
+               [disabled]="readOnly()" (input)="set('failureMessage', $any($event.target).value)">
+        <div class="hint">{{ text.failureMessageHint }}</div>
+      </div>
+      <div class="field">
+        <label [for]="uid() + '-code'">{{ text.code }} <span class="opt">{{ text.optional }}</span></label>
+        <input class="control" type="text" [id]="uid() + '-code'" placeholder="PT-NAME-001" maxlength="128" [value]="params().code ?? ''"
+               [disabled]="readOnly()" [attr.aria-invalid]="issuesOf('code').length > 0" (input)="set('code', $any($event.target).value)">
+        <div class="hint">{{ text.codeHint }}</div>
+        @for (issue of issuesOf('code'); track issue.message) { <p class="err">{{ issue.message }}</p> }
+      </div>
+    </div>
+  }
+
+  @case ('conformance') {
+    <div class="field">
+      <label [for]="uid() + '-profile'">{{ text.profiles }} <span class="opt">{{ text.optional }}</span></label>
+      <div class="taginput" [class.disabled]="readOnly()">
+        @for (profile of profiles(); track profile) {
+          <span class="tag">{{ profile }}@if (!readOnly()) {<button type="button" [attr.aria-label]="text.remove(profile)"
+                (click)="removeProfile(profile)">&times;</button>}</span>
+        }
+        @if (!readOnly() && profiles().length < maxProfiles()) {
+          <input #profileBox type="text" [id]="uid() + '-profile'" [placeholder]="text.profilesPlaceholder"
+                 (keydown.enter)="$event.preventDefault(); addProfile(profileBox)">
+        }
+      </div>
+      <div class="hint">{{ text.profilesHint(maxProfiles()) }}</div>
+      @for (issue of issuesOf('profiles'); track issue.message) { <p class="err">{{ issue.message }}</p> }
+    </div>
+  }
+
+  @case ('terminology') {
+    <div class="field">
+      <div class="switch-row">
+        <button type="button" class="switch" [class.on]="params().validateCodings" [attr.aria-pressed]="!!params().validateCodings"
+                [attr.aria-label]="text.validateCodings" [disabled]="readOnly()" (click)="set('validateCodings', !params().validateCodings)"></button>
+        {{ text.validateCodings }}
+      </div>
+    </div>
+    <div class="field">
+      <label [for]="uid() + '-whitelist'">{{ text.whitelist }} <span class="opt">{{ text.optional }}</span></label>
+      <input class="control" type="text" [id]="uid() + '-whitelist'" placeholder="^http://hl7.org/fhir/ValueSet/.*" maxlength="512"
+             [value]="params().valueSetWhitelistRegex ?? ''" [disabled]="readOnly()"
+             (input)="set('valueSetWhitelistRegex', $any($event.target).value)">
+      <div class="hint">{{ text.whitelistHint }}</div>
+      @for (issue of issuesOf('valueSetWhitelistRegex'); track issue.message) { <p class="err">{{ issue.message }}</p> }
+    </div>
+  }
+
+  @case ('custom') {
+    <p class="note">{{ text.cannotEdit }}</p>
+  }
+
+  @default {
+    <!-- a value set: direct, or conditions combined -->
+    <div class="tabs" role="group">
+      <button type="button" [class.on]="kind() === 'valueset'" [attr.aria-pressed]="kind() === 'valueset'" [disabled]="readOnly()"
+              (click)="setMode(false)">{{ text.direct }}</button>
+      <button type="button" [class.on]="kind() === 'combined'" [attr.aria-pressed]="kind() === 'combined'"
+              [disabled]="readOnly() || (kind() !== 'combined' && !canNest())" (click)="setMode(true)">{{ text.combine }}</button>
+    </div>
+
+    @if (kind() === 'valueset') {
+      <div class="field">
+        <label [for]="uid() + '-path'">{{ text.path }} <span class="req" aria-hidden="true">*</span></label>
+        <input class="control" type="text" [id]="uid() + '-path'" placeholder="Patient.gender" [value]="params().path ?? ''" [disabled]="readOnly()"
+               [attr.aria-invalid]="issuesOf('path').length > 0" (input)="set('path', $any($event.target).value)">
+        @for (issue of issuesOf('path'); track issue.message) { <p class="err">{{ issue.message }}</p> }
+      </div>
+      <div class="grid">
+        <div class="field">
+          <label [for]="uid() + '-valueset'">{{ text.valueSet }} <span class="req" aria-hidden="true">*</span></label>
+          <input class="control" type="text" [id]="uid() + '-valueset'" placeholder="http://hl7.org/fhir/ValueSet/administrative-gender"
+                 [value]="params().valueSet ?? ''" [disabled]="readOnly()" [attr.aria-invalid]="issuesOf('valueSet').length > 0"
+                 (input)="set('valueSet', $any($event.target).value)">
+          @for (issue of issuesOf('valueSet'); track issue.message) { <p class="err">{{ issue.message }}</p> }
+        </div>
+        <div class="field">
+          <label [for]="uid() + '-system'">{{ text.system }} <span class="opt">{{ text.optional }}</span></label>
+          <input class="control" type="text" [id]="uid() + '-system'" placeholder="http://snomed.info/sct" [value]="params().system ?? ''"
+                 [disabled]="readOnly()" [attr.aria-invalid]="issuesOf('system').length > 0" (input)="set('system', $any($event.target).value)">
+          @for (issue of issuesOf('system'); track issue.message) { <p class="err">{{ issue.message }}</p> }
+        </div>
+      </div>
+    } @else {
+      <div class="grid">
+        <div class="field">
+          <label [for]="uid() + '-match'">{{ text.matchMode }}</label>
+          <app-select [inputId]="uid() + '-match'" [options]="matchOptions" [value]="params().matchMode === 'ALL' ? 'ALL' : 'ANY'"
+                      [disabled]="readOnly()" (valueChange)="set('matchMode', $event)" />
+        </div>
+        <div class="field">
+          <label [for]="uid() + '-refcode'">{{ text.referenceCode }} <span class="opt">{{ text.optional }}</span></label>
+          <input class="control" type="text" [id]="uid() + '-refcode'" maxlength="128" [value]="params().code ?? ''" [disabled]="readOnly()"
+                 (input)="set('code', $any($event.target).value)">
+          @for (issue of issuesOf('code'); track issue.message) { <p class="err">{{ issue.message }}</p> }
+        </div>
+      </div>
+      <div class="field">
+        <label [for]="uid() + '-failmsg'">{{ text.messageIfFails }} <span class="opt">{{ text.optional }}</span></label>
+        <input class="control" type="text" [id]="uid() + '-failmsg'" placeholder="Code is neither coded nor described"
+               [value]="params().failureMessage ?? ''" [disabled]="readOnly()" (input)="set('failureMessage', $any($event.target).value)">
+      </div>
+      <div class="field">
+        <span class="label">{{ text.conditions(conditions().length, maxConditions(), depth(), maxDepth()) }}</span>
+        <div class="tree">
+          @for (condition of conditions(); track $index; let k = $index) {
+            <div class="node">
+              <div class="node-head">
+                <span>{{ text.condition(k + 1) }} <span class="finding-id">&middot; {{ text.reportedAs((ownerId() || 'rule') + '.' + (condition.id || 'id')) }}</span></span>
+                @if (!readOnly()) {
+                  <button type="button" class="btn ghost" (click)="removeCondition(k)">{{ text.removeCondition }}</button>
+                }
+              </div>
+              <div class="grid">
+                <div class="field">
+                  <label [for]="uid() + '-c' + k + '-id'">{{ text.conditionId }} <span class="req" aria-hidden="true">*</span></label>
+                  <input class="control" type="text" [id]="uid() + '-c' + k + '-id'" placeholder="has-text" maxlength="128" [value]="condition.id"
+                         [disabled]="readOnly()" [attr.aria-invalid]="conditionIssues(k).length > 0"
+                         (input)="updateCondition(k, { id: $any($event.target).value })">
+                  @for (issue of conditionIssues(k); track issue.message) { <p class="err">{{ issue.message }}</p> }
+                </div>
+                <div class="field">
+                  <label [for]="uid() + '-c' + k + '-type'">{{ text.type }}</label>
+                  <app-select [inputId]="uid() + '-c' + k + '-type'" [options]="typeOptions()" [value]="condition.type"
+                              [disabled]="readOnly()" (valueChange)="setConditionType(k, $event)" />
+                </div>
+              </div>
+              <rb-check-parameters [type]="condition.type" [parameters]="condition.parameters" [readOnly]="readOnly()" [issues]="issues()"
+                                   [fieldPrefix]="childPrefix(k)" [depth]="depth() + 1" [maxDepth]="maxDepth()" [maxConditions]="maxConditions()"
+                                   [maxProfiles]="maxProfiles()" [ownerId]="(ownerId() || 'rule') + '.' + (condition.id || 'id')"
+                                   [types]="types()" [uid]="uid() + '-c' + k"
+                                   (parametersChange)="updateCondition(k, { parameters: $event })" />
+            </div>
+          } @empty {
+            <p class="note">{{ text.noConditions }}</p>
+          }
+          @if (!readOnly() && conditions().length < maxConditions()) {
+            <button type="button" class="btn" (click)="addCondition()">{{ text.addCondition }}</button>
+          }
+        </div>
+        @for (issue of issuesOf('checks'); track issue.message) { <p class="err">{{ issue.message }}</p> }
+      </div>
+    }
+  }
+}

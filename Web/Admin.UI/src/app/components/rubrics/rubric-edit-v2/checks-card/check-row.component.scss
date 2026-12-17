@@ -1,0 +1,63 @@
+// One check row (V8 mockup: .ck, .ck-head). The host element is the row.
+@use '../../rubric-v2-shared/tokens' as t;
+
+:host {
+  display: block; border: 1px solid t.$line; border-radius: t.$radius-md; background: t.$panel; overflow: hidden;
+}
+:host(.open) { border-color: #c3c4d2; box-shadow: t.$shadow-sm; }
+:host(.is-off) .name { color: t.$ink-soft; }
+:host(.draggable) .ck-head { cursor: grab; }
+:host(.draggable:hover) .grip { color: t.$ink-soft; }
+:host(.cdk-drag-preview) { box-shadow: 0 8px 24px rgba(40, 42, 60, .18); }
+
+.ck-head { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 16px; box-sizing: border-box; }
+:host(.open) .ck-head { border-bottom: 1px solid t.$line; background: t.$tint; }
+.sel { width: 17px; height: 17px; margin: 0; flex: none; accent-color: t.$primary; cursor: pointer; }
+.sel-space { width: 17px; flex: none; }
+.grip { display: inline-flex; flex: none; margin-right: -4px; color: #a8aabb; }
+.tog {
+  width: 28px; height: 28px; flex: none; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 6px;
+  background: none; color: t.$ink-soft; cursor: pointer;
+  &:hover { background: t.$primary-soft; color: t.$ink; }
+  svg { transition: transform .15s; }
+  &[aria-expanded="true"] svg { transform: rotate(90deg); }
+  &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
+}
+.ord { flex: none; min-width: 24px; font-size: 16px; color: t.$ink-soft; font-variant-numeric: tabular-nums; }
+.name {
+  flex: 1; min-width: 0; padding: 0; border: none; background: none; text-align: left; font: 600 16px t.$font; color: t.$ink; cursor: pointer;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  &:hover { color: t.$primary-dark; }
+}
+.off { flex: none; padding: 2px 8px; border-radius: 6px; background: t.$bg; color: t.$ink-soft; font-size: 13.5px; font-weight: 600; }
+.unsaved { flex: none; padding: 2px 9px; border-radius: 999px; background: t.$warning-soft; color: t.$warning-ink; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.issue-badge { flex: none; padding: 2px 8px; border-radius: 999px; background: t.$danger-ink; color: #fff; font-size: 11.5px; font-weight: 700; }
+.chips { display: flex; gap: 8px; flex: none; margin-left: auto; }
+.type, .sev { padding: 4px 10px; border-radius: 6px; font-size: 13.5px; font-weight: 700; letter-spacing: .03em; }
+.type, .sev-INFORMATION { background: t.$primary-soft; color: t.$primary-dark; }
+.sev-ERROR { background: t.$danger-soft; color: t.$danger-ink; }
+.sev-WARNING { background: t.$caution-soft; color: t.$caution-ink; box-shadow: inset 0 0 0 1px t.$caution-line; }
+.moves { display: flex; justify-content: flex-end; gap: 4px; flex: none; min-width: 72px; }
+.moves button {
+  width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 6px;
+  background: none; color: t.$ink; cursor: pointer;
+  &:hover:not(:disabled) { background: t.$primary-soft; }
+  &:disabled { color: t.$line-strong; cursor: default; }
+  &.del { color: t.$danger-ink; }
+  &.del:hover { background: t.$danger-soft; }
+  &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
+}
+// what the store finds wrong with a closed check, with a link that opens it
+.ck-issues {
+  display: flex; align-items: flex-start; gap: 8px; margin: 0 16px 12px 52px; padding: 8px 12px; border: 1px solid #e3b3bd; border-radius: t.$radius-sm;
+  background: t.$danger-soft; color: t.$danger-ink; font-size: 14px; line-height: 20px;
+  svg { flex: none; margin-top: 2px; }
+  ul { flex: 1; margin: 0; padding: 0; list-style: none; color: #b8173f; }
+}
+.fix {
+  flex: none; padding: 0; border: 0; background: none; color: t.$danger-ink; font: 600 14px t.$font; text-decoration: underline;
+  text-underline-offset: 3px; cursor: pointer;
+  &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
+}
+
+@media (max-width: 760px) { .chips { display: none; } }

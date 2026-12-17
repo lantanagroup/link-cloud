@@ -1,0 +1,35 @@
+// Colours and sizes of the V2 rubric mockup (v8: blue top bar, light page header). Variables only: a rule
+// here would be copied into every component stylesheet that uses this file, and count against the 12kb
+// component style budget. The list page (rubric-list-v2) still declares its own copy; it can switch to this file.
+// The mockup's fonts, loaded by the V2 pages themselves (loadFonts), so no other page changes: Figtree for
+// text, Montserrat for card and dialog headings.
+$font: Figtree, -apple-system, "Segoe UI", sans-serif;
+$heading-font: Montserrat, sans-serif;
+$bg: #ececf4;
+$panel: #fff;
+$ink: #0d0d12;
+$ink-soft: #2a2c3a;
+$ink-mute: #6b6e85;
+$line: #e3e4ec;
+$line-strong: #c9cad6;
+$tint: #f0f0f7;
+$hover: #eef3f9;
+$primary: #0b5394;
+$primary-dark: #064173;
+$primary-soft: #e6eef7;
+$success-ink: #3f7a12;
+$success-soft: #eef5e4;
+$warning-ink: #b4521c;
+$warning-soft: #fff1ea;
+// WARNING severity (yellow); the orange warning-* above is for "unsaved" notices.
+$caution-ink: #8a6500;
+$caution-soft: #fdf6d8;
+$caution-line: #ecd27a;
+$danger-ink: #b8566a;
+$danger-soft: #fbf1f3;
+$radius-sm: 8px;
+$radius: 9px;
+$radius-md: 12px;
+$radius-lg: 14px;
+$shadow-sm: 0 1px 2px rgba(40, 42, 60, .05);
+$shadow-md: 0 1px 2px rgba(40, 42, 60, .05), 0 6px 18px rgba(40, 42, 60, .05);

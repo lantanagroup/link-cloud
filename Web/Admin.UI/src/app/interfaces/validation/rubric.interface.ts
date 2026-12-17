@@ -31,6 +31,13 @@ export interface IRubricScoringPolicy {
   type: string;
   /** A slug such as `worst-of`. Absent for `piqi-pass-fail`. */
   rollup?: string;
+  /**
+   * Numeric scoring only (`piqi-numeric-*`): the lowest 0-100 score for each outcome.
+   * NOT accepted by the Validation service yet; the V2 editor offers it behind the rubricsV2.numericScoring flag.
+   */
+  thresholds?: { acceptable: number; acceptableWithWarnings: number };
+  /** Numeric scoring only: the share of a check's weight earned with warnings, 0 to 1. Not accepted by the service yet. */
+  warningCredit?: number | null;
 }
 
 export interface IRubricApplicableContext {
@@ -53,6 +60,16 @@ export interface IRubricVersionSummary {
   publishedBy?: string;
   retiredAt?: string;
   retiredBy?: string;
+  /** When and by whom the definition last changed; a save that changes nothing leaves them. */
+  updatedAt?: string;
+  updatedBy?: string;
+  /** The version's own title and owner, from its definition; rubricTitle and rubricOwner are the rubric's. */
+  title?: string;
+  owner?: string;
+  rubricTitle?: string;
+  rubricOwner?: string;
+  /** For a retired version: whether it was a draft or published when it was retired. */
+  retiredFrom?: RubricVersionStatus;
   dryRunCompletedAt?: string;
   dryRunStatus?: RubricResultStatus;
   /** How many checks the version has. Present where versions are listed. */
@@ -83,6 +100,8 @@ export interface IRubricCheck {
   ordinal?: number;
   /** Absent means enabled. */
   enabled?: boolean;
+  /** The check's share of a numeric score, 1 to 100. NOT accepted by the Validation service yet (V8 mockup). */
+  weight?: number;
   parameters?: IRubricCheckParameters;
 }
 
@@ -133,6 +152,16 @@ export interface IRubricVersionDetail {
   publishedBy?: string;
   retiredAt?: string;
   retiredBy?: string;
+  /** When and by whom the definition last changed; a save that changes nothing leaves them. */
+  updatedAt?: string;
+  updatedBy?: string;
+  /** The version's own title and owner, from its definition; rubricTitle and rubricOwner are the rubric's. */
+  title?: string;
+  owner?: string;
+  rubricTitle?: string;
+  rubricOwner?: string;
+  /** For a retired version: whether it was a draft or published when it was retired. */
+  retiredFrom?: RubricVersionStatus;
   dryRunCompletedAt?: string;
   dryRunStatus?: RubricResultStatus;
 }

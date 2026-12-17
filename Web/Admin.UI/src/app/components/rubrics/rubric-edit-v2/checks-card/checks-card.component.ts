@@ -1,0 +1,353 @@
+import { CdkDrag, CdkDragDrop, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+
+import {
+  IRubricCheck,
+  IRubricDefinition,
+  IRubricSettings,
+  RubricDimension
+} from '../../../../interfaces/validation/rubric.interface';
+import { openConfirm } from '../../../core/confirm-dialog/confirm-dialog.component';
+import { showToast } from '../../../core/toast/toast';
+import { dimensionLabel } from '../../rubric-display';
+import { DEFAULT_DIMENSIONS, RubricIssue } from '../../rubric-draft';
+import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
+import { checkChanged, checkProblems, duplicateCheck, isDuplicateId, startCheck } from '../state/checks';
+import { isNumericScoring } from '../state/scoring';
+import { CheckRowComponent, OpenCheck } from './check-row.component';
+
+/** A saved check, by identity, or a new one by a key of its own (`new-1`). */
+type CheckKey = IRubricCheck | string;
+
+const DEFAULT_MAX_CHECKS = 200;
+const NO_ISSUES: RubricIssue[] = [];
+
+/**
+ * The Checks card (V8 mockup): one row per check in run order, which can be dragged to reorder, selected,
+ * duplicated and removed. A row opens into the check editor, working on its own copy; several can be open
+ * at once. Save check puts the copy into the draft (emitted as the whole changed definition); Cancel drops
+ * it. Collapsing keeps the copy, and the row says it has unsaved changes.
+ *
+ * Built for rubrics with a hundred or more checks: each row is its own OnPush component, given only values
+ * that keep their identity until they change, and what an open copy would be refused for is worked out
+ * again only when that copy, or the checks around it, change (see `problemsFor`).
+ */
+@Component({
+  selector: 'rb-checks-card',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CdkDropList, CdkDrag, CheckRowComponent],
+  templateUrl: './checks-card.component.html',
+  styleUrls: ['../editor-cards.scss', './checks-card.component.scss']
+})
+export class ChecksCardComponent {
+  readonly definition = input.required<IRubricDefinition>();
+  readonly readOnly = input(false);
+  readonly settings = input<IRubricSettings | null>(null);
+  /** The draft's problems, from the store; a row shows the ones about its check. */
+  readonly issues = input<RubricIssue[]>([]);
+  /** Changes when another version is opened, so open checks of the last one are dropped. */
+  readonly resetKey = input<unknown>();
+  /** Named so a native `change` event bubbling from an input inside cannot be mistaken for it. */
+  readonly definitionChange = output<IRubricDefinition>();
+
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
+  private newCount = 0;
+
+  protected readonly text = RUBRIC_V2_TEXT.checks;
+  protected readonly editors = signal<ReadonlyMap<CheckKey, OpenCheck>>(new Map());
+  protected readonly selected = signal<ReadonlySet<IRubricCheck>>(new Set());
+
+  protected readonly checks = computed(() => this.definition().checks);
+  /** Kept as the same array while the dimensions do not change, so typing a title re-renders no row. */
+  protected readonly dimensions = computed(() => this.definition().dimensions);
+  protected readonly numeric = computed(() => isNumericScoring(this.definition().scoringPolicy.type));
+  protected readonly newRows = computed(() => {
+    const count = this.checks().length;
+    return [...this.editors()].filter(([key]) => typeof key === 'string').map(([key, entry], n) => ({ key: key as string, entry, index: count + n }));
+  });
+  protected readonly anyOpen = computed(() => [...this.editors().values()].some(entry => entry.open));
+  protected readonly selectedCount = computed(() => this.checks().reduce((n, check) => n + (this.selected().has(check) ? 1 : 0), 0));
+  protected readonly allSelected = computed(() => this.checks().length > 0 && this.selectedCount() === this.checks().length);
+  protected readonly maxChecks = computed(() => this.settings()?.maxChecks || DEFAULT_MAX_CHECKS);
+  protected readonly atLimit = computed(() => this.checks().length + this.newRows().length >= this.maxChecks());
+  /** "Turned on: 2 errors, 3 warnings", from the saved checks. */
+  protected readonly turnedOn = computed(() => {
+    const totals = { errors: 0, warnings: 0, infos: 0 };
+    for (const check of this.checks()) {
+      if (check.enabled === false) {
+        continue;
+      }
+      if (check.severityOverride === 'ERROR') {
+        totals.errors++;
+      } else if (check.severityOverride === 'WARNING') {
+        totals.warnings++;
+      } else if (check.severityOverride === 'INFORMATION') {
+        totals.infos++;
+      }
+    }
+    return totals;
+  });
+
+  /**
+   * The store's issues by check position. The store works them out again on every edit (a title keystroke
+   * too), so a row's list is reused when its messages are the same, and its row is not re-rendered.
+   */
+  private lastIssues = new Map<number, RubricIssue[]>();
+  protected readonly issuesByIndex = computed(() => {
+    const grouped = new Map<number, RubricIssue[]>();
+    for (const issue of this.issues()) {
+      if (issue.checkIndex !== undefined) {
+        grouped.set(issue.checkIndex, [...(grouped.get(issue.checkIndex) ?? []), issue]);
+      }
+    }
+    const same = (a: RubricIssue[], b: RubricIssue[]) => a.length === b.length && a.every((issue, i) => issue.message === b[i].message);
+    for (const [index, list] of grouped) {
+      const before = this.lastIssues.get(index);
+      if (before && same(before, list)) {
+        grouped.set(index, before);
+      }
+    }
+    this.lastIssues = grouped;
+    return grouped;
+  });
+
+  /** What each open copy would be refused for, remembered until the copy or the checks around it change. */
+  private readonly problemCache = new WeakMap<IRubricCheck, {
+    index: number; checks: IRubricCheck[]; dimensions: RubricDimension[]; type: string; settings: IRubricSettings | null; problems: RubricIssue[];
+  }>();
+
+  constructor() {
+    effect(() => {
+      this.resetKey();
+      untracked(() => {
+        this.editors.set(new Map());
+        this.selected.set(new Set());
+      });
+    });
+  }
+
+  protected rowIssues(index: number): RubricIssue[] {
+    return this.issuesByIndex().get(index) ?? NO_ISSUES;
+  }
+
+  protected problemsFor(draft: IRubricCheck | undefined, index: number): RubricIssue[] {
+    if (!draft) {
+      return NO_ISSUES;
+    }
+    const definition = this.definition();
+    const settings = this.settings();
+    const hit = this.problemCache.get(draft);
+    if (hit && hit.index === index && hit.checks === definition.checks && hit.dimensions === definition.dimensions
+      && hit.type === definition.scoringPolicy.type && hit.settings === settings) {
+      return hit.problems;
+    }
+    const found = checkProblems(draft, index, definition, settings);
+    const problems = found.length ? found : NO_ISSUES;
+    this.problemCache.set(draft, { index, checks: definition.checks, dimensions: definition.dimensions, type: definition.scoringPolicy.type, settings, problems });
+    return problems;
+  }
+
+  // ---- open, collapse, edit
+
+  protected toggle(key: CheckKey, index: number): void {
+    const entry = this.editors().get(key);
+    if (entry?.open) {
+      this.collapse(key);
+    } else if (entry) {
+      this.patch(key, { ...entry, open: true });
+    } else if (typeof key !== 'string') {
+      this.patch(key, this.opened(key, index));
+    }
+  }
+
+  protected expandAll(): void {
+    const next = new Map(this.editors());
+    this.checks().forEach((check, index) => {
+      const entry = next.get(check);
+      if (!entry?.open) {
+        next.set(check, entry ? { ...entry, open: true } : this.opened(check, index));
+      }
+    });
+    for (const [key, entry] of next) {
+      if (typeof key === 'string' && !entry.open) {
+        next.set(key, { ...entry, open: true });
+      }
+    }
+    this.editors.set(next);
+  }
+
+  protected collapseAll(): void {
+    const next = new Map(this.editors());
+    for (const [key, entry] of next) {
+      if (typeof key !== 'string' && !checkChanged(entry.draft, key)) {
+        next.delete(key);
+      } else if (entry.open) {
+        next.set(key, { ...entry, open: false });
+      }
+    }
+    this.editors.set(next);
+  }
+
+  protected edit(key: CheckKey, draft: IRubricCheck): void {
+    const entry = this.editors().get(key);
+    if (entry) {
+      this.patch(key, { ...entry, draft });
+    }
+  }
+
+  /** Cancel or Close: the open copy is dropped. */
+  protected discard(key: CheckKey): void {
+    const editors = new Map(this.editors());
+    editors.delete(key);
+    this.editors.set(editors);
+  }
+
+  /** Puts the open copy into the draft, unless something stops it; then shows what. The check stays open. */
+  protected save(key: CheckKey, index: number): void {
+    const entry = this.editors().get(key);
+    if (!entry || this.readOnly()) {
+      return;
+    }
+    // a new check is judged as if added after the saved ones, whichever new row it is
+    const problems = this.problemsFor(entry.draft, typeof key === 'string' ? this.checks().length : index);
+    if (problems.length) {
+      this.patch(key, { ...entry, tried: true });
+      this.toast(problems.some(isDuplicateId) ? this.text.idMustDiffer : this.text.fillInToSave);
+      return;
+    }
+    const saved = structuredClone(entry.draft);
+    const checks = [...this.checks()];
+    if (typeof key === 'string') {
+      checks.push(saved);
+    } else {
+      checks[index] = saved;
+    }
+    const editors = new Map(this.editors());
+    editors.delete(key);
+    editors.set(saved, { draft: structuredClone(saved), open: true, tried: false });
+    this.editors.set(editors);
+    if (typeof key !== 'string' && this.selected().has(key)) {
+      this.selected.set(new Set([...this.selected()].map(check => check === key ? saved : check)));
+    }
+    this.emitChecks(checks);
+    this.toast(this.text.savedCheck(this.nameOf(saved)));
+  }
+
+  // ---- list actions
+
+  protected addCheck(): void {
+    if (this.atLimit() || this.readOnly()) {
+      return;
+    }
+    this.patch(`new-${++this.newCount}`, { draft: startCheck(this.definition(), this.settings()), open: true, tried: false });
+  }
+
+  protected duplicate(index: number): void {
+    if (this.atLimit()) {
+      return;
+    }
+    const checks = [...this.checks()];
+    checks.splice(index + 1, 0, duplicateCheck(checks[index], checks));
+    this.emitChecks(checks);
+    this.toast(this.text.duplicated);
+  }
+
+  protected reorder(event: CdkDragDrop<unknown>): void {
+    if (event.previousIndex === event.currentIndex) {
+      return;
+    }
+    const checks = [...this.checks()];
+    moveItemInArray(checks, event.previousIndex, event.currentIndex);
+    this.emitChecks(checks);
+    this.toast(this.text.movedTo(this.nameOf(checks[event.currentIndex]), event.currentIndex + 1));
+  }
+
+  protected toggleSelected(check: IRubricCheck): void {
+    const next = new Set(this.selected());
+    if (next.has(check)) {
+      next.delete(check);
+    } else {
+      next.add(check);
+    }
+    this.selected.set(next);
+  }
+
+  protected toggleSelectAll(): void {
+    this.selected.set(this.allSelected() ? new Set() : new Set(this.checks()));
+  }
+
+  protected removeSelected(): void {
+    this.confirmRemove(this.checks().filter(check => this.selected().has(check)));
+  }
+
+  /** Asks first, then removes the checks from the draft, with their open copies and selection. */
+  protected confirmRemove(targets: IRubricCheck[]): void {
+    if (!targets.length || this.readOnly()) {
+      return;
+    }
+    const one = targets.length === 1;
+    openConfirm(this.dialog, {
+      title: this.text.deleteTitle(targets.length),
+      subject: one ? this.nameOf(targets[0]) : undefined,
+      message: this.text.deleteMessage(one),
+      confirmText: this.text.deleteConfirm(targets.length),
+      tone: 'danger'
+    }).subscribe(confirmed => {
+      if (!confirmed) {
+        return;
+      }
+      const gone = new Set(targets);
+      const editors = new Map(this.editors());
+      targets.forEach(check => editors.delete(check));
+      this.editors.set(editors);
+      this.selected.set(new Set([...this.selected()].filter(check => !gone.has(check))));
+      this.emitChecks(this.checks().filter(check => !gone.has(check)));
+      this.toast(one ? this.text.removedOne(this.nameOf(targets[0])) : this.text.removedMany(targets.length));
+    });
+  }
+
+  /** "Add it to the rubric", from a check whose dimension the rubric does not score. */
+  protected addDimension(dimension: RubricDimension): void {
+    const order = this.settings()?.dimensions?.length ? this.settings()!.dimensions : DEFAULT_DIMENSIONS;
+    const wanted = new Set([...this.definition().dimensions, dimension]);
+    this.definitionChange.emit({ ...this.definition(), dimensions: order.filter(candidate => wanted.has(candidate)) });
+    this.toast(this.text.dimensionAdded(dimensionLabel(dimension)));
+  }
+
+  private nameOf(check: IRubricCheck): string {
+    return check.id.trim() || this.text.untitled;
+  }
+
+  private toast(message: string): void {
+    showToast(this.snackBar, message);
+  }
+
+  /** A saved check opened: a copy to edit, with its problems shown straight away if it already has some. */
+  private opened(check: IRubricCheck, index: number): OpenCheck {
+    return { draft: structuredClone(check), open: true, tried: this.rowIssues(index).length > 0 };
+  }
+
+  /** A check with nothing changed closes; one with edits stays in memory, marked unsaved. */
+  private collapse(key: CheckKey): void {
+    const entry = this.editors().get(key);
+    if (!entry) {
+      return;
+    }
+    if (typeof key !== 'string' && !checkChanged(entry.draft, key)) {
+      this.discard(key);
+    } else {
+      this.patch(key, { ...entry, open: false });
+    }
+  }
+
+  private patch(key: CheckKey, entry: OpenCheck): void {
+    this.editors.set(new Map(this.editors()).set(key, entry));
+  }
+
+  private emitChecks(checks: IRubricCheck[]): void {
+    this.definitionChange.emit({ ...this.definition(), checks });
+  }
+}

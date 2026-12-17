@@ -18,6 +18,11 @@ export interface AppConfig {
   },
   kafkaUrl?: string;
   grafanaUrl?: string;
+  /** Switches for the V2 rubric screens while their APIs are being built. Absent means every switch is off. */
+  rubricsV2?: {
+    /** Offer the numeric scoring types and check weights, which the Validation service does not support yet. */
+    numericScoring?: boolean;
+  };
 }
 
 @Injectable({

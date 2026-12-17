@@ -1,0 +1,68 @@
+import { IRubricCheck, IRubricDefinition } from '../../../../interfaces/validation/rubric.interface';
+import { checkChanged, checkProblems, checkTypes, duplicateCheck, startCheck, weightProblem, withCheckType } from './checks';
+
+describe('check helpers', () => {
+  const expression = (id: string): IRubricCheck =>
+    ({ id, type: 'FHIRPATH', dimension: 'PLAUSIBILITY', severityOverride: 'ERROR', parameters: { expression: 'true' } });
+  const definition: IRubricDefinition = {
+    id: 'a.b', semver: '1.0.0', dimensions: ['CONFORMANCE', 'COMPLETENESS', 'PLAUSIBILITY'],
+    scoringPolicy: { type: 'piqi-check-scorecard', rollup: 'worst-of' },
+    checks: [expression('first'), expression('second')]
+  };
+
+  it('offers the types the service supports, in the form order', () => {
+    expect(checkTypes(null)).toContain('TERMINOLOGY');
+    const settings = { checkTypes: [{ type: 'VALUESET', supported: true }, { type: 'FHIRPATH', supported: true }, { type: 'CUSTOM', supported: false }] } as never;
+    expect(checkTypes(settings)).toEqual(['FHIRPATH', 'VALUESET']);
+  });
+
+  it('starts a check with a type whose dimension the rubric scores', () => {
+    const check = startCheck(definition, null);
+    expect(check.type).toBe('COMPLETENESS');
+    expect(check.dimension).toBe('COMPLETENESS');
+    expect(check.parameters).toEqual({ expression: '' });
+  });
+
+  it('switching type takes the dimension that type needs, and fresh settings', () => {
+    const check = withCheckType(expression('x'), 'FHIR_CONFORMANCE', definition.dimensions, null);
+    expect(check.dimension).toBe('CONFORMANCE');
+    expect(check.parameters).toEqual({ profiles: [] });
+    expect(withCheckType(expression('x'), 'FHIRPATH', definition.dimensions, null).dimension).toBe('PLAUSIBILITY');
+  });
+
+  it('gives a duplicate an id no other check has', () => {
+    const checks = [expression('a'), expression('a-copy')];
+    expect(duplicateCheck(checks[0], checks).id).toBe('a-copy-2');
+    expect(duplicateCheck(checks[1], checks).id).toBe('a-copy-copy');
+  });
+
+  it('finds a duplicate id against any other check, before or after', () => {
+    const problems = checkProblems(expression('second'), 0, definition, null);
+    expect(problems.map(problem => problem.message)).toEqual(['Another check already has the id "second".']);
+    expect(checkProblems(expression('third'), 2, definition, null)).toEqual([]);
+  });
+
+  it('asks for what a check needs, at its own place', () => {
+    const empty: IRubricCheck = { id: '', type: 'FHIRPATH', dimension: 'PLAUSIBILITY', severityOverride: 'ERROR', parameters: { expression: '' } };
+    const fields = checkProblems(empty, 2, definition, null).map(problem => problem.field);
+    expect(fields).toEqual(['id', 'parameters.expression']);
+  });
+
+  it('checks the weight only for numeric scoring', () => {
+    expect(weightProblem(undefined)).toBeNull();
+    expect(weightProblem(50)).toBeNull();
+    expect(weightProblem(0)).not.toBeNull();
+    expect(weightProblem(2.5)).not.toBeNull();
+    const heavy = { ...expression('third'), weight: 500 };
+    expect(checkProblems(heavy, 2, definition, null)).toEqual([]);
+    const numeric = { ...definition, scoringPolicy: { type: 'piqi-numeric-check-scorecard' } };
+    expect(checkProblems(heavy, 2, numeric, null).map(problem => problem.field)).toEqual(['weight']);
+  });
+
+  it('tells an edited copy from its saved check', () => {
+    const saved = expression('a');
+    expect(checkChanged(structuredClone(saved), saved)).toBeFalse();
+    expect(checkChanged({ ...saved, enabled: false }, saved)).toBeTrue();
+    expect(checkChanged(saved, undefined)).toBeTrue();
+  });
+});

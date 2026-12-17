@@ -1,0 +1,28 @@
+@use '../../rubric-v2-shared/tokens' as t;
+
+:host { display: block; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 6px; }
+@media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+.box { border: 1px solid t.$line; border-radius: t.$radius-lg; padding: 16px 18px; background: t.$panel; }
+h3 { margin: 0 0 12px; font-family: t.$heading-font; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: t.$primary-dark; }
+.slider + .slider { margin-top: 14px; }
+.top { display: flex; justify-content: space-between; font-size: 14.5px; margin-bottom: 6px; }
+input[type=range] { width: 100%; margin: 0; accent-color: t.$primary-dark; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.row + .row { margin-top: 8px; }
+.pill { display: inline-flex; align-items: center; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; }
+.ok { background: t.$success-soft; color: t.$success-ink; }
+.warn { background: #fdf0e1; color: #b4621b; }
+.bad { background: t.$danger-soft; color: t.$danger-ink; }
+.inc { background: t.$tint; color: t.$ink-soft; }
+.value {
+  box-sizing: border-box; width: 84px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid t.$line;
+  border-radius: 8px; background: t.$tint; font: 600 15px t.$font; color: t.$ink-soft;
+}
+input.value { background: t.$panel; color: t.$ink; border-color: t.$line-strong; text-align: center; padding: 0 6px; }
+input.value:disabled { background: t.$tint; border-color: t.$line; color: t.$ink-soft; }
+input.value:focus-visible, input[type=range]:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
+.not-counted { width: 84px; text-align: center; font-size: 13.5px; color: t.$ink-mute; }
+.problem { margin: 8px 0 0; font-size: 14px; color: #a3324d; }
+.note { margin: 10px 0 0; font-size: 13.5px; color: t.$ink-mute; }
+  

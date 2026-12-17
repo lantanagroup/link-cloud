@@ -1,0 +1,114 @@
+import { ChangeDetectionStrategy, Component, computed, forwardRef, input, output } from '@angular/core';
+
+import { IRubricCheck, IRubricCheckParameters, RubricCheckType } from '../../../../interfaces/validation/rubric.interface';
+import { SelectOption } from '../../../core/pill-select/pill-select.component';
+import { SelectComponent } from '../../../core/select/select.component';
+import { checkKind, RubricIssue } from '../../rubric-draft';
+import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
+import { defaultParameters } from '../state/checks';
+
+/**
+ * The settings of one check, by its type: a FHIRPath expression, required profiles, terminology options,
+ * or a value set, either direct or as conditions combined with ANY or ALL. A condition has settings of its
+ * own, so this component shows itself for each one, one level deeper, up to `maxDepth`.
+ * Emits the whole changed parameters object; the check editor keeps it.
+ */
+@Component({
+  selector: 'rb-check-parameters',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  // a condition's settings are this same form, one level deeper
+  imports: [forwardRef(() => CheckParametersComponent), SelectComponent],
+  templateUrl: './check-parameters.component.html',
+  styleUrl: './check-form.scss'
+})
+export class CheckParametersComponent {
+  readonly type = input.required<RubricCheckType>();
+  readonly parameters = input<IRubricCheckParameters | undefined>();
+  readonly readOnly = input(false);
+  /** Every problem with the check; this level shows the ones under `fieldPrefix`. */
+  readonly issues = input<RubricIssue[]>([]);
+  /** Where this level's fields sit in the check: '' at the top, `parameters.checks[0].` for a condition. */
+  readonly fieldPrefix = input('');
+  readonly depth = input(1);
+  readonly maxDepth = input(5);
+  readonly maxConditions = input(20);
+  readonly maxProfiles = input(20);
+  /** The id findings of a condition are reported under: `parent.condition`. */
+  readonly ownerId = input('');
+  readonly types = input<RubricCheckType[]>([]);
+  /** Makes element ids unique when several checks are open. */
+  readonly uid = input.required<string>();
+  readonly parametersChange = output<IRubricCheckParameters>();
+
+  protected readonly text = RUBRIC_V2_TEXT.checks;
+  protected readonly matchOptions: SelectOption<'ANY' | 'ALL'>[] = [
+    { value: 'ANY', label: this.text.matchAny },
+    { value: 'ALL', label: this.text.matchAll }
+  ];
+  protected readonly params = computed(() => this.parameters() ?? {});
+  /** A condition whose type is not listed still shows it: the field falls back to the value. */
+  protected readonly typeOptions = computed(() => this.types().map((type): SelectOption<RubricCheckType> => ({ value: type, label: type })));
+  protected readonly kind = computed(() => checkKind({ type: this.type(), parameters: this.parameters() }));
+  protected readonly conditions = computed(() => this.params().checks ?? []);
+  protected readonly profiles = computed(() => this.params().profiles ?? []);
+  protected readonly canNest = computed(() => this.depth() < this.maxDepth());
+
+  protected issuesOf(name: string): RubricIssue[] {
+    return this.issuesAt(`${this.fieldPrefix()}parameters.${name}`);
+  }
+
+  protected childPrefix(index: number): string {
+    return `${this.fieldPrefix()}parameters.checks[${index}].`;
+  }
+
+  protected conditionIssues(index: number): RubricIssue[] {
+    return this.issuesAt(`${this.childPrefix(index)}id`);
+  }
+
+  /** The issues all belong to one check, so only the field is compared. */
+  private issuesAt(field: string): RubricIssue[] {
+    return this.issues().filter(issue => issue.field === field);
+  }
+
+  protected set(name: keyof IRubricCheckParameters, value: unknown): void {
+    this.parametersChange.emit({ ...this.params(), [name]: value });
+  }
+
+  protected setMode(combine: boolean): void {
+    if (combine === (this.kind() === 'combined')) {
+      return;
+    }
+    this.parametersChange.emit(combine
+      ? { matchMode: 'ANY', checks: [], failureMessage: '', code: '' }
+      : defaultParameters('VALUESET'));
+  }
+
+  protected addProfile(box: HTMLInputElement): void {
+    const url = box.value.trim();
+    if (url && !this.profiles().includes(url) && this.profiles().length < this.maxProfiles()) {
+      this.set('profiles', [...this.profiles(), url]);
+    }
+    box.value = '';
+  }
+
+  protected removeProfile(url: string): void {
+    this.set('profiles', this.profiles().filter(profile => profile !== url));
+  }
+
+  protected addCondition(): void {
+    const first = this.types().includes('FHIRPATH') ? 'FHIRPATH' : this.types()[0];
+    this.set('checks', [...this.conditions(), { id: '', type: first, parameters: defaultParameters(first) }]);
+  }
+
+  protected removeCondition(index: number): void {
+    this.set('checks', this.conditions().filter((_, at) => at !== index));
+  }
+
+  protected updateCondition(index: number, patch: Partial<IRubricCheck>): void {
+    this.set('checks', this.conditions().map((condition, at) => at === index ? { ...condition, ...patch } : condition));
+  }
+
+  protected setConditionType(index: number, type: RubricCheckType): void {
+    this.updateCondition(index, { type, parameters: defaultParameters(type) });
+  }
+}

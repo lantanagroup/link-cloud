@@ -9,6 +9,10 @@
 @use 'styles/core.scss';
 @use 'styles/rubrics.scss';
 @use 'styles/rubric-list.scss';
+@use 'styles/actions-menu.scss';
+@use 'styles/pill-select.scss';
+@use 'styles/confirm-dialog.scss';
+@use 'styles/toast.scss';
 
 /* Account for the height of the fixed position toolbar */
 html, body { height: calc(100vh - 64px); }

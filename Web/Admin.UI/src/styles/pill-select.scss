@@ -1,0 +1,48 @@
+@use '@angular/material' as mat;
+
+// Loaded once, from styles.scss only. Do not @use this file from a component stylesheet: its rules would be
+// copied into that component's styles.
+
+// The open list of a pill select (components/core/pill-select, app-pill-select) and of a form select
+// (components/core/select, app-select): the same look for both. Global because mat-menu
+// draws its panel in an overlay at the end of <body>, which component styles cannot reach.
+// Material's settings through mat.menu-overrides; plain CSS only where Material has no setting.
+.app-pill-select-panel, .app-select-panel {
+  @include mat.menu-overrides((
+    container-color: #fff,
+    container-shape: 12px,
+    container-elevation-shadow: (0 1px 2px rgba(40, 42, 60, .05), 0 6px 18px rgba(40, 42, 60, .05)),
+    item-label-text-font: (Figtree, -apple-system, "Segoe UI", sans-serif),
+    item-label-text-size: 15px,
+    item-label-text-weight: 500,
+    item-label-text-line-height: 1.35,
+    item-label-text-tracking: normal,
+    item-label-text-color: #0d0d12,
+    item-hover-state-layer-color: #f0f0f7,
+    item-focus-state-layer-color: #f0f0f7,
+    item-leading-spacing: 10px,
+    item-trailing-spacing: 10px,
+  ));
+
+  padding: 6px;
+  border: 1px solid #e3e4ec;
+
+  // The menu's own max-width (280px) is too narrow for the descriptions.
+  &.mat-mdc-menu-panel { max-width: min(440px, 88vw); }
+
+  &.mat-menu-below { margin-top: 6px; }
+  &.mat-menu-above { margin-bottom: 6px; }
+
+  .mat-mdc-menu-content { padding: 0; }
+  .mat-mdc-menu-item { min-height: 0; padding-top: 8px; padding-bottom: 8px; border-radius: 8px; align-items: flex-start; }
+  .mat-mdc-menu-item .mat-mdc-menu-item-text { display: flex; gap: 9px; white-space: normal; }
+
+  .tick { width: 14px; flex: none; margin-top: 3px; color: #0b5394; }
+  .option { display: block; min-width: 0; }
+  .option small { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 400; color: #6b6e85; }
+
+  .selected {
+    @include mat.menu-overrides((item-label-text-color: #064173, item-label-text-weight: 700));
+    background: #e6eef7;
+  }
+}

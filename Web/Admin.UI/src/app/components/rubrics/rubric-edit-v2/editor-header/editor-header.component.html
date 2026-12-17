@@ -1,0 +1,30 @@
+<header class="page-head">
+  <div class="container">
+    <p class="crumb"><a routerLink="/rubrics-v2">&larr; {{ text.allRubrics }}</a></p>
+    <div class="head-row">
+      @if (editable()) {
+        <!-- A draft's title is edited right in the heading, and kept in step with the Title field of the Overview card. -->
+        <h1 class="title-wrap">
+          <input type="text" class="title-input" [class.is-id]="!title().trim()" [value]="title()" [placeholder]="rubricId()"
+                 [attr.maxlength]="maxTitle" [attr.aria-label]="text.titleLabel" [title]="text.renameHint"
+                 (input)="titleChange.emit($any($event.target).value)" (keydown.enter)="$any($event.target).blur()">
+        </h1>
+      } @else {
+        <h1 [class.is-id]="headingIsId()" [title]="headingIsId() ? text.noTitleHint : ''">{{ heading() }}</h1>
+      }
+      <div class="actions">
+        <rb-status-badge [status]="status()" [publishedAt]="publishedAt()" />
+        <app-actions-menu [sections]="menuSections()" [label]="text.moreActions" (action)="action.emit($event)" />
+        @if (status() === 'DRAFT') {
+          <!-- With unsaved edits Save draft is the main action; with none there is nothing to save, and Publish is. -->
+          <button type="button" class="btn" [class.primary]="dirty()" [disabled]="busy() || !dirty()"
+                  [title]="dirty() ? '' : text.nothingToSave" (click)="saveDraft.emit()">{{ text.saveDraft }}</button>
+          <button type="button" class="btn" [class.primary]="!dirty()" [disabled]="busy() || !canPublish()"
+                  [title]="canPublish() ? text.publishHint : text.notReadyHint" (click)="publish.emit()">{{ text.publish }}</button>
+        } @else {
+          <button type="button" class="btn primary" [disabled]="busy()" (click)="newVersion.emit()">{{ text.newVersion }}</button>
+        }
+      </div>
+    </div>
+  </div>
+</header>

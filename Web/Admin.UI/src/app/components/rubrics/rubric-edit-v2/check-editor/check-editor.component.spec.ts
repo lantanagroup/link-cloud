@@ -1,0 +1,99 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+
+import { IRubricCheck, IRubricDefinition } from '../../../../interfaces/validation/rubric.interface';
+import { CheckEditorComponent } from './check-editor.component';
+
+describe('CheckEditorComponent', () => {
+  let fixture: ComponentFixture<CheckEditorComponent>;
+  let changes: IRubricCheck[];
+  const el = () => fixture.nativeElement as HTMLElement;
+  const last = () => changes[changes.length - 1];
+
+  const check: IRubricCheck = { id: 'c1', type: 'FHIRPATH', dimension: 'PLAUSIBILITY', severityOverride: 'ERROR', parameters: { expression: 'true' } };
+  const definition: IRubricDefinition = {
+    id: 'a.b', semver: '1.0.0', dimensions: ['CONFORMANCE', 'PLAUSIBILITY'],
+    scoringPolicy: { type: 'piqi-check-scorecard', rollup: 'worst-of' }, checks: [check]
+  };
+
+  function create(inputs: Record<string, unknown> = {}): void {
+    TestBed.configureTestingModule({ imports: [CheckEditorComponent], providers: [provideNoopAnimations()] });
+    fixture = TestBed.createComponent(CheckEditorComponent);
+    fixture.componentRef.setInput('check', check);
+    fixture.componentRef.setInput('index', 0);
+    fixture.componentRef.setInput('dimensions', definition.dimensions);
+    fixture.componentRef.setInput('uid', 't');
+    Object.entries(inputs).forEach(([name, value]) => fixture.componentRef.setInput(name, value));
+    changes = [];
+    fixture.componentInstance.checkChange.subscribe(value => {
+      changes.push(value);
+      fixture.componentRef.setInput('check', value);
+    });
+    fixture.detectChanges();
+  }
+
+  /** Opens a dropdown and picks a choice; the choices are drawn in an overlay at the end of <body>. */
+  function choose(selector: string, label: string): void {
+    (el().querySelector(selector) as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const items = Array.from(document.querySelectorAll('.app-select-panel [mat-menu-item]')) as HTMLButtonElement[];
+    items.find(item => item.textContent?.trim() === label)!.click();
+    fixture.detectChanges();
+  }
+
+  it('changing the type pins its dimension and swaps the settings fields', () => {
+    create();
+    expect(el().querySelector('#t-expression')).not.toBeNull();
+    choose('#t-type', 'FHIR_CONFORMANCE');
+    expect(last().dimension).toBe('CONFORMANCE');
+    expect((el().querySelector('#t-dimension') as HTMLButtonElement).disabled).toBeTrue();
+    expect(el().querySelector('#t-expression')).toBeNull();
+    expect(el().querySelector('#t-profile')).not.toBeNull();
+  });
+
+  it('turns a check off', () => {
+    create();
+    (el().querySelector('.switch') as HTMLButtonElement).click();
+    expect(last().enabled).toBeFalse();
+  });
+
+  it('offers to add a dimension the rubric does not score', () => {
+    create({ check: { ...check, type: 'COMPLETENESS', dimension: 'COMPLETENESS' } });
+    const added: string[] = [];
+    fixture.componentInstance.addDimension.subscribe(dimension => added.push(dimension));
+    (el().querySelector('.link') as HTMLButtonElement).click();
+    expect(added).toEqual(['COMPLETENESS']);
+  });
+
+  it('takes a weight only for numeric scoring', () => {
+    create();
+    expect((el().querySelector('#t-weight') as HTMLInputElement).disabled).toBeTrue();
+
+    fixture.componentRef.setInput('numeric', true);
+    fixture.detectChanges();
+    const weight = el().querySelector('#t-weight') as HTMLInputElement;
+    expect(weight.disabled).toBeFalse();
+    expect(weight.value).toBe('1');
+    weight.value = '40';
+    weight.dispatchEvent(new Event('input'));
+    expect(last().weight).toBe(40);
+  });
+
+  it('shows the problems once Save check has been tried', () => {
+    const problems = [{ path: 'checks[c1].id', message: 'Enter an id for the check.', field: 'id', checkIndex: 0 }];
+    create({ problems });
+    expect(el().textContent).not.toContain('Enter an id for the check.');
+    fixture.componentRef.setInput('showProblems', true);
+    fixture.detectChanges();
+    expect(el().querySelector('.problems')?.textContent).toContain('Enter an id for the check.');
+    expect((el().querySelector('#t-id') as HTMLInputElement).getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('shows the type, dimension and severity in dropdowns, and changes the severity', () => {
+    create();
+    expect(el().querySelector('#t-type')?.textContent?.trim()).toBe('FHIRPATH');
+    expect(el().querySelector('#t-dimension')?.textContent?.trim()).toBe('Plausibility');
+    choose('#t-severity', 'WARNING');
+    expect(last().severityOverride).toBe('WARNING');
+  });
+});

@@ -1,0 +1,30 @@
+@use '../rubric-v2-shared/tokens' as t;
+
+.rv2 { background: t.$bg; color: t.$ink; font-family: t.$font; font-size: 16px; line-height: 1.5; min-height: 100%; padding-bottom: 40px; }
+
+.container { max-width: 1480px; margin: 0 auto; padding: 0 32px; }
+.state { padding-top: 40px; }
+.loading { color: t.$ink-mute; }
+
+.message {
+  background: t.$panel; border: 1px solid t.$line; border-left: 4px solid #e3204f; border-radius: t.$radius-lg; padding: 18px 20px;
+  h1 { margin: 0 0 6px; font-size: 20px; }
+  p { margin: 0 0 14px; color: t.$ink-soft; }
+}
+.message-actions { display: flex; gap: 8px; }
+
+.btn {
+  display: inline-flex; align-items: center; height: 38px; padding: 0 14px; font: 600 15px t.$font; border-radius: t.$radius;
+  border: 1px solid t.$line-strong; background: t.$panel; color: t.$ink; text-decoration: none; cursor: pointer;
+  &:hover { background: t.$hover; }
+  &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
+}
+
+// Two columns (V8 mockup): the cards, and the side rail that stays in view while scrolling.
+.page-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 22px; align-items: start; margin-top: 22px; }
+.main { min-width: 0; }
+.side { position: sticky; top: 22px; }
+@media (max-width: 1100px) {
+  .page-grid { grid-template-columns: minmax(0, 1fr); }
+  .side { position: static; }
+}

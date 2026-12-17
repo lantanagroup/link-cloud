@@ -1,0 +1,222 @@
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { map, of, throwError } from 'rxjs';
+
+import { RubricApiError } from '../../../../services/gateway/validation/rubric.service';
+import { FakeRubricEditorApi } from '../data/fake-rubric-editor-api';
+import { RUBRIC_EDITOR_API } from '../data/rubric-editor-api';
+import { RubricEditorStore } from './rubric-editor.store';
+
+describe('RubricEditorStore', () => {
+  let store: RubricEditorStore;
+  let api: FakeRubricEditorApi;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [RubricEditorStore, { provide: RUBRIC_EDITOR_API, useExisting: FakeRubricEditorApi }]
+    });
+    store = TestBed.inject(RubricEditorStore);
+    api = TestBed.inject(FakeRubricEditorApi);
+  });
+
+  it('loads a draft as editable, with its checksum, checks in order and the draft menu', fakeAsync(() => {
+    store.load('piqi.patient', '1.2.0');
+    expect(store.loading()).toBeTrue();
+    tick(300);
+
+    expect(store.loading()).toBeFalse();
+    expect(store.status()).toBe('DRAFT');
+    expect(store.readOnly()).toBeFalse();
+    expect(store.checksum()).toContain('1.2.0');
+    expect(store.heading()).toBe('Patient demographics');
+    expect(store.checks().map(c => c.ordinal)).toEqual([1, 2, 3, 4, 5]);
+    expect(store.versionCount()).toBe(3);
+    expect(store.menuSections().length).toBe(3);
+    expect(store.settings()).not.toBeNull();
+  }));
+
+  it('loads a published version as read-only', fakeAsync(() => {
+    store.load('piqi.patient', '1.1.0');
+    tick(300);
+    expect(store.readOnly()).toBeTrue();
+  }));
+
+  it('falls back to the rubric id when the version has no title', fakeAsync(() => {
+    store.load('piqi.labs', '0.1.0');
+    tick(300);
+    expect(store.heading()).toBe('piqi.labs');
+  }));
+
+  it('keeps the error, and nothing else, when the version does not exist', fakeAsync(() => {
+    store.load('piqi.patient', '9.9.9');
+    tick(300);
+    expect(store.error()?.notFound).toBeTrue();
+    expect(store.version()).toBeNull();
+    expect(store.loading()).toBeFalse();
+  }));
+
+  it('still loads when the settings cannot be read', fakeAsync(() => {
+    spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    expect(store.version()).not.toBeNull();
+    expect(store.settings()).toBeNull();
+  }));
+
+  it('drops the answer of an older load when a newer one starts', fakeAsync(() => {
+    store.load('piqi.patient', '1.1.0');
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    expect(store.version()?.semver).toBe('1.2.0');
+  }));
+
+  it('has no menu before anything is loaded', () => {
+    spyOn(api, 'getVersion').and.returnValue(of());
+    expect(store.menuSections()).toEqual([]);
+  });
+  it('tracks unsaved edits, and an edit undone by hand is clean again', fakeAsync(() => {
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    const saved = store.draft()!;
+    expect(store.dirty()).toBeFalse();
+
+    store.setDraft({ ...saved, title: 'Patient basics' });
+    expect(store.dirty()).toBeTrue();
+    expect(store.heading()).toBe('Patient basics');
+
+    store.setDraft({ ...saved, title: 'Patient demographics' });
+    expect(store.dirty()).toBeFalse();
+  }));
+
+  it('ignores edits to a published version', fakeAsync(() => {
+    store.load('piqi.patient', '1.1.0');
+    tick(300);
+    store.setDraft({ ...store.draft()!, title: 'Changed' });
+    expect(store.draft()!.title).toBe('Patient demographics');
+    expect(store.dirty()).toBeFalse();
+  }));
+
+  it('cannot publish a draft that has had no dry run, or has no dimensions', fakeAsync(() => {
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    expect(store.readiness().map(item => [item.key, item.ok])).toEqual([['dimensions', true], ['checks', true], ['dryRun', false]]);
+    expect(store.canPublish()).toBeFalse();
+
+    store.setDraft({ ...store.draft()!, dimensions: [] });
+    expect(store.readiness()[0].ok).toBeFalse();
+    expect(store.issues().some(issue => issue.field === 'dimensions')).toBeTrue();
+  }));
+
+  it('counts a dry run only while the definition is unchanged', fakeAsync(() => {
+    const real = api.getVersion.bind(api);
+    spyOn(api, 'getVersion').and.callFake((id: string, semver: string) =>
+      real(id, semver).pipe(map(version => ({ ...version, dryRunCompletedAt: '2026-12-15T10:00:00Z' }))));
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    expect(store.canPublish()).toBeTrue();
+
+    store.setDraft({ ...store.draft()!, owner: 'Someone else' });
+    expect(store.readiness()[2].ok).toBeFalse();
+    expect(store.canPublish()).toBeFalse();
+  }));
+
+  it('shows every step done for a published version', fakeAsync(() => {
+    store.load('piqi.patient', '1.1.0');
+    tick(300);
+    expect(store.readiness().every(item => item.ok)).toBeTrue();
+    expect(store.issues()).toEqual([]);
+  }));
+  it('does not ask a numeric policy for a roll-up', fakeAsync(() => {
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    store.setDraft({ ...store.draft()!, scoringPolicy: { type: 'piqi-numeric-dimension-scorecard', thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 } });
+    expect(store.issues().some(issue => issue.field === 'scoringPolicy.rollup')).toBeFalse();
+  }));
+
+  describe('save', () => {
+    beforeEach(fakeAsync(() => {
+      store.load('piqi.patient', '1.2.0');
+      tick(300);
+    }));
+
+    it('sends the cleaned draft with its checksum, then takes the new checksum and is no longer dirty', fakeAsync(() => {
+      const before = store.checksum();
+      spyOn(api, 'saveDraft').and.callThrough();
+      const draft = { ...store.draft()!, owner: '  Labs team  ' };
+      store.setDraft(draft);
+      expect(store.dirty()).toBeTrue();
+
+      let outcome: unknown;
+      store.save().then(result => outcome = result);
+      expect(store.saving()).toBeTrue();
+      tick(300);
+
+      expect(api.saveDraft).toHaveBeenCalledWith(jasmine.objectContaining({ owner: 'Labs team' }), before);
+      expect(outcome).toEqual({ kind: 'saved', semver: '1.2.0' });
+      expect(store.saving()).toBeFalse();
+      expect(store.checksum()).not.toBe(before);
+      expect(store.dirty()).toBeFalse();
+      expect(store.draft()).withContext('the working copy is kept, so open check forms stay').toBe(draft);
+    }));
+
+    it('keeps edits made while the save was in flight unsaved', fakeAsync(() => {
+      store.setDraft({ ...store.draft()!, owner: 'First' });
+      void store.save();
+      store.setDraft({ ...store.draft()!, owner: 'Second' });
+      tick(300);
+      expect(store.dirty()).toBeTrue();
+    }));
+
+    it('clears a dry run the save made stale, as the service leaves it out of its answer', fakeAsync(() => {
+      const real = api.getVersion.bind(api);
+      spyOn(api, 'getVersion').and.callFake((id: string, semver: string) =>
+        real(id, semver).pipe(map(version => ({ ...version, dryRunCompletedAt: '2026-12-15T10:00:00Z', dryRunStatus: 'ACCEPTABLE' as const }))));
+      store.reload();
+      tick(300);
+      expect(store.version()?.dryRunCompletedAt).toBeDefined();
+
+      store.setDraft({ ...store.draft()!, owner: 'New owner' });
+      void store.save();
+      tick(300);
+      expect(store.version()?.dryRunCompletedAt).toBeUndefined();
+      expect(store.version()?.dryRunStatus).toBeUndefined();
+    }));
+
+    it('answers conflict when someone else saved first, and force replaces theirs', fakeAsync(() => {
+      api.changeBehindTheScenes('piqi.patient', '1.2.0');
+      store.setDraft({ ...store.draft()!, owner: 'Mine' });
+      let outcome: unknown;
+      store.save().then(result => outcome = result);
+      tick(300);
+      expect(outcome).toEqual({ kind: 'conflict' });
+      expect(store.dirty()).toBeTrue();
+
+      store.save(true).then(result => outcome = result);
+      tick(300);
+      expect(outcome).toEqual({ kind: 'saved', semver: '1.2.0' });
+      expect(store.dirty()).toBeFalse();
+    }));
+
+    it('answers invalid with the service errors, and locked when the version is no longer a draft', fakeAsync(() => {
+      spyOn(api, 'saveDraft').and.returnValues(
+        throwError(() => new RubricApiError('Invalid rubric', 400, ['checks[0].id is required'])),
+        throwError(() => new RubricApiError('Published', 409)));
+      store.setDraft({ ...store.draft()!, owner: 'Mine' });
+      const outcomes: unknown[] = [];
+      store.save().then(result => outcomes.push(result));
+      tick();
+      store.save().then(result => outcomes.push(result));
+      tick();
+      expect(outcomes).toEqual([
+        { kind: 'invalid', message: 'Invalid rubric', errors: ['checks[0].id is required'] },
+        { kind: 'locked' }
+      ]);
+    }));
+
+    it('counts each load, so the cards can drop what they hold open', fakeAsync(() => {
+      const first = store.loadId();
+      store.reload();
+      tick(300);
+      expect(store.loadId()).toBe(first + 1);
+    }));
+  });
+});

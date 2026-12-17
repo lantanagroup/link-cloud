@@ -1,0 +1,66 @@
+<section class="card" aria-labelledby="checks-heading">
+  <div class="card-eyebrow">
+    <span class="card-icon" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 21V4m0 0h11l-1.5 4L15 12H4"/></svg>
+    </span>
+    <h2 id="checks-heading" class="eyebrow">{{ text.title }}</h2>
+    <span class="spacer"></span>
+    @if (checks().length) {
+      <div class="bulk">
+        <button type="button" class="link" (click)="anyOpen() ? collapseAll() : expandAll()">{{ anyOpen() ? text.collapseAll : text.expandAll }}</button>
+        <span class="vsep" aria-hidden="true"></span>
+        <button type="button" class="link" (click)="toggleSelectAll()">{{ allSelected() ? text.deselectAll : text.selectAll }}</button>
+        @if (!readOnly()) {
+          <button type="button" class="link danger" [disabled]="!selectedCount()" [title]="selectedCount() ? '' : text.selectFirst"
+                  (click)="removeSelected()">{{ text.deleteSelected(selectedCount()) }}</button>
+        }
+        <button type="button" class="btn-test" disabled [title]="text.testComesLater">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>{{ text.testChecks }}
+        </button>
+      </div>
+    }
+  </div>
+
+  @if (turnedOn().errors || turnedOn().warnings || turnedOn().infos) {
+    <p class="sev-line">{{ text.turnedOn }}
+      @if (turnedOn().errors) { <span class="sev-error">{{ text.errors(turnedOn().errors) }}</span> }
+      @if (turnedOn().errors && (turnedOn().warnings || turnedOn().infos)) {, }
+      @if (turnedOn().warnings) { <span class="sev-warning">{{ text.warnings(turnedOn().warnings) }}</span> }
+      @if (turnedOn().warnings && turnedOn().infos) {, }
+      @if (turnedOn().infos) { <span class="sev-info">{{ text.infos(turnedOn().infos) }}</span> }
+    </p>
+  }
+
+  @if (!checks().length && !newRows().length) {
+    <div class="empty">{{ text.none }}</div>
+  }
+
+  <div class="list" cdkDropList [cdkDropListDisabled]="readOnly()" (cdkDropListDropped)="reorder($event)">
+    @for (check of checks(); track check; let i = $index) {
+      @let entry = editors().get(check);
+      <rb-check-row cdkDrag [cdkDragDisabled]="readOnly() || !!entry?.open"
+        [check]="check" [entry]="entry" [index]="i" [selected]="selected().has(check)" [readOnly]="readOnly()" [atLimit]="atLimit()"
+        [dimensions]="dimensions()" [numeric]="numeric()" [settings]="settings()"
+        [problems]="problemsFor(entry?.draft, i)" [issues]="rowIssues(i)"
+        (toggleOpen)="toggle(check, i)" (toggleSelected)="toggleSelected(check)" (duplicate)="duplicate(i)" (remove)="confirmRemove([check])"
+        (edit)="edit(check, $event)" (saveCheck)="save(check, i)" (discard)="discard(check)" (addDimension)="addDimension($event)" />
+    }
+  </div>
+
+  @if (newRows().length) {
+    <div class="list new">
+      @for (row of newRows(); track row.key) {
+        <rb-check-row [check]="row.entry.draft" [entry]="row.entry" [index]="row.index" [isNew]="true" [dimensions]="dimensions()"
+          [numeric]="numeric()" [settings]="settings()" [problems]="problemsFor(row.entry.draft, checks().length)"
+          (toggleOpen)="toggle(row.key, row.index)" (edit)="edit(row.key, $event)" (saveCheck)="save(row.key, row.index)"
+          (discard)="discard(row.key)" (addDimension)="addDimension($event)" />
+      }
+    </div>
+  }
+
+  @if (!readOnly()) {
+    <button type="button" class="add" [disabled]="atLimit()" (click)="addCheck()">
+      <span class="plus" aria-hidden="true">+</span> {{ atLimit() ? text.limitReached(maxChecks()) : text.addCheck }}
+    </button>
+  }
+</section>
