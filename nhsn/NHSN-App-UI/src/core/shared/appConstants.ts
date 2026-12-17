@@ -14,7 +14,8 @@ import {
 import type {IconType} from 'react-icons';
 import type {BadgeTone} from '../fields/Badge';
 import type {AutoSavedTaskKey, OnboardingTaskKey, ReportingFrequency} from '../api/contracts';
-import type {ButtonSize, ButtonVariant, IconButtonVariant, StatusIconStatus, TaskStatus} from '../fields/Button';
+import type {IconButtonVariant} from '../fields/Button';
+import type {StatusIconStatus, TaskStatus} from '../fields/taskStatus';
 import type {LinkVariant} from '../fields/Link';
 import type {ModalSize} from '../fields/Modal';
 import type {PillVariant} from '../fields/Pill';
@@ -99,32 +100,18 @@ export const BADGE_TONE_CLASS: Record<BadgeTone, string> = {
   flagged: 'nhsn-link__ds-badge--flagged'
 };
 
-export const BUTTON_VARIANT_CLASS: Record<ButtonVariant, string> = {
-  primary: 'nhsn-link__ds-button--primary',
-  outline: 'nhsn-link__ds-button--outline',
-  subtle: 'nhsn-link__ds-button--subtle',
-  danger: 'nhsn-link__ds-button--danger'
-};
-
-export const BUTTON_SIZE_CLASS: Record<ButtonSize, string> = {
-  lg: 'nhsn-link__ds-button--lg',
-  md: 'nhsn-link__ds-button--md',
-  sm: 'nhsn-link__ds-button--sm'
-};
-
 export const ICON_BUTTON_VARIANT_CLASS: Record<IconButtonVariant, string> = {
   outline: 'nhsn-link__ds-icon-button--outline',
   ghost: 'nhsn-link__ds-icon-button--ghost',
   danger: 'nhsn-link__ds-icon-button--danger'
 };
 
-export const LINK_VARIANT_CLASS: Record<LinkVariant, string> = {
+/** The text-link variants' classes; the learn-more chip sets its own. Every variant's icon is LINK_ICON_SIZE (fields/fieldConstants). */
+export const LINK_VARIANT_CLASS: Record<Exclude<LinkVariant, 'learn-more'>, string> = {
   inline: 'nhsn-link__ds-link--inline',
   chip: 'nhsn-link__ds-link--chip',
   'chip-lg': 'nhsn-link__ds-link--chip-lg'
 };
-
-export const LINK_ICON_SIZE: Record<LinkVariant, number> = {inline: 18, chip: 16, 'chip-lg': 20};
 
 export const MODAL_SIZE_CLASS: Record<ModalSize, string> = {
   sm: 'nhsn-link__ds-modal-panel--sm',
@@ -327,7 +314,20 @@ export const SUPPORT_KIND = {
 } as const;
 
 export const BUTTON_SIZE = {LG: 'lg', MD: 'md', SM: 'sm'} as const;
-export const BUTTON_VARIANT = {PRIMARY: 'primary', OUTLINE: 'outline', SUBTLE: 'subtle', DANGER: 'danger'} as const;
+export const BUTTON_VARIANT = {
+  PRIMARY: 'primary',
+  TERTIARY: 'tertiary',
+  OUTLINE: 'outline',
+  SUBTLE: 'subtle',
+  DANGER: 'danger'
+} as const;
+
+/** `aria-haspopup` values; the Help drawer is a dialog. */
+export const ARIA_HAS_POPUP = {DIALOG: 'dialog'} as const;
+
+export const DIALOG_PLACEMENT = {CENTER: 'center', SIDE: 'side'} as const;
+
+export const KEYBOARD_KEY = {ESCAPE: 'Escape', TAB: 'Tab'} as const;
 
 export const FHIR_FIELD = {URL: 'url', MIN_PULL: 'minPull', MAX_PULL: 'maxPull'} as const;
 

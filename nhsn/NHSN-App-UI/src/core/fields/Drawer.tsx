@@ -154,7 +154,7 @@ export function Drawer({
       </div>
       {footerLabel && (
         <div className="nhsn-link__ds-drawer-footer">
-          <Link label={footerLabel} icon={LuArrowUpRight} onClick={onFooter} />
+          <Link label={footerLabel} variant="inline" icon={LuArrowUpRight} onClick={onFooter} />
         </div>
       )}
     </aside>
