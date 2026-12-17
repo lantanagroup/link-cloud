@@ -3,8 +3,8 @@ import {createRoot, Root} from 'react-dom/client';
 import {AppRoot} from '../core/AppRoot';
 import {BffApiClient} from '../core/api/BffApiClient';
 import {ensureI18nInitialized} from '../core/localization/i18n';
-import {DEFAULT_API_BASE_URL, DEFAULT_EMBED_BASE_URL, HOST_ATTRIBUTE} from '../core/routing/constants';
-import {createHostBridge, routingMode, type HostBridge} from '../core/routing/hostBridge';
+import {DEFAULT_API_BASE_URL, HOST_ATTRIBUTE} from '../core/routing/constants';
+import {createHostBridge, defaultEmbedBaseUrl, routingMode, type HostBridge} from '../core/routing/hostBridge';
 import '../styles.scss';
 
 /**
@@ -55,7 +55,7 @@ class NhsnLinkElement extends HTMLElement {
     }
 
     const routing = routingMode(this.getAttribute(HOST_ATTRIBUTE.ROUTING));
-    const baseUrl = this.getAttribute(HOST_ATTRIBUTE.BASE_URL) || DEFAULT_EMBED_BASE_URL;
+    const baseUrl = this.getAttribute(HOST_ATTRIBUTE.BASE_URL) || defaultEmbedBaseUrl(routing);
     const apiBaseUrl = this.getAttribute(HOST_ATTRIBUTE.API_BASE_URL) || DEFAULT_API_BASE_URL;
     const locale = this.getAttribute(HOST_ATTRIBUTE.LOCALE) || undefined;
 

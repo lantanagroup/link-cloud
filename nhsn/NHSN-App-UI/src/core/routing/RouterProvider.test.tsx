@@ -3,15 +3,15 @@ import i18n from 'i18next';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {beforeAll, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 import {ApiClientProvider} from '../api/ApiClientContext';
 import type {OnboardingTaskState, UserInfoResponse} from '../api/contracts';
 import bundledOnboarding from '../localization/bundled/onboarding.json';
 import {NotificationProvider} from '../notifications/NotificationProvider';
 import {ONBOARDING_TASKS_QUERY_KEY} from '../shared/appConstants';
 import {MockApiClient} from '../../shell/mocks/MockApiClient';
-import {NAVIGATION_OUTCOME, ROUTE_ID} from './constants';
-import {createMemoryHistory, type MemoryHistory} from './history';
+import {NAVIGATION_OUTCOME, ROOT_BASE_URL, ROUTE_ID} from './constants';
+import {createHashHistory, createMemoryHistory, type HistoryAdapter, type MemoryHistory} from './history';
 import {RouteLink} from './Link';
 import {RouterProvider, useLeaveGuard, useRouter, type RouterHandle} from './RouterProvider';
 
@@ -51,11 +51,20 @@ function Guard({leave, dirty}: {leave: () => Promise<boolean>; dirty: boolean}) 
   return null;
 }
 
-function setup(path: string, options: {leave?: () => Promise<boolean>; dirty?: boolean} = {}) {
+interface SetupOptions {
+  leave?: () => Promise<boolean>;
+  dirty?: boolean;
+}
+
+function setup(path: string, options: SetupOptions = {}) {
+  const history: MemoryHistory = createMemoryHistory(path);
+  return {history, ...renderRouter(history, BASE, options)};
+}
+
+function renderRouter(history: HistoryAdapter, baseUrl: string, options: SetupOptions = {}) {
   const client = new MockApiClient();
   vi.spyOn(client, 'getOnboardingTasks').mockResolvedValue(RETURNING);
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
-  const history: MemoryHistory = createMemoryHistory(path);
   const onRouteChange = vi.fn();
   const onDirtyChange = vi.fn();
   const handle = createRef<RouterHandle>();
@@ -64,7 +73,7 @@ function setup(path: string, options: {leave?: () => Promise<boolean>; dirty?: b
       <ApiClientProvider client={client}>
         <NotificationProvider>
           <RouterProvider
-            baseUrl={BASE}
+            baseUrl={baseUrl}
             history={history}
             user={USER}
             onRouteChange={onRouteChange}
@@ -76,7 +85,7 @@ function setup(path: string, options: {leave?: () => Promise<boolean>; dirty?: b
       </ApiClientProvider>
     </QueryClientProvider>
   );
-  return {history, queryClient, onRouteChange, onDirtyChange, handle};
+  return {queryClient, onRouteChange, onDirtyChange, handle};
 }
 
 const showsRoute = (id: string) => screen.findByText(`route:${id}`);
@@ -191,5 +200,35 @@ describe('RouterProvider', () => {
     await showsRoute(ROUTE_ID.FACILITY);
     expect(history.pathname()).toBe(`${BASE}/onboarding/facility`);
     expect(screen.getByRole('link', {name: 'Facility link'}).getAttribute('aria-current')).toBe('page');
+  });
+});
+
+describe('RouterProvider in hash routing (the embed default)', () => {
+  const HOST_PAGE = '/ps1500/showNHSNLinkAppExternalLink.action';
+
+  beforeAll(() => {
+    i18n.addResourceBundle('en-US', 'onboarding', bundledOnboarding, true, true);
+  });
+
+  afterEach(() => window.history.replaceState({}, '', '/'));
+
+  it('restores the screen from the fragment on reload and keeps the host page in the URL as the user moves', async () => {
+    window.history.replaceState({}, '', `${HOST_PAGE}#/onboarding/facility`);
+    renderRouter(createHashHistory(), ROOT_BASE_URL);
+
+    await showsRoute(ROUTE_ID.FACILITY);
+    await act(() => router.navigate({to: {id: ROUTE_ID.DASHBOARD}}));
+
+    await showsRoute(ROUTE_ID.DASHBOARD);
+    expect(window.location.pathname).toBe(HOST_PAGE);
+    expect(window.location.hash).toBe('#/onboarding');
+  });
+
+  it('links with a fragment-only href', async () => {
+    window.history.replaceState({}, '', `${HOST_PAGE}#/onboarding`);
+    renderRouter(createHashHistory(), ROOT_BASE_URL);
+
+    await showsRoute(ROUTE_ID.DASHBOARD);
+    expect(screen.getByRole('link', {name: 'Facility link'}).getAttribute('href')).toBe('#/onboarding/facility');
   });
 });

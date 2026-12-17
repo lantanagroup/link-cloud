@@ -66,6 +66,7 @@ export type HistoryAction = (typeof HISTORY_ACTION)[keyof typeof HISTORY_ACTION]
 
 export const ROUTING_MODE = {
   PATH: 'path',
+  HASH: 'hash',
   MEMORY: 'memory'
 } as const;
 export type RoutingMode = (typeof ROUTING_MODE)[keyof typeof ROUTING_MODE];
@@ -99,6 +100,7 @@ export const HOST_ATTRIBUTE = {
   LOCALE: 'locale',
   ROUTING: 'routing'
 } as const;
+/** The embed's base in path and memory routing; hash routing needs none (ROOT_BASE_URL), as nothing else lives in the fragment. */
 export const DEFAULT_EMBED_BASE_URL = '/nhsnlink';
 export const DEFAULT_API_BASE_URL = '/api';
 export const ROOT_BASE_URL = '/';
