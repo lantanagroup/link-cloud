@@ -96,7 +96,7 @@ public class OAuthTests
         Assert.Equal(DataAcquisitionConstants.Auth.Bearer, header.Scheme);
         Assert.Equal("new-token", header.Parameter);
         _mockCacheService.Verify(
-            x => x.SetAsync(FacilityId, "new-token", TimeSpan.FromSeconds(1800), ExpirationType.Absolute, It.IsAny<CancellationToken>()),
+            x => x.SetAsync(FacilityId, "new-token", TimeSpan.FromSeconds(1740), ExpirationType.Absolute, It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
