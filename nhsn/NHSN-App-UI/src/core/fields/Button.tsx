@@ -1,30 +1,38 @@
 import {useId} from 'react';
-import {Button as KendoButton} from '@progress/kendo-react-buttons';
-import {NO_KENDO_THEME} from './fieldProps';
 import type {MouseEvent} from 'react';
+import {Button as KendoButton} from '@progress/kendo-react-buttons';
 import type {IconType} from 'react-icons';
-import {LuArrowRight, LuArrowUpRight, LuCheck, LuLoaderCircle, LuTriangleAlert, LuX} from 'react-icons/lu';
-import {BUTTON_SIZE, BUTTON_VARIANT, BUTTON_SIZE_CLASS, BUTTON_VARIANT_CLASS, ICON_BUTTON_VARIANT_CLASS, STATUS_ICON_CLASS} from '../shared/appConstants';
+import {LuArrowUpRight, LuCheck, LuLoaderCircle, LuTriangleAlert, LuX} from 'react-icons/lu';
+import {Icon} from './Icon';
+import type {IconName} from './icons';
+import {NO_KENDO_THEME} from './fieldProps';
+import {BUTTON_ICON_SIZE, BUTTON_SIZE_CLASS, BUTTON_VARIANT_CLASS, ICON_NAME} from './fieldConstants';
+import type {StatusIconStatus} from './taskStatus';
+import {ARIA_HAS_POPUP, BUTTON_SIZE, BUTTON_VARIANT, ICON_BUTTON_VARIANT_CLASS, STATUS_ICON_CLASS} from '../shared/appConstants';
+import '../nhsn-tokens.css';
 
-export type ButtonVariant = 'primary' | 'outline' | 'subtle' | 'tertiary' | 'danger';
-export type ButtonSize = 'lg' | 'md' | 'sm';
+export type ButtonVariant = (typeof BUTTON_VARIANT)[keyof typeof BUTTON_VARIANT];
+export type ButtonSize = (typeof BUTTON_SIZE)[keyof typeof BUTTON_SIZE];
 export type IconButtonVariant = 'outline' | 'ghost' | 'danger';
 export type IconButtonSize = 'md' | 'lg';
-export type TaskStatus = 'na' | 'ready' | 'progress' | 'attention' | 'complete';
-export type StatusIconStatus = TaskStatus | 'success' | 'failed' | 'loading';
 
-/** The design's NhsnButton: a labelled action. */
+/** One of the design's own icons (`icons.tsx`), or a react-icons component. */
+export type ButtonIcon = IconName | IconType;
+
+/** The design's NhsnButton: a labelled action, on the Kendo Button. */
 export interface TextButtonProps {
   kind?: 'text';
   /** Already translated. */
   label: string;
   variant?: ButtonVariant;
   size?: ButtonSize;
-  iconLeft?: IconType;
+  iconLeft?: ButtonIcon;
   /** Defaults to an arrow; pass `null` for none. */
-  iconRight?: IconType | null;
+  iconRight?: ButtonIcon | null;
+  /** Set when the button opens the Help drawer. */
+  ariaHasPopup?: typeof ARIA_HAS_POPUP.DIALOG;
   disabled?: boolean;
-  /** Swaps the label for a spinner and `loadingLabel`, and blocks clicks while keeping focus. */
+  /** Swaps the left icon for a spinner and the label for `loadingLabel`, and blocks clicks while keeping focus. */
   loading?: boolean;
   /** Already translated. Falls back to `label`. */
   loadingLabel?: string;
@@ -41,7 +49,7 @@ export interface TextButtonProps {
 /** The design's NhsnIconButton: an icon-only action, for table rows. */
 export interface IconOnlyButtonProps {
   kind: 'icon';
-  icon?: IconType;
+  icon?: ButtonIcon;
   /** Already translated. The accessible name, so it must say which row it acts on. */
   label: string;
   variant?: IconButtonVariant;
@@ -76,13 +84,22 @@ export function Button(props: ButtonProps) {
   return <TextButton {...props} />;
 }
 
+/** A decorative icon: the design's own by name, or a react-icons component. */
+function ButtonGlyph({icon, size}: {icon: ButtonIcon; size: number}) {
+  if (typeof icon === 'string') {
+    return <Icon name={icon} size={size} />;
+  }
+  const Glyph = icon;
+  return <Glyph size={size} aria-hidden="true" focusable="false" />;
+}
 
 function TextButton({
   label,
   variant = BUTTON_VARIANT.PRIMARY,
-  size = BUTTON_SIZE.LG,
-  iconLeft: IconLeft,
-  iconRight: IconRight = LuArrowRight,
+  size = BUTTON_SIZE.MD,
+  iconLeft,
+  iconRight = ICON_NAME.ARROW_RIGHT,
+  ariaHasPopup,
   disabled = false,
   loading = false,
   loadingLabel,
@@ -97,31 +114,41 @@ function TextButton({
   const blocked = disabled || loading;
   const showHint = blocked && Boolean(hint);
 
+  const button = (
+    <KendoButton
+      type="button"
+      {...NO_KENDO_THEME}
+      className={`nhsn-link__ds-button ${BUTTON_VARIANT_CLASS[variant]}${BUTTON_SIZE_CLASS[size]}${fullWidth ? ' nhsn-link__ds-button--full' : ''}${blocked ? ' nhsn-link__ds-button--blocked' : ''}${loading ? ' nhsn-link__ds-button--loading' : ''}`}
+      style={minWidth === undefined ? undefined : {minWidth}}
+      disabled={disabled}
+      aria-haspopup={ariaHasPopup}
+      aria-disabled={loading || undefined}
+      aria-busy={loading || undefined}
+      aria-label={ariaLabel}
+      aria-describedby={showHint ? hintId : undefined}
+      onClick={event => {
+        if (!blocked) {
+          onClick?.(event);
+        }
+      }}>
+      {loading && (
+        <LuLoaderCircle size={BUTTON_ICON_SIZE} className="nhsn-link__ds-spin" aria-hidden="true" focusable="false" />
+      )}
+      {iconLeft && !loading && <ButtonGlyph icon={iconLeft} size={BUTTON_ICON_SIZE} />}
+      <span>{loading ? (loadingLabel ?? label) : label}</span>
+      {iconRight && <ButtonGlyph icon={iconRight} size={BUTTON_ICON_SIZE} />}
+    </KendoButton>
+  );
+
+  // The wrapper is only there to lay out a hint or a full-width button.
+  if (!hint && !fullWidth) {
+    return button;
+  }
+
   return (
     <div
       className={`nhsn-link__ds-button-wrap${fullWidth ? ' nhsn-link__ds-button-wrap--full' : ''}${hintAlign === 'center' ? ' nhsn-link__ds-button-wrap--center' : ''}`}>
-      <KendoButton
-        type="button"
-        {...NO_KENDO_THEME}
-        className={`nhsn-link__ds-button ${BUTTON_VARIANT_CLASS[variant]} ${BUTTON_SIZE_CLASS[size]}${fullWidth ? ' nhsn-link__ds-button--full' : ''}${blocked ? ' nhsn-link__ds-button--blocked' : ''}${loading ? ' nhsn-link__ds-button--loading' : ''}`}
-        style={minWidth === undefined ? undefined : {minWidth}}
-        disabled={disabled}
-        aria-disabled={loading || undefined}
-        aria-busy={loading || undefined}
-        aria-label={ariaLabel}
-        aria-describedby={showHint ? hintId : undefined}
-        onClick={event => {
-          if (!blocked) {
-            onClick?.(event);
-          }
-        }}>
-        {loading && (
-          <LuLoaderCircle size={18} className="nhsn-link__ds-spin" aria-hidden="true" focusable="false" />
-        )}
-        {IconLeft && !loading && <IconLeft size={18} aria-hidden="true" focusable="false" />}
-        <span>{loading ? (loadingLabel ?? label) : label}</span>
-        {IconRight && <IconRight size={18} aria-hidden="true" focusable="false" />}
-      </KendoButton>
+      {button}
       {showHint && (
         <span id={hintId} className="nhsn-link__ds-button-hint">
           {hint}
@@ -132,7 +159,7 @@ function TextButton({
 }
 
 function IconOnlyButton({
-  icon: Icon = LuArrowUpRight,
+  icon = LuArrowUpRight,
   label,
   variant = BUTTON_VARIANT.OUTLINE,
   size = BUTTON_SIZE.MD,
@@ -149,7 +176,7 @@ function IconOnlyButton({
       title={disabled ? disabledReason || label : label}
       disabled={disabled}
       onClick={onClick}>
-      <Icon size={size === BUTTON_SIZE.LG ? 20 : 18} aria-hidden="true" focusable="false" />
+      <ButtonGlyph icon={icon} size={size === BUTTON_SIZE.LG ? 20 : 18} />
     </KendoButton>
   );
 }

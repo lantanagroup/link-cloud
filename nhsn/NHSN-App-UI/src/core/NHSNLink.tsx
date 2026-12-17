@@ -23,7 +23,7 @@ import {QUERY_KEYS} from './shared/appConstants';
 export interface NHSNLinkProps {
   baseUrl?: string;
   locale?: string;
-  /** 'path' (default) reads and writes the window URL below baseUrl; 'memory' leaves it alone. */
+  /** 'path' (default) reads and writes the window URL below baseUrl; 'hash' only the fragment (the embed's default); 'memory' leaves it alone. */
   routing?: RoutingMode;
   onRouteChange?: (change: RouteChange) => void;
   onDirtyChange?: (dirty: boolean) => void;

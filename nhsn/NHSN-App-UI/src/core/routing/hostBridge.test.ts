@@ -1,6 +1,6 @@
 import {describe, expect, it, vi} from 'vitest';
-import {HOST_EVENT, NAVIGATION_OUTCOME, ROUTE_ID, ROUTING_MODE} from './constants';
-import {createHistory, createHostBridge, routingMode} from './hostBridge';
+import {DEFAULT_EMBED_BASE_URL, HOST_EVENT, NAVIGATION_OUTCOME, ROOT_BASE_URL, ROUTE_ID, ROUTING_MODE} from './constants';
+import {createHistory, createHostBridge, defaultEmbedBaseUrl, routingMode} from './hostBridge';
 
 describe('createHostBridge', () => {
   it('dispatches composed, bubbling events on the element', () => {
@@ -44,12 +44,24 @@ describe('createHostBridge', () => {
 
 describe('routingMode', () => {
   it.each([
-    [null, ROUTING_MODE.PATH],
+    [null, ROUTING_MODE.HASH],
+    ['', ROUTING_MODE.HASH],
+    ['hash', ROUTING_MODE.HASH],
+    ['unexpected', ROUTING_MODE.HASH],
     ['path', ROUTING_MODE.PATH],
-    ['unexpected', ROUTING_MODE.PATH],
     ['memory', ROUTING_MODE.MEMORY]
   ])('reads %j as %s', (attribute, mode) => {
     expect(routingMode(attribute)).toBe(mode);
+  });
+});
+
+describe('defaultEmbedBaseUrl', () => {
+  it.each([
+    [ROUTING_MODE.HASH, ROOT_BASE_URL],
+    [ROUTING_MODE.PATH, DEFAULT_EMBED_BASE_URL],
+    [ROUTING_MODE.MEMORY, DEFAULT_EMBED_BASE_URL]
+  ])('is %j for %s routing', (mode, base) => {
+    expect(defaultEmbedBaseUrl(mode)).toBe(base);
   });
 });
 
@@ -67,5 +79,15 @@ describe('createHistory', () => {
   it('reads the window URL in path mode', () => {
     window.history.replaceState({}, '', '/nhsnlink/welcome');
     expect(createHistory(ROUTING_MODE.PATH, '/nhsnlink').pathname()).toBe('/nhsnlink/welcome');
+  });
+
+  it('reads the fragment in hash mode and leaves the pathname alone', () => {
+    window.history.replaceState({}, '', '/ps1500/show.action#/onboarding');
+    const history = createHistory(ROUTING_MODE.HASH, ROOT_BASE_URL);
+
+    history.push('/onboarding/facility');
+
+    expect(history.pathname()).toBe('/onboarding/facility');
+    expect(window.location.pathname).toBe('/ps1500/show.action');
   });
 });

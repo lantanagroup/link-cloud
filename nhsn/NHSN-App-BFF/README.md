@@ -106,6 +106,26 @@ Expected response includes:
 
 The UI uses this to determine whether to render no-access, missing-facility, onboarding, or configuration states.
 
+## Onboarding tasks (Phase 2, auto-save)
+
+The v4 dashboard's nine tasks are served under `/api/nhsn-app-bff/onboarding/tasks`. `GET /onboarding` keeps returning the Phase 1 draft envelope.
+
+| Route | What it does |
+|---|---|
+| `GET /onboarding/tasks` | Every task's derived status (`NotAvailable`, `Ready`, `InProgress`, `Recheck`, `Complete`, `NeedsAttention`) and re-check reason. `NeedsAttention` is an unfinished task whose connection test, census pull or census review failed or ran against values that have since changed. BFF tables only; no Link call. |
+| `GET /onboarding/tasks/{task}` | The task's values (the draft while incomplete, otherwise read back from the owning Link service), `rowVersion` and evidence. |
+| `PUT /onboarding/tasks/{task}` | The UI's debounced auto-save. `If-Match: "<rowVersion>"` is required once the task has been saved. 400 = a malformed `If-Match` or a body that isn't a JSON object; 422 = a value in a bad format, nothing saved. 412 = another tab or person saved first. Complete values are written to Link and the task is marked Complete in the same save; changing a Complete task's values resets the Complete tasks that depend on it. |
+| `POST /onboarding/tasks/server/test-connection` | Tests the saved server values and records the result against their hash. Takes `If-Match`. |
+| `POST /onboarding/tasks/poi/census-pull` | Writes the six list ids to Data Acquisition (it can only read configured lists; they stay inert until enrollment arms Census), then pulls every list. Takes `If-Match`. A list that can't be read is a 200 with `allListsFound: false` and `failedListKey`; Data Acquisition's own error text is logged, never returned. |
+| `POST /onboarding/tasks/poi/census-review` | Records the reviewer's answer (`Valid`, `DoesNotMatch`, `NeedsApprover`) and a census-accuracy acknowledgement. Takes `If-Match`. |
+| `POST /onboarding/tasks/{test|status}/completion` | Completes Test FHIR Reports (a report exists) or FHIR Report Status (a report is marked accurate). |
+| `PUT /onboarding/vendor` | Sets the facility's EHR vendor (`{ "vendor": "Epic" }`), which makes Facility Details available. Written to Tenant at once when Facility Details is complete, otherwise when it completes. Switching vendor resets the Complete tasks that depend on it (Patients of Interest, MRN Rules when its samples come from the census, Test, Status). No `If-Match`, and no task's `rowVersion` changes. The vendor is not a Facility task value: a Facility save ignores any `vendor` it is sent. A value that isn't a vendor (`{ "vendor": 7 }`) is a 422 with `vendor: invalidOption`. |
+| `PUT /onboarding/facility-name` | Renames the facility (`{ "facilityName": "St Mary's North" }`; trimmed, 1-100 characters, no `<`, `>`, control or format characters; 422 otherwise, including for `null`). Stored on the `Facilities` row (migration `AddFacilityName`) and returned by `/userinfo` in place of the token's name. Written to Tenant at once when Facility Details is complete, otherwise when it completes. No `If-Match`; changes no task and resets nothing. 204 on success: it has nothing to return, unlike the other `PUT`s, which answer 202 with the tasks' statuses. |
+
+`{task}` is one of `facility`, `server`, `hsloc`, `encounter`, `poi`, `identity`, `mrn`, `test`, `status` (case-insensitive); any other value is a ProblemDetails 404 with `errorCode: unknownTask`. Every write requires FACADMIN (403 otherwise) and runs under the facility write lock (409 while another save is in flight). Validation is split in two: **400** means the request itself can't be read (malformed JSON, a missing required property, a bad `If-Match`), and **422** means it was read but a value breaks a field rule (`ValidationProblem` keyed by field, with an error code). Field errors and 409s carry stable codes the UI translates as `onboarding:tasks.errors.<code>`.
+
+State lives in the `OnboardingTask` table, one row per facility and task (migration `AddOnboardingTask`). The rules are in `Application/Services/Onboarding/Tasks`: `OnboardingTaskGraph` (prerequisites and dependents), `OnboardingTaskSave` (the save state machine) and one `*TaskHandler` per auto-saved task (validation, hash, Link read and write). `OnboardingTaskService` serves the task routes and `FacilitySettingsService` the vendor and facility-name routes; both load and save rows through `OnboardingTaskStore` and stage reset withdrawals through `OnboardingResetEffects`.
+
 ## Localization API and runtime resources
 
 The BFF serves localization resources to the UI at runtime so language files can be updated without rebuilding UI assets.

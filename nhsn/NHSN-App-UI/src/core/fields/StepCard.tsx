@@ -2,7 +2,7 @@ import {useId} from 'react';
 import {LuRefreshCw} from 'react-icons/lu';
 import {Badge} from './Badge';
 import {Button} from './Button';
-import type {TaskStatus} from './Button';
+import type {TaskStatus} from './taskStatus';
 import {SupportIcon} from './SupportIcon';
 import type {SupportKind} from './SupportIcon';
 
