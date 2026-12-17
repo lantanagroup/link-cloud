@@ -34,6 +34,7 @@ public class CensusConfigController : Controller
     /// Creates a CensusConfig for o given censusConfig
     /// </summary>
     /// <param name="censusConfig"></param>
+    /// <param name="cancellationToken">Cancellation token for the request.</param>
     /// <returns>
     ///     Created: 201
     ///     Bad Request: 400
@@ -44,7 +45,7 @@ public class CensusConfigController : Controller
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     [HttpPost]
     [Auditable(AuditEventType.Create, "CensusConfig")]
-    public async Task<IActionResult> Create(CensusConfigModel censusConfig)
+    public async Task<IActionResult> Create(CensusConfigModel censusConfig, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(censusConfig.FacilityId))
         {
@@ -65,7 +66,7 @@ public class CensusConfigController : Controller
         {
             //this endpoint replaces a configuration the facility already has, so the event says
             //which of the two happened - as the save itself found it, not as a read beforehand did.
-            var saved = await _censusConfigManager.AddOrUpdateCensusConfig(censusConfig);
+            var saved = await _censusConfigManager.AddOrUpdateCensusConfig(censusConfig, cancellationToken);
             RecordConfig(saved.Config, saved.Created ? AuditEventType.Create : AuditEventType.Update);
 
             var entity = CensusConfigModel.FromDomain(saved.Config);
@@ -93,6 +94,7 @@ public class CensusConfigController : Controller
     /// Returns the CensusConfig for a given facilityId
     /// </summary>
     /// <param name="facilityId"></param>
+    /// <param name="cancellationToken">Cancellation token for the request.</param>
     /// <returns>
     ///     Success: 200
     ///     Server Error: 500
@@ -100,11 +102,11 @@ public class CensusConfigController : Controller
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(CensusConfigModel))]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     [HttpGet("{facilityId}")]
-    public async Task<ActionResult<CensusConfigModel>> Get(string facilityId)
+    public async Task<ActionResult<CensusConfigModel>> Get(string facilityId, CancellationToken cancellationToken = default)
     {
         try
         {
-            var response = await _censusConfigManager.GetCensusConfigByFacilityId(facilityId);
+            var response = await _censusConfigManager.GetCensusConfigByFacilityId(facilityId, cancellationToken);
             if (response is null)
                 return NotFound();
 
@@ -131,6 +133,7 @@ public class CensusConfigController : Controller
     /// </summary>
     /// <param name="censusConfig"></param>
     /// <param name="facilityId"></param>
+    /// <param name="cancellationToken">Cancellation token for the request.</param>
     /// <returns>
     ///     Created: 201
     ///     Accepted: 202
@@ -144,7 +147,7 @@ public class CensusConfigController : Controller
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     [HttpPut("{facilityId}")]
     [Auditable(AuditEventType.Update, "CensusConfig")]
-    public async Task<ActionResult<CensusConfigModel>> Put(CensusConfigModel censusConfig, string facilityId)
+    public async Task<ActionResult<CensusConfigModel>> Put(CensusConfigModel censusConfig, string facilityId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(censusConfig.FacilityId))
         {
@@ -168,7 +171,7 @@ public class CensusConfigController : Controller
 
         try
         {
-            var saved = await _censusConfigManager.AddOrUpdateCensusConfig(censusConfig);
+            var saved = await _censusConfigManager.AddOrUpdateCensusConfig(censusConfig, cancellationToken);
             var entity = saved.Config;
 
             //a PUT for a facility with no configuration creates one, so the event says which happened.
@@ -272,6 +275,7 @@ public class CensusConfigController : Controller
     /// Deletes the CensusConfig for a given facilityId
     /// </summary>
     /// <param name="facilityId"></param>
+    /// <param name="cancellationToken">Cancellation token for the request.</param>
     /// <returns>
     ///     No Content: 204
     ///     Server Error: 500
@@ -280,11 +284,11 @@ public class CensusConfigController : Controller
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     [HttpDelete("{facilityId}")]
     [Auditable(AuditEventType.Delete, "CensusConfig")]
-    public async Task<IActionResult> Delete(string facilityId)
+    public async Task<IActionResult> Delete(string facilityId, CancellationToken cancellationToken = default)
     {
         try
         {
-            RecordConfig(await _censusConfigManager.DeleteCensusConfigByFacilityId(facilityId));
+            RecordConfig(await _censusConfigManager.DeleteCensusConfigByFacilityId(facilityId, cancellationToken));
 
             return Accepted();
         }

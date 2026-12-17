@@ -16,7 +16,7 @@ public interface ICensusConfigManager
     Task<IEnumerable<CensusConfigEntity>> GetAllFacilities(CancellationToken cancellationToken = default);
     /// <returns>The configuration that was deleted, or null when the facility had none.</returns>
     Task<CensusConfigEntity?> DeleteCensusConfigByFacilityId(string facilityId, CancellationToken cancellationToken = default);
-    Task<CensusConfigEntity?> GetCensusConfigByFacilityId(string facilityId);
+    Task<CensusConfigEntity?> GetCensusConfigByFacilityId(string facilityId, CancellationToken cancellationToken = default);
     /// <returns>The configuration as saved, and whether saving it created the row or updated one.</returns>
     Task<CensusConfigSaveResult> AddOrUpdateCensusConfig(CensusConfigModel entity, CancellationToken cancellationToken = default);
     /// <returns>The configuration whose jobs were removed, or null when the facility had none.</returns>
@@ -68,9 +68,9 @@ public class CensusConfigManager : ICensusConfigManager
         return existing;
     }
 
-    public async Task<CensusConfigEntity?> GetCensusConfigByFacilityId(string facilityId)
+    public async Task<CensusConfigEntity?> GetCensusConfigByFacilityId(string facilityId, CancellationToken cancellationToken = default)
     {
-        return await _censusConfigRepository.SingleOrDefaultAsync(c => c.FacilityID == facilityId);
+        return await _censusConfigRepository.SingleOrDefaultAsync(c => c.FacilityID == facilityId, cancellationToken);
     }
 
     public async Task<CensusConfigSaveResult> AddOrUpdateCensusConfig(CensusConfigModel entity, CancellationToken cancellationToken = default)
