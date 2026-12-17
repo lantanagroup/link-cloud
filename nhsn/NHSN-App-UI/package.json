@@ -13,23 +13,20 @@
     "test:watch": "vitest",
     "test:boundary": "vitest run --config vitest.boundary.config.ts",
     "verify": "npm run typecheck && npm run lint && npm run test",
-    "e2e": "playwright test --project=mocked",
-    "e2e:ui": "playwright test --project=mocked --ui",
-    "e2e:report": "playwright show-report",
-    "e2e:bff": "playwright test --project=bff --workers=1",
-    "typecheck:e2e": "tsc --noEmit -p tsconfig.e2e.json"
+    "new:task": "node scripts/new-task.mjs",
+    "check:skill": "node scripts/skill-check.mjs"
   },
   "dependencies": {
     "@nhsn/nhsn-react-core": "file:packages/nhsn-react-core-2.4.1.tgz",
-    "i18next": "^26.7.2",
+    "i18next": "^24.2.2",
     "i18next-browser-languagedetector": "^8.0.4",
-    "i18next-http-backend": "^4.1.2",
+    "i18next-http-backend": "^3.0.2",
     "jose": "^5.9.6",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "react-dom": "^18.3.1",                                                               
     "react-i18next": "^15.4.1",
     "react-icons": "^5.7.0",
-    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@babel/core": "^7.26.0",
@@ -37,7 +34,6 @@
     "@babel/preset-react": "^7.25.9",
     "@babel/preset-typescript": "^7.26.0",
     "@eslint/js": "^9.39.5",
-    "@playwright/test": "^1.61.1",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^14.6.6",
@@ -50,7 +46,7 @@
     "jsdom": "^29.1.1",
     "postcss": "^8.5.26",
     "postcss-loader": "^8.2.1",
-    "sass": "^1.101.0",
+    "sass": "^1.101.0",                                                              
     "sass-loader": "^17.0.0",
     "style-loader": "^4.0.0",
     "ts-loader": "^9.5.2",

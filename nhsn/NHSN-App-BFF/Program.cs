@@ -8,6 +8,8 @@ using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.FacilityAdministration
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Hsloc;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.MrnIntake;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks.Handlers;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.OrganizationIdentification;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Reference;
@@ -156,6 +158,10 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddExceptionHandler<FacilityWriteLockExceptionHandler>();
     builder.Services.AddExceptionHandler<InvalidFhirConfigurationExceptionHandler>();
     builder.Services.AddExceptionHandler<PatientListRetrievalFailedExceptionHandler>();
+    builder.Services.AddExceptionHandler<OnboardingTaskValidationExceptionHandler>();
+    builder.Services.AddExceptionHandler<OnboardingTaskConcurrencyExceptionHandler>();
+    builder.Services.AddExceptionHandler<OnboardingTaskStateExceptionHandler>();
+    builder.Services.AddExceptionHandler<FacilityAdminRequiredExceptionHandler>();
     builder.Services.AddExceptionHandler<LinkServiceExceptionHandler>();
 
     builder.Services.AddLinkTelemetry(builder.Configuration, options =>
@@ -181,6 +187,17 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddScoped<IReportingService, ReportingService>();
     builder.Services.AddScoped<IMrnIntakeService, MrnIntakeService>();
     builder.Services.AddScoped<IOnboardingCompletionService, OnboardingCompletionService>();
+    builder.Services.AddScoped<IOnboardingTaskHandler, FacilityTaskHandler>();
+    builder.Services.AddScoped<IOnboardingTaskHandler, ServerTaskHandler>();
+    builder.Services.AddScoped<IOnboardingTaskHandler, HslocTaskHandler>();
+    builder.Services.AddScoped<IOnboardingTaskHandler, EncounterTaskHandler>();
+    builder.Services.AddScoped<IOnboardingTaskHandler, PoiTaskHandler>();
+    builder.Services.AddScoped<IOnboardingTaskHandler, IdentityTaskHandler>();
+    builder.Services.AddScoped<IOnboardingTaskHandler, MrnTaskHandler>();
+    builder.Services.AddScoped<OnboardingTaskStore>();
+    builder.Services.AddScoped<OnboardingResetEffects>();
+    builder.Services.AddScoped<IOnboardingTaskService, OnboardingTaskService>();
+    builder.Services.AddScoped<IFacilitySettingsService, FacilitySettingsService>();
     builder.Services.Configure<OnboardingReadSettings>(builder.Configuration.GetSection(OnboardingReadSettings.SectionName));
     builder.Services.Configure<EncounterCodeSettings>(builder.Configuration.GetSection(EncounterCodeSettings.SectionName));
     builder.Services.AddScoped<IFacilityAdministrationService, FacilityAdministrationService>();
@@ -189,6 +206,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddScoped<IManualUploadTemplateService, ManualUploadTemplateService>();
     builder.Services.AddScoped<IPackageZipDownloadService, PackageZipDownloadService>();
     builder.Services.AddScoped<IQueryPlanTemplateProvider, QueryPlanTemplateProvider>();
+    builder.Services.AddScoped<IFacilityProvisioningService, FacilityProvisioningService>();
     builder.Services.AddScoped<IDocumentProvider, DocumentProvider>();
     builder.Services.Configure<DocumentSettings>(builder.Configuration.GetSection(DocumentSettings.SectionName));
 
@@ -197,7 +215,11 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddTransient<IApi, FhirServerEndpoints>();
     builder.Services.AddTransient<IApi, LocalizationEndpoints>();
     builder.Services.AddTransient<IApi, StaticAssetEndpoints>();
+    builder.Services.AddTransient<IApi, WorksheetEndpoints>();
     builder.Services.AddTransient<IApi, OnboardingEndpoints>();
+    builder.Services.AddTransient<IApi, OnboardingTasksEndpoints>();
+    builder.Services.AddTransient<IApi, OnboardingVendorEndpoints>();
+    builder.Services.AddTransient<IApi, OnboardingFacilityNameEndpoints>();
     builder.Services.AddTransient<IApi, ReferenceEndpoints>();
     builder.Services.AddTransient<IApi, EncounterEndpoints>();
     builder.Services.AddTransient<IApi, EncounterMappingsEndpoints>();

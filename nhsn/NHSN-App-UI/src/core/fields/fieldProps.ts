@@ -2,69 +2,43 @@
  * Builds the props object the nhsn-react-core field renderers expect.
  *
  * Those renderers are typed as `(fieldRenderProps: FieldRenderProps) => JSX`,
- * which reads like they must live inside a Kendo `<Form>`. They do not — every
- * one is a plain function of its props with no context lookup, so we drive
- * them straight from the reducer and keep the draft the single writer.
+ * which reads like they must live inside a Kendo `<Form>`. They do not: each is
+ * a plain component of its props with no form-context lookup, so the shared
+ * fields drive them straight from their own controlled props.
  *
- * Two inconsistencies in the package this file exists to absorb:
- *  - `FormDropDownList` takes its options via `customProp.data`, while
- *    `FormMultiSelect` takes `data` at the top level.
- *  - `FormDropDownList` calls `onBlur()` unguarded, so it must always be
- *    supplied; `FormInput` guards it.
+ * `FormDropDownList` calls `onBlur()` unguarded, so one is always supplied.
  */
 
+import type {ButtonProps as KendoButtonProps} from '@progress/kendo-react-buttons';
 import type {FieldRenderProps} from '@progress/kendo-react-form';
+import {REQUIRED} from '@nhsn/nhsn-react-core';
 
-let sequence = 0;
-
-/** Stable per-field id, needed for the label/error `aria-describedby` wiring. */
-export function useFieldId(explicit?: string): string {
-  if (explicit) {
-    return explicit;
-  }
-  sequence += 1;
-  return `nhsn-field-${sequence}`;
-}
-
-export interface BaseFieldProps<T> {
+export interface RenderPropsInput<T> {
+  id: string;
   label: string;
-  value?: T;
-  onChange: (value: T) => void;
-  onBlur?: () => void;
-  /** Message key already resolved by the caller — fields never call `t` themselves. */
+  value: T;
   error?: string;
   hint?: string;
   required?: boolean;
   disabled?: boolean;
-  id?: string;
-}
-
-export interface RenderPropsInput<T> extends BaseFieldProps<T> {
-  id: string;
+  onBlur?: () => void;
 }
 
 /**
- * The renderers are typed as taking Kendo's full `FieldRenderProps` — the
- * bookkeeping a Kendo `<Form>` would supply — but at runtime each destructures
- * only the dozen properties below and spreads the rest onto its Kendo control.
- *
- * The assertion is the whole point of this file: it is made once, here, where
- * the mismatch is explained, rather than at each of the fifteen call sites.
+ * The renderers are typed as taking Kendo's full `FieldRenderProps`, but at
+ * runtime each destructures only the properties below and spreads the rest onto
+ * its Kendo control. The assertion is made once, here, rather than per field.
  */
-export function toRenderProps<T>(
-  props: RenderPropsInput<T>,
-  extra: Record<string, unknown> = {}
-): FieldRenderProps {
+export function toRenderProps<T>(props: RenderPropsInput<T>, extra: Record<string, unknown> = {}): FieldRenderProps {
   const renderProps = {
     id: props.id,
     name: props.id,
     label: props.label,
     value: props.value,
     disabled: props.disabled,
-    required: props.required ? 1 : 0,
+    required: props.required ? REQUIRED.YES : REQUIRED.NO,
     hint: props.hint,
-    // `touched` gates the message: the package only renders validationMessage
-    // when touched is true, so an error we were asked to show must set both.
+    // The package renders validationMessage only when touched is true, so an error we were asked to show sets both.
     touched: Boolean(props.error),
     visited: Boolean(props.error),
     modified: false,
@@ -87,3 +61,19 @@ export function valueOf<T>(event: unknown): T {
 function noop() {
   // FormDropDownList calls onBlur() without a guard.
 }
+
+/** Joins the ids of whichever description elements are on screen into `aria-describedby`. */
+export function describedBy(...ids: Array<string | false | undefined>): string | undefined {
+  const present = ids.filter(Boolean);
+  return present.length > 0 ? present.join(' ') : undefined;
+}
+
+/**
+ * Kendo adds a theme class only for a mode that is set; `null` leaves just the
+ * base `k-button`, so the design classes set the look. Kendo's types omit
+ * `null` though its class builder skips any falsy mode, hence the one cast.
+ */
+export const NO_KENDO_THEME = {size: null, rounded: null, fillMode: null, themeColor: null} as unknown as Pick<
+  KendoButtonProps,
+  'size' | 'rounded' | 'fillMode' | 'themeColor'
+>;

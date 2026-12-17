@@ -2707,3 +2707,238 @@ a.nhsn-link__report-results-link {
   word-break: break-word;
 }
 
+.nhsn-link__ds-icon {
+  flex: 0 0 auto;
+}
+
+.nhsn-link__ds-icon-stroke {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Open dots are filled with the page colour so the chart lines stop at their edge. */
+.nhsn-link__ds-icon-hollow {
+  fill: var(--nhsn-surface);
+}
+
+.nhsn-link .nhsn-link__ds-button,
+.nhsn-link .nhsn-link__ds-learn-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 2px solid transparent;
+  border-radius: var(--r-md);
+  font-family: var(--nhsn-font);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The project's high-contrast focus ring, not the design's lighter one. */
+.nhsn-link .nhsn-link__ds-button:focus-visible,
+.nhsn-link .nhsn-link__ds-learn-more:focus-visible {
+  outline: var(--nhsn-focus-ring-width) solid var(--nhsn-focus-ring-color);
+  outline-offset: 2px;
+}
+
+/* Kendo wraps the label in .k-button-text; this keeps the icons and label in the button's flex gap. */
+.nhsn-link .nhsn-link__ds-button .k-button-text {
+  display: contents;
+}
+
+.nhsn-link .nhsn-link__ds-button {
+  min-height: 48px;
+  padding: 0 20px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.nhsn-link .nhsn-link__ds-button--sm {
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.nhsn-link .nhsn-link__ds-button--primary {
+  background: var(--nhsn-primary);
+  color: var(--nhsn-on-primary);
+}
+
+.nhsn-link .nhsn-link__ds-button--primary:hover {
+  background: var(--nhsn-primary-hover);
+}
+
+.nhsn-link .nhsn-link__ds-button--tertiary {
+  padding: 0 10px;
+  background: transparent;
+  color: var(--nhsn-primary);
+}
+
+.nhsn-link .nhsn-link__ds-button--tertiary:hover {
+  background: var(--nhsn-chip);
+}
+
+.nhsn-link .nhsn-link__ds-learn-more {
+  min-height: 44px;
+  padding: 0 16px;
+  background: var(--nhsn-chip);
+  color: var(--nhsn-ink);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.nhsn-link .nhsn-link__ds-learn-more:hover {
+  background: var(--nhsn-ehr-option);
+}
+
+.nhsn-link__ds-dialog-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--nhsn-scrim);
+}
+
+.nhsn-link__ds-dialog-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: min(760px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100vh - 48px);
+  margin: auto;
+  overflow: hidden;
+  background: var(--nhsn-surface);
+  border-radius: var(--r-lg);
+  box-shadow: var(--nhsn-shadow-modal);
+  font: 400 16px/24px var(--nhsn-font);
+  color: var(--nhsn-ink);
+}
+
+/* The Help panel: full height at the right edge. */
+.nhsn-link__ds-dialog-panel--side {
+  inset: 0 0 0 auto;
+  width: min(560px, 100vw);
+  height: 100vh;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: var(--nhsn-shadow-drawer);
+}
+
+.nhsn-link__ds-dialog-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 24px 12px;
+  border-bottom: 1px solid var(--nhsn-border-soft);
+}
+
+/* Two classes, to beat the older `.nhsn-link h2` rule. */
+.nhsn-link .nhsn-link__ds-dialog-title {
+  margin: 0;
+  font: 700 20px/28px var(--nhsn-font);
+}
+
+/* Focus is moved to the title on open; a ring there would read as a stray box. */
+.nhsn-link__ds-dialog-title:focus {
+  outline: none;
+}
+
+.nhsn-link__ds-dialog-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 20px 24px 24px;
+  overflow: auto;
+}
+
+.nhsn-link__ds-dialog-footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--nhsn-border-soft);
+}
+
+@media (max-width: 640px) {
+  .nhsn-link__ds-dialog-head,
+  .nhsn-link__ds-dialog-footer {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
+  .nhsn-link__ds-dialog-body {
+    padding: 16px;
+  }
+}
+
+.nhsn-link__ds-accordion-item {
+  border-top: 1px solid var(--nhsn-border-soft);
+  border-bottom: 1px solid var(--nhsn-border-soft);
+}
+
+.nhsn-link__ds-accordion-item + .nhsn-link__ds-accordion-item {
+  border-top: 0;
+}
+
+.nhsn-link__ds-accordion-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font: 600 16px/24px var(--nhsn-font);
+  color: var(--nhsn-primary);
+  list-style: none;
+  cursor: pointer;
+}
+
+.nhsn-link__ds-accordion-summary::-webkit-details-marker {
+  display: none;
+}
+
+.nhsn-link__ds-accordion-summary::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.nhsn-link__ds-accordion-item[open] > .nhsn-link__ds-accordion-summary::before {
+  transform: rotate(45deg);
+}
+
+.nhsn-link__ds-accordion-summary:focus-visible {
+  outline: var(--nhsn-focus-ring-width) solid var(--nhsn-focus-ring-color);
+  outline-offset: 2px;
+}
+
+.nhsn-link__ds-accordion-content {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 0 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nhsn-link__ds-accordion-summary::before {
+    transition: none;
+  }
+}

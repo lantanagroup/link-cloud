@@ -1,6 +1,5 @@
-import type {ApiClient, DraftEnvelope} from './ApiClient';
-import type {FacilityDraft} from '../onboarding/types';
-import {HttpClient, pollOperation, type Operation} from './http';
+import type {ApiClient} from './ApiClient';
+import {HttpClient, pollOperation, RESPONSE_TYPE, type Operation} from './http';
 import {cachedReference} from './referenceCache';
 import type {
   Acknowledgement,
@@ -19,7 +18,6 @@ import type {
   ImportResult,
   LocationCandidate,
   LocationMethod,
-  Measure,
   MrnIntake,
   MrnIntakeOptions,
   Paged,
@@ -43,15 +41,11 @@ import type {
   VendorProfile
 } from './contracts';
 
-/**
- * The real client.
- *
- * Owns endpoint paths below `apiBaseUrl` and nothing above it: the `/api`
- * segment comes from the host via the `apibaseurl` attribute, so if the NHSN
- * gateway mounts us elsewhere only the attribute changes and no code does.
- *
- * Sends no Authorization header — see the comment in http.ts.
- */
+interface PageResponse<T> {
+  records: T[];
+  metadata: {pageNumber: number; pageSize: number; totalCount: number};
+}
+
 export class BffApiClient implements ApiClient {
   private readonly http: HttpClient;
   private readonly bffBaseUrl: string;
@@ -70,19 +64,6 @@ export class BffApiClient implements ApiClient {
 
   // ------------------------------------------------------------ draft
 
-  async getDraft(): Promise<DraftEnvelope> {
-    const {data} = await this.http.get<DraftEnvelope>('/onboarding');
-    return data;
-  }
-
-  // Saving the draft can trigger synchronous downstream work (e.g. re-validating patients-of-
-  // interest configuration) that occasionally runs past the client's default 30s budget on a slow
-  // connection - give it more room than a plain field save needs before giving up.
-  async saveDraft(draft: FacilityDraft): Promise<DraftEnvelope> {
-    const {data} = await this.http.put<DraftEnvelope>('/onboarding', draft, {timeoutMs: 60_000});
-    return data;
-  }
-
   async importDraft(file: File): Promise<ImportResult> {
     const form = new FormData();
     form.append('file', file);
@@ -91,7 +72,7 @@ export class BffApiClient implements ApiClient {
   }
 
   async exportDraft(): Promise<Blob> {
-    const {data} = await this.http.get<Blob>('/onboarding/export', {responseType: 'blob'});
+    const {data} = await this.http.get<Blob>('/onboarding/export', BLOB_OPTIONS);
     return data;
   }
 
@@ -103,6 +84,46 @@ export class BffApiClient implements ApiClient {
   async getCommitState(): Promise<CommitResult | null> {
     const {data} = await this.http.get<CommitResult | null>('/onboarding/completion');
     return data ?? null;
+  }
+
+  // ------------------------------------------------------------ onboarding tasks (Phase 2)
+
+  // NHSN-App-BFF does not serve these routes yet: each call rejects without a request.
+
+  getOnboardingTasks(): Promise<never> {
+    return unavailable(UNAVAILABLE_ROUTE.TASKS);
+  }
+
+  getOnboardingTask(): Promise<never> {
+    return unavailable(UNAVAILABLE_ROUTE.TASK);
+  }
+
+  saveOnboardingTask(): Promise<never> {
+    return unavailable(UNAVAILABLE_ROUTE.TASK);
+  }
+
+  testServerConnection(): Promise<never> {
+    return unavailable(UNAVAILABLE_ROUTE.SERVER_TEST_CONNECTION);
+  }
+
+  pullCensus(): Promise<never> {
+    return unavailable(UNAVAILABLE_ROUTE.CENSUS_PULL);
+  }
+
+  reviewCensus(): Promise<never> {
+    return unavailable(UNAVAILABLE_ROUTE.CENSUS_REVIEW);
+  }
+
+  completeOnboardingTask(): Promise<never> {
+    return unavailable(UNAVAILABLE_ROUTE.TASK_COMPLETION);
+  }
+
+  selectVendor(): Promise<never> {
+    return unavailable(UNAVAILABLE_ROUTE.VENDOR);
+  }
+
+  renameFacility(): Promise<never> {
+    return unavailable(UNAVAILABLE_ROUTE.FACILITY_NAME);
   }
 
   // ------------------------------------------------------------ reference data
@@ -124,11 +145,8 @@ export class BffApiClient implements ApiClient {
     });
   }
 
-  async getMeasures(): Promise<Measure[]> {
-    return cachedReference('measures', async () => {
-      const {data} = await this.http.get<Measure[]>('/reference/measures');
-      return data;
-    });
+  getMeasures(): Promise<never> {
+    return unavailable(UNAVAILABLE_ROUTE.MEASURES);
   }
 
   async getHslocCodes(): Promise<HslocCode[]> {
@@ -136,6 +154,22 @@ export class BffApiClient implements ApiClient {
       const {data} = await this.http.get<HslocCode[]>('/reference/hsloc-codes');
       return data;
     });
+  }
+
+  async getHslocCodesPage({page, pageSize, search}: PageRequest & {search?: string}): Promise<Paged<HslocCode>> {
+    const query = new URLSearchParams({pageNumber: String(page), pageSize: String(pageSize)});
+    const text = search?.trim();
+    if (text) {
+      query.set('search', text);
+    }
+
+    const {data} = await this.http.get<PageResponse<HslocCode>>(`/reference/hsloc-codes/page?${query}`);
+    return {
+      items: data.records,
+      page: data.metadata.pageNumber,
+      pageSize: data.metadata.pageSize,
+      totalCount: data.metadata.totalCount
+    };
   }
 
   async getEncounterCodes(query?: string): Promise<EncounterCode[]> {
@@ -153,6 +187,25 @@ export class BffApiClient implements ApiClient {
     return data;
   }
 
+  async getEncounterCodesPage({page, pageSize, search, system}: PageRequest & {search?: string; system?: string}): Promise<Paged<EncounterCode>> {
+    const query = new URLSearchParams({pageNumber: String(page), pageSize: String(pageSize)});
+    const text = search?.trim();
+    if (text) {
+      query.set('search', text);
+    }
+    if (system) {
+      query.set('system', system);
+    }
+
+    const {data} = await this.http.get<PageResponse<EncounterCode>>(`/encounter/encounter-codes/page?${query}`);
+    return {
+      items: data.records,
+      page: data.metadata.pageNumber,
+      pageSize: data.metadata.pageSize,
+      totalCount: data.metadata.totalCount
+    };
+  }
+
   async lookupEncounterCode(system: string, code: string): Promise<EncounterCodeDetail | null> {
     const {data} = await this.http.get<EncounterCodeDetail | null>(
       `/encounter/encounter-codes/lookup?system=${encodeURIComponent(system)}&code=${encodeURIComponent(code)}`
@@ -161,9 +214,7 @@ export class BffApiClient implements ApiClient {
   }
 
   async getDocument(documentKey: string): Promise<Blob> {
-    const {data} = await this.http.get<Blob>(`/documents/${encodeURIComponent(documentKey)}`, {
-      responseType: 'blob'
-    });
+    const {data} = await this.http.get<Blob>(`/documents/${encodeURIComponent(documentKey)}`, BLOB_OPTIONS);
     return data;
   }
 
@@ -328,7 +379,7 @@ export class BffApiClient implements ApiClient {
   async exportReportSummary(reportId: string): Promise<Blob> {
     const {data} = await this.http.get<Blob>(
       `/reports/${encodeURIComponent(reportId)}/summary-export`,
-      {responseType: 'blob'}
+      BLOB_OPTIONS
     );
     return data;
   }
@@ -336,7 +387,7 @@ export class BffApiClient implements ApiClient {
   async exportPatientReport(reportId: string, patientId: string, reportType: string): Promise<Blob> {
     const {data} = await this.http.get<Blob>(
       `/reports/${encodeURIComponent(reportId)}/patients/${encodeURIComponent(patientId)}/export?measure=${encodeURIComponent(reportType)}`,
-      {responseType: 'blob'}
+      BLOB_OPTIONS
     );
     return data;
   }
@@ -365,23 +416,55 @@ export class BffApiClient implements ApiClient {
   // ------------------------------------------------------------ vendor instruction PDFs
 
   async getJwksInstructionsPdf(vendor: string): Promise<Blob> {
-    const {data} = await this.http.get<Blob>(`/static/jwks-instructions/${encodeURIComponent(vendor)}`, {
-      responseType: 'blob'
-    });
+    const {data} = await this.http.get<Blob>(`/static/jwks-instructions/${encodeURIComponent(vendor)}`, BLOB_OPTIONS);
     return data;
   }
 
   async getLocationOrgResolutionPdf(): Promise<Blob> {
-    const {data} = await this.http.get<Blob>('/static/location-org-resolution', {responseType: 'blob'});
+    const {data} = await this.http.get<Blob>('/static/location-org-resolution', BLOB_OPTIONS);
     return data;
   }
 
+  getEncounterWorksheet(): Promise<never> {
+    return unavailable(UNAVAILABLE_ROUTE.ENCOUNTER_WORKSHEET);
+  }
+
+  getHslocWorksheet(): Promise<never> {
+    return unavailable(UNAVAILABLE_ROUTE.HSLOC_WORKSHEET);
+  }
+
   async getCensusInstructionsPdf(vendor: string): Promise<Blob> {
-    const {data} = await this.http.get<Blob>(`/static/census-instructions/${encodeURIComponent(vendor)}`, {
-      responseType: 'blob'
-    });
+    const {data} = await this.http.get<Blob>(`/static/census-instructions/${encodeURIComponent(vendor)}`, BLOB_OPTIONS);
     return data;
   }
+}
+
+const BLOB_OPTIONS = {responseType: RESPONSE_TYPE.blob} as const;
+
+const UNAVAILABLE_ROUTE = {
+  TASKS: 'GET /onboarding/tasks',
+  TASK: '/onboarding/tasks/{task}',
+  SERVER_TEST_CONNECTION: 'POST /onboarding/tasks/server/test-connection',
+  CENSUS_PULL: 'POST /onboarding/tasks/poi/census-pull',
+  CENSUS_REVIEW: 'POST /onboarding/tasks/poi/census-review',
+  TASK_COMPLETION: 'POST /onboarding/tasks/{task}/completion',
+  VENDOR: 'PUT /onboarding/vendor',
+  FACILITY_NAME: 'PUT /onboarding/facility-name',
+  MEASURES: 'GET /reference/measures',
+  ENCOUNTER_WORKSHEET: 'GET /worksheets/encounter-mappings',
+  HSLOC_WORKSHEET: 'GET /worksheets/hsloc-mappings'
+} as const;
+
+/** Thrown in place of a request to a route NHSN-App-BFF does not serve yet. */
+export class BffEndpointUnavailableError extends Error {
+  constructor(readonly route: string) {
+    super(`NHSN-App-BFF does not serve ${route} yet.`);
+    this.name = 'BffEndpointUnavailableError';
+  }
+}
+
+function unavailable(route: string): Promise<never> {
+  return Promise.reject(new BffEndpointUnavailableError(route));
 }
 
 function isReportSettled(value: unknown): boolean {

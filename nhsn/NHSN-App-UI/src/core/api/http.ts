@@ -51,6 +51,49 @@ export class HttpError extends Error {
     const value = this.problem?.extensions?.['listKey'];
     return typeof value === 'string' ? value : undefined;
   }
+
+  /**
+   * A ValidationProblem's field errors, keyed by field path, each a list of error codes. Empty for
+   * any other problem.
+   */
+  get fieldErrors(): FieldErrors {
+    const value = this.problem?.extensions?.['errors'];
+    if (typeof value !== 'object' || value === null) {
+      return {};
+    }
+    const errors: FieldErrors = {};
+    for (const [field, codes] of Object.entries(value)) {
+      if (Array.isArray(codes)) {
+        errors[field] = codes.filter((code): code is string => typeof code === 'string');
+      }
+    }
+    return errors;
+  }
+}
+
+/** Field path to error codes, as a BFF ValidationProblem carries them. */
+export type FieldErrors = Record<string, string[]>;
+
+export const HTTP_STATUS = {
+  forbidden: 403,
+  conflict: 409,
+  preconditionFailed: 412,
+  unprocessableEntity: 422
+} as const;
+
+/** The request can't succeed as it is - no access, or the task's state refuses it (`errorCode` says why). Retrying won't help. */
+export function isRefused(error: unknown): error is HttpError {
+  return error instanceof HttpError && (error.status === HTTP_STATUS.forbidden || error.status === HTTP_STATUS.conflict);
+}
+
+/** Another tab or person saved first: the If-Match RowVersion no longer matches. */
+export function isPreconditionFailed(error: unknown): error is HttpError {
+  return error instanceof HttpError && error.status === HTTP_STATUS.preconditionFailed;
+}
+
+/** A value was in a bad format and nothing was saved; `fieldErrors` says which. */
+export function isValidationFailed(error: unknown): error is HttpError {
+  return error instanceof HttpError && error.status === HTTP_STATUS.unprocessableEntity;
 }
 
 export class TimeoutError extends Error {
@@ -68,6 +111,13 @@ export interface HttpResult<T> {
   status: number;
 }
 
+export const RESPONSE_TYPE = {
+  json: 'json',
+  blob: 'blob'
+} as const;
+
+export type ResponseType = (typeof RESPONSE_TYPE)[keyof typeof RESPONSE_TYPE];
+
 export interface RequestOptions {
   method?: string;
   body?: unknown;
@@ -75,7 +125,12 @@ export interface RequestOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
   /** Return the raw body rather than parsing JSON. */
-  responseType?: 'json' | 'blob';
+  responseType?: ResponseType;
+  /**
+   * Let the request outlive the page (tab hidden or closed). Browsers cap a keepalive body at
+   * 64 KB and reject a larger one outright, so callers check the size first.
+   */
+  keepalive?: boolean;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
@@ -97,7 +152,7 @@ export class HttpClient {
     options.signal?.addEventListener('abort', onExternalAbort);
 
     const headers: Record<string, string> = {
-      Accept: options.responseType === 'blob' ? '*/*' : 'application/json',
+      Accept: options.responseType === RESPONSE_TYPE.blob ? '*/*' : 'application/json',
       ...options.headers
     };
 
@@ -116,6 +171,7 @@ export class HttpClient {
         // ADR requirement, not an oversight.
         credentials: 'include',
         body: serializeBody(options.body),
+        keepalive: options.keepalive,
         signal: controller.signal
       });
     } catch (error) {
@@ -136,7 +192,7 @@ export class HttpClient {
     }
 
     return {
-      data: await readBody<T>(response, options.responseType ?? 'json'),
+      data: await readBody<T>(response, options.responseType ?? RESPONSE_TYPE.json),
       etag: response.headers.get('ETag') ?? undefined,
       location: response.headers.get('Location') ?? undefined,
       status: response.status
@@ -166,11 +222,11 @@ function serializeBody(body: unknown): BodyInit | undefined {
   return JSON.stringify(body);
 }
 
-async function readBody<T>(response: Response, responseType: 'json' | 'blob'): Promise<T> {
+async function readBody<T>(response: Response, responseType: ResponseType): Promise<T> {
   if (response.status === 204) {
     return undefined as T;
   }
-  if (responseType === 'blob') {
+  if (responseType === RESPONSE_TYPE.blob) {
     return (await response.blob()) as T;
   }
   const text = await response.text();

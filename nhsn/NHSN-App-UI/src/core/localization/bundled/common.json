@@ -26,7 +26,6 @@
     "continue": "Continue",
     "back": "Back",
     "returnToHome": "Return to Home",
-    "saveAndContinue": "Save and Continue",
     "discardChanges": "Discard Changes",
     "reload": "Reload",
     "refresh": "Refresh",
@@ -75,21 +74,10 @@
   },
   "status": {
     "saving": "Saving…",
-    "saved": "Saved",
-    "loading": "Loading…",
-    "stepComplete": "(completed)"
+    "loading": "Loading…"
   },
   "errors": {
-    "unexpected": "Something went wrong. Please try again.",
-    "saveFailed": "Unable to save your changes. Please try again."
-  },
-  "unsavedChanges": {
-    "title": "Unsaved changes",
-    "message": "You have unsaved changes on this step. Save them before continuing, or discard them?",
-    "messages": {
-      "incomplete": "Please review the highlighted items before proceeding.",
-      "discardRelocked": "Discarding those changes locked this step again. Complete and save it before continuing."
-    }
+    "unexpected": "Something went wrong. Please try again."
   },
   "a11y": {
     "opensInNewTab": "(opens in a new tab)",

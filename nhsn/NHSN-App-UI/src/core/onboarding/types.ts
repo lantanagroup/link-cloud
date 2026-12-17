@@ -1,27 +1,18 @@
-import type {
-  CensusListKey,
-  EhrVendor,
-  EncounterMapping,
-  HslocMapping,
-  LocationMethod,
-  MrnIntake,
-  ReportStatus
-} from '../api/contracts';
+import type {EhrVendor, MrnIntake} from '../api/contracts';
+import {DASHBOARD_TAB, ONBOARDING_STEP_NUMBERS, STEP_ID} from '../shared/appConstants';
+import type {TaskId} from './steps/dashboard/tasks';
+import type {INVALID_CHARACTERS_CODE, REQUIRED_CODE, TASK_ERROR} from './tasks/taskCheck';
+
+/** A tab of the onboarding sub-nav: the dashboard or a numbered step. */
+export type NavTabId = typeof DASHBOARD_TAB | (typeof ONBOARDING_STEP_NUMBERS)[number];
 
 export const STEP_IDS = [
-  'welcome',
-  'reporting-plan',
-  'facility-info',
-  'manual-upload',
-  'fhir',
-  'census',
-  'location-org',
-  'hsloc',
-  'encounter',
-  'report',
-  'report-results',
-  'mrn-intake',
-  'complete'
+  STEP_ID.WELCOME,
+  STEP_ID.DASHBOARD,
+  STEP_ID.FACILITY_INFO,
+  STEP_ID.FHIR,
+  STEP_ID.HSLOC,
+  STEP_ID.ENCOUNTER
 ] as const;
 
 export type StepId = (typeof STEP_IDS)[number];
@@ -30,11 +21,6 @@ export function isStepId(value: string): value is StepId {
   return (STEP_IDS as readonly string[]).includes(value);
 }
 
-/**
- * A drill-down inside a step. Today only Report Details uses one — it is
- * reached from the Report Results table and keeps that step's id, so a reload
- * inside the drill-down must return there rather than to the top of the step.
- */
 export interface StepView {
   stepId: StepId;
   view: string;
@@ -43,21 +29,17 @@ export interface StepView {
 
 export interface StepTarget {
   stepId: StepId;
-  view?: StepView;
 }
 
-/**
- * Bump when a change to FacilityDraft is not readable by the previous shape,
- * and add a migration in migrateDraft(). Browsers cache nhsn-link.js
- * independently of BFF deploys, so an older bundle may read a newer draft.
- */
 export const DRAFT_SCHEMA_VERSION = 2;
-
-// ---------------------------------------------------------------- step slices
 
 export interface FacilityInfoDraft {
   timeZone?: string;
   vendor?: EhrVendor;
+}
+
+export interface ReportingPlanDraft {
+  reviewed?: boolean;
 }
 
 export interface FhirDraft {
@@ -70,134 +52,26 @@ export interface FhirDraft {
   connectionTested?: boolean;
 }
 
-export interface CensusDraft {
-  /** Epic: FHIR List id per key. Absent for Cerner. */
-  patientListIds?: Partial<Record<CensusListKey, string>>;
-  /** Cerner sFTP connection. Credentials are NEVER stored here — see below. */
-  sftpHost?: string;
-  sftpPort?: number;
-  sftpRemoteDirectory?: string;
-  sftpRemoveAfterProcessing?: boolean;
-  /**
-   * Whether credentials have been posted to the BFF. The credentials
-   * themselves go to saveSftpCredentials() and are forwarded to Data
-   * Acquisition's credential store — the draft is persisted, versioned,
-   * returned on every read and exported to a spreadsheet, so nothing secret
-   * may enter it.
-   */
-  hasCredentials?: boolean;
-  sftpConnectionTested?: boolean;
-  acquisitionFrequency?: string;
-  accuracyAcknowledged?: boolean;
-}
-
-/** One row of the Location Type / Location Alias list. */
-export interface LocationTypeEntry {
-  code: string;
-  alias: string;
-}
-
-/** One row of the Location Identifier System / Code list. */
-export interface LocationIdentifierEntry {
-  system: string;
-  code: string;
-}
-
-export interface LocationOrgDraft {
-  method?: LocationMethod;
-  managingOrganizationIds?: string[];
-  /** Schema version 2 — see migrateDraft for the version 1 shape. */
-  locationTypes?: LocationTypeEntry[];
-  locationIdentifiers?: LocationIdentifierEntry[];
-  customFhirPath?: string;
-}
-
-export interface HslocDraft {
-  mappings?: HslocMapping[];
-}
-
-export interface EncounterDraft {
-  codeSystems?: string[];
-  mappings?: EncounterMapping[];
-}
-
-export interface ReportDraft {
-  measures?: string[];
-  startDate?: string;
-  endDate?: string;
-  patientIds?: string[];
-  lastRequestedReportId?: string;
-}
-
-export interface ReportResultsDraft {
-  viewingReportId?: string;
-  accuracyAcknowledged?: boolean;
-  latestStatus?: ReportStatus;
-  /**
-   * The picker's placeholder measure ids originally selected for each generated report, keyed by
-   * report id. Report only stores the resolved digital quality measure (several placeholders can
-   * share one), so this is the only place the original NHSN measure names survive for display.
-   */
-  requestedMeasuresByReportId?: Record<string, string[]>;
-}
-
-export interface ManualUploadDraft {
-  uploadedFileName?: string;
-  uploadedOn?: string;
-}
-
-export interface ReportingPlanDraft {
-  reviewed?: boolean;
-}
-
-// ---------------------------------------------------------------- the draft
-
-/**
- * All onboarding state, in one shape.
- *
- * Defined in one file rather than assembled from per-step slices: the reducer
- * operates on the whole shape, it is persisted and versioned as a unit, and
- * splitting it across step folders invites import cycles.
- *
- * Three things deliberately live outside it — secrets, MRN intake (normalized
- * server-side and mirrored here for rendering only) and reference data.
- */
 export interface FacilityDraft {
   schemaVersion: number;
   currentStepId: StepId;
   currentView?: StepView;
-  /** Steps the user has reached. Gating also requires prerequisites (gating.ts). */
   unlockedStepIds: StepId[];
 
   facilityInfo: FacilityInfoDraft;
-  manualUpload: ManualUploadDraft;
-  fhir: FhirDraft;
-  census: CensusDraft;
-  locationOrg: LocationOrgDraft;
-  hsloc: HslocDraft;
-  encounter: EncounterDraft;
-  report: ReportDraft;
-  reportResults: ReportResultsDraft;
   reportingPlan: ReportingPlanDraft;
-  /** Read-only mirror. The MRN step writes through the API, not the reducer. */
+  fhir: FhirDraft;
   mrnIntake?: MrnIntake;
 }
 
 export function createEmptyDraft(): FacilityDraft {
   return {
     schemaVersion: DRAFT_SCHEMA_VERSION,
-    currentStepId: 'welcome',
-    unlockedStepIds: ['welcome'],
+    currentStepId: STEP_ID.WELCOME,
+    unlockedStepIds: [STEP_ID.WELCOME],
     facilityInfo: {},
-    manualUpload: {},
-    fhir: {},
-    census: {},
-    locationOrg: {},
-    hsloc: {},
-    encounter: {},
-    report: {},
-    reportResults: {},
-    reportingPlan: {}
+    reportingPlan: {},
+    fhir: {}
   };
 }
 
@@ -217,24 +91,16 @@ export function migrateDraft(raw: unknown): FacilityDraft {
     ...incoming,
     schemaVersion: DRAFT_SCHEMA_VERSION,
     facilityInfo: {...empty.facilityInfo, ...incoming.facilityInfo},
-    manualUpload: {...empty.manualUpload, ...incoming.manualUpload},
-    fhir: {...empty.fhir, ...incoming.fhir},
-    census: {...empty.census, ...incoming.census},
-    locationOrg: migrateLocationOrg(empty.locationOrg, incoming.locationOrg),
-    hsloc: {...empty.hsloc, ...incoming.hsloc},
-    encounter: {...empty.encounter, ...incoming.encounter},
-    report: {...empty.report, ...incoming.report},
-    reportResults: {...empty.reportResults, ...incoming.reportResults},
-    reportingPlan: {...empty.reportingPlan, ...incoming.reportingPlan}
+    reportingPlan: {...empty.reportingPlan, ...incoming.reportingPlan},
+    fhir: {...empty.fhir, ...withoutNulls(incoming.fhir)}
   };
 
-  // A step id retired by a later release must not strand the user.
   merged.unlockedStepIds = (incoming.unlockedStepIds ?? empty.unlockedStepIds).filter(isStepId);
-  if (!merged.unlockedStepIds.includes('welcome')) {
+  if (!merged.unlockedStepIds.includes(STEP_ID.WELCOME)) {
     merged.unlockedStepIds.unshift('welcome');
   }
   if (!isStepId(merged.currentStepId)) {
-    merged.currentStepId = 'welcome';
+    merged.currentStepId = STEP_ID.WELCOME;
   }
   if (merged.currentView && !isStepId(merged.currentView.stepId)) {
     delete merged.currentView;
@@ -243,30 +109,23 @@ export function migrateDraft(raw: unknown): FacilityDraft {
   return merged;
 }
 
-/** Schema version 1 -> 2: `locationTypeCodes`/`locationIdentifiers` (string[]) become pairs. */
-function migrateLocationOrg(
-  empty: LocationOrgDraft,
-  incoming: LocationOrgDraft | undefined
-): LocationOrgDraft {
-  const legacy = incoming as (LocationOrgDraft & {locationTypeCodes?: unknown}) | undefined;
-  const merged: LocationOrgDraft = {...empty, ...incoming};
-
-  const legacyTypeCodes = asStringList(legacy?.locationTypeCodes);
-  if (!merged.locationTypes && legacyTypeCodes) {
-    merged.locationTypes = legacyTypeCodes.map(code => ({code, alias: ''}));
+/** The BFF sends unset fields as `null`; the draft types use absent. */
+function withoutNulls<T extends object>(section: T | undefined): Partial<T> {
+  if (!section || typeof section !== 'object') {
+    return {};
   }
-
-  const legacyIdentifiers = asStringList(legacy?.locationIdentifiers);
-  if (legacyIdentifiers) {
-    merged.locationIdentifiers = legacyIdentifiers.map(code => ({system: '', code}));
-  }
-
-  delete (merged as {locationTypeCodes?: unknown}).locationTypeCodes;
-  return merged;
+  return Object.fromEntries(Object.entries(section).filter(([, value]) => value !== null)) as Partial<T>;
 }
 
-function asStringList(value: unknown): string[] | undefined {
-  return Array.isArray(value) && value.every(entry => typeof entry === 'string')
-    ? (value as string[])
-    : undefined;
+/** How a step sits in the shared onboarding shell; a step without one is drawn without the shell. */
+export interface StepNav {
+  /** The SubNav tab the screen belongs to. */
+  tab: NavTabId;
+  /** The task link underlined in that tab. */
+  task?: TaskId;
+  /** Class of the shell's outer element, which the layout CSS targets. */
+  frameClass: string;
 }
+
+/** Why the facility name modal refuses a name; each is a key under onboarding:facilityNameModal. */
+export type FacilityNameError = typeof REQUIRED_CODE | typeof TASK_ERROR.tooLong | typeof INVALID_CHARACTERS_CODE;

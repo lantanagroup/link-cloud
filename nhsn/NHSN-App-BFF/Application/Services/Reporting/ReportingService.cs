@@ -4,6 +4,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Reporting;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
+using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Reporting;
 
@@ -15,6 +16,7 @@ public sealed class ReportingService : IReportingService
     private readonly IDataAcquisitionGateway _dataAcquisitionGateway;
     private readonly IAcknowledgementService _acknowledgementService;
     private readonly IValidationGateway _validationGateway;
+    private readonly IReportingPlanGateway _reportingPlanGateway;
     private readonly INhsnUserContext _userContext;
     private readonly ILogger<ReportingService> _logger;
 
@@ -25,6 +27,7 @@ public sealed class ReportingService : IReportingService
         IDataAcquisitionGateway dataAcquisitionGateway,
         IAcknowledgementService acknowledgementService,
         IValidationGateway validationGateway,
+        IReportingPlanGateway reportingPlanGateway,
         INhsnUserContext userContext,
         ILogger<ReportingService> logger)
     {
@@ -34,6 +37,7 @@ public sealed class ReportingService : IReportingService
         _dataAcquisitionGateway = dataAcquisitionGateway;
         _acknowledgementService = acknowledgementService;
         _validationGateway = validationGateway;
+        _reportingPlanGateway = reportingPlanGateway;
         _userContext = userContext;
         _logger = logger;
     }
@@ -116,12 +120,11 @@ public sealed class ReportingService : IReportingService
     // ReportableEvent.Adhoc -> Frequency.Discharge (not Frequency.Adhoc). So the acquisition still
     // fails to find anything unless a "Discharge"-type plan already exists for the facility --
     // Frequency.Adhoc is a plan-type option nothing ever searches for.
-    private const string OperationalQueryPlanType = "Discharge";
 
     public Task<QueryPlan?> GetQueryPlanAsync(string reportId, CancellationToken cancellationToken = default)
     {
         var facilityId = _userContext.RequireFacilityId();
-        return _dataAcquisitionGateway.GetQueryPlanAsync(facilityId, OperationalQueryPlanType, cancellationToken);
+        return _dataAcquisitionGateway.GetQueryPlanAsync(facilityId, NhsnAppConstants.OperationalQueryPlanType, cancellationToken);
     }
 
     public Task<List<AcquisitionLogEntry>> GetAcquisitionLogsAsync(string reportId, CancellationToken cancellationToken = default)
@@ -172,6 +175,18 @@ public sealed class ReportingService : IReportingService
     {
         var facilityId = _userContext.RequireFacilityId();
         return _validationGateway.GetPatientResultsAsync(facilityId, reportId, patientId, cancellationToken);
+    }
+
+    public Task<ReportingPlan> GetReportingPlanAsync(CancellationToken cancellationToken = default)
+    {
+        var facilityId = _userContext.RequireFacilityId();
+        return _reportingPlanGateway.GetReportingPlanAsync(facilityId, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<AvailableMeasure>> GetAvailableMeasuresAsync(CancellationToken cancellationToken = default)
+    {
+        var facilityId = _userContext.RequireFacilityId();
+        return _reportingPlanGateway.GetAvailableMeasuresAsync(facilityId, cancellationToken);
     }
 
     private static DateTime ParseDate(string? value) =>

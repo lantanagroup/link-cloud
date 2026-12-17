@@ -17,11 +17,13 @@ internal sealed class FacilityGateway : IFacilityGateway
     private const string ServiceName = "Tenant";
 
     private readonly IFacilityServiceClient _facilityClient;
+    private readonly IDmrpServiceClient _dmrpClient;
     private readonly ILogger<FacilityGateway> _logger;
 
-    public FacilityGateway(IFacilityServiceClient facilityClient, ILogger<FacilityGateway> logger)
+    public FacilityGateway(IFacilityServiceClient facilityClient, IDmrpServiceClient dmrpClient, ILogger<FacilityGateway> logger)
     {
         _facilityClient = facilityClient;
+        _dmrpClient = dmrpClient;
         _logger = logger;
     }
 
@@ -46,9 +48,14 @@ internal sealed class FacilityGateway : IFacilityGateway
             return;
         }
 
-        // The fetched instance is handed straight to the mapper and never reconstructed, so
-        // scheduledReports (and anything else Tenant owns) survives the write untouched.
+        var storedSchedule = current.ScheduledReports;
         var updated = FacilityInfoMapper.Overlay(current, facilityInfo, vendor);
+
+        if (await IsMockDmrpWriteThroughAsync(cancellationToken))
+        {
+            updated.ScheduledReports = storedSchedule;
+        }
+
         var updateResponse = await _facilityClient.UpdateAsync(facilityInfo.FacilityId, updated, cancellationToken);
         LinkResponseHandler.Require(updateResponse, ServiceName, nameof(SaveAsync));
 
@@ -74,6 +81,12 @@ internal sealed class FacilityGateway : IFacilityGateway
             generated.ReportId, command.FacilityId.SanitizeForLog(), command.ReportTypes.Count, command.PatientIds.Count);
 
         return generated.ReportId.ToString();
+    }
+
+    private async Task<bool> IsMockDmrpWriteThroughAsync(CancellationToken cancellationToken)
+    {
+        var response = await _dmrpClient.GetDmrpStatusAsync(cancellationToken);
+        return response.IsSuccessStatusCode && response.Body is { DmrpEnabled: true, MockDmrpEnabled: true };
     }
 
     private async Task<FacilityModel?> FetchAsync(string facilityId, CancellationToken cancellationToken)

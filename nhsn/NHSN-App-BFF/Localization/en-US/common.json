@@ -22,14 +22,19 @@
       "jwtKeyId": "JWT Key ID (kid)",
       "jwtKeyIdPlaceholder": "Key id (optional)",
       "jwtPrivateKeyPem": "JWT Private Key PEM",
-      "jwtPrivateKeyPlaceholder": "-----BEGIN PRIVATE KEY-----"
+      "jwtPrivateKeyPlaceholder": "-----BEGIN PRIVATE KEY-----",
+      "facilityName": "Facility Name"
     },
     "modeTitle": "Harness Mode",
     "modeLabel": "Backend",
     "modeMock": "Mock (offline)",
     "modeBff": "NHSN-App-BFF (:8079)",
     "modeMockHint": "In-memory fixtures. No backing services required.",
-    "modeBffHint": "Signs a real JWT from the active test user and calls the BFF."
+    "modeBffHint": "Signs a real JWT from the active test user and calls the BFF.",
+    "issuerLabel": "Issuer",
+    "keyIdLabel": "Key ID",
+    "expandLabel": "Show harness controls",
+    "collapseLabel": "Hide harness controls"
   },
   "navigation": {
     "title": "Navigation",
@@ -58,7 +63,10 @@
     "download": "Download",
     "testConnection": "Test Connection",
     "chooseFile": "Choose File",
-    "noFileChosen": "No file chosen"
+    "noFileChosen": "No file chosen",
+    "discardChanges": "Discard Changes",
+    "refresh": "Refresh",
+    "close": "Close"
   },
   "commonBoolean": {
     "yes": "Yes",

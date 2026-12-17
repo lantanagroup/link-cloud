@@ -1,0 +1,20 @@
+/* Blend V3.2 design tokens. On `.nhsn-link`, not :root, because the component is embedded in a host page. */
+
+.nhsn-link {
+  --nhsn-font: 'Public Sans', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  --nhsn-primary: #4f5472;
+  --nhsn-primary-hover: #3f435d;
+  --nhsn-on-primary: #ffffff;
+  --nhsn-ink: #0d0d12;
+  --nhsn-surface: #ffffff;
+  --nhsn-chip: #f0f0f7;
+  --nhsn-ehr-option: #ececf6;
+  --nhsn-border-soft: #e3e4ec;
+  --nhsn-scrim: rgba(40, 42, 60, 0.45);
+  --nhsn-shadow-modal: 0 24px 60px rgba(20, 22, 40, 0.25);
+  --nhsn-shadow-drawer: -12px 0 32px rgba(30, 32, 50, 0.12);
+
+  --r-md: 8px;
+  --r-lg: 12px;
+}

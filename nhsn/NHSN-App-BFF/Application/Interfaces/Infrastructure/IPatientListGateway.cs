@@ -1,3 +1,4 @@
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Models;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Infrastructure;
@@ -24,6 +25,20 @@ public interface IPatientListGateway
     // Acquisition. Empty when the key is unknown or that list is not configured.
     Task<CensusListResult> QueryAsync(string facilityId, string listKey, CancellationToken cancellationToken = default);
 
-    // All six lists in one Data Acquisition round trip. Preferred over calling QueryAsync six times.
+    // All six lists in one Data Acquisition round trip, with every patient. Heavy: prefer
+    // GetListSummariesAsync for a pull and GetListPageAsync / ReadListAsync for one list's patients.
     Task<IReadOnlyList<CensusListResult>> QueryAllAsync(string facilityId, CancellationToken cancellationToken = default);
+
+    // Each of the six lists' outcome and patient count, without patients. A list the EHR cannot read
+    // is reported on its own entry (Found = false) and does not fail the call.
+    Task<IReadOnlyList<CensusListSummary>> GetListSummariesAsync(string facilityId, CancellationToken cancellationToken = default);
+
+    // One page of one list's patients: a single EHR read of that list only. Null when the key is
+    // unknown or that list is not configured. Throws PatientListRetrievalFailedException (naming the
+    // list key) when the EHR cannot read the list.
+    Task<Paged<CensusPatient>?> GetListPageAsync(string facilityId, string listKey, int page, int pageSize, CancellationToken cancellationToken = default);
+
+    // Every patient on one list, for a download: a single EHR read of that list only. Null when the
+    // key is unknown or that list is not configured.
+    Task<CensusListResult?> ReadListAsync(string facilityId, string listKey, CancellationToken cancellationToken = default);
 }

@@ -1,3 +1,5 @@
+using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
+
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Onboarding;
 
 // Mirrors MrnIntake in NHSN-App-UI/src/core/api/contracts.ts. Normalized server-side (see
@@ -25,6 +27,12 @@ public sealed record MrnIntakeResponse
     // see rules.ts's MrnObservation on the UI side for how this backs the per-patient rule count
     // and the bidirectional add/remove between the rule list and the patient view.
     public IReadOnlyList<MrnObservationResponse> Observations { get; init; } = [];
+
+    // Where the rule builder's sample patients came from. Decides whether a change to Server
+    // Connection or the Patient of Interest List resets MRN Rules (OnboardingTaskGraph.TasksToReset).
+    // Null for intakes saved before it existed, which are treated as Census - the source that
+    // resets, so an unknown source never leaves stale rules marked Complete.
+    public MrnSampleSource? SampleSource { get; init; }
 }
 
 public sealed record MrnIdentifierRuleResponse

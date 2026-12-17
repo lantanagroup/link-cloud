@@ -22,14 +22,19 @@
       "jwtKeyId": "ID de clave JWT (kid)",
       "jwtKeyIdPlaceholder": "Id de clave (opcional)",
       "jwtPrivateKeyPem": "Clave privada JWT PEM",
-      "jwtPrivateKeyPlaceholder": "-----BEGIN PRIVATE KEY-----"
+      "jwtPrivateKeyPlaceholder": "-----BEGIN PRIVATE KEY-----",
+      "facilityName": "Nombre del centro"
     },
     "modeTitle": "Modo del entorno de pruebas",
     "modeLabel": "Backend",
     "modeMock": "Simulado (sin conexión)",
     "modeBff": "NHSN-App-BFF (:8079)",
     "modeMockHint": "Datos de prueba en memoria. No requiere servicios de backend.",
-    "modeBffHint": "Firma un JWT real del usuario de prueba activo y llama al BFF."
+    "modeBffHint": "Firma un JWT real del usuario de prueba activo y llama al BFF.",
+    "issuerLabel": "Emisor",
+    "keyIdLabel": "ID de clave",
+    "expandLabel": "Mostrar controles del entorno de pruebas",
+    "collapseLabel": "Ocultar controles del entorno de pruebas"
   },
   "navigation": {
     "title": "Navegación",
@@ -55,7 +60,13 @@
     "download": "Descargar",
     "saveAndActivate": "Guardar y activar perfil de prueba",
     "cancelEdit": "Cancelar edición",
-    "testConnection": "Probar conexión"
+    "testConnection": "Probar conexión",
+    "returnToHome": "Volver al inicio",
+    "chooseFile": "Elegir archivo",
+    "noFileChosen": "Ningún archivo seleccionado",
+    "discardChanges": "Descartar cambios",
+    "refresh": "Actualizar",
+    "close": "Cerrar"
   },
   "commonBoolean": {
     "yes": "Sí",

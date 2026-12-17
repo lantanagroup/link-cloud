@@ -56,7 +56,8 @@ public class UserInfoService : IUserInfoService
             IsOnboarded = facilityIsOnboarded,
             HasFacility = _userContext.HasFacility,
             FacilityId = _userContext.FacilityId,
-            FacilityName = _userContext.FacilityName,
+            // A facility admin's rename wins over the name in the token.
+            FacilityName = facility?.FacilityName ?? _userContext.FacilityName,
             Groups = _userContext.Groups,
             AvailableNavigation = availableNavigation,
             AccessRequestUrl = _jwtSettings.AccessRequestUrl,

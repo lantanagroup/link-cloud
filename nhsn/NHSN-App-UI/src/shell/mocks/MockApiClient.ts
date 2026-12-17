@@ -1,62 +1,32 @@
-import type {ApiClient, DraftEnvelope} from '../../core/api/ApiClient';
-import type {FacilityDraft} from '../../core/onboarding/types';
+import type {ApiClient} from '../../core/api/ApiClient';
 import {createEmptyDraft, migrateDraft} from '../../core/onboarding/types';
 import type {Operation} from '../../core/api/http';
 import type * as C from '../../core/api/contracts';
 import {ENCOUNTER_REFERENCE_CODES} from './fixtures/encounterReferenceCodes';
-import {isValidHttpUrl} from '../../core/onboarding/steps/fhir/validate';
+import {MOCK_HSLOC_CODES} from './hslocCodes';
+import {HSLOC_REFERENCE} from '../../core/shared/appConstants';
+import {isValidFhirServerUrl} from '../../core/onboarding/tasks/rules';
+import {HTTP_STATUS, HttpError} from '../../core/api/http';
 
-/**
- * Offline implementation of the port.
- *
- * This is not a convenience. The BFF's onboarding endpoints do not exist yet,
- * so until its phase 1 lands this is the only way any step runs — every step
- * story is developed against it. It therefore has to track the real contracts
- * rather than whatever is easiest to fake, or thirteen stories get built
- * against a fiction.
- *
- * Everything it invents is marked `simulated: true` and uses obviously
- * synthetic values, so a lower-environment screenshot can never be mistaken
- * for real facility data.
- */
 const DRAFT_KEY_PREFIX = 'nhsn-app-ui.mockDraft.';
-const REPORTS_KEY_PREFIX = 'nhsn-app-ui.mockReports.';
 const LATENCY_MS = 120;
-
-/**
- * What mock mode remembers about the reports a facility has generated. Kept in localStorage
- * beside the draft, under the same facility id, so the two survive a reload together: a draft
- * that says a report was requested, against a list that has forgotten it, is the state this
- * exists to end (LEGLINK-1771).
- *
- * It is its own record, never derived from the draft. A draft seeded straight into storage - as
- * most specs seed one - has generated nothing, and its report list is empty.
- */
-interface MockReportStore {
-  /** Newest first, as the BFF lists them: both report views treat the first as the latest. */
-  reports: C.ReportDetail[];
-  /** The accuracy acknowledgement recorded for a report, by report id. */
-  acknowledgements: Record<string, boolean>;
-}
-
-// The measures mock mode offers, and the dQM each resolves to. Also what a generated report's
-// own measure mapping is drawn from, as the BFF draws it from the facility's enrollment.
-const MOCK_MEASURES: ReadonlyArray<C.AvailableMeasure> = [
-  {
-    name: 'Glycemic Control (simulated)',
-    digitalQualityMeasure: 'NHSNGlycemicControlHypoglycemicInitialPopulation'
-  },
-  {
-    name: 'Acute Care Hospital Monthly (simulated)',
-    digitalQualityMeasure: 'NHSNAcuteCareHospitalMonthlyInitialPopulation'
-  }
+const TASKS_KEY_PREFIX = 'nhsn-app-ui.mockTasks.';
+const FACILITY_NAME_KEY_PREFIX = 'nhsn-app-ui.mockFacilityName.';
+const TASK_KEYS: readonly C.OnboardingTaskKey[] = [
+  'Facility', 'Server', 'Hsloc', 'Encounter', 'Poi', 'Identity', 'Mrn', 'Test', 'Status'
+];
+const CENSUS_LIST_KEYS: readonly C.CensusListKey[] = [
+  'admit-lt-24', 'admit-24-to-48', 'admit-gt-48', 'discharge-lt-24', 'discharge-24-to-48', 'discharge-gt-48'
 ];
 
-// Mirrors ReferenceDataService.UsTimezoneDefinitions on the BFF, which in turn matches the
-// onboarding POC's own US_TIME_ZONES list verbatim: every IANA zone for the US and its
-// territories, one entry per distinct zone rather than one per region (several, like the
-// Indiana and North Dakota counties, have historically diverged on DST even though they
-// currently agree).
+interface MockTaskRow {
+  version: number;
+  status: 'InProgress' | 'Complete';
+  values?: unknown;
+}
+
+type MockTaskRows = Partial<Record<C.OnboardingTaskKey, MockTaskRow>>;
+
 const US_TIMEZONE_DEFINITIONS: ReadonlyArray<{id: string; label: string}> = [
   {id: 'America/New_York', label: 'Eastern Time'},
   {id: 'America/Detroit', label: 'Eastern Time'},
@@ -123,20 +93,10 @@ function buildTimezones(): C.Timezone[] {
     .map(zone => ({id: zone.id, displayName: `${zone.id} — (UTC${formatUtcOffset(zone.offsetMinutes)}) ${zone.label}`}));
 }
 
-// Every section healthy - mock mode reads from localStorage, so nothing can be unavailable.
-// Build a step's Unavailable state against the real BFF with a service stopped, not against this.
-const MOCK_SOURCES: C.SectionSource[] = [
-  {section: 'workflow', origin: 'Bff', status: 'Ok'},
-  {section: 'facilityInfo', origin: 'Tenant', status: 'Ok'},
-  {section: 'fhir', origin: 'DataAcquisition', status: 'Ok'},
-  {section: 'census', origin: 'Census', status: 'Ok'}
-];
-
 export class MockApiClient implements ApiClient {
   constructor(
     private readonly facilityId = 'MOCK-FACILITY-001',
     private readonly facilityName = 'Mock Facility',
-    // Default matches every non-development environment today.
     private readonly capabilities: C.Capabilities = {
       patientListWithNames: false,
       fhirConnectionProbe: false,
@@ -150,20 +110,119 @@ export class MockApiClient implements ApiClient {
     return `${DRAFT_KEY_PREFIX}${this.facilityId}`;
   }
 
-  private get reportsKey(): string {
-    return `${REPORTS_KEY_PREFIX}${this.facilityId}`;
+  private storedVendor(): C.EhrVendor | undefined {
+    const raw = window.localStorage.getItem(this.draftKey);
+    return raw ? migrateDraft(JSON.parse(raw)).facilityInfo.vendor : undefined;
   }
 
-  private readReportStore(): MockReportStore {
-    const raw = window.localStorage.getItem(this.reportsKey);
-    const stored = raw ? (JSON.parse(raw) as Partial<MockReportStore>) : {};
-    return {reports: stored.reports ?? [], acknowledgements: stored.acknowledgements ?? {}};
+  // ------------------------------------------------------------ onboarding tasks (Phase 2)
+  //
+  // Stores each task's values and a version counter, and honours If-Match so the auto-save's
+  // conflict path can be exercised. It does not re-implement completion, prerequisites or
+  // invalidation - those rules live only in the BFF - so a saved task stays In Progress until
+  // completeOnboardingTask, and every task without a row is Ready.
+
+  private get tasksKey(): string {
+    return `${TASKS_KEY_PREFIX}${this.facilityId}`;
   }
 
-  private writeReportStore(store: MockReportStore): void {
-    window.localStorage.setItem(this.reportsKey, JSON.stringify(store));
+  private readTaskRows(): MockTaskRows {
+    const raw = window.localStorage.getItem(this.tasksKey);
+    return raw ? (JSON.parse(raw) as MockTaskRows) : {};
   }
 
+  private writeTaskRow(task: C.OnboardingTaskKey, row: MockTaskRow): C.TaskSaved {
+    const rows = {...this.readTaskRows(), [task]: row};
+    window.localStorage.setItem(this.tasksKey, JSON.stringify(rows));
+    return {rowVersion: mockRowVersion(row.version), tasks: mockTaskStates(rows)};
+  }
+
+  // Mirrors the BFF: a version for a missing row, or a missing version for an existing row, is a 412.
+  private requireVersion(task: C.OnboardingTaskKey, rowVersion: string | null): MockTaskRow | undefined {
+    const row = this.readTaskRows()[task];
+    const current = row ? mockRowVersion(row.version) : null;
+    if (current !== rowVersion) {
+      throw new HttpError(HTTP_STATUS.preconditionFailed, `mock://onboarding/tasks/${task}`, {
+        status: HTTP_STATUS.preconditionFailed,
+        title: 'This task was changed in another tab or by another person.'
+      });
+    }
+    return row;
+  }
+
+  // The vendor lives where /userinfo reads it in this mock (the stored draft's facilityInfo).
+  async selectVendor(vendor: C.EhrVendor): Promise<C.OnboardingTaskState[]> {
+    await tick();
+    const raw = window.localStorage.getItem(this.draftKey);
+    const draft = raw ? migrateDraft(JSON.parse(raw)) : createEmptyDraft();
+    window.localStorage.setItem(this.draftKey, JSON.stringify({...draft, facilityInfo: {...draft.facilityInfo, vendor}}));
+    return mockTaskStates(this.readTaskRows());
+  }
+
+  // Kept apart from the draft, as the BFF keeps it on the facility row; /userinfo prefers it.
+  async renameFacility(facilityName: string): Promise<void> {
+    await tick();
+    window.localStorage.setItem(`${FACILITY_NAME_KEY_PREFIX}${this.facilityId}`, facilityName.trim());
+  }
+
+  async getOnboardingTasks(): Promise<C.OnboardingTaskState[]> {
+    await tick();
+    return mockTaskStates(this.readTaskRows());
+  }
+
+  async getOnboardingTask<K extends C.OnboardingTaskKey>(task: K): Promise<C.OnboardingTaskDetail<K>> {
+    await tick();
+    const row = this.readTaskRows()[task];
+    const state = mockTaskStates(this.readTaskRows()).find(entry => entry.key === task);
+    return {
+      key: task,
+      status: state?.status ?? 'Ready',
+      rowVersion: row ? mockRowVersion(row.version) : null,
+      values: (row?.values ?? (task === 'Test' || task === 'Status' ? null : {})) as C.OnboardingTaskDetail<K>['values'],
+      evidence: {}
+    };
+  }
+
+  async saveOnboardingTask<K extends C.AutoSavedTaskKey>(
+    task: K,
+    values: C.TaskValuesByKey[K],
+    rowVersion: string | null
+  ): Promise<C.TaskSaved> {
+    await tick();
+    const row = this.requireVersion(task, rowVersion);
+    return this.writeTaskRow(task, {...bumped(row), values});
+  }
+
+  async testServerConnection(rowVersion: string | null): Promise<C.ConnectionTestResponse> {
+    await tick();
+    const row = this.requireVersion('Server', rowVersion);
+    const url = (row?.values as C.ServerTaskValues | undefined)?.fhirServerBaseUrl ?? '';
+    const result: C.ConnectionResult = isValidFhirServerUrl(url)
+      ? {success: true, messageKey: 'fhirServerInfo.messages.testSuccess', simulated: true}
+      : {success: false, messageKey: 'fhirServerInfo.messages.invalidBaseUrl', simulated: true};
+    const saved = this.writeTaskRow('Server', bumped(row));
+    return {...saved, result};
+  }
+
+  async pullCensus(rowVersion: string | null): Promise<C.CensusPullResponse> {
+    await tick();
+    const row = this.requireVersion('Poi', rowVersion);
+    const saved = this.writeTaskRow('Poi', bumped(row));
+    const lists = CENSUS_LIST_KEYS.map(listKey => ({listKey, patientCount: 3, patients: patients(3), simulated: true}));
+    return {...saved, allListsFound: true, lists};
+  }
+
+  async reviewCensus(_answer: C.CensusReviewAnswer, rowVersion: string | null): Promise<C.TaskSaved> {
+    await tick();
+    const row = this.requireVersion('Poi', rowVersion);
+    return this.writeTaskRow('Poi', bumped(row));
+  }
+
+  async completeOnboardingTask(task: C.ActionCompletedTaskKey): Promise<C.TaskSaved> {
+    await tick();
+    const row = this.readTaskRows()[task];
+    return this.writeTaskRow(task, {...bumped(row), status: 'Complete'});
+  }
 
   // ------------------------------------------------------------ session
 
@@ -177,13 +236,11 @@ export class MockApiClient implements ApiClient {
       isOnboarded: false,
       hasFacility: true,
       facilityId: this.facilityId,
-      facilityName: this.facilityName,
+      facilityName: window.localStorage.getItem(`${FACILITY_NAME_KEY_PREFIX}${this.facilityId}`) ?? this.facilityName,
       groups: ['FACADMIN'],
       availableNavigation: ['onboarding'],
-      vendor: 'Epic',
+      vendor: this.storedVendor(),
       onboardingStatus: 'InProgress',
-      // Both off, matching every non-development environment. Steps must
-      // render their "not yet connected" state rather than showing fixtures.
       capabilities: {
         patientListWithNames: false,
         fhirConnectionProbe: false,
@@ -196,23 +253,6 @@ export class MockApiClient implements ApiClient {
 
   // ------------------------------------------------------------ draft
 
-  async getDraft(): Promise<DraftEnvelope> {
-    await tick();
-    const raw = window.localStorage.getItem(this.draftKey);
-    return {
-      draft: raw ? migrateDraft(JSON.parse(raw)) : createEmptyDraft(),
-      commitState: null,
-      sources: MOCK_SOURCES
-    };
-  }
-
-  async saveDraft(draft: FacilityDraft): Promise<DraftEnvelope> {
-    await tick();
-    // No conflict simulation - the BFF scopes each write to its own step, so there's nothing to simulate.
-    window.localStorage.setItem(this.draftKey, JSON.stringify(draft));
-    return {draft, commitState: null, sources: MOCK_SOURCES};
-  }
-
   async importDraft(): Promise<C.ImportResult> {
     await tick();
     return {accepted: true, cellErrors: [], fieldsImported: 0, totalFields: 17};
@@ -222,10 +262,10 @@ export class MockApiClient implements ApiClient {
   // documents, copied byte for byte out of the BFF's StaticAssets - a facility extracts the
   // real sheet and the real instructions, so there is nothing here that could stand in for
   // them. Faking it would produce a zip of invented files, which is worse than no download.
-  // Switch the harness Backend to NHSN-App-BFF to exercise this against the BFF.
+  // Switch the harness to live mode to exercise this against the BFF.
   async exportDraft(): Promise<Blob> {
     await tick();
-    throw new Error('The import package is served by the BFF. Switch the harness Backend to NHSN-App-BFF to download it.');
+    throw new Error('The import package is served by the BFF. Switch the harness to live mode to download it.');
   }
 
   async completeOnboarding(): Promise<C.CommitResult> {
@@ -303,10 +343,18 @@ export class MockApiClient implements ApiClient {
 
   async getHslocCodes(): Promise<C.HslocCode[]> {
     await tick();
-    return [
-      {code: '1027-2', display: 'Medical Ward (simulated)'},
-      {code: '1028-0', display: 'Surgical Ward (simulated)'}
-    ];
+    const labels = new Map<string, string>(HSLOC_REFERENCE.map(row => [row.code, row.label]));
+    return MOCK_HSLOC_CODES.map(code => ({...code, cdcLabel: labels.get(code.code)}));
+  }
+
+  async getHslocCodesPage({page, pageSize, search}: C.PageRequest & {search?: string}): Promise<C.Paged<C.HslocCode>> {
+    await tick();
+    const q = search?.trim().toLowerCase();
+    const matches = q
+      ? MOCK_HSLOC_CODES.filter(c => `${c.code} ${c.display} ${c.definition ?? ''}`.toLowerCase().includes(q))
+      : MOCK_HSLOC_CODES;
+    const start = (page - 1) * pageSize;
+    return {items: matches.slice(start, start + pageSize), page, pageSize, totalCount: matches.length};
   }
 
   async getEncounterCodes(query?: string): Promise<C.EncounterCode[]> {
@@ -320,6 +368,16 @@ export class MockApiClient implements ApiClient {
         .toLowerCase()
         .includes(q)
     );
+  }
+
+  async getEncounterCodesPage({page, pageSize, search, system}: C.PageRequest & {search?: string; system?: string}): Promise<C.Paged<C.EncounterCode>> {
+    await tick();
+    const q = search?.trim().toLowerCase();
+    const matches = ENCOUNTER_REFERENCE_CODES.filter(
+      c => (!system || c.system.toLowerCase() === system.toLowerCase()) && (!q || `${c.code} ${c.display}`.toLowerCase().includes(q))
+    );
+    const start = (page - 1) * pageSize;
+    return {items: matches.slice(start, start + pageSize), page, pageSize, totalCount: matches.length};
   }
 
   async lookupEncounterCode(system: string, code: string): Promise<C.EncounterCodeDetail | null> {
@@ -340,7 +398,7 @@ export class MockApiClient implements ApiClient {
 
   async testFhirConnection(config: C.FhirConfig): Promise<C.ConnectionResult> {
     await tick();
-    if (!isValidHttpUrl(config.fhirServerBaseUrl)) {
+    if (!isValidFhirServerUrl(config.fhirServerBaseUrl)) {
       return {success: false, messageKey: 'fhirServerInfo.messages.invalidBaseUrl', simulated: true};
     }
     return {success: true, messageKey: 'fhirServerInfo.messages.testSuccess', simulated: true};
@@ -391,7 +449,6 @@ export class MockApiClient implements ApiClient {
 
   async saveSftpCredentials(): Promise<void> {
     await tick();
-    // Intentionally stores nothing — credentials are write-only everywhere.
   }
 
   async acknowledgeCensus(): Promise<void> {
@@ -406,8 +463,6 @@ export class MockApiClient implements ApiClient {
       const typeCodings: C.LocationTypeCoding[] = [
         {system: 'https://fhir.cerner.com/ecosystem/codeSet/72', code: '783', display: 'Facility(s)'}
       ];
-      // Matches the POC's fixture (MOCK_CERNER_SITE_LOCATION_NAMES) exactly - the reference this
-      // screen was built against - so the full set of results shows, not a shortened stand-in.
       const names = [
         this.facilityName || 'Unnamed Facility',
         'Resurrection Medical Center',
@@ -428,7 +483,6 @@ export class MockApiClient implements ApiClient {
 
     return [{id: 'SIMULATED-LOC-1', display: 'Simulated Location 1'}];
   }
-
 
   async getHslocMappings(): Promise<C.HslocMapping[]> {
     await tick();
@@ -487,9 +541,6 @@ export class MockApiClient implements ApiClient {
 
   async getPatientIdentifiers(): Promise<C.PatientIdentifier[]> {
     await tick();
-    // Two identifiers per patient - an enterprise MPI id (fully populated) and a legacy MRN
-    // (missing use/assigner/period, so the "N/A" rendering is exercisable) - deliberately not
-    // every field on every element, matching how a real EHR's identifiers rarely agree on shape.
     return ids(3).map((patientId, index) => ({
       patientId,
       elements: [
@@ -515,54 +566,28 @@ export class MockApiClient implements ApiClient {
   // Pending, matching the real request: the id is assigned synchronously and
   // the report is generated behind it. A step that navigated on Complete here
   // would be built against a fiction.
-  //
-  // The report is recorded as it is requested, so it is there to list, open and acknowledge
-  // afterwards. What is recorded is the finished report: nothing in mock mode generates one over
-  // time, and nothing in the wizard waits on a status, so the list shows it Complete.
   async requestReport(request: C.ReportRequest): Promise<Operation<C.ReportSummary>> {
     await tick();
-    const store = this.readReportStore();
-    const summary = this.buildReport(request, store.reports.length + 1);
-    const report: C.ReportDetail = {
-      ...summary,
-      measureMapping: MOCK_MEASURES.filter(measure =>
-        request.measures.includes(measure.digitalQualityMeasure)
-      ).map(measure => ({nhsnMeasure: measure.name, digitalQualityMeasure: measure.digitalQualityMeasure}))
-    };
-    this.writeReportStore({...store, reports: [report, ...store.reports]});
-    return immediate({...summary, status: 'Pending'});
+    return immediate({...this.buildReport(request), status: 'Pending'});
   }
 
   async listReports(page: C.PageRequest): Promise<C.Paged<C.ReportDetail>> {
     await tick();
-    const {reports} = this.readReportStore();
-    const start = (page.page - 1) * page.pageSize;
-    return {
-      items: reports.slice(start, start + page.pageSize),
-      page: page.page,
-      pageSize: page.pageSize,
-      totalCount: reports.length
-    };
+    return {items: [], page: page.page, pageSize: page.pageSize, totalCount: 0};
   }
 
   async getReport(reportId: string): Promise<C.ReportDetail> {
     await tick();
-    return this.findReport(reportId) ?? {
-      // An id nothing was generated under - a draft seeded with one, or a link typed by hand -
-      // still opens, on an invented report, so the detail view can be worked on without walking
-      // the wizard to it first. Its measure matches getReportPatients()'s own fallback: a report
-      // with no measures leaves dqmOptions empty and the per-patient tabs never activate.
-      ...this.buildReport(
-        {measures: [MOCK_MEASURES[0].digitalQualityMeasure], startDate: '', endDate: '', patientIds: []},
-        1
-      ),
+    return {
+      ...this.buildReport({
+        measures: ['NHSNGlycemicControlHypoglycemicInitialPopulation'],
+        startDate: '',
+        endDate: '',
+        patientIds: []
+      }),
       reportId,
       measureMapping: []
     };
-  }
-
-  private findReport(reportId: string): C.ReportDetail | undefined {
-    return this.readReportStore().reports.find(report => report.reportId === reportId);
   }
 
   async getPatientMappingEvidence(): Promise<C.PatientMappingEvidence> {
@@ -579,9 +604,6 @@ export class MockApiClient implements ApiClient {
       },
       codeMaps: [
         {sourceSystem: 'http://mysite.org/fhir/encounter-type', targetSystem: 'CPT', mappedCount: 2, unmappedCount: 1, failureCount: 0, unmappedCodes: ['UNMAPPED-32']},
-        // targetSystem 'HSLOC' is what the Report Details "HSLOC Mapping" modal filters on --
-        // see isHslocCodeMap in ReportResultsStep.tsx -- so mock mode exercises its "+ Add Mapping"
-        // flow for an unmapped value the same way a real unmapped HSLOC location code would.
         {sourceSystem: 'Location.identifier', targetSystem: 'HSLOC', mappedCount: 0, unmappedCount: 1, failureCount: 0, unmappedCodes: ['UNMAPPED-LOC-0']}
       ]
     };
@@ -600,11 +622,8 @@ export class MockApiClient implements ApiClient {
     return [];
   }
 
-  async getReportPatients(reportId: string): Promise<C.ReportPatientEntry[]> {
+  async getReportPatients(): Promise<C.ReportPatientEntry[]> {
     await tick();
-    // One measure report per dQM the report was generated for. The detail view scopes its
-    // patients to the active dQM tab, so a patient with no entry for that dQM is not listed.
-    const measures = this.findReport(reportId)?.measures ?? [MOCK_MEASURES[0].digitalQualityMeasure];
     return ids(3).map(patientId => ({
       patientId,
       reportingStatus: 'PassedValidation' as const,
@@ -614,11 +633,13 @@ export class MockApiClient implements ApiClient {
       encounterMapped: true,
       hslocMapped: true,
       hasPreQualResults: true,
-      measureReports: measures.map(reportType => ({
-        reportType,
-        resourceCount: 12,
-        resourceCountsByType: {Patient: 1, Encounter: 4, Location: 2, MedicationRequest: 5}
-      }))
+      measureReports: [
+        {
+          reportType: 'NHSNGlycemicControlHypoglycemicInitialPopulation',
+          resourceCount: 12,
+          resourceCountsByType: {Patient: 1, Encounter: 4, Location: 2, MedicationRequest: 5}
+        }
+      ]
     }));
   }
 
@@ -641,9 +662,6 @@ export class MockApiClient implements ApiClient {
 
   async getQueryPlan(reportId: string): Promise<C.QueryPlan> {
     await tick();
-    // Shaped like DataAcquisition's real query plan JSON (PlanName/EHRDescription/LookBack plus
-    // numerically-keyed Initial/SupplementalQueries dictionaries) so the structured modal view --
-    // not just its raw-JSON fallback -- is exercised in mock mode.
     const planJson = JSON.stringify({
       PlanName: 'Simulated-ACHMonthly',
       EHRDescription: 'Epic (simulated)',
@@ -741,47 +759,50 @@ export class MockApiClient implements ApiClient {
     return new Blob([ndjson], {type: 'application/x-ndjson'});
   }
 
-  // Null until this report has been acknowledged, as the BFF answers for a report with no
-  // attestation on record. Kept per report id, so a newly generated report asks again.
-  async getReportAcknowledgement(reportId: string): Promise<boolean | null> {
+  async getReportAcknowledgement(): Promise<boolean | null> {
     await tick();
-    return this.readReportStore().acknowledgements[reportId] ?? null;
+    return null;
   }
 
-  async acknowledgeReport(reportId: string, acknowledgement: C.Acknowledgement): Promise<void> {
+  async acknowledgeReport(): Promise<void> {
     await tick();
-    const store = this.readReportStore();
-    this.writeReportStore({
-      ...store,
-      acknowledgements: {...store.acknowledgements, [reportId]: acknowledgement.accepted}
-    });
   }
 
   // ------------------------------------------------------------ reporting plan
 
   async getReportingPlan(): Promise<C.ReportingPlan> {
     await tick();
-    // Six periods from the current month, the first on record and the rest projected -- the shape
-    // DMRP answers for an enrolled facility. The measures are the ones getAvailableMeasures offers
-    // below, so this step never names a measure the Generate Test Report step cannot.
-    const now = new Date();
-    const measures = ['Acute Care Hospital Monthly (simulated)', 'Glycemic Control (simulated)'];
+    const recurring: C.ReportingPlanMeasure[] = [
+      {name: 'Sepsis Surveillance (simulated)', frequency: 'Monthly'},
+      {name: 'Glycemic Control Module (simulated)', frequency: 'Monthly'},
+      {name: 'Respiratory Pathogens Surveillance (simulated)', frequency: 'Daily'},
+      {name: 'Bacteremia & Fungemia Surveillance (simulated)', frequency: 'Monthly'},
+      {name: 'C. Difficile Infection (simulated)', frequency: null}
+    ];
     return {
-      rows: Array.from({length: 6}, (_, i) => {
-        const monthIndex = now.getMonth() + i;
-        return {
-          year: now.getFullYear() + Math.floor(monthIndex / 12),
-          month: (monthIndex % 12) + 1,
-          measures,
-          projected: i > 0
-        };
-      })
+      rows: [
+        {month: 'September', monthNumber: 9, year: 2026, measures: [recurring[1]]},
+        {month: 'October', monthNumber: 10, year: 2026, measures: recurring.slice(0, 2)},
+        {month: 'November', monthNumber: 11, year: 2026, measures: recurring.slice(0, 3)},
+        {month: 'December', monthNumber: 12, year: 2026, measures: recurring},
+        {month: 'January', monthNumber: 1, year: 2027, measures: recurring},
+        {month: 'February', monthNumber: 2, year: 2027, measures: recurring}
+      ]
     };
   }
 
   async getAvailableMeasures(): Promise<C.AvailableMeasure[]> {
     await tick();
-    return MOCK_MEASURES.map(measure => ({...measure}));
+    return [
+      {
+        name: 'Glycemic Control (simulated)',
+        digitalQualityMeasure: 'NHSNGlycemicControlHypoglycemicInitialPopulation'
+      },
+      {
+        name: 'Acute Care Hospital Monthly (simulated)',
+        digitalQualityMeasure: 'NHSNAcuteCareHospitalMonthlyInitialPopulation'
+      }
+    ];
   }
 
   async getJwksInstructionsPdf(vendor: string): Promise<Blob> {
@@ -796,16 +817,29 @@ export class MockApiClient implements ApiClient {
     return new Blob([body], {type: 'text/plain;charset=utf-8'});
   }
 
+  async getHslocWorksheet(): Promise<Blob> {
+    await tick();
+    return new Blob(['Simulated HSLOC mapping worksheet.\n\nNo backend is connected in mock mode — against the real BFF this downloads HSLOC_mappings.xlsx.'], {
+      type: 'text/plain;charset=utf-8'
+    });
+  }
+
+  async getEncounterWorksheet(): Promise<Blob> {
+    await tick();
+    return new Blob(['Simulated Encounter mapping worksheet.\n\nNo backend is connected in mock mode — against the real BFF this downloads encounter_mappings.xlsx.'], {
+      type: 'text/plain;charset=utf-8'
+    });
+  }
+
   async getCensusInstructionsPdf(vendor: string): Promise<Blob> {
     await tick();
     const body = `Simulated ${vendor} census instructions PDF.\n\nNo backend is connected in mock mode — against the real BFF this downloads the actual instructions PDF.`;
     return new Blob([body], {type: 'text/plain;charset=utf-8'});
   }
 
-  /** `sequence` is the report's place among those generated so far, first is 1; ids never repeat. */
-  private buildReport(request: C.ReportRequest, sequence: number): C.ReportSummary {
+  private buildReport(request: C.ReportRequest): C.ReportSummary {
     return {
-      reportId: `SIMULATED-REPORT-${String(sequence).padStart(4, '0')}`,
+      reportId: 'SIMULATED-REPORT-0001',
       measures: request.measures,
       patientCount: request.patientIds.length,
       startDate: request.startDate,
@@ -824,8 +858,21 @@ function patients(count: number): C.CensusPatient[] {
   return ids(count).map((id, i) => ({id, name: `Simulated Patient ${i + 1}`}));
 }
 
+// The next version of a task row: evidence actions change the row, so they move the version too.
+function bumped(row: MockTaskRow | undefined): MockTaskRow {
+  const current: MockTaskRow = row ?? {version: 0, status: 'InProgress'};
+  return {...current, version: current.version + 1};
+}
+
+function mockRowVersion(version: number): string {
+  return btoa(`mock-row-${version}`);
+}
+
+function mockTaskStates(rows: MockTaskRows): C.OnboardingTaskState[] {
+  return TASK_KEYS.map(key => ({key, status: rows[key]?.status ?? 'Ready'}));
+}
+
 function tick(): Promise<void> {
-  // A little latency, so loading states are actually exercised in development.
   return new Promise(resolve => setTimeout(resolve, LATENCY_MS));
 }
 

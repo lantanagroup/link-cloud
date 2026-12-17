@@ -1,0 +1,457 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Infrastructure;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Onboarding.Tasks;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Acknowledgements;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks.Handlers;
+using LantanaGroup.Link.Nhsn.App.Bff.Domain.Entities;
+using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
+using LantanaGroup.Link.Nhsn.App.Bff.Domain.Exceptions;
+using LantanaGroup.Link.Nhsn.App.Bff.Settings;
+using LantanaGroup.Link.Shared.Application.Services.Security;
+
+namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks;
+
+// The Phase 2 task endpoints. Every write runs the same way: take the facility write lock, load every
+// task row for the facility, check If-Match against the row's RowVersion before anything leaves the
+// BFF, do the work (Link write, evidence call), stage the row changes, save, and commit. Anything
+// that throws before CommitAsync rolls the whole save back, so a failed Link write leaves every row
+// exactly as it was and a retry is safe. Loading, stamping and saving the rows is OnboardingTaskStore's;
+// what a reset withdraws beyond the rows is OnboardingResetEffects'.
+//
+// Hazards handled here rather than in the static rules:
+// - Evidence actions change the row (WorkflowJson), so they take If-Match and return the new
+//   RowVersion like a save; otherwise the auto-save that follows them would always lose the race.
+// - Availability is enforced, not just displayed: a task whose prerequisites aren't Complete refuses
+//   saves and actions with 409, so the dashboard can never disagree with what the server allows.
+// - The EHR vendor and facility name belong to the facility, not to a task: FacilitySettingsService
+//   is their only writer, and a Facility Details save takes them from the facility row.
+// - Facility Details is what creates the facility in Tenant, so the measure enrollment and query plan
+//   (which need that facility) are provisioned right after its Link write.
+public sealed class OnboardingTaskService : IOnboardingTaskService
+{
+    private readonly OnboardingTaskStore _store;
+    private readonly OnboardingResetEffects _resetEffects;
+    private readonly INhsnUserContext _userContext;
+    private readonly IFacilityWriteLock _writeLock;
+    private readonly IReadOnlyDictionary<OnboardingTaskKey, IOnboardingTaskHandler> _handlers;
+    private readonly IFacilityAdministrationService _facilityAdministrationService;
+    private readonly IPatientListGateway _patientListGateway;
+    private readonly IReportGateway _reportGateway;
+    private readonly IFacilityProvisioningService _provisioningService;
+    private readonly ILogger<OnboardingTaskService> _logger;
+
+    public OnboardingTaskService(
+        OnboardingTaskStore store,
+        OnboardingResetEffects resetEffects,
+        INhsnUserContext userContext,
+        IFacilityWriteLock writeLock,
+        IEnumerable<IOnboardingTaskHandler> handlers,
+        IFacilityAdministrationService facilityAdministrationService,
+        IPatientListGateway patientListGateway,
+        IReportGateway reportGateway,
+        IFacilityProvisioningService provisioningService,
+        ILogger<OnboardingTaskService> logger)
+    {
+        _store = store;
+        _resetEffects = resetEffects;
+        _userContext = userContext;
+        _writeLock = writeLock;
+        _handlers = handlers.ToDictionary(handler => handler.Key);
+        _facilityAdministrationService = facilityAdministrationService;
+        _patientListGateway = patientListGateway;
+        _reportGateway = reportGateway;
+        _provisioningService = provisioningService;
+        _logger = logger;
+    }
+
+    public async Task<OnboardingTasksResponse> GetTasksAsync(CancellationToken cancellationToken = default)
+    {
+        var facilityId = _userContext.RequireFacilityId();
+        var rows = await _store.ReadRowsAsync(facilityId, cancellationToken);
+        var vendorSelected = await _store.IsVendorSelectedAsync(facilityId, cancellationToken);
+
+        return new OnboardingTasksResponse { Tasks = OnboardingTaskGraph.DeriveStatus(rows, vendorSelected) };
+    }
+
+    public async Task<OnboardingTaskDetail> GetTaskAsync(OnboardingTaskKey task, CancellationToken cancellationToken = default)
+    {
+        var facilityId = _userContext.RequireFacilityId();
+        var rows = await _store.ReadRowsAsync(facilityId, cancellationToken);
+        var vendorSelected = await _store.IsVendorSelectedAsync(facilityId, cancellationToken);
+
+        var row = rows.SingleOrDefault(r => r.TaskKey == task);
+        var state = OnboardingTaskGraph.DeriveStatus(rows, vendorSelected).Single(s => s.Key == task);
+        var workflow = ReadWorkflow(row, facilityId, task);
+
+        JsonElement? values = null;
+        if (_handlers.TryGetValue(task, out var handler))
+        {
+            // DraftJson while incomplete; otherwise Link holds the values, including for a task that
+            // has never been saved (Phase 1 data, or Tenant's time zone).
+            var evaluation = row?.DraftJson is { } draftJson
+                ? handler.EvaluateDraft(draftJson)
+                : await handler.ReadFromLinkAsync(facilityId, workflow, cancellationToken);
+            values = evaluation.ValuesJson;
+        }
+
+        return new OnboardingTaskDetail
+        {
+            Key = task,
+            Status = state.Status,
+            RecheckReason = state.RecheckReason,
+            RowVersion = row is null ? null : Convert.ToBase64String(row.RowVersion),
+            Values = values,
+            Evidence = OnboardingTaskEvidence.Summarize(workflow, row?.DataHash)
+        };
+    }
+
+    public async Task<TaskSaved> SaveTaskAsync(OnboardingTaskKey task, JsonElement values, byte[]? ifMatch, CancellationToken cancellationToken = default)
+    {
+        var facilityId = _store.RequireFacilityAdmin();
+        var handler = RequireAutoSavedHandler(facilityId, task);
+
+        // Invalid -> 422 before the lock is even taken: nothing is saved and Link is not called.
+        var evaluation = handler.Evaluate(values);
+        if (evaluation.IsInvalid)
+        {
+            throw new OnboardingTaskValidationException(task, evaluation.Errors);
+        }
+
+        await using var writeLock = await _writeLock.AcquireAsync(facilityId, cancellationToken);
+
+        var (facility, rows) = await LoadForWriteAsync(facilityId, task, cancellationToken);
+        var row = _store.GetOrCreateRow(facilityId, task, rows, ifMatch);
+
+        // Facility Details writes the vendor and name to Tenant when it completes, but both are the
+        // facility's (SelectVendorAsync, RenameFacilityAsync), so whatever the request held is
+        // replaced with them.
+        if (task == OnboardingTaskKey.Facility)
+        {
+            evaluation = handler.Evaluate(WithFacilityFields(values, facility));
+        }
+
+        var workflow = handler.CaptureWorkflowFields(evaluation, ReadWorkflow(row, facilityId, task));
+        var isComplete = evaluation.IsComplete && OnboardingTaskEvidence.IsCurrent(task, workflow, evaluation.DataHash);
+
+        var plan = OnboardingTaskSave.Plan(row, rows, isComplete, evaluation.DataHash,
+            await MrnSamplesFromCensusAsync(row, evaluation.DataHash, cancellationToken));
+
+        // The reset side effects read Link (report ids), so they are staged before the Link write: a
+        // failed read then leaves the owning service untouched.
+        var now = DateTime.UtcNow;
+        OnboardingTaskSave.Apply(plan, row, rows, evaluation.DraftJson, OnboardingTaskWorkflowSerializer.Write(workflow),
+            _userContext.ExternalUserId, now);
+        await _resetEffects.StageAsync(facilityId, plan.ResetTasks, now, cancellationToken);
+        _store.MarkStarted(facility, now);
+
+        // Complete -> write the owning Link service, last before the commit. If it throws, the staged
+        // changes are never saved and the transaction rolls back on dispose.
+        if (plan.WriteToLink)
+        {
+            await handler.WriteToLinkAsync(facilityId, evaluation, cancellationToken);
+
+            if (task == OnboardingTaskKey.Facility)
+            {
+                await _provisioningService.ProvisionAsync(facilityId, facility.Vendor, cancellationToken);
+            }
+        }
+
+        await _store.SaveChangesAsync(facilityId, task, cancellationToken);
+        await writeLock.CommitAsync(cancellationToken);
+
+        _logger.LogInformation(
+            "Saved onboarding task {Task} for facility {FacilityId}: Status={Status}; LinkWritten={LinkWritten}; Reset={ResetTasks}.",
+            task, facilityId, row.Status, plan.WriteToLink, string.Join(",", plan.ResetTasks));
+
+        return Saved(row, rows, facility);
+    }
+
+    public async Task<ConnectionTestResponse> TestServerConnectionAsync(byte[]? ifMatch, CancellationToken cancellationToken = default)
+    {
+        const OnboardingTaskKey task = OnboardingTaskKey.Server;
+        var facilityId = _store.RequireFacilityAdmin();
+
+        await using var writeLock = await _writeLock.AcquireAsync(facilityId, cancellationToken);
+
+        var (facility, rows) = await LoadForWriteAsync(facilityId, task, cancellationToken);
+        var row = _store.RequireStartedRow(facilityId, task, rows, ifMatch);
+        var workflow = ReadWorkflow(row, facilityId, task);
+        var evaluation = await SavedValuesAsync(facilityId, row, workflow, cancellationToken);
+
+        var url = (evaluation.Values as ServerTaskValues)?.FhirServerBaseUrl?.Trim();
+        if (evaluation.IsInvalid || string.IsNullOrEmpty(url))
+        {
+            throw new OnboardingTaskStateException(facilityId, task, OnboardingTaskErrorCodes.ConnectionDetailsRequired,
+                OnboardingTaskStateDetails.ConnectionDetailsRequired);
+        }
+
+        var result = await _facilityAdministrationService.TestFhirConnectionAsync(url, cancellationToken);
+
+        // Stored against the hash of the values actually tested: the auto-save that follows sends the
+        // same values, so it finds this evidence current; any later edit changes the hash and it
+        // stops counting.
+        var now = DateTime.UtcNow;
+        workflow = workflow with
+        {
+            ConnectionTest = new ConnectionTestEvidence { Success = result.Success, DataHash = evaluation.DataHash, TestedOn = now }
+        };
+        _store.StageWorkflow(row, workflow, now);
+
+        await _store.SaveChangesAsync(facilityId, task, cancellationToken);
+        await writeLock.CommitAsync(cancellationToken);
+
+        _logger.LogInformation("Connection test for facility {FacilityId}: Success={Success}.", facilityId, result.Success);
+
+        var saved = Saved(row, rows, facility);
+        return new ConnectionTestResponse { RowVersion = saved.RowVersion, Tasks = saved.Tasks, Result = result };
+    }
+
+    public async Task<CensusPullResponse> PullCensusAsync(byte[]? ifMatch, CancellationToken cancellationToken = default)
+    {
+        const OnboardingTaskKey task = OnboardingTaskKey.Poi;
+        var facilityId = _store.RequireFacilityAdmin();
+
+        await using var writeLock = await _writeLock.AcquireAsync(facilityId, cancellationToken);
+
+        var (facility, rows) = await LoadForWriteAsync(facilityId, task, cancellationToken);
+        var row = _store.RequireStartedRow(facilityId, task, rows, ifMatch);
+        var workflow = ReadWorkflow(row, facilityId, task);
+        var evaluation = await SavedValuesAsync(facilityId, row, workflow, cancellationToken);
+
+        var listIds = !evaluation.IsInvalid && evaluation.Values is PoiTaskValues values
+            ? PoiTaskHandler.CompleteListIds(values)
+            : null;
+        if (listIds is null)
+        {
+            throw new OnboardingTaskStateException(facilityId, task, OnboardingTaskErrorCodes.CensusListsIncomplete,
+                OnboardingTaskStateDetails.CensusListsIncomplete);
+        }
+
+        // Data Acquisition reads only the lists it has configured, so the ids go there before the pull.
+        await _patientListGateway.SaveConfigurationAsync(facilityId, listIds, cancellationToken);
+
+        // Each list is checked on its own and reported on its own entry, so one list whose id doesn't
+        // exist on the FHIR server is the pull's result (recorded as evidence the task isn't complete
+        // and shown on that field), not a request failure, and the other lists are still reported.
+        // No patients are returned here; they are read per list when asked for.
+        var lists = await _patientListGateway.GetListSummariesAsync(facilityId, cancellationToken);
+        var failedLists = lists.Where(list => !list.Found).ToList();
+        var failedListKeys = failedLists.Select(list => list.ListKey).ToList();
+        var failedListKey = failedLists.FirstOrDefault()?.ListKey;
+
+        foreach (var failed in failedLists)
+        {
+            _logger.LogWarning("Census pull for facility {FacilityId} could not read list {ListKey}: {Error}",
+                facilityId, failed.ListKey, HtmlInputSanitizer.SanitizeAndRemove(failed.Error ?? string.Empty));
+        }
+
+        var allListsFound = failedLists.Count == 0 &&
+                            PoiTaskHandler.ListKeys.All(key => lists.Any(list => list.ListKey == key));
+
+        var now = DateTime.UtcNow;
+        workflow = workflow with
+        {
+            CensusPull = new CensusPullEvidence
+            {
+                AllListsFound = allListsFound,
+                FailedListKey = failedListKey,
+                DataHash = evaluation.DataHash,
+                PulledOn = now
+            },
+
+            // A review answers one pull; a new pull needs a new review.
+            CensusReview = null
+        };
+        _store.StageWorkflow(row, workflow, now);
+
+        await _store.SaveChangesAsync(facilityId, task, cancellationToken);
+        await writeLock.CommitAsync(cancellationToken);
+
+        _logger.LogInformation("Census pull for facility {FacilityId}: AllListsFound={AllListsFound}.", facilityId, allListsFound);
+
+        var saved = Saved(row, rows, facility);
+        return new CensusPullResponse
+        {
+            RowVersion = saved.RowVersion,
+            Tasks = saved.Tasks,
+            AllListsFound = allListsFound,
+            FailedListKey = failedListKey,
+            FailedListKeys = failedListKeys,
+            Lists = lists
+        };
+    }
+
+    public async Task<TaskSaved> ReviewCensusAsync(CensusReviewAnswer answer, byte[]? ifMatch, CancellationToken cancellationToken = default)
+    {
+        const OnboardingTaskKey task = OnboardingTaskKey.Poi;
+        var facilityId = _store.RequireFacilityAdmin();
+
+        TaskValidation.ThrowInvalidOptionException(task, OnboardingTaskErrorCodes.AnswerField, answer);
+
+        await using var writeLock = await _writeLock.AcquireAsync(facilityId, cancellationToken);
+
+        var (facility, rows) = await LoadForWriteAsync(facilityId, task, cancellationToken);
+        var row = _store.RequireStartedRow(facilityId, task, rows, ifMatch);
+        var workflow = ReadWorkflow(row, facilityId, task);
+
+        if (workflow.CensusPull is not { AllListsFound: true } pull)
+        {
+            throw new OnboardingTaskStateException(facilityId, task, OnboardingTaskErrorCodes.CensusPullRequired,
+                OnboardingTaskStateDetails.CensusPullRequired);
+        }
+
+        var now = DateTime.UtcNow;
+
+        // The review answers that pull, so it carries the pull's hash.
+        workflow = workflow with
+        {
+            CensusReview = new CensusReviewEvidence { Answer = answer, DataHash = pull.DataHash, ReviewedOn = now }
+        };
+        _store.StageWorkflow(row, workflow, now);
+        _store.StageAcknowledgement(facilityId, AcknowledgementKind.CensusAccuracy, contextId: null,
+            accepted: answer == CensusReviewAnswer.Valid, AcknowledgementStatementKeys.CensusAccuracy, now);
+
+        await _store.SaveChangesAsync(facilityId, task, cancellationToken);
+        await writeLock.CommitAsync(cancellationToken);
+
+        _logger.LogInformation("Census review for facility {FacilityId}: Answer={Answer}.", facilityId, answer);
+
+        return Saved(row, rows, facility);
+    }
+
+    public async Task<TaskSaved> CompleteTaskAsync(OnboardingTaskKey task, CancellationToken cancellationToken = default)
+    {
+        var facilityId = _store.RequireFacilityAdmin();
+        if (OnboardingTaskGraph.IsAutoSaved(task))
+        {
+            throw new OnboardingTaskStateException(facilityId, task, OnboardingTaskErrorCodes.TaskCompletesBySave,
+                OnboardingTaskStateDetails.TaskCompletesBySave);
+        }
+
+        await using var writeLock = await _writeLock.AcquireAsync(facilityId, cancellationToken);
+
+        var (facility, rows) = await LoadForWriteAsync(facilityId, task, cancellationToken);
+
+        if (task == OnboardingTaskKey.Test && !await HasAnyReportAsync(facilityId, cancellationToken))
+        {
+            throw new OnboardingTaskStateException(facilityId, task, OnboardingTaskErrorCodes.ReportRequired,
+                OnboardingTaskStateDetails.ReportRequired);
+        }
+
+        if (task == OnboardingTaskKey.Status && !await _store.HasAccurateReportAsync(facilityId, cancellationToken))
+        {
+            throw new OnboardingTaskStateException(facilityId, task, OnboardingTaskErrorCodes.AccurateReportRequired,
+                OnboardingTaskStateDetails.AccurateReportRequired);
+        }
+
+        var now = DateTime.UtcNow;
+        var row = rows.SingleOrDefault(r => r.TaskKey == task) ?? _store.AddRow(facilityId, task, rows);
+        row.Status = OnboardingTaskStatus.Complete;
+        row.RecheckReason = null;
+        row.SchemaVersion = OnboardingTaskSave.CurrentSchemaVersion;
+        row.UpdatedOn = now;
+        row.UpdatedBy = _userContext.ExternalUserId;
+        _store.MarkStarted(facility, now);
+
+        await _store.SaveChangesAsync(facilityId, task, cancellationToken);
+        await writeLock.CommitAsync(cancellationToken);
+
+        _logger.LogInformation("Completed onboarding task {Task} for facility {FacilityId}.", task, facilityId);
+
+        return Saved(row, rows, facility);
+    }
+
+    private IOnboardingTaskHandler RequireAutoSavedHandler(string facilityId, OnboardingTaskKey task) =>
+        _handlers.TryGetValue(task, out var handler)
+            ? handler
+            : throw new OnboardingTaskStateException(facilityId, task, OnboardingTaskErrorCodes.TaskNotEditable,
+                OnboardingTaskStateDetails.TaskNotEditable);
+
+    // As LoadFacilityForWriteAsync, refusing a task whose prerequisites aren't Complete.
+    private async Task<(NhsnFacility Facility, List<OnboardingTask> Rows)> LoadForWriteAsync(
+        string facilityId,
+        OnboardingTaskKey task,
+        CancellationToken cancellationToken)
+    {
+        var (facility, rows) = await _store.LoadFacilityForWriteAsync(facilityId, cancellationToken);
+
+        var complete = OnboardingTaskGraph.CompleteTasks(rows);
+        if (!OnboardingTaskGraph.IsAvailable(task, complete, facility.Vendor is not null))
+        {
+            throw new OnboardingTaskStateException(facilityId, task, OnboardingTaskErrorCodes.TaskNotAvailable,
+                OnboardingTaskStateDetails.TaskNotAvailable);
+        }
+
+        return (facility, rows);
+    }
+
+    private OnboardingTaskWorkflow ReadWorkflow(OnboardingTask? row, string facilityId, OnboardingTaskKey task) =>
+        OnboardingTaskWorkflowSerializer.Read(row?.WorkflowJson, _logger, facilityId, task);
+
+    private async Task<TaskEvaluation> SavedValuesAsync(
+        string facilityId,
+        OnboardingTask row,
+        OnboardingTaskWorkflow workflow,
+        CancellationToken cancellationToken)
+    {
+        var handler = RequireAutoSavedHandler(facilityId, row.TaskKey);
+        return row.DraftJson is { } draftJson
+            ? handler.EvaluateDraft(draftJson)
+            : await handler.ReadFromLinkAsync(facilityId, workflow, cancellationToken);
+    }
+
+    // Only consulted when this save can actually reset MRN Rules, so most saves skip the read.
+    private async Task<bool> MrnSamplesFromCensusAsync(OnboardingTask row, string dataHash, CancellationToken cancellationToken)
+    {
+        var canReset = row.Status == OnboardingTaskStatus.Complete &&
+                       row.DataHash != dataHash &&
+                       OnboardingTaskGraph.CanReset(row.TaskKey, OnboardingTaskKey.Mrn);
+        if (!canReset)
+        {
+            return true;
+        }
+
+        return await _resetEffects.MrnSamplesFromCensusAsync(cancellationToken);
+    }
+
+    // The task's values with the facility's vendor and stored name in place of whatever was sent
+    // (any casing).
+    private static JsonElement WithFacilityFields(JsonElement values, NhsnFacility facility)
+    {
+        var node = JsonNode.Parse(values.GetRawText())!.AsObject();
+        foreach (var key in node.Select(property => property.Key)
+                     .Where(key => string.Equals(key, NhsnAppConstants.Facility.Vendor, StringComparison.OrdinalIgnoreCase) ||
+                                   string.Equals(key, NhsnAppConstants.Facility.FacilityName, StringComparison.OrdinalIgnoreCase))
+                     .ToList())
+        {
+            node.Remove(key);
+        }
+
+        if (facility.Vendor is not null)
+        {
+            node[NhsnAppConstants.Facility.Vendor] = facility.Vendor.Value.ToString();
+        }
+
+        if (facility.FacilityName is not null)
+        {
+            node[NhsnAppConstants.Facility.FacilityName] = facility.FacilityName;
+        }
+
+        return JsonSerializer.SerializeToElement(node, OnboardingTaskJson.Options);
+    }
+
+    private async Task<bool> HasAnyReportAsync(string facilityId, CancellationToken cancellationToken)
+    {
+        var reports = await _reportGateway.ListReportsAsync(facilityId, 1, 1, cancellationToken);
+        return reports.Items.Count > 0;
+    }
+
+    private static TaskSaved Saved(OnboardingTask row, IEnumerable<OnboardingTask> rows, NhsnFacility facility) => new()
+    {
+        RowVersion = Convert.ToBase64String(row.RowVersion),
+        Tasks = OnboardingTaskGraph.DeriveStatus(rows, facility.Vendor is not null)
+    };
+}

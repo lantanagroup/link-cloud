@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
+using LantanaGroup.Link.Nhsn.App.Bff.Domain.VendorProfiles;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link.Mappers;
 
@@ -51,6 +52,41 @@ internal sealed record EhrPatientListPatientWire
     public string? Name { get; init; }
 }
 
+// GET api/data-acquisition/{facilityId}/fhirQueryList/lists/{status}/{timeFrame}/patients.
+internal sealed record PatientListPageWire
+{
+    [JsonPropertyName("records")]
+    public List<EhrPatientListPatientWire> Records { get; init; } = [];
+
+    [JsonPropertyName("metadata")]
+    public PatientListPageMetadataWire? Metadata { get; init; }
+}
+
+internal sealed record PatientListPageMetadataWire
+{
+    [JsonPropertyName("totalCount")]
+    public long TotalCount { get; init; }
+}
+
+// One entry of GET api/data-acquisition/{facilityId}/fhirQueryList/lists/summary.
+internal sealed record PatientListSummaryWire
+{
+    [JsonPropertyName("status")]
+    public string? Status { get; init; }
+
+    [JsonPropertyName("timeFrame")]
+    public string? TimeFrame { get; init; }
+
+    [JsonPropertyName("found")]
+    public bool Found { get; init; }
+
+    [JsonPropertyName("patientCount")]
+    public int? PatientCount { get; init; }
+
+    [JsonPropertyName("error")]
+    public string? Error { get; init; }
+}
+
 // Outbound shape for POST/PUT api/data/fhirQueryList — both bind the same FhirListConfigurationModel
 // server-side, so one payload type covers create and update.
 internal sealed class PatientListConfigurationPayload
@@ -73,12 +109,12 @@ internal static class PatientListConfigurationMapper
     // (Status, TimeFrame) pairs, in the order the frontend's CensusListKey enumerates them.
     private static readonly IReadOnlyList<(string Key, string Status, string TimeFrame)> ListKeys =
     [
-        ("admit-lt-24", "Admit", "LessThan24Hours"),
-        ("admit-24-to-48", "Admit", "Between24To48Hours"),
-        ("admit-gt-48", "Admit", "MoreThan48Hours"),
-        ("discharge-lt-24", "Discharge", "LessThan24Hours"),
-        ("discharge-24-to-48", "Discharge", "Between24To48Hours"),
-        ("discharge-gt-48", "Discharge", "MoreThan48Hours")
+        (CensusListKeys.AdmitLt24, "Admit", "LessThan24Hours"),
+        (CensusListKeys.Admit24To48, "Admit", "Between24To48Hours"),
+        (CensusListKeys.AdmitGt48, "Admit", "MoreThan48Hours"),
+        (CensusListKeys.DischargeLt24, "Discharge", "LessThan24Hours"),
+        (CensusListKeys.Discharge24To48, "Discharge", "Between24To48Hours"),
+        (CensusListKeys.DischargeGt48, "Discharge", "MoreThan48Hours")
     ];
 
     public static IReadOnlyDictionary<string, string> ToPatientListIds(PatientListConfigurationWire? source)
@@ -115,6 +151,42 @@ internal static class PatientListConfigurationMapper
         }
 
         return source.EHRPatientLists.FirstOrDefault(list => list.Status == entry.Status && list.TimeFrame == entry.TimeFrame);
+    }
+
+    // The Data Acquisition status and time frame names behind one of the frontend's list keys; false
+    // when the key is unknown.
+    public static bool TryGetStatusAndTimeFrame(string listKey, out string status, out string timeFrame)
+    {
+        var entry = ListKeys.FirstOrDefault(candidate => candidate.Key == listKey);
+        status = entry.Status ?? string.Empty;
+        timeFrame = entry.TimeFrame ?? string.Empty;
+        return entry.Key is not null;
+    }
+
+    // One summary per list key, in the frontend's order. A list Data Acquisition has no entry for is
+    // reported as not found rather than left out, so the caller always sees all six.
+    public static IReadOnlyList<CensusListSummary> ToCensusListSummaries(IReadOnlyList<PatientListSummaryWire>? source)
+    {
+        return ListKeys.Select(entry =>
+        {
+            var match = source?.FirstOrDefault(item => item.Status == entry.Status && item.TimeFrame == entry.TimeFrame);
+
+            return new CensusListSummary
+            {
+                ListKey = entry.Key,
+                Found = match?.Found ?? false,
+                PatientCount = match?.PatientCount,
+                Error = match?.Error
+            };
+        }).ToList();
+    }
+
+    public static CensusPatient[] ToCensusPatients(IEnumerable<EhrPatientListPatientWire>? patients)
+    {
+        return patients?
+            .Where(patient => !string.IsNullOrWhiteSpace(patient.Id))
+            .Select(patient => new CensusPatient { Id = patient.Id!, Name = patient.Name })
+            .ToArray() ?? [];
     }
 
     public static IReadOnlyList<CensusListResult> ToCensusListResults(PatientListConfigurationWire? source)

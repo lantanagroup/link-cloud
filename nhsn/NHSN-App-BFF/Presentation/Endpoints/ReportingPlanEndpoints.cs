@@ -1,4 +1,3 @@
-using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Infrastructure;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Reporting;
 
@@ -10,32 +9,34 @@ namespace LantanaGroup.Link.Nhsn.App.Bff.Presentation.Endpoints;
 // is created and enrolled, and a stale copy would show a plan that is no longer the facility's.
 public class ReportingPlanEndpoints : IApi
 {
+    private const string TagName = "ReportingPlan";
+    private const string AuthenticatedUserPolicy = "AuthenticatedUser";
+    private const string GetReportingPlanOperationName = "GetReportingPlan";
+
     public void RegisterEndpoints(WebApplication app)
     {
         var group = app.MapGroup("/api/nhsn-app-bff/reporting-plan")
-            .WithTags("ReportingPlan")
-            .RequireAuthorization("AuthenticatedUser");
+            .WithTags(TagName)
+            .RequireAuthorization(AuthenticatedUserPolicy);
 
-        group.MapGet("", async (
-                IReportingPlanGateway gateway,
-                INhsnUserContext userContext,
+        group.MapGet("/", async (
+                IReportingService service,
                 CancellationToken cancellationToken) =>
-                Results.Ok(await gateway.GetReportingPlanAsync(userContext.RequireFacilityId(), cancellationToken)))
-            .WithName("GetReportingPlan")
+                Results.Ok(await service.GetReportingPlanAsync(cancellationToken)))
+            .WithName(GetReportingPlanOperationName)
             .Produces<ReportingPlan>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status502BadGateway)
             .WithSummary("The current facility's reporting plan: this period and the five after it.")
             .WithDescription("One row per reporting period, oldest first, naming the NHSN measures the " +
-                "facility reports in it. A period DMRP has no plan on record for is projected from the " +
-                "facility's current enrollment and flagged. A facility with no plan, or one Link has not " +
-                "created yet, gets no rows -- correctly, not as an error.");
+                "facility reports in it with each measure's frequency. A period DMRP has no plan on record " +
+                "for is projected from the facility's current enrollment. A facility with no plan, or one " +
+                "Link has not created yet, gets no rows -- correctly, not as an error.");
 
         group.MapGet("/measures", async (
-                IReportingPlanGateway gateway,
-                INhsnUserContext userContext,
+                IReportingService service,
                 CancellationToken cancellationToken) =>
-                Results.Ok(await gateway.GetAvailableMeasuresAsync(userContext.RequireFacilityId(), cancellationToken)))
+                Results.Ok(await service.GetAvailableMeasuresAsync(cancellationToken)))
             .WithName("GetAvailableMeasures")
             .Produces<IReadOnlyList<AvailableMeasure>>(StatusCodes.Status200OK)
             .ProducesProblem(StatusCodes.Status401Unauthorized)

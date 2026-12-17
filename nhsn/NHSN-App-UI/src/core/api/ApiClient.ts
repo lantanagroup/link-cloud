@@ -1,8 +1,18 @@
-import type {FacilityDraft} from '../onboarding/types';
 import type {Operation} from './http';
 import type {
   Acknowledgement,
+  ActionCompletedTaskKey,
+  AutoSavedTaskKey,
   AvailableMeasure,
+  CensusPullResponse,
+  CensusReviewAnswer,
+  ConnectionTestResponse,
+  EhrVendor,
+  OnboardingTaskDetail,
+  OnboardingTaskKey,
+  OnboardingTaskState,
+  TaskSaved,
+  TaskValuesByKey,
   CensusListKey,
   CensusListResult,
   CommitResult,
@@ -37,40 +47,15 @@ import type {
   SftpCredentials,
   SftpFile,
   Timezone,
-  SectionSource,
   UserInfoResponse,
   VendorProfile
 } from './contracts';
 
-export interface DraftEnvelope {
-  draft: FacilityDraft | null;
-  commitState: CommitResult | null;
-  /** Per-section origin and status. `Unavailable` means unreachable, not "read fine and empty". */
-  sources: SectionSource[];
-}
-
-/**
- * The port every step talks to.
- *
- * No method takes a facility. Facility is resolved server-side from the
- * `facility` claim and the BFF's onboarding routes carry no facility segment —
- * a facility the client cannot name is a facility the client cannot spoof.
- *
- * Expressed in draft terms, not HTTP terms: no token, no service URLs, no
- * status codes. Steps never learn the backend topology.
- */
 export interface ApiClient {
   // session
   getUserInfo(): Promise<UserInfoResponse>;
 
   // draft
-  getDraft(): Promise<DraftEnvelope>;
-  /**
-   * Saves the draft. The BFF writes only the section for `draft.currentStepId`, sent *before* the
-   * transition is applied — send it after and that step's values go unsaved. No ETag: a stale tab
-   * can only overwrite its own step.
-   */
-  saveDraft(draft: FacilityDraft): Promise<DraftEnvelope>;
   importDraft(file: File): Promise<ImportResult>;
   /**
    * The vendor's import package — a zip of the import sheet and its instruction documents,
@@ -80,12 +65,49 @@ export interface ApiClient {
   completeOnboarding(): Promise<CommitResult>;
   getCommitState(): Promise<CommitResult | null>;
 
+  // onboarding tasks (Phase 2) — statuses are derived by the BFF; the UI holds no unlock rules
+  getOnboardingTasks(): Promise<OnboardingTaskState[]>;
+  getOnboardingTask<K extends OnboardingTaskKey>(task: K): Promise<OnboardingTaskDetail<K>>;
+  /**
+   * The auto-save. `rowVersion` is the If-Match value from the last read or save, null only before
+   * the task's first save. Rejects with a 422 HttpError (field errors, nothing saved) or a 412
+   * (another tab or person saved first). `keepalive` lets the request finish after the page goes.
+   */
+  saveOnboardingTask<K extends AutoSavedTaskKey>(
+    task: K,
+    values: TaskValuesByKey[K],
+    rowVersion: string | null,
+    options?: {keepalive?: boolean}
+  ): Promise<TaskSaved>;
+  /** Tests the saved Server Connection values. A failed test resolves with `result.success` false. */
+  testServerConnection(rowVersion: string | null): Promise<ConnectionTestResponse>;
+  /** Pulls the census for the saved list ids. A list that can't be read resolves with `allListsFound` false. */
+  pullCensus(rowVersion: string | null): Promise<CensusPullResponse>;
+  /** The census accuracy sign-off, kept on the Poi task. A vendor change clears it (VENDOR_CHANGE_QUERY_KEYS). */
+  reviewCensus(answer: CensusReviewAnswer, rowVersion: string | null): Promise<TaskSaved>;
+  /** Test FHIR Reports after Generate Report succeeds; FHIR Report Status on Next. */
+  completeOnboardingTask(task: ActionCompletedTaskKey): Promise<TaskSaved>;
+  /**
+   * Sets the facility's EHR vendor (the facility's, not a task value) and returns every task's
+   * status. Switching vendor resets the Complete tasks that depend on it; no task's RowVersion changes.
+   */
+  selectVendor(vendor: EhrVendor): Promise<OnboardingTaskState[]>;
+  /**
+   * Renames the facility (the facility's, not a task value). /userinfo returns the new name.
+   * 422 when the trimmed name is empty, over 100 characters, or holds `<`, `>`, control or format characters.
+   */
+  renameFacility(facilityName: string): Promise<void>;
+
   // reference data — drives vendor branching, so no step names a vendor
   getVendorProfiles(): Promise<VendorProfile[]>;
   getTimezones(): Promise<Timezone[]>;
   getMeasures(): Promise<Measure[]>;
   getHslocCodes(): Promise<HslocCode[]>;
+  /** One page of the HSLOC vocabulary, filtered and paged by the server; `search` matches code or description text. */
+  getHslocCodesPage(request: PageRequest & {search?: string}): Promise<Paged<HslocCode>>;
   getEncounterCodes(query?: string): Promise<EncounterCode[]>;
+  /** One page of CPT/SNOMED codes, searched and paged by the server; `system` is a code system label such as CPT, and none combines every system. `search` needs at least 3 characters. */
+  getEncounterCodesPage(request: PageRequest & {search?: string; system?: string}): Promise<Paged<EncounterCode>>;
   lookupEncounterCode(system: string, code: string): Promise<EncounterCodeDetail | null>;
   /** Authenticated fetch — a plain <a href> will not work. Key from the vendor profile. */
   getDocument(documentKey: string): Promise<Blob>;
@@ -101,6 +123,7 @@ export interface ApiClient {
   testSftpConnection(config: SftpConfig): Promise<ConnectionResult>;
   /** Write-only: forwarded to Data Acquisition, never persisted here, never read back. */
   saveSftpCredentials(credentials: SftpCredentials): Promise<void>;
+  /** A vendor change clears this sign-off; read it under a key in VENDOR_CHANGE_QUERY_KEYS. */
   acknowledgeCensus(acknowledgement: Acknowledgement): Promise<void>;
 
   // mapping steps
@@ -133,15 +156,14 @@ export interface ApiClient {
   getAcquisitionLogs(reportId: string): Promise<AcquisitionLogEntry[]>;
   exportReportSummary(reportId: string): Promise<Blob>;
   exportPatientReport(reportId: string, patientId: string, reportType: string): Promise<Blob>;
-  /** The most recently recorded ReportAccuracy acknowledgement for this report, or null if none yet. */
+  /**
+   * The most recently recorded ReportAccuracy acknowledgement for this report, or null if none yet. A vendor change
+   * clears it: cache it under [QUERY_KEYS.REPORT_ACKNOWLEDGEMENT, reportId] so useEhrEditor refetches it.
+   */
   getReportAcknowledgement(reportId: string): Promise<boolean | null>;
   acknowledgeReport(reportId: string, acknowledgement: Acknowledgement): Promise<void>;
 
   // reporting plan
-  /**
-   * The current facility's reporting plan: this period and the five after it. No rows for a
-   * facility with no plan on record yet, which includes one Link has not created.
-   */
   getReportingPlan(): Promise<ReportingPlan>;
   /**
    * The current facility's reporting-plan measures MeasureEval can actually evaluate. Read fresh
@@ -153,5 +175,7 @@ export interface ApiClient {
   // vendor instruction PDFs — served from the BFF's anonymous static-asset routes, not `getDocument`
   getJwksInstructionsPdf(vendor: string): Promise<Blob>;
   getLocationOrgResolutionPdf(): Promise<Blob>;
+  getHslocWorksheet(): Promise<Blob>;
+  getEncounterWorksheet(): Promise<Blob>;
   getCensusInstructionsPdf(vendor: string): Promise<Blob>;
 }

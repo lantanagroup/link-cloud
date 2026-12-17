@@ -9,6 +9,8 @@ import React, {
     useState
 } from 'react';
 import {useTranslation} from 'react-i18next';
+import {Toast} from '../fields/Toast';
+import {NOTIFICATION_VARIANT_TONE} from '../shared/appConstants';
 
 export type NotificationVariant = 'success' | 'error' | 'info';
 
@@ -71,13 +73,16 @@ export function NotificationProvider({ children }: PropsWithChildren) {
   return (
     <NotificationContext.Provider value={contextValue}>
       {children}
-      <div className="notification-stack" aria-live="polite" aria-atomic="false">
+      <div className="nhsn-link__toast-stack" aria-live="polite" aria-atomic="false">
         {notifications.map(notification => (
-          <div key={notification.id} className={`notification-stack__item notification-stack__item--${notification.variant}`}>
-            <div className="notification-stack__message">{notification.message}</div>
-            <button type="button" className="notification-stack__close" onClick={() => closeNotification(notification.id)} aria-label={t('notifications.close')}>
-              ×
-            </button>
+          <div key={notification.id} className="nhsn-link__toast-stack-item">
+            <Toast
+              message={notification.message}
+              tone={NOTIFICATION_VARIANT_TONE[notification.variant]}
+              onClose={() => closeNotification(notification.id)}
+              announce={false}
+              dismissLabel={t('notifications.close')}
+            />
           </div>
         ))}
       </div>

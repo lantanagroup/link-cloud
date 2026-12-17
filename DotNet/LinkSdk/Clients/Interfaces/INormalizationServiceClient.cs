@@ -50,6 +50,12 @@ public interface INormalizationServiceClient
 
     Task<LinkApiResponse<NormalizationReportSummaryApiModel>> GetReportSummaryAsync(string reportId, CancellationToken cancellationToken = default);
     Task<LinkApiResponse<List<HslocCodeApiModel>>> GetHslocCodesAsync(bool includeInactive = false, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// One page of HSLOC codes matching <paramref name="search"/>: <c>GET /api/normalization/HSLOC/search</c>.
+    /// Stub: Normalization does not serve this route yet, so it answers 501 without a request.
+    /// </summary>
+    Task<LinkApiResponse<PagedConfigModel<HslocCodeApiModel>>> SearchHslocCodesAsync(string? search = null, bool includeInactive = false, int pageNumber = 1, int pageSize = 10, CancellationToken cancellationToken = default);
     Task<LinkApiResponse> UpdateHslocCodesAsync(string oldVersion, string newVersion, Stream csvFile, string fileName = "hsloc.csv", CancellationToken cancellationToken = default);
     Task<LinkApiResponse> DeleteHslocCodeAsync(Guid id, CancellationToken cancellationToken = default);
 

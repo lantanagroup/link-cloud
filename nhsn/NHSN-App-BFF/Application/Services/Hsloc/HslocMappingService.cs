@@ -9,21 +9,9 @@ using LantanaGroup.Link.Shared.Application.Services.Security;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Hsloc;
 
-//   - normalization/hsloc-mappings/*  (search/get/create/update/delete a facility's mappings)
-//   - normalization/HSLOC             (the HSLOC reference vocabulary, to resolve a code to its id)
-// No generic CodeMap Operation, no static/hardcoded HSLOC data.
-//
-// One caveat: a hsloc-mappings row is keyed by FacilityLocationId, a foreign key into
-// Normalization's separate FacilityLocation table (normalization/facility-locations/...) — a route
-// with no "hsloc" in it. HslocMapping (and the UI) carry only a local code, not a location id, so
-// this service treats each SourceCode as its own LocationId and provisions the FacilityLocation
-// on demand (GetFacilityLocationAsync/CreateFacilityLocationAsync) the first time a given SourceCode
-// is saved. it exists only to satisfy a foreign key, the HSLOC mapping table itself requires.
 public sealed class HslocMappingService : IHslocMappingService
 {
     private const string ServiceName = "Normalization";
-
-    // Every row maps the same facility's single local-location-code space
     private const string LocalCodeSystem = "Location";
 
     private const int SearchPageSize = 100;
@@ -50,10 +38,6 @@ public sealed class HslocMappingService : IHslocMappingService
         var mappings = new List<HslocMapping>(rows.Count);
         foreach (var row in rows)
         {
-            // A row with no HSLOCCode is an unmapped local code (search can return those); a row
-            // missing LocalCode would mean Normalization returned a mapping with no source code at
-            // all. Either way, HslocMapping requires both — flag and drop rather than surface a
-            // mapping with a blank required field to the UI.
             if (string.IsNullOrWhiteSpace(row.LocalCode) || string.IsNullOrWhiteSpace(row.HSLOCCode))
             {
                 _logger.LogWarning(
@@ -64,8 +48,10 @@ public sealed class HslocMappingService : IHslocMappingService
 
             mappings.Add(new HslocMapping
             {
-                SourceCode = row.LocalCode,
+                SourceCode = string.IsNullOrWhiteSpace(row.LocationId) ? row.LocalCode : row.LocationId,
                 SourceDisplay = string.IsNullOrWhiteSpace(row.LocationName) ? row.LocationAlias : row.LocationName,
+                IdentifierSystem = row.LocalCodeSystem,
+                IdentifierValue = row.LocalCode,
                 HslocCode = row.HSLOCCode
             });
         }
@@ -79,8 +65,9 @@ public sealed class HslocMappingService : IHslocMappingService
 
         var hslocIdByCode = await BuildHslocIdLookupAsync(cancellationToken);
         var existingByLocalCode = (await SearchAllMappingsAsync(facilityId, cancellationToken))
-            .Where(row => !string.IsNullOrWhiteSpace(row.LocalCode))
-            .GroupBy(row => row.LocalCode, StringComparer.OrdinalIgnoreCase)
+            .Select(row => (Key: string.IsNullOrWhiteSpace(row.LocationId) ? row.LocalCode : row.LocationId, Row: row))
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.Key))
+            .GroupBy(entry => entry.Key, entry => entry.Row, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
 
         var seenLocalCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -105,9 +92,14 @@ public sealed class HslocMappingService : IHslocMappingService
 
             seenLocalCodes.Add(mapping.SourceCode);
 
+            var localCodeSystem = string.IsNullOrWhiteSpace(mapping.IdentifierSystem) ? LocalCodeSystem : mapping.IdentifierSystem.Trim();
+            var localCode = string.IsNullOrWhiteSpace(mapping.IdentifierValue) ? mapping.SourceCode : mapping.IdentifierValue.Trim();
+
             if (existingByLocalCode.TryGetValue(mapping.SourceCode, out var existingRow))
             {
-                if (existingRow.HSLOCId == hslocId)
+                if (existingRow.HSLOCId == hslocId
+                    && string.Equals(existingRow.LocalCodeSystem, localCodeSystem, StringComparison.Ordinal)
+                    && string.Equals(existingRow.LocalCode, localCode, StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -116,8 +108,8 @@ public sealed class HslocMappingService : IHslocMappingService
                     existingRow.Id,
                     new UpdateFacilityLocationLocalCodeMappingRequestApiModel
                     {
-                        LocalCodeSystem = LocalCodeSystem,
-                        LocalCode = mapping.SourceCode,
+                        LocalCodeSystem = localCodeSystem,
+                        LocalCode = localCode,
                         HSLOCId = hslocId
                     },
                     cancellationToken);
@@ -132,16 +124,15 @@ public sealed class HslocMappingService : IHslocMappingService
                 new CreateFacilityLocationLocalCodeMappingRequestApiModel
                 {
                     LocationId = mapping.SourceCode,
-                    LocalCodeSystem = LocalCodeSystem,
-                    LocalCode = mapping.SourceCode,
+                    LocalCodeSystem = localCodeSystem,
+                    LocalCode = localCode,
                     HSLOCId = hslocId
                 },
                 cancellationToken);
             LinkResponseHandler.Require(createResponse, ServiceName, nameof(SaveAsync));
         }
 
-        // Replace-the-whole-set semantics: anything not present in the incoming list is removed.
-        foreach (var stale in existingByLocalCode.Values.Where(row => !seenLocalCodes.Contains(row.LocalCode)))
+        foreach (var stale in existingByLocalCode.Where(entry => !seenLocalCodes.Contains(entry.Key)).Select(entry => entry.Value))
         {
             var deleteResponse = await _normalizationClient.DeleteFacilityLocationLocalCodeMappingAsync(stale.Id, cancellationToken);
             LinkResponseHandler.EnsureSuccess(deleteResponse, ServiceName, nameof(SaveAsync));
@@ -171,8 +162,6 @@ public sealed class HslocMappingService : IHslocMappingService
         }
     }
 
-    // Resolves each HSLOC reference code to its id, since the hsloc-mappings create/update models
-    // take HSLOCId (a Guid), not the code text — read via GetHslocCodesAsync
     private async Task<Dictionary<string, Guid>> BuildHslocIdLookupAsync(CancellationToken cancellationToken)
     {
         var response = await _normalizationClient.GetHslocCodesAsync(includeInactive: false, cancellationToken: cancellationToken);
@@ -194,8 +183,6 @@ public sealed class HslocMappingService : IHslocMappingService
         return lookup;
     }
 
-    // Get-or-create the FacilityLocation a hsloc-mappings row is foreign-keyed to. Only called for
-    // a SourceCode with no existing mapping, so this runs once per local code, not once per save.
     private async Task EnsureFacilityLocationAsync(string facilityId, HslocMapping mapping, CancellationToken cancellationToken)
     {
         var existing = await _normalizationClient.GetFacilityLocationAsync(facilityId, mapping.SourceCode, cancellationToken);

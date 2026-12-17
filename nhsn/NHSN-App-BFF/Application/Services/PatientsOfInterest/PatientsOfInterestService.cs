@@ -1,5 +1,6 @@
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Infrastructure;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Models;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
 using Microsoft.Extensions.Caching.Memory;
@@ -81,6 +82,9 @@ public sealed class PatientsOfInterestService : IPatientsOfInterestService
 
     public Task<CensusListResult> QueryPatientListAsync(string listKey, CancellationToken cancellationToken = default) =>
         _patientListGateway.QueryAsync(_userContext.RequireFacilityId(), listKey, cancellationToken);
+
+    public Task<Paged<CensusPatient>?> GetPatientListPageAsync(string listKey, int page, int pageSize, CancellationToken cancellationToken = default) =>
+        _patientListGateway.GetListPageAsync(_userContext.RequireFacilityId(), listKey, page, pageSize, cancellationToken);
 
     public Task<IReadOnlyList<CensusListResult>> QueryPatientListsAsync(CancellationToken cancellationToken = default) =>
         _patientListGateway.QueryAllAsync(_userContext.RequireFacilityId(), cancellationToken);

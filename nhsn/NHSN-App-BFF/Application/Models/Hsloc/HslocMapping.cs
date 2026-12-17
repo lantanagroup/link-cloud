@@ -10,5 +10,10 @@ public sealed record HslocMapping
 
     public string? SourceDisplay { get; init; }
 
+    // Location.identifier system and value; blank means the local location-code system and SourceCode.
+    public string? IdentifierSystem { get; init; }
+
+    public string? IdentifierValue { get; init; }
+
     public required string HslocCode { get; init; }
 }
