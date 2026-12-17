@@ -202,8 +202,8 @@ public sealed class TenantServiceTestSuite : ServiceTestSuiteBase
             results.Add(await RunStepAsync(StepNames.Search200, 200, async () =>
                 await _client.SearchFacilitiesAsync(facilityId, cancellationToken: ct), ct: ct));
 
-            // Search → 204 (no results)
-            results.Add(await RunStepAsync(StepNames.Search204NoResults, 204, async () =>
+            // Search → 200 with an empty page (no results)
+            results.Add(await RunStepAsync(StepNames.Search200NoResults, 200, async () =>
                 await _client.SearchFacilitiesAsync($"NonExistent-{Guid.NewGuid():N}", cancellationToken: ct), ct: ct));
 
             // === GET /api/Facility/list ===

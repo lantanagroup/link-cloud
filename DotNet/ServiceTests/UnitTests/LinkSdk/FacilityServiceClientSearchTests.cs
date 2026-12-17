@@ -59,6 +59,64 @@ public class FacilityServiceClientSearchTests
         Assert.Contains("includeDeleted=True", query, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task SearchFacilitiesPageAsync_VendorId_IsSentAsVendorDotId()
+    {
+        var vendorId = Guid.NewGuid();
+        using var http = new HttpTest();
+        http.RespondWith(() => new StringContent(PageJson, Encoding.UTF8, "application/json"));
+        using var client = CreateClient();
+
+        await client.SearchFacilitiesPageAsync(vendorId: vendorId);
+
+        // The name Tenant's controller binds: [FromQuery(Name = "vendor.id")].
+        var query = new Uri(Assert.Single(http.CallLog).Request.Url.ToString()).Query;
+        Assert.Contains($"vendor.id={vendorId}", query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SearchFacilitiesPageAsync_NoVendorId_OmitsTheParameter()
+    {
+        using var http = new HttpTest();
+        http.RespondWith(() => new StringContent(PageJson, Encoding.UTF8, "application/json"));
+        using var client = CreateClient();
+
+        await client.SearchFacilitiesPageAsync(search: "general");
+
+        var query = new Uri(Assert.Single(http.CallLog).Request.Url.ToString()).Query;
+        Assert.DoesNotContain("vendor", query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task SearchFacilitiesAsync_VendorId_IsSentAsVendorDotId()
+    {
+        var vendorId = Guid.NewGuid();
+        using var http = new HttpTest();
+        http.RespondWith(() => new StringContent(PageJson, Encoding.UTF8, "application/json"));
+        using var client = CreateClient();
+
+        await client.SearchFacilitiesAsync("fac-1", pageSize: 25, pageNumber: 2, vendorId: vendorId);
+
+        var query = new Uri(Assert.Single(http.CallLog).Request.Url.ToString()).Query;
+        Assert.Contains($"vendor.id={vendorId}", query, StringComparison.Ordinal);
+        Assert.Contains("facilityId=fac-1", query, StringComparison.Ordinal);
+        Assert.Contains("pageSize=25", query, StringComparison.Ordinal);
+        Assert.Contains("pageNumber=2", query, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SearchFacilitiesAsync_NoVendorId_OmitsTheParameter()
+    {
+        using var http = new HttpTest();
+        http.RespondWith(() => new StringContent(PageJson, Encoding.UTF8, "application/json"));
+        using var client = CreateClient();
+
+        await client.SearchFacilitiesAsync("fac-1");
+
+        var query = new Uri(Assert.Single(http.CallLog).Request.Url.ToString()).Query;
+        Assert.DoesNotContain("vendor", query, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static FacilityServiceClient CreateClient() =>
         new(
             Options.Create(new ServiceRegistry

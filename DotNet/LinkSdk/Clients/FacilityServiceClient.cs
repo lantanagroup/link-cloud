@@ -12,6 +12,12 @@ namespace LantanaGroup.Link.Sdk.Clients;
 
 public class FacilityServiceClient : LinkApiClientBase, IFacilityServiceClient
 {
+    /// <summary>
+    /// The query parameter Tenant's <c>GET /api/Facility</c> reads the vendor filter from. The dotted
+    /// name is the one the Admin UI sends; the controller binds it by that exact name.
+    /// </summary>
+    private const string VendorIdQueryParameter = "vendor.id";
+
     private readonly IOptions<ServiceRegistry> _serviceRegistry;
 
     public FacilityServiceClient(
@@ -158,6 +164,7 @@ public class FacilityServiceClient : LinkApiClientBase, IFacilityServiceClient
         string? facilityId = null,
         int pageSize = 10,
         int pageNumber = 1,
+        Guid? vendorId = null,
         CancellationToken cancellationToken = default)
     {
         var req = Request("/Facility")
@@ -165,6 +172,8 @@ public class FacilityServiceClient : LinkApiClientBase, IFacilityServiceClient
             .SetQueryParam("pageNumber", pageNumber);
         if (!string.IsNullOrWhiteSpace(facilityId))
             req = req.SetQueryParam("facilityId", facilityId);
+        if (vendorId is Guid vendor)
+            req = req.SetQueryParam(VendorIdQueryParameter, vendor);
         return SendAsync(() => req.GetAsync(cancellationToken: cancellationToken));
     }
 
@@ -206,6 +215,7 @@ public class FacilityServiceClient : LinkApiClientBase, IFacilityServiceClient
         int pageNumber = 1,
         string? search = null,
         bool includeDeleted = false,
+        Guid? vendorId = null,
         CancellationToken cancellationToken = default)
     {
         var req = Request("/Facility")
@@ -221,6 +231,8 @@ public class FacilityServiceClient : LinkApiClientBase, IFacilityServiceClient
             req = req.SetQueryParam("facilityName", search.Trim());
         if (includeDeleted)
             req = req.SetQueryParam("includeDeleted", true);
+        if (vendorId is Guid vendor)
+            req = req.SetQueryParam(VendorIdQueryParameter, vendor);
         return SendAsync<PagedConfigModel<FacilityModel>>(() => req.GetAsync(cancellationToken: cancellationToken));
     }
 
