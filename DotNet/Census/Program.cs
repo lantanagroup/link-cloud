@@ -77,6 +77,11 @@ static void RegisterServices(WebApplicationBuilder builder)
 
     // EF Core and Interceptors
     builder.Services.AddTransient<UpdateBaseEntityInterceptor>();
+
+    //LEGLINK-1342: the shared audit mechanism. The interceptor it registers is attached below,
+    //inside this service's own AddDbContext call.
+    builder.Services.AddLinkAuditing<CensusContext>();
+
     var dbProvider = builder.Configuration.GetValue<string>(CensusConstants.AppSettings.DatabaseProvider);
     string? databaseConnectionString = null;
 
@@ -103,7 +108,10 @@ static void RegisterServices(WebApplicationBuilder builder)
                     configureSqlRetry(sqlOptions);
                     sqlOptions.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery);
                 })
-                .AddInterceptors(updateBaseEntityInterceptor);
+                .AddInterceptors(updateBaseEntityInterceptor)
+                //Entity Framework calls only the interceptors handed to the options, so without
+                //this an Update event carries no property changes and nothing reports why.
+                .AddLinkAuditInterceptor(sp);
 
                 break;
             default:
