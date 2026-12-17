@@ -116,6 +116,10 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
                                   @Param("expected") RubricVersionStatus expected,
                                   @Param("checksum") String checksum);
 
+    // versions per status, as [status, count] rows in one grouped query. a status with no versions has no row
+    @Query("select v.status, count(v) from RubricVersion v group by v.status")
+    List<Object[]> countGroupedByStatus();
+
     long countByRubricId(String rubricId);
 
     // a count, not entities, so it reads the database and not versions this transaction already loaded
