@@ -175,7 +175,8 @@ describe('ViewReportComponent retention', () => {
 
   beforeEach(() => {
     dialog = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
-    facilityView = jasmine.createSpyObj<FacilityViewService>('FacilityViewService', ['downloadReport']);
+    facilityView = jasmine.createSpyObj<FacilityViewService>('FacilityViewService', ['getReportDownloadUrl']);
+    facilityView.getReportDownloadUrl.and.returnValue('/api/Submission/facility-1/report-1');
     component = new ViewReportComponent(
       null!, null!, null!, dialog, facilityView, null!, null!, null!, null!, null!);
     component.facilityId = 'facility-1';
@@ -193,8 +194,8 @@ describe('ViewReportComponent retention', () => {
       expect(component.retentionMessage).toBe('');
       expect(component.retentionLabel).toBe('');
       expect(component.downloadBlockedReason).toBe('');
-      component.onDownload();
-      expect(facilityView.downloadReport).toHaveBeenCalledOnceWith('facility-1', 'report-1');
+      expect(component.reportDownloadUrl).toBe('/api/Submission/facility-1/report-1');
+      expect(facilityView.getReportDownloadUrl).toHaveBeenCalledOnceWith('facility-1', 'report-1');
     });
   });
 
@@ -206,8 +207,7 @@ describe('ViewReportComponent retention', () => {
       expect(component.retentionLabel).not.toBe('');
       expect(component.retentionBadgeClass).toContain('retention-status-');
       expect(component.downloadBlockedReason).toContain('Unavailable');
-      component.onDownload();
-      expect(facilityView.downloadReport).not.toHaveBeenCalled();
+      expect(component.reportDownloadUrl).toBeNull();
     });
   });
 

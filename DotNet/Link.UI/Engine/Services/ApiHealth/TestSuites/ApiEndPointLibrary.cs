@@ -741,7 +741,7 @@ public static class ApiEndPointLibrary
         public const string Create400Duplicate = "Create → 400 (duplicate)";
         public const string Create400NoName = "Create → 400 (no name)";
         public const string Search200 = "Search → 200";
-        public const string Search204NoResults = "Search → 204 (no results)";
+        public const string Search200NoResults = "Search → 200 (no results)";
         public const string List200 = "List → 200";
         public const string List204 = "List → 204";
         public const string Get200 = "Get → 200";

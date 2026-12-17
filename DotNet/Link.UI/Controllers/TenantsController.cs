@@ -66,7 +66,10 @@ public sealed class TenantsController : Controller
                 search: search,
                 includeDeleted: includeDeleted,
                 cancellationToken: cancellationToken);
-            if (response.StatusCode == StatusCodes.Status204NoContent)
+            // Tenant answers an empty search with 200 and no records; before LEGLINK-1713 it was a
+            // 204 with no body. Both are the same empty list here, so the two builds can be mixed.
+            if (response.StatusCode == StatusCodes.Status204NoContent
+                || (response.IsSuccessStatusCode && response.Body is { Records.Count: 0 }))
             {
                 return View(new TenantListViewModel
                 {

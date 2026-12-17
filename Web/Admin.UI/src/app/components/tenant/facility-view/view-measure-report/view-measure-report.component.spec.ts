@@ -3,7 +3,7 @@ import { MatDialogRef } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { ViewMeasureReportComponent } from './view-measure-report.component';
-import { IReportEntry } from '../../../../interfaces/report/report-entry.interface';
+import { IReportEntry, SubmissionStatus } from '../../../../interfaces/report/report-entry.interface';
 import { FileDownloadService } from '../../../core/file-downlaod/file-download.service';
 import { AppConfigService } from '../../../../services/app-config.service';
 
@@ -30,6 +30,7 @@ describe('ViewMeasureReportComponent evaluation input download', () => {
       {} as MatSnackBar);
     component.facilityId = 'facility-1';
     component.measureReport = component.data.measureReport;
+    component.measureReport.submissionStatus = SubmissionStatus.Submitted;
     return component;
   }
 
@@ -57,6 +58,23 @@ describe('ViewMeasureReportComponent evaluation input download', () => {
       component.downloadReport();
 
       expect(files.downloadFileFromJson).not.toHaveBeenCalled();
+    });
+  });
+
+  it('downloads the report entry files as a ZIP', () => {
+    const component = create('None');
+    component.measureReport.id = 'entry-1';
+
+    expect(component.patientBundleUrl).toBe(
+      '/api/submission/entries/entry-1/files'
+    );
+  });
+
+  ['Scrubbed', 'PendingDeletion'].forEach(status => {
+    it(`blocks report entry file downloads when retention status is ${status}`, () => {
+      const component = create(status);
+
+      expect(component.patientBundleUrl).toBeNull();
     });
   });
 });

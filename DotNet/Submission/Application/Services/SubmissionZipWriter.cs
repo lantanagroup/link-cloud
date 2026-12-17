@@ -20,22 +20,35 @@ public static class SubmissionZipWriter
         ArgumentNullException.ThrowIfNull(destination);
         ArgumentNullException.ThrowIfNull(entries);
 
-        using var zip = new ZipArchive(destination, ZipArchiveMode.Create, leaveOpen: true);
+        ZipArchive? zip = null;
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
-        await foreach (var entry in entries.WithCancellation(cancellationToken))
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (string.IsNullOrEmpty(entry.Name))
-                continue;
+            await foreach (var entry in entries.WithCancellation(cancellationToken))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (string.IsNullOrEmpty(entry.Name))
+                    continue;
 
-            if (!seen.Add(entry.Name))
-                throw new InvalidOperationException($"Duplicate submission file name '{entry.Name}'.");
+                if (!seen.Add(entry.Name))
+                    throw new InvalidOperationException($"Duplicate submission file name '{entry.Name}'.");
 
-            var zipEntry = zip.CreateEntry(entry.Name, CompressionLevel.Optimal);
-            await using var source = await entry.OpenRead(cancellationToken).ConfigureAwait(false);
-            await using var target = zipEntry.Open();
-            await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
+                await using var source = await entry.OpenRead(cancellationToken).ConfigureAwait(false);
+                zip ??= await ZipArchive.CreateAsync(
+                    destination, ZipArchiveMode.Create, leaveOpen: true, entryNameEncoding: null, cancellationToken: cancellationToken).ConfigureAwait(false);
+                var zipEntry = zip.CreateEntry(entry.Name, CompressionLevel.Optimal);
+                await using var target = await zipEntry.OpenAsync(cancellationToken).ConfigureAwait(false);
+                await source.CopyToAsync(target, cancellationToken).ConfigureAwait(false);
+            }
+            // An empty input still produces a valid empty archive.
+            zip ??= await ZipArchive.CreateAsync(
+                destination, ZipArchiveMode.Create, leaveOpen: true, entryNameEncoding: null, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (zip is not null)
+                await zip.DisposeAsync().ConfigureAwait(false);
         }
     }
 }

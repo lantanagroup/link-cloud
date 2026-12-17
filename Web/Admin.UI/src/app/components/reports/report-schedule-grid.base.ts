@@ -321,6 +321,7 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
         'createDate': 'CreateDate',
         'frequency': 'Frequency',
         'status': 'Status',
+        'stuckSince': 'StuckSince',
         'isDeleted': 'IsDeleted'
       };
 
@@ -333,6 +334,20 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
 
     this.paginationMetadata.pageNumber = 0;
     this.loadReportSchedules();
+  }
+
+  /**
+   * Returns the grid to its default order, newest first, without loading it: the caller reloads.
+   * The sort headers are told directly, not through MatSort.sort(), which would announce the change and
+   * load the list a second time.
+   */
+  protected resetSort(): void {
+    this.currentSortBy = 'CreateDate';
+    this.currentSortOrder = 1;
+    if (this.sort) {
+      this.sort.active = '';
+      this.sort.direction = '';
+    }
   }
 
   onResubmit(reportId: string, facilityId: string): void {

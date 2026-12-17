@@ -285,6 +285,58 @@ test('ticking Stuck only loads the list once', async ({ page, api }) => {
   expect(api.callsTo('GET', SUMMARIES).length - before).toBe(1);
 });
 
+// LEGLINK-1945: Stuck Since sorts like the other date columns.
+test('Stuck Since sorts in both directions and keeps the stuck filter', async ({ page, api }) => {
+  mockReports(api, { records: reportSchedules, metadata: { pageSize: 10, pageNumber: 2, totalCount: 109, totalPages: 11 } });
+
+  await page.goto('/reports?stuck=true');
+  const reports = new ReportsDashboardPage(page);
+  await reports.header.waitFor();
+  const stuckSince = reports.table.getByRole('columnheader', { name: 'Stuck Since' });
+
+  await reports.sortHeader('Stuck Since').click();
+
+  await expect.poll(() => lastQuery(api).get('sortBy')).toBe('StuckSince');
+  expect(lastQuery(api).get('sortOrder')).toBe('0'); // first click is ascending: stuck the longest first
+  expect(lastQuery(api).get('stuck')).toBe('true');
+  expect(lastQuery(api).get('pageNumber'), 'sorting resets paging').toBe('1');
+  await expect(stuckSince).toHaveAttribute('aria-sort', 'ascending');
+
+  await reports.sortHeader('Stuck Since').click();
+
+  await expect.poll(() => lastQuery(api).get('sortOrder')).toBe('1'); // most recently stuck first
+  expect(lastQuery(api).get('sortBy')).toBe('StuckSince');
+  expect(lastQuery(api).get('stuck')).toBe('true');
+  await expect(stuckSince).toHaveAttribute('aria-sort', 'descending');
+  await expect(page).toHaveURL(/\/reports\?stuck=true$/);
+});
+
+// The Stuck Since column goes away with the filter, and a list cannot stay ordered by a date nobody can see.
+test('leaving the stuck list returns a list sorted by Stuck Since to the default order', async ({ page, api }) => {
+  mockReports(api);
+
+  await page.goto('/reports?stuck=true');
+  const reports = new ReportsDashboardPage(page);
+  await reports.header.waitFor();
+  await reports.sortHeader('Stuck Since').click();
+  await expect.poll(() => lastQuery(api).get('sortBy')).toBe('StuckSince');
+  const before = api.callsTo('GET', SUMMARIES).length;
+
+  await reports.stuckOnlyCheckbox.uncheck();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBeNull();
+  expect(lastQuery(api).get('sortBy')).toBe('CreateDate');
+  expect(lastQuery(api).get('sortOrder')).toBe('1'); // 1 = descending
+  expect(api.callsTo('GET', SUMMARIES).length - before, 'the list loads once').toBe(1);
+
+  // Back on the stuck list, the column does not claim a sort that is no longer applied.
+  await reports.stuckOnlyCheckbox.check();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBe('true');
+  expect(lastQuery(api).get('sortBy')).toBe('CreateDate');
+  await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toHaveAttribute('aria-sort', 'none');
+});
+
 test('Clear All Filters shows only while filters are active and resets the query', async ({ page, api }) => {
   mockReports(api);
 
