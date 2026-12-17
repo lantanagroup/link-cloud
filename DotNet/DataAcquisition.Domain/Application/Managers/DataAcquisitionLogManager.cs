@@ -25,6 +25,7 @@ using LantanaGroup.Link.Shared.Application.Interfaces;
 using Confluent.Kafka;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Services;
 using LantanaGroup.Link.Shared.Application.Utilities;
+using LantanaGroup.Link.Shared.Application.Services.Security;
 
 namespace LantanaGroup.Link.DataAcquisition.Domain.Application.Managers;
 
@@ -38,9 +39,29 @@ public interface IDataAcquisitionLogManager
     Task UpdateAsync(UpdateDataAcquisitionLogModel updateLog, CancellationToken cancellationToken = default);
     Task<int> UpdateStatusBatchAsync(IEnumerable<long> ids, RequestStatus newStatus, bool incrementRetry = false, CancellationToken cancellationToken = default);
     Task DeleteAsync(long id, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Soft deletes every log for a facility, then queues removal of the resource cache entries of the
+    /// correlations no live log still uses. A cache failure never fails the soft delete.
+    /// </summary>
     Task<int> SoftDeleteByFacilityAsync(string facilityId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Restores every soft-deleted log for a facility. The cache is not repopulated: restored logs must
+    /// re-acquire their resources.
+    /// </summary>
     Task<int> RestoreByFacilityAsync(string facilityId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Soft deletes every log for a report, then queues removal of the resource cache entries of the
+    /// correlations no live log still uses. A cache failure never fails the soft delete.
+    /// </summary>
     Task<int> SoftDeleteByReportTrackingIdAsync(string reportTrackingId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Restores every soft-deleted log for a report. The cache is not repopulated: restored logs must
+    /// re-acquire their resources.
+    /// </summary>
     Task<int> RestoreByReportTrackingIdAsync(string reportTrackingId, CancellationToken cancellationToken = default);
     Task UpdateTailFlagForFacilityCorrelationIdReportTrackingId(List<long> logIds, string facilityId, string correlationId, string reportTrackingId, CancellationToken cancellationToken = default);
     Task ThrottleFacilityAcquisitions(string facilityId, DateTime executionDate, CancellationToken cancellationToken = default);
@@ -87,8 +108,9 @@ public class DataAcquisitionLogManager : IDataAcquisitionLogManager
     private readonly IDistributedSemaphoreProvider _distributedSemaphoreProvider;
     private readonly IAcquisitionStatusPublisher _statusPublisher;
     private readonly ICacheService? _cache;
+    private readonly IResourceCachePurgeQueue? _resourceCachePurgeQueue;
 
-    public DataAcquisitionLogManager(ILogger<DataAcquisitionLogManager> logger, IDatabase database, DataAcquisitionDbContext dbContext, IDataAcquisitionLogQueries logQueries, IDistributedSemaphoreProvider distributedSemaphoreProvider, IAcquisitionStatusPublisher statusPublisher, ICacheService? cache = null)
+    public DataAcquisitionLogManager(ILogger<DataAcquisitionLogManager> logger, IDatabase database, DataAcquisitionDbContext dbContext, IDataAcquisitionLogQueries logQueries, IDistributedSemaphoreProvider distributedSemaphoreProvider, IAcquisitionStatusPublisher statusPublisher, ICacheService? cache = null, IResourceCachePurgeQueue? resourceCachePurgeQueue = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _database = database ?? throw new ArgumentNullException(nameof(database));
@@ -97,6 +119,7 @@ public class DataAcquisitionLogManager : IDataAcquisitionLogManager
         _distributedSemaphoreProvider = distributedSemaphoreProvider ?? throw new ArgumentNullException(nameof(distributedSemaphoreProvider));
         _statusPublisher = statusPublisher ?? throw new ArgumentNullException(nameof(statusPublisher));
         _cache = cache;
+        _resourceCachePurgeQueue = resourceCachePurgeQueue;
     }
 
     public async Task<DataAcquisitionLogModel> CreateAsync(CreateDataAcquisitionLogModel model, CancellationToken cancellationToken = default)
@@ -232,6 +255,8 @@ public class DataAcquisitionLogManager : IDataAcquisitionLogManager
         }
         while (updated == SoftDeleteBatchSize);
 
+        RequestResourceCachePurge(ResourceCachePurgeRequest.ForFacility(facilityId));
+
         return totalUpdated;
     }
 
@@ -297,7 +322,47 @@ public class DataAcquisitionLogManager : IDataAcquisitionLogManager
         }
         while (updated == SoftDeleteBatchSize);
 
+        RequestResourceCachePurge(ResourceCachePurgeRequest.ForReport(reportTrackingGuid));
+
         return totalUpdated;
+    }
+
+    /// <summary>
+    /// Queues removal of the resource cache entries behind logs that have just been soft deleted.
+    /// </summary>
+    /// <remarks>
+    /// Runs after the soft delete has committed and never throws: the soft delete is the operation the caller
+    /// asked for, and the cache has its own expiry for anything the purge does not remove. Restoring logs does
+    /// not come back here, because it does not repopulate the cache.
+    /// </remarks>
+    private void RequestResourceCachePurge(ResourceCachePurgeRequest request)
+    {
+        try
+        {
+            if (_resourceCachePurgeQueue == null)
+            {
+                _logger.LogWarning(
+                    "Resource cache purge not queued for {Scope} {Id}: no purge queue is registered. The cache entries are left to expire.",
+                    request.Scope,
+                    request.Id.SanitizeForLog());
+                return;
+            }
+
+            if (!_resourceCachePurgeQueue.TryEnqueue(request))
+            {
+                _logger.LogWarning(
+                    "Resource cache purge not queued for {Scope} {Id}: the purge queue is full. The cache entries are left to expire; run the soft delete again to queue the purge.",
+                    request.Scope,
+                    request.Id.SanitizeForLog());
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex,
+                "Failed to queue the resource cache purge for {Scope} {Id}. The soft delete succeeded and the cache entries are left to expire.",
+                request.Scope,
+                request.Id.SanitizeForLog());
+        }
     }
 
     public async Task<int> RestoreByReportTrackingIdAsync(string reportTrackingId, CancellationToken cancellationToken = default)

@@ -589,6 +589,10 @@ public class LogController : Controller
     /// <summary>
     /// Soft delete all data acquisition log entries for a facility.
     /// </summary>
+    /// <remarks>
+    /// Once the logs are soft deleted, the resource cache entries of the facility's correlations are removed in
+    /// the background. A cache failure is logged and never fails this call.
+    /// </remarks>
     /// <param name="facilityId">The facility ID whose logs should be soft deleted.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The number of records soft deleted.</returns>
@@ -623,6 +627,10 @@ public class LogController : Controller
     /// <summary>
     /// Soft delete all data acquisition log entries for a report tracking ID.
     /// </summary>
+    /// <remarks>
+    /// Once the logs are soft deleted, the resource cache entries of the report's correlations are removed in
+    /// the background. A cache failure is logged and never fails this call.
+    /// </remarks>
     /// <param name="reportTrackingId">The report tracking ID whose logs should be soft deleted.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <response code="204">Logs were successfully soft deleted.</response>
@@ -656,6 +664,9 @@ public class LogController : Controller
     /// <summary>
     /// Restore soft deleted data acquisition log entries for a report tracking ID.
     /// </summary>
+    /// <remarks>
+    /// The resource cache is not repopulated: a restored report must re-acquire its resources.
+    /// </remarks>
     /// <param name="reportTrackingId">The report tracking ID whose logs should be restored.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <response code="204">Logs were successfully restored.</response>
@@ -689,6 +700,9 @@ public class LogController : Controller
     /// <summary>
     /// Restore soft deleted data acquisition log entries for a facility.
     /// </summary>
+    /// <remarks>
+    /// The resource cache is not repopulated: restored reports must re-acquire their resources.
+    /// </remarks>
     /// <param name="facilityId">The facility ID whose logs should be restored.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The number of records restored.</returns>

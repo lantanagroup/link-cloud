@@ -335,6 +335,8 @@ public static class GeneralStartupExtensions
         services.AddTransient<IQueryListProcessor, QueryListProcessor>();
         services.AddTransient<IDataAcquisitionLogService, DataAcquisitionLogService>();
         services.AddTransient<IAcquisitionDependencyChecker, AcquisitionDependencyChecker>();
+        services.AddSingleton<IResourceCachePurgeQueue, ResourceCachePurgeQueue>();
+        services.AddScoped<IResourceCachePurgeService, ResourceCachePurgeService>();
 
         //Data Pull Commands
         services.AddTransient<IReadFhirCommand, ReadFhirCommand>();

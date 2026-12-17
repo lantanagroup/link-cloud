@@ -53,6 +53,32 @@ Writes are additive. `HashSetAsync` merges fields into the existing hash, and th
 `{key}_ids` and diffs before appending, so a resource type acquired across several sibling query
 logs accumulates into one key rather than replacing it.
 
+## Cleanup when a report or facility is soft-deleted
+
+Acquired resources are never read again once the report they were acquired for is soft-deleted, so
+Data Acquisition removes them as part of its soft delete rather than leaving them to the TTL.
+Admin.BFF soft-deletes the report schedule in Report and then the acquisition logs in Data
+Acquisition (`DELETE api/data-acquisition/acquisition-logs/report/{reportTrackingId}`, or
+`.../facility/{facilityId}` for a whole facility). After
+`DataAcquisitionLogManager.SoftDeleteByReportTrackingIdAsync` or `SoftDeleteByFacilityAsync` has
+committed, it queues a purge, and `ResourceCachePurgeWorker` runs it in the background so the
+soft delete never waits on, or fails because of, the cache.
+
+- **Which keys.** For each distinct correlation ID on the report's (or facility's) logs, the bare
+  `{correlationId}` key and one `{correlationId}:{ResourceType}` key per resource type recorded in
+  that correlation's `DataAcquisitionLogResourceIds` (reference resources included). They go through
+  `IResourceCache.DeleteAsync`, so Redis and ABS (the bare key and its `_ids` blob) are both cleared.
+- **Shared correlations.** A correlation that any log which is not soft-deleted still uses is skipped:
+  the same acquisition run can serve more than one report.
+- **Scale.** Correlation IDs are read in keyset pages of 500 and never all held at once; each page's
+  keys are deleted in batches of 100, four batches at a time.
+- **Failures.** A failed batch is logged and counted, and the soft delete still succeeds. What a purge
+  misses is left to the Redis TTL and the ABS lifecycle rule. The queue is in-process, so a purge
+  still queued when a pod stops is lost the same way; soft-deleting the report or facility again
+  queues it again.
+- **Restore.** Restoring a report or facility only clears the soft-delete flag. It does not repopulate
+  the cache, so restored reports must re-acquire.
+
 ## End to end, one pass
 
 ```mermaid
