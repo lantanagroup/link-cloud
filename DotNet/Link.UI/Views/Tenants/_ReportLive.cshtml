@@ -13,6 +13,11 @@
     }
     else
     {
+        var report = Model.Report;
+        var downloadUrl = Url.Content($"~/api/submission/{Uri.EscapeDataString(report.FacilityId)}/{report.Id:D}");
+        <div class="mb-3">
+            <partial name="_ReportDownloadLink" model="@(new ReportDownloadLink("Download Report", downloadUrl, report.DownloadBlockedReason))" />
+        </div>
         <partial name="_ReportBody" model="Model" />
     }
 </div>
