@@ -138,6 +138,11 @@
   background-color: var(--nhsn-scrollbar-thumb-hover);
 }
 
+/* The Kendo theme sets a font family on these elements directly, which beats inheritance; follow the container so a screen can set its own. */
+.nhsn-link :is(p, ul, ol, li, td, dd, dt) {
+  font-family: inherit;
+}
+
 .nhsn-link h1 {
   font-size: 22px;
   margin: 0 0 6px;
@@ -2707,3 +2712,421 @@ a.nhsn-link__report-results-link {
   word-break: break-word;
 }
 
+/* ======================================================================
+   Shared components (core/fields). Appended last so they win over the
+   element rules above at equal specificity. Sizes, radius, border and gap
+   come from nhsn-tokens.css.
+   ====================================================================== */
+
+/* ======== Button ========
+   Component: core/fields/Button.tsx
+   Classes:   .nhsn-link__ds-button*, .nhsn-link__ds-spin
+   Source:    storybook-static/Design/NhsnButton.dc.html + phase-2 prototype .btn / .btn-p / .btn-s / .btn-t
+   (Previously core/fields/Button.css.) */
+
+/* Wrapper: the button plus its hint text below. */
+.nhsn-link__ds-button-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.nhsn-link__ds-button-wrap--center {
+  align-items: center;
+}
+
+.nhsn-link__ds-button-wrap--full {
+  display: flex;
+  width: 100%;
+}
+
+.nhsn-link .nhsn-link__ds-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--control-gap);
+  box-sizing: border-box;
+  border: var(--control-border) solid transparent;
+  border-radius: var(--control-radius);
+  font-family: var(--nhsn-font);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  /* The design changes state instantly; Kendo's theme otherwise fades it. */
+  transition: none;
+}
+
+/* Kendo's hover rule recolours the border of every variant; keep each variant's own border, as the design does. */
+.nhsn-link .nhsn-link__ds-button--primary:hover,
+.nhsn-link .nhsn-link__ds-button--subtle:hover,
+.nhsn-link .nhsn-link__ds-button--tertiary:hover {
+  border-color: transparent;
+}
+
+.nhsn-link .nhsn-link__ds-button--outline:hover {
+  border-color: var(--nhsn-outline);
+}
+
+.nhsn-link .nhsn-link__ds-button--danger:hover {
+  border-color: var(--nhsn-danger);
+}
+
+/* Kendo wraps a button's children in one `.k-button-text` span, so the icon/label spacing lives on it. */
+.nhsn-link .nhsn-link__ds-button .k-button-text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--control-gap);
+}
+
+/* Sizes (size prop). */
+.nhsn-link .nhsn-link__ds-button--lg {
+  min-height: var(--control-h);
+  padding: 0 var(--s-5);
+  font-size: var(--fs-body);
+}
+
+.nhsn-link .nhsn-link__ds-button--md {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--s-4);
+  font-size: var(--fs-label);
+}
+
+.nhsn-link .nhsn-link__ds-button--sm {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--s-4);
+  font-size: var(--fs-small);
+  line-height: 21px;
+}
+
+.nhsn-link .nhsn-link__ds-button--full {
+  width: 100%;
+}
+
+/* Variants (variant prop): primary, outline, subtle, tertiary, danger, blocked. */
+.nhsn-link .nhsn-link__ds-button--primary {
+  background: var(--nhsn-primary);
+  color: var(--nhsn-on-primary);
+}
+
+.nhsn-link .nhsn-link__ds-button--primary:hover {
+  background: var(--nhsn-primary-hover);
+}
+
+.nhsn-link .nhsn-link__ds-button--outline {
+  background: var(--nhsn-surface);
+  border-color: var(--nhsn-outline);
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link .nhsn-link__ds-button--outline:hover {
+  background: var(--nhsn-surface-2);
+}
+
+.nhsn-link .nhsn-link__ds-button--subtle {
+  background: var(--nhsn-chip);
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link .nhsn-link__ds-button--subtle:hover {
+  background: var(--nhsn-surface-3);
+}
+
+/* Text button: no fill until hovered, in the primary colour. */
+.nhsn-link .nhsn-link__ds-button--tertiary {
+  padding: 0 10px;
+  background: transparent;
+  color: var(--nhsn-primary);
+}
+
+.nhsn-link .nhsn-link__ds-button--tertiary:hover {
+  background: var(--nhsn-chip);
+}
+
+.nhsn-link .nhsn-link__ds-button--danger {
+  background: var(--nhsn-surface);
+  border-color: var(--nhsn-danger);
+  color: var(--nhsn-danger);
+}
+
+.nhsn-link .nhsn-link__ds-button--danger:hover {
+  background: var(--nhsn-danger-bg);
+}
+
+.nhsn-link .nhsn-link__ds-button--blocked,
+.nhsn-link .nhsn-link__ds-button--blocked:hover {
+  cursor: not-allowed;
+  color: var(--nhsn-on-primary);
+  background: var(--nhsn-disabled);
+  border-color: var(--nhsn-disabled);
+}
+
+.nhsn-link .nhsn-link__ds-button--loading {
+  cursor: progress;
+}
+
+.nhsn-link__ds-button-hint {
+  font-size: var(--fs-caption);
+  line-height: 1.4;
+  color: var(--nhsn-muted);
+}
+
+.nhsn-link__ds-spin {
+  animation: nhsn-link-spin 1s linear infinite;
+}
+
+@keyframes nhsn-link-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ======== Link ========
+   Component: core/fields/Link.tsx
+   Classes:   .nhsn-link__ds-link*
+   Source:    storybook-static/Design/NhsnLink.dc.html + phase-2 prototype .lnk / .land-chip
+   (Previously core/fields/Link.css.) */
+
+/* Wrapper: optional "Learn more:" prefix plus the link. */
+.nhsn-link__ds-link-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-family: var(--nhsn-font);
+}
+
+.nhsn-link__ds-link-prefix {
+  font-size: var(--fs-small);
+  line-height: 21px;
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link .nhsn-link__ds-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--control-gap);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--nhsn-font);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--nhsn-ink);
+  cursor: pointer;
+}
+
+/* Variant inline (variant="inline"). */
+.nhsn-link .nhsn-link__ds-link--inline .nhsn-link__ds-link-text {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--nhsn-link-underline);
+}
+
+.nhsn-link .nhsn-link__ds-link--inline:hover {
+  color: var(--nhsn-muted);
+}
+
+/* Variants chip and chip-lg (variant="chip" / "chip-lg"): the Learn more pills. */
+.nhsn-link .nhsn-link__ds-link--chip {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--s-4);
+  border: var(--control-border) solid transparent;
+  border-radius: var(--control-radius);
+  background: var(--nhsn-chip);
+}
+
+.nhsn-link .nhsn-link__ds-link--chip-lg {
+  gap: var(--s-3);
+  padding: 10px 14px;
+  border-radius: var(--control-radius);
+  background: var(--nhsn-chip);
+  font-size: 18px;
+}
+
+.nhsn-link .nhsn-link__ds-link--chip:hover,
+.nhsn-link .nhsn-link__ds-link--chip-lg:hover {
+  background: var(--nhsn-ehr-option);
+}
+
+/* ======== SupportTag ========
+   Component: core/fields/SupportTag.tsx
+   Classes:   .nhsn-link__ds-support-tag*, .nhsn-link__ds-support-icon
+   Source:    storybook-static/Design/NhsnSupportTag.dc.html + phase-2 prototype .etag
+   (Previously core/fields/SupportTag.css.) */
+
+.nhsn-link__ds-support-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--nhsn-font);
+  font-size: var(--fs-small);
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--nhsn-ink);
+  white-space: nowrap;
+}
+
+.nhsn-link__ds-support-tag--dimmed {
+  opacity: 0.4;
+}
+
+.nhsn-link__ds-support-icon {
+  flex: none;
+}
+
+/* ======== Drawer ========
+   Component: core/fields/Drawer.tsx
+   Classes:   .nhsn-link__ds-drawer*
+   Source:    storybook-static/Design/NhsnDrawer.dc.html + phase-2 prototype help drawer (#dlg)
+   (Previously core/fields/Drawer.css.) */
+
+.nhsn-link__ds-drawer {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--nhsn-surface);
+  font-family: var(--nhsn-font);
+  color: var(--nhsn-ink);
+}
+
+/* Docked to the right edge, full height, over a scrim. */
+.nhsn-link__ds-drawer--docked {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  width: min(var(--drawer-w), 100vw);
+  box-shadow: var(--shadow-drawer);
+}
+
+.nhsn-link__ds-drawer--inline {
+  width: 100%;
+  border: 1px solid var(--nhsn-border-soft);
+  background: var(--nhsn-surface-drawer);
+  box-shadow: var(--shadow-drawer);
+}
+
+.nhsn-link__ds-drawer--closed {
+  display: none;
+}
+
+.nhsn-link__ds-drawer-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: var(--nhsn-scrim);
+}
+
+/* Header: title and Close button (title, closeLabel, onClose props). */
+.nhsn-link__ds-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  padding: var(--s-5) var(--s-6) var(--s-3);
+  border-bottom: 1px solid var(--nhsn-divider);
+}
+
+.nhsn-link .nhsn-link__ds-drawer-title {
+  margin: 0;
+  font: 700 var(--fs-h3) / 32px var(--nhsn-font);
+}
+
+.nhsn-link .nhsn-link__ds-drawer-title:focus {
+  outline: none;
+}
+
+/* Tab strip (tabs, activeTab, onTabChange props). */
+.nhsn-link__ds-drawer-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  margin: var(--s-5) var(--s-6) 0;
+  border-bottom: 1px solid var(--nhsn-divider);
+}
+
+.nhsn-link .nhsn-link__ds-drawer-tab {
+  min-height: var(--tab-h);
+  margin-bottom: -1px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  font-family: var(--nhsn-font);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--nhsn-ink-2);
+  cursor: pointer;
+}
+
+.nhsn-link .nhsn-link__ds-drawer-tab:hover {
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link .nhsn-link__ds-drawer-tab--selected,
+.nhsn-link .nhsn-link__ds-drawer-tab--selected:hover {
+  border-bottom-color: var(--nhsn-primary);
+  color: var(--nhsn-primary);
+}
+
+/* Scrolling body: children and the FAQ list (faqs prop). */
+.nhsn-link__ds-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--s-5) var(--s-6) var(--s-6);
+}
+
+.nhsn-link__ds-drawer-faq {
+  border-top: 1px solid var(--nhsn-faq-border);
+}
+
+.nhsn-link .nhsn-link__ds-drawer-faq-question {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  width: 100%;
+  padding: var(--s-4) 0;
+  border: 0;
+  background: none;
+  font-family: var(--nhsn-font);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--nhsn-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.nhsn-link .nhsn-link__ds-drawer-faq-answer {
+  margin: 0 0 var(--s-4);
+  font-size: var(--fs-small);
+  line-height: 1.55;
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link__ds-drawer-footer {
+  padding: var(--s-4) var(--s-6);
+  border-top: 1px solid var(--nhsn-divider);
+}
+
+@media (max-width: 640px) {
+  .nhsn-link__ds-drawer-head {
+    padding-left: var(--s-4);
+    padding-right: var(--s-4);
+  }
+
+  .nhsn-link__ds-drawer-tabs {
+    margin-left: var(--s-4);
+    margin-right: var(--s-4);
+  }
+
+  .nhsn-link__ds-drawer-body,
+  .nhsn-link__ds-drawer-footer {
+    padding-left: var(--s-4);
+    padding-right: var(--s-4);
+  }
+}

@@ -103,6 +103,7 @@ export const BUTTON_VARIANT_CLASS: Record<ButtonVariant, string> = {
   primary: 'nhsn-link__ds-button--primary',
   outline: 'nhsn-link__ds-button--outline',
   subtle: 'nhsn-link__ds-button--subtle',
+  tertiary: 'nhsn-link__ds-button--tertiary',
   danger: 'nhsn-link__ds-button--danger'
 };
 
@@ -124,7 +125,7 @@ export const LINK_VARIANT_CLASS: Record<LinkVariant, string> = {
   'chip-lg': 'nhsn-link__ds-link--chip-lg'
 };
 
-export const LINK_ICON_SIZE: Record<LinkVariant, number> = {inline: 18, chip: 16, 'chip-lg': 20};
+export const LINK_ICON_SIZE: Record<LinkVariant, number> = {inline: 18, chip: 24, 'chip-lg': 28};
 
 export const MODAL_SIZE_CLASS: Record<ModalSize, string> = {
   sm: 'nhsn-link__ds-modal-panel--sm',
@@ -327,7 +328,7 @@ export const SUPPORT_KIND = {
 } as const;
 
 export const BUTTON_SIZE = {LG: 'lg', MD: 'md', SM: 'sm'} as const;
-export const BUTTON_VARIANT = {PRIMARY: 'primary', OUTLINE: 'outline', SUBTLE: 'subtle', DANGER: 'danger'} as const;
+export const BUTTON_VARIANT = {PRIMARY: 'primary', OUTLINE: 'outline', SUBTLE: 'subtle', TERTIARY: 'tertiary', DANGER: 'danger'} as const;
 
 export const FHIR_FIELD = {URL: 'url', MIN_PULL: 'minPull', MAX_PULL: 'maxPull'} as const;
 

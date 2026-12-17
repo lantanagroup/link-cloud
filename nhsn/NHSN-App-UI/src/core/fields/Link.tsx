@@ -23,8 +23,6 @@ export interface LinkProps {
   onClick?: (event: MouseEvent<HTMLButtonElement>) => void;
 }
 
-
-
 export function Link({
   label,
   prefix,

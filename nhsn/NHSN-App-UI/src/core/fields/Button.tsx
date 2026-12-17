@@ -6,7 +6,7 @@ import type {IconType} from 'react-icons';
 import {LuArrowRight, LuArrowUpRight, LuCheck, LuLoaderCircle, LuTriangleAlert, LuX} from 'react-icons/lu';
 import {BUTTON_SIZE, BUTTON_VARIANT, BUTTON_SIZE_CLASS, BUTTON_VARIANT_CLASS, ICON_BUTTON_VARIANT_CLASS, STATUS_ICON_CLASS} from '../shared/appConstants';
 
-export type ButtonVariant = 'primary' | 'outline' | 'subtle' | 'danger';
+export type ButtonVariant = 'primary' | 'outline' | 'subtle' | 'tertiary' | 'danger';
 export type ButtonSize = 'lg' | 'md' | 'sm';
 export type IconButtonVariant = 'outline' | 'ghost' | 'danger';
 export type IconButtonSize = 'md' | 'lg';

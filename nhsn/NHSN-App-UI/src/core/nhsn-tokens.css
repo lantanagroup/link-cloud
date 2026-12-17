@@ -80,7 +80,7 @@
   --nhsn-tl-arrow: #8b8fb5;
 
   /* Typography — Inter */
-  --nhsn-font: "Inter", system-ui, sans-serif;
+  --nhsn-font: 'Public Sans', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --nhsn-mono: ui-monospace, Menlo, monospace;
   --fs-display: 80px;
   --fs-h1: 64px;
@@ -121,6 +121,11 @@
   --page-pad-x: 48px;
   --content-max: 1240px;
   --control-h: 48px;
+  --control-h-sm: 44px;
+  --control-border: 2px;
+  --control-radius: var(--r-md);
+  --control-gap: var(--s-2);
+  --tab-h: 44px;
 }
 
 @keyframes nhsn-link-spin {
