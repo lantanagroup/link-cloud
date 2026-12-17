@@ -955,6 +955,20 @@ public class ParallelRunSafetyTests
         manager.Should().Contain("RunOrganizationIdAllocator.Choose");
     }
 
+    [Fact]
+    public void Deferred_expunge_during_success_cleanup_does_not_use_the_run_token()
+    {
+        var executor = File.ReadAllText(RepoFile("DotNet/Link.UI/Engine/Services/RunExecutor.cs"));
+        const string marker = "var due = _sharedEhrWork.TakeDeferredExpunge(state.RunId);";
+        var take = executor.IndexOf(marker, StringComparison.Ordinal);
+        take.Should().BeGreaterThan(-1);
+        var expunge = executor.IndexOf("await ExpungeDeferredPathsAsync(due,", take, StringComparison.Ordinal);
+        expunge.Should().BeGreaterThan(take);
+        var end = executor.IndexOf(");", expunge, StringComparison.Ordinal);
+        executor[expunge..end].Should().Contain("CancellationToken.None");
+        executor[expunge..end].Should().NotContain("cancellationToken");
+    }
+
     private static string Reference(JsonArray entries, string resourceType, string property, int? arrayIndex = null, string? nested = null)
     {
         var resource = Resource(entries, resourceType);

@@ -1922,7 +1922,7 @@ internal sealed class RunExecutor
                     }
 
                     var due = _sharedEhrWork.TakeDeferredExpunge(state.RunId);
-                    await ExpungeDeferredPathsAsync(due, cancellationToken);
+                    await ExpungeDeferredPathsAsync(due, CancellationToken.None);
                 }
 
                 if (removedService && reservation.FacilityHeldByAnotherRun)
