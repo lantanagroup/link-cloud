@@ -64,8 +64,8 @@ public class CensusRetryRegressionTests
         await using var context = new DbContext(options);
         var queries = new Mock<IPatientEventQueries>();
         queries.Setup(q => q.ExecuteSerializableAsync(
-                It.IsAny<Func<CancellationToken, Task<CensusConfigEntity>>>(), It.IsAny<CancellationToken>()))
-            .Returns((Func<CancellationToken, Task<CensusConfigEntity>> operation, CancellationToken token) =>
+                It.IsAny<Func<CancellationToken, Task<CensusConfigSaveResult>>>(), It.IsAny<CancellationToken>()))
+            .Returns((Func<CancellationToken, Task<CensusConfigSaveResult>> operation, CancellationToken token) =>
                 context.ExecuteInTransactionAsync(operation, token));
         var configs = new Mock<IBaseEntityRepository<CensusConfigEntity>>();
         configs.Setup(r => r.AddAsync(It.IsAny<CensusConfigEntity>(), It.IsAny<CancellationToken>()))

@@ -66,7 +66,7 @@ public class PatientListService : IPatientListService
             return new List<IBaseResponse>();
 
         //ensure valid facility by checking if census configuration exists:
-        if (await _censusConfigManager.GetCensusConfigByFacilityId(facilityId) == null)
+        if (await _censusConfigManager.GetCensusConfigByFacilityId(facilityId, cancellationToken) == null)
         {
             throw new ArgumentException($"Census configuration does not exist for facility {facilityId}.");
         }
