@@ -60,6 +60,37 @@ public static class BackgroundServiceCallScope
 }
 
 /// <summary>
+/// The user who launched a batch, visible to <see cref="AutomationRunManager.StartAsync"/>
+/// when that start is no longer inside the user's request. This does not change
+/// which credential the start itself uses.
+/// </summary>
+public static class LaunchedRunInitiator
+{
+    private static readonly AsyncLocal<AutomationRunInitiator?> CurrentInitiator = new();
+
+    public static AutomationRunInitiator? Current => CurrentInitiator.Value;
+
+    public static IDisposable Begin(AutomationRunInitiator initiator)
+    {
+        ArgumentNullException.ThrowIfNull(initiator);
+        var previous = CurrentInitiator.Value;
+        CurrentInitiator.Value = initiator;
+        return new Restore(previous);
+    }
+
+    private sealed class Restore(AutomationRunInitiator? previous) : IDisposable
+    {
+        private bool _done;
+        public void Dispose()
+        {
+            if (_done) return;
+            _done = true;
+            CurrentInitiator.Value = previous;
+        }
+    }
+}
+
+/// <summary>
 /// Picks the credential for each LinkSDK call sent through Admin.BFF:
 /// background scope → system token plus initiator; request in progress → the user's own cookie and
 /// Authorization only (no system token, even when the request has none); no request and no scope →
