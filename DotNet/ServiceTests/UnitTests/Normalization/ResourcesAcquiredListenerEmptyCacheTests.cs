@@ -130,6 +130,65 @@ public class ResourcesAcquiredListenerEmptyCacheTests
     }
 
     [Fact]
+    public async Task ProcessMessageAsync_SupplementalEmptySourceAndPopulatedCorrelationAfterAbort_PurgesInsteadOfAcknowledging()
+    {
+        // The opening check runs before the restore. The abort then lands and the purge empties the
+        // source key. The supplemental restore puts the bare correlation key back, which is the same
+        // shape as an already-normalized redelivery. That shortcut must not keep the restored resources.
+        var abortChecks = 0;
+        var abort = new Mock<IPipelineAbortRegistry>();
+        abort
+            .Setup(item => item.IsAbortedAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => ++abortChecks > 2);
+
+        var resourceCache = new Mock<IResourceCache>();
+        resourceCache
+            .Setup(item => item.IsEntryCompleteAsync(CorrelationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+        resourceCache
+            .Setup(item => item.GetAsync(CorrelationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new Patient { Id = PatientId }]);
+        resourceCache
+            .Setup(item => item.GetResourceTypeByCacheKey(PatientCacheKey))
+            .Returns(FhirResourceType.Patient);
+        resourceCache
+            .Setup(item => item.GetAsync(PatientCacheKey, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        resourceCache
+            .Setup(item => item.HasResourcesAsync(CorrelationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var purger = new Mock<IResourceCachePurger>();
+        var status = new Mock<INormalizationStatusPublisher>();
+        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var listener = BuildListener(resourceCache, producer, abort.Object, purger.Object, statusPublisher: status.Object);
+        var message = BuildConsumeResult([PatientCacheKey]);
+        message.Message.Value.QueryType = "Supplemental";
+
+        await listener.ProcessMessageAsync(message, CancellationToken.None);
+
+        resourceCache.Verify(
+            item => item.GetAsync(CorrelationId, It.IsAny<CancellationToken>()),
+            Times.Once);
+        purger.Verify(
+            item => item.PurgeAsync(
+                It.Is<ResourcesAcquiredValue>(value => value.CacheKeys.Contains(CorrelationId)),
+                "pipeline aborted",
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        resourceCache.Verify(
+            item => item.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        status.VerifyNoOtherCalls();
+        producer.Verify(
+            item => item.ProduceAsync(
+                It.IsAny<string>(),
+                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
     public async Task ProcessMessageAsync_ListedCacheKeyPopulated_CopiesThenDeletesSourceKey()
     {
         var patient = new Patient { Id = "patient-1" };

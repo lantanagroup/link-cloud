@@ -91,9 +91,10 @@ the cache. Restore, and the rollbacks that call the soft delete, never request a
   purge. A normalizer already running when the abort lands checks the flag again after its own writes are
   durable and, when every report it serves is aborted, deletes the correlation's keys itself. A message
   that lists no acquisition keys still removes the bare correlation key, because restoring that entry can
-  recreate it after the purge. A listed key that is already empty is the same check: the message is
-  acknowledged, not failed. A write that lands after the purge is always followed by that check, which sees
-  the flag.
+  recreate it after the purge. A listed key that is already empty is the same check, and it runs before the
+  message is treated as a redelivery: an aborted report has its keys removed, including a bare key a
+  supplemental restore just put back, and a report that is still running is acknowledged rather than failed.
+  A write that lands after the purge is always followed by that check, which sees the flag.
 - **Failures.** A failed batch is logged and counted, and the delete still succeeds. What a purge
   misses is left to the Redis TTL and the ABS lifecycle rule. The queue is in-process, so a purge
   still queued when a pod stops is lost the same way; requesting the purge again queues it again.
@@ -503,7 +504,9 @@ from Redis, so a redelivery could copy it and then find a later key, evicted and
 A leading run of empty keys is the only shape treated as already normalized:
 
 - **The first listed key is empty, nothing has been copied yet in this pass, and the correlation key
-  is populated:** the message was already normalized. It releases the listed keys that already read
+  is populated:** the message was already normalized, unless the report has been aborted since this
+  pass started. An abort deletes the correlation's keys instead, so a supplemental restore that put
+  the bare key back is not left in place. Otherwise it releases the listed keys that already read
   empty and is acknowledged **without producing again and without purging**. A listed key that still
   holds resources is left to expiry and the lifecycle rule and named in a warning, and a key whose
   state cannot be read is treated as holding resources.

@@ -320,6 +320,23 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                 List<DomainResource> resources = await resourceCache.GetAsync(cacheKey, cancellationToken);
                 if (resources.Count == 0)
                 {
+                    // A purge can empty a listed key while this message is still being read. That is an
+                    // aborted report, not a producer defect: failing it publishes a normalization error
+                    // and dead-letters a message that was stopped on purpose. This is checked before the
+                    // redelivery shortcut below. A supplemental restore can put the bare correlation key
+                    // back after that purge, and the shortcut would then return with the restored
+                    // resources still cached.
+                    if (abortRegistry != null && await AllScheduledReportsAbortedAsync(
+                            abortRegistry, result.Message.Key.FacilityId, result.Message.Value.ScheduledReports, cancellationToken))
+                    {
+                        _logger.LogInformation(
+                            "Report aborted while normalizing FacilityId={FacilityId}, CorrelationId={CorrelationId}. Removing its cached resources.",
+                            result.Message.Key.FacilityId.SanitizeForLog(),
+                            correlationId.SanitizeForLog());
+                        await PurgeAbortedCorrelationAsync(result.Message.Value, correlationId, cancellationToken);
+                        return;
+                    }
+
                     // Keys are released only after ResourcesNormalized is produced, and in listed order,
                     // so a redelivery after a full or partial release finds a leading run of empty keys.
                     // That is the only shape treated as already normalized: the first key empty, before
@@ -342,20 +359,6 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                                                                cacheKeys,
                                                                correlationId,
                                                                cancellationToken);
-                        return;
-                    }
-
-                    // A purge can empty a listed key while this message is still being read. That is an
-                    // aborted report, not a producer defect: failing it publishes a normalization error
-                    // and dead-letters a message that was stopped on purpose.
-                    if (abortRegistry != null && await AllScheduledReportsAbortedAsync(
-                            abortRegistry, result.Message.Key.FacilityId, result.Message.Value.ScheduledReports, cancellationToken))
-                    {
-                        _logger.LogInformation(
-                            "Report aborted while normalizing FacilityId={FacilityId}, CorrelationId={CorrelationId}. Removing its cached resources.",
-                            result.Message.Key.FacilityId.SanitizeForLog(),
-                            correlationId.SanitizeForLog());
-                        await PurgeAbortedCorrelationAsync(result.Message.Value, correlationId, cancellationToken);
                         return;
                     }
 
