@@ -249,12 +249,14 @@ public class PatientEventsController : Controller
                 //a visit is many rows, so the event names none of them - but it does name whose
                 //visit it was. A patient merge can leave a visit's events under more than one patient
                 //id, and the event has room for one: the id on the most recent event, since a merge
-                //records its event under the surviving patient.
-                if (Audit is { } audit
-                    && deleted?.OrderByDescending(e => e.EventDate).ThenByDescending(e => e.CreateDate).FirstOrDefault() is { } latest)
+                //records its event under the surviving patient. Both are set on every attempt, to
+                //nothing when nothing was deleted, so a retry never keeps what an attempt that
+                //rolled back found.
+                if (Audit is { } audit)
                 {
-                    audit.FacilityId = latest.FacilityId;
-                    audit.PatientId = latest.SourcePatientId;
+                    var latest = deleted?.OrderByDescending(e => e.EventDate).ThenByDescending(e => e.CreateDate).FirstOrDefault();
+                    audit.FacilityId = latest?.FacilityId;
+                    audit.PatientId = latest?.SourcePatientId;
                 }
 
                 await _patientEncounterQueries.RebuildPatientEncounterTable(

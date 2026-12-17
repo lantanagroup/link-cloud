@@ -64,12 +64,11 @@ public class CensusConfigController : Controller
         try
         {
             //this endpoint replaces a configuration the facility already has, so the event says
-            //which of the two happened.
-            var existingEntity = await _censusConfigManager.GetCensusConfigByFacilityId(censusConfig.FacilityId);
+            //which of the two happened - as the save itself found it, not as a read beforehand did.
             var saved = await _censusConfigManager.AddOrUpdateCensusConfig(censusConfig);
-            RecordConfig(saved, existingEntity is null ? AuditEventType.Create : AuditEventType.Update);
+            RecordConfig(saved.Config, saved.Created ? AuditEventType.Create : AuditEventType.Update);
 
-            var entity = CensusConfigModel.FromDomain(saved);
+            var entity = CensusConfigModel.FromDomain(saved.Config);
 
             return Created(entity.FacilityId, entity);
         }
@@ -169,13 +168,14 @@ public class CensusConfigController : Controller
 
         try
         {
-            var existingEntity = await _censusConfigManager.GetCensusConfigByFacilityId(censusConfig.FacilityId);
-            var entity = await _censusConfigManager.AddOrUpdateCensusConfig(censusConfig);
+            var saved = await _censusConfigManager.AddOrUpdateCensusConfig(censusConfig);
+            var entity = saved.Config;
 
             //a PUT for a facility with no configuration creates one, so the event says which happened.
-            RecordConfig(entity, existingEntity is null ? AuditEventType.Create : AuditEventType.Update);
+            //The status code is read from the same answer, so the two cannot disagree.
+            RecordConfig(entity, saved.Created ? AuditEventType.Create : AuditEventType.Update);
 
-            if (existingEntity != null)
+            if (!saved.Created)
             {
                 return Accepted(CensusConfigModel.FromDomain(entity));
             }
