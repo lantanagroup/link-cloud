@@ -96,6 +96,8 @@ abstract class RubricSampleDataTestBase {
     RubricRegistryService registry;
     // the dry-run gate on publish, off as in application.yml; a test turns it on with setRequiredForPublish(true)
     RubricDryRunConfig dryRunConfig;
+    // the rubric the pipeline validates against; a test names one and enables it to see retire refuse its last version
+    PipelineRubricConfig pipelineConfig;
 
     /** file name -> YAML text, and the parsed tree, for every sample. */
     static final Map<String, String> SAMPLE_TEXT = new LinkedHashMap<>();
@@ -155,9 +157,10 @@ abstract class RubricSampleDataTestBase {
                 mock(CustomCheckExecutor.class), FHIR_CONTEXT.newFhirPath(), new ScoringPolicyValidator(),
                 new ApplicableContextValidator(FHIR_CONTEXT), 200);
         dryRunConfig = new RubricDryRunConfig();
+        pipelineConfig = new PipelineRubricConfig();
         registry = new RubricRegistryService(rubricRepository, versionRepository, checkRepository, eventRepository,
                 definitionValidator, mapper, dryRunConfig, mock(RubricCacheService.class),
-                new PipelineRubricConfig());
+                pipelineConfig);
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
         RubricController controller = new RubricController(registry, null, mapper, (Validator) validator, 262144);

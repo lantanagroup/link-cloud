@@ -32,6 +32,7 @@ import com.lantanagroup.link.validation.repositories.RubricRepository;
 import com.lantanagroup.link.validation.repositories.RubricSpecifications;
 import com.lantanagroup.link.validation.repositories.RubricVersionRepository;
 import com.lantanagroup.link.validation.utils.DateTimeUtils;
+import com.lantanagroup.link.validation.utils.Sha256;
 import com.lantanagroup.link.shared.utils.LogUtils;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -44,13 +45,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -597,12 +595,6 @@ public class RubricRegistryService {
     }
 
     private String sha256(String input) {
-        if (input == null) return "";
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+        return input == null ? "" : Sha256.hex(input);
     }
 }
