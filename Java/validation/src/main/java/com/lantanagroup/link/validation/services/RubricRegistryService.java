@@ -48,6 +48,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -408,7 +409,23 @@ public class RubricRegistryService {
         Page<Rubric> rubrics = searchPage(search, request.sortOrDefault(), request.pageOrDefault(),
                 request.sizeOrDefault());
         return new RubricSearchResult(rubrics, listedVersionsByRubricId(
-                rubrics.getContent().stream().map(Rubric::getRubricId).toList(), search));
+                rubrics.getContent().stream().map(Rubric::getRubricId).toList(), search), versionStatusCounts());
+    }
+
+    /**
+     * How many versions are in each status across all rubrics, in one grouped query. Every status is present,
+     * 0 when it has none. Always read from the table, so a save, publish, retire or delete shows at once.
+     */
+    @Transactional(readOnly = true)
+    public Map<RubricVersionStatus, Long> versionStatusCounts() {
+        Map<RubricVersionStatus, Long> counts = new EnumMap<>(RubricVersionStatus.class);
+        for (RubricVersionStatus status : RubricVersionStatus.values()) {
+            counts.put(status, 0L);
+        }
+        for (Object[] row : rubricVersionRepository.countGroupedByStatus()) {
+            counts.put((RubricVersionStatus) row[0], ((Number) row[1]).longValue());
+        }
+        return counts;
     }
 
     // Ties always end on the id, so rubrics keep one order from page to page. A rubric with no title sorts first

@@ -33,6 +33,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -179,6 +181,51 @@ class RubricRegistryServiceSearchTest {
 
         assertThat(result.rubrics().getContent()).isEmpty();
         assertThat(result.versions()).isEmpty();
-        verifyNoInteractions(versionRepository);
+        // no version query for the page; the only thing asked of the version table is the status counts
+        verify(versionRepository, never()).findAll(any(Specification.class));
+        verify(versionRepository).countGroupedByStatus();
+    }
+
+    @Test
+    @DisplayName("the result carries the version count of every status, from one grouped query, whatever the filters")
+    void carriesTheStatusCounts() {
+        onePageOfRubrics();
+        when(versionRepository.countGroupedByStatus()).thenReturn(List.of(
+                new Object[]{RubricVersionStatus.PUBLISHED, 40L},
+                new Object[]{RubricVersionStatus.DRAFT, 12L},
+                new Object[]{RubricVersionStatus.RETIRED, 3L}));
+
+        RubricSearchRequest filtered = new RubricSearchRequest(
+                List.of(RubricVersionStatus.DRAFT), null, "vital", null, null, null);
+        RubricSearchResult result = service.search(filtered);
+
+        assertThat(result.statusCounts()).containsEntry(RubricVersionStatus.DRAFT, 12L)
+                .containsEntry(RubricVersionStatus.PUBLISHED, 40L)
+                .containsEntry(RubricVersionStatus.RETIRED, 3L)
+                .hasSize(3);
+        verify(versionRepository, times(1)).countGroupedByStatus();
+    }
+
+    @Test
+    @DisplayName("a status with no versions is present with 0, and so is every status when the table is empty")
+    void statusesWithNoVersionsAreZero() {
+        when(versionRepository.countGroupedByStatus()).thenReturn(
+                List.<Object[]>of(new Object[]{RubricVersionStatus.DRAFT, 2L}));
+        assertThat(service.versionStatusCounts())
+                .containsEntry(RubricVersionStatus.DRAFT, 2L)
+                .containsEntry(RubricVersionStatus.PUBLISHED, 0L)
+                .containsEntry(RubricVersionStatus.RETIRED, 0L);
+
+        when(versionRepository.countGroupedByStatus()).thenReturn(List.of());
+        assertThat(service.versionStatusCounts().values()).containsExactly(0L, 0L, 0L);
+    }
+
+    @Test
+    @DisplayName("the counts come back in status order, DRAFT then PUBLISHED then RETIRED")
+    void inStatusOrder() {
+        when(versionRepository.countGroupedByStatus()).thenReturn(List.<Object[]>of(
+                new Object[]{RubricVersionStatus.RETIRED, 1L}, new Object[]{RubricVersionStatus.DRAFT, 1L}));
+        assertThat(service.versionStatusCounts().keySet()).containsExactly(
+                RubricVersionStatus.DRAFT, RubricVersionStatus.PUBLISHED, RubricVersionStatus.RETIRED);
     }
 }
