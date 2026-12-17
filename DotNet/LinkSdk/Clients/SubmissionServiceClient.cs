@@ -39,19 +39,33 @@ public class SubmissionServiceClient : LinkApiClientBase, ISubmissionServiceClie
             .SetQueryParam("external", external.ToString().ToLowerInvariant())
             .GetAsync(cancellationToken: cancellationToken));
 
-    public async Task<SubmissionDownloadResult> CopySubmissionAsync(
+    public Task<SubmissionDownloadResult> CopySubmissionAsync(
         string facilityId,
         string reportId,
         Stream destination,
         bool external = true,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        CopyZipAsync(() => Request($"Submission/{facilityId}/{reportId}")
+            .SetQueryParam("external", external.ToString().ToLowerInvariant()), destination, cancellationToken);
+
+    public Task<SubmissionDownloadResult> CopyDiagnosticSubmissionAsync(
+        string facilityId, string reportId, Stream destination, CancellationToken cancellationToken = default) =>
+        CopyZipAsync(() => Request($"Submission/{facilityId}/{reportId}")
+            .SetQueryParam("external", "false")
+            .SetQueryParam("allowPartial", "true"), destination, cancellationToken);
+
+    public Task<SubmissionDownloadResult> CopyReportEntryFilesAsync(
+        Guid entryId, Stream destination, CancellationToken cancellationToken = default) =>
+        CopyZipAsync(() => Request($"Submission/entries/{entryId}/files"), destination, cancellationToken);
+
+    private async Task<SubmissionDownloadResult> CopyZipAsync(
+        Func<IFlurlRequest> request, Stream destination, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(destination);
         try
         {
             // ResponseHeadersRead: do not buffer the ZIP before the caller copies it.
-            using var response = await Request($"Submission/{facilityId}/{reportId}")
-                .SetQueryParam("external", external.ToString().ToLowerInvariant())
+            using var response = await request()
                 .GetAsync(HttpCompletionOption.ResponseHeadersRead, cancellationToken)
                 .ConfigureAwait(false);
 

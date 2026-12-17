@@ -317,6 +317,14 @@ pre code, a > code { color: inherit; }
 .btn-au-run:disabled,
 .btn-au-execute:disabled { opacity: .45; cursor: not-allowed; }
 
+.report-download-unavailable {
+  cursor: not-allowed;
+}
+
+.report-download-unavailable .btn {
+  filter: grayscale(1);
+}
+
 .btn-au-link,
 .btn-au-link:hover,
 .btn-au-link:focus,

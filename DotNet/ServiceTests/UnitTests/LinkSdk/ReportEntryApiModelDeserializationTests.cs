@@ -31,6 +31,16 @@ public class ReportEntryApiModelDeserializationTests
         serviceOptions.Converters.Add(new JsonNullableDateTimeConverter());
         var response = new ReportEntryDetailModel
         {
+            ReportScheduleId = Guid.Parse("55555555-5555-5555-5555-555555555555"),
+            AggregateReportBlobName = "report/patient-1.ndjson",
+            MeasureReports =
+            [
+                new EntryMeasureReportModel
+                {
+                    ReportType = "ACH",
+                    MeasureReportFileName = "report/patient-1-ACH.mr"
+                }
+            ],
             ReportingStatus = LegacyReportingStatus.PatientIdentified,
             PatientReportingStatus = PatientReportingStatus.Validation,
             PatientReportingStatusUpdatedOn = new DateTime(2026, 12, 7, 10, 0, 0, DateTimeKind.Utc),
@@ -50,6 +60,9 @@ public class ReportEntryApiModelDeserializationTests
         Assert.Equal(response.ValidationPassed, entry.ValidationPassed);
         Assert.Equal(response.ValidationMessageCount, entry.ValidationMessageCount);
         Assert.Equal(response.ValidationResultUpdatedOn, entry.ValidationResultUpdatedOn);
+        Assert.Equal(response.ReportScheduleId, entry.ReportScheduleId);
+        Assert.Equal(response.AggregateReportBlobName, entry.AggregateReportBlobName);
+        Assert.Equal(response.MeasureReports[0].MeasureReportFileName, Assert.Single(entry.MeasureReports).MeasureReportFileName);
     }
 
     private const string DetailPayload = """

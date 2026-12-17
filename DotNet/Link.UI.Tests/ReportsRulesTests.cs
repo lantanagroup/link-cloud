@@ -1,4 +1,6 @@
 using FluentAssertions;
+using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using Link.UI.Models;
 using Link.UI.Services;
 using Xunit;
@@ -7,12 +9,43 @@ namespace Link.UI.Tests;
 
 public class ReportsRulesTests
 {
-    [Fact]
-    public void Download_requires_a_package_and_a_report_that_is_not_deleted()
+    [Theory]
+    [InlineData(ScheduleStatus.Submitted, null)]
+    [InlineData(ScheduleStatus.CompletedNotSubmitted, null)]
+    [InlineData(ScheduleStatus.EndOfPeriod, "Unavailable: this report has not completed.")]
+    public void Report_download_requires_completion(ScheduleStatus status, string? reason)
     {
-        ReportsRules.CanDownload(deleted: false, payloadRootUri: "reports/one").Should().BeTrue();
-        ReportsRules.CanDownload(deleted: true, payloadRootUri: "reports/one").Should().BeFalse();
-        ReportsRules.CanDownload(deleted: false, payloadRootUri: "  ").Should().BeFalse();
+        ReportsRules.ReportDownloadBlockedReason(new ReportScheduleApiModel { Status = status }).Should().Be(reason);
+    }
+
+    [Fact]
+    public void A_deleted_report_cannot_be_downloaded()
+    {
+        var schedule = new ReportScheduleApiModel { Status = ScheduleStatus.Submitted, IsDeleted = true };
+        ReportsRules.ReportDownloadBlockedReason(schedule).Should().Be("Unavailable: this report has been deleted.");
+    }
+
+    [Theory]
+    [InlineData(SubmissionStatus.Submitted, null)]
+    [InlineData(SubmissionStatus.NotSubmitted, null)]
+    [InlineData(SubmissionStatus.Submitting, "Unavailable: this report entry has not completed.")]
+    [InlineData(SubmissionStatus.FailedSubmission, "Unavailable: this report entry has not completed.")]
+    [InlineData(null, "Unavailable: this report entry has not completed.")]
+    public void Patient_bundle_download_requires_entry_completion(SubmissionStatus? status, string? reason)
+    {
+        ReportsRules.PatientBundleBlockedReason(ReportRetentionStatus.None, status).Should().Be(reason);
+    }
+
+    [Theory]
+    [InlineData(ReportRetentionStatus.PendingDeletion, "Unavailable: The report's clinical data is pending deletion.")]
+    [InlineData(ReportRetentionStatus.Scrubbed, "Unavailable: The report's clinical data has been removed.")]
+    public void Retention_blocks_all_clinical_downloads_and_takes_precedence_over_completion(
+        ReportRetentionStatus retention, string reason)
+    {
+        ReportsRules.ClinicalDataDownloadBlockedReason(retention).Should().Be(reason);
+        ReportsRules.ReportDownloadBlockedReason(new ReportScheduleApiModel { RetentionStatus = retention }).Should().Be(reason);
+        ReportsRules.PatientBundleBlockedReason(retention, SubmissionStatus.Submitted).Should().Be(reason);
+        ReportsRules.PatientBundleBlockedReason(retention, SubmissionStatus.Submitting).Should().Be(reason);
     }
 
     [Fact]
