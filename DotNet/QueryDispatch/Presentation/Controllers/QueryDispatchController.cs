@@ -136,7 +136,7 @@ namespace LantanaGroup.Link.QueryDispatch.Presentation.Controllers
 
             try
             {
-                var facilityCheckResult = await _tenantApiService.CheckFacilityExists(model.FacilityId);
+                var facilityCheckResult = await _tenantApiService.CheckFacilityExists(model.FacilityId, cancellationToken);
 
                 if (!facilityCheckResult)
                     return BadRequest($"Facility {model.FacilityId} does not exist.");
@@ -190,8 +190,8 @@ namespace LantanaGroup.Link.QueryDispatch.Presentation.Controllers
                 if (Audit is { } audit)
                 {
                     //the route names the facility, not the configuration, so the event's ResourceId is
-                    //the id of the row that was removed. This endpoint answers 204 whether or not the
-                    //facility had one, so a delete that found nothing is recorded with no ResourceId
+                    //the id of the row this request removed. This endpoint answers 204 whether or not
+                    //it removed one, so a delete that removed nothing is recorded with no ResourceId
                     //rather than with the facility's.
                     audit.RecordId = deletedId;
                 }
@@ -247,7 +247,7 @@ namespace LantanaGroup.Link.QueryDispatch.Presentation.Controllers
 
             try
             {
-                var facilityCheckResult = await _tenantApiService.CheckFacilityExists(facilityId);
+                var facilityCheckResult = await _tenantApiService.CheckFacilityExists(facilityId, cancellationToken);
 
                 if (!facilityCheckResult)
                 {

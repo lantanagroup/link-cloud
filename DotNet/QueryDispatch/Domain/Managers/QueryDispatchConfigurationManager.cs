@@ -16,11 +16,12 @@ namespace QueryDispatch.Domain.Managers
         public Task AddConfigEntity(QueryDispatchConfigurationEntity config, CancellationToken cancellationToken);
 
         /// <summary>
-        /// Deletes the facility's query dispatch configuration and its scheduled job.
+        /// Deletes the facility's scheduled job and then its query dispatch configuration.
         /// </summary>
         /// <returns>
-        /// The id of the configuration that was deleted, or null when the facility had none. The
-        /// endpoint's audit event names the row by it, so it is the row removed, not one read earlier.
+        /// The id of the configuration this call deleted, or null when it deleted none: the facility
+        /// had no configuration, or another request removed it first. The endpoint's audit event
+        /// names the row by it.
         /// </returns>
         public Task<string?> DeleteConfigEntity(string facilityId, CancellationToken cancellationToken);
         public Task<QueryDispatchConfigurationEntity> GetConfigEntity(string facilityId, CancellationToken cancellationToken);
@@ -92,17 +93,31 @@ namespace QueryDispatch.Domain.Managers
                     throw new ArgumentNullException(nameof(facilityId));
                 }
 
-                var config = await _repository.FirstOrDefaultAsync(x => x.FacilityId == facilityId);
+                var config = await _repository.FirstOrDefaultAsync(x => x.FacilityId == facilityId, cancellationToken);
 
                 if (config == null)
                 {
                     return null;
                 }
-                await _repository.DeleteAsync(config.Id, cancellationToken);
+
+                //The job goes first because removing it can fail and Quartz cannot be rolled back. A
+                //failure here leaves the configuration in place for a retry, where failing after the
+                //row was deleted would leave a deletion nothing recorded.
+                //See dev-docs/auditing-known-limits.md.
+                await ScheduleService.DeleteJob(facilityId, await _schedulerFactory.GetScheduler(cancellationToken), cancellationToken);
+
+                try
+                {
+                    await _repository.DeleteAsync(config, cancellationToken);
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    //another request removed the row after it was read here, so this call deleted nothing
+                    _logger.LogInformation("Query dispatch configuration for facility {FacilityId} was already deleted", HtmlInputSanitizer.Sanitize(facilityId));
+                    return null;
+                }
 
                 _logger.LogInformation("Deleted query dispatch configuration for facility {FacilityId}", HtmlInputSanitizer.Sanitize(facilityId));
-
-                await ScheduleService.DeleteJob(facilityId, await _schedulerFactory.GetScheduler());
 
                 return config.Id;
             }
@@ -116,7 +131,7 @@ namespace QueryDispatch.Domain.Managers
 
         public async Task<QueryDispatchConfigurationEntity> GetConfigEntity(string facilityId, CancellationToken cancellationToken)
         {
-            return await _repository.FirstOrDefaultAsync(x => x.FacilityId == facilityId);
+            return await _repository.FirstOrDefaultAsync(x => x.FacilityId == facilityId, cancellationToken);
 
         }
     }
