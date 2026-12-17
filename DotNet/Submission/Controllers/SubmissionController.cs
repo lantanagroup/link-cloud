@@ -109,8 +109,8 @@ public class SubmissionController(
         var payloadRoot = schedule.PayloadRootUri;
         var reportTypes = schedule.ReportTypes;
 
-        // Metadata is loaded before the body starts, so a missing container still
-        // returns an error status. The ZIP itself is written one blob at a time.
+        // The first blob is opened before the ZIP is created, so initial storage
+        // failures return an error status. Later streaming failures abort the response.
         if (external)
         {
             if (!blobStorageService.HasExternalClient())

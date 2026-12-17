@@ -10,6 +10,22 @@ namespace UnitTests.Submission;
 public class SubmissionZipWriterTests
 {
     [Fact]
+    public async Task WriteAsync_FirstBlobOpenFailsWithoutWritingResponseBytes()
+    {
+        var failure = new IOException("Blob unavailable");
+        async IAsyncEnumerable<SubmissionZipWriter.Entry> Entries()
+        {
+            yield return new SubmissionZipWriter.Entry("a.ndjson", _ => Task.FromException<Stream>(failure));
+        }
+
+        await using var destination = new SyncWriteForbiddenStream();
+        var actual = await Assert.ThrowsAsync<IOException>(() =>
+            SubmissionZipWriter.WriteAsync(destination, Entries(), CancellationToken.None));
+
+        Assert.Same(failure, actual);
+        Assert.Empty(destination.ToArray());
+    }
+    [Fact]
     public async Task WriteAsync_OpensTheNextBlobOnlyAfterThePreviousStreamIsDisposed()
     {
         var firstDisposed = false;
