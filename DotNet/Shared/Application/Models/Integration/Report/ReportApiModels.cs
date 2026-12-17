@@ -36,8 +36,9 @@ public class ReportScheduleApiModel
     public DateTimeOffset? SoftDeletedDate { get; set; }
 
     /// <summary>
-    /// When the report became stuck, in UTC: the later of its reporting period end and its creation date, plus
-    /// Report:StuckReportThreshold. Null when the report is not stuck. Filled only by the schedule search.
+    /// When the report became stuck, in UTC: Report:StuckReportThreshold after its creation date for a New
+    /// (ad hoc) report, and after the later of its reporting period end and its creation date for any other.
+    /// Null when the report is not stuck. Filled only by the schedule search.
     /// </summary>
     public DateTimeOffset? StuckSince { get; set; }
 
