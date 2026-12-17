@@ -47,7 +47,7 @@ public class CategorizationServiceTest {
         when(withoutRule.getRules()).thenReturn(null);
         when(withoutRule.getId()).thenReturn("without");
 
-        when(categoryRepository.findAll()).thenReturn(List.of(withRule, withoutRule));
+        when(categoryRepository.findAllWithRules()).thenReturn(List.of(withRule, withoutRule));
 
         Result result = new Result();
         List<Result> results = new ArrayList<>();
@@ -73,7 +73,7 @@ public class CategorizationServiceTest {
         rule.setMatcher(matcher);
         category.setRules(List.of(rule));
 
-        when(categoryRepository.findAll()).thenReturn(List.of(category));
+        when(categoryRepository.findAllWithRules()).thenReturn(List.of(category));
 
         Result result = new Result();
         result.setMessage("Wrong Display Name 'foo' for bar should be baz 'qux' 123");
@@ -100,7 +100,7 @@ public class CategorizationServiceTest {
         rule.setMatcher(matcher);
         category.setRules(List.of(rule));
 
-        when(categoryRepository.findAll()).thenReturn(List.of(category));
+        when(categoryRepository.findAllWithRules()).thenReturn(List.of(category));
 
         Result lab = new Result();
         lab.setProfile("http://example.org/StructureDefinition/observation-lab|2.0.0");
@@ -129,7 +129,7 @@ public class CategorizationServiceTest {
         rule.setMatcher(matcher);
         category.setRules(List.of(rule));
 
-        when(categoryRepository.findAll()).thenReturn(List.of(category));
+        when(categoryRepository.findAllWithRules()).thenReturn(List.of(category));
 
         Result result = new Result();
         result.setMessage("Some other message");
@@ -166,7 +166,7 @@ public class CategorizationServiceTest {
         rule.setMatcher(matcher);
         category.setRules(List.of(rule));
 
-        when(categoryRepository.findAll()).thenReturn(List.of(category));
+        when(categoryRepository.findAllWithRules()).thenReturn(List.of(category));
 
         Result r1 = new Result();
         r1.setMessage("Unknown Code System 'foo'");
@@ -211,7 +211,7 @@ public class CategorizationServiceTest {
         rule.setMatcher(matcher);
         category.setRules(List.of(rule));
 
-        when(categoryRepository.findAll()).thenReturn(List.of(category));
+        when(categoryRepository.findAllWithRules()).thenReturn(List.of(category));
 
         Result result = new Result();
         result.setMessage("Something unrelated");
@@ -243,7 +243,7 @@ public class CategorizationServiceTest {
         rule.setMatcher(matcher);
         category.setRules(List.of(rule));
 
-        when(categoryRepository.findAll()).thenReturn(List.of(category));
+        when(categoryRepository.findAllWithRules()).thenReturn(List.of(category));
 
         Result result = new Result();
         result.setMessage("URL value 'http://foo' does not resolve");
@@ -276,7 +276,7 @@ public class CategorizationServiceTest {
         rule.setMatcher(matcher);
         category.setRules(List.of(rule));
 
-        when(categoryRepository.findAll()).thenReturn(List.of(category));
+        when(categoryRepository.findAllWithRules()).thenReturn(List.of(category));
 
         Result result = new Result();
         result.setMessage("URL value 'http://foo' does not resolve");
@@ -289,7 +289,7 @@ public class CategorizationServiceTest {
 
     @Test
     void categorizeAssignsInactiveCodeCategoryForInactiveMessage() throws IOException {
-        when(categoryRepository.findAll()).thenReturn(CategoryFixtures.loadShippedCategories());
+        when(categoryRepository.findAllWithRules()).thenReturn(CategoryFixtures.loadShippedCategories());
 
         Result result = new Result();
         // Exactly what RemoteTermServiceValidation emits for an inactive code, located on Encounter.type.
@@ -311,7 +311,7 @@ public class CategorizationServiceTest {
 
     @Test
     void categorizeDoesNotAssignInactiveCodeCategoryForOtherMessage() throws IOException {
-        when(categoryRepository.findAll()).thenReturn(CategoryFixtures.loadShippedCategories());
+        when(categoryRepository.findAllWithRules()).thenReturn(CategoryFixtures.loadShippedCategories());
 
         Result result = new Result();
         result.setMessage("Some other rule");

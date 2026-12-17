@@ -262,6 +262,8 @@ public class KafkaConfig {
         ConcurrentMessageListenerContainer<String, ShadowCompareEvent> container =
                 getAsyncListenerContainer(factory, consumer, ShadowCompareEvent.TOPIC);
         container.getContainerProperties().setGroupId("validation-shadow");
+        // Held back until StartupWarmup has warmed the validators; it starts this container afterwards.
+        container.setAutoStartup(false);
         return container;
     }
 
@@ -349,6 +351,9 @@ public class KafkaConfig {
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.MANUAL_IMMEDIATE);
         factory.getContainerProperties().setAsyncAcks(true);
         factory.setCommonErrorHandler(errorHandler);
+        // Containers start only after StartupWarmup has warmed the validators, so the first message is not
+        // validated cold. StartupWarmup starts them even if warm-up fails or times out.
+        factory.setAutoStartup(false);
         return factory;
     }
 }
