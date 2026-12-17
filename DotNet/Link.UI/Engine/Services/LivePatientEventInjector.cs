@@ -177,7 +177,7 @@ public sealed class LivePatientEventInjector(
                 session,
                 provisioned.PatientId,
                 LivePatientOrigin.Generated,
-                cancellationToken,
+                ct,
                 expectedInReport: provisioned.ExpectedInReport,
                 source: source ?? LiveEventSources.Generated);
         });
@@ -225,7 +225,7 @@ public sealed class LivePatientEventInjector(
                 session,
                 provisioned.PatientId,
                 LivePatientOrigin.Upload,
-                cancellationToken,
+                ct,
                 expectedInReport: provisioned.ExpectedInReport,
                 source: source ?? LiveEventSources.Upload);
         });
@@ -270,7 +270,7 @@ public sealed class LivePatientEventInjector(
                 session,
                 provisioned.PatientId,
                 LivePatientOrigin.FhirId,
-                cancellationToken,
+                ct,
                 expectedInReport: provisioned.ExpectedInReport,
                 source: source ?? LiveEventSources.FhirId);
         });

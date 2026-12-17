@@ -78,7 +78,7 @@ public class ReportBatchTests
     {
         var settings = new MemorySettings();
         var harness = Harness(settings);
-        var first = await harness.Dispatcher.StartBatchAsync("local", Ids(harness, 3), null, CancellationToken.None);
+        var first = await harness.Dispatcher.StartBatchAsync("local", Ids(harness, 2), null, CancellationToken.None);
         first.MaxConcurrency.Should().Be(2);
         harness.Runs.Started.Should().HaveCount(2);
 
@@ -91,10 +91,58 @@ public class ReportBatchTests
             CancellationToken.None);
 
         second.MaxConcurrency.Should().Be(1);
-        second.Items.Count(item => item.Status == ReportBatchItemStatus.Running).Should().Be(1);
+        second.Items.Should().OnlyContain(item => item.Status == ReportBatchItemStatus.Queued);
         first.MaxConcurrency.Should().Be(2);
         first.Items.Count(item => item.Status == ReportBatchItemStatus.Running).Should().Be(2);
+        harness.Runs.Started.Should().HaveCount(2);
+
+        harness.Runs.Status[first.Items[0].RunId!.Value] = AutomationRunStatus.Succeeded;
+        await harness.Dispatcher.PumpAsync(CancellationToken.None);
+
+        var storedSecond = await harness.Batches.GetAsync(second.BatchId);
+        storedSecond!.Items.Count(item => item.Status == ReportBatchItemStatus.Running).Should().Be(1);
         harness.Runs.Started.Should().HaveCount(3);
+    }
+
+    [Fact]
+    public async Task Reading_a_batch_does_not_start_a_queued_run()
+    {
+        var harness = Harness();
+        var batch = await harness.Dispatcher.StartBatchAsync("local", Ids(harness, 2), 1, CancellationToken.None);
+        harness.Runs.Status[batch.Items[0].RunId!.Value] = AutomationRunStatus.Succeeded;
+
+        var read = await harness.Dispatcher.GetBatchAsync(batch.BatchId, CancellationToken.None);
+        read!.Items[1].Status.Should().Be(ReportBatchItemStatus.Queued);
+        harness.Runs.Started.Should().HaveCount(1);
+
+        await harness.Dispatcher.PumpAsync(CancellationToken.None);
+        var stored = await harness.Batches.GetAsync(batch.BatchId);
+        stored!.Items[1].Status.Should().Be(ReportBatchItemStatus.Running);
+        harness.Runs.Started.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task A_start_whose_save_fails_keeps_the_run_when_cancel_is_not_confirmed()
+    {
+        var harness = Harness();
+        harness.Batches.FailRunningReplaces = 1;
+        harness.Runs.CancelReturnsFalse = true;
+
+        var act = () => harness.Dispatcher.StartBatchAsync("local", Ids(harness, 1), 1, CancellationToken.None);
+        await act.Should().ThrowAsync<IOException>();
+
+        var stored = (await harness.Batches.ListActiveAsync()).Single();
+        var item = stored.Items.Single();
+        item.Status.Should().Be(ReportBatchItemStatus.Running);
+        item.RunId.Should().NotBeNull();
+        item.StartAttemptId.Should().BeNull();
+        harness.Runs.Cancelled.Should().Contain(item.RunId!.Value);
+        harness.Runs.Started.Should().HaveCount(1);
+
+        await harness.Dispatcher.PumpAsync(CancellationToken.None);
+        harness.Runs.Started.Should().HaveCount(1);
+        var again = await harness.Batches.GetAsync(stored.BatchId);
+        again!.Items.Single().RunId.Should().Be(item.RunId);
     }
 
     [Fact]
@@ -459,7 +507,7 @@ public class ReportBatchTests
     public async Task A_failed_save_after_start_cancels_that_run_and_the_next_pump_starts_one()
     {
         var harness = Harness();
-        harness.Batches.FailNextReplace = true;
+        harness.Batches.FailRunningReplaces = 1;
         var scenario = harness.AddScenario("one");
 
         var act = () => harness.Dispatcher.StartBatchAsync("local", [scenario.Id], null, CancellationToken.None);
@@ -718,6 +766,19 @@ public class ReportBatchTests
         some.Status.Should().Be(ReportBatchDisplay.Partial);
         some.PillClass.Should().Be("au-badge-warning");
 
+        var cancelled = ClosedBatch("local", ReportBatchItemStatus.Cancelled, ReportBatchItemStatus.Cancelled);
+        var mixedCancel = ClosedBatch("clinic", ReportBatchItemStatus.Succeeded, ReportBatchItemStatus.Cancelled);
+        await batches.InsertAsync(cancelled);
+        await batches.InsertAsync(mixedCancel);
+
+        var stopped = await BatchPage(controller, cancelled.BatchId);
+        stopped.Status.Should().Be(ReportBatchDisplay.Cancelled);
+        stopped.PillClass.Should().Be("au-badge-warning");
+
+        var partialCancel = await BatchPage(controller, mixedCancel.BatchId);
+        partialCancel.Status.Should().Be(ReportBatchDisplay.Partial);
+        partialCancel.PillClass.Should().Be("au-badge-warning");
+
         var history = await controller.History(CancellationToken.None);
         var rows = history.Should().BeOfType<ViewResult>()
             .Which.Model.Should().BeOfType<ReportBatchHistoryPage>().Subject
@@ -842,9 +903,22 @@ public class ReportBatchTests
             .Should().Equal(local.Id, local.Id);
         launch.Batches.Single(batch => batch.EhrSystem == "clinic").Items.Should().ContainSingle()
             .Which.ScenarioId.Should().Be(clinic.Id);
-        harness.Runs.Started.Select(request => request.EhrSystem).Should().Equal("local", "clinic");
-        launch.Batches.Should().OnlyContain(batch =>
-            batch.Items.Any(item => item.Status == ReportBatchItemStatus.Running));
+        harness.Runs.Started.Select(request => request.EhrSystem).Should().Equal("local");
+        var localBatch = launch.Batches.Single(batch => batch.EhrSystem == "local");
+        localBatch.Items.Count(item => item.Status == ReportBatchItemStatus.Running).Should().Be(1);
+        launch.Batches.Single(batch => batch.EhrSystem == "clinic").Items
+            .Should().OnlyContain(item => item.Status == ReportBatchItemStatus.Queued);
+
+        var firstRun = localBatch.Items.Single(item => item.RunId is not null).RunId!.Value;
+        harness.Runs.Status[firstRun] = AutomationRunStatus.Succeeded;
+        await harness.Dispatcher.PumpAsync(CancellationToken.None);
+        harness.Runs.Started.Select(request => request.EhrSystem).Should().Equal("local", "local");
+
+        var storedLocal = await harness.Batches.GetAsync(localBatch.BatchId);
+        var secondRun = storedLocal!.Items.Single(item => item.Status == ReportBatchItemStatus.Running).RunId!.Value;
+        harness.Runs.Status[secondRun] = AutomationRunStatus.Succeeded;
+        await harness.Dispatcher.PumpAsync(CancellationToken.None);
+        harness.Runs.Started.Select(request => request.EhrSystem).Should().Equal("local", "local", "clinic");
     }
 
     [Fact]
@@ -1120,6 +1194,8 @@ public class ReportBatchTests
 
         public bool FailNextReplace { get; set; }
 
+        public int FailRunningReplaces { get; set; }
+
         public int FailInsertNumber { get; set; }
 
         private int _inserts;
@@ -1148,9 +1224,21 @@ public class ReportBatchTests
                 throw new IOException("replace failed");
             }
 
-            if (!_batches.ContainsKey(batch.BatchId))
+            if (FailRunningReplaces > 0
+                && batch.Items.Any(item => item.Status == ReportBatchItemStatus.Running))
+            {
+                FailRunningReplaces--;
+                throw new IOException("replace failed");
+            }
+
+            if (!_batches.TryGetValue(batch.BatchId, out var stored))
                 throw new InvalidOperationException($"Batch {batch.BatchId} was not inserted.");
 
+            var expected = batch.Version;
+            if (stored.Version != expected)
+                throw new ReportBatchWriteConflictException(batch.BatchId);
+
+            batch.Version = expected + 1;
             _batches[batch.BatchId] = Clone(batch);
             return Task.CompletedTask;
         }
@@ -1192,6 +1280,9 @@ public class ReportBatchTests
                 InitiatorId = batch.InitiatorId,
                 InitiatorName = batch.InitiatorName,
                 MaxConcurrency = batch.MaxConcurrency,
+                Version = batch.Version,
+                OwnerId = batch.OwnerId,
+                OwnerLeaseUntil = batch.OwnerLeaseUntil,
                 Status = batch.Status,
                 CancelRequested = batch.CancelRequested,
                 CreatedAt = batch.CreatedAt,
@@ -1209,6 +1300,7 @@ public class ReportBatchTests
                     ScenarioName = item.ScenarioName,
                     IsMetricsRun = item.IsMetricsRun,
                     RunId = item.RunId,
+                    StartAttemptId = item.StartAttemptId,
                     Status = item.Status,
                     Error = item.Error
                 }).ToList()
@@ -1248,6 +1340,8 @@ public class ReportBatchTests
         public HashSet<Guid> FailScenarioIds { get; } = [];
         public bool ThrowMetricsRefusal { get; set; }
 
+        public bool CancelReturnsFalse { get; set; }
+
         public Task<Guid> StartAsync(
             StartScenarioRequest request,
             AutomationRunInitiator? initiator = null,
@@ -1269,7 +1363,7 @@ public class ReportBatchTests
         public Task<bool> CancelRunAsync(Guid runId, CancellationToken cancellationToken = default)
         {
             Cancelled.Add(runId);
-            if (!Status.ContainsKey(runId))
+            if (CancelReturnsFalse || !Status.ContainsKey(runId))
                 return Task.FromResult(false);
 
             Status[runId] = AutomationRunStatus.Cancelled;

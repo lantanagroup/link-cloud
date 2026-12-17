@@ -141,7 +141,7 @@ internal static class ImportedResourceRunScope
     /// Rewrites a bundle import onto <paramref name="runTag"/>. Returns the
     /// resource paths (<c>Type/id</c>) this run now uses.
     /// </summary>
-    public static IReadOnlyList<string> Isolate(ImportedPatientInput input, string runTag)
+    public static IReadOnlyList<string> Isolate(ImportedPatientInput input, string runTag, string? fhirBaseUrl = null)
     {
         ArgumentNullException.ThrowIfNull(input);
         if (input.Source != ImportedPatientSource.Bundle || string.IsNullOrWhiteSpace(input.BundleJson))
@@ -165,12 +165,11 @@ internal static class ImportedResourceRunScope
 
         var originals = new List<(string Type, string Id)>();
         CollectResources(root, originals);
-        if (originals.Count == 0)
-            return ResourcePaths(input);
-
         var oldPathToNewPath = BuildPathMap(runTag, originals);
         var ownedAbsolute = OwnedAbsoluteUrls(root, oldPathToNewPath);
-        RewriteNode(root, oldPathToNewPath, ReplacementTokens(oldPathToNewPath), ownedAbsolute);
+        RewriteNode(root, oldPathToNewPath, ReplacementTokens(oldPathToNewPath), ownedAbsolute, fhirBaseUrl);
+        if (originals.Count == 0)
+            return ResourcePaths(input);
 
         input.BundleJson = root.ToJsonString();
         input.PreLoadedEntries = null;
@@ -199,7 +198,6 @@ internal static class ImportedResourceRunScope
             var oldId = oldPath[(oldPath.IndexOf('/') + 1)..];
             var newId = newPath[(newPath.IndexOf('/') + 1)..];
             tokens.TryAdd("#" + oldId, "#" + newId);
-            tokens.TryAdd("urn:uuid:" + oldId, "urn:uuid:" + newId);
         }
 
         return tokens;
@@ -331,7 +329,8 @@ internal static class ImportedResourceRunScope
         JsonNode? node,
         IReadOnlyDictionary<string, string> oldPathToNewPath,
         IReadOnlyDictionary<string, string> replacementTokens,
-        IReadOnlyDictionary<string, string> ownedAbsolute)
+        IReadOnlyDictionary<string, string> ownedAbsolute,
+        string? fhirBaseUrl)
     {
         switch (node)
         {
@@ -344,39 +343,96 @@ internal static class ImportedResourceRunScope
                     obj["id"] = newPath[(type.Length + 1)..];
                 }
 
-                ReplaceStringProperty(obj, "reference", replacementTokens, ownedAbsolute);
-                ReplaceStringProperty(obj, "fullUrl", replacementTokens, ownedAbsolute);
-                if (obj["request"] is JsonObject request)
-                {
-                    ReplaceStringProperty(request, "url", replacementTokens, ownedAbsolute);
-                    ReplaceStringProperty(request, "ifNoneExist", replacementTokens, ownedAbsolute);
-                }
+                ReplaceStringProperty(obj, "reference", replacementTokens, ownedAbsolute, fhirBaseUrl);
+                ReplaceStringProperty(obj, "fullUrl", replacementTokens, ownedAbsolute, fhirBaseUrl);
+                NormalizeRequest(obj, oldPathToNewPath, replacementTokens, ownedAbsolute, fhirBaseUrl);
 
                 foreach (var property in obj.ToList())
-                    RewriteNode(property.Value, oldPathToNewPath, replacementTokens, ownedAbsolute);
+                    RewriteNode(property.Value, oldPathToNewPath, replacementTokens, ownedAbsolute, fhirBaseUrl);
                 break;
             case JsonArray array:
                 foreach (var item in array)
-                    RewriteNode(item, oldPathToNewPath, replacementTokens, ownedAbsolute);
+                    RewriteNode(item, oldPathToNewPath, replacementTokens, ownedAbsolute, fhirBaseUrl);
                 break;
         }
+    }
+
+    /// <summary>
+    /// A conditional create or update names a search, not this run's id.
+    /// Turn it into an unconditional PUT of the scoped resource, or reject it
+    /// when the entry has no resource id to scope.
+    /// </summary>
+    private static void NormalizeRequest(
+        JsonObject obj,
+        IReadOnlyDictionary<string, string> oldPathToNewPath,
+        IReadOnlyDictionary<string, string> replacementTokens,
+        IReadOnlyDictionary<string, string> ownedAbsolute,
+        string? fhirBaseUrl)
+    {
+        if (obj["request"] is not JsonObject request)
+            return;
+
+        var resource = obj["resource"] as JsonObject;
+        var resourceType = resource is null ? null : StringProperty(resource, "resourceType");
+        var resourceId = resource is null ? null : StringProperty(resource, "id");
+        string? scopedPath = null;
+        if (!string.IsNullOrEmpty(resourceType) && !string.IsNullOrEmpty(resourceId))
+        {
+            scopedPath = oldPathToNewPath.TryGetValue(resourceType + "/" + resourceId, out var mapped)
+                ? mapped
+                : resourceType + "/" + resourceId;
+        }
+
+        var url = StringProperty(request, "url");
+        var ifNoneExist = StringProperty(request, "ifNoneExist");
+        var conditional = !string.IsNullOrWhiteSpace(ifNoneExist) || url?.Contains('?') == true;
+        if (!conditional)
+        {
+            ReplaceStringProperty(request, "url", replacementTokens, ownedAbsolute, fhirBaseUrl);
+            ReplaceStringProperty(request, "ifNoneExist", replacementTokens, ownedAbsolute, fhirBaseUrl);
+            return;
+        }
+
+        if (scopedPath is null)
+        {
+            throw new InvalidOperationException(
+                "A conditional import needs a resource id before it can be isolated to this run.");
+        }
+
+        request["method"] = "PUT";
+        request["url"] = scopedPath;
+        request.Remove("ifNoneExist");
     }
 
     private static void ReplaceStringProperty(
         JsonObject obj,
         string name,
         IReadOnlyDictionary<string, string> replacementTokens,
-        IReadOnlyDictionary<string, string> ownedAbsolute)
+        IReadOnlyDictionary<string, string> ownedAbsolute,
+        string? fhirBaseUrl)
     {
         var current = StringProperty(obj, name);
         if (current == null)
             return;
 
         var replaced = IsAbsoluteReference(current)
-            ? ReplaceOwnedAbsolute(current, ownedAbsolute)
+            ? ReplaceAbsolute(current, ownedAbsolute, replacementTokens, fhirBaseUrl)
             : ReplacePaths(current, replacementTokens);
         if (!string.Equals(replaced, current, StringComparison.Ordinal))
             obj[name] = replaced;
+    }
+
+    private static string ReplaceAbsolute(
+        string value,
+        IReadOnlyDictionary<string, string> ownedAbsolute,
+        IReadOnlyDictionary<string, string> oldPathToNewPath,
+        string? fhirBaseUrl)
+    {
+        var owned = ReplaceOwnedAbsolute(value, ownedAbsolute);
+        if (!string.Equals(owned, value, StringComparison.Ordinal))
+            return owned;
+
+        return ReplaceOnSelectedServer(value, fhirBaseUrl, oldPathToNewPath) ?? value;
     }
 
     private static bool IsAbsoluteReference(string? value) =>
@@ -390,7 +446,62 @@ internal static class ImportedResourceRunScope
         if (!ownedAbsolute.TryGetValue(key, out var rewritten))
             return value;
 
-        return rewritten + value[key.Length..];
+        return rewritten + SuffixAfterIdentity(value, versionless.Length);
+    }
+
+    /// <summary>
+    /// An absolute reference to the selected server is rewritten when the bundle
+    /// entry itself used a relative or urn fullUrl, so the id change is not left
+    /// pointing at the original resource. Another server is left unchanged.
+    /// </summary>
+    private static string? ReplaceOnSelectedServer(
+        string value,
+        string? fhirBaseUrl,
+        IReadOnlyDictionary<string, string> oldPathToNewPath)
+    {
+        if (string.IsNullOrWhiteSpace(fhirBaseUrl)
+            || !Uri.TryCreate(fhirBaseUrl, UriKind.Absolute, out var baseUri))
+        {
+            return null;
+        }
+
+        var versionless = Versionless(value);
+        var key = versionless.TrimEnd('/');
+        if (!Uri.TryCreate(key, UriKind.Absolute, out var target)
+            || !string.Equals(baseUri.Scheme, target.Scheme, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(baseUri.IdnHost, target.IdnHost, StringComparison.OrdinalIgnoreCase)
+            || baseUri.Port != target.Port)
+        {
+            return null;
+        }
+
+        var basePath = baseUri.AbsolutePath.TrimEnd('/');
+        var targetPath = target.AbsolutePath.TrimEnd('/');
+        if (!targetPath.StartsWith(basePath + "/", StringComparison.Ordinal))
+            return null;
+
+        var relative = targetPath[(basePath.Length + 1)..];
+        var canonical = FhirResourcePath.Canonical(relative);
+        if (canonical is null || !oldPathToNewPath.TryGetValue(canonical, out var newPath))
+            return null;
+        if (!key.EndsWith("/" + canonical, StringComparison.Ordinal) && !key.EndsWith(canonical, StringComparison.Ordinal))
+            return null;
+
+        var identityLength = key.Length - canonical.Length;
+        return key[..identityLength] + newPath + SuffixAfterIdentity(value, versionless.Length);
+    }
+
+    private static string SuffixAfterIdentity(string value, int identityLength)
+    {
+        if (identityLength >= value.Length)
+            return string.Empty;
+
+        var suffix = value[identityLength..];
+        if (!suffix.StartsWith("/_history", StringComparison.OrdinalIgnoreCase))
+            return suffix;
+
+        var query = suffix.IndexOfAny(['?', '#']);
+        return query >= 0 ? suffix[query..] : string.Empty;
     }
 
     private static string Versionless(string value)
@@ -436,6 +547,21 @@ internal static class ImportedResourceRunScope
                 builder.Append(value, index, found - index);
                 builder.Append(newPath);
                 index = end;
+                if (value.AsSpan(index).StartsWith("/_history", StringComparison.OrdinalIgnoreCase))
+                {
+                    index += "/_history".Length;
+                    if (index < value.Length && value[index] == '/')
+                    {
+                        index++;
+                        while (index < value.Length
+                            && value[index] != '/'
+                            && value[index] != '?'
+                            && value[index] != '#')
+                        {
+                            index++;
+                        }
+                    }
+                }
             }
             else
             {
@@ -465,12 +591,14 @@ internal static class ImportedResourceRunScope
 /// In-process record of what each ongoing run is using on an EHR. One executor
 /// serves every run, so this is the shared view success cleanup consults.
 /// A cleanup reservation is taken under the same lock as the safe-path decision
-/// and stays until <see cref="Release"/>.
+/// and stays until <see cref="Release"/>. A path this run could not expunge
+/// because another run still claims it is remembered until the last claim releases.
 /// </summary>
 internal sealed class SharedEhrWorkRegistry
 {
     private readonly object _gate = new();
     private readonly Dictionary<Guid, Work> _runs = new();
+    private readonly List<DeferredDelete> _deferred = [];
 
     public void Begin(Guid runId, string ehrKey, string? facilityId)
     {
@@ -522,10 +650,100 @@ internal sealed class SharedEhrWorkRegistry
         }
     }
 
-    public void Release(Guid runId)
+    /// <summary>
+    /// Drops this run. Returns deferred expunge paths on its EHR that no remaining
+    /// run still claims, so a cancelled last claimant still deletes them.
+    /// </summary>
+    public IReadOnlyList<string> Release(Guid runId)
     {
         lock (_gate)
+        {
+            if (!_runs.TryGetValue(runId, out var self))
+            {
+                _runs.Remove(runId);
+                return [];
+            }
+
+            var ehrKey = self.EhrKey;
             _runs.Remove(runId);
+            return TakeDue(ehrKey, PathsHeldOn(ehrKey));
+        }
+    }
+
+    /// <summary>
+    /// Remembers created paths this run did not expunge because another run still
+    /// holds them. The original string is what a later delete sends to the server.
+    /// </summary>
+    public void DeferExpunge(Guid runId, IEnumerable<string> originalPaths)
+    {
+        ArgumentNullException.ThrowIfNull(originalPaths);
+        lock (_gate)
+        {
+            if (!_runs.TryGetValue(runId, out var self))
+                return;
+
+            foreach (var path in originalPaths)
+            {
+                if (string.IsNullOrWhiteSpace(path))
+                    continue;
+
+                var canonical = FhirResourcePath.Canonical(path) ?? path.Trim();
+                if (_deferred.Exists(item =>
+                        string.Equals(item.EhrKey, self.EhrKey, StringComparison.Ordinal)
+                        && string.Equals(item.Canonical, canonical, StringComparison.Ordinal)))
+                {
+                    continue;
+                }
+
+                _deferred.Add(new DeferredDelete(self.EhrKey, path, canonical));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Paths deferred on this run's EHR that no other run still claims.
+    /// This run's own claims do not keep them, so the last claimant can delete
+    /// them during its own cleanup. Removed from the list so <see cref="Release"/>
+    /// does not delete them again.
+    /// </summary>
+    public IReadOnlyList<string> TakeDeferredExpunge(Guid runId)
+    {
+        lock (_gate)
+        {
+            if (!_runs.TryGetValue(runId, out var self))
+                return [];
+
+            return TakeDue(self.EhrKey, PathsHeldByOthersCore(runId));
+        }
+    }
+
+    private List<string> TakeDue(string ehrKey, HashSet<string> heldByOthers)
+    {
+        var due = new List<string>();
+        _deferred.RemoveAll(item =>
+        {
+            if (!string.Equals(item.EhrKey, ehrKey, StringComparison.Ordinal))
+                return false;
+            if (heldByOthers.Contains(item.Canonical))
+                return false;
+
+            due.Add(item.Original);
+            return true;
+        });
+        return due;
+    }
+
+    private HashSet<string> PathsHeldOn(string ehrKey)
+    {
+        var held = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var work in _runs.Values)
+        {
+            if (!string.Equals(work.EhrKey, ehrKey, StringComparison.Ordinal))
+                continue;
+            held.UnionWith(work.Paths);
+        }
+
+        return held;
     }
 
     /// <summary>
@@ -661,6 +879,8 @@ internal sealed class SharedEhrWorkRegistry
         public HashSet<string> Paths { get; } = new(StringComparer.Ordinal);
         public HashSet<string> PathsBeingCleaned { get; } = new(StringComparer.Ordinal);
     }
+
+    private sealed record DeferredDelete(string EhrKey, string Original, string Canonical);
 }
 
 internal readonly record struct CleanupReservation(

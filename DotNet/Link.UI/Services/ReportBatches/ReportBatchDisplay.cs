@@ -204,7 +204,7 @@ public static class ReportBatchDisplay
 
     /// <summary>
     /// A closed batch keeps its stored Completed status. The badge follows the items:
-    /// every item failed is Failed, and a mix of failures and successes is Partial.
+    /// every item failed is Failed, every item cancelled is Cancelled, and a mix is Partial.
     /// </summary>
     private static string ClosedLabel(string? storedStatus, IEnumerable<string?> itemLabels)
     {
@@ -215,7 +215,9 @@ public static class ReportBatchDisplay
         var labels = itemLabels.ToList();
         if (labels.Count > 0 && labels.TrueForAll(item => item == Failed))
             return Failed;
-        if (labels.Exists(item => item == Failed))
+        if (labels.Count > 0 && labels.TrueForAll(item => item == Cancelled))
+            return Cancelled;
+        if (labels.Exists(item => item == Failed || item == Cancelled))
             return Partial;
         return Completed;
     }

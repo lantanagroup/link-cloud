@@ -541,32 +541,6 @@ public class AutomationRunManager : IAutomationRunManager
         });
     }
 
-    private FhirDataLoader LoaderFor(string? ehrSystem)
-    {
-        if (string.IsNullOrWhiteSpace(ehrSystem))
-        {
-            return new FhirDataLoader(
-                _automationConfig.FhirServerBase,
-                _automationConfig.FhirServerOAuth,
-                _automationConfig.FhirServerBasicAuth);
-        }
-
-        var system = _ehrCatalog.Find(ehrSystem);
-        if (system is null)
-        {
-            _logger.LogWarning(
-                "EHR system {EhrSystem} is not configured. Cancellation cleanup is using the default EHR endpoint.",
-                ehrSystem.SanitizeForLog());
-            return new FhirDataLoader(
-                _automationConfig.FhirServerBase,
-                _automationConfig.FhirServerOAuth,
-                _automationConfig.FhirServerBasicAuth);
-        }
-
-        var config = EhrSystemCatalog.WithEndpoints(_automationConfig, system);
-        return new FhirDataLoader(config.FhirServerBase, config.FhirServerOAuth, config.FhirServerBasicAuth);
-    }
-
     private async Task CleanupCancelledRunInBackgroundAsync(
         Guid runId,
         string? facilityId,
@@ -612,14 +586,20 @@ public class AutomationRunManager : IAutomationRunManager
                 ? (await settingsStore.GetEffectiveAsync(CancellationToken.None)).AbortTtl
                 : scope.ServiceProvider.GetService<IOptions<LeftoverRunCleanupOptions>>()?.Value.AbortTtl
                   ?? TimeSpan.FromDays(14);
-            var loader = fhirDataLoader ?? LoaderFor(ehrSystem);
+            if (fhirDataLoader is null)
+            {
+                _logger.LogInformation(
+                    "Cancel cleanup for run {RunId} on EHR {EhrSystem} is leaving FHIR resources in place.",
+                    runId,
+                    (ehrSystem ?? string.Empty).SanitizeForLog());
+            }
 
             await RunCleanupHelper.CleanupCancelledRunAsync(
                 dataAcqClient,
                 censusClient,
                 reportClient,
                 abortRegistry,
-                loader,
+                fhirDataLoader,
                 output,
                 facilityId,
                 reportId,

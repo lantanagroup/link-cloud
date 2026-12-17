@@ -271,6 +271,41 @@ internal sealed class RunExecutor
             output.WriteLine(notice);
         }
 
+        // The run token is often already cancelled by the time the scope is released.
+        // Deferred expunge still has to finish; the caller's token must not abandon it.
+        async Task ExpungeDeferredPathsAsync(IReadOnlyList<string> paths, CancellationToken expungeToken)
+        {
+            if (paths.Count == 0)
+                return;
+
+            var loader = state.FhirDataLoader;
+            if (loader is null)
+            {
+                output.WriteLine(
+                    $"WARNING: {paths.Count} FHIR resource(s) still need expunge, and this run has no FHIR loader.");
+                return;
+            }
+
+            try
+            {
+                var purge = await loader.DeleteResourcesWithExpungeAsync(paths, expungeToken);
+                if (purge.Failed > 0)
+                {
+                    output.WriteLine(
+                        $"WARNING: {purge.Failed} deferred FHIR expunge(s) failed. {string.Join("; ", purge.Failures)}");
+                }
+                else
+                {
+                    output.WriteLine($"Expunged {purge.Succeeded} FHIR resource(s) another run had left behind.");
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Deferred FHIR expunge failed for run {RunId}.", state.RunId);
+                output.WriteLine("WARNING: Deferred FHIR expunge failed: " + ex.Message);
+            }
+        }
+
         // Release, mock-organization cleanup, session close, and disposal of the
         // run provider. Inline on a finished drain. After a timeout, the last
         // provisioning call runs this once it has left the run-scoped services.
@@ -279,7 +314,8 @@ internal sealed class RunExecutor
             if (Interlocked.Exchange(ref runScopeReleased, 1) != 0)
                 return;
 
-            _sharedEhrWork.Release(state.RunId);
+            var deferred = _sharedEhrWork.Release(state.RunId);
+            await ExpungeDeferredPathsAsync(deferred, CancellationToken.None);
 
             var organizationId = AllocatedOrganizationId(state);
             if (cleanupMockDmrpEntries &&
@@ -525,7 +561,9 @@ internal sealed class RunExecutor
                 {
                     if (imported.Source == ImportedPatientSource.Bundle && !string.IsNullOrWhiteSpace(imported.BundleJson))
                         scopedBundle = true;
-                    _sharedEhrWork.Claim(state.RunId, ImportedResourceRunScope.Isolate(imported, runTag));
+                    _sharedEhrWork.Claim(
+                        state.RunId,
+                        ImportedResourceRunScope.Isolate(imported, runTag, fhirDataLoader.FhirServerBase.AbsoluteUri));
                 }
 
                 if (scopedBundle)
@@ -1873,12 +1911,18 @@ internal sealed class RunExecutor
                 {
                     var safe = new HashSet<string>(reservation.SafePaths, StringComparer.Ordinal);
                     var created = fhirDataLoader.CreatedResourcePaths.ToArray();
-                    var forgotten = fhirDataLoader.ForgetCreatedResources(created.Where(path => !safe.Contains(path)));
+                    var heldBack = created.Where(path => !safe.Contains(path)).ToArray();
+                    if (heldBack.Length > 0)
+                        _sharedEhrWork.DeferExpunge(state.RunId, heldBack);
+                    var forgotten = fhirDataLoader.ForgetCreatedResources(heldBack);
                     if (forgotten > 0)
                     {
                         output.WriteLine(
                             $"Kept {forgotten} FHIR resource(s) that another run on this EHR is still using.");
                     }
+
+                    var due = _sharedEhrWork.TakeDeferredExpunge(state.RunId);
+                    await ExpungeDeferredPathsAsync(due, cancellationToken);
                 }
 
                 if (removedService && reservation.FacilityHeldByAnotherRun)
@@ -2785,7 +2829,9 @@ internal sealed class RunExecutor
                 imported =>
                 {
                     var paths = ImportedResourceRunScope.Isolate(
-                        imported, ImportedResourceRunScope.RunTag(state.RunId));
+                        imported,
+                        ImportedResourceRunScope.RunTag(state.RunId),
+                        fhirDataLoader.FhirServerBase.AbsoluteUri);
                     _sharedEhrWork.Claim(state.RunId, paths);
                 });
         _liveInjector.OpenSession(

@@ -1,3 +1,4 @@
+using Link.UI.Auth;
 using Link.UI.Services.ReportBatches;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -5,8 +6,11 @@ using Microsoft.AspNetCore.Mvc;
 namespace Link.UI.Controllers.Api;
 
 /// <summary>
-/// The saved concurrency cap for report batches. A change applies to batches
-/// dispatched after the change. It is not a config-file or environment setting.
+/// The saved concurrency cap for report batches. It is the most runs Link.UI
+/// keeps in flight across open batches. A batch stores the cap it started with
+/// and will not run more than that, and it cannot raise the saved cap. A change
+/// applies to batches dispatched after the change. It is not a config-file or
+/// environment setting.
 /// </summary>
 [ApiController]
 [Route("api/report-batch-settings")]
@@ -27,6 +31,7 @@ public sealed class ReportBatchSettingsApiController(IServiceProvider services) 
     }
 
     [HttpPut]
+    [ValidateAntiForgeryUnlessApiBearer] // CodeQL cs/web/missing-token-validation
     [ProducesResponseType(typeof(ReportBatchSettingsResponse), StatusCodes.Status202Accepted)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]

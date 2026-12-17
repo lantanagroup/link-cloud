@@ -300,13 +300,13 @@ public class ReportBatchLaunchTests
         batches.Single(batch => batch.EhrSystem == "clinic").Items.Should().ContainSingle()
             .Which.ScenarioId.Should().Be(clinic.Id);
         batches.Should().OnlyContain(batch => batch.MaxConcurrency == 1);
-        harness.Runs.Started.Select(request => request.EhrSystem).Should().Equal("local", "clinic");
+        harness.Runs.Started.Select(request => request.EhrSystem).Should().Equal("local");
 
         var page = Summary(await harness.LaunchPage().Detail(launchId.Value, CancellationToken.None));
         page.Found.Should().BeTrue();
         page.Launch!.Groups.Select(group => group.EhrSystem).Should().Equal("clinic", "local");
-        page.Launch.Pending.Should().Be(1);
-        page.Launch.InProgress.Should().Be(2);
+        page.Launch.Pending.Should().Be(2);
+        page.Launch.InProgress.Should().Be(1);
         page.Launch.Completed.Should().Be(0);
         page.Launch.Failed.Should().Be(0);
         page.Launch.Total.Should().Be(3);
@@ -391,7 +391,11 @@ public class ReportBatchLaunchTests
 
         var after = harness.Batches.All();
         after.Single(batch => batch.EhrSystem == "local").Status.Should().Be(ReportBatchStatus.Cancelled);
-        after.Single(batch => batch.EhrSystem == "clinic").Status.Should().Be(ReportBatchStatus.Running);
+        after.Single(batch => batch.EhrSystem == "clinic").Status.Should().Be(ReportBatchStatus.Queued);
+
+        await harness.Dispatcher!.PumpAsync(CancellationToken.None);
+        harness.Batches.All().Single(batch => batch.EhrSystem == "clinic").Status.Should().Be(ReportBatchStatus.Running);
+        harness.Batches.All().Single(batch => batch.EhrSystem == "local").Status.Should().Be(ReportBatchStatus.Cancelled);
 
         var missing = await page.CancelBatch(launchId, Guid.NewGuid(), CancellationToken.None);
         missing.Should().BeOfType<NotFoundResult>();
@@ -704,6 +708,10 @@ public class ReportBatchLaunchTests
 
         public Task ReplaceAsync(ReportBatchDocument batch, CancellationToken cancellationToken = default)
         {
+            if (_batches.TryGetValue(batch.BatchId, out var stored) && stored.Version != batch.Version)
+                throw new ReportBatchWriteConflictException(batch.BatchId);
+
+            batch.Version++;
             _batches[batch.BatchId] = batch;
             return Task.CompletedTask;
         }

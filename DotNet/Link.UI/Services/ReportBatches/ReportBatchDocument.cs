@@ -54,8 +54,30 @@ public sealed class ReportBatchDocument
     [BsonIgnoreIfNull]
     public string? InitiatorName { get; set; }
 
-    /// <summary>Cap copied when the batch was dispatched. A later settings change does not resize it.</summary>
+    /// <summary>
+    /// Cap copied when the batch was dispatched. A later settings change does not resize it.
+    /// Open batches share one ceiling: the highest cap among them. They do not each get that many runs.
+    /// </summary>
     public int MaxConcurrency { get; set; }
+
+    /// <summary>
+    /// Incremented on every successful replace. A writer must send the version it read.
+    /// </summary>
+    public long Version { get; set; }
+
+    /// <summary>
+    /// Process that last saved this open batch. Empty once the batch is closed.
+    /// </summary>
+    [BsonIgnoreIfNull]
+    public string? OwnerId { get; set; }
+
+    /// <summary>
+    /// While this is in the future, another process leaves the batch alone.
+    /// A dead owner stops refreshing it, and the lease then expires.
+    /// </summary>
+    [BsonIgnoreIfNull]
+    [BsonRepresentation(BsonType.DateTime)]
+    public DateTimeOffset? OwnerLeaseUntil { get; set; }
 
     public string Status { get; set; } = ReportBatchStatus.Queued;
 
@@ -104,6 +126,14 @@ public sealed class ReportBatchItemDocument
     [BsonIgnoreIfNull]
     [BsonRepresentation(BsonType.String)]
     public Guid? RunId { get; set; }
+
+    /// <summary>
+    /// Set before the run is started and cleared once the run id is saved.
+    /// A queued item that still has one was interrupted and must not be started again.
+    /// </summary>
+    [BsonIgnoreIfNull]
+    [BsonRepresentation(BsonType.String)]
+    public Guid? StartAttemptId { get; set; }
 
     public string Status { get; set; } = ReportBatchItemStatus.Queued;
 

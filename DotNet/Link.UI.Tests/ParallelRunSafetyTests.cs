@@ -115,7 +115,7 @@ public class ParallelRunSafetyTests
         var root = JsonNode.Parse(first.Json)!.AsObject();
         var entries = root["entry"]!.AsArray();
         Reference(entries, "Encounter", "subject").Should().Be("Patient/aaaa1111-pat-1");
-        Reference(entries, "Encounter", "location", 0, "location").Should().Be("Location/aaaa1111-loc-1/_history/1");
+        Reference(entries, "Encounter", "location", 0, "location").Should().Be("Location/aaaa1111-loc-1");
         Reference(entries, "Location", "partOf").Should().Be("Location/aaaa1111-loc-10");
         RequestUrl(entries, "Patient").Should().Be("Patient/aaaa1111-pat-1");
         first.Json.Should().NotContain("Patient/pat-1");
@@ -177,10 +177,196 @@ public class ParallelRunSafetyTests
 
         isolated.Json.Should().Contain("https://other.example/fhir/Patient/p1");
         isolated.Json.Should().NotContain("https://other.example/fhir/Patient/aaaa1111-p1");
-        isolated.Json.Should().Contain("https://ehr.example/fhir/Observation/aaaa1111-o1/_history/1");
+        isolated.Json.Should().NotContain("_history");
+        isolated.Json.Should().Contain("https://ehr.example/fhir/Observation/aaaa1111-o1");
         isolated.Json.Should().Contain("\"fullUrl\":\"https://ehr.example/fhir/Observation/aaaa1111-o1\"");
         isolated.Json.Should().Contain("Patient/aaaa1111-p1");
         isolated.Json.Should().NotContain("\"url\":\"Patient/p1\"");
+    }
+
+    [Fact]
+    public void A_rewritten_reference_drops_a_history_version_above_one()
+    {
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "type": "transaction",
+              "entry": [
+                {
+                  "fullUrl": "Patient/p1",
+                  "resource": {
+                    "resourceType": "Patient",
+                    "id": "p1",
+                    "link": [ { "other": { "reference": "Patient/p1/_history/7?_format=json" } } ]
+                  },
+                  "request": { "method": "PUT", "url": "Patient/p1" }
+                }
+              ]
+            }
+            """;
+
+        var isolated = IsolateCopy(bundle, "aaaa1111");
+
+        isolated.Json.Should().Contain("Patient/aaaa1111-p1?_format=json");
+        isolated.Json.Should().NotContain("_history");
+    }
+
+    [Fact]
+    public void A_urn_uuid_reference_stays_a_uuid_urn()
+    {
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "type": "transaction",
+              "entry": [
+                {
+                  "fullUrl": "urn:uuid:11111111-1111-4111-8111-111111111111",
+                  "resource": { "resourceType": "Patient", "id": "11111111-1111-4111-8111-111111111111" },
+                  "request": { "method": "POST", "url": "Patient" }
+                },
+                {
+                  "fullUrl": "Observation/o1",
+                  "resource": {
+                    "resourceType": "Observation",
+                    "id": "o1",
+                    "subject": { "reference": "urn:uuid:11111111-1111-4111-8111-111111111111" },
+                    "focus": [ { "reference": "Patient/11111111-1111-4111-8111-111111111111" } ]
+                  },
+                  "request": { "method": "PUT", "url": "Observation/o1" }
+                }
+              ]
+            }
+            """;
+
+        var isolated = IsolateCopy(bundle, "aaaa1111");
+
+        isolated.Json.Should().Contain("urn:uuid:11111111-1111-4111-8111-111111111111");
+        isolated.Json.Should().NotContain("urn:uuid:aaaa1111");
+        isolated.Json.Should().Contain("Patient/aaaa1111-11111111-1111-4111-8111-111111111111");
+    }
+
+    [Fact]
+    public void A_conditional_import_becomes_a_put_of_the_scoped_id()
+    {
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "type": "transaction",
+              "entry": [
+                {
+                  "fullUrl": "Patient/p1",
+                  "resource": { "resourceType": "Patient", "id": "p1" },
+                  "request": {
+                    "method": "POST",
+                    "url": "Patient?identifier=http://example|1",
+                    "ifNoneExist": "identifier=http://example|1"
+                  }
+                }
+              ]
+            }
+            """;
+
+        var isolated = IsolateCopy(bundle, "aaaa1111");
+
+        isolated.Json.Should().Contain("\"method\":\"PUT\"");
+        isolated.Json.Should().Contain("\"url\":\"Patient/aaaa1111-p1\"");
+        isolated.Json.Should().NotContain("ifNoneExist");
+        isolated.Json.Should().NotContain("identifier=http://example|1");
+    }
+
+    [Fact]
+    public void A_conditional_import_without_a_resource_id_is_rejected()
+    {
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "type": "transaction",
+              "entry": [
+                {
+                  "fullUrl": "Patient/p1",
+                  "resource": { "resourceType": "Patient", "id": "p1" },
+                  "request": { "method": "PUT", "url": "Patient/p1" }
+                },
+                {
+                  "resource": { "resourceType": "Observation" },
+                  "request": { "method": "POST", "url": "Observation", "ifNoneExist": "identifier=http://example|1" }
+                }
+              ]
+            }
+            """;
+
+        var act = () => IsolateCopy(bundle, "aaaa1111");
+
+        act.Should().Throw<InvalidOperationException>()
+            .WithMessage("*conditional import needs a resource id*");
+    }
+
+    [Fact]
+    public void An_absolute_reference_on_the_selected_server_is_rewritten()
+    {
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "type": "transaction",
+              "entry": [
+                {
+                  "fullUrl": "Patient/p1",
+                  "resource": { "resourceType": "Patient", "id": "p1" },
+                  "request": { "method": "PUT", "url": "Patient/p1" }
+                },
+                {
+                  "fullUrl": "Observation/o1",
+                  "resource": {
+                    "resourceType": "Observation",
+                    "id": "o1",
+                    "subject": { "reference": "https://ehr.example/fhir/Patient/p1/_history/4" },
+                    "basedOn": [ { "reference": "https://other.example/fhir/Patient/p1" } ]
+                  },
+                  "request": { "method": "PUT", "url": "Observation/o1" }
+                }
+              ]
+            }
+            """;
+
+        var isolated = IsolateCopy(bundle, "aaaa1111", "https://ehr.example/fhir");
+
+        isolated.Json.Should().Contain("https://ehr.example/fhir/Patient/aaaa1111-p1");
+        isolated.Json.Should().NotContain("_history");
+        isolated.Json.Should().Contain("https://other.example/fhir/Patient/p1");
+        isolated.Json.Should().NotContain("https://other.example/fhir/Patient/aaaa1111-p1");
+    }
+
+    [Fact]
+    public void The_last_claimant_expunges_a_path_the_creating_run_had_to_leave()
+    {
+        var registry = new SharedEhrWorkRegistry();
+        var runA = Guid.NewGuid();
+        var runB = Guid.NewGuid();
+        registry.Begin(runA, "http://ehr.example/fhir", "10001");
+        registry.Begin(runB, "http://ehr.example/fhir", "10002");
+        registry.Claim(runA, ["Patient/shared"]);
+        registry.Claim(runB, ["Patient/shared"]);
+
+        var reserved = registry.ReserveCleanup(
+            runA, ["Patient/shared"], "10001", cleaningPaths: true, cleaningFacility: false);
+        reserved.SafePaths.Should().BeEmpty();
+        registry.DeferExpunge(runA, ["Patient/shared"]);
+
+        registry.TakeDeferredExpunge(runB).Should().BeEmpty();
+        registry.Release(runA).Should().BeEmpty();
+        registry.TakeDeferredExpunge(runB).Should().Equal("Patient/shared");
+        registry.Release(runB).Should().BeEmpty();
+
+        var cancelled = new SharedEhrWorkRegistry();
+        var creator = Guid.NewGuid();
+        var holder = Guid.NewGuid();
+        cancelled.Begin(creator, "http://ehr.example/fhir", "10001");
+        cancelled.Begin(holder, "http://ehr.example/fhir", "10002");
+        cancelled.Claim(creator, ["Patient/shared"]);
+        cancelled.Claim(holder, ["Patient/shared"]);
+        cancelled.DeferExpunge(creator, ["Patient/shared"]);
+        cancelled.Release(creator).Should().BeEmpty();
+        cancelled.Release(holder).Should().Equal("Patient/shared");
     }
 
     [Fact]
@@ -730,7 +916,10 @@ public class ParallelRunSafetyTests
         throw new InvalidOperationException(resourceType);
     }
 
-    private static (string PatientId, string Json, IReadOnlyList<string> Paths) IsolateCopy(string bundle, string runTag)
+    private static (string PatientId, string Json, IReadOnlyList<string> Paths) IsolateCopy(
+        string bundle,
+        string runTag,
+        string? fhirBaseUrl = null)
     {
         var imported = new ImportedPatientInput
         {
@@ -738,7 +927,7 @@ public class ParallelRunSafetyTests
             PatientId = "pat-1",
             BundleJson = bundle
         };
-        var paths = ImportedResourceRunScope.Isolate(imported, runTag);
+        var paths = ImportedResourceRunScope.Isolate(imported, runTag, fhirBaseUrl);
         return (imported.PatientId, imported.BundleJson!, paths);
     }
 

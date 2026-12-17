@@ -18,6 +18,7 @@ public sealed class ReportBatchAntiforgeryAnonymousTests : IClassFixture<BearerO
     [Theory]
     [InlineData("POST", "/api/report-batches")]
     [InlineData("POST", "/api/report-batches/11111111-1111-1111-1111-111111111111/cancel")]
+    [InlineData("PUT", "/api/report-batch-settings")]
     public async Task Anonymous_post_without_a_token_is_rejected_and_a_token_reaches_the_action(string method, string path)
     {
         using var missing = await _host.Client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));
@@ -43,6 +44,9 @@ public sealed class ReportBatchAntiforgeryAnonymousTests : IClassFixture<BearerO
         Method(nameof(ReportBatchesApiController.Cancel))
             .GetCustomAttribute<ValidateAntiForgeryUnlessApiBearerAttribute>()
             .Should().NotBeNull();
+        typeof(ReportBatchSettingsApiController).GetMethod(nameof(ReportBatchSettingsApiController.Put))!
+            .GetCustomAttribute<ValidateAntiForgeryUnlessApiBearerAttribute>()
+            .Should().NotBeNull();
     }
 
     private static MethodInfo Method(string name) =>
@@ -58,16 +62,17 @@ public sealed class ReportBatchAntiforgeryBearerTests : IClassFixture<BearerOnAn
     public ReportBatchAntiforgeryBearerTests(BearerOnAnonymousHost host) => _host = host;
 
     [Theory]
-    [InlineData("/api/report-batches")]
-    [InlineData("/api/report-batches/11111111-1111-1111-1111-111111111111/cancel")]
-    public async Task A_bearer_caller_does_not_need_an_antiforgery_token(string path)
+    [InlineData("POST", "/api/report-batches")]
+    [InlineData("POST", "/api/report-batches/11111111-1111-1111-1111-111111111111/cancel")]
+    [InlineData("PUT", "/api/report-batch-settings")]
+    public async Task A_bearer_caller_does_not_need_an_antiforgery_token(string method, string path)
     {
-        using var anonymous = await _host.Client.PostAsync(path, null);
+        using var anonymous = await _host.Client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));
         anonymous.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
         using var caller = _host.CreatePlainClient();
         _host.Authorize(caller, "api://link-ui-test");
-        using var accepted = await caller.PostAsync(path, null);
+        using var accepted = await caller.SendAsync(new HttpRequestMessage(new HttpMethod(method), path));
         accepted.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
     }
 }

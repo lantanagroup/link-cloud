@@ -2,7 +2,7 @@
 
 Cases for concurrent report generation on one EHR system, and for one launch that runs reports on more than one EHR system. The product behavior is on `feature/LEGLINK-1717-concurrent-report-generation`. This pass is branch `nm/LEGLINK-1761-qa-test-cases`.
 
-An EHR system is a named FHIR base URL and its auth. The concurrency cap is an in-app setting (default 2, allowed 1 through 8). A launch may lower that cap for its batches. It cannot raise it. The settings page at `/Automation/ReportBatches` is the only place that saves a new cap.
+An EHR system is a named FHIR base URL and its auth. The concurrency cap is an in-app setting (default 2, allowed 1 through 8). Open batches share one ceiling, the highest cap among them, so a cap of N is at most N report runs in flight across Link.UI. A batch stores the cap it started with and will not run more than that. A launch may lower that cap for its batches. It cannot raise it. A saved change applies to batches started afterward. The settings page at `/Automation/ReportBatches` is the only place that saves a new cap. One process owns an open batch while its 30-second lease is unexpired. Startup recovery skips a live foreign lease. FHIR resource claims stay in this process, so two Link.UI replicas must not both execute runs.
 
 ## Unit execution
 
@@ -18,7 +18,7 @@ These tests use an in-memory batch store and a fake run manager. They do not sta
 | --- | --- | --- | --- |
 | S1 | Cap defaults to 2. A third run stays queued and starts when a slot frees. | `The_cap_defaults_to_two_until_a_value_is_saved`, `The_queued_run_starts_when_a_slot_frees` | Pass |
 | S2 | A batch may lower the cap and cannot raise it. The saved cap must be 1 through 8. The settings page saves it. | `A_batch_may_lower_the_cap_and_cannot_raise_it`, `The_saved_cap_must_be_from_one_to_eight`, `A_cap_above_the_saved_cap_is_rejected`, `The_settings_api_reads_and_rejects_the_cap`, `The_settings_page_shows_the_default_and_saves_a_new_cap` | Pass |
-| S3 | A saved cap applies to the next batch, not the one already dispatched. | `Saving_the_cap_is_what_the_next_read_returns`, `A_saved_cap_applies_to_the_next_batch_and_not_the_one_already_dispatched` | Pass |
+| S3 | A saved cap applies to the next batch, not the one already dispatched. Open batches share the highest cap as one ceiling. | `Saving_the_cap_is_what_the_next_read_returns`, `A_saved_cap_applies_to_the_next_batch_and_not_the_one_already_dispatched` | Pass |
 | S4 | Copies repeat each selected scenario. Each copy is its own run. | `Starting_a_batch_repeats_each_scenario_and_keeps_the_lowered_cap` | Pass |
 | S5 | One batch mixes an ad-hoc scenario and a scheduled scenario. Regenerate is grouped with scheduled. | `The_launch_page_defaults_copies_to_one_and_concurrency_to_the_saved_cap`, `Starting_a_batch_repeats_each_scenario_and_keeps_the_lowered_cap` | Pass |
 | S6 | A second metrics run in the same batch waits. A metrics refusal from outside fails that item only. A normal run is still allowed. | `A_metrics_run_in_the_batch_waits_for_the_batches_own_metrics_run`, `A_metrics_refusal_from_outside_the_batch_fails_that_item_only`, `A_second_metrics_run_is_blocked_and_a_normal_run_is_not` | Pass |
@@ -27,7 +27,7 @@ These tests use an in-memory batch store and a fake run manager. They do not sta
 | S9 | Restart does not resume an in-flight run. It starts an item that never started. A finished run stays finished. If startup recovery already cancelled the run, the batch item still says it was interrupted by the restart. | `Restart_does_not_resume_an_in_flight_run_and_does_start_one_that_never_started`, `Restart_keeps_a_run_that_already_finished`, `Restart_keeps_interrupted_when_startup_recovery_already_cancelled_the_run` | Pass |
 | S10 | Two runs on one EHR get different facilities. One success cleanup does not expunge the other run's creates. Two names on the same base URL share that hold. | `Two_runs_on_the_same_ehr_get_different_facilities`, `One_runs_success_cleanup_does_not_expunge_the_other_runs_imported_resources`, `Cleanup_keeps_a_tracked_create_another_run_on_the_same_ehr_still_claims`, `Two_named_ehr_systems_keep_separate_runs_and_the_same_endpoint_stays_protected` | Pass |
 | M1 | Two EHRs start together under one LaunchId. Neither batch waits on the other. | `Two_EHRs_keep_their_own_scenarios_and_open_one_launch`, `A_launch_starts_one_batch_per_EHR_without_waiting` | Pass |
-| M2 | Each EHR keeps its own scenarios, copies, and cap. | `Two_EHRs_keep_their_own_scenarios_and_open_one_launch` | Pass |
+| M2 | Each EHR keeps its own scenarios, copies, and cap. In-flight runs still share the highest cap. | `Two_EHRs_keep_their_own_scenarios_and_open_one_launch` | Pass |
 | M3 | A checked EHR that is not ready blocks the launch and creates nothing. An unchecked one does not. | `A_not_ready_EHR_blocks_the_whole_launch`, `An_unchecked_EHR_that_is_not_ready_does_not_block_the_launch` | Pass |
 | M4 | Cancel one EHR leaves the other running. Cancel launch cancels every open batch. | `Cancelling_one_EHR_leaves_the_other_running`, `Cancelling_the_launch_cancels_every_open_EHR` | Pass |
 | M5 | The launch page sums pending, in progress, completed, failed, and cancelled, and groups rows by EHR. | `Two_EHRs_keep_their_own_scenarios_and_open_one_launch`, `Cancelling_the_launch_cancels_every_open_EHR` | Pass |
@@ -40,7 +40,7 @@ Preconditions for S1–S10: the automation engine is ready, one EHR is configure
 
 - S1. Save no cap, or clear it. Start three runs. Expected: two are in progress, the third is pending, and the third starts when one of the first two finishes.
 - S2. On the launch form, set max concurrent runs above the saved cap. Expected: the launch is rejected and no batch is stored. On the settings page, save 0 and save 9. Expected: both are rejected. Save 4. Expected: the page says new batches use a cap of 4.
-- S3. Start a batch at cap 2, then save cap 4, then start another batch. Expected: the first batch still runs at 2. The second uses 4.
+- S3. Start a batch at cap 2, then save cap 4, then start another batch. Expected: the first batch still runs at most 2. The second stores 4. Together they keep at most 4 runs in flight.
 - S4. Select two scenarios and set copies to 2. Expected: the batch items are scenario A, A, B, B, and each item gets its own run.
 - S5. Select one ad-hoc scenario and one scheduled scenario in the same launch. Expected: both are in the one batch. A regenerate scenario is listed under Scheduled.
 - S6. Put two metrics scenarios in one batch. Expected: the second stays pending until the first metrics run finishes. Start a metrics run, then a batch whose next item is metrics while another metrics run is already active outside the batch. Expected: that item fails and the other items still run. A non-metrics run is accepted while a metrics run is active.
@@ -54,7 +54,7 @@ Preconditions for S1–S10: the automation engine is ready, one EHR is configure
 Preconditions for M1–M7: two EHR systems with different base URLs, plus the single-EHR preconditions. The launch form is `/Automation/ReportBatches/Launch`. One launch writes one batch per selected EHR and ties them with a LaunchId. The combined page is `/Automation/ReportBatches/Launches/{launchId}`.
 
 - M1. Check two EHRs and start the launch. Expected: two batches, one LaunchId, and both start without waiting for each other.
-- M2. Give each EHR its own scenario, its own copies, and its own cap at or below the saved cap. Expected: the batches keep those lists and caps. There is no launch-wide cap.
+- M2. Give each EHR its own scenario, its own copies, and its own cap at or below the saved cap. Expected: each batch keeps its own list and its own cap. Open batches share one ceiling, the highest of those caps.
 - M3. Check an EHR whose metadata probe is not ready, and check a ready one. Expected: nothing is created, and the error names the EHR that is not ready. Uncheck the EHR that is not ready and start again. Expected: only the ready EHR starts.
 - M4. On the combined page, cancel one EHR. Expected: that batch is cancelled and the other stays open. Cancel the launch. Expected: every still-open batch is cancelled.
 - M5. Open the combined page while both batches are running. Expected: the header sums pending, in progress, completed, failed, and cancelled across the launch, and the body is one group per EHR.
