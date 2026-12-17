@@ -235,7 +235,7 @@ public sealed class FacilityReportRow
     public bool CanCleanUp { get; init; }
     /// <summary>Deleted and restorable. A deleted row that is not restorable shows Restore disabled.</summary>
     public bool CanRestore { get; init; }
-    public bool CanDownload { get; init; }
+    public string? DownloadBlockedReason { get; init; }
     public bool IsTest { get; set; }
 
     /// <summary>Org id and name when known. The facility id when the lookup has no org id.</summary>

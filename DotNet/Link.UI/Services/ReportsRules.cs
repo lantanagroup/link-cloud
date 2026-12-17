@@ -1,5 +1,7 @@
 using System.Text.Json;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Extensions;
+using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using Link.UI.Models;
 
@@ -24,8 +26,23 @@ public static class ReportsRules
     public static readonly int[] LogPageSizes = [10, 20, 50];
     public static readonly int[] IssuePageSizes = [10, 25, 50, 100];
 
-    public static bool CanDownload(bool deleted, string? payloadRootUri) =>
-        !deleted && !string.IsNullOrWhiteSpace(payloadRootUri);
+    public static string? ClinicalDataDownloadBlockedReason(ReportRetentionStatus retentionStatus) =>
+        retentionStatus.ClinicalDataUnavailableDetail() is { } detail ? $"Unavailable: {detail}" : null;
+
+    public static string? ReportDownloadBlockedReason(ReportScheduleApiModel schedule)
+    {
+        if (ClinicalDataDownloadBlockedReason(schedule.RetentionStatus) is { } retentionReason)
+            return retentionReason;
+        if (!ReportProgressService.IsTerminal(schedule.Status))
+            return "Unavailable: this report has not completed.";
+        return schedule.IsDeleted == true ? "Unavailable: this report has been deleted." : null;
+    }
+
+    public static string? PatientBundleBlockedReason(ReportRetentionStatus retentionStatus, SubmissionStatus? status) =>
+        ClinicalDataDownloadBlockedReason(retentionStatus)
+        ?? (status is SubmissionStatus.Submitted or SubmissionStatus.NotSubmitted
+            ? null
+            : "Unavailable: this report entry has not completed.");
 
     public static int ClampLogPageSize(int pageSize) =>
         LogPageSizes.Contains(pageSize) ? pageSize : DefaultLogPageSize;

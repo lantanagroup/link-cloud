@@ -24,6 +24,7 @@ WORKDIR /src
 COPY ["Directory.Packages.props", "./"]
 COPY ["DotNet/Shared/Shared.csproj", "DotNet/Shared/"]
 COPY ["DotNet/Link.Authorization/Link.Authorization.csproj", "DotNet/Link.Authorization/"]
+COPY ["DotNet/LinkSdk/LinkSdk.csproj", "DotNet/LinkSdk/"]
 COPY ["DotNet/Submission.Data/Submission.Data.csproj", "DotNet/Submission.Data/"]
 COPY ["DotNet/Submission/Submission.csproj", "DotNet/Submission/"]
 RUN --mount=type=cache,id=nuget,sharing=locked,target=/root/.nuget/packages \
@@ -31,6 +32,7 @@ RUN --mount=type=cache,id=nuget,sharing=locked,target=/root/.nuget/packages \
 
 COPY ["DotNet/Shared/", "DotNet/Shared/"]
 COPY ["DotNet/Link.Authorization/", "DotNet/Link.Authorization/"]
+COPY ["DotNet/LinkSdk/", "DotNet/LinkSdk/"]
 COPY ["DotNet/Submission.Data/", "DotNet/Submission.Data/"]
 COPY ["DotNet/Submission/", "DotNet/Submission/"]
 

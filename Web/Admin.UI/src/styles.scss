@@ -15,9 +15,14 @@ body { background-color: #F5F5F5; margin: 0; font-family: Roboto, "Helvetica Neu
 
 // A disabled action has to look unavailable, not only do nothing when clicked. Here rather than in
 // styles/core.scss, which most component stylesheets import and would each carry a copy of.
-.link-button:disabled {
+.link-button:disabled,
+a.link-button[aria-disabled='true'] {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+a.link-button[aria-disabled='true'] {
+  filter: grayscale(1);
 }
 
 $color-variants: primary, secondary, tertiary, error, success, warning;

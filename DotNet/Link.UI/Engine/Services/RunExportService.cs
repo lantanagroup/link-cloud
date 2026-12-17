@@ -712,8 +712,8 @@ public sealed class RunExportService : IRunExportService
             {
                 await using (var file = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, FileOptions.Asynchronous))
                 {
-                    var result = await _submissionClient.CopySubmissionAsync(
-                        run.FacilityId, run.ReportId, file, external: false, cancellationToken: ct);
+                    var result = await _submissionClient.CopyDiagnosticSubmissionAsync(
+                        run.FacilityId, run.ReportId, file, ct);
                     if (!result.IsSuccess)
                         return false;
                 }

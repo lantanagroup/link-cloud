@@ -129,6 +129,8 @@ public sealed class ReportsController : Controller
         if (result.Succeeded || Response.HasStarted)
             return new EmptyResult();
 
+        Response.ContentType = null;
+        Response.Headers.Remove("Content-Disposition");
         TempData["Error"] = result.Message;
         return RedirectToAction("Report", "Tenants", new { id = facilityId, reportId });
     }
