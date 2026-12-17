@@ -16,12 +16,12 @@ public sealed class EhrSystemsApiController(EhrSystemCatalog catalog, EhrSystemR
     [HttpGet("readiness")]
     public async Task<IActionResult> Readiness(CancellationToken cancellationToken)
     {
-        var records = new List<EhrReadinessResult>(catalog.Systems.Count);
-        foreach (var system in catalog.Systems)
+        var systems = catalog.Systems;
+        var records = new EhrReadinessResult[systems.Count];
+        await Task.WhenAll(systems.Select(async (system, index) =>
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            records.Add(await readiness.CheckAsync(system, cancellationToken));
-        }
+            records[index] = await readiness.CheckAsync(system, cancellationToken);
+        }));
 
         return Ok(new { records });
     }

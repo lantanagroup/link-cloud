@@ -275,6 +275,51 @@ public class ParallelRunSafetyTests
     }
 
     [Fact]
+    public void A_post_of_a_scoped_resource_becomes_a_put()
+    {
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "type": "transaction",
+              "entry": [
+                {
+                  "resource": { "resourceType": "Patient", "id": "p1" },
+                  "request": { "method": "POST", "url": "Patient" }
+                }
+              ]
+            }
+            """;
+
+        var isolated = IsolateCopy(bundle, "aaaa1111");
+
+        isolated.Json.Should().Contain("\"method\":\"PUT\"");
+        isolated.Json.Should().Contain("\"url\":\"Patient/aaaa1111-p1\"");
+        isolated.Json.Should().NotContain("\"method\":\"POST\"");
+    }
+
+    [Fact]
+    public void A_post_without_a_resource_id_stays_a_post()
+    {
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "type": "transaction",
+              "entry": [
+                {
+                  "resource": { "resourceType": "Patient" },
+                  "request": { "method": "POST", "url": "Patient" }
+                }
+              ]
+            }
+            """;
+
+        var isolated = IsolateCopy(bundle, "aaaa1111");
+
+        isolated.Json.Should().Contain("\"method\": \"POST\"");
+        isolated.Json.Should().Contain("\"url\": \"Patient\"");
+    }
+
+    [Fact]
     public void A_conditional_import_without_a_resource_id_is_rejected()
     {
         const string bundle = """

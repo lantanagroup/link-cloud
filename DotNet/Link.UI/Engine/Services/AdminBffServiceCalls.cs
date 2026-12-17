@@ -47,6 +47,25 @@ public static class BackgroundServiceCallScope
         return new Restore(previous);
     }
 
+    /// <summary>
+    /// Runs <paramref name="work"/> later on whatever async flow calls it,
+    /// still inside the scope that is current now. Deferred cleanup runs on
+    /// the provisioning request, which would otherwise forward that request's cookie.
+    /// </summary>
+    public static Func<Task> Preserve(Func<Task> work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        var initiator = Current;
+        if (initiator is null)
+            return work;
+
+        return async () =>
+        {
+            using var scope = Begin(initiator);
+            await work();
+        };
+    }
+
     private sealed class Restore(AutomationRunInitiator? previous) : IDisposable
     {
         private bool _done;

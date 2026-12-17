@@ -9,8 +9,11 @@ using FluentAssertions;
 using LantanaGroup.Automation.Configuration;
 using LantanaGroup.Link.Automation.Link.Configuration;
 using LantanaGroup.Link.Automation.Link.Models;
+using Link.UI.Controllers.Api;
 using Link.UI.Services;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Http;
 using Microsoft.Extensions.Options;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
@@ -362,6 +365,23 @@ public class EhrSystemTests
     }
 
     [Fact]
+    public async Task Readiness_probes_the_configured_systems_together()
+    {
+        var catalog = Catalog(
+            Entry("local", "https://ehr.example/fhir", null, isDefault: true),
+            Entry("clinic", "https://clinic.example/fhir", null, isDefault: false));
+        using var handler = new OverlapHandler(expected: 2);
+        var controller = new EhrSystemsApiController(
+            catalog,
+            new EhrSystemReadinessChecker(new OneHandlerFactory(handler)));
+
+        var result = await controller.Readiness(CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>();
+        handler.SawPeer.Should().Be(2);
+    }
+
+    [Fact]
     public void Committed_link_ui_settings_name_the_local_endpoint_and_hold_no_secrets()
     {
         var root = RepoRoot();
@@ -533,5 +553,31 @@ public class EhrSystemTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             Task.FromResult(respond(request));
+    }
+
+    private sealed class OneHandlerFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
+    }
+
+    private sealed class OverlapHandler(int expected) : HttpMessageHandler
+    {
+        private int _entered;
+        private int _sawPeer;
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int SawPeer => _sawPeer;
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            if (Interlocked.Increment(ref _entered) == expected)
+                _release.TrySetResult();
+
+            await _release.Task.WaitAsync(TimeSpan.FromSeconds(2), cancellationToken);
+            Interlocked.Increment(ref _sawPeer);
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
     }
 }

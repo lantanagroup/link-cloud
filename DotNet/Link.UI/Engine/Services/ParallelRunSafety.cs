@@ -359,8 +359,10 @@ internal static class ImportedResourceRunScope
 
     /// <summary>
     /// A conditional create or update names a search, not this run's id.
-    /// Turn it into an unconditional PUT of the scoped resource, or reject it
-    /// when the entry has no resource id to scope.
+    /// A POST of a resource that already has an id would let the server assign
+    /// a different one, so references to the scoped id would miss. Both become
+    /// an unconditional PUT of the scoped resource. A conditional entry with no
+    /// resource id is rejected. A POST with no id stays a POST.
     /// </summary>
     private static void NormalizeRequest(
         JsonObject obj,
@@ -388,6 +390,16 @@ internal static class ImportedResourceRunScope
         var conditional = !string.IsNullOrWhiteSpace(ifNoneExist) || url?.Contains('?') == true;
         if (!conditional)
         {
+            var method = StringProperty(request, "method");
+            if (scopedPath is not null
+                && string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase))
+            {
+                request["method"] = "PUT";
+                request["url"] = scopedPath;
+                request.Remove("ifNoneExist");
+                return;
+            }
+
             ReplaceStringProperty(request, "url", replacementTokens, ownedAbsolute, fhirBaseUrl);
             ReplaceStringProperty(request, "ifNoneExist", replacementTokens, ownedAbsolute, fhirBaseUrl);
             return;

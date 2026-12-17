@@ -124,8 +124,10 @@ public sealed class ReportBatchDispatcher : IHostedService
                 launchingUser,
                 cancellationToken);
             await _batches.InsertAsync(batch, cancellationToken);
-            var peers = await ActivePeersAsync(batch, cancellationToken);
-            await DispatchOneAsync(batch, peers, cancellationToken);
+            // The batch is saved. A disconnected caller must not cancel this start
+            // or leave an attempt the next pass marks failed. Host shutdown still stops it.
+            var peers = await ActivePeersAsync(batch, _stop.Token);
+            await DispatchOneAsync(batch, peers, _stop.Token);
             _logger.LogInformation(
                 "Started report batch {BatchId} on {EhrSystem} with {RunCount} runs at cap {Cap}.",
                 batch.BatchId,

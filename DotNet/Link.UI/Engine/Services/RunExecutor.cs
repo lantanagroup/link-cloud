@@ -2078,10 +2078,13 @@ internal sealed class RunExecutor
 
     private async Task DeferRunScopeAsync(Guid runId, Func<Task> work)
     {
+        // The callback runs on the provisioning request. Keep this run's scope
+        // so cleanup uses the system token for the initiator, not that request's cookie.
+        var scoped = BackgroundServiceCallScope.Preserve(work);
         // A test double may return a null task. Run the work here so it is not dropped.
-        var pending = _liveInjector.DeferUntilProvisioningStopsAsync(runId, work);
+        var pending = _liveInjector.DeferUntilProvisioningStopsAsync(runId, scoped);
         if (pending == null)
-            await work();
+            await scoped();
         else
             await pending;
     }

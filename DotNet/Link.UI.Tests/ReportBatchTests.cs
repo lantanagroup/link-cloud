@@ -534,6 +534,22 @@ public class ReportBatchTests
     }
 
     [Fact]
+    public async Task A_disconnect_after_the_batch_is_saved_still_starts_the_run()
+    {
+        var harness = Harness();
+        using var cts = new CancellationTokenSource();
+        harness.Batches.AfterInsert = () => cts.Cancel();
+
+        var batch = await harness.Dispatcher.StartBatchAsync("local", Ids(harness, 1), null, cts.Token);
+
+        batch.Items.Should().ContainSingle();
+        batch.Items[0].Status.Should().Be(ReportBatchItemStatus.Running);
+        batch.Items[0].RunId.Should().NotBeNull();
+        batch.Items[0].StartAttemptId.Should().BeNull();
+        batch.Items[0].Error.Should().BeNull();
+    }
+
+    [Fact]
     public void The_batch_gateway_reads_run_status_without_the_run_logs()
     {
         var gateway = File.ReadAllText(RepoFile("DotNet/Link.UI/Services/ReportBatches/AutomationRunManagerBatchGateway.cs"));
@@ -778,6 +794,21 @@ public class ReportBatchTests
         var partialCancel = await BatchPage(controller, mixedCancel.BatchId);
         partialCancel.Status.Should().Be(ReportBatchDisplay.Partial);
         partialCancel.PillClass.Should().Be("au-badge-warning");
+
+        var storedCancel = ClosedBatch("local", ReportBatchItemStatus.Succeeded, ReportBatchItemStatus.Cancelled);
+        storedCancel.Status = ReportBatchStatus.Cancelled;
+        var storedAllCancel = ClosedBatch("sandbox", ReportBatchItemStatus.Cancelled, ReportBatchItemStatus.Cancelled);
+        storedAllCancel.Status = ReportBatchStatus.Cancelled;
+        await batches.InsertAsync(storedCancel);
+        await batches.InsertAsync(storedAllCancel);
+
+        var rolled = await BatchPage(controller, storedCancel.BatchId);
+        rolled.Status.Should().Be(ReportBatchDisplay.Partial);
+        rolled.PillClass.Should().Be("au-badge-warning");
+
+        var allStopped = await BatchPage(controller, storedAllCancel.BatchId);
+        allStopped.Status.Should().Be(ReportBatchDisplay.Cancelled);
+        allStopped.PillClass.Should().Be("au-badge-warning");
 
         var history = await controller.History(CancellationToken.None);
         var rows = history.Should().BeOfType<ViewResult>()
@@ -1198,6 +1229,8 @@ public class ReportBatchTests
 
         public int FailInsertNumber { get; set; }
 
+        public Action? AfterInsert { get; set; }
+
         private int _inserts;
 
         public Task EnsureIndexesAsync(CancellationToken cancellationToken = default)
@@ -1210,6 +1243,7 @@ public class ReportBatchTests
                 throw new IOException("insert failed");
 
             _batches[batch.BatchId] = Clone(batch);
+            AfterInsert?.Invoke();
             return Task.CompletedTask;
         }
 
@@ -1347,6 +1381,7 @@ public class ReportBatchTests
             AutomationRunInitiator? initiator = null,
             CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (request.ScenarioId is Guid scenarioId && FailScenarioIds.Contains(scenarioId))
                 throw new InvalidOperationException("start failed");
 

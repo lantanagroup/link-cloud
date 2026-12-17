@@ -120,9 +120,11 @@ public class AutomationRunManager : IAutomationRunManager
         await _parallelRunGate.WaitAsync(cancellationToken);
         try
         {
-            if (ParallelRunSafety.BlocksMetricsStart(
-                    options.IsMetricsRun,
-                    await AnotherMetricsRunIsOngoingAsync(cancellationToken)))
+            // Only a Metrics run can be refused, so a normal start does not load every active run.
+            var anotherMetrics = false;
+            if (options.IsMetricsRun)
+                anotherMetrics = await AnotherMetricsRunIsOngoingAsync(cancellationToken);
+            if (ParallelRunSafety.BlocksMetricsStart(options.IsMetricsRun, anotherMetrics))
             {
                 throw new InvalidOperationException(ParallelRunSafety.MetricsRunBlockedMessage);
             }
