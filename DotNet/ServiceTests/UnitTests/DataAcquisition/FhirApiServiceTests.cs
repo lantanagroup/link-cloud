@@ -409,6 +409,58 @@ public class FhirApiServiceTests
     }
 
     [Fact]
+    public async Task ExecuteSearch_RecordsTheCachedResourceTypeBeforeWritingTheCacheKey()
+    {
+        // The log's resource ids are saved only when the whole acquisition succeeds. Recording each page's types
+        // first means a purge still finds the key when a later page fails.
+        var events = new List<string>();
+        var searchFhirCommand = new Mock<ISearchFhirCommand>();
+        var resourceCache = new Mock<IResourceCache>();
+        resourceCache
+            .Setup(x => x.AppendResourcesAsync(
+                It.IsAny<string>(), It.IsAny<List<DomainResource>>(), It.IsAny<ResourceType>(), It.IsAny<CancellationToken>()))
+            .Callback<string, List<DomainResource>, ResourceType, CancellationToken>((key, _, _, _) => events.Add($"write {key}"))
+            .Returns(System.Threading.Tasks.Task.CompletedTask);
+        var logManager = new Mock<IDataAcquisitionLogManager>();
+        logManager
+            .Setup(x => x.RecordCachedResourceTypesAsync(It.IsAny<long>(), It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>()))
+            .Callback<long, IEnumerable<string>, CancellationToken>((_, types, _) => events.Add($"record {string.Join(",", types)}"))
+            .Returns(System.Threading.Tasks.Task.CompletedTask);
+
+        var service = new FhirApiService(
+            new Mock<IReferenceResourcesManager>().Object,
+            new Mock<IReferenceResourcesQueries>().Object,
+            searchFhirCommand.Object,
+            new Mock<IReadFhirCommand>().Object,
+            new Mock<ILogger<FhirApiService>>().Object,
+            resourceCache.Object,
+            CreateLocationMappingService(),
+            logManager: logManager.Object);
+
+        var bundle = new Bundle
+        {
+            Entry = new List<Bundle.EntryComponent>
+            {
+                new Bundle.EntryComponent { Resource = new Patient { Id = "p1" } },
+                new Bundle.EntryComponent { Resource = new OperationOutcome { Id = "o1" } }
+            }
+        };
+        searchFhirCommand.Setup(x => x.ExecuteAsync(It.IsAny<SearchFhirCommandRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(GetBundleAsync(bundle));
+
+        var log = new DataAcquisitionLogModel
+        {
+            Id = 42, FacilityId = "123", CorrelationId = "c1", ScheduledReport = new ScheduledReport(), ReportableEvent = ReportableEvent.Adhoc
+        };
+        var fhirQuery = new FhirQueryModel { IsReference = false, ResourceReferenceTypes = new List<ResourceReferenceTypeModel>() };
+
+        await service.ExecuteSearch(log, fhirQuery, new FhirQueryConfigurationModel { FhirServerBaseUrl = "http://test" }, ResourceType.Patient);
+
+        Assert.Equal(["record Patient", "write c1:Patient"], events);
+        logManager.Verify(x => x.RecordCachedResourceTypesAsync(42, It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task ExecuteSearch_UsesLocationMappingServiceEncounterFilter()
     {
         // Arrange

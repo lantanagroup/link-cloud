@@ -590,8 +590,8 @@ public class LogController : Controller
     /// Soft delete all data acquisition log entries for a facility.
     /// </summary>
     /// <remarks>
-    /// Once the logs are soft deleted, the resource cache entries of the facility's correlations are removed in
-    /// the background. A cache failure is logged and never fails this call.
+    /// The resource cache is not touched. Once the whole facility delete has succeeded, the caller asks for the
+    /// cache entries to be removed with <c>POST facility/{facilityId}/resource-cache/purge</c>.
     /// </remarks>
     /// <param name="facilityId">The facility ID whose logs should be soft deleted.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -628,8 +628,8 @@ public class LogController : Controller
     /// Soft delete all data acquisition log entries for a report tracking ID.
     /// </summary>
     /// <remarks>
-    /// Once the logs are soft deleted, the resource cache entries of the report's correlations are removed in
-    /// the background. A cache failure is logged and never fails this call.
+    /// The resource cache is not touched. Once the whole report delete has succeeded, the caller asks for the
+    /// cache entries to be removed with <c>POST report/{reportTrackingId}/resource-cache/purge</c>.
     /// </remarks>
     /// <param name="reportTrackingId">The report tracking ID whose logs should be soft deleted.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
@@ -659,6 +659,61 @@ public class LogController : Controller
             _logger.LogWarning(new EventId(LoggingIds.DeleteItem, "SoftDeleteByReportTrackingId"), ex, "An exception occurred while attempting to soft delete logs for report tracking ID {reportTrackingId}", reportTrackingId.Sanitize());
             return Problem(title: "Internal Server Error", statusCode: (int)HttpStatusCode.InternalServerError);
         }
+    }
+
+    /// <summary>
+    /// Remove, in the background, the resource cache entries of a facility's soft-deleted acquisition logs.
+    /// </summary>
+    /// <remarks>
+    /// Removal cannot be undone, so it is not part of the soft delete: call this once everything else in the
+    /// facility delete has succeeded. A correlation that a log which is not soft-deleted still uses is left alone,
+    /// so calling it for a facility that has since been restored removes nothing.
+    /// </remarks>
+    /// <param name="facilityId">The facility ID whose cached resources should be removed.</param>
+    /// <response code="202">The purge was queued.</response>
+    /// <response code="400">If the facility ID is null or empty.</response>
+    /// <response code="503">If the purge could not be queued; the cache entries are left to expire.</response>
+    [HttpPost("facility/{facilityId}/resource-cache/purge")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public IActionResult PurgeResourceCacheByFacility(string facilityId)
+    {
+        if (string.IsNullOrWhiteSpace(facilityId))
+        {
+            return BadRequest("facilityId cannot be null or empty.");
+        }
+
+        return _logManager.RequestResourceCachePurgeByFacility(facilityId.SanitizeAndRemove())
+            ? Accepted()
+            : Problem(title: "The resource cache purge could not be queued", statusCode: StatusCodes.Status503ServiceUnavailable);
+    }
+
+    /// <summary>
+    /// Remove, in the background, the resource cache entries of a report's soft-deleted acquisition logs.
+    /// </summary>
+    /// <remarks>
+    /// Removal cannot be undone, so it is not part of the soft delete: call this once everything else in the
+    /// report delete has succeeded. A correlation that a log which is not soft-deleted still uses is left alone.
+    /// </remarks>
+    /// <param name="reportTrackingId">The report tracking ID whose cached resources should be removed.</param>
+    /// <response code="202">The purge was queued.</response>
+    /// <response code="400">If the report tracking ID is not a GUID.</response>
+    /// <response code="503">If the purge could not be queued; the cache entries are left to expire.</response>
+    [HttpPost("report/{reportTrackingId}/resource-cache/purge")]
+    [ProducesResponseType(StatusCodes.Status202Accepted)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status503ServiceUnavailable)]
+    public IActionResult PurgeResourceCacheByReportTrackingId(string reportTrackingId)
+    {
+        if (string.IsNullOrWhiteSpace(reportTrackingId) || !Guid.TryParse(reportTrackingId.SanitizeAndRemove(), out _))
+        {
+            return BadRequest("reportTrackingId must be a valid GUID.");
+        }
+
+        return _logManager.RequestResourceCachePurgeByReportTrackingId(reportTrackingId.SanitizeAndRemove())
+            ? Accepted()
+            : Problem(title: "The resource cache purge could not be queued", statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 
     /// <summary>

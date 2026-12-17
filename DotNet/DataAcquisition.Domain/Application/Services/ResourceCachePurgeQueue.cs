@@ -3,11 +3,11 @@
 namespace LantanaGroup.Link.DataAcquisition.Domain.Application.Services;
 
 /// <summary>
-/// Hands soft-delete cache purges to the background worker so the soft delete itself never waits on the cache.
+/// Hands resource cache purges to the background worker so the delete that asks for one never waits on the cache.
 /// </summary>
 /// <remarks>
 /// In-process: a request that has not been picked up when the pod stops is lost, and its cache entries are
-/// left to the cache's own expiry. Running the soft delete again re-queues the purge.
+/// left to the cache's own expiry. Requesting the purge again re-queues it.
 /// </remarks>
 public interface IResourceCachePurgeQueue
 {

@@ -38,11 +38,17 @@ public interface IDataAcquisitionLogManager
     Task<List<DataAcquisitionLog>> GetLogsByIdsAsync(List<long> ids, CancellationToken cancellationToken = default);
     Task UpdateAsync(UpdateDataAcquisitionLogModel updateLog, CancellationToken cancellationToken = default);
     Task<int> UpdateStatusBatchAsync(IEnumerable<long> ids, RequestStatus newStatus, bool incrementRetry = false, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Records, before the resources are written, that a log is about to cache resources of these types, so a
+    /// purge finds the cache keys even when the acquisition fails before it saves the log's resource ids.
+    /// </summary>
+    Task RecordCachedResourceTypesAsync(long logId, IEnumerable<string> resourceTypes, CancellationToken cancellationToken = default);
     Task DeleteAsync(long id, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Soft deletes every log for a facility, then queues removal of the resource cache entries of the
-    /// correlations no live log still uses. A cache failure never fails the soft delete.
+    /// Soft deletes every log for a facility. The resource cache is not touched: the caller asks for that with
+    /// <see cref="RequestResourceCachePurgeByFacility"/> once the rest of the facility delete has succeeded.
     /// </summary>
     Task<int> SoftDeleteByFacilityAsync(string facilityId, CancellationToken cancellationToken = default);
 
@@ -53,10 +59,25 @@ public interface IDataAcquisitionLogManager
     Task<int> RestoreByFacilityAsync(string facilityId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Soft deletes every log for a report, then queues removal of the resource cache entries of the
-    /// correlations no live log still uses. A cache failure never fails the soft delete.
+    /// Soft deletes every log for a report. The resource cache is not touched: the caller asks for that with
+    /// <see cref="RequestResourceCachePurgeByReportTrackingId"/> once the rest of the report delete has succeeded.
     /// </summary>
     Task<int> SoftDeleteByReportTrackingIdAsync(string reportTrackingId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Queues removal of the resource cache entries of the correlations behind a facility's soft-deleted logs,
+    /// except those a live log still uses. The purge is irreversible, so it is requested separately from the
+    /// soft delete, after everything that can still roll the soft delete back has succeeded.
+    /// </summary>
+    /// <returns>False when the purge could not be queued, in which case the entries are left to expire.</returns>
+    bool RequestResourceCachePurgeByFacility(string facilityId);
+
+    /// <summary>
+    /// Queues removal of the resource cache entries of the correlations behind a report's soft-deleted logs,
+    /// except those a live log still uses. See <see cref="RequestResourceCachePurgeByFacility"/>.
+    /// </summary>
+    /// <returns>False when the purge could not be queued, in which case the entries are left to expire.</returns>
+    bool RequestResourceCachePurgeByReportTrackingId(string reportTrackingId);
 
     /// <summary>
     /// Restores every soft-deleted log for a report. The cache is not repopulated: restored logs must
@@ -255,8 +276,6 @@ public class DataAcquisitionLogManager : IDataAcquisitionLogManager
         }
         while (updated == SoftDeleteBatchSize);
 
-        RequestResourceCachePurge(ResourceCachePurgeRequest.ForFacility(facilityId));
-
         return totalUpdated;
     }
 
@@ -322,20 +341,44 @@ public class DataAcquisitionLogManager : IDataAcquisitionLogManager
         }
         while (updated == SoftDeleteBatchSize);
 
-        RequestResourceCachePurge(ResourceCachePurgeRequest.ForReport(reportTrackingGuid));
-
         return totalUpdated;
     }
 
+    public bool RequestResourceCachePurgeByFacility(string facilityId)
+    {
+        if (string.IsNullOrWhiteSpace(facilityId))
+        {
+            throw new ArgumentNullException(nameof(facilityId), "Facility ID cannot be null or empty.");
+        }
+
+        return RequestResourceCachePurge(ResourceCachePurgeRequest.ForFacility(facilityId));
+    }
+
+    public bool RequestResourceCachePurgeByReportTrackingId(string reportTrackingId)
+    {
+        if (string.IsNullOrWhiteSpace(reportTrackingId))
+        {
+            throw new ArgumentNullException(nameof(reportTrackingId), "Report tracking ID cannot be null or empty.");
+        }
+
+        if (!Guid.TryParse(reportTrackingId, out var reportTrackingGuid))
+        {
+            throw new ArgumentException("Report tracking ID must be a valid GUID.", nameof(reportTrackingId));
+        }
+
+        return RequestResourceCachePurge(ResourceCachePurgeRequest.ForReport(reportTrackingGuid));
+    }
+
     /// <summary>
-    /// Queues removal of the resource cache entries behind logs that have just been soft deleted.
+    /// Queues removal of the resource cache entries behind soft-deleted logs.
     /// </summary>
     /// <remarks>
-    /// Runs after the soft delete has committed and never throws: the soft delete is the operation the caller
-    /// asked for, and the cache has its own expiry for anything the purge does not remove. Restoring logs does
-    /// not come back here, because it does not repopulate the cache.
+    /// Never throws: the soft delete is the operation the caller asked for, and the cache has its own expiry for
+    /// anything the purge does not remove. A purge that finds a live log on a correlation leaves it alone, so
+    /// requesting one for logs that were restored in the meantime is harmless. Restoring logs does not come
+    /// here, because it does not repopulate the cache.
     /// </remarks>
-    private void RequestResourceCachePurge(ResourceCachePurgeRequest request)
+    private bool RequestResourceCachePurge(ResourceCachePurgeRequest request)
     {
         try
         {
@@ -345,23 +388,27 @@ public class DataAcquisitionLogManager : IDataAcquisitionLogManager
                     "Resource cache purge not queued for {Scope} {Id}: no purge queue is registered. The cache entries are left to expire.",
                     request.Scope,
                     request.Id.SanitizeForLog());
-                return;
+                return false;
             }
 
             if (!_resourceCachePurgeQueue.TryEnqueue(request))
             {
                 _logger.LogWarning(
-                    "Resource cache purge not queued for {Scope} {Id}: the purge queue is full. The cache entries are left to expire; run the soft delete again to queue the purge.",
+                    "Resource cache purge not queued for {Scope} {Id}: the purge queue is full. The cache entries are left to expire; request the purge again to queue it.",
                     request.Scope,
                     request.Id.SanitizeForLog());
+                return false;
             }
+
+            return true;
         }
         catch (Exception ex)
         {
             _logger.LogError(ex,
-                "Failed to queue the resource cache purge for {Scope} {Id}. The soft delete succeeded and the cache entries are left to expire.",
+                "Failed to queue the resource cache purge for {Scope} {Id}. The cache entries are left to expire.",
                 request.Scope,
                 request.Id.SanitizeForLog());
+            return false;
         }
     }
 
@@ -509,6 +556,38 @@ public class DataAcquisitionLogManager : IDataAcquisitionLogManager
     public async Task<List<DataAcquisitionLog>> GetLogsByIdsAsync(List<long> ids, CancellationToken cancellationToken = default)
     {
         return await _database.DataAcquisitionLogRepository.FindAsync(x => ids.Contains(x.Id), cancellationToken);
+    }
+
+    // Types this instance has already recorded, so a log that caches many pages writes each type once.
+    private readonly HashSet<(long LogId, string ResourceType)> _recordedCachedResourceTypes = new();
+
+    public async Task RecordCachedResourceTypesAsync(long logId, IEnumerable<string> resourceTypes, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(resourceTypes);
+
+        foreach (var resourceType in resourceTypes.Where(t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.Ordinal))
+        {
+            if (!_recordedCachedResourceTypes.Add((logId, resourceType)))
+            {
+                continue;
+            }
+
+            try
+            {
+                // HOLDLOCK makes the insert-if-missing safe when two workers cache the same type for a log at once.
+                await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+                    $@"MERGE INTO [DataAcquisitionLogCachedResourceTypes] WITH (HOLDLOCK) AS target
+                       USING (SELECT {logId} AS DataAcquisitionLogId, {resourceType} AS ResourceType) AS source
+                       ON target.DataAcquisitionLogId = source.DataAcquisitionLogId AND target.ResourceType = source.ResourceType
+                       WHEN NOT MATCHED THEN INSERT (DataAcquisitionLogId, ResourceType) VALUES (source.DataAcquisitionLogId, source.ResourceType);",
+                    cancellationToken);
+            }
+            catch
+            {
+                _recordedCachedResourceTypes.Remove((logId, resourceType));
+                throw;
+            }
+        }
     }
 
     public Task<int> UpdateStatusBatchAsync(IEnumerable<long> ids, RequestStatus newStatus, CancellationToken cancellationToken = default)

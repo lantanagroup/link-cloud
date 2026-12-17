@@ -50,6 +50,7 @@ public class DataAcquisitionDbContext : DbContext
     public DbSet<DataAcquisitionLogNote> DataAcquisitionLogNotes { get; set; }
     public DbSet<DataAcquisitionLogResourceId> DataAcquisitionLogResourceIds { get; set; }
     public DbSet<DataAcquisitionLogResourceTypeCount> DataAcquisitionLogResourceTypeCounts { get; set; }
+    public DbSet<DataAcquisitionLogCachedResourceType> DataAcquisitionLogCachedResourceTypes { get; set; }
     public DbSet<ScheduledReportEntity> ScheduledReports { get; set; }
     public DbSet<PendingReferenceId> PendingReferenceIds { get; set; }
 
@@ -209,6 +210,11 @@ public class DataAcquisitionDbContext : DbContext
                     nameof(DataAcquisitionLog.Status),
                     nameof(DataAcquisitionLog.ReportTrackingId));
 
+            // Leads with CorrelationId so the resource cache purge can seek the logs of a page of correlations
+            // (is any still live, and which logs hold their resource types) without scanning other facilities' logs.
+            entity.HasIndex(e => new { e.CorrelationId, e.IsDeleted })
+                .HasDatabaseName("IX_DataAcquisitionLogs_CorrelationId_IsDeleted");
+
             entity.HasIndex(e => new { e.ExecutionDate, e.Id })
                 .IsDescending()
                 .HasDatabaseName("IX_DataAcquisitionLogs_Paging_Default")
@@ -346,6 +352,23 @@ public class DataAcquisitionDbContext : DbContext
                     .IsUnique()
                     .HasDatabaseName("UX_DataAcquisitionLogResourceTypeCounts_Log_ResourceType")
                     .IncludeProperties(e => e.Count);
+            });
+
+            //-------------------DataAcquisitionLogCachedResourceType-------------------
+            // Which resource types a log wrote to the resource cache, so a purge finds the keys of an acquisition
+            // that failed part way. They go with the log.
+            modelBuilder.Entity<DataAcquisitionLogCachedResourceType>(entity =>
+            {
+                entity.Property(e => e.Id).ValueGeneratedOnAdd();
+
+                entity.HasOne(e => e.DataAcquisitionLog)
+                    .WithMany()
+                    .HasForeignKey(e => e.DataAcquisitionLogId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                entity.HasIndex(e => new { e.DataAcquisitionLogId, e.ResourceType })
+                    .IsUnique()
+                    .HasDatabaseName("UX_DataAcquisitionLogCachedResourceTypes_Log_ResourceType");
             });
 
             //-------------------ResourceReferenceType-------------------

@@ -675,6 +675,9 @@ namespace DataAcquisition.Domain.Migrations
                         .HasDatabaseName("IX_DataAcquisitionLogs_FacilityId_IsDeleted")
                         .HasFilter("[IsDeleted] = 1");
 
+                    b.HasIndex("CorrelationId", "IsDeleted")
+                        .HasDatabaseName("IX_DataAcquisitionLogs_CorrelationId_IsDeleted");
+
                     b.HasIndex("ExecutionDate", "Id")
                         .IsDescending()
                         .HasDatabaseName("IX_DataAcquisitionLogs_Paging_Default");
@@ -726,6 +729,31 @@ namespace DataAcquisition.Domain.Migrations
                         .HasFilter("[TailSent] = 0 AND [SiblingCount] IS NOT NULL AND [CorrelationId] IS NOT NULL AND [QueryPhase] IS NOT NULL");
 
                     b.ToTable("DataAcquisitionLog");
+                });
+
+            modelBuilder.Entity("LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Entities.DataAcquisitionLogCachedResourceType", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("DataAcquisitionLogId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ResourceType")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DataAcquisitionLogId", "ResourceType")
+                        .IsUnique()
+                        .HasDatabaseName("UX_DataAcquisitionLogCachedResourceTypes_Log_ResourceType");
+
+                    b.ToTable("DataAcquisitionLogCachedResourceTypes");
                 });
 
             modelBuilder.Entity("LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Entities.DataAcquisitionLogNote", b =>
@@ -1587,6 +1615,17 @@ namespace DataAcquisition.Domain.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("ScheduledReportEntity");
+                });
+
+            modelBuilder.Entity("LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Entities.DataAcquisitionLogCachedResourceType", b =>
+                {
+                    b.HasOne("LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Entities.DataAcquisitionLog", "DataAcquisitionLog")
+                        .WithMany()
+                        .HasForeignKey("DataAcquisitionLogId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DataAcquisitionLog");
                 });
 
             modelBuilder.Entity("LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Entities.DataAcquisitionLogNote", b =>

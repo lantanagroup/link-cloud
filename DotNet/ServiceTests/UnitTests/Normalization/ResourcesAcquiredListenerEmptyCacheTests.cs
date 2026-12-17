@@ -238,6 +238,87 @@ public class ResourcesAcquiredListenerEmptyCacheTests
     }
 
     [Fact]
+    public async Task ProcessMessageAsync_ReportAbortedWhileNormalizing_PurgesCacheAfterTheWritesAreDurableAndDoesNotProduce()
+    {
+        // The abort lands after the check at the top of the message but before the pass finishes, as it does when
+        // an abort's cache purge has already run.
+        var aborted = false;
+        var abort = new Mock<IPipelineAbortRegistry>();
+        abort
+            .Setup(item => item.IsAbortedAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => aborted);
+
+        var resourceCache = new Mock<IResourceCache>();
+        resourceCache
+            .Setup(item => item.WaitForDurableAsync(
+                It.IsAny<IEnumerable<string>>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            .Callback(() => aborted = true)
+            .Returns(Task.CompletedTask);
+        var purger = new Mock<IResourceCachePurger>();
+        var status = new Mock<INormalizationStatusPublisher>();
+        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var listener = BuildListener(resourceCache, producer, abort.Object, purger.Object, statusPublisher: status.Object);
+
+        await listener.ProcessMessageAsync(BuildConsumeResult([]), CancellationToken.None);
+
+        purger.Verify(
+            item => item.PurgeAsync(It.IsAny<ResourcesAcquiredValue>(), "pipeline aborted", It.IsAny<CancellationToken>()),
+            Times.Once);
+        resourceCache.Verify(
+            item => item.WaitForDurableAsync(
+                It.IsAny<IEnumerable<string>>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        status.VerifyNoOtherCalls();
+        producer.Verify(
+            item => item.ProduceAsync(
+                It.IsAny<string>(),
+                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task ProcessMessageAsync_OnlyOneOfTwoReportsAbortedWhileNormalizing_KeepsTheCacheAndProduces()
+    {
+        // The correlation still serves the other report, so its cache is not removed.
+        var abortedReports = new HashSet<string>();
+        var abort = new Mock<IPipelineAbortRegistry>();
+        abort
+            .Setup(item => item.IsAbortedAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string? _, string? reportId, CancellationToken _) => reportId != null && abortedReports.Contains(reportId));
+
+        var resourceCache = new Mock<IResourceCache>();
+        resourceCache
+            .Setup(item => item.WaitForDurableAsync(
+                It.IsAny<IEnumerable<string>>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            .Callback(() => abortedReports.Add("tracking-1"))
+            .Returns(Task.CompletedTask);
+        var purger = new Mock<IResourceCachePurger>();
+        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        producer
+            .Setup(item => item.ProduceAsync(
+                It.IsAny<string>(),
+                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new DeliveryResult<ResourceKey, ResourcesNormalizedValue>());
+        var listener = BuildListener(resourceCache, producer, abort.Object, purger.Object);
+        var message = BuildConsumeResult([]);
+        message.Message.Value.ScheduledReports.Add(new ScheduledReport { ReportTrackingId = "tracking-2" });
+
+        await listener.ProcessMessageAsync(message, CancellationToken.None);
+
+        purger.Verify(
+            item => item.PurgeAsync(It.IsAny<ResourcesAcquiredValue>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        producer.Verify(
+            item => item.ProduceAsync(
+                KafkaTopic.ResourcesNormalized.ToString(),
+                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
     public async Task SuccessStatusIsAwaitedBeforeDownstreamPublicationAndCacheCleanup()
     {
         var order = new List<string>();

@@ -4,7 +4,7 @@ using LantanaGroup.Link.Shared.Application.Services.Security;
 namespace LantanaGroup.Link.DataAcquisition.Jobs;
 
 /// <summary>
-/// Runs the resource cache purges queued by soft deletes, one at a time.
+/// Runs the resource cache purges queued once a report or facility delete has succeeded, one at a time.
 /// </summary>
 public class ResourceCachePurgeWorker : BackgroundService
 {
@@ -40,9 +40,9 @@ public class ResourceCachePurgeWorker : BackgroundService
                 }
                 catch (Exception ex)
                 {
-                    // The soft delete has already committed. Whatever the purge left behind expires with the cache.
+                    // The delete has already committed. Whatever the purge left behind expires with the cache.
                     _logger.LogError(ex,
-                        "Resource cache purge failed for {Scope} {Id}. Running the soft delete again queues it again.",
+                        "Resource cache purge failed for {Scope} {Id}. Requesting the purge again queues it again.",
                         request.Scope,
                         request.Id.SanitizeForLog());
                 }

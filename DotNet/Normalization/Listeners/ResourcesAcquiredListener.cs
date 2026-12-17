@@ -494,6 +494,23 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         // durable storage already holds.
         await resourceCache.WaitForDurableAsync([correlationId], appendedReferences, cancellationToken);
 
+        // The abort check at the top only covers a report aborted before this message started. A report aborted while
+        // it was being normalized has its cache purged by Data Acquisition after the abort flag is written, so
+        // whatever this pass appended before that purge is removed with it. What this pass appended after the purge
+        // would come back, so check the flag once more now that every write is durable and delete the correlation's
+        // entries here. The flag is always written before the purge, so a write that lands after the purge is
+        // always followed by a check that sees it.
+        if (abortRegistry != null && await AllScheduledReportsAbortedAsync(
+                abortRegistry, result.Message.Key.FacilityId, result.Message.Value.ScheduledReports, cancellationToken))
+        {
+            _logger.LogInformation(
+                "Report aborted while normalizing FacilityId={FacilityId}, CorrelationId={CorrelationId}. Removing its cached resources.",
+                result.Message.Key.FacilityId.SanitizeForLog(),
+                correlationId.SanitizeForLog());
+            await _resourceCachePurger.PurgeAsync(result.Message.Value, "pipeline aborted", cancellationToken);
+            return;
+        }
+
         stopwatch.Stop();
         // Await the status before downstream work or source-cache deletion. A failed success send
         // retries ResourcesAcquired with its original completion timestamp and source data intact.
@@ -522,6 +539,36 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
             cancellationToken);
 
         await TryReleaseAcquisitionKeysAsync(resourceCache, copiedKeys, correlationId, cancellationToken);
+    }
+
+    /// <summary>
+    /// True when the facility, or every report the message still serves, has been aborted.
+    /// </summary>
+    private static async Task<bool> AllScheduledReportsAbortedAsync(
+        IPipelineAbortRegistry abortRegistry,
+        string facilityId,
+        List<ScheduledReport>? scheduledReports,
+        CancellationToken cancellationToken)
+    {
+        if (await abortRegistry.IsAbortedAsync(facilityId, reportId: null, cancellationToken))
+        {
+            return true;
+        }
+
+        if (scheduledReports == null || scheduledReports.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var schedule in scheduledReports)
+        {
+            if (!await abortRegistry.IsAbortedAsync(facilityId, schedule.ReportTrackingId, cancellationToken))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

@@ -2,6 +2,7 @@
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Context;
 using LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Entities;
 using LantanaGroup.Link.Shared.Application.Interfaces;
+using Medallion.Threading;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -15,8 +16,16 @@ public class ResourceCachePurgeServiceTests : IDisposable
     private readonly DataAcquisitionDbContext _dbContext;
     private readonly Mock<IResourceCache> _resourceCache = new();
     private readonly Mock<ILogger<ResourceCachePurgeService>> _logger = new();
+    private readonly Mock<IDistributedSemaphoreProvider> _semaphores = new();
+    private readonly List<string> _lockedCorrelations = [];
     private readonly List<List<string>> _deleteCalls = [];
     private readonly object _gate = new();
+
+    /// <summary>Correlations whose lock cannot be taken, as when their logs are being written.</summary>
+    private readonly HashSet<string> _busyCorrelations = [];
+
+    /// <summary>Runs when a correlation's lock is taken, before it is granted.</summary>
+    private Action<string>? _onLock;
 
     public ResourceCachePurgeServiceTests()
     {
@@ -36,11 +45,29 @@ public class ResourceCachePurgeServiceTests : IDisposable
 
                 return Task.CompletedTask;
             });
+
+        _semaphores
+            .Setup(p => p.CreateSemaphore(It.IsAny<string>(), It.IsAny<int>()))
+            .Returns<string, int>((name, _) =>
+            {
+                var semaphore = new Mock<IDistributedSemaphore>();
+                semaphore
+                    .Setup(s => s.TryAcquireAsync(It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+                    .Returns<TimeSpan, CancellationToken>((_, _) =>
+                    {
+                        var correlationId = name[ResourceCacheCorrelationLock.Name("").Length..];
+                        _lockedCorrelations.Add(correlationId);
+                        _onLock?.Invoke(correlationId);
+                        return new ValueTask<IDistributedSynchronizationHandle?>(
+                            _busyCorrelations.Contains(correlationId) ? null : new Mock<IDistributedSynchronizationHandle>().Object);
+                    });
+                return semaphore.Object;
+            });
     }
 
     public void Dispose() => _dbContext.Dispose();
 
-    private ResourceCachePurgeService CreateService() => new(_dbContext, _resourceCache.Object, _logger.Object);
+    private ResourceCachePurgeService CreateService() => new(_dbContext, _resourceCache.Object, _semaphores.Object, _logger.Object);
 
     private List<string> DeletedKeys
     {
@@ -238,6 +265,112 @@ public class ResourceCachePurgeServiceTests : IDisposable
         _resourceCache.Verify(
             c => c.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task PurgeAsync_FindsTheKeysOfAnAcquisitionThatFailedBeforeSavingItsResourceIds()
+    {
+        // A page was cached, then a later page failed: no resource ids or counts were saved, only the cached type.
+        var report = Guid.NewGuid();
+        var log = new DataAcquisitionLog { FacilityId = "F1", CorrelationId = "c1", ReportTrackingId = report, IsDeleted = true };
+        _dbContext.DataAcquisitionLogCachedResourceTypes.Add(
+            new DataAcquisitionLogCachedResourceType { DataAcquisitionLog = log, ResourceType = "Observation" });
+        await _dbContext.SaveChangesAsync();
+
+        var result = await CreateService().PurgeAsync(ResourceCachePurgeRequest.ForReport(report));
+
+        Assert.Equal(["c1", "c1:Observation"], DeletedKeys.OrderBy(k => k));
+        Assert.Equal(1, result.CorrelationsPurged);
+    }
+
+    [Fact]
+    public async Task PurgeAsync_ReadsStoredTypeCountsAndScansResourceIdsOnlyForLogsWithoutThem()
+    {
+        var report = Guid.NewGuid();
+
+        // Saved with counts: the types come from the counts, so its resource ids are not read at all. They name a
+        // type that is not counted to prove it.
+        var counted = new DataAcquisitionLog
+        {
+            FacilityId = "F1", CorrelationId = "c1", ReportTrackingId = report, IsDeleted = true,
+            ResourceIds = [new DataAcquisitionLogResourceId { ResourceId = "NotCounted/x1" }]
+        };
+        _dbContext.DataAcquisitionLogResourceTypeCounts.Add(
+            new DataAcquisitionLogResourceTypeCount { DataAcquisitionLog = counted, ResourceType = "Encounter", Count = 1 });
+
+        // Saved before counts were stored: only its resource ids say what it cached.
+        var legacy = new DataAcquisitionLog
+        {
+            FacilityId = "F1", CorrelationId = "c2", ReportTrackingId = report, IsDeleted = true,
+            ResourceIds = [new DataAcquisitionLogResourceId { ResourceId = "Condition/y1" }]
+        };
+
+        _dbContext.DataAcquisitionLogs.AddRange(counted, legacy);
+        await _dbContext.SaveChangesAsync();
+
+        await CreateService().PurgeAsync(ResourceCachePurgeRequest.ForReport(report));
+
+        Assert.Equal(["c1", "c1:Encounter", "c2", "c2:Condition"], DeletedKeys.OrderBy(k => k));
+    }
+
+    [Fact]
+    public async Task PurgeAsync_TakesEachCorrelationsLockBeforeDeleting()
+    {
+        var report = Guid.NewGuid();
+        await AddLogAsync("F1", "c2", report, true, "Encounter/e2");
+        await AddLogAsync("F1", "c1", report, true, "Encounter/e1");
+
+        await CreateService().PurgeAsync(ResourceCachePurgeRequest.ForReport(report));
+
+        // In a fixed order, so two purges never wait on each other.
+        Assert.Equal(["c1", "c2"], _lockedCorrelations);
+        _semaphores.Verify(
+            p => p.CreateSemaphore(ResourceCacheCorrelationLock.Name("c1"), 1),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task PurgeAsync_ALogAppearsAfterTheFirstCheck_KeepsTheCorrelation()
+    {
+        // The lock is taken after the page-wide liveness check. A report's log created in between, which log
+        // creation does under this same lock, must still keep the correlation's cache.
+        var report = Guid.NewGuid();
+        await AddLogAsync("F1", "racy", report, true, "Encounter/e1");
+        await AddLogAsync("F1", "quiet", report, true, "Encounter/e2");
+
+        _onLock = correlationId =>
+        {
+            if (correlationId == "racy")
+            {
+                _dbContext.DataAcquisitionLogs.Add(new DataAcquisitionLog
+                {
+                    FacilityId = "F1", CorrelationId = "racy", ReportTrackingId = Guid.NewGuid(), IsDeleted = false
+                });
+                _dbContext.SaveChanges();
+            }
+        };
+
+        var result = await CreateService().PurgeAsync(ResourceCachePurgeRequest.ForReport(report));
+
+        Assert.Equal(["quiet", "quiet:Encounter"], DeletedKeys.OrderBy(k => k));
+        Assert.Equal(2, result.CorrelationsExamined);
+        Assert.Equal(1, result.CorrelationsPurged);
+        Assert.Equal(1, result.CorrelationsInUse);
+    }
+
+    [Fact]
+    public async Task PurgeAsync_CorrelationLockNotFree_LeavesItForTheNextPurge()
+    {
+        var report = Guid.NewGuid();
+        await AddLogAsync("F1", "busy", report, true, "Encounter/e1");
+        await AddLogAsync("F1", "free", report, true, "Encounter/e2");
+        _busyCorrelations.Add("busy");
+
+        var result = await CreateService().PurgeAsync(ResourceCachePurgeRequest.ForReport(report));
+
+        Assert.Equal(["free", "free:Encounter"], DeletedKeys.OrderBy(k => k));
+        Assert.Equal(1, result.CorrelationsPurged);
+        Assert.Equal(1, result.CorrelationsInUse);
     }
 
     [Theory]

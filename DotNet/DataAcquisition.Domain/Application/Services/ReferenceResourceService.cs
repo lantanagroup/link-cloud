@@ -566,6 +566,15 @@ public class ReferenceResourceService : IReferenceResourceService
             }
         }
 
+        // Recorded before the write, so the keys a failed acquisition leaves behind can still be found.
+        if (primaryLog.Id > 0 && resourcesByType.Count > 0)
+        {
+            await _dataAcquisitionLogManager.RecordCachedResourceTypesAsync(
+                primaryLog.Id,
+                resourcesByType.Keys.Select(t => t.ToString()),
+                cancellationToken);
+        }
+
         foreach (var (parsedResourceType, typedResources) in resourcesByType)
         {
             await _resourceCache.AppendResourcesAsync(

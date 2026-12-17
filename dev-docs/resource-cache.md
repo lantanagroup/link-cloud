@@ -56,28 +56,46 @@ logs accumulates into one key rather than replacing it.
 ## Cleanup when a report or facility is soft-deleted
 
 Acquired resources are never read again once the report they were acquired for is soft-deleted, so
-Data Acquisition removes them as part of its soft delete rather than leaving them to the TTL.
+Data Acquisition removes them rather than leaving them to the TTL. Removal cannot be undone, so it is
+a separate request that Admin.BFF makes as the last step of a delete, once nothing can roll the delete
+back, and not part of the soft delete itself.
+
 Admin.BFF soft-deletes the report schedule in Report and then the acquisition logs in Data
 Acquisition (`DELETE api/data-acquisition/acquisition-logs/report/{reportTrackingId}`, or
-`.../facility/{facilityId}` for a whole facility). After
-`DataAcquisitionLogManager.SoftDeleteByReportTrackingIdAsync` or `SoftDeleteByFacilityAsync` has
-committed, it queues a purge, and `ResourceCachePurgeWorker` runs it in the background so the
-soft delete never waits on, or fails because of, the cache.
+`.../facility/{facilityId}` for a whole facility). A facility delete then deletes the Census jobs, and
+can still be rolled back until that succeeds. Only then does Admin.BFF post
+`api/data-acquisition/acquisition-logs/report/{reportTrackingId}/resource-cache/purge` (or
+`.../facility/{facilityId}/resource-cache/purge`), which queues a purge that
+`ResourceCachePurgeWorker` runs in the background, so the delete never waits on, or fails because of,
+the cache. Restore, and the rollbacks that call the soft delete, never request a purge.
 
 - **Which keys.** For each distinct correlation ID on the report's (or facility's) logs, the bare
-  `{correlationId}` key and one `{correlationId}:{ResourceType}` key per resource type recorded in
-  that correlation's `DataAcquisitionLogResourceIds` (reference resources included). They go through
-  `IResourceCache.DeleteAsync`, so Redis and ABS (the bare key and its `_ids` blob) are both cleared.
+  `{correlationId}` key and one `{correlationId}:{ResourceType}` key per resource type the correlation's
+  logs recorded. Types come from, in order: `DataAcquisitionLogCachedResourceTypes`, written as each page is
+  cached, before the write, so the keys of an acquisition that failed part way are found even though its
+  resource ids were never saved; `DataAcquisitionLogResourceTypeCounts`, saved with the resource ids; and the
+  `DataAcquisitionLogResourceIds` rows themselves, read only for logs saved before the counts existed. They go
+  through `IResourceCache.DeleteAsync`, so Redis and ABS (the bare key and its `_ids` blob) are both cleared.
 - **Shared correlations.** A correlation that any log which is not soft-deleted still uses is skipped:
-  the same acquisition run can serve more than one report.
-- **Scale.** Correlation IDs are read in keyset pages of 500 and never all held at once; each page's
-  keys are deleted in batches of 100, four batches at a time.
-- **Failures.** A failed batch is logged and counted, and the soft delete still succeeds. What a purge
+  the same acquisition run can serve more than one report. Each correlation is checked and deleted
+  while holding the `da:resource-cache:{correlationId}` lock, which `PatientDataService.CreateLogEntries`
+  also holds while it writes the correlation's logs for every report. The purge therefore never checks
+  between two reports' logs, and a correlation whose lock is busy is left for the next purge.
+- **Scale.** Correlation IDs are read in keyset pages of 500 and never all held at once. Every lookup by
+  correlation (is a live log using it, and which types did its logs record) seeks
+  `IX_DataAcquisitionLogs_CorrelationId_IsDeleted` and the per-log type tables, so no lookup scans other
+  facilities' logs or reads resource-id rows that a stored count or recorded type already answers. Keys
+  are deleted in batches of 100, four batches at a time, under locks taken for 100 correlations at once.
+- **Aborted reports.** AbortReport writes the abort flag before it soft-deletes the logs and requests the
+  purge. A normalizer already running when the abort lands checks the flag again after its own writes are
+  durable and, when every report it serves is aborted, deletes the correlation's keys itself. A write
+  that lands after the purge is always followed by that check, which sees the flag.
+- **Failures.** A failed batch is logged and counted, and the delete still succeeds. What a purge
   misses is left to the Redis TTL and the ABS lifecycle rule. The queue is in-process, so a purge
-  still queued when a pod stops is lost the same way; soft-deleting the report or facility again
-  queues it again.
+  still queued when a pod stops is lost the same way; requesting the purge again queues it again.
 - **Restore.** Restoring a report or facility only clears the soft-delete flag. It does not repopulate
-  the cache, so restored reports must re-acquire.
+  the cache, so restored reports must re-acquire. A purge requested for logs that were restored in the
+  meantime finds them live and deletes nothing.
 
 ## End to end, one pass
 

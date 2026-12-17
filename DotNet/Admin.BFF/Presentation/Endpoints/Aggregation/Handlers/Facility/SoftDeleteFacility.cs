@@ -133,6 +133,11 @@ public static class SoftDeleteFacility
             return ProblemDetailsExtension.UserFacingProblem("Failed to delete census jobs. All previous steps have been rolled back.", StatusCodes.Status500InternalServerError);
         }
 
+        // Step 5: Remove the facility's cached resources. Removal cannot be undone, so it waits until nothing
+        // above can still roll the delete back. It is cleanup, not part of the delete: a failure here is logged
+        // and the cache's own expiry removes the entries.
+        await PurgeResourceCacheAsync(dataAcquisitionService, context, facilityId, logger);
+
         return Results.Ok(new FacilitySoftDeleteResult
         {
             FacilityId = facilityId,
@@ -154,6 +159,20 @@ public static class SoftDeleteFacility
         catch
         {
             return null;
+        }
+    }
+
+    private static async Task PurgeResourceCacheAsync(DataAcquisitionService dataAcquisitionService, HttpContext context, string facilityId, ILogger logger)
+    {
+        try
+        {
+            using var response = await dataAcquisitionService.PurgeResourceCacheAsync(context.User, facilityId, context.RequestAborted);
+            if (!response.IsSuccessStatusCode)
+                logger.LogWarning("Resource cache purge was not queued for facility {FacilityId} (status {StatusCode}); the cached resources are left to expire", facilityId.SanitizeForLog(), response.StatusCode);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Resource cache purge request failed for facility {FacilityId}; the cached resources are left to expire", facilityId.SanitizeForLog());
         }
     }
 
