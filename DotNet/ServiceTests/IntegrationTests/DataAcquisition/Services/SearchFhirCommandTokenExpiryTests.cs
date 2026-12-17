@@ -80,7 +80,8 @@ public class SearchFhirCommandTokenExpiryTests : IAsyncLifetime
         {
             var token = Guid.NewGuid().ToString("N");
             _tokenExpirations[token] = DateTimeOffset.UtcNow.AddSeconds(TokenLifetimeSeconds);
-            await context.Response.WriteAsJsonAsync(new { access_token = token, expires_in = TokenLifetimeSeconds });
+            await context.Response.WriteAsJsonAsync(new { access_token = token, expires_in = TokenLifetimeSeconds },
+                                                    context.RequestAborted);
             return;
         }
 
@@ -91,7 +92,7 @@ public class SearchFhirCommandTokenExpiryTests : IAsyncLifetime
             return;
         }
 
-        await Task.Delay(PageDelay);
+        await Task.Delay(PageDelay, context.RequestAborted);
 
         var page = int.TryParse(context.Request.Query["page"], out var requested) ? requested : 1;
         var links = page < PageCount
@@ -99,7 +100,8 @@ public class SearchFhirCommandTokenExpiryTests : IAsyncLifetime
             : "[]";
         context.Response.ContentType = "application/fhir+json";
         await context.Response.WriteAsync(
-            $$"""{"resourceType":"Bundle","type":"searchset","link":{{links}},"entry":[]}""");
+            $$"""{"resourceType":"Bundle","type":"searchset","link":{{links}},"entry":[]}""",
+            context.RequestAborted);
     }
 
     private bool HasValidToken(HttpRequest request)

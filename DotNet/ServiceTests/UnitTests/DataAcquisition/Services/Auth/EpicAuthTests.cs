@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Moq;
+using Moq.Protected;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -413,6 +414,61 @@ public class EpicAuthTests
         }
         return null;
     }
+    [Fact]
+    public async Task SetAuthentication_CallerCancelsDuringTheTokenRequest_Throws()
+    {
+        using var cancellation = new CancellationTokenSource();
+        _mockSecretManager
+            .Setup(x => x.GetSecretAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string name, CancellationToken _) =>
+                name == ClientIdSecretName ? ResolvedClientId : _testPrivateKeyPem);
+        var handler = new Mock<HttpMessageHandler>();
+        handler
+            .Protected()
+            .Setup<Task<HttpResponseMessage>>("SendAsync",
+                                              ItExpr.IsAny<HttpRequestMessage>(),
+                                              ItExpr.IsAny<CancellationToken>())
+            .Returns(async (HttpRequestMessage _, CancellationToken requestToken) =>
+            {
+                await cancellation.CancelAsync();
+                await Task.Delay(TimeSpan.FromSeconds(5), requestToken);
+                return OkJsonResponse(BuildTokenResponse());
+            });
+        var sut = BuildSut(handler.Object);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => sut.SetAuthentication(FacilityId, BuildAuthSettings(), cancellation.Token));
+
+        _mockSecretManager.Verify(x => x.GetSecretAsync(It.IsAny<string>(), cancellation.Token), Times.Exactly(2));
+        _mockLogger.Verify(
+            x => x.Log(
+                LogLevel.Error,
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task SetAuthentication_TokenRequestTimesOut_LogsErrorAndReturnsNullHeader()
+    {
+        var sut = BuildSut(new MockHttpMessageHandler(_ => throw new TaskCanceledException("The request timed out.")));
+
+        var (isQueryParam, authHeaderValue) = await sut.SetAuthentication(FacilityId, BuildAuthSettings());
+
+        Assert.False(isQueryParam);
+        Assert.Null(authHeaderValue);
+        _mockLogger.Verify(
+            x => x.Log(
+                LogLevel.Error,
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                It.IsAny<TaskCanceledException>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
     [Fact]
     public async Task InvalidateAuthentication_TokenMintedBeforeTheRequest_RemovesTheFacilityToken()
     {
