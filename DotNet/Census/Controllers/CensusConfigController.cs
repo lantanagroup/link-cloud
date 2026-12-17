@@ -3,6 +3,7 @@ using LantanaGroup.Link.Census.Application.Models;
 using LantanaGroup.Link.Census.Application.Models.Exceptions;
 using LantanaGroup.Link.Census.Domain.Managers;
 using LantanaGroup.Link.Shared.Application.Auditing;
+using LantanaGroup.Link.Shared.Application.Filters;
 using LantanaGroup.Link.Shared.Application.Models;
 using Link.Authorization.Policies;
 using Microsoft.AspNetCore.Authorization;
@@ -45,6 +46,9 @@ public class CensusConfigController : Controller
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     [HttpPost]
     [Auditable(AuditEventType.Create, "CensusConfig")]
+    //callers send a bearer token, which a browser never attaches on its own; this is the shared
+    //filter the other services use to say so, and it asks for an antiforgery token from anyone else.
+    [ValidateAntiForgeryOrBearerToken]
     public async Task<IActionResult> Create(CensusConfigModel censusConfig, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(censusConfig.FacilityId))
