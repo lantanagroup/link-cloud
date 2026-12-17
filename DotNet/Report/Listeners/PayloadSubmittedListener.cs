@@ -64,7 +64,7 @@ public class PayloadSubmittedListener(
     }
 
     /// <summary>
-    /// Sends a record that could not be consumed to the error topic and commits its offset; logs anything else.
+    /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
     /// </summary>
     protected override Task HandleLoopErrorAsync(IConsumer<PayloadSubmittedKey, PayloadSubmittedValue> consumer,
                                                  Exception exception,
@@ -89,9 +89,7 @@ public class PayloadSubmittedListener(
             deadLetterExceptionHandler.HandleConsumeException(consumeException, facilityId);
         }
 
-        var offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
-        var offsets = offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset };
-        consumer.SafeCommit(offsets, logger);
+        consumer.SafeCommitPastUnreadable(consumeException, logger);
         return Task.CompletedTask;
     }
 

@@ -28,8 +28,8 @@ namespace UnitTests.Report;
 
 /// <summary>
 /// Covers how each Report listener handles an error outside message handling: a record that can't be consumed goes
-/// to the error topic for the facility its headers or key name, and its offset is committed. The loop itself is
-/// covered by KafkaListenerServiceTests.
+/// to the error topic for the facility its headers or key name, and the listener commits past it. The loop itself
+/// is covered by KafkaListenerServiceTests.
 /// </summary>
 [Trait("Category", "UnitTests")]
 public class ReportListenerLoopErrorTests
@@ -55,7 +55,7 @@ public class ReportListenerLoopErrorTests
         await consumer.RunAsync(CreateGenerateReportListener(consumer, deadLetter.Object));
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
-        VerifyCommittedTheRecordsOwnOffset(consumer, 3);
+        VerifyCommittedPastTheRecord(consumer, 3);
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class ReportListenerLoopErrorTests
         await consumer.RunAsync(listener);
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
-        VerifyCommittedTheRecordsOwnOffset(consumer, 4);
+        VerifyCommittedPastTheRecord(consumer, 4);
     }
 
     [Fact]
@@ -125,7 +125,7 @@ public class ReportListenerLoopErrorTests
         await consumer.RunAsync(listener);
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
-        VerifyCommittedTheRecordsOwnOffset(consumer, 5);
+        VerifyCommittedPastTheRecord(consumer, 5);
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public class ReportListenerLoopErrorTests
         await consumer.RunAsync(listener);
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
-        VerifyCommittedTheRecordsOwnOffset(consumer, 6);
+        VerifyCommittedPastTheRecord(consumer, 6);
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public class ReportListenerLoopErrorTests
         await consumer.RunAsync(listener);
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
-        VerifyCommittedTheRecordsOwnOffset(consumer, 7);
+        VerifyCommittedPastTheRecord(consumer, 7);
     }
 
     [Fact]
@@ -206,7 +206,7 @@ public class ReportListenerLoopErrorTests
         await consumer.RunAsync(listener);
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, string.Empty), Times.Once);
-        VerifyCommittedTheRecordsOwnOffset(consumer, 8);
+        VerifyCommittedPastTheRecord(consumer, 8);
     }
 
     [Fact]
@@ -222,7 +222,7 @@ public class ReportListenerLoopErrorTests
         await consumer.RunAsync(CreateMappingOutcomeListener(consumer, consumeHandler.Object));
 
         consumeHandler.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
-        VerifyCommittedTheRecordsOwnOffset(consumer, 9);
+        VerifyCommittedPastTheRecord(consumer, 9);
     }
 
     [Fact]
@@ -310,14 +310,13 @@ public class ReportListenerLoopErrorTests
     }
 
     /// <summary>
-    /// Checks that the listener committed the record's own offset, which is what the listeners commit today, so a
-    /// restart reads that record again.
+    /// Checks that the listener committed the offset after the record's, so a restart does not read it again.
     /// </summary>
-    private static void VerifyCommittedTheRecordsOwnOffset<TKey, TValue>(ScriptedConsumer<TKey, TValue> consumer,
-                                                                         long offset)
+    private static void VerifyCommittedPastTheRecord<TKey, TValue>(ScriptedConsumer<TKey, TValue> consumer,
+                                                                   long offset)
     {
         consumer.Mock.Verify(mock => mock.Commit(It.Is<IEnumerable<TopicPartitionOffset>>(
-                                                     offsets => offsets.Single().Offset.Value == offset)),
+                                                     offsets => offsets.Single().Offset.Value == offset + 1)),
                              Times.Once);
     }
 }

@@ -101,7 +101,7 @@ public class QueryDispatchListenerLoopErrorTests
     }
 
     [Fact]
-    public async Task ReportScheduled_RecordCannotBeConsumed_DeadLettersItForTheHeaderFacilityAndCommitsItsOwnOffset()
+    public async Task ReportScheduled_RecordCannotBeConsumed_DeadLettersItForTheHeaderFacilityAndCommitsPastIt()
     {
         using var consumer = new ScriptedConsumer<string, ReportScheduledValue>();
         var deadLetter = new Mock<IDeadLetterExceptionHandler<ReportScheduledEventListener,
@@ -128,7 +128,7 @@ public class QueryDispatchListenerLoopErrorTests
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
         consumer.Mock.Verify(mock => mock.Commit(It.Is<IEnumerable<TopicPartitionOffset>>(
-                                                     offsets => offsets.Single().Offset.Value == 5)),
+                                                     offsets => offsets.Single().Offset.Value == 6)),
                              Times.Once);
         Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Critical);
     }
