@@ -1,0 +1,9 @@
+<span [class]="display.class">
+  @if (display.isProblem) {
+    <fa-icon [icon]="faTriangleExclamation" aria-hidden="true"></fa-icon>
+  }
+  {{ display.label }}
+</span>
+@if (isStillRunning) {
+  <span class="still-running">still running</span>
+}

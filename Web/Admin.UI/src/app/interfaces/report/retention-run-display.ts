@@ -1,0 +1,63 @@
+import { RetentionInitiatedBy, RetentionRunStatus } from './retention-run.interface';
+
+export interface RetentionRunStatusDisplay {
+  label: string;
+  /** The badge class, defined in styles/retention-run-status.scss. */
+  class: string;
+  /** True when the status needs someone's attention. */
+  isProblem: boolean;
+}
+
+/**
+ * Typed as complete Records, so adding a value fails the build until it is given its text rather than
+ * silently showing the raw value.
+ */
+const STATUS_DISPLAY: Record<RetentionRunStatus, RetentionRunStatusDisplay> = {
+  InProgress: { label: 'In progress', class: 'retention-run-status-inProgress', isProblem: false },
+  Completed: { label: 'Completed', class: 'retention-run-status-completed', isProblem: false },
+  Partial: { label: 'Partly failed', class: 'retention-run-status-partial', isProblem: true },
+  Failed: { label: 'Failed', class: 'retention-run-status-failed', isProblem: true }
+};
+
+const TRIGGER_LABELS: Record<RetentionInitiatedBy, string> = {
+  Scheduled: 'Scheduled',
+  Manual: 'Requested',
+  SingleReport: 'Single report'
+};
+
+const WINDOW_UNITS: Record<string, string> = { Y: 'year', M: 'month', W: 'week', D: 'day' };
+
+/** How to show a status. An unrecognized value shows as itself, so a cell is never blank. */
+export function retentionRunStatusDisplay(status: RetentionRunStatus): RetentionRunStatusDisplay {
+  return STATUS_DISPLAY[status] ?? { label: status, class: 'retention-run-status-inProgress', isProblem: false };
+}
+
+/** What started the run, in words. */
+export function retentionTriggerLabel(initiatedBy: RetentionInitiatedBy): string {
+  return TRIGGER_LABELS[initiatedBy] ?? initiatedBy;
+}
+
+/**
+ * The window in words: P3M is "3 months". A value in another form shows as it is. Only a single-report run has
+ * no window, because the report was chosen by hand.
+ */
+export function retentionWindowLabel(window: string | null): string {
+  if (!window) {
+    return 'Not applicable';
+  }
+
+  const match = /^P(\d+)([YMWD])$/.exec(window);
+  if (!match) {
+    return window;
+  }
+
+  const count = Number(match[1]);
+  const unit = WINDOW_UNITS[match[2]];
+
+  return `${count} ${unit}${count === 1 ? '' : 's'}`;
+}
+
+/** What to show in place of a completion time that was not recorded. */
+export function missingCompletionLabel(isActive: boolean): string {
+  return isActive ? 'In progress' : 'Not completed';
+}
