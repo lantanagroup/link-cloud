@@ -64,8 +64,8 @@
                        [maxDepth]="maxDepth()" [maxConditions]="maxConditions()" [maxProfiles]="maxProfiles()" [ownerId]="check().id"
                        [typeOptions]="conditionTypeOptions()" [uid]="uid()" (parametersChange)="setParameters($event)" />
 
-  @if (shown().length) {
-    <div class="problems" role="alert">@for (problem of shown(); track $index) { <p class="err">{{ problem.message }}</p> }</div>
+  @if (unplaced().length) {
+    <div class="problems" role="alert">@for (problem of unplaced(); track $index) { <p class="err">{{ problem.message }}</p> }</div>
   }
 
   <div class="actions">

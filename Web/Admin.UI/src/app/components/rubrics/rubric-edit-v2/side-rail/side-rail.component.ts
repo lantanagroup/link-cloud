@@ -25,7 +25,13 @@ export class SideRailComponent {
   readonly checkCount = input(0);
   readonly dirty = input(false);
   readonly dryRunCompletedAt = input<string | null | undefined>();
+  /** A check with the service is in flight. */
+  readonly validating = input(false);
   readonly go = output<ReadinessItem['target']>();
+  /** The issues item was clicked: show the issues card. */
+  readonly showIssues = output<void>();
+  /** Check for problems was clicked. Not named `validate`, so it reads as a request, not a result. */
+  readonly validateDraft = output<void>();
 
   protected readonly text = RUBRIC_V2_TEXT.rail;
   protected readonly locked = computed(() => this.status() !== 'DRAFT');

@@ -47,3 +47,12 @@
   &:disabled { background: t.$tint; border-color: t.$line; color: t.$ink-mute; cursor: not-allowed; }
 }
 .later { margin: 8px 0 0; font-size: 13px; color: t.$ink-mute; }
+
+// Check for problems: a quiet link under the checklist, as the checklist items are the main actions here
+.validate { padding: 10px 20px 14px; border-top: 1px solid t.$line; }
+.btn-link {
+  padding: 0; border: none; background: none; color: t.$primary; font: 600 14px t.$font; cursor: pointer;
+  &:hover:not(:disabled) { color: t.$primary-dark; text-decoration: underline; }
+  &:disabled { color: t.$ink-mute; cursor: default; }
+  &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; border-radius: 2px; }
+}

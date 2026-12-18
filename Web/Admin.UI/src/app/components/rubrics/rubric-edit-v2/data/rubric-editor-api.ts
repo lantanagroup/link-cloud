@@ -7,6 +7,7 @@ import {
   IRubricSettings,
   IRubricVersionDetail,
   IRubricVersionSummary,
+  IRubricValidationResult,
   RubricDefinitionFormat
 } from '../../../../interfaces/validation/rubric.interface';
 import { HttpRubricEditorApi } from './http-rubric-editor-api';
@@ -33,6 +34,11 @@ export interface RubricEditorApi {
    * holds. 400 with `errors` when the definition is refused, 409 when the version is published or retired.
    */
   saveDraft(definition: IRubricDefinition, expectedChecksum: string | null): Observable<IRubricVersionSummary>;
+  /**
+   * Checks a definition with the service's own rules without saving it ($validate). Answers a result whether
+   * or not it is valid; each error is worded `<where>: <what>`.
+   */
+  validate(definition: IRubricDefinition): Observable<IRubricValidationResult>;
 }
 
 /** The editor's API. Provided at the root as the real service; tests provide FakeRubricEditorApi instead. */

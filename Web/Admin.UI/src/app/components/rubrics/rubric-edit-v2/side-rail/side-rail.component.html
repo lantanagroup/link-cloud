@@ -25,10 +25,17 @@
     </button>
   }
   @if (issueCount()) {
-    <button type="button" class="item" (click)="go.emit('overview')">
+    <button type="button" class="item" (click)="showIssues.emit()">
       <span class="ic warn" aria-hidden="true">!</span>
       <span><b>{{ text.issuesItem(issueCount()) }}</b><small>{{ text.todo }}</small></span>
     </button>
+  }
+  @if (!locked()) {
+    <div class="validate">
+      <button type="button" class="btn-link" [disabled]="validating()" [title]="text.validateHint" (click)="validateDraft.emit()">
+        {{ validating() ? text.validating : text.validate }}
+      </button>
+    </div>
   }
 </section>
 

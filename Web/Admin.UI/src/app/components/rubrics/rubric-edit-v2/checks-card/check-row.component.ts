@@ -48,6 +48,22 @@ export class CheckRowComponent {
   readonly problems = input<RubricIssue[]>([]);
   /** The draft's problems with this check, shown while it is collapsed. */
   readonly issues = input<RubricIssue[]>([]);
+  /** What the service found wrong with this check; shown in the open form beside the client's problems. */
+  readonly serverIssues = input<RubricIssue[]>([]);
+  /**
+   * What the open form shows: the copy's own problems, then the service's for any field the copy does not already
+   * flag. Only the copy's own block Save check, so a fix can always be saved.
+   */
+  protected readonly formProblems = computed(() => {
+    const own = this.problems();
+    const server = this.serverIssues();
+    if (!server.length) {
+      return own;
+    }
+    const flagged = new Set(own.map(problem => problem.field));
+    const extra = server.filter(issue => !flagged.has(issue.field));
+    return extra.length ? [...own, ...extra] : own;
+  });
 
   readonly toggleOpen = output<void>();
   readonly toggleSelected = output<void>();

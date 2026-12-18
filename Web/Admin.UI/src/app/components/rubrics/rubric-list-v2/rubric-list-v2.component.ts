@@ -19,7 +19,7 @@ import { FilterMenuComponent, FilterOption } from '../../core/filter-menu/filter
 import { KpiCardComponent } from '../../core/kpi-card/kpi-card.component';
 import { SearchPopoverComponent } from '../../core/search-popover/search-popover.component';
 import { NewRubricPanelComponent } from '../new-rubric-panel/new-rubric-panel.component';
-import { RubricHistoryDialogComponent, RubricHistoryDialogData } from '../rubric-history-dialog/rubric-history-dialog.component';
+import { openRubricHistory } from '../rubric-history-dialog/rubric-history-dialog.component';
 import { dimensionLabel, statusLabel } from '../rubric-display';
 import { openInEditor } from '../rubric-editor/rubric-editor-state';
 
@@ -308,10 +308,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
 
   /** The rubric's history in a popup; on a version row, filtered to that version. */
   openHistory(rubric: IRubricSummary, semver?: string): void {
-    this.dialog.open<RubricHistoryDialogComponent, RubricHistoryDialogData>(RubricHistoryDialogComponent, {
-      data: { rubric, semver }, width: 'min(1080px, 96vw)', maxWidth: '96vw', autoFocus: 'dialog', ariaLabel: 'History of changes',
-      panelClass: 'rubric-history-panel', backdropClass: 'rubric-history-backdrop'
-    });
+    openRubricHistory(this.dialog, rubric, semver);
   }
 
   @HostListener('document:keydown.escape')

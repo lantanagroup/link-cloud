@@ -1,11 +1,13 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 
 import { FakeRubricEditorApi } from './data/fake-rubric-editor-api';
 import { RUBRIC_EDITOR_API } from './data/rubric-editor-api';
+import { RubricHistoryDialogComponent } from '../rubric-history-dialog/rubric-history-dialog.component';
 import { RubricEditPageComponent } from './rubric-edit-page.component';
 
 describe('RubricEditPageComponent', () => {
@@ -128,6 +130,72 @@ describe('RubricEditPageComponent', () => {
     fixture.detectChanges();
     expect(saveButton().disabled).toBeFalse();
   }));
+
+  it('View history opens the list page\'s history popup on this version', fakeAsync(() => {
+    create();
+    open('piqi.patient', '1.2.0');
+    const dialog = TestBed.inject(MatDialog);
+    spyOn(dialog, 'open').and.returnValue({} as never);
+    fixture.componentInstance.onAction('history');
+    expect(dialog.open).toHaveBeenCalledWith(RubricHistoryDialogComponent, jasmine.objectContaining({
+      data: jasmine.objectContaining({ semver: '1.2.0', rubric: jasmine.objectContaining({ rubricId: 'piqi.patient' }) })
+    }));
+  }));
+
+  describe('Check for problems and the issues card', () => {
+    let snackBar: MatSnackBar;
+    let api: FakeRubricEditorApi;
+    const page = () => fixture.nativeElement as HTMLElement;
+    const checkButton = () => page().querySelector('rb-side-rail .validate button') as HTMLButtonElement;
+
+    beforeEach(fakeAsync(() => {
+      create();
+      open('piqi.patient', '1.2.0');
+      snackBar = TestBed.inject(MatSnackBar);
+      api = TestBed.inject(FakeRubricEditorApi);
+      spyOn(snackBar, 'open').and.callThrough();
+    }));
+
+    it('says so when the service finds nothing', fakeAsync(() => {
+      checkButton().click();
+      tick(300);
+      fixture.detectChanges();
+      expect(snackBar.open).toHaveBeenCalledWith('No issues found', undefined, jasmine.any(Object));
+      expect(page().querySelector('rb-issues-card')).toBeNull();
+    }));
+
+    it('lists what the service found, and Go to opens the check it is about', fakeAsync(() => {
+      spyOn(api, 'validate').and.returnValue(of({ valid: false, errors: ['checks[gender-valueset].parameters.valueSet: value set is not known'] }));
+      checkButton().click();
+      tick();
+      fixture.detectChanges();
+      const card = page().querySelector('rb-issues-card')!;
+      expect(card.textContent).toContain('1 issue to fix');
+      expect(card.textContent).toContain('Check #3 · gender-valueset');
+      expect(page().querySelector('[data-check-index="2"] rb-check-editor')).toBeNull();
+
+      (card.querySelector('.item button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      tick();
+      expect(page().querySelector('[data-check-index="2"] rb-check-editor')).not.toBeNull();
+      expect(page().querySelector('[data-check-index="2"] rb-check-editor')?.textContent).toContain('value set is not known');
+    }));
+
+    it('opens the issues card when Save draft is stopped by problems, and Hide closes it', fakeAsync(() => {
+      const store = (fixture.componentInstance as unknown as { store: { draft(): object; setDraft(d: object): void } }).store;
+      store.setDraft({ ...store.draft(), dimensions: [] });
+      fixture.detectChanges();
+      saveButton().click();
+      tick();
+      fixture.detectChanges();
+      const card = page().querySelector('rb-issues-card')!;
+      expect(card.textContent).toContain('Dimensions');
+
+      (card.querySelector('.card-eyebrow button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(page().querySelector('rb-issues-card')).toBeNull();
+    }));
+  });
 
   describe('Save draft', () => {
     let snackBar: MatSnackBar;

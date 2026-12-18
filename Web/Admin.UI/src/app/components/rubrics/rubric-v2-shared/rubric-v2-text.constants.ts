@@ -44,11 +44,34 @@ export const RUBRIC_V2_TEXT = {
     tryAgain: 'Try again',
     backToList: 'Back to all rubrics'
   },
+  issues: {
+    title: (n: number) => `${n} issue${n === 1 ? '' : 's'} to fix`,
+    hide: 'Hide',
+    goTo: 'Go to',
+    goToLabel: (where: string) => `Go to ${where}`,
+    noneFound: 'No issues found',
+    checkFailed: (reason: string) => `Could not check with the service: ${reason}`,
+    where: {
+      check: (n: number, id: string) => id ? `Check #${n} · ${id}` : `Check #${n}`,
+      tags: 'Tags',
+      rubric: 'Rubric',
+      fields: {
+        id: 'Rubric id',
+        semver: 'Version',
+        title: 'Title',
+        owner: 'Owner',
+        dimensions: 'Dimensions',
+        applicableContext: 'Applies to',
+        scoringPolicy: 'Scoring',
+        checks: 'Checks'
+      }
+    }
+  },
   save: {
     saved: (semver: string) => `Draft v${semver} saved`,
     fixFirst: (n: number) => `Fix ${n === 1 ? 'the problem' : `the ${n} problems`} shown before saving`,
     numericNotSaved: 'Numeric scoring can\'t be saved yet: the Validation service doesn\'t support it.',
-    invalid: 'The service did not accept this draft:',
+    invalid: 'The service did not accept this draft. Its problems are listed above.',
     locked: 'This version was published or retired in the meantime, so your changes can\'t be saved. Showing it as it is now.',
     failed: (reason: string) => `Saving failed: ${reason}`,
     reloaded: 'Reloaded the latest saved version. Your changes were discarded.',
@@ -139,6 +162,9 @@ export const RUBRIC_V2_TEXT = {
     dimensionsItem: 'At least one dimension selected',
     checksItem: 'At least one check turned on',
     issuesItem: (n: number) => `${n} validation issue${n === 1 ? '' : 's'} to fix`,
+    validate: 'Check for problems',
+    validating: 'Checking…',
+    validateHint: 'Checks this draft with the Validation service\'s rules, without saving it.',
     dryRunDone: 'Dry run completed on this definition',
     dryRunStale: 'Dry run is out of date — the definition changed',
     dryRunTodo: "Run a dry run (it doesn't have to pass)",

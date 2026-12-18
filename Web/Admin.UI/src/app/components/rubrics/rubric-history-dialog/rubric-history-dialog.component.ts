@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { Component, Inject, OnDestroy, OnInit, ViewEncapsulation } from '@angular/core';
-import { MAT_DIALOG_DATA, MatDialogClose } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogClose, MatDialogRef } from '@angular/material/dialog';
 import { Subscription } from 'rxjs';
 
 import {
@@ -118,4 +118,12 @@ export class RubricHistoryDialogComponent implements OnInit, OnDestroy {
   copy(checksum: string): void {
     void navigator.clipboard?.writeText(checksum).then(() => this.copied = checksum);
   }
+}
+
+/** Opens the "History of changes" popup, as the list and the editor both do, starting on `semver` when given. */
+export function openRubricHistory(dialog: MatDialog, rubric: IRubricSummary, semver?: string): MatDialogRef<RubricHistoryDialogComponent> {
+  return dialog.open<RubricHistoryDialogComponent, RubricHistoryDialogData>(RubricHistoryDialogComponent, {
+    data: { rubric, semver }, width: 'min(1080px, 96vw)', maxWidth: '96vw', autoFocus: 'dialog', ariaLabel: 'History of changes',
+    panelClass: 'rubric-history-panel', backdropClass: 'rubric-history-backdrop'
+  });
 }

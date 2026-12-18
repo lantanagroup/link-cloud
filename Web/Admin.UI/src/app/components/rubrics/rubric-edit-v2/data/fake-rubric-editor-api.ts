@@ -8,6 +8,7 @@ import {
   IRubricSettings,
   IRubricVersionDetail,
   IRubricVersionSummary,
+  IRubricValidationResult,
   RubricDefinitionFormat,
   RubricVersionStatus
 } from '../../../../interfaces/validation/rubric.interface';
@@ -165,6 +166,22 @@ export class FakeRubricEditorApi implements RubricEditorApi {
       found.dryRunStatus = undefined;
     }
     return this.answer(summary(structuredClone(found)));
+  }
+
+  /** The service's rules, as far as the tests need them: a rubric scores at least one dimension, and check ids are unique. */
+  validate(definition: IRubricDefinition): Observable<IRubricValidationResult> {
+    const errors: string[] = [];
+    if (!definition.dimensions.length) {
+      errors.push('dimensions: must declare at least one dimension');
+    }
+    const seen = new Set<string>();
+    for (const check of definition.checks) {
+      if (seen.has(check.id)) {
+        errors.push(`checks[${check.id}]: duplicate check id`);
+      }
+      seen.add(check.id);
+    }
+    return this.answer({ valid: !errors.length, errors });
   }
 
   /** As if someone else saved the draft after it was read: the next save with the old checksum is refused. */

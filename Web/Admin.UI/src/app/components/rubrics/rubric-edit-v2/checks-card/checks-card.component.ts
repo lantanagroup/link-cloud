@@ -1,5 +1,5 @@
 import { CdkDrag, CdkDragDrop, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, Injector, input, output, signal, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 
@@ -47,6 +47,8 @@ export class ChecksCardComponent {
   readonly settings = input<IRubricSettings | null>(null);
   /** The draft's problems, from the store; a row shows the ones about its check. */
   readonly issues = input<RubricIssue[]>([]);
+  /** The part of `issues` the service found ($validate or a refused save), for the open check forms. */
+  readonly serverIssues = input<RubricIssue[]>([]);
   /** Changes when another version is opened, so open checks of the last one are dropped. */
   readonly resetKey = input<unknown>();
   /** Named so a native `change` event bubbling from an input inside cannot be mistaken for it. */
@@ -54,6 +56,8 @@ export class ChecksCardComponent {
 
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private newCount = 0;
 
   protected readonly text = RUBRIC_V2_TEXT.checks;
@@ -96,23 +100,10 @@ export class ChecksCardComponent {
    * too), so a row's list is reused when its messages are the same, and its row is not re-rendered.
    */
   private lastIssues = new Map<number, RubricIssue[]>();
-  protected readonly issuesByIndex = computed(() => {
-    const grouped = new Map<number, RubricIssue[]>();
-    for (const issue of this.issues()) {
-      if (issue.checkIndex !== undefined) {
-        grouped.set(issue.checkIndex, [...(grouped.get(issue.checkIndex) ?? []), issue]);
-      }
-    }
-    const same = (a: RubricIssue[], b: RubricIssue[]) => a.length === b.length && a.every((issue, i) => issue.message === b[i].message);
-    for (const [index, list] of grouped) {
-      const before = this.lastIssues.get(index);
-      if (before && same(before, list)) {
-        grouped.set(index, before);
-      }
-    }
-    this.lastIssues = grouped;
-    return grouped;
-  });
+  protected readonly issuesByIndex = computed(() => this.lastIssues = byCheck(this.issues(), this.lastIssues));
+  /** The service's own findings, the same way: shown in an open check's form, as they cannot be worked out there. */
+  private lastServerIssues = new Map<number, RubricIssue[]>();
+  private readonly serverIssuesByIndex = computed(() => this.lastServerIssues = byCheck(this.serverIssues(), this.lastServerIssues));
 
   /** What each open copy would be refused for, remembered until the copy or the checks around it change. */
   private readonly problemCache = new WeakMap<IRubricCheck, {
@@ -133,6 +124,10 @@ export class ChecksCardComponent {
     return this.issuesByIndex().get(index) ?? NO_ISSUES;
   }
 
+  protected rowServerIssues(index: number): RubricIssue[] {
+    return this.serverIssuesByIndex().get(index) ?? NO_ISSUES;
+  }
+
   protected problemsFor(draft: IRubricCheck | undefined, index: number): RubricIssue[] {
     if (!draft) {
       return NO_ISSUES;
@@ -151,6 +146,21 @@ export class ChecksCardComponent {
   }
 
   // ---- open, collapse, edit
+
+  /**
+   * Opens the check at `index` with its problems shown, and brings it into view once it has rendered.
+   * For the issues card's Go to.
+   */
+  reveal(index: number): void {
+    const check = this.checks()[index];
+    if (!check) {
+      return;
+    }
+    const entry = this.editors().get(check) ?? this.opened(check, index);
+    this.patch(check, { ...entry, open: true, tried: true });
+    afterNextRender(() => this.host.nativeElement.querySelector(`[data-check-index="${index}"]`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'start' }), { injector: this.injector });
+  }
 
   protected toggle(key: CheckKey, index: number): void {
     const entry = this.editors().get(key);
@@ -350,4 +360,25 @@ export class ChecksCardComponent {
   private emitChecks(checks: IRubricCheck[]): void {
     this.definitionChange.emit({ ...this.definition(), checks });
   }
+}
+
+/**
+ * Issues grouped by the check they are about. A check's list is the one from `before` when its messages have not
+ * changed, so OnPush rows whose issues are the same are not re-rendered.
+ */
+function byCheck(issues: RubricIssue[], before: ReadonlyMap<number, RubricIssue[]>): Map<number, RubricIssue[]> {
+  const grouped = new Map<number, RubricIssue[]>();
+  for (const issue of issues) {
+    if (issue.checkIndex !== undefined) {
+      grouped.set(issue.checkIndex, [...(grouped.get(issue.checkIndex) ?? []), issue]);
+    }
+  }
+  const same = (a: RubricIssue[], b: RubricIssue[]) => a.length === b.length && a.every((issue, i) => issue.message === b[i].message);
+  for (const [index, list] of grouped) {
+    const earlier = before.get(index);
+    if (earlier && same(earlier, list)) {
+      grouped.set(index, earlier);
+    }
+  }
+  return grouped;
 }

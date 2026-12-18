@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, forwardRef, input, output
 import { IRubricCheck, IRubricCheckParameters, RubricCheckType } from '../../../../interfaces/validation/rubric.interface';
 import { SelectOption } from '../../../core/pill-select/pill-select.component';
 import { SelectComponent } from '../../../core/select/select.component';
-import { checkKind, RubricIssue } from '../../rubric-draft';
+import { checkKind, RubricCheckKind, RubricIssue } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { defaultParameters } from '../state/checks';
 
@@ -112,4 +112,25 @@ export class CheckParametersComponent {
   protected setConditionType(index: number, type: RubricCheckType): void {
     this.updateCondition(index, { type, parameters: defaultParameters(type) });
   }
+}
+
+/** The parameters each kind of check draws a field for, with its messages under it (see the template). */
+const FIELDS_BY_KIND: Record<RubricCheckKind, readonly string[]> = {
+  expression: ['expression', 'code'],
+  conformance: ['profiles'],
+  terminology: ['valueSetWhitelistRegex'],
+  custom: [],
+  valueset: ['path', 'valueSet', 'system'],
+  combined: ['code', 'checks']
+};
+
+/**
+ * Whether this form shows a problem with `field` under the field itself, so the check form's summary need not
+ * repeat it. A condition of a combined check is drawn by this form one level deeper, so its fields count too.
+ */
+export function shownByParameters(kind: RubricCheckKind, field: string): boolean {
+  if (kind === 'combined' && field.startsWith('parameters.checks[')) {
+    return true;
+  }
+  return field.startsWith('parameters.') && FIELDS_BY_KIND[kind].includes(field.slice('parameters.'.length));
 }

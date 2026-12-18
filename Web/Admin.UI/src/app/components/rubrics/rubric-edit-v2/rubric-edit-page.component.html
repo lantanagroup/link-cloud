@@ -20,6 +20,10 @@
 
     <div class="container page-grid">
       <div class="main">
+        @if (showIssues()) {
+          <rb-issues-card id="rv2-issues" [issues]="store.issues()" [checks]="store.checks()"
+            (goTo)="goToIssue($event)" (hide)="closeIssues()" />
+        }
         @if (store.draft(); as draft) {
           <rb-overview-card id="rv2-overview"
             [definition]="draft"
@@ -34,6 +38,7 @@
             [readOnly]="store.readOnly()"
             [settings]="store.settings()"
             [issues]="store.issues()"
+            [serverIssues]="store.serverIssues()"
             [resetKey]="store.loadId()"
             (definitionChange)="store.setDraft($event)" />
         }
@@ -45,6 +50,9 @@
         [checkCount]="store.checks().length"
         [dirty]="store.dirty()"
         [dryRunCompletedAt]="version.dryRunCompletedAt"
+        [validating]="store.validating()"
+        (showIssues)="openIssues()"
+        (validateDraft)="validate()"
         (go)="scrollTo($event)" />
     </div>
   } @else if (store.error(); as error) {

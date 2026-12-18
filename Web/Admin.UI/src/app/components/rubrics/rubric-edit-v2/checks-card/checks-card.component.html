@@ -38,10 +38,10 @@
   <div class="list" cdkDropList [cdkDropListDisabled]="readOnly()" (cdkDropListDropped)="reorder($event)">
     @for (check of checks(); track check; let i = $index) {
       @let entry = editors().get(check);
-      <rb-check-row cdkDrag [cdkDragDisabled]="readOnly() || !!entry?.open"
+      <rb-check-row cdkDrag [cdkDragDisabled]="readOnly() || !!entry?.open" [attr.data-check-index]="i"
         [check]="check" [entry]="entry" [index]="i" [selected]="selected().has(check)" [readOnly]="readOnly()" [atLimit]="atLimit()"
         [dimensions]="dimensions()" [numeric]="numeric()" [settings]="settings()"
-        [problems]="problemsFor(entry?.draft, i)" [issues]="rowIssues(i)"
+        [problems]="problemsFor(entry?.draft, i)" [issues]="rowIssues(i)" [serverIssues]="rowServerIssues(i)"
         (toggleOpen)="toggle(check, i)" (toggleSelected)="toggleSelected(check)" (duplicate)="duplicate(i)" (remove)="confirmRemove([check])"
         (edit)="edit(check, $event)" (saveCheck)="save(check, i)" (discard)="discard(check)" (addDimension)="addDimension($event)" />
     }

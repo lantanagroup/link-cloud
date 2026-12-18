@@ -92,13 +92,25 @@ describe('CheckEditorComponent', () => {
     expect(last().weight).toBe(40);
   });
 
+  it('lists above Save check only the problems no field shows, each message once', () => {
+    const problems = [
+      { path: 'checks[c1].parameters.expression', message: 'invalid FHIRPath expression', field: 'parameters.expression', checkIndex: 0 },
+      { path: 'checks[c1]', message: 'check is not allowed here', field: '', checkIndex: 0 }
+    ];
+    create({ problems, showProblems: true });
+    expect(el().textContent?.split('invalid FHIRPath expression').length).withContext('shown once, under the expression').toBe(2);
+    expect(el().querySelector('.problems')?.textContent?.trim()).toBe('check is not allowed here');
+  });
+
   it('shows the problems once Save check has been tried', () => {
     const problems = [{ path: 'checks[c1].id', message: 'Enter an id for the check.', field: 'id', checkIndex: 0 }];
     create({ problems });
     expect(el().textContent).not.toContain('Enter an id for the check.');
     fixture.componentRef.setInput('showProblems', true);
     fixture.detectChanges();
-    expect(el().querySelector('.problems')?.textContent).toContain('Enter an id for the check.');
+    // once, under its field: the list above Save check is for problems with no field of their own
+    expect(el().textContent?.split('Enter an id for the check.').length).toBe(2);
+    expect(el().querySelector('.problems')).toBeNull();
     expect((el().querySelector('#t-id') as HTMLInputElement).getAttribute('aria-invalid')).toBe('true');
   });
 

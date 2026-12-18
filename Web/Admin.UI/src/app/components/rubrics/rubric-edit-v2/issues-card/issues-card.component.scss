@@ -1,0 +1,29 @@
+// The V8 mockup's .issues-card and .issue-item; the card itself comes from ../editor-cards.scss.
+@use '../../rubric-v2-shared/tokens' as t;
+
+:host { display: block; }
+
+.issues { border-left: 4px solid t.$danger-ink; outline: none; }
+.card-icon { background: t.$danger-soft; color: t.$danger-ink; }
+.eyebrow { color: t.$danger-ink; }
+
+.list { margin: 0; padding: 0; list-style: none; }
+.item {
+  display: flex; align-items: center; gap: 10px; padding: 9px 12px; margin-bottom: 6px;
+  background: t.$danger-soft; border-radius: t.$radius-sm; font-size: 14px; color: t.$ink;
+  &:last-child { margin-bottom: 0; }
+}
+.where { font-weight: 700; color: t.$danger-ink; white-space: nowrap; }
+.msg { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+.btn {
+  display: inline-flex; align-items: center; flex: none; height: 32px; padding: 0 12px; border: 1px solid t.$line-strong;
+  border-radius: t.$radius-sm; background: t.$panel; color: t.$ink; font: 600 13.5px t.$font; cursor: pointer;
+  transition: background-color .12s, border-color .12s, color .12s;
+  &:hover { border-color: t.$ink-soft; }
+  &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
+}
+.btn.ghost {
+  border-color: transparent; background: transparent; color: t.$ink-mute;
+  &:hover { background: t.$tint; color: t.$danger-ink; }
+}

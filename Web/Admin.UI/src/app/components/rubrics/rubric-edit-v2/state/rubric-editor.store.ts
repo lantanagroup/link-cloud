@@ -9,7 +9,7 @@ import {
   IRubricVersionSummary
 } from '../../../../interfaces/validation/rubric.interface';
 import { RubricApiError } from '../../../../services/gateway/validation/rubric.service';
-import { cleanDefinition, findIssues } from '../../rubric-draft';
+import { cleanDefinition, findIssues, placeServerError, RubricIssue } from '../../rubric-draft';
 import { editorMenuSections } from '../../rubric-v2-shared/rubric-v2-actions';
 import { RUBRIC_EDITOR_API } from '../data/rubric-editor-api';
 import { definitionKey, isNumericScoring, numericProblems, toDraft } from './scoring';
@@ -31,6 +31,12 @@ export type SaveOutcome =
   | { kind: 'invalid'; message: string; errors: string[] }
   /** HTTP 409: the version was published or retired in the meantime. */
   | { kind: 'locked' }
+  | { kind: 'failed'; message: string };
+
+/** How a check with the service ended. */
+export type ValidateOutcome =
+  | { kind: 'valid' }
+  | { kind: 'invalid'; count: number }
   | { kind: 'failed'; message: string };
 
 /**
@@ -72,18 +78,32 @@ export class RubricEditorStore {
   /** Goes up on every load, so the cards can drop what they hold open when a version is (re)loaded. */
   readonly loadId = this.loads.asReadonly();
   private saveRequest?: Subscription;
+  private validateRequest?: Subscription;
+  private readonly validatingState = signal(false);
+  /** A check with the service ($validate) is in flight. */
+  readonly validating = this.validatingState.asReadonly();
+  /**
+   * What the service last found wrong, with the key of the draft it looked at. Shown only while the draft
+   * still has that key: after any edit it may no longer hold, and the client rules take over until the next check.
+   */
+  private readonly serverCheck = signal<{ key: string; issues: RubricIssue[] } | null>(null);
   readonly status = computed(() => this.version()?.status ?? null);
   /** Published and retired versions are locked; only a draft can be edited. */
   readonly readOnly = computed(() => this.status() !== 'DRAFT');
   /** Sent as If-Match with the next save, so a save based on an old copy is refused (HTTP 412). */
   readonly checksum = computed(() => this.version()?.checksum ?? null);
   /** A draft with edits that are not saved yet. */
-  readonly dirty = computed(() => {
+  readonly dirty = computed(() => !this.readOnly() && this.draftKey() !== null && this.draftKey() !== this.savedKey());
+  /**
+   * The working copy as it would be stored, worked out once per edit and shared by everything that compares
+   * drafts (unsaved changes, whether the service's last answer still applies).
+   */
+  private readonly draftKey = computed(() => {
     const draft = this.draft();
-    return !this.readOnly() && !!draft && definitionKey(draft) !== this.savedKey();
+    return draft ? definitionKey(draft) : null;
   });
   /** What the service would refuse in the draft, found as the user types. None for a locked version. */
-  readonly issues = computed(() => {
+  private readonly clientIssues = computed(() => {
     const draft = this.draft();
     if (!draft || this.readOnly()) {
       return [];
@@ -91,6 +111,24 @@ export class RubricEditorStore {
     // the V1 check asks a roll-up of any type it does not know; a numeric type has none
     const numeric = isNumericScoring(draft.scoringPolicy.type);
     return findIssues(draft, this.settings()).filter(issue => !(numeric && issue.field === 'scoringPolicy.rollup'));
+  });
+  /** The service's own findings for the draft as it is now; empty once the draft has changed since. */
+  readonly serverIssues = computed(() => {
+    const check = this.serverCheck();
+    return check && check.key === this.draftKey() ? check.issues : NO_ISSUES;
+  });
+  /**
+   * Everything to fix: the service's findings, then the client's for any field the service did not already
+   * report on (the two often word the same problem differently).
+   */
+  readonly issues = computed(() => {
+    const server = this.serverIssues();
+    const client = this.clientIssues();
+    if (!server.length) {
+      return client;
+    }
+    const covered = new Set(server.filter(issue => issue.field).map(issue => `${issue.checkIndex ?? ''}|${issue.field}`));
+    return [...server, ...client.filter(issue => !covered.has(`${issue.checkIndex ?? ''}|${issue.field}`))];
   });
   readonly numericProblems = computed(() => {
     const draft = this.draft();
@@ -125,6 +163,7 @@ export class RubricEditorStore {
     inject(DestroyRef).onDestroy(() => {
       this.request?.unsubscribe();
       this.saveRequest?.unsubscribe();
+      this.validateRequest?.unsubscribe();
     });
   }
 
@@ -133,7 +172,10 @@ export class RubricEditorStore {
     this.last = { rubricId, semver };
     this.request?.unsubscribe();
     this.saveRequest?.unsubscribe();
+    this.validateRequest?.unsubscribe();
     this.savingState.set(false);
+    this.validatingState.set(false);
+    this.serverCheck.set(null);
     this.state.update(s => ({ ...s, loading: true, error: null }));
     this.request = forkJoin({
       rubric: this.api.getRubric(rubricId),
@@ -187,7 +229,42 @@ export class RubricEditorStore {
         },
         error: (error: unknown) => {
           this.savingState.set(false);
-          resolve(saveFailure(error));
+          const outcome = saveFailure(error);
+          if (outcome.kind === 'invalid' && outcome.errors.length) {
+            // the refusal is about the definition that was sent: placed on its fields until the draft changes
+            this.serverCheck.set({ key: sentKey, issues: outcome.errors.map(text => placeServerError(text, sent)) });
+          }
+          resolve(outcome);
+        }
+      });
+    });
+  }
+
+  /**
+   * Checks the working copy with the service's rules, without saving it. What it finds is shown on the fields
+   * for as long as the draft stays as it was checked; an answer for a draft that has since changed is kept
+   * against the draft it was about, so it is never shown on another.
+   */
+  validate(): Promise<ValidateOutcome> {
+    const draft = this.draft();
+    const key = this.draftKey();
+    if (!draft || key === null || this.readOnly()) {
+      return Promise.resolve({ kind: 'failed', message: 'There is nothing to check.' });
+    }
+    const sent = cleanDefinition(draft);
+    this.validateRequest?.unsubscribe();
+    this.validatingState.set(true);
+    return new Promise(resolve => {
+      this.validateRequest = this.api.validate(sent).subscribe({
+        next: result => {
+          this.validatingState.set(false);
+          const issues = result.valid ? NO_ISSUES : result.errors.map(text => placeServerError(text, sent));
+          this.serverCheck.set({ key, issues });
+          resolve(issues.length ? { kind: 'invalid', count: issues.length } : { kind: 'valid' });
+        },
+        error: (error: unknown) => {
+          this.validatingState.set(false);
+          resolve({ kind: 'failed', message: error instanceof Error ? error.message : String(error) });
         }
       });
     });
@@ -200,6 +277,8 @@ export class RubricEditorStore {
     }
   }
 }
+
+const NO_ISSUES: RubricIssue[] = [];
 
 /**
  * The version after a save: what the service answered, and the definition that was sent. The service leaves out

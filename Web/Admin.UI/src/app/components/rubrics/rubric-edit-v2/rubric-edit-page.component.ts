@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -7,7 +7,9 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { RubricDefinitionFormat } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError } from '../../../services/gateway/validation/rubric.service';
+import { RubricIssue } from '../rubric-draft';
 import { showToast } from '../../core/toast/toast';
+import { openRubricHistory } from '../rubric-history-dialog/rubric-history-dialog.component';
 import { loadFonts } from '../rubric-list-v2/rubric-list-v2.component';
 import { RubricMenuAction } from '../rubric-v2-shared/rubric-v2-actions';
 import { RUBRIC_V2_FLAGS } from '../rubric-v2-shared/rubric-v2-flags';
@@ -15,6 +17,7 @@ import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
 import { ChecksCardComponent } from './checks-card/checks-card.component';
 import { RUBRIC_EDITOR_API } from './data/rubric-editor-api';
 import { EditorHeaderComponent } from './editor-header/editor-header.component';
+import { IssuesCardComponent } from './issues-card/issues-card.component';
 import { OverviewCardComponent } from './overview-card/overview-card.component';
 import { openSaveConflict } from './save-conflict-dialog/save-conflict-dialog.component';
 import { SideRailComponent } from './side-rail/side-rail.component';
@@ -31,7 +34,7 @@ import { isNumericScoring } from './state/scoring';
 @Component({
   selector: 'app-rubric-edit-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, EditorHeaderComponent, OverviewCardComponent, ChecksCardComponent, SideRailComponent],
+  imports: [RouterLink, EditorHeaderComponent, IssuesCardComponent, OverviewCardComponent, ChecksCardComponent, SideRailComponent],
   providers: [RubricEditorStore],
   templateUrl: './rubric-edit-page.component.html',
   styleUrl: './rubric-edit-page.component.scss'
@@ -42,6 +45,9 @@ export class RubricEditPageComponent {
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
+  private readonly injector = inject(Injector);
+  private readonly document = inject(DOCUMENT);
+  private readonly checksCard = viewChild(ChecksCardComponent);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly flags = inject(RUBRIC_V2_FLAGS);
 
@@ -50,10 +56,14 @@ export class RubricEditPageComponent {
   private readonly saveText = RUBRIC_V2_TEXT.save;
 
   protected readonly headingIsId = computed(() => !this.store.draft()?.title?.trim());
+  private readonly issuesOpen = signal(false);
+  /** The issues card is shown once asked for, and goes away by itself when nothing is left to fix. */
+  protected readonly showIssues = computed(() => this.issuesOpen() && !this.store.readOnly() && this.store.issues().length > 0);
+  private readonly issuesText = RUBRIC_V2_TEXT.issues;
 
   constructor() {
     // the mockup's Figtree and Montserrat, as on the list page (opening the editor straight from a link skips the list)
-    loadFonts(inject(DOCUMENT));
+    loadFonts(this.document);
     inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed()).subscribe(params =>
       this.store.load(params.get('rubricId') ?? '', params.get('semver') ?? ''));
   }
@@ -76,8 +86,8 @@ export class RubricEditPageComponent {
         void this.router.navigate(['/rubrics', version.rubricId, 'compare']);
         return;
       case 'history':
-        // the V2 history dialog needs the history API (step 5); the rubric page lists its events until then
-        void this.router.navigate(['/rubrics', version.rubricId]);
+        // the list page's "History of changes" popup, starting on this version
+        openRubricHistory(this.dialog, this.store.rubric() ?? { rubricId: version.rubricId }, version.semver);
         return;
       default:
         this.notYet();
@@ -106,11 +116,15 @@ export class RubricEditPageComponent {
       this.scrollTo('overview');
       return;
     }
-    const issues = this.store.issues();
-    const problems = issues.length + this.store.numericProblems().length;
+    const issues = this.store.issues().length;
+    const problems = issues + this.store.numericProblems().length;
     if (problems) {
       showToast(this.snackBar, this.saveText.fixFirst(problems), 5000);
-      this.scrollTo(issues.length && issues.every(issue => issue.checkIndex !== undefined) ? 'checks' : 'overview');
+      if (issues) {
+        this.openIssues();
+      } else {
+        this.scrollTo('overview');
+      }
       return;
     }
     this.onSaved(await this.store.save(force));
@@ -129,7 +143,13 @@ export class RubricEditPageComponent {
         this.store.reload();
         return;
       case 'invalid':
-        showToast(this.snackBar, [this.saveText.invalid, ...(outcome.errors.length ? outcome.errors.slice(0, 3) : [outcome.message])].join(' '), 8000);
+        // the store has placed the service's errors on the fields; the issues card lists them
+        if (outcome.errors.length) {
+          showToast(this.snackBar, this.saveText.invalid, 6000);
+          this.openIssues();
+        } else {
+          showToast(this.snackBar, this.saveText.failed(outcome.message), 6000);
+        }
         return;
       case 'failed':
         showToast(this.snackBar, this.saveText.failed(outcome.message), 6000);
@@ -150,10 +170,49 @@ export class RubricEditPageComponent {
     });
   }
 
+  /** Check for problems: the service's rules, without saving. */
+  async validate(): Promise<void> {
+    if (this.store.validating()) {
+      return;
+    }
+    const outcome = await this.store.validate();
+    if (outcome.kind === 'valid') {
+      this.issuesOpen.set(false);
+      showToast(this.snackBar, this.issuesText.noneFound);
+    } else if (outcome.kind === 'invalid') {
+      this.openIssues();
+    } else {
+      showToast(this.snackBar, this.issuesText.checkFailed(outcome.message), 6000);
+    }
+  }
+
+  /** Shows the issues card and moves focus to it, so a keyboard or screen-reader user lands on the list. */
+  openIssues(): void {
+    this.issuesOpen.set(true);
+    afterNextRender(() => {
+      const card = this.document.querySelector<HTMLElement>('#rv2-issues .issues');
+      card?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      card?.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
+
+  closeIssues(): void {
+    this.issuesOpen.set(false);
+  }
+
+  /** Go to on the issues card: open the check it is about, or bring its section into view. */
+  goToIssue(issue: RubricIssue): void {
+    if (issue.checkIndex !== undefined) {
+      this.checksCard()?.reveal(issue.checkIndex);
+    } else {
+      this.scrollTo(issue.field === 'checks' ? 'checks' : 'overview');
+    }
+  }
+
   /** A checklist item in the side rail was clicked: bring its card into view. */
   scrollTo(target: ReadinessItem['target']): void {
     const id = { overview: 'rv2-overview', checks: 'rv2-checks', dryRun: 'rv2-dry-run' }[target];
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    this.document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   /** Publish, New version, Import, Retire and Delete come in a later step. */
@@ -166,7 +225,7 @@ export class RubricEditPageComponent {
     this.api.exportDefinition(rubricId, semver, format).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: text => {
         const url = URL.createObjectURL(new Blob([text], { type: format === 'yaml' ? 'application/yaml' : 'application/json' }));
-        const link = document.createElement('a');
+        const link = this.document.createElement('a');
         link.href = url;
         link.download = `${rubricId}-${semver}.${format}`;
         link.click();

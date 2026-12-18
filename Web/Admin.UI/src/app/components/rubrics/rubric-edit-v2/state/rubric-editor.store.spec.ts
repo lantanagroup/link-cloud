@@ -1,5 +1,5 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { map, of, throwError } from 'rxjs';
+import { delay, map, of, throwError } from 'rxjs';
 
 import { RubricApiError } from '../../../../services/gateway/validation/rubric.service';
 import { FakeRubricEditorApi } from '../data/fake-rubric-editor-api';
@@ -217,6 +217,74 @@ describe('RubricEditorStore', () => {
       store.reload();
       tick(300);
       expect(store.loadId()).toBe(first + 1);
+    }));
+  });
+
+  describe('validate', () => {
+    const SERVER_ERROR = 'checks[us-core-patient].parameters.profiles: profile is not known to the server';
+
+    beforeEach(fakeAsync(() => {
+      store.load('piqi.patient', '1.2.0');
+      tick(300);
+    }));
+
+    it('answers valid when the service finds nothing, and adds no issues', fakeAsync(() => {
+      let outcome: unknown;
+      store.validate().then(result => outcome = result);
+      expect(store.validating()).toBeTrue();
+      tick(300);
+      expect(outcome).toEqual({ kind: 'valid' });
+      expect(store.validating()).toBeFalse();
+      expect(store.serverIssues()).toEqual([]);
+    }));
+
+    it('places the service\'s findings on the check they name, until the draft changes', fakeAsync(() => {
+      spyOn(api, 'validate').and.returnValue(of({ valid: false, errors: [SERVER_ERROR] }));
+      let outcome: unknown;
+      store.validate().then(result => outcome = result);
+      tick();
+      expect(outcome).toEqual({ kind: 'invalid', count: 1 });
+      expect(store.issues()).toContain(jasmine.objectContaining({ checkIndex: 0, field: 'parameters.profiles', message: 'profile is not known to the server' }));
+
+      store.setDraft({ ...store.draft()!, owner: 'Someone' });
+      expect(store.serverIssues()).withContext('stale after an edit').toEqual([]);
+    }));
+
+    it('never shows an answer on a draft that changed while the check was in flight', fakeAsync(() => {
+      spyOn(api, 'validate').and.returnValue(of({ valid: false, errors: [SERVER_ERROR] }).pipe(delay(200)));
+      void store.validate();
+      store.setDraft({ ...store.draft()!, owner: 'Typed meanwhile' });
+      tick(200);
+      expect(store.serverIssues()).toEqual([]);
+    }));
+
+    it('lists a field once when the client and the service both report it', fakeAsync(() => {
+      store.setDraft({ ...store.draft()!, dimensions: [] });
+      const clientCount = store.issues().filter(issue => issue.field === 'dimensions').length;
+      expect(clientCount).toBeGreaterThan(0);
+      spyOn(api, 'validate').and.returnValue(of({ valid: false, errors: ['dimensions: must declare at least one dimension'] }));
+      void store.validate();
+      tick();
+      const dimensionIssues = store.issues().filter(issue => issue.field === 'dimensions');
+      expect(dimensionIssues.map(issue => issue.message)).toEqual(['must declare at least one dimension']);
+    }));
+
+    it('places the errors of a refused save on the fields too', fakeAsync(() => {
+      spyOn(api, 'saveDraft').and.returnValue(throwError(() => new RubricApiError('Invalid rubric', 400, [SERVER_ERROR])));
+      store.setDraft({ ...store.draft()!, owner: 'Mine' });
+      void store.save();
+      tick();
+      expect(store.serverIssues().length).toBe(1);
+      expect(store.canPublish()).toBeFalse();
+    }));
+
+    it('forgets the service\'s findings when the version is loaded again', fakeAsync(() => {
+      spyOn(api, 'validate').and.returnValue(of({ valid: false, errors: [SERVER_ERROR] }));
+      void store.validate();
+      tick();
+      store.reload();
+      tick(300);
+      expect(store.serverIssues()).toEqual([]);
     }));
   });
 });

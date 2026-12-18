@@ -10,11 +10,11 @@ import {
 } from '../../../../interfaces/validation/rubric.interface';
 import { SelectComponent } from '../../../core/select/select.component';
 import { severityLabel } from '../../rubric-display';
-import { issuesFor, requiredDimension, RubricIssue } from '../../rubric-draft';
+import { checkKind, issuesFor, requiredDimension, RubricIssue } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { checkTypeOption, dimensionName, dimensionOption } from '../../rubric-v2-shared/settings-labels';
 import { checkTypes, DEFAULT_MAX_DEPTH, severities, withCheckType } from '../state/checks';
-import { CheckParametersComponent } from './check-parameters.component';
+import { CheckParametersComponent, shownByParameters } from './check-parameters.component';
 
 /**
  * The form of one open check (V8 mockup): id, position, on or off, type, dimension, severity, weight, and
@@ -83,6 +83,15 @@ export class CheckEditorComponent {
     ? this.problems().filter(problem => !(problem.field === 'dimension' && this.missingDimension()))
     : []);
 
+  /**
+   * The problems listed above Save check: only those with no field of their own to show them under, so each
+   * message appears once, as in the mockup (a check-level one, or a parameter this type has no field for).
+   */
+  protected readonly unplaced = computed(() => {
+    const kind = checkKind(this.check());
+    return this.shown().filter(problem => !OWN_FIELDS.has(problem.field) && !shownByParameters(kind, problem.field));
+  });
+
   protected problemsOf(field: string): RubricIssue[] {
     return issuesFor(this.shown(), field, this.index());
   }
@@ -112,6 +121,9 @@ export class CheckEditorComponent {
     this.set({ parameters });
   }
 }
+
+/** The check's own fields that show their problems under themselves (see the template). */
+const OWN_FIELDS = new Set(['id', 'dimension', 'severityOverride', 'weight']);
 
 function withOwn<T extends string>(list: readonly T[], own: T | null | undefined): T[] {
   return own && !list.includes(own) ? [...list, own] : [...list];
