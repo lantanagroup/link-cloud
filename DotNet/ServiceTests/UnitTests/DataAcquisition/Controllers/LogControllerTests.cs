@@ -10,9 +10,11 @@ using LantanaGroup.Link.DataAcquisition.Domain.Application.Queries;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Services;
 using LantanaGroup.Link.DataAcquisition.Domain.Models;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Filters;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using Microsoft.AspNetCore.Mvc;
+using System.Reflection;
 using Moq;
 using Moq.AutoMock;
 using Task = System.Threading.Tasks.Task;
@@ -323,6 +325,110 @@ public class LogControllerTests
         var value = accepted.Value!;
         var cancelled = (int)value.GetType().GetProperty("cancelled")!.GetValue(value)!;
         Assert.Equal(0, cancelled);
+    }
+
+    // ==================== PurgeResourceCache ====================
+
+    [Fact]
+    public void PurgeResourceCacheByFacility_Queued_ReturnsAccepted()
+    {
+        var mocker = new AutoMocker();
+        mocker.GetMock<IDataAcquisitionLogManager>()
+            .Setup(m => m.RequestResourceCachePurgeByFacility("F1"))
+            .Returns(true);
+
+        var result = CreateController(mocker).PurgeResourceCacheByFacility("F1");
+
+        Assert.IsType<AcceptedResult>(result);
+    }
+
+    [Fact]
+    public void PurgeResourceCacheByFacility_NotQueued_Returns503()
+    {
+        var mocker = new AutoMocker();
+        mocker.GetMock<IDataAcquisitionLogManager>()
+            .Setup(m => m.RequestResourceCachePurgeByFacility(It.IsAny<string>()))
+            .Returns(false);
+
+        var result = CreateController(mocker).PurgeResourceCacheByFacility("F1");
+
+        var problem = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(503, problem.StatusCode);
+    }
+
+    [Fact]
+    public void PurgeResourceCacheByFacility_BlankFacility_ReturnsBadRequest()
+    {
+        var mocker = new AutoMocker();
+
+        var result = CreateController(mocker).PurgeResourceCacheByFacility(" ");
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        mocker.GetMock<IDataAcquisitionLogManager>()
+            .Verify(m => m.RequestResourceCachePurgeByFacility(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public void PurgeResourceCacheByFacility_SymbolsThatSanitizeAway_ReturnsBadRequest()
+    {
+        var mocker = new AutoMocker();
+
+        var result = CreateController(mocker).PurgeResourceCacheByFacility("!!!");
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        mocker.GetMock<IDataAcquisitionLogManager>()
+            .Verify(m => m.RequestResourceCachePurgeByFacility(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public void PurgeResourceCachePosts_ValidateAntiforgeryOrBearer()
+    {
+        Assert.NotNull(typeof(LogController).GetMethod(nameof(LogController.PurgeResourceCacheByFacility))!
+            .GetCustomAttribute<ValidateAntiForgeryOrBearerTokenAttribute>());
+        Assert.NotNull(typeof(LogController).GetMethod(nameof(LogController.PurgeResourceCacheByReportTrackingId))!
+            .GetCustomAttribute<ValidateAntiForgeryOrBearerTokenAttribute>());
+    }
+
+    [Fact]
+    public void PurgeResourceCacheByReportTrackingId_Queued_ReturnsAccepted()
+    {
+        var reportTrackingId = Guid.NewGuid().ToString();
+        var mocker = new AutoMocker();
+        mocker.GetMock<IDataAcquisitionLogManager>()
+            .Setup(m => m.RequestResourceCachePurgeByReportTrackingId(reportTrackingId))
+            .Returns(true);
+
+        var result = CreateController(mocker).PurgeResourceCacheByReportTrackingId(reportTrackingId);
+
+        Assert.IsType<AcceptedResult>(result);
+    }
+
+    [Fact]
+    public void PurgeResourceCacheByReportTrackingId_NotQueued_Returns503()
+    {
+        var mocker = new AutoMocker();
+        mocker.GetMock<IDataAcquisitionLogManager>()
+            .Setup(m => m.RequestResourceCachePurgeByReportTrackingId(It.IsAny<string>()))
+            .Returns(false);
+
+        var result = CreateController(mocker).PurgeResourceCacheByReportTrackingId(Guid.NewGuid().ToString());
+
+        var problem = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(503, problem.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not-a-guid")]
+    public void PurgeResourceCacheByReportTrackingId_NotAGuid_ReturnsBadRequest(string reportTrackingId)
+    {
+        var mocker = new AutoMocker();
+
+        var result = CreateController(mocker).PurgeResourceCacheByReportTrackingId(reportTrackingId);
+
+        Assert.IsType<BadRequestObjectResult>(result);
+        mocker.GetMock<IDataAcquisitionLogManager>()
+            .Verify(m => m.RequestResourceCachePurgeByReportTrackingId(It.IsAny<string>()), Times.Never);
     }
 
     // ==================== CancelByFilter ====================

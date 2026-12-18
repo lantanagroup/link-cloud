@@ -800,6 +800,121 @@ public class SoftDeleteFacilityTests
         Assert.True(reportRestoreCalled, "Expected report schedule rollback (restore) to be called when census job delete throws.");
         Assert.True(tenantRestoreCalled, "Expected tenant rollback (restore) to be called when census job delete throws.");
     }
+
+    // ---------------------------------------------------------------------------
+    // Scenario 12: The resource cache purge is the last step, after the census jobs
+    // ---------------------------------------------------------------------------
+
+    private static bool IsCachePurge(HttpRequestMessage request) =>
+        request.Method == HttpMethod.Post &&
+        request.RequestUri!.PathAndQuery.EndsWith($"api/data-acquisition/acquisition-logs/facility/{FacilityId}/resource-cache/purge");
+
+    private static HttpResponseMessage? RespondToTheDeleteSteps(HttpRequestMessage request, HttpStatusCode censusStatus)
+    {
+        if (request.Method == HttpMethod.Get && request.RequestUri!.PathAndQuery.Contains("api/schedules/facilities/"))
+            return OkResponse("[]");
+
+        if (request.Method == HttpMethod.Delete && request.RequestUri!.PathAndQuery.Contains("api/facility/softDelete/"))
+            return NoContentResponse();
+
+        if (request.Method == HttpMethod.Patch &&
+            request.RequestUri!.PathAndQuery.Contains("api/schedules/facility/") &&
+            request.RequestUri!.Query.Contains("deleted=true"))
+            return NoContentResponse();
+
+        if (request.Method == HttpMethod.Delete &&
+            request.RequestUri!.PathAndQuery.Contains("api/data-acquisition/acquisition-logs/facility/"))
+            return NoContentResponse();
+
+        if (request.Method == HttpMethod.Delete &&
+            request.RequestUri!.PathAndQuery.Contains("api/census/config/") &&
+            request.RequestUri!.PathAndQuery.Contains("/jobs"))
+            return StatusResponse(censusStatus);
+
+        // Rollbacks
+        if (request.Method == HttpMethod.Patch &&
+            (request.RequestUri!.PathAndQuery.Contains("/restore") || request.RequestUri!.Query.Contains("deleted=false")))
+            return NoContentResponse();
+
+        return null;
+    }
+
+    [Fact]
+    public async Task Handle_AllStepsSucceed_RequestsTheCachePurgeOnlyAfterTheCensusJobsAreDeleted()
+    {
+        // Arrange
+        var requests = new List<string>();
+        var handler = new MockHttpMessageHandler(request =>
+        {
+            requests.Add(IsCachePurge(request) ? "purge" : request.Method + " " + request.RequestUri!.PathAndQuery);
+
+            if (IsCachePurge(request))
+                return StatusResponse(HttpStatusCode.Accepted);
+
+            return RespondToTheDeleteSteps(request, HttpStatusCode.NoContent)
+                ?? throw new InvalidOperationException($"Unexpected request: {request.Method} {request.RequestUri}");
+        });
+
+        var (tenant, report, da, census, _) = BuildServices(handler);
+
+        // Act
+        var result = await SoftDeleteFacility.Handle(_loggerFactory, BuildHttpContext(), tenant, report, da, census, FacilityId);
+
+        // Assert
+        Assert.Equal(StatusCodes.Status200OK, await ExecuteResultAsync(result));
+        Assert.Equal("purge", requests[^1]);
+        Assert.Contains(requests, r => r.StartsWith("DELETE") && r.Contains("api/census/config/"));
+        Assert.True(
+            requests.FindIndex(r => r.StartsWith("DELETE") && r.Contains("api/census/config/")) < requests.IndexOf("purge"),
+            "The cache purge cannot be undone, so it must come after the last step that can roll the delete back.");
+        Assert.Single(requests, r => r == "purge");
+    }
+
+    [Fact]
+    public async Task Handle_CensusJobDeleteFails_RollsBackWithoutRequestingTheCachePurge()
+    {
+        // Arrange
+        var requests = new List<string>();
+        var handler = new MockHttpMessageHandler(request =>
+        {
+            requests.Add(IsCachePurge(request) ? "purge" : request.Method + " " + request.RequestUri!.PathAndQuery);
+
+            return RespondToTheDeleteSteps(request, HttpStatusCode.ServiceUnavailable)
+                ?? throw new InvalidOperationException($"Unexpected request: {request.Method} {request.RequestUri}");
+        });
+
+        var (tenant, report, da, census, _) = BuildServices(handler);
+
+        // Act
+        var result = await SoftDeleteFacility.Handle(_loggerFactory, BuildHttpContext(), tenant, report, da, census, FacilityId);
+
+        // Assert
+        Assert.Equal(StatusCodes.Status500InternalServerError, await ExecuteResultAsync(result));
+        Assert.DoesNotContain("purge", requests);
+        Assert.Contains(requests, r => r.StartsWith("PATCH") && r.Contains("acquisition-logs/facility/") && r.Contains("/restore"));
+    }
+
+    [Fact]
+    public async Task Handle_CachePurgeRequestFails_StillReturns200()
+    {
+        // Arrange
+        var handler = new MockHttpMessageHandler(request =>
+        {
+            if (IsCachePurge(request))
+                return StatusResponse(HttpStatusCode.ServiceUnavailable);
+
+            return RespondToTheDeleteSteps(request, HttpStatusCode.NoContent)
+                ?? throw new InvalidOperationException($"Unexpected request: {request.Method} {request.RequestUri}");
+        });
+
+        var (tenant, report, da, census, _) = BuildServices(handler);
+
+        // Act
+        var result = await SoftDeleteFacility.Handle(_loggerFactory, BuildHttpContext(), tenant, report, da, census, FacilityId);
+
+        // Assert: the facility is deleted; the cache is left to expire.
+        Assert.Equal(StatusCodes.Status200OK, await ExecuteResultAsync(result));
+    }
 }
 
 // ---------------------------------------------------------------------------
