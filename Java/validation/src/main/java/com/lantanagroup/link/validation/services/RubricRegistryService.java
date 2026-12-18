@@ -18,6 +18,7 @@ import com.lantanagroup.link.validation.exceptions.RubricPreconditionFailedExcep
 import com.lantanagroup.link.validation.exceptions.RubricVersionConflictException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import com.lantanagroup.link.validation.models.CheckDto;
+import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
 import com.lantanagroup.link.validation.models.RubricSearchRequest;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
 import com.lantanagroup.link.validation.models.Semver;
@@ -26,6 +27,7 @@ import com.lantanagroup.link.validation.records.RubricSavePrecondition;
 import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.records.RubricSearchResult;
 import com.lantanagroup.link.validation.records.RubricSearchSort;
+import com.lantanagroup.link.validation.records.RubricVersionKey;
 import com.lantanagroup.link.validation.repositories.RubricCheckRepository;
 import com.lantanagroup.link.validation.repositories.RubricLifecycleEventRepository;
 import com.lantanagroup.link.validation.repositories.RubricRepository;
@@ -48,6 +50,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -60,6 +63,9 @@ import java.util.stream.Collectors;
 public class RubricRegistryService {
 
     private static final Logger logger = LoggerFactory.getLogger(RubricRegistryService.class);
+
+    private static final java.util.regex.Pattern RUBRIC_ID = java.util.regex.Pattern.compile(RubricVersionPayloadDto.ID_PATTERN);
+    private static final java.util.regex.Pattern SEMVER = java.util.regex.Pattern.compile(RubricVersionPayloadDto.SEMVER_PATTERN);
 
     private final RubricRepository rubricRepository;
     private final RubricVersionRepository rubricVersionRepository;
@@ -385,6 +391,78 @@ public class RubricRegistryService {
 
     public boolean rubricExists(String rubricId) {
         return rubricId != null && !rubricId.isBlank() && rubricRepository.existsById(rubricId);
+    }
+
+    /**
+     * Checks an id and a semver being typed for a new version, by the same rules a save applies, and says whether
+     * each is already taken. Nothing is created, and a bad form is an answer, not an error.
+     *
+     * <p>Only a valid id is looked up, and only a valid semver: neither could have been saved otherwise. A valid
+     * semver is looked up in the normalised form saves use, so {@code 01.2.3} finds {@code 1.2.3}.
+     */
+    @Transactional(readOnly = true)
+    public RubricIdSemverCheckDto checkIdAndSemver(String rubricId, String semver) {
+        boolean idValid = isValidRubricId(rubricId);
+        boolean idExists = idValid && rubricRepository.existsById(rubricId);
+        // one query gives both whether the version is taken and the highest version. Only each version's semver and
+        // status are read, not its definition
+        List<RubricVersionKey> versions = idExists ? rubricVersionRepository.findKeysByRubricId(rubricId) : List.of();
+
+        boolean semverValid = isRegistrableSemver(semver);
+        Optional<RubricVersionKey> existing = Optional.empty();
+        if (semverValid) {
+            String normalized = Semver.normalize(semver);
+            existing = versions.stream().filter(v -> normalized.equals(v.semver())).findFirst();
+        }
+
+        return new RubricIdSemverCheckDto(
+                new RubricIdSemverCheckDto.IdCheck(rubricId, idValid, idExists),
+                new RubricIdSemverCheckDto.SemverCheck(semver, semverValid, existing.isPresent(),
+                        existing.map(RubricVersionKey::status).orElse(null)),
+                suggestSemver(versions));
+    }
+
+    // the id rules of a save (RubricVersionPayloadDto): length and form, nothing trimmed
+    private static boolean isValidRubricId(String rubricId) {
+        return rubricId != null
+                && rubricId.length() >= RubricVersionPayloadDto.ID_MIN_LENGTH
+                && rubricId.length() <= RubricVersionPayloadDto.ID_MAX_LENGTH
+                && RUBRIC_ID.matcher(rubricId).matches();
+    }
+
+    // the semver rules of a save (RubricVersionPayloadDto and RubricDefinitionValidator): at most 32 characters,
+    // MAJOR.MINOR.PATCH with nothing around it, each number in range, and not 0.0.0
+    private static boolean isRegistrableSemver(String semver) {
+        return semver != null
+                && semver.length() <= RubricVersionPayloadDto.SEMVER_MAX_LENGTH
+                && SEMVER.matcher(semver).matches()
+                && Semver.tryParse(semver).map(v -> !v.isZero()).orElse(false);
+    }
+
+    // The highest version with its patch number plus one; 1.0.0 when there is none. Stored values that are not
+    // versions are skipped. Should that bump not be a registrable version (the patch is at its largest, or the
+    // result is over 32 characters), the minor is bumped instead, then the major: each is still higher than every
+    // version there is, so still free. Null only if even the major cannot be bumped.
+    private static String suggestSemver(List<RubricVersionKey> versions) {
+        Optional<Semver> highest = versions.stream()
+                .map(v -> Semver.tryParse(v.semver()))
+                .flatMap(Optional::stream)
+                .max(Comparator.naturalOrder());
+        if (highest.isEmpty()) {
+            return "1.0.0";
+        }
+        Semver h = highest.get();
+        List<String> candidates = new ArrayList<>(3);
+        if (h.patch() < Long.MAX_VALUE) {
+            candidates.add(h.major() + "." + h.minor() + "." + (h.patch() + 1));
+        }
+        if (h.minor() < Long.MAX_VALUE) {
+            candidates.add(h.major() + "." + (h.minor() + 1) + ".0");
+        }
+        if (h.major() < Long.MAX_VALUE) {
+            candidates.add((h.major() + 1) + ".0.0");
+        }
+        return candidates.stream().filter(RubricRegistryService::isRegistrableSemver).findFirst().orElse(null);
     }
 
     /**

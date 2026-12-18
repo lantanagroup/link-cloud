@@ -13,6 +13,7 @@ import com.lantanagroup.link.validation.exceptions.RubricPreconditionFailedExcep
 import com.lantanagroup.link.validation.exceptions.RubricSampleTooLargeException;
 import com.lantanagroup.link.validation.exceptions.RubricSampleUnavailableException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
+import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
 import com.lantanagroup.link.validation.models.RubricSearchRequest;
 import com.lantanagroup.link.validation.models.RubricSettingsDto;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
@@ -1142,6 +1143,75 @@ class RubricControllerManagementTest {
                     .when(registry).deleteDraft(any(), any(), any(), any());
 
             mockMvc.perform(delete(BASE + "/piqi.core/versions/9.9.9")).andExpect(status().isNotFound());
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    @Nested
+    @DisplayName("GET /{rubricId}/versions/{semver}/$validate-id-semver")
+    class ValidateIdAndSemver {
+
+        private static final String ROUTE = BASE + "/{rubricId}/versions/{semver}/$validate-id-semver";
+
+        @Test
+        @DisplayName("200 in the envelope, with the check the registry made")
+        void envelope() throws Exception {
+            when(registry.checkIdAndSemver("piqi.core", "1.2.0")).thenReturn(new RubricIdSemverCheckDto(
+                    new RubricIdSemverCheckDto.IdCheck("piqi.core", true, true),
+                    new RubricIdSemverCheckDto.SemverCheck("1.2.0", true, true, RubricVersionStatus.PUBLISHED),
+                    "1.2.1"));
+
+            mockMvc.perform(get(ROUTE, "piqi.core", "1.2.0"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value(200))
+                    .andExpect(jsonPath("$.message").value("Rubric id and version checked"))
+                    .andExpect(jsonPath("$.timestamp").exists())
+                    .andExpect(jsonPath("$.data.id.value").value("piqi.core"))
+                    .andExpect(jsonPath("$.data.id.valid").value(true))
+                    .andExpect(jsonPath("$.data.id.exists").value(true))
+                    .andExpect(jsonPath("$.data.semver.value").value("1.2.0"))
+                    .andExpect(jsonPath("$.data.semver.valid").value(true))
+                    .andExpect(jsonPath("$.data.semver.exists").value(true))
+                    .andExpect(jsonPath("$.data.semver.existingStatus").value("PUBLISHED"))
+                    .andExpect(jsonPath("$.data.suggestedSemver").value("1.2.1"))
+                    .andExpect(jsonPath("$.errors").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("existingStatus is left out when the version does not exist, and the false flags are kept")
+        void noExistingStatus() throws Exception {
+            when(registry.checkIdAndSemver(any(), any())).thenReturn(new RubricIdSemverCheckDto(
+                    new RubricIdSemverCheckDto.IdCheck("Bad Id", false, false),
+                    new RubricIdSemverCheckDto.SemverCheck("1.2", false, false, null),
+                    "1.0.0"));
+
+            mockMvc.perform(get(ROUTE, "Bad Id", "1.2"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id.valid").value(false))
+                    .andExpect(jsonPath("$.data.id.exists").value(false))
+                    .andExpect(jsonPath("$.data.semver.valid").value(false))
+                    .andExpect(jsonPath("$.data.semver.exists").value(false))
+                    .andExpect(jsonPath("$.data.semver.existingStatus").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("the path values reach the registry decoded and untouched: not trimmed, not normalised")
+        void valuesPassedAsTyped() throws Exception {
+            when(registry.checkIdAndSemver(any(), any())).thenReturn(new RubricIdSemverCheckDto(
+                    new RubricIdSemverCheckDto.IdCheck("x", false, false),
+                    new RubricIdSemverCheckDto.SemverCheck("x", false, false, null), "1.0.0"));
+
+            mockMvc.perform(get(ROUTE, " my rubric ", "01.2.3 ")).andExpect(status().isOk());
+
+            verify(registry).checkIdAndSemver(" my rubric ", "01.2.3 ");
+        }
+
+        @Test
+        @DisplayName("only GET is mapped")
+        void onlyGet() throws Exception {
+            mockMvc.perform(post(ROUTE, "piqi.core", "1.0.0")).andExpect(status().isMethodNotAllowed());
+
+            verify(registry, never()).checkIdAndSemver(any(), any());
         }
     }
 }

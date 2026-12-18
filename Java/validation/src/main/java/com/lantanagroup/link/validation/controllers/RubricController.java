@@ -20,6 +20,7 @@ import com.lantanagroup.link.validation.exceptions.InvalidRubricRequestException
 import com.lantanagroup.link.validation.exceptions.PayloadParseException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import com.lantanagroup.link.validation.models.RubricDetailDto;
+import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
 import com.lantanagroup.link.validation.models.RubricLifecycleEventDto;
 import com.lantanagroup.link.validation.models.RubricSearchRequest;
 import com.lantanagroup.link.validation.models.RubricSearchPageDto;
@@ -353,6 +354,21 @@ public class RubricController {
         RubricVersionDetailDto dto = RubricVersionDetailDto.from(version, registry.getRubric(version.getRubricId()),
                 registry.getChecks(version.getRubricVersionId()), objectMapper);
         return ResponseEntity.ok(ApiResponse.ok("Rubric version fetched successfully", dto));
+    }
+
+    @Operation(summary = "Check an id and a semver being typed for a new version: whether each has the form a save "
+            + "accepts, whether it is already taken (and the status of the version that has it), and the next free "
+            + "version. A bad form is answered with valid=false, never a 400. Nothing is created, and the rubric does "
+            + "not have to exist")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200")
+    })
+    @GetMapping("/{rubricId}/versions/{semver}/$validate-id-semver")
+    public ResponseEntity<ApiResponse<RubricIdSemverCheckDto>> validateIdAndSemver(
+            @PathVariable String rubricId,
+            @PathVariable String semver) {
+        return ResponseEntity.ok(ApiResponse.ok("Rubric id and version checked",
+                registry.checkIdAndSemver(rubricId, semver)));
     }
 
     @Operation(summary = "A version's definition alone, as a file: YAML when the Accept header asks for it "

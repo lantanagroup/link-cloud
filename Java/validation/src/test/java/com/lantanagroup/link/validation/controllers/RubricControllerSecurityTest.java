@@ -1,6 +1,7 @@
 package com.lantanagroup.link.validation.controllers;
 
 import com.lantanagroup.link.validation.configs.MethodSecurityConfig;
+import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
 import com.lantanagroup.link.validation.models.RubricSettingsDto;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
@@ -87,6 +88,10 @@ class RubricControllerSecurityTest {
             mockMvc.perform(get(BASE + "/$owners")).andExpect(status().isOk());
             when(samples.get()).thenReturn(new RubricSampleService.Sample("{\"resourceType\":\"Bundle\"}", "abc"));
             mockMvc.perform(get(BASE + "/$samples")).andExpect(status().isOk());
+            when(registry.checkIdAndSemver("piqi.core", "1.0.0")).thenReturn(new RubricIdSemverCheckDto(
+                    new RubricIdSemverCheckDto.IdCheck("piqi.core", true, false),
+                    new RubricIdSemverCheckDto.SemverCheck("1.0.0", true, false, null), "1.0.0"));
+            mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0/$validate-id-semver")).andExpect(status().isOk());
         }
 
         @Test
@@ -105,6 +110,7 @@ class RubricControllerSecurityTest {
                             .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isForbidden());
             mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0")).andExpect(status().isForbidden());
+            mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0/$validate-id-semver")).andExpect(status().isForbidden());
             mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$publish")).andExpect(status().isForbidden());
             mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$retire")).andExpect(status().isForbidden());
             mockMvc.perform(delete(BASE + "/piqi.core/versions/1.0.0")).andExpect(status().isForbidden());
@@ -113,6 +119,7 @@ class RubricControllerSecurityTest {
             verify(registry, never()).publish(any(), any(), any());
             verify(registry, never()).retire(any(), any(), any());
             verify(registry, never()).deleteDraft(any(), any(), any(), any());
+            verify(registry, never()).checkIdAndSemver(any(), any());
         }
 
         @Test
