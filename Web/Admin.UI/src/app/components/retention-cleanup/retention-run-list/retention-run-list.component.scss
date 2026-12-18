@@ -1,0 +1,16 @@
+@use '../../../../styles/core.scss';
+@use '../../../../styles/link-table.scss';
+
+.runs-table {
+  width: 100%;
+  background-color: transparent;
+}
+
+.initiator {
+  color: #5f6672;
+  font-size: 0.8rem;
+}
+
+.retention-message {
+  padding: 1em 0;
+}

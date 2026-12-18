@@ -1,0 +1,70 @@
+import { IPaginationMetadata } from '../pagination-metadata.interface';
+
+/** What started a retention run, as the Report service serializes it. */
+export type RetentionInitiatedBy = 'Scheduled' | 'Manual' | 'SingleReport';
+
+/** The status of a run, of one of its cleanups, or of one service's answers. */
+export type RetentionRunStatus = 'InProgress' | 'Completed' | 'Partial' | 'Failed';
+
+/** One retention run in the cleanup history. */
+export interface IRetentionRun {
+  runId: string;
+  initiatedBy: RetentionInitiatedBy;
+  initiatedByUserName: string;
+  /** An ISO-8601 duration in months or days. Null when no window selected the reports. */
+  window: string | null;
+  cutoffDateTime: string;
+  /** Can be Partial or Failed while other services still work; isActive says whether the run is over. */
+  status: RetentionRunStatus;
+  isActive: boolean;
+  startedDateTime: string;
+  /** Null unless every cleanup in the run completed, so also for a run that ended with a failure. */
+  completedDateTime: string | null;
+  reportCount: number;
+}
+
+/** One retention run with its cleanups and what each service answered. */
+export interface IRetentionRunDetail extends IRetentionRun {
+  cleanups: IRetentionRunCleanup[];
+}
+
+/** One of the cleanups a run was split into. */
+export interface IRetentionRunCleanup {
+  retentionCleanupId: string;
+  status: RetentionRunStatus;
+  /** Why the cleanup failed without asking any service. Null otherwise. */
+  failureReason: string | null;
+  initiatedDateTime: string;
+  completedDateTime: string | null;
+  reportCount: number;
+  /** Empty when no service was asked. */
+  services: IRetentionRunService[];
+}
+
+/** What one service answered for a cleanup. */
+export interface IRetentionRunService {
+  serviceName: string;
+  /** Whether the service answers once for each report or once for the whole cleanup. */
+  scope: 'Report' | 'Cutoff';
+  status: RetentionRunStatus;
+  pendingCount: number;
+  completedCount: number;
+  failedCount: number;
+  recordsAffected: number;
+  /** Null while a result is pending. */
+  completedDateTime: string | null;
+  failures: IRetentionRunFailure[];
+}
+
+/** One result a service could not complete. */
+export interface IRetentionRunFailure {
+  /** Null, like facilityId, when the service answers once for the whole cleanup. */
+  reportScheduleId: string | null;
+  facilityId: string | null;
+  errorMessage: string | null;
+}
+
+export interface IPagedRetentionRuns {
+  records: IRetentionRun[];
+  metadata: IPaginationMetadata;
+}

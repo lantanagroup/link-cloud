@@ -220,6 +220,19 @@ A run is not stored on its own. `RetentionRunQuery` builds it from the cleanups 
 The Admin UI reaches these endpoints through the `route_retentionRuns` and `route_retentionSettings` routes in
 the Admin BFF.
 
+### The Retention Cleanup screen
+
+The Admin UI shows the history at `/retention-cleanup` and one run at `/retention-cleanup/{runId}`, under
+System in the menu. The code is in `Web/Admin.UI/src/app/components/retention-cleanup`.
+
+- A row is a run. The detail groups the services by cleanup when the run has more than one.
+- A run without a `completedDateTime` shows "In progress" while `isActive` is true, and "Not completed" after
+  that. A `Partial` or `Failed` run that is still active also says "still running" next to its status.
+- A cleanup that asked no service shows its `failureReason` in place of the services.
+- The screen does not poll. Refresh asks for the same page again.
+- The API's `IsLinkAdmin` policy decides who can read the history. The Admin UI sends a 403 to
+  `/unauthorized`, but shows the menu entry to everyone.
+
 ## Publishing
 
 `RetentionCheckRequestedProducer` publishes on `RetentionCheckRequested`, keyed by the `RetentionCleanupId`
@@ -247,6 +260,7 @@ client id with `KafkaConnection`'s, so it runs under that one, like Report's oth
 | `IntegrationTests.Report.Managers.RetentionEligibilityQueryTests` | The eligibility rule on SQL Server. |
 | `IntegrationTests.Report.RetentionCheckTests` | Whole runs on SQL Server: batching, replay and recovery, a failed publish, invalid participants, and the next run after participants complete or fail a cleanup. |
 | `IntegrationTests.Report.ManualRetentionRunTests` | Manual runs on SQL Server: what is recorded, refusals, several requests at once, the history. |
+| `Web/Admin.UI/e2e/mocked/retention-cleanup.spec.ts` | The screen against a mocked API: each status, paging, errors, a run with several cleanups, a user without the permission. |
 
 The integration tests share one database with the rest of the collection, and a run reads every facility, so
 each test works in its own year long before any real data and asserts only on its own reports.
