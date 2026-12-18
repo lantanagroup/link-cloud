@@ -28,8 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * {@link RubricSampleService}: where the sample comes from, that it is served exactly as stored, and that anything
- * that cannot be used is reported and replaced by the bundled sample, and when nothing can be used the service has no
+ * {@link RubricSampleService}: where the sample comes from, that it is served exactly as stored, that any valid JSON
+ * is served without its content being checked, and that anything that cannot be used is reported and replaced by the bundled sample, and when nothing can be used the service has no
  * sample instead of a wrong one.
  */
 @ExtendWith(OutputCaptureExtension.class)
@@ -226,26 +226,41 @@ class RubricSampleServiceTest {
         assertFallsBackToBundled(serviceFor(write("blank.json", "  \n ").toString()));
     }
 
-    @ParameterizedTest(name = "[{index}] not usable, so the bundled sample is used: {0}")
+    // the sample is written into every response as it is, so only one complete JSON value with nothing after it
+    // keeps those responses valid JSON
+    @ParameterizedTest(name = "[{index}] not one complete JSON value, so the bundled sample is used: {0}")
     @ValueSource(strings = {
             "not json at all",
             "{\"resourceType\":\"Bundle\"",
-            "[]",
-            "\"Bundle\"",
-            "null",
-            "42",
-            "{}",
-            "{\"type\":\"collection\"}",
-            "{\"resourceType\":\"Patient\",\"id\":\"p1\"}",
-            "{\"resourceType\":\"bundle\"}",
-            "{\"resourceType\":null}",
-            "{\"resourceType\":[\"Bundle\"]}",
+            "{\"resourceType\":\"Bundle\",}",
+            "{'resourceType':'Bundle'}",
             "{\"resourceType\":\"Bundle\"} {\"resourceType\":\"Bundle\"}",
             "{\"resourceType\":\"Bundle\"} trailing text",
-            "{\"resourceType\":\"Bundle\"}]"
+            "{\"resourceType\":\"Bundle\"}]",
+            "[1, 2"
     })
-    void notABundle(String text) throws Exception {
+    void notJson(String text) throws Exception {
         assertFallsBackToBundled(serviceFor(write("bad.json", text).toString()));
+    }
+
+    // what the JSON holds is not checked: a file that is valid JSON is served as it is, whatever it is
+    @ParameterizedTest(name = "[{index}] valid JSON, served as it is: {0}")
+    @ValueSource(strings = {
+            "{\"resourceType\":\"Patient\",\"id\":\"p1\"}",
+            "{\"resourceType\":\"bundle\"}",
+            "{\"type\":\"collection\"}",
+            "{}",
+            "[]",
+            "\"Bundle\"",
+            "42",
+            "null",
+            "  {\"resourceType\":\"Bundle\"}\n\n"
+    })
+    void anyJsonIsServed(String text) throws Exception {
+        RubricSampleService.Sample sample = serviceFor(write("any.json", text).toString()).get();
+
+        assertThat(sample.json()).isEqualTo(text);
+        assertThat(sample.sha256()).isEqualTo(Sha256.hex(text));
     }
 
     @Test
@@ -300,10 +315,12 @@ class RubricSampleServiceTest {
     @Test
     @DisplayName("the text of a sample that cannot be used is not copied into the log")
     void neverLogsTheText(CapturedOutput output) throws Exception {
-        serviceFor(write("secret.json", "{\"resourceType\":\"Patient\",\"name\":\"Confidential Person\"}").toString());
+        // not valid JSON, at a word the parser would otherwise quote in its message
+        serviceFor(write("secret.json", "{\"name\": Confidential Person, \"ssn\": 999-01-2345}").toString());
 
-        assertThat(output.getAll()).doesNotContain("Confidential Person");
-        assertThat(sampleLog(output)).filteredOn(l -> l.contains("WARN")).hasSize(1);
+        assertThat(output.getAll()).doesNotContain("Confidential").doesNotContain("Person").doesNotContain("999-01");
+        assertThat(sampleLog(output)).filteredOn(l -> l.contains("WARN")).singleElement().satisfies(line ->
+                assertThat(line).contains("not valid JSON (line 1, column"));
     }
 
     // ------------------------------------------------------------------------------------ nothing usable at all
@@ -314,7 +331,7 @@ class RubricSampleServiceTest {
         assertUnavailable(new RubricSampleService(mapper, "", MAX,
                 new ByteArrayResource("not a bundle".getBytes(StandardCharsets.UTF_8))));
         assertUnavailable(new RubricSampleService(mapper, "", MAX,
-                new ByteArrayResource("{\"resourceType\":\"Patient\"}".getBytes(StandardCharsets.UTF_8))));
+                new ByteArrayResource("{\"resourceType\":\"Bundle\"".getBytes(StandardCharsets.UTF_8))));
         assertUnavailable(new RubricSampleService(mapper, "", MAX, new ClassPathResource("no-such-sample.json")));
     }
 

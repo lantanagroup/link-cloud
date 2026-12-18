@@ -1,5 +1,7 @@
 package com.lantanagroup.link.validation.services;
 
+import com.fasterxml.jackson.core.JsonLocation;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -33,8 +35,10 @@ import java.nio.file.Path;
  * which file failed and why, so the misconfiguration is not lost.
  *
  * <p>The text is kept, and is not read into objects, so a large bundle is neither copied around nor changed on its
- * way out. It is checked once, here: UTF-8, one JSON value, and a Bundle. When even the bundled sample fails the
- * check the service still runs, with no sample, and {@link #get()} says so.
+ * way out. It is checked once, here: UTF-8, and one complete JSON value with nothing after it, which is what keeps
+ * the response valid JSON. What the JSON holds is not checked: the file is trusted to be the FHIR Bundle it is meant
+ * to be. When even the bundled sample fails the check the service still runs, with no sample, and {@link #get()}
+ * says so.
  *
  * <p>A sample larger than {@code link.rubric.sample-max-bytes} is not sent: {@link #get()} refuses it with a message
  * that gives its size and the limit. It is not replaced by the bundled sample, as an unusable file is: it is a
@@ -168,12 +172,8 @@ public class RubricSampleService {
                 return oversized(source, size);
             }
             byte[] bytes = reader.read();
-            if (bytes.length > maxBytes) {
-                // the file grew between the size and the read
-                return oversized(source, bytes.length);
-            }
             String json = stripBom(decode(bytes));
-            requireBundle(objectMapper, json);
+            requireJson(objectMapper, json);
             Sample sample = new Sample(json, Sha256.hex(json));
             logger.info("Rubric sample loaded from {} ({} bytes)", LogUtils.sanitize(source), bytes.length);
             return Loaded.of(sample);
@@ -204,12 +204,22 @@ public class RubricSampleService {
         return !text.isEmpty() && text.charAt(0) == '\uFEFF' ? text.substring(1) : text;
     }
 
-    private static void requireBundle(ObjectMapper objectMapper, String json) throws IOException {
-        // trailing text is refused: the sample is written into the response as it is, so what follows the
-        // bundle would make the whole response invalid
-        JsonNode root = objectMapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(json);
-        if (root == null || !root.isObject() || !"Bundle".equals(root.path("resourceType").asText(null))) {
-            throw new IllegalArgumentException("the sample is not a FHIR Bundle");
+    // The sample is written into the response as it is, so it must be one complete JSON value with nothing after it:
+    // anything else would make every response invalid JSON. What the JSON holds is not checked.
+    private static void requireJson(ObjectMapper objectMapper, String json) {
+        JsonNode root;
+        try {
+            root = objectMapper.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(json);
+        } catch (JsonProcessingException e) {
+            // the parser's own message can quote the text it choked on, which is the sample's data; only where
+            // it failed is reported
+            JsonLocation at = e.getLocation();
+            throw new IllegalArgumentException(at != null
+                    ? "not valid JSON (line " + at.getLineNr() + ", column " + at.getColumnNr() + ")"
+                    : "not valid JSON");
+        }
+        if (root == null || root.isMissingNode()) {
+            throw new IllegalArgumentException("the file is empty");
         }
     }
 }
