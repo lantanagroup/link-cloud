@@ -467,6 +467,30 @@ public class FacilityTemplatesControllerTests
             .ToList();
     }
 
+    [Theory]
+    [InlineData("Base", "Base (Copy 3)")]
+    [InlineData("base (copy)", "base (Copy 3)")]
+    [InlineData("Base (Copy 2)", "Base (Copy 3)")]
+    [InlineData("Base (Copy) (Copy)", "Base (Copy 3)")]
+    [InlineData("Other", "Other (Copy)")]
+    public async Task CloneInline_names_the_clone_with_the_next_copy_number_for_the_base_name(string sourceName, string expected)
+    {
+        var templates = new FakeTemplates();
+        foreach (var name in new[] { "Base", "base (copy)", "Base (Copy 2)", "Base (Copy) (Copy)", "Other" })
+            templates.Items.Add(Template(name));
+        var source = templates.Items.First(t => t.Name == sourceName);
+        var sut = Ready(templates, new FakeScenarios());
+
+        var result = await sut.CloneInline(new IdRequest { Id = source.Id }, CancellationToken.None);
+
+        result.Should().BeOfType<CreatedAtActionResult>();
+        var clone = templates.Items.Should().ContainSingle(t => t.Name == expected).Subject;
+        clone.Id.Should().NotBe(source.Id);
+        clone.IsSystem.Should().BeFalse();
+        clone.IsDefault.Should().BeFalse();
+        templates.Items.Should().HaveCount(6);
+    }
+
     private static FacilityTemplate Template(string name, bool system = false, bool isDefault = false, string? vendor = null) =>
         new() { Id = Guid.NewGuid(), Name = name, IsSystem = system, IsDefault = isDefault, VendorName = vendor };
 
@@ -632,7 +656,13 @@ public class FacilityTemplatesControllerTests
 
         public Task<FacilityTemplate?> GetDefaultAsync(CancellationToken ct = default) => throw new NotSupportedException();
 
-        public Task UpsertAsync(FacilityTemplate template, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task UpsertAsync(FacilityTemplate template, CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+            Items.RemoveAll(t => t.Id == template.Id);
+            Items.Add(template);
+            return Task.CompletedTask;
+        }
 
         public Task SetDefaultAsync(Guid id, CancellationToken ct = default) => throw new NotSupportedException();
 

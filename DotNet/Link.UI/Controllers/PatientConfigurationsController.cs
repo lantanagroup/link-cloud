@@ -279,10 +279,13 @@ public class PatientConfigurationsController : Controller
         if (source == null)
             return NotFound();
 
+        var configurations = await store.GetAllAsync(ct);
+        var cloneName = CloneNameRules.NextCloneName(source.Name, configurations.Select(c => c.Name));
+
         var clone = new PatientConfiguration
         {
             Id = Guid.NewGuid(),
-            Name = $"{source.Name} (Copy)",
+            Name = cloneName,
             Description = source.Description,
             IsSystem = false,
             UpdatedAt = DateTimeOffset.UtcNow,

@@ -115,6 +115,11 @@ public class PatientDataServiceTests
             .Setup(s => s.Acquire(It.IsAny<TimeSpan?>(), It.IsAny<CancellationToken>()))
             .Returns(mockHandle.Object);
 
+        // The correlation lock CreateLogEntries holds while it writes a correlation's logs
+        mockSemaphore
+            .Setup(s => s.TryAcquireAsync(It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .Returns(() => new ValueTask<IDistributedSynchronizationHandle?>(mockHandle.Object));
+
         _service = new PatientDataService(
             _mockDatabase.Object,
             _mockLogger.Object,
@@ -321,6 +326,133 @@ public class PatientDataServiceTests
 
         // Assert
         _mockLogManager.Verify(manager => manager.CreateAsync(It.IsAny<CreateDataAcquisitionLogModel>(), cancellationToken), Times.Once);
+    }
+
+    private GetPatientDataRequest ArrangeInitialRequestForOneReport()
+    {
+        var request = new GetPatientDataRequest
+        {
+            ConsumeResult = new ConsumeResult<string, DataAcquisitionRequested>
+            {
+                Message = new Message<string, DataAcquisitionRequested>
+                {
+                    Value = new DataAcquisitionRequested
+                    {
+                        PatientId = "patient-123",
+                        ReportableEvent = ReportableEvent.Discharge,
+                        QueryType = "Initial",
+                        ScheduledReports = new List<ScheduledReport>
+                        {
+                            new ScheduledReport
+                            {
+                                ReportTypes = new List<string> { "measure-1" },
+                                Frequency = Frequency.Discharge,
+                                StartDate = DateTime.UtcNow,
+                                EndDate = DateTime.UtcNow.AddDays(1),
+                                ReportTrackingId = Guid.NewGuid().ToString()
+                            }
+                        }
+                    }
+                }
+            },
+            FacilityId = "facility-1",
+            CorrelationId = "corr-1",
+            QueryPlanType = QueryPlanType.Initial
+        };
+
+        _mockFhirQueryQueries
+            .Setup(m => m.GetByFacilityIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new FhirQueryConfigurationModel { FacilityId = "facility-1", FhirServerBaseUrl = "http://example.com" });
+
+        _mockQueryPlanQueries
+            .Setup(m => m.SearchAsync(It.IsAny<SearchQueryPlanModel>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedConfigModel<QueryPlanModel>
+            {
+                Records =
+                [
+                    new QueryPlanModel
+                    {
+                        FacilityId = "facility-1",
+                        Type = Frequency.Discharge,
+                        InitialQueries = new Dictionary<string, IQueryConfig>
+                        {
+                            { "q1", new ReferenceQueryConfig { ResourceType = ResourceType.Patient.ToString() } }
+                        },
+                        SupplementalQueries = new Dictionary<string, IQueryConfig>()
+                    }
+                ]
+            });
+
+        _mockQueryListProcessor
+            .Setup(p => p.Process(
+                It.IsAny<IOrderedEnumerable<KeyValuePair<string, IQueryConfig>>>(),
+                It.IsAny<GetPatientDataRequest>(),
+                It.IsAny<FhirQueryConfigurationModel>(),
+                It.IsAny<QueryPlanModel>(),
+                It.IsAny<List<ResourceReferenceType>>(),
+                It.IsAny<string>(),
+                It.IsAny<ScheduledReport>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(0);
+
+        return request;
+    }
+
+    [Fact]
+    public async Task CreateLogEntries_HoldsTheCorrelationsResourceCacheLockWhileItWritesTheLogs()
+    {
+        // A resource cache purge checks for live logs and deletes under this same lock, so it cannot run between
+        // the logs of one correlation's reports.
+        var request = ArrangeInitialRequestForOneReport();
+        var events = new List<string>();
+
+        var handle = new Mock<IDistributedSynchronizationHandle>();
+        handle.Setup(h => h.DisposeAsync()).Returns(() =>
+        {
+            events.Add("unlock");
+            return default;
+        });
+        var semaphore = new Mock<IDistributedSemaphore>();
+        semaphore
+            .Setup(s => s.TryAcquireAsync(It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                events.Add("lock");
+                return new ValueTask<IDistributedSynchronizationHandle?>(handle.Object);
+            });
+        _mockDistributedSemaphoreProvider
+            .Setup(p => p.CreateSemaphore(It.IsAny<string>(), It.IsAny<int>()))
+            .Returns(semaphore.Object);
+        _mockLogManager
+            .Setup(manager => manager.CreateAsync(It.IsAny<CreateDataAcquisitionLogModel>(), It.IsAny<CancellationToken>()))
+            .Callback(() => events.Add("create"))
+            .ReturnsAsync(new DataAcquisitionLogModel());
+
+        await _service.CreateLogEntries(request, CancellationToken.None);
+
+        Assert.Equal(["lock", "create", "unlock"], events);
+        _mockDistributedSemaphoreProvider.Verify(
+            p => p.CreateSemaphore(ResourceCacheCorrelationLock.Name("corr-1"), 1),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task CreateLogEntries_CorrelationLockNotFree_ThrowsWithoutWritingLogs()
+    {
+        var request = ArrangeInitialRequestForOneReport();
+        var semaphore = new Mock<IDistributedSemaphore>();
+        semaphore
+            .Setup(s => s.TryAcquireAsync(It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .Returns(new ValueTask<IDistributedSynchronizationHandle?>((IDistributedSynchronizationHandle?)null));
+        _mockDistributedSemaphoreProvider
+            .Setup(p => p.CreateSemaphore(It.IsAny<string>(), It.IsAny<int>()))
+            .Returns(semaphore.Object);
+
+        await Assert.ThrowsAsync<TimeoutException>(() => _service.CreateLogEntries(request, CancellationToken.None));
+
+        _mockLogManager.Verify(
+            manager => manager.CreateAsync(It.IsAny<CreateDataAcquisitionLogModel>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
