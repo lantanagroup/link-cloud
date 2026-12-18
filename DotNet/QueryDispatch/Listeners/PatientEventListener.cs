@@ -29,7 +29,6 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
         private readonly IDeadLetterExceptionHandler<PatientEventListener, string, PatientEventValue> _deadLetterExceptionHandler;
         private readonly IDeadLetterExceptionHandler<PatientEventListener, string, string> _consumeResultDeadLetterExceptionHandler;
         private readonly IServiceScopeFactory _serviceScopeFactory;
-        private readonly IProducer<string, AuditEventMessage> _producer;
 
         public PatientEventListener(
             ILogger<PatientEventListener> logger,
@@ -38,9 +37,7 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
             IDeadLetterExceptionHandler<PatientEventListener, string, PatientEventValue> deadLetterExceptionHandler,
             IDeadLetterExceptionHandler<PatientEventListener, string, string> consumeResultDeadLetterExceptionHandler,
             ITransientExceptionHandler<PatientEventListener, string, PatientEventValue> transientExceptionHandler,
-            IServiceScopeFactory serviceScopeFactory
-,
-            IProducer<string, AuditEventMessage> producer)
+            IServiceScopeFactory serviceScopeFactory)
             : base(logger, nameof(KafkaTopic.PatientEvent))
         {
             _logger = logger;
@@ -56,7 +53,6 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
             _deadLetterExceptionHandler.Topic = nameof(KafkaTopic.PatientEvent) + "-Error";
 
             _consumeResultDeadLetterExceptionHandler.Topic = nameof(KafkaTopic.PatientEvent) + "-Error";
-            _producer = producer ?? throw new ArgumentException(nameof(producer));
         }
 
         /// <summary>
@@ -174,17 +170,6 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
                 {
                     _logger.LogError(ex, "Failed to process Patient Event");
 
-                    var auditValue = new AuditEventMessage
-                    {
-                        FacilityId = consumeResult.Message.Key,
-                        Action = AuditEventType.Query,
-                        ServiceName = "QueryDispatch",
-                        EventDate = DateTime.UtcNow,
-                        Notes = $"Patient Event processing failure \nException Message: {ex}",
-                    };
-
-                    ProduceAuditEvent(auditValue, consumeResult.Message.Headers);
-
                     _deadLetterExceptionHandler.HandleException(consumeResult, new DeadLetterException("Query Dispatch Exception thrown: " + ex.Message, ex), consumeResult.Message.Key);
                     consumer.Commit();
 
@@ -214,17 +199,6 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
 
             consumer.SafeCommit(_logger);
             return Task.CompletedTask;
-        }
-
-        private void ProduceAuditEvent(AuditEventMessage auditValue, Headers headers)
-        {
-
-            _producer.Produce(nameof(KafkaTopic.AuditableEventOccurred), new Message<string, AuditEventMessage>
-            {
-                Value = auditValue,
-                Headers = headers
-            });
-
         }
     }
 }
