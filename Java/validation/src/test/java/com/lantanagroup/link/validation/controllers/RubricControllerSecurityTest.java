@@ -1,8 +1,10 @@
 package com.lantanagroup.link.validation.controllers;
 
 import com.lantanagroup.link.validation.configs.MethodSecurityConfig;
+import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
 import com.lantanagroup.link.validation.models.RubricSettingsDto;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
+import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -68,6 +70,9 @@ class RubricControllerSecurityTest {
         @MockBean
         private RubricSettingsService settings;
 
+        @MockBean
+        private RubricSampleService samples;
+
         @AfterEach
         void signOut() {
             SecurityContextHolder.clearContext();
@@ -81,6 +86,12 @@ class RubricControllerSecurityTest {
 
             mockMvc.perform(get(BASE + "/$settings")).andExpect(status().isOk());
             mockMvc.perform(get(BASE + "/$owners")).andExpect(status().isOk());
+            when(samples.get()).thenReturn(new RubricSampleService.Sample("{\"resourceType\":\"Bundle\"}", "abc"));
+            mockMvc.perform(get(BASE + "/$samples")).andExpect(status().isOk());
+            when(registry.checkIdAndSemver("piqi.core", "1.0.0")).thenReturn(new RubricIdSemverCheckDto(
+                    new RubricIdSemverCheckDto.IdCheck("piqi.core", true, false),
+                    new RubricIdSemverCheckDto.SemverCheck("1.0.0", true, false, null), "1.0.0"));
+            mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0/$validate-id-semver")).andExpect(status().isOk());
         }
 
         @Test
@@ -94,10 +105,12 @@ class RubricControllerSecurityTest {
                     .andExpect(jsonPath("$.detail").value("You do not have permission to do this."))
                     .andExpect(jsonPath("$.data").doesNotExist());
             mockMvc.perform(get(BASE + "/$settings")).andExpect(status().isForbidden());
+            mockMvc.perform(get(BASE + "/$samples")).andExpect(status().isForbidden());
             mockMvc.perform(post(BASE + "/$search")
                             .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isForbidden());
             mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0")).andExpect(status().isForbidden());
+            mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0/$validate-id-semver")).andExpect(status().isForbidden());
             mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$publish")).andExpect(status().isForbidden());
             mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$retire")).andExpect(status().isForbidden());
             mockMvc.perform(delete(BASE + "/piqi.core/versions/1.0.0")).andExpect(status().isForbidden());
@@ -106,6 +119,7 @@ class RubricControllerSecurityTest {
             verify(registry, never()).publish(any(), any(), any());
             verify(registry, never()).retire(any(), any(), any());
             verify(registry, never()).deleteDraft(any(), any(), any(), any());
+            verify(registry, never()).checkIdAndSemver(any(), any());
         }
 
         @Test
@@ -141,6 +155,9 @@ class RubricControllerSecurityTest {
 
         @MockBean
         private RubricSettingsService settings;
+
+        @MockBean
+        private RubricSampleService samples;
 
         @Test
         @DisplayName("nobody is checked: local development and the compose stack have no caller to check")

@@ -30,7 +30,7 @@ public class RubricDefinitionValidator {
 
     private static final int MAX_CODE_LENGTH = 128;
     public static final int MAX_PROFILES = 20;
-    private static final int MAX_SEMVER_LENGTH = 32;
+    private static final int MAX_SEMVER_LENGTH = RubricVersionPayloadDto.SEMVER_MAX_LENGTH;
     public static final int MAX_COMBINATOR_CHECKS = 20;
     public static final int MAX_COMBINATOR_DEPTH = 5;
     public static final Set<String> COMBINATOR_MATCH_MODES = Set.of("ANY", "ALL");
