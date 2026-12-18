@@ -40,16 +40,31 @@ public static class SubmissionPatientStatus
     {
         key = null;
         value = null;
-        if (string.IsNullOrWhiteSpace(keyJson) || string.IsNullOrWhiteSpace(valueJson))
+        if (string.IsNullOrWhiteSpace(valueJson))
         {
             return false;
         }
 
         try
         {
-            key = JsonSerializer.Deserialize<SubmitPayloadKey>(keyJson, LinkFhirSerializerOptions.ForFhirLenientSerialization);
             value = JsonSerializer.Deserialize<SubmitPayloadValue>(valueJson, LinkFhirSerializerOptions.ForFhirLenientSerialization);
-            return key != null && value != null;
+            if (value == null)
+            {
+                return false;
+            }
+
+            // SubmitPayload is keyed by facility and patient (or facility and report), not by a serialized key.
+            // The identifiers travel on the value; the key is only a fallback for records written before that.
+            var facilityId = KafkaIdentity.Facility(value.FacilityId, keyJson);
+            var reportScheduleId = KafkaIdentity.ReportSchedule(value.ReportScheduleId, keyJson);
+            if (string.IsNullOrWhiteSpace(facilityId) || reportScheduleId is null)
+            {
+                value = null;
+                return false;
+            }
+
+            key = new SubmitPayloadKey { FacilityId = facilityId, ReportScheduleId = reportScheduleId.Value };
+            return true;
         }
         catch (JsonException)
         {

@@ -189,8 +189,9 @@ public class ReportListenerLoopErrorTests
             Mock.Of<ITransientExceptionHandler<ValidationCompleteListener, string, ValidationCompleteValue>>(),
             deadLetter.Object,
             new SubmitPayloadProducer(scopeFactory,
-                                      Mock.Of<IProducer<SubmitPayloadKey, SubmitPayloadValue>>(),
+                                      Mock.Of<IProducer<string, SubmitPayloadValue>>(),
                                       Mock.Of<ILogger<SubmitPayloadProducer>>()),
+            new PayloadSubmittedSignalProducer(Mock.Of<IProducer<string, PayloadSubmittedValue>>()),
             scopeFactory,
             Report,
             new BlobStorageService(BlobSettings),
@@ -205,15 +206,14 @@ public class ReportListenerLoopErrorTests
     [Fact]
     public async Task PayloadSubmitted_RecordCannotBeConsumed_DeadLettersItForTheHeaderFacility()
     {
-        using var consumer = new ScriptedConsumer<PayloadSubmittedKey, PayloadSubmittedValue>();
+        using var consumer = new ScriptedConsumer<string, PayloadSubmittedValue>();
         var deadLetter = new Mock<IDeadLetterExceptionHandler<PayloadSubmittedListener,
-                                                               PayloadSubmittedKey,
-                                                               PayloadSubmittedValue>>();
-        var undeserializable = WithFacilityHeader<PayloadSubmittedKey, PayloadSubmittedValue>("PayloadSubmitted", 7);
+                                                               string, PayloadSubmittedValue>>();
+        var undeserializable = WithFacilityHeader<string, PayloadSubmittedValue>("PayloadSubmitted", 7);
         consumer.ThenThrow(undeserializable);
         var listener = new PayloadSubmittedListener(
             Factory(consumer),
-            Mock.Of<ITransientExceptionHandler<PayloadSubmittedListener, PayloadSubmittedKey, PayloadSubmittedValue>>(),
+            Mock.Of<ITransientExceptionHandler<PayloadSubmittedListener, string, PayloadSubmittedValue>>(),
             deadLetter.Object,
             Mock.Of<ILogger<PayloadSubmittedListener>>(),
             Mock.Of<IServiceScopeFactory>(),

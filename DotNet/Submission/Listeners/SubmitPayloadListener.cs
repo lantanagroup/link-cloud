@@ -2,6 +2,7 @@
 using Confluent.Kafka.Extensions.Diagnostics;
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
+using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
@@ -15,18 +16,19 @@ using LantanaGroup.Link.Submission.KafkaProducers;
 using LantanaGroup.Link.Submission.Settings;
 using Microsoft.Extensions.Options;
 using System.Diagnostics;
+using System.Text;
 using Task = System.Threading.Tasks.Task;
 
 namespace LantanaGroup.Link.Submission.Listeners
 {
-    public class SubmitPayloadListener : KafkaListenerService<SubmitPayloadKey, SubmitPayloadValue>
+    public class SubmitPayloadListener : KafkaListenerService<string, SubmitPayloadValue>
     {
         private const string TopicName = nameof(KafkaTopic.SubmitPayload);
 
         private readonly ILogger<SubmitPayloadListener> _logger;
-        private readonly IConsumer<SubmitPayloadKey, SubmitPayloadValue> _consumer;
-        private readonly ITransientExceptionHandler<SubmitPayloadListener, SubmitPayloadKey, SubmitPayloadValue> _transientExceptionHandler;
-        private readonly IDeadLetterExceptionHandler<SubmitPayloadListener, SubmitPayloadKey, SubmitPayloadValue> _deadLetterExceptionHandler;
+        private readonly IConsumer<string, SubmitPayloadValue> _consumer;
+        private readonly ITransientExceptionHandler<SubmitPayloadListener, string, SubmitPayloadValue> _transientExceptionHandler;
+        private readonly IDeadLetterExceptionHandler<SubmitPayloadListener, string, SubmitPayloadValue> _deadLetterExceptionHandler;
         private readonly IStorageService _blobStorageService;
         private readonly ISubmissionServiceMetrics _metrics;
         private readonly PayloadSubmittedProducer _payloadSubmittedProducer;
@@ -36,9 +38,9 @@ namespace LantanaGroup.Link.Submission.Listeners
 
         public SubmitPayloadListener(
             ILogger<SubmitPayloadListener> logger,
-            IKafkaConsumerFactory<SubmitPayloadKey, SubmitPayloadValue> kafkaConsumerFactory,
-            ITransientExceptionHandler<SubmitPayloadListener, SubmitPayloadKey, SubmitPayloadValue> transientExceptionHandler,
-            IDeadLetterExceptionHandler<SubmitPayloadListener, SubmitPayloadKey, SubmitPayloadValue> deadLetterExceptionHandler,
+            IKafkaConsumerFactory<string, SubmitPayloadValue> kafkaConsumerFactory,
+            ITransientExceptionHandler<SubmitPayloadListener, string, SubmitPayloadValue> transientExceptionHandler,
+            IDeadLetterExceptionHandler<SubmitPayloadListener, string, SubmitPayloadValue> deadLetterExceptionHandler,
             IStorageService blobStorageService,
             ISubmissionServiceMetrics metrics,
             PayloadSubmittedProducer payloadSubmittedProducer,
@@ -72,10 +74,12 @@ namespace LantanaGroup.Link.Submission.Listeners
             _externalBlobStorageSettings = externalBlobStorageSettings.Value;
         }
 
+        protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, SubmissionConstants.ServiceName);
+
         /// <summary>
         /// Returns the consumer the listener created when it was constructed, which ConsumeAsync commits through.
         /// </summary>
-        protected override IConsumer<SubmitPayloadKey, SubmitPayloadValue> CreateConsumer()
+        protected override IConsumer<string, SubmitPayloadValue> CreateConsumer()
         {
             return _consumer;
         }
@@ -83,7 +87,7 @@ namespace LantanaGroup.Link.Submission.Listeners
         /// <summary>
         /// Consumes one payload and submits it.
         /// </summary>
-        protected override async Task ConsumeOnceAsync(IConsumer<SubmitPayloadKey, SubmitPayloadValue> consumer,
+        protected override async Task ConsumeOnceAsync(IConsumer<string, SubmitPayloadValue> consumer,
                                                        CancellationToken cancellationToken)
         {
             await consumer.ConsumeWithInstrumentation(ConsumeAsync, cancellationToken);
@@ -93,7 +97,7 @@ namespace LantanaGroup.Link.Submission.Listeners
         /// Sends a record that could not be consumed to the error topic and commits its offset; the base class handles
         /// anything else.
         /// </summary>
-        protected override Task HandleLoopErrorAsync(IConsumer<SubmitPayloadKey, SubmitPayloadValue> consumer,
+        protected override Task HandleLoopErrorAsync(IConsumer<string, SubmitPayloadValue> consumer,
                                                      Exception exception,
                                                      CancellationToken cancellationToken)
         {
@@ -105,7 +109,9 @@ namespace LantanaGroup.Link.Submission.Listeners
             ConsumeResult<byte[], byte[]>? result = consumeException.ConsumerRecord;
             if (result != null)
             {
-                _deadLetterExceptionHandler.HandleConsumeException(consumeException, null!);
+                var rawKey = result.Message?.Key != null ? Encoding.UTF8.GetString(result.Message.Key) : null;
+                var facilityId = KafkaIdentity.Facility(null, rawKey);
+                _deadLetterExceptionHandler.HandleConsumeException(consumeException, facilityId ?? string.Empty);
             }
 
             TopicPartitionOffset? offset = result?.TopicPartitionOffset;
@@ -122,7 +128,7 @@ namespace LantanaGroup.Link.Submission.Listeners
         }
 
         private async Task ConsumeAsync(
-            ConsumeResult<SubmitPayloadKey, SubmitPayloadValue>? result,
+            ConsumeResult<string, SubmitPayloadValue>? result,
             CancellationToken cancellationToken)
         {
             _logger.LogDebug("Consumed: {}@{}", TopicName, result?.Offset.Value);
@@ -132,34 +138,45 @@ namespace LantanaGroup.Link.Submission.Listeners
                 _consumer.SafeCommit(_logger);
                 return;
             }
-            Message<SubmitPayloadKey, SubmitPayloadValue>? message = result.Message;
-            Headers? headers = message?.Headers;
-            string? correlationId = headers == null ? null : KafkaHeaderHelper.GetCorrelationId(headers);
-            SubmitPayloadKey? key = message?.Key;
-            SubmitPayloadValue? value = message?.Value;
-            
-            if (key == null)
-            {
-                _logger.LogWarning("Message key is null");
-                _consumer.SafeCommit(result, _logger);
-                return;
-            }
-            
-            if (value == null)
-            {
-                _logger.LogWarning("Message value is null");
-                _consumer.SafeCommit(result, _logger);
-                return;
-            }
-            
-            string? facilityId = key?.FacilityId;
-            var stageStopwatch = Stopwatch.StartNew();
+
+            var accounted = false;
+            string? facilityId = null;
+            SubmitPayloadKey? payloadKey = null;
+            SubmitPayloadValue? value = null;
+            Headers? headers = null;
             var patientStatusPublished = false;
             try
             {
+                Message<string, SubmitPayloadValue>? message = result.Message;
+                headers = message?.Headers;
+                string? correlationId = headers == null ? null : KafkaHeaderHelper.GetCorrelationId(headers);
+                value = message?.Value;
+
+                if (value == null)
+                {
+                    _logger.LogWarning("Message value is null");
+                    accounted = true;
+                    return;
+                }
+
+                facilityId = KafkaIdentity.Facility(value.FacilityId, message?.Key);
+                var patientId = KafkaIdentity.Patient(value.PatientId, message?.Key);
+                var reportScheduleId = KafkaIdentity.ReportSchedule(value.ReportScheduleId, message?.Key);
+                payloadKey = new SubmitPayloadKey
+                {
+                    FacilityId = facilityId ?? string.Empty,
+                    ReportScheduleId = reportScheduleId ?? Guid.Empty
+                };
+                var stageStopwatch = Stopwatch.StartNew();
+
                 if (string.IsNullOrEmpty(facilityId))
                 {
                     throw new DeadLetterException("Facility ID not specified.");
+                }
+
+                if (reportScheduleId is null)
+                {
+                    throw new DeadLetterException("Report schedule id not specified.");
                 }
 
                 if (value.ReportTypes == null || value.ReportTypes.Count == 0)
@@ -174,15 +191,17 @@ namespace LantanaGroup.Link.Submission.Listeners
                 {
                     _logger.LogInformation(
                         "Skipping external manifest upload for ReportScheduleId={ReportScheduleId}, FacilityId={FacilityId} because ExternalBlobStorage:SuppressManifest=true.",
-                        key.ReportScheduleId,
+                        reportScheduleId,
                         facilityId);
 
-                    _payloadSubmittedProducer.Produce(
+                    await _payloadSubmittedProducer.ProduceAsync(
                         correlationId,
                         facilityId,
-                        key.ReportScheduleId,
+                        reportScheduleId.Value,
                         value.PayloadType,
-                        value.PatientId);
+                        patientId,
+                        cancellationToken);
+                    accounted = true;
                     return;
                 }
 
@@ -201,7 +220,7 @@ namespace LantanaGroup.Link.Submission.Listeners
                     catch (Exception ex)
                     {
                         _logger.LogError(ex, "Failed to download from internal blob storage.");
-                        await ProduceAuditEventAsync(facilityId, correlationId, $"Failed to download from internal blob storage: {ex}", cancellationToken);
+                        await ProduceAuditEventAsync(facilityId, patientId, correlationId, $"Failed to download from internal blob storage: {ex}", cancellationToken);
 
                         throw new TransientException("Failed to download from internal blob storage.");
                     }
@@ -210,10 +229,10 @@ namespace LantanaGroup.Link.Submission.Listeners
                 bool uploaded = false;
                 try
                 {
-                    List<KeyValuePair<string, object?>> metricTags = _metrics.BuildTags(correlationId, key.ReportScheduleId, value.PatientId, facilityId, _blobStorageService.DestinationType);
+                    List<KeyValuePair<string, object?>> metricTags = _metrics.BuildTags(correlationId, reportScheduleId.Value, patientId, facilityId, _blobStorageService.DestinationType);
                     Stopwatch uploadStopwatch = Stopwatch.StartNew();
 
-                    await _blobStorageService.UploadToExternalAsync(key, value, content, cancellationToken);
+                    await _blobStorageService.UploadToExternalAsync(payloadKey, value, content, cancellationToken);
 
                     uploadStopwatch.Stop();
                     _metrics.IncrementResourceCount(metricTags);
@@ -229,8 +248,8 @@ namespace LantanaGroup.Link.Submission.Listeners
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Failed to upload to external blob storage.");
-                    await ProduceAuditEventAsync(facilityId, correlationId, $"Failed to upload to external blob storage: {ex}", cancellationToken);
-                    List<KeyValuePair<string, object?>> failureTags = _metrics.BuildTags(correlationId, key.ReportScheduleId, value.PatientId, facilityId, _blobStorageService.DestinationType);
+                    await ProduceAuditEventAsync(facilityId, patientId, correlationId, $"Failed to upload to external blob storage: {ex}", cancellationToken);
+                    List<KeyValuePair<string, object?>> failureTags = _metrics.BuildTags(correlationId, reportScheduleId.Value, patientId, facilityId, _blobStorageService.DestinationType);
                     _metrics.IncrementUploadCount(failureTags, "failure");
 
                     throw new TransientException("Failed to upload to external blob storage.");
@@ -247,7 +266,7 @@ namespace LantanaGroup.Link.Submission.Listeners
                         try
                         {
                             _patientStatus.PublishSuccess(
-                                key,
+                                payloadKey,
                                 value,
                                 correlationId,
                                 stageStopwatch.ElapsedMilliseconds,
@@ -265,27 +284,41 @@ namespace LantanaGroup.Link.Submission.Listeners
                         }
                     }
 
-                    _payloadSubmittedProducer.Produce(
+                    await _payloadSubmittedProducer.ProduceAsync(
                         correlationId,
                         facilityId,
-                        key.ReportScheduleId,
+                        reportScheduleId.Value,
                         value.PayloadType,
-                        value.PatientId);
+                        patientId,
+                        cancellationToken);
                 }
+
+                accounted = true;
             }
             catch (TransientException ex)
             {
                 // This attempt will be retried. Do not report the patient as failed yet.
-                _transientExceptionHandler.HandleException(result, ex, facilityId!);
+                _transientExceptionHandler.HandleException(result, ex, facilityId ?? string.Empty);
+                accounted = true;
             }
             catch (DeadLetterException ex)
             {
                 if (!patientStatusPublished)
                 {
-                    _patientStatus.PublishTerminalFailure(key, value, headers, ex, ex.Message, cancellationToken);
+                    _patientStatus.PublishTerminalFailure(payloadKey, value, headers, ex, ex.Message, cancellationToken);
                 }
 
-                _deadLetterExceptionHandler.HandleException(result, ex, facilityId!);
+                accounted = await DeadLetterCommit.AccountAsync(
+                    _deadLetterExceptionHandler.HandleException(result, ex, facilityId ?? string.Empty),
+                    _consumer,
+                    result,
+                    _logger,
+                    cancellationToken);
+            }
+            catch (ProduceException<string, PayloadSubmittedValue> ex)
+            {
+                _logger.LogError(ex, "PayloadSubmitted delivery failed for facility {FacilityId}. The source offset stays uncommitted.", facilityId);
+                await DeadLetterCommit.RewindAsync(_consumer, result, _logger, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -295,23 +328,29 @@ namespace LantanaGroup.Link.Submission.Listeners
             {
                 if (!patientStatusPublished)
                 {
-                    _patientStatus.PublishTerminalFailure(key, value, headers, ex, ex.Message, cancellationToken);
+                    _patientStatus.PublishTerminalFailure(payloadKey, value, headers, ex, ex.Message, cancellationToken);
                 }
 
-                _deadLetterExceptionHandler.HandleException(result, ex, facilityId!);
+                accounted = await DeadLetterCommit.AccountAsync(
+                    _deadLetterExceptionHandler.HandleException(result, ex, facilityId ?? string.Empty),
+                    _consumer,
+                    result,
+                    _logger,
+                    cancellationToken);
             }
             finally
             {
-                if (!cancellationToken.IsCancellationRequested)
+                if (accounted && !cancellationToken.IsCancellationRequested)
                     _consumer.SafeCommit(result, _logger);
             }
         }
 
-        private async Task ProduceAuditEventAsync(string facilityId, string? correlationId, string notes, CancellationToken cancellationToken = default)
+        private async Task ProduceAuditEventAsync(string facilityId, string? patientId, string? correlationId, string notes, CancellationToken cancellationToken = default)
         {
             AuditEventMessage auditEvent = new()
             {
                 FacilityId = facilityId,
+                PatientId = patientId,
                 CorrelationId = correlationId,
                 EventDate = DateTime.UtcNow,
                 Notes = notes

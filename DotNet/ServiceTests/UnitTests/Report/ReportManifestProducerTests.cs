@@ -267,10 +267,10 @@ public class ReportManifestProducerTests
 
         Assert.True(produced);
         harness.SubmitPayloadKafkaProducer.Verify(
-            p => p.Produce(
+            p => p.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<SubmitPayloadKey, SubmitPayloadValue>>(),
-                It.IsAny<Action<DeliveryReport<SubmitPayloadKey, SubmitPayloadValue>>>()),
+                It.IsAny<Message<string, SubmitPayloadValue>>(),
+                It.IsAny<CancellationToken>()),
             Times.Never);
     }
 
@@ -347,11 +347,14 @@ public class ReportManifestProducerTests
 
         Assert.True(produced);
         harness.SubmitPayloadKafkaProducer.Verify(
-            p => p.Produce(
+            p => p.ProduceAsync(
                 It.IsAny<string>(),
-                It.Is<Message<SubmitPayloadKey, SubmitPayloadValue>>(m =>
+                It.Is<Message<string, SubmitPayloadValue>>(m =>
+                    m.Key == KafkaKeys.ForReport(FacilityId, harness.Schedule.Id) &&
+                    m.Value.FacilityId == FacilityId &&
+                    m.Value.ReportScheduleId == harness.Schedule.Id &&
                     m.Value.PayloadType == PayloadType.ReportSchedule),
-                It.IsAny<Action<DeliveryReport<SubmitPayloadKey, SubmitPayloadValue>>>()),
+                It.IsAny<CancellationToken>()),
             Times.Once);
 
         Assert.Equal(ScheduleStatus.EndOfPeriod, harness.Schedule.Status);
@@ -394,8 +397,8 @@ public class ReportManifestProducerTests
     }
 
     /// <summary>
-    /// A failed manifest upload returns false before either branch runs. A bypassed report
-    /// must not be marked complete when its manifest never reached internal/.
+    /// A failed manifest upload throws so the completion is retried. Returning false would
+    /// let the period job delete itself, and a blob outage would leave the manifest unproduced.
     /// </summary>
     [Fact]
     public async Task Produce_SubmissionBypassedAndUploadFails_DoesNotSetTerminalStatus()
@@ -408,13 +411,73 @@ public class ReportManifestProducerTests
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("blob storage unavailable"));
 
-        var produced = await harness.Producer.Produce(harness.Schedule);
+        await Assert.ThrowsAsync<TransientException>(() => harness.Producer.Produce(harness.Schedule));
 
-        Assert.False(produced);
         Assert.Equal(ScheduleStatus.EndOfPeriod, harness.Schedule.Status);
         harness.ScheduleManager.Verify(
             m => m.UpdateAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<CancellationToken>()),
             Times.Never);
+        harness.SubmitPayloadKafkaProducer.Verify(
+            p => p.ProduceAsync(
+                It.IsAny<string>(),
+                It.IsAny<Message<string, SubmitPayloadValue>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>
+    /// A broker rejection of the submission produce must not look like success.
+    /// </summary>
+    [Fact]
+    public async Task Produce_SubmissionDeliveryFails_Throws()
+    {
+        var harness = new Harness();
+        harness.SubmitPayloadKafkaProducer
+            .Setup(p => p.ProduceAsync(
+                It.IsAny<string>(),
+                It.IsAny<Message<string, SubmitPayloadValue>>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ProduceException<string, SubmitPayloadValue>(
+                new Error(ErrorCode.Local_MsgTimedOut, "delivery failed"),
+                new DeliveryResult<string, SubmitPayloadValue>()));
+
+        await Assert.ThrowsAsync<TransientException>(() => harness.Producer.Produce(harness.Schedule));
+
+        harness.ScheduleManager.Verify(
+            m => m.UpdateAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    /// <summary>
+    /// Cancelling the caller must not cancel the submission produce. A cancelled wait
+    /// can still leave the record on the broker.
+    /// </summary>
+    [Fact]
+    public async Task Produce_CancelledCaller_DoesNotCancelTheSubmissionWait()
+    {
+        var harness = new Harness();
+        using var cancelled = new CancellationTokenSource();
+        // Generation honours the caller token, so cancel only once generation has finished and the upload starts.
+        harness.BlobStorage
+            .Setup(b => b.UploadManifestAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<IEnumerable<Resource>>(), It.IsAny<CancellationToken>()))
+            .Callback(() => cancelled.Cancel())
+            .ReturnsAsync(new Uri("https://storage.example/manifest.ndjson"));
+        harness.SubmitPayloadKafkaProducer
+            .Setup(p => p.ProduceAsync(
+                It.IsAny<string>(),
+                It.IsAny<Message<string, SubmitPayloadValue>>(),
+                It.Is<CancellationToken>(token => token.IsCancellationRequested)))
+            .ThrowsAsync(new OperationCanceledException(cancelled.Token));
+
+        Assert.True(await harness.Producer.Produce(harness.Schedule, cancellationToken: cancelled.Token));
+
+        harness.SubmitPayloadKafkaProducer.Verify(
+            p => p.ProduceAsync(
+                It.IsAny<string>(),
+                It.Is<Message<string, SubmitPayloadValue>>(m =>
+                    m.Key == KafkaKeys.ForReport(FacilityId, harness.Schedule.Id)),
+                It.Is<CancellationToken>(token => !token.IsCancellationRequested)),
+            Times.Once);
     }
 
     #endregion
@@ -727,9 +790,7 @@ public class ReportManifestProducerTests
             .Setup(b => b.UploadManifestAsync(It.IsAny<ReportScheduleModel>(), It.IsAny<IEnumerable<Resource>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new TaskCanceledException("upload timed out"));
 
-        var produced = await harness.Producer.Produce(harness.Schedule);
-
-        Assert.False(produced);
+        await Assert.ThrowsAsync<TransientException>(() => harness.Producer.Produce(harness.Schedule));
         harness.AuditKafkaProducer.Verify(
             p => p.ProduceAsync(It.IsAny<string>(), It.IsAny<Message<string, AuditEventMessage>>(), It.IsAny<CancellationToken>()),
             Times.Once);
@@ -988,7 +1049,7 @@ public class ReportManifestProducerTests
         public Mock<IReportScheduledManager> ScheduleManager { get; } = new();
         public Mock<IReportEntryManager> EntryManager { get; } = new();
         public Mock<BlobStorageService> BlobStorage { get; }
-        public Mock<IProducer<SubmitPayloadKey, SubmitPayloadValue>> SubmitPayloadKafkaProducer { get; } = new();
+        public Mock<IProducer<string, SubmitPayloadValue>> SubmitPayloadKafkaProducer { get; } = new();
         public Mock<IProducer<string, AuditEventMessage>> AuditKafkaProducer { get; } = new();
         public Mock<ITenantApiService> TenantApiService { get; } = new();
         public Mock<IDataAcquisitionSummaryClient> DataAcquisition { get; } = new();
@@ -1123,6 +1184,13 @@ public class ReportManifestProducerTests
             DataAcquisition
                 .Setup(c => c.GetCompletedAcquisitionAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new DataAcquisitionCompletedAcquisitionApiModel());
+
+            SubmitPayloadKafkaProducer
+                .Setup(p => p.ProduceAsync(
+                    It.IsAny<string>(),
+                    It.IsAny<Message<string, SubmitPayloadValue>>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new DeliveryResult<string, SubmitPayloadValue> { Status = PersistenceStatus.Persisted });
 
             var submitPayloadProducer = new SubmitPayloadProducer(
                 scopeFactory,

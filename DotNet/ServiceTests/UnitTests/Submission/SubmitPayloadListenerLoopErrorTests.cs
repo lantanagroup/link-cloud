@@ -25,13 +25,12 @@ public class SubmitPayloadListenerLoopErrorTests
 {
     private readonly CapturingLogger<SubmitPayloadListener> _logger = new();
     private readonly Mock<IDeadLetterExceptionHandler<SubmitPayloadListener,
-                                                      SubmitPayloadKey,
-                                                      SubmitPayloadValue>> _deadLetter = new();
+                                                      string, SubmitPayloadValue>> _deadLetter = new();
 
     [Fact]
     public async Task ExecuteAsync_TopicMissing_WaitsAndConsumesAgainWithoutStopping()
     {
-        using var consumer = new ScriptedConsumer<SubmitPayloadKey, SubmitPayloadValue>();
+        using var consumer = new ScriptedConsumer<string, SubmitPayloadValue>();
         var missingTopic = new ConsumeException(new ConsumeResult<byte[], byte[]>(),
                                                 new Error(ErrorCode.UnknownTopicOrPart));
         consumer.ThenThrow(missingTopic);
@@ -50,8 +49,8 @@ public class SubmitPayloadListenerLoopErrorTests
     [Fact]
     public async Task ExecuteAsync_RecordCannotBeConsumed_DeadLettersItAndCommitsItsOwnOffset()
     {
-        using var consumer = new ScriptedConsumer<SubmitPayloadKey, SubmitPayloadValue>();
-        var undeserializable = ScriptedConsumer<SubmitPayloadKey, SubmitPayloadValue>
+        using var consumer = new ScriptedConsumer<string, SubmitPayloadValue>();
+        var undeserializable = ScriptedConsumer<string, SubmitPayloadValue>
             .UndeserializableRecord("SubmitPayload", 8);
         consumer.ThenThrow(undeserializable);
 
@@ -68,7 +67,7 @@ public class SubmitPayloadListenerLoopErrorTests
     [Fact]
     public async Task Dispose_AfterTheLoopStopped_DoesNotCloseTheConsumerAgain()
     {
-        using var consumer = new ScriptedConsumer<SubmitPayloadKey, SubmitPayloadValue>();
+        using var consumer = new ScriptedConsumer<string, SubmitPayloadValue>();
         var listener = CreateListener(consumer);
         await consumer.RunAsync(listener);
 
@@ -77,23 +76,23 @@ public class SubmitPayloadListenerLoopErrorTests
         consumer.Mock.Verify(mock => mock.Close(), Times.Once);
     }
 
-    private SubmitPayloadListener CreateListener(ScriptedConsumer<SubmitPayloadKey, SubmitPayloadValue> consumer)
+    private SubmitPayloadListener CreateListener(ScriptedConsumer<string, SubmitPayloadValue> consumer)
     {
-        var factory = new Mock<IKafkaConsumerFactory<SubmitPayloadKey, SubmitPayloadValue>>();
+        var factory = new Mock<IKafkaConsumerFactory<string, SubmitPayloadValue>>();
         factory
             .Setup(mock => mock.CreateConsumer(It.IsAny<ConsumerConfig>(),
-                                               It.IsAny<IDeserializer<SubmitPayloadKey>?>(),
+                                               It.IsAny<IDeserializer<string>?>(),
                                                It.IsAny<IDeserializer<SubmitPayloadValue>?>()))
             .Returns(consumer.Mock.Object);
 
         return new SubmitPayloadListener(
             _logger,
             factory.Object,
-            Mock.Of<ITransientExceptionHandler<SubmitPayloadListener, SubmitPayloadKey, SubmitPayloadValue>>(),
+            Mock.Of<ITransientExceptionHandler<SubmitPayloadListener, string, SubmitPayloadValue>>(),
             _deadLetter.Object,
             Mock.Of<IStorageService>(),
             Mock.Of<ISubmissionServiceMetrics>(),
-            new PayloadSubmittedProducer(Mock.Of<IProducer<PayloadSubmittedKey, PayloadSubmittedValue>>()),
+            new PayloadSubmittedProducer(Mock.Of<IProducer<string, PayloadSubmittedValue>>()),
             new SubmissionPatientStatusPublisher(
                 new ReportStatusUpdatedProducer(Mock.Of<IProducer<ReportStatusUpdatedKey, ReportStatusUpdatedValue>>()),
                 Mock.Of<ILogger<SubmissionPatientStatusPublisher>>()),

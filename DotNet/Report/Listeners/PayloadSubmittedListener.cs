@@ -22,21 +22,27 @@ using System.Text;
 namespace LantanaGroup.Link.Report.Listeners;
 
 public class PayloadSubmittedListener(
-    IKafkaConsumerFactory<PayloadSubmittedKey, PayloadSubmittedValue> kafkaConsumerFactory,
-    ITransientExceptionHandler<PayloadSubmittedListener, PayloadSubmittedKey, PayloadSubmittedValue> transientExceptionHandler,
-    IDeadLetterExceptionHandler<PayloadSubmittedListener, PayloadSubmittedKey, PayloadSubmittedValue> deadLetterExceptionHandler,
+    IKafkaConsumerFactory<string, PayloadSubmittedValue> kafkaConsumerFactory,
+    ITransientExceptionHandler<PayloadSubmittedListener, string, PayloadSubmittedValue> transientExceptionHandler,
+    IDeadLetterExceptionHandler<PayloadSubmittedListener, string, PayloadSubmittedValue> deadLetterExceptionHandler,
     ILogger<PayloadSubmittedListener> logger,
     IServiceScopeFactory serviceScopeFactory,
     ServiceInformation serviceInformation,
     IExceptionLogger<PayloadSubmittedListener> exceptionLogger)
-    : KafkaListenerService<PayloadSubmittedKey, PayloadSubmittedValue>(logger, nameof(KafkaTopic.PayloadSubmitted))
+    : KafkaListenerService<string, PayloadSubmittedValue>(logger, nameof(KafkaTopic.PayloadSubmitted))
 {
     private string Name => this.GetType().Name;
 
     /// <summary>
+    /// Redrives are published back onto this topic with the report key. A separate
+    /// redrive topic would be assigned on its own and could submit the manifest twice.
+    /// </summary>
+    protected override IReadOnlyList<string> SubscriptionTopics => [TopicName];
+
+    /// <summary>
     /// Sets the retry and error topics and creates the Report consumer for the PayloadSubmitted topic.
     /// </summary>
-    protected override IConsumer<PayloadSubmittedKey, PayloadSubmittedValue> CreateConsumer()
+    protected override IConsumer<string, PayloadSubmittedValue> CreateConsumer()
     {
         deadLetterExceptionHandler.Topic = KafkaTopic.PayloadSubmitted.GetStringValue() + "-Error";
         transientExceptionHandler.Topic = KafkaTopic.PayloadSubmittedRetry.GetStringValue();
@@ -51,22 +57,40 @@ public class PayloadSubmittedListener(
     }
 
     /// <summary>
-    /// Consumes one message and hands it to the listener's message handling.
+    /// Consumes one message, and commits it only once it has been handled or moved to the retry or error topic.
     /// </summary>
-    protected override async Task ConsumeOnceAsync(IConsumer<PayloadSubmittedKey, PayloadSubmittedValue> consumer,
+    protected override async Task ConsumeOnceAsync(IConsumer<string, PayloadSubmittedValue> consumer,
                                                    CancellationToken cancellationToken)
     {
         await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
         {
-            await ProcessMessageAsync(result, consumeCancellationToken);
-            consumer.SafeCommit(result, logger);
+            var accounted = false;
+            try
+            {
+                accounted = await ProcessMessageAsync(result, consumeCancellationToken);
+                if (!accounted)
+                {
+                    await DeadLetterCommit.RewindAsync(consumer, result, logger, consumeCancellationToken);
+                }
+            }
+            catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            finally
+            {
+                if (accounted && result != null && !consumeCancellationToken.IsCancellationRequested)
+                {
+                    consumer.SafeCommit(result, logger);
+                }
+            }
         }, cancellationToken);
     }
 
     /// <summary>
     /// Sends a record that could not be consumed to the error topic and commits its offset; logs anything else.
     /// </summary>
-    protected override Task HandleLoopErrorAsync(IConsumer<PayloadSubmittedKey, PayloadSubmittedValue> consumer,
+    protected override Task HandleLoopErrorAsync(IConsumer<string, PayloadSubmittedValue> consumer,
                                                  Exception exception,
                                                  CancellationToken cancellationToken)
     {
@@ -95,12 +119,14 @@ public class PayloadSubmittedListener(
         return Task.CompletedTask;
     }
 
-    public async Task ProcessMessageAsync(ConsumeResult<PayloadSubmittedKey, PayloadSubmittedValue> result, CancellationToken cancellationToken)
+    public async Task<bool> ProcessMessageAsync(ConsumeResult<string, PayloadSubmittedValue> result, CancellationToken cancellationToken)
     {
         using var metricsMode = MetricsModeScope.Begin(KafkaHeaderHelper.IsPerformanceMode(result.Message?.Headers));
+        var facilityId = KafkaIdentity.Facility(result.Message.Value?.FacilityId, result.Message.Key) ?? string.Empty;
+        var reportScheduleId = KafkaIdentity.ReportSchedule(result.Message.Value?.ReportScheduleId, result.Message.Key);
         if (!result.Message.Headers.TryGetLastBytes("X-Correlation-Id", out var headerValue))
         {
-            throw new DeadLetterException($"{Name}: Received message without correlation ID (ReportId = {result.Message.Key.ReportScheduleId}, FacilityId = {result.Message.Key.FacilityId}).");
+            throw new DeadLetterException($"{Name}: Received message without correlation ID (ReportId = {reportScheduleId}, FacilityId = {facilityId}).");
         }
 
         var correlationId = Encoding.UTF8.GetString(headerValue);
@@ -110,27 +136,37 @@ public class PayloadSubmittedListener(
         var database = scope.ServiceProvider.GetRequiredService<IDatabase>();
         var reportManifestProducer = scope.ServiceProvider.GetRequiredService<ReportManifestProducer>();
 
-        var facilityId = result.Message.Key.FacilityId;
-
         try
         {
-            var reportTrackingId = result.Message.Key.ReportScheduleId;
+            if (reportScheduleId is null)
+            {
+                throw new DeadLetterException($"{Name}: Report schedule id is missing from the message value.");
+            }
+
+            var reportTrackingId = reportScheduleId.Value;
+            var patientId = KafkaIdentity.Patient(result.Message.Value?.PatientId, result.Message.Key);
             if (await PipelineAbortSkip.ShouldSkipAsync(
                     scope.ServiceProvider, logger, Name, facilityId, reportTrackingId.ToString(), cancellationToken))
-                return;
+                return true;
 
             var reportSchedule = (await reportScheduledManager.FindAsync(x => x.Id == reportTrackingId, cancellationToken)).Single();
 
-            logger.LogDebug("Consuming PayloadSubmitted (Facility = {FacilityId}, PatientId = {PatientId}, ReportScheduleId = {ReportScheduleId})", facilityId, result.Message.Value.PatientId, reportTrackingId);
+            logger.LogDebug("Consuming PayloadSubmitted (Facility = {FacilityId}, PatientId = {PatientId}, ReportScheduleId = {ReportScheduleId})", facilityId, patientId, reportTrackingId);
 
             if (result.Message.Value.PayloadType == PayloadType.MeasureReportSubmissionEntry)
             {
-                var reportEntry = await database.ReportEntryRepository.FirstAsync(e => e.PatientId == result.Message.Value.PatientId && e.ReportScheduleId == reportTrackingId, cancellationToken);
+                // Submission off: ValidationComplete already stored NotSubmitted and sent this
+                // event only so the manifest check stays on the report key. Do not mark the
+                // entry submitted. Nothing was copied to the external container.
+                if (reportSchedule.EnableSubmission)
+                {
+                    var reportEntry = await database.ReportEntryRepository.FirstAsync(e => e.PatientId == patientId && e.ReportScheduleId == reportTrackingId, cancellationToken);
 
-                reportEntry.SubmissionStatus = SubmissionStatus.Submitted;
-                reportEntry.SubmitReportDateTime = DateTime.UtcNow;
-                reportEntry.ModifyDate = DateTime.UtcNow;
-                await database.SaveChangesAsync(cancellationToken);
+                    reportEntry.SubmissionStatus = SubmissionStatus.Submitted;
+                    reportEntry.SubmitReportDateTime = DateTime.UtcNow;
+                    reportEntry.ModifyDate = DateTime.UtcNow;
+                    await database.SaveChangesAsync(cancellationToken);
+                }
 
                 await reportManifestProducer.Produce(reportSchedule, correlationId, cancellationToken);
             }
@@ -146,20 +182,24 @@ public class PayloadSubmittedListener(
                 reportSchedule.ModifyDate = DateTime.UtcNow;
                 await reportScheduledManager.UpdateAsync(reportSchedule, cancellationToken);
             }
+
+            return true;
         }
         catch (DeadLetterException ex)
         {
-            deadLetterExceptionHandler.HandleException(result, ex, facilityId);
+            return deadLetterExceptionHandler.HandleException(result, ex, facilityId);
         }
         catch (TransientException ex)
         {
             transientExceptionHandler.HandleException(result, ex, facilityId);
+            return true;
         }
         catch (TimeoutException ex)
         {
             var exceptionMessage = $"Timeout exception encountered on {DateTime.UtcNow} for topics: [PayloadSubmitted] at offset: {result.TopicPartitionOffset}";
             var transientException = new TransientException(exceptionMessage, ex);
             transientExceptionHandler.HandleException(result, transientException, facilityId);
+            return true;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -168,6 +208,7 @@ public class PayloadSubmittedListener(
         catch (Exception ex)
         {
             transientExceptionHandler.HandleException(result, ex, facilityId);
+            return true;
         }
     }
 }
