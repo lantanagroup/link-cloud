@@ -10,6 +10,7 @@ import com.lantanagroup.link.shared.exceptions.ValidationException;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecoverer;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecovererFactory;
 import com.lantanagroup.link.shared.kafka.Topics;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.Node;
@@ -19,7 +20,10 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
+import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.retrytopic.RetryTopicHeaders;
 import org.springframework.kafka.support.serializer.DeserializationException;
 import org.springframework.messaging.MessageHandlingException;
@@ -36,6 +40,7 @@ import java.util.concurrent.ExecutionException;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -256,5 +261,22 @@ class KafkaConfigTest {
 
         assertArrayEquals(unparseable, serialized,
                 "raw key must pass through unchanged so a record with an unparseable key can be dead-lettered");
+    }
+
+    /** LEGLINK-1949: more than one record per poll on a -Retry listener makes the container reject async acks. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void onlyRetryContainers_pollOneRecordAtATime() {
+        KafkaConfig config = new KafkaConfig();
+        ConsumerFactory<Object, Object> consumerFactory = mock(ConsumerFactory.class);
+        DefaultErrorHandler errorHandler = new DefaultErrorHandler();
+
+        assertEquals("1", maxPollRecords(config.retryListenerContainerFactory(consumerFactory, errorHandler)));
+        assertNull(maxPollRecords(config.manualAckListenerContainerFactory(consumerFactory, errorHandler)));
+    }
+
+    private static String maxPollRecords(ConcurrentKafkaListenerContainerFactory<?, ?> factory) {
+        return factory.createContainer("topic").getContainerProperties().getKafkaConsumerProperties()
+                .getProperty(ConsumerConfig.MAX_POLL_RECORDS_CONFIG);
     }
 }

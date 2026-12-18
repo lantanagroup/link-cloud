@@ -9,6 +9,7 @@ import com.lantanagroup.link.shared.exceptions.ValidationException;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecoverer;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecovererFactory;
 import com.lantanagroup.link.shared.kafka.records.ResourceKey;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.Node;
@@ -20,7 +21,10 @@ import org.opencds.cqf.cql.engine.exception.CqlException;
 import org.opencds.cqf.cql.engine.exception.InvalidOperatorArgument;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
+import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.listener.ListenerExecutionFailedException;
 import org.springframework.kafka.retrytopic.RetryTopicHeaders;
 import org.springframework.kafka.support.serializer.DelegatingByTypeSerializer;
@@ -300,5 +304,22 @@ class KafkaConfigTest {
         stampAttempts(record, 1);
         assertEquals(RETRY_TOPIC,
                 routedTopic(retryConfig(3, false), record, new RuntimeException("still failing")));
+    }
+
+    /** LEGLINK-1949: more than one record per poll on a -Retry listener makes the container reject async acks. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void onlyRetryContainers_pollOneRecordAtATime() {
+        KafkaConfig config = new KafkaConfig();
+        ConsumerFactory<String, Object> consumerFactory = mock(ConsumerFactory.class);
+        DefaultErrorHandler errorHandler = new DefaultErrorHandler();
+
+        assertEquals("1", maxPollRecords(config.retryListenerContainerFactory(consumerFactory, errorHandler)));
+        assertNull(maxPollRecords(config.manualAckListenerContainerFactory(consumerFactory, errorHandler)));
+    }
+
+    private static String maxPollRecords(ConcurrentKafkaListenerContainerFactory<?, ?> factory) {
+        return factory.createContainer("topic").getContainerProperties().getKafkaConsumerProperties()
+                .getProperty(ConsumerConfig.MAX_POLL_RECORDS_CONFIG);
     }
 }

@@ -12,9 +12,11 @@ import com.lantanagroup.link.shared.kafka.RetryTopicRecovererFactory;
 import com.lantanagroup.link.shared.config.KafkaRetryConfig;
 import com.lantanagroup.link.shared.exceptions.FhirParseException;
 import com.lantanagroup.link.shared.exceptions.ValidationException;
+import com.lantanagroup.link.shared.kafka.ConsumerAckMetrics;
 import com.lantanagroup.link.shared.kafka.Properties;
 import com.lantanagroup.link.shared.kafka.Topics;
 import com.lantanagroup.link.shared.kafka.records.ResourceKey;
+import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.instrumentation.kafkaclients.v2_6.TracingConsumerInterceptor;
 import io.opentelemetry.instrumentation.kafkaclients.v2_6.TracingProducerInterceptor;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -246,10 +248,14 @@ public class KafkaConfig {
     // is no behavioral difference vs. the previous per-topic beans.
     @Bean
     @ConditionalOnProperty(prefix = "spring.kafka.retry", name = "disable-retry-consumer", havingValue = "false", matchIfMissing = true)
-    public RetryTopicConfiguration measureEvalRetryTopics(@Qualifier("compressedKafkaTemplate") KafkaTemplate<String, Object> template) {
+    public RetryTopicConfiguration measureEvalRetryTopics(
+            @Qualifier("compressedKafkaTemplate") KafkaTemplate<String, Object> template,
+            @Qualifier("retryListenerContainerFactory")
+            ConcurrentKafkaListenerContainerFactory<String, Object> retryListenerContainerFactory) {
         return RetryTopicConfigurationBuilder
                 .newInstance()
                 .concurrency(1)
+                .listenerFactory(retryListenerContainerFactory)
                 .includeTopics(List.of(Topics.RESOURCES_NORMALIZED, Topics.EVALUATION_REQUESTED))
                 .retryTopicSuffix("-Retry")
                 .dltSuffix("-Error")
@@ -351,10 +357,40 @@ public class KafkaConfig {
     }
 
     @Bean
+    public ConsumerAckMetrics consumerAckMetrics(OpenTelemetry openTelemetry) {
+        return new ConsumerAckMetrics(openTelemetry);
+    }
+
+    @Bean
     public ConcurrentKafkaListenerContainerFactory<String, Object> manualAckListenerContainerFactory(
             ConsumerFactory<String, Object> consumerFactory,
             @Qualifier("defaultErrorHandler") CommonErrorHandler errorHandler) {
+        return createManualAckFactory(consumerFactory, errorHandler);
+    }
 
+    /**
+     * For the -Retry listeners: one record per poll. The container holds a record that is not due yet and
+     * resubmits it later, and resubmitting makes spring-kafka forget every other offset still waiting for an
+     * async ack (GH-4879), so those acks are rejected. With one record there is no other offset to forget.
+     * Not configurable, because correctness depends on it. See measureeval/docs/kafka-retry-architecture.txt,
+     * section 9.
+     */
+    @Bean
+    public ConcurrentKafkaListenerContainerFactory<String, Object> retryListenerContainerFactory(
+            ConsumerFactory<String, Object> consumerFactory,
+            @Qualifier("defaultErrorHandler") CommonErrorHandler errorHandler) {
+        ConcurrentKafkaListenerContainerFactory<String, Object> factory =
+                createManualAckFactory(consumerFactory, errorHandler);
+        // Must be set on each container: the factory does not copy its own kafkaConsumerProperties to them.
+        factory.setContainerCustomizer(container -> container.getContainerProperties()
+                .getKafkaConsumerProperties()
+                .setProperty(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "1"));
+        return factory;
+    }
+
+    private static ConcurrentKafkaListenerContainerFactory<String, Object> createManualAckFactory(
+            ConsumerFactory<String, Object> consumerFactory,
+            CommonErrorHandler errorHandler) {
         ConcurrentKafkaListenerContainerFactory<String, Object> factory =
                 new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(consumerFactory);
@@ -363,5 +399,4 @@ public class KafkaConfig {
         factory.setCommonErrorHandler(errorHandler);
         return factory;
     }
-
 }
