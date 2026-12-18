@@ -1,48 +1,29 @@
-import { IRubricSummary, IRubricVersionSummary } from '../../../interfaces/validation/rubric.interface';
-import { loadFonts, listQuery, pageFilter, statusText, versionUpdated } from './rubric-list-v2.component';
+import { IRubricSearchVersion } from '../../../interfaces/validation/rubric.interface';
+import { loadFonts, rubricKpis, searchRequest, statusText } from './rubric-list-v2.component';
 
-function version(semver: string, status: IRubricVersionSummary['status'], extra: Partial<IRubricVersionSummary> = {}): IRubricVersionSummary {
-  return { rubricVersionId: 1, rubricId: 'r', semver, status, checksum: 'c', ...extra };
+function version(semver: string, status: IRubricSearchVersion['status'], extra: Partial<IRubricSearchVersion> = {}): IRubricSearchVersion {
+  return { rubricVersionId: 1, semver, status, ...extra };
 }
 
-const rubrics: IRubricSummary[] = [
-  { rubricId: 'labs', title: 'Lab Results', owner: 'Lab', versions: [
-    version('2.0.0', 'DRAFT', { dimensions: ['CONFORMANCE', 'TERMINOLOGY'] }),
-    version('1.0.0', 'PUBLISHED', { dimensions: ['CONFORMANCE'] })] },
-  { rubricId: 'vitals', title: 'Vitals', owner: 'QA', versions: [version('1.0.0', 'RETIRED', { dimensions: ['CURRENCY'] })] }
-];
-const ids = (list: IRubricSummary[]) => list.map(r => r.rubricId);
-
 describe('rubric list v2', () => {
-  it('asks the API for the page, the search, one status and the sort', () => {
-    expect(listQuery(2, 10, '  labs ', ['DRAFT'], null)).toEqual({
-      page: 1, size: 10, search: 'labs', status: 'DRAFT', allVersions: true, sortBy: 'updatedAt', sortDirection: 'desc'
+  it('sends the page, the search, every filter and the sort to the API', () => {
+    expect(searchRequest(2, 10, '  labs ', ['DRAFT', 'RETIRED'], ['TERMINOLOGY'], { key: 'title', dir: 'asc' })).toEqual({
+      page: 1, size: 10, search: 'labs', status: ['DRAFT', 'RETIRED'], dimension: ['TERMINOLOGY'], sort: 'rubricTitle,asc'
     });
-    const query = listQuery(1, 25, '', ['DRAFT', 'RETIRED'], { key: 'created', dir: 'asc' });
-    expect(query.search).toBeUndefined();
-    expect(query.status).toBeUndefined();
-    expect([query.sortBy, query.sortDirection]).toEqual(['createdAt', 'asc']);
+    expect(searchRequest(1, 25, '', [], [], null)).toEqual({
+      page: 0, size: 25, search: undefined, status: undefined, dimension: undefined, sort: undefined
+    });
   });
 
-  it('filters the page on two or more statuses, leaving one status to the API', () => {
-    expect(ids(pageFilter(rubrics, ['PUBLISHED'], []))).toEqual(['labs', 'vitals']);
-    expect(ids(pageFilter(rubrics, ['PUBLISHED', 'DRAFT'], []))).toEqual(['labs']);
-  });
-
-  it('filters dimensions on the latest version only', () => {
-    expect(ids(pageFilter(rubrics, [], ['TERMINOLOGY']))).toEqual(['labs']);
-    expect(ids(pageFilter(rubrics, [], ['CURRENCY', 'CONFORMANCE']))).toEqual(['labs', 'vitals']);
+  it('fills the KPI cards from the status counts, missing statuses as zero', () => {
+    expect(rubricKpis({ DRAFT: 14, PUBLISHED: 2, RETIRED: 1 }).map(kpi => kpi.value)).toEqual([17, 14, 2, 1]);
+    expect(rubricKpis({ DRAFT: 3 }).map(kpi => kpi.value)).toEqual([3, 3, 0, 0]);
   });
 
   it('says what a retired version was', () => {
-    expect(statusText(version('1', 'RETIRED', { publishedAt: '2026-01-01' }))).toBe('Retired · was published');
-    expect(statusText(version('1', 'RETIRED'))).toBe('Retired · was draft');
+    expect(statusText(version('1', 'RETIRED', { retiredFrom: 'PUBLISHED' }))).toBe('Retired · was published');
+    expect(statusText(version('1', 'RETIRED', { retiredFrom: 'DRAFT' }))).toBe('Retired · was draft');
     expect(statusText(version('1', 'DRAFT'))).toBe('Draft');
-  });
-
-  it('dates a version by its newest lifecycle stamp', () => {
-    expect(versionUpdated(version('1', 'RETIRED', { createdAt: '2026-01-01', publishedAt: '2026-02-01', retiredAt: '2026-03-01' })))
-      .toBe('2026-03-01');
   });
 
   it('adds the font stylesheet once', () => {

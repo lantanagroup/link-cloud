@@ -24,7 +24,7 @@ const DEFAULT_MAX_ENTRIES = 50;
 type ContextList = 'fhirResources' | 'workflowTags';
 
 /**
- * The Overview card: id and version (fixed), title, owner, the dimensions it scores, what it applies to,
+ * The Overview card: id and version (fixed once saved), title, owner, the dimensions it scores, what it applies to,
  * and how it is scored. Presentational: every edit is emitted as the whole changed definition (`definitionChange`),
  * and the page puts it in the store. For a published or retired version every input is disabled.
  */
@@ -38,6 +38,8 @@ type ContextList = 'fhirResources' | 'workflowTags';
 export class OverviewCardComponent {
   readonly definition = input.required<IRubricDefinition>();
   readonly readOnly = input(false);
+  /** A rubric not saved yet: its id and version can still be set. */
+  readonly newRubric = input(false);
   readonly settings = input<IRubricSettings | null>(null);
   /** Offer the numeric scoring types (rubricsV2.numericScoring). */
   readonly numericScoring = input(false);
@@ -104,7 +106,7 @@ export class OverviewCardComponent {
     return issuesFor(this.issues(), field);
   }
 
-  protected setText(field: 'title' | 'owner', value: string): void {
+  protected setText(field: 'id' | 'semver' | 'title' | 'owner', value: string): void {
     this.emit({ [field]: value });
   }
 

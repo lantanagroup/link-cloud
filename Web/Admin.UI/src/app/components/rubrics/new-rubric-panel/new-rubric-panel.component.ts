@@ -1,11 +1,21 @@
 import { Component, ViewEncapsulation, input, output } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { Subject, catchError, debounceTime, distinctUntilChanged, map, of, switchMap, tap } from 'rxjs';
 
-import { IRubricDefinition, IRubricSummary, IRubricValidationResult } from '../../../interfaces/validation/rubric.interface';
+import { IRubricCopySource, IRubricDefinition, IRubricValidationResult } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
 import { SidePanelComponent } from '../../core/side-panel/side-panel.component';
-import { EDITOR_DEFINITION_STATE, EDITOR_NOTICE_STATE } from '../rubric-editor/rubric-editor-state';
+import { EDITOR_DEFINITION_STATE, EDITOR_NOTICE_STATE, openInEditor } from '../rubric-editor/rubric-editor-state';
+
+/** Characters typed before the copy screen searches for rubrics. */
+const MIN_SEARCH_LENGTH = 3;
+
+/** The rubric id a name gives: lower case, with every run of other characters made one hyphen. */
+export function rubricIdFrom(name: string): string {
+  return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
 
 /** The definition "Load sample data" fills in: one check in each of three dimensions. */
 export const SAMPLE_DEFINITION: IRubricDefinition = {
@@ -43,14 +53,14 @@ export function importTarget(result: IRubricValidationResult): { path: string[] 
   if (result.existingStatus) {
     return { error: `Version ${semver} of ${id} is ${result.existingStatus.toLowerCase()} and cannot be changed. Use a new version number.` };
   }
-  return { path: result.rubricExists ? ['/rubrics', id, 'versions', 'new'] : ['/rubrics', '-', 'new'] };
+  // a new version of an existing rubric opens the same way: the V2 editor saves whatever id and version it holds
+  return { path: ['/rubrics-v2', '-', 'new'] };
 }
 
 /**
  * The "New rubric" side panel: start new, copy an existing rubric, or import a file. It saves nothing: start new
- * opens the new-rubric editor straight away, an import opens there once the service has read it, and a copy is
- * asked for through `copy`, which opens the most recently updated rubric's latest version in that editor,
- * where another can be chosen.
+ * opens the new-rubric editor straight away, an import opens there once the service has read it, and a copy
+ * opens there once a rubric, a version and a name for the new rubric are chosen.
  */
 @Component({
   selector: 'app-new-rubric-panel',
@@ -60,11 +70,9 @@ export function importTarget(result: IRubricValidationResult): { path: string[] 
   encapsulation: ViewEncapsulation.None
 })
 export class NewRubricPanelComponent {
-  /** Every rubric: the ones to copy from. */
-  readonly rubrics = input.required<IRubricSummary[]>();
+  /** There is at least one rubric to copy. */
+  readonly canCopy = input(true);
   readonly closed = output<void>();
-  /** The rubric to copy; its latest version opens in the editor under a free id. */
-  readonly copy = output<IRubricSummary>();
 
   /** The import screen is open; otherwise the panel offers the ways to start. */
   importOpen = false;
@@ -77,19 +85,87 @@ export class NewRubricPanelComponent {
   /** A file is being dragged over the definition box. */
   dropping = false;
 
+  /** The copy screen is open: search for a rubric, pick a version and name the copy. */
+  copyOpen = false;
+  copySearch = '';
+  copySources: IRubricCopySource[] = [];
+  searchingSources = false;
+  copySource: IRubricCopySource | null = null;
+  copyVersion = '';
+  copyName = '';
+  copying = false;
+  copyError: string | null = null;
+  private readonly searchTerms = new Subject<string>();
+
   constructor(private router: Router, private rubricService: RubricService) {
+    this.searchTerms.pipe(
+      debounceTime(300),
+      map(term => term.trim()),
+      distinctUntilChanged(),
+      tap(() => { this.copySource = null; this.copyVersion = ''; this.copyError = null; }),
+      switchMap(term => {
+        if (term.length < MIN_SEARCH_LENGTH) {
+          return of([]);
+        }
+        this.searchingSources = true;
+        return this.rubricService.searchCopySources(term).pipe(catchError((error: RubricApiError) => {
+          this.copyError = error.message;
+          return of([]);
+        }));
+      }),
+      takeUntilDestroyed()
+    ).subscribe(sources => {
+      this.searchingSources = false;
+      this.copySources = sources;
+    });
   }
+
+  readonly minSearchLength = MIN_SEARCH_LENGTH;
+  readonly rubricIdFrom = rubricIdFrom;
 
   startNew(): void {
-    void this.router.navigate(['/rubrics', '-', 'new']);
+    void this.router.navigate(['/rubrics-v2', '-', 'new']);
   }
 
-  /** Copies the most recently updated rubric; the editor offers the others. */
-  copyExisting(): void {
-    const source = this.rubrics()[0];
-    if (source) {
-      this.copy.emit(source);
+  searchSources(term: string): void {
+    this.searchTerms.next(term);
+  }
+
+  /** Picks the rubric to copy, and its only version when it has just one. */
+  chooseSource(source: IRubricCopySource | null): void {
+    this.copySource = source;
+    this.copyVersion = source?.versions.length === 1 ? source.versions[0] : '';
+  }
+
+  /** Loads the chosen version and opens it, unsaved, in the new-rubric editor under the given name. */
+  copyDefinition(): void {
+    const name = this.copyName.trim();
+    const id = rubricIdFrom(name);
+    if (this.copying || !this.copySource || !this.copyVersion) {
+      return;
     }
+    if (!id) {
+      this.copyError = 'Enter a name for the new rubric.';
+      return;
+    }
+    const { rubricId } = this.copySource, semver = this.copyVersion;
+    this.copying = true;
+    this.copyError = null;
+    this.rubricService.getVersion(rubricId, semver).subscribe({
+      next: detail => {
+        this.copying = false;
+        if (!detail.definition) {
+          this.copyError = 'This version\'s definition could not be read.';
+          return;
+        }
+        void openInEditor(this.router, { ...detail.definition, id, title: name, semver: '1.0.0' },
+          `Copy of ${rubricId} v${semver}. Check the id, then save.`, rubricId);
+      },
+      error: (error: RubricApiError) => {
+        this.copying = false;
+        this.copyError = error.message;
+      }
+    });
   }
 
   onFileChosen(event: Event): void {

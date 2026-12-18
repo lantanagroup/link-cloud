@@ -9,6 +9,7 @@ import com.lantanagroup.link.validation.models.ScoringPolicyDto;
 import com.lantanagroup.link.validation.services.execution.CheckExecutionResult;
 import com.lantanagroup.link.validation.services.execution.EvaluatedFinding;
 import com.lantanagroup.link.validation.services.scoring.FindingStatusResolver;
+import com.lantanagroup.link.validation.services.scoring.NumericScoreAggregator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -27,6 +28,7 @@ import java.util.stream.Collectors;
 public class ScoreAggregator {
 
     private final FindingStatusResolver statusResolver;
+    private final NumericScoreAggregator numericScoreAggregator = new NumericScoreAggregator();
 
     public ScoreCardDto aggregate(List<CheckExecutionResult> checkResults, ScoringPolicyDto policy) {
         List<CheckExecutionResult> safeCheckResults = checkResults != null ? checkResults : List.of();
@@ -39,6 +41,8 @@ public class ScoreAggregator {
             case PIQI_DIMENSION_SCORECARD -> aggregateDimensionScorecard(safeCheckResults, safePolicy.getRollup());
             case PIQI_CHECK_SCORECARD -> aggregateCheckScorecard(safeCheckResults, safePolicy.getRollup());
             case PIQI_PASS_FAIL -> aggregatePassFail(safeCheckResults);
+            case PIQI_NUMERIC_CHECK_SCORECARD, PIQI_NUMERIC_DIMENSION_SCORECARD ->
+                    numericScoreAggregator.aggregate(safeCheckResults, safePolicy);
         };
     }
 

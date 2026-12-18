@@ -83,6 +83,7 @@ export const RUBRIC_V2_TEXT = {
     invalid: 'The service did not accept this draft. Its problems are listed above.',
     locked: 'This version was published or retired in the meantime, so your changes can\'t be saved. Showing it as it is now.',
     failed: (reason: string) => `Saving failed: ${reason}`,
+    exists: (id: string, semver: string) => `Version ${semver} of ${id} already exists. Change the id or version, then save.`,
     reloaded: 'Reloaded the latest saved version. Your changes were discarded.',
     conflictTitle: 'This draft was changed by someone else',
     conflictBefore: 'Someone saved changes to',

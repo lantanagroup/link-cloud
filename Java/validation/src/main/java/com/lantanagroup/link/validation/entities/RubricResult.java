@@ -24,6 +24,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -32,7 +33,11 @@ import java.util.UUID;
         name = "rubric_result",
         uniqueConstraints = @UniqueConstraint(name = "uq_result_request", columnNames = "request_id"),
         // Retention deletes a report's rows by report id alone (LEGLINK-1215).
-        indexes = @Index(name = "ix_rubric_result_report_id", columnList = "report_id")
+        indexes = {
+                @Index(name = "ix_rubric_result_report_id", columnList = "report_id"),
+                // Score trend per rubric version.
+                @Index(name = "ix_rubric_result_rv_requested_at", columnList = "rubric_version_id, requested_at")
+        }
 )
 @Getter
 @Setter
@@ -77,6 +82,10 @@ public class RubricResult {
     @Lob
     @Column(name = "score_json")
     private String scoreJson;
+
+    // numeric scoring only, null when there is no score
+    @Column(name = "score_value", precision = 5, scale = 2)
+    private BigDecimal scoreValue;
 
     @Column(name = "error_count", nullable = false)
     private int errorCount;

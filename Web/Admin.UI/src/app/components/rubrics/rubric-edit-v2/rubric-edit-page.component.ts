@@ -8,7 +8,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { RubricDefinitionFormat } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError } from '../../../services/gateway/validation/rubric.service';
-import { RubricIssue } from '../rubric-draft';
+import { newDefinition, RubricIssue } from '../rubric-draft';
+import { takeEditorDefinition, takeEditorNotice } from '../rubric-editor/rubric-editor-state';
 import { showToast } from '../../core/toast/toast';
 import { openRubricHistory } from '../rubric-history-dialog/rubric-history-dialog.component';
 import { loadFonts } from '../rubric-list-v2/rubric-list-v2.component';
@@ -32,7 +33,8 @@ import { isNumericScoring } from './state/scoring';
     *-> a draft is editable, 
     *-> a published or retired version is shown with the same layout, locked.
  * This page owns the state (RubricEditorStore) and handles what its
- * presentational children emit. Route: /rubrics-v2/:rubricId/versions/:semver
+ * presentational children emit. Route: /rubrics-v2/:rubricId/versions/:semver, or /rubrics-v2/-/new for a rubric
+ * not saved yet (blank, or a copy or import handed over through openInEditor).
  */
 @Component({
   selector: 'app-rubric-edit-page',
@@ -72,8 +74,19 @@ export class RubricEditPageComponent implements LeaveConfirmable {
   constructor() {
     // the mockup's Figtree and Montserrat, as on the list page (opening the editor straight from a link skips the list)
     loadFonts(this.document);
-    inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed()).subscribe(params =>
-      this.store.load(params.get('rubricId') ?? '', params.get('semver') ?? ''));
+    inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed()).subscribe(params => {
+      const rubricId = params.get('rubricId');
+      if (rubricId) {
+        this.store.load(rubricId, params.get('semver') ?? '');
+        return;
+      }
+      // /rubrics-v2/-/new: a copy or an import handed over by the page that sent us here, or a blank rubric
+      this.store.loadNew(takeEditorDefinition() ?? newDefinition());
+      const notice = takeEditorNotice();
+      if (notice) {
+        showToast(this.snackBar, notice, 6000);
+      }
+    });
   }
 
   onAction(action: RubricMenuAction): void {
@@ -136,15 +149,29 @@ export class RubricEditPageComponent implements LeaveConfirmable {
       }
       return false;
     }
-    return this.onSaved(await this.store.save(force));
+    const isNew = this.store.isNew();
+    return this.onSaved(await this.store.save(force), isNew ? draft.id : null);
   }
 
-  private onSaved(outcome: SaveOutcome): Promise<boolean> | boolean {
+  /**
+   * Answers whether the draft ended up saved. `createdId` is set when the save created the rubric version, which
+   * then opens at its own address.
+   */
+  private onSaved(outcome: SaveOutcome, createdId: string | null): Promise<boolean> | boolean {
     switch (outcome.kind) {
       case 'saved':
         showToast(this.snackBar, this.saveText.saved(outcome.semver));
+        if (createdId) {
+          void this.router.navigate(['/rubrics-v2', createdId, 'versions', outcome.semver], { replaceUrl: true });
+        }
         return true;
       case 'conflict':
+        if (createdId) {
+          // the first save is sent only if the version does not exist yet
+          showToast(this.snackBar, this.saveText.exists(createdId, this.store.draft()?.semver ?? ''), 6000);
+          this.scrollTo('overview');
+          return false;
+        }
         return this.resolveConflict();
       case 'locked':
         showToast(this.snackBar, this.saveText.locked, 6000);

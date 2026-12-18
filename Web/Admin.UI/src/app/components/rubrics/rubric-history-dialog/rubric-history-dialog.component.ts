@@ -6,6 +6,7 @@ import { Subscription } from 'rxjs';
 import {
   IRubricLifecycleEvent,
   IRubricSummary,
+  IRubricVersionSummary,
   RubricLifecycleAction
 } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
@@ -13,7 +14,8 @@ import { DropdownComponent, DropdownOption } from '../../core/dropdown/dropdown.
 import { actionLabel, statusLabel } from '../rubric-display';
 
 export interface RubricHistoryDialogData {
-  rubric: IRubricSummary;
+  /** Only its id and its versions' statuses are used, so a search result row will do. */
+  rubric: Pick<IRubricSummary, 'rubricId'> & { versions?: Pick<IRubricVersionSummary, 'semver' | 'status'>[] };
   /** The version to show first; all versions when absent. */
   semver?: string;
 }
@@ -121,7 +123,7 @@ export class RubricHistoryDialogComponent implements OnInit, OnDestroy {
 }
 
 /** Opens the "History of changes" popup, as the list and the editor both do, starting on `semver` when given. */
-export function openRubricHistory(dialog: MatDialog, rubric: IRubricSummary, semver?: string): MatDialogRef<RubricHistoryDialogComponent> {
+export function openRubricHistory(dialog: MatDialog, rubric: RubricHistoryDialogData['rubric'], semver?: string): MatDialogRef<RubricHistoryDialogComponent> {
   return dialog.open<RubricHistoryDialogComponent, RubricHistoryDialogData>(RubricHistoryDialogComponent, {
     data: { rubric, semver }, width: 'min(1080px, 96vw)', maxWidth: '96vw', autoFocus: 'dialog', ariaLabel: 'History of changes',
     panelClass: 'rubric-history-panel', backdropClass: 'rubric-history-backdrop'

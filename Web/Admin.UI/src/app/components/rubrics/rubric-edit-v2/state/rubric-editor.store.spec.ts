@@ -132,6 +132,32 @@ describe('RubricEditorStore', () => {
     expect(store.issues().some(issue => issue.field === 'scoringPolicy.rollup')).toBeFalse();
   }));
 
+  it('opens a new rubric unsaved, creates it on the first save, and refuses one that already exists', fakeAsync(() => {
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    const copy = { ...store.draft()!, id: 'piqi.patient-copy', semver: '1.0.0' };
+    store.loadNew(copy);
+    tick(300);
+
+    expect(store.isNew()).toBeTrue();
+    expect(store.readOnly()).toBeFalse();
+    expect(store.dirty()).toBeTrue();
+    expect(store.menuSections()).toEqual([]);
+    expect(store.heading()).toBe(copy.title!);
+
+    spyOn(api, 'saveDraft').and.callThrough();
+    let outcome: unknown;
+    store.save().then(result => outcome = result);
+    tick(300);
+    expect(api.saveDraft).toHaveBeenCalledWith(jasmine.objectContaining({ id: 'piqi.patient-copy' }), null, true);
+    expect(outcome).toEqual({ kind: 'saved', semver: '1.0.0' });
+
+    store.loadNew({ ...copy, id: 'piqi.patient', semver: '1.2.0' });
+    store.save().then(result => outcome = result);
+    tick(300);
+    expect(outcome).toEqual({ kind: 'conflict' });
+  }));
+
   describe('save', () => {
     beforeEach(fakeAsync(() => {
       store.load('piqi.patient', '1.2.0');
@@ -150,7 +176,7 @@ describe('RubricEditorStore', () => {
       expect(store.saving()).toBeTrue();
       tick(300);
 
-      expect(api.saveDraft).toHaveBeenCalledWith(jasmine.objectContaining({ owner: 'Labs team' }), before);
+      expect(api.saveDraft).toHaveBeenCalledWith(jasmine.objectContaining({ owner: 'Labs team' }), before, false);
       expect(outcome).toEqual({ kind: 'saved', semver: '1.2.0' });
       expect(store.saving()).toBeFalse();
       expect(store.checksum()).not.toBe(before);

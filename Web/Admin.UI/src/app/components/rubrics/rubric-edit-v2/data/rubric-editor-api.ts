@@ -31,8 +31,9 @@ export interface RubricEditorApi {
    * Saves a draft in place. Given the checksum of the draft as it was read, a draft saved by someone else since
    * then is kept, and this fails with status 412; without it (Save mine anyway) the draft is replaced whatever it
    * holds. 400 with `errors` when the definition is refused, 409 when the version is published or retired.
+   * With `mustNotExist` (the first save of a new rubric) it fails with 412 when the version already exists.
    */
-  saveDraft(definition: IRubricDefinition, expectedChecksum: string | null): Observable<IRubricVersionSummary>;
+  saveDraft(definition: IRubricDefinition, expectedChecksum: string | null, mustNotExist?: boolean): Observable<IRubricVersionSummary>;
 }
 
 /** The editor's API. Provided at the root as the real service; tests provide FakeRubricEditorApi instead. */

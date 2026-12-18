@@ -44,16 +44,16 @@
         <td><ng-container *ngTemplateOutlet="dimensionsCell; context: { key: isRubricRow ? rubric.rubricId : rubric.rubricId + '@' + version?.semver, dimensions: version?.dimensions }"></ng-container></td>
       }
       @case ('updated') {
-        <td class="rubric-list__date">{{ (isRubricRow ? rubric.updatedAt : versionUpdated(version)) | date: 'd MMM y' }}</td>
+        <td class="rubric-list__date">{{ (isRubricRow ? rubric.updatedAt : version?.updatedAt) | date: 'd MMM y' }}</td>
       }
       @case ('status') {
         <td>@if (version) { <span class="rubric-list__status" [class]="'rubric-list__status--' + version.status.toLowerCase()">{{ statusText(version) }}</span> }</td>
       }
       @case ('owner') {
-        <td>@if (isRubricRow && rubric.owner) { {{ rubric.owner }} } @else if (isRubricRow) { <span class="rubric-list__none">—</span> }</td>
+        <td>@if (isRubricRow && rubric.rubricOwner) { {{ rubric.rubricOwner }} } @else if (isRubricRow) { <span class="rubric-list__none">—</span> }</td>
       }
       @case ('created') {
-        <td class="rubric-list__date">@if (version?.createdAt) { {{ version.createdAt | date: 'd MMM y' }} } @else { <span class="rubric-list__none">—</span> }</td>
+        <td class="rubric-list__date">@if (isRubricRow && rubric.createdAt) { {{ rubric.createdAt | date: 'd MMM y' }} } @else if (isRubricRow) { <span class="rubric-list__none">—</span> }</td>
       }
     }
   }
@@ -71,7 +71,7 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/></svg>View
         }
       </a>
-      <app-action-menu [label]="'More actions for ' + (rubric.title || rubric.rubricId) + ' v' + version.semver">
+      <app-action-menu [label]="'More actions for ' + (rubric.rubricTitle || rubric.rubricId) + ' v' + version.semver">
         @if (version.status === 'PUBLISHED') {
           <a role="menuitem" class="action-menu__item action-menu__item--primary" [routerLink]="['/rubrics', rubric.rubricId, 'versions', 'new']">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M12 8.5v7M8.5 12h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>New version
@@ -139,8 +139,8 @@
                       [selected]="statusFilter" (selectedChange)="setStatusFilter($any($event))"></app-filter-menu></th>
                   }
                   @case ('updated') { <ng-container *ngTemplateOutlet="sortHeader; context: { key: 'updated', label: column.label }"></ng-container> }
-                  @case ('owner') { <ng-container *ngTemplateOutlet="sortHeader; context: { key: 'owner', label: column.label }"></ng-container> }
-                  @case ('created') { <ng-container *ngTemplateOutlet="sortHeader; context: { key: 'created', label: column.label }"></ng-container> }
+                  @case ('owner') { <th>{{ column.label }}</th> }
+                  @case ('created') { <th>{{ column.label }}</th> }
                 }
               }
               <th>Actions</th>
@@ -149,7 +149,7 @@
           <tbody>
             @if (loading) {
               <tr class="rubric-list__empty-row"><td [attr.colspan]="columns.length + 2">Loading rubrics…</td></tr>
-            } @else if (!pageRows.length) {
+            } @else if (!rows.length) {
               <tr class="rubric-list__empty-row"><td [attr.colspan]="columns.length + 2">
                 @if (search || statusFilter.length || dimensionFilter.length) {
                   No rubrics match. <button type="button" class="rubric-v2-link" (click)="clearAll()">Clear search and filters</button>
@@ -158,7 +158,7 @@
                 }
               </td></tr>
             }
-            @for (rubric of loading ? [] : pageRows; track rubric.rubricId) {
+            @for (rubric of loading ? [] : rows; track rubric.rubricId) {
               @let latestVersion = latest(rubric);
               @let versionCount = rubric.versions?.length ?? 0;
               @let open = isOpen(rubric);
@@ -167,19 +167,19 @@
                   <div class="rubric-list__rubric-cell">
                     @if (versionCount > 1) {
                       <button type="button" class="rubric-list__expand" [attr.aria-expanded]="open" (click)="toggle(rubric)"
-                        [attr.aria-label]="(open ? 'Hide' : 'Show') + ' versions of ' + (rubric.title || rubric.rubricId)">
+                        [attr.aria-label]="(open ? 'Hide' : 'Show') + ' versions of ' + (rubric.rubricTitle || rubric.rubricId)">
                         <ng-container *ngTemplateOutlet="chevron"></ng-container>
                       </button>
                     } @else {
                       <span class="rubric-list__expand-spacer"></span>
                     }
                     <div>
-                      <div class="rubric-list__title">{{ rubric.title || rubric.rubricId }}</div>
+                      <div class="rubric-list__title">{{ rubric.rubricTitle || rubric.rubricId }}</div>
                       <div class="rubric-list__meta">
                         @if (latestVersion) { <span class="rubric-list__semver">v{{ latestVersion.semver }}</span> }
                         @if (versionCount > 1) {
                           <button type="button" class="rubric-list__versions-toggle" (click)="toggle(rubric)">
-                            {{ statusFilter.length ? shownVersions(rubric).length + ' of ' + versionCount + ' match' : versionCount + ' versions' }}
+                            {{ versionCount }} versions
                           </button>
                         }
                       </div>
@@ -189,7 +189,7 @@
                 <ng-container *ngTemplateOutlet="cells; context: { rubric: rubric, version: latestVersion, isRubricRow: true }"></ng-container>
               </tr>
               @if (open) {
-                @for (version of shownVersions(rubric); track version.semver) {
+                @for (version of rubric.versions; track version.semver) {
                   <tr class="rubric-list__version-row">
                     <td>
                       <span class="rubric-list__semver">v{{ version.semver }}</span>
@@ -237,6 +237,5 @@
 </div>
 
 @if (newRubricOpen) {
-  <app-new-rubric-panel [rubrics]="rows" (closed)="newRubricOpen = false"
-    (copy)="newRubricOpen = false; duplicate($event, latest($event))"></app-new-rubric-panel>
+  <app-new-rubric-panel [canCopy]="kpis[0].value > 0" (closed)="newRubricOpen = false"></app-new-rubric-panel>
 }

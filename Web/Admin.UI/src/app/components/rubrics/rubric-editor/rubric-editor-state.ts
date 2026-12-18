@@ -41,9 +41,9 @@ export function takeEditorDefinition(): IRubricDefinition | null {
     (value): value is IRubricDefinition => !!value && typeof value === 'object' && 'id' in value && 'semver' in value);
 }
 
-/** Opens the new-rubric editor on a definition, unsaved, with a message shown once it opens; `copyFrom` names the rubric it copies. */
+/** Opens the V2 rubric editor on a definition, unsaved, with a message shown once it opens; `copyFrom` names the rubric it copies. */
 export function openInEditor(router: Router, definition: IRubricDefinition, notice: string, copyFrom?: string): Promise<boolean> {
-  return router.navigate(['/rubrics', '-', 'new'], {
+  return router.navigate(['/rubrics-v2', '-', 'new'], {
     state: { [EDITOR_DEFINITION_STATE]: definition, [EDITOR_NOTICE_STATE]: notice, [EDITOR_COPY_FROM_STATE]: copyFrom }
   });
 }
