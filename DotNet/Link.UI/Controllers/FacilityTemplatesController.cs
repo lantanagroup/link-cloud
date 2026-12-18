@@ -222,13 +222,7 @@ public class FacilityTemplatesController : AutomationTemplateController
         if (source == null) return NotFound();
 
         var templates = await store.GetAllAsync(ct);
-        var cloneName = source.Name.Trim() + " (Copy)";
-        var copyNumber = 2;
-        while (templates.Any(t => string.Equals(t.Name, cloneName, StringComparison.OrdinalIgnoreCase)))
-        {
-            cloneName = $"{source.Name.Trim()} (Copy {copyNumber})";
-            copyNumber++;
-        }
+        var cloneName = CloneNameRules.NextCloneName(source.Name, templates.Select(t => t.Name));
 
         var clone = new FacilityTemplate
         {

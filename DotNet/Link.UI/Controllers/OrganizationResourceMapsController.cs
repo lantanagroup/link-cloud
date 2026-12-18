@@ -103,14 +103,7 @@ public class OrganizationResourceMapsController : AutomationTemplateController
 
         var templates = await store.GetAllAsync(ct);
 
-        var cloneName = BuildCloneName(source.Name);
-        var copyNumber = 2;
-
-        while (HasDuplicateName(templates, cloneName))
-        {
-            cloneName = BuildCloneName(source.Name, copyNumber);
-            copyNumber++;
-        }
+        var cloneName = CloneNameRules.NextCloneName(source.Name, templates.Select(t => t.Name));
 
         var clone = new OrganizationResourceMapTemplate
         {
@@ -154,18 +147,5 @@ public class OrganizationResourceMapsController : AutomationTemplateController
         return templates.Any(t =>
             (!excludeId.HasValue || t.Id != excludeId.Value) &&
             string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static string BuildCloneName(
-    string sourceName,
-    int? copyNumber = null)
-    {
-        var suffix = copyNumber.HasValue
-            ? $" (Copy {copyNumber.Value})"
-            : " (Copy)";
-
-        var baseName = sourceName.Trim();
-
-        return baseName + suffix;
     }
 }

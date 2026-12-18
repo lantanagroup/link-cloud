@@ -207,6 +207,10 @@ namespace LantanaGroup.Link.Report.Controllers
         /// Only a schedule that had not started (Scheduled) or had finished submission
         /// (Submitted) can be restored. Any other status returns 409.
         /// </summary>
+        /// <remarks>
+        /// Restoring does not repopulate the resource cache. Data Acquisition removes a report's cached resources
+        /// once the report delete has succeeded, so a restored report must re-acquire them.
+        /// </remarks>
         /// <param name="id">The ID of the report schedule to restore.</param>
         [HttpPatch("{id}/restore")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -246,6 +250,10 @@ namespace LantanaGroup.Link.Report.Controllers
         /// <summary>
         /// Sets the deleted status for all report schedules associated with a facility.
         /// </summary>
+        /// <remarks>
+        /// Report does not hold resource cache entries. Data Acquisition removes a facility's cached resources once
+        /// the whole facility delete has succeeded, and restoring (<c>deleted=false</c>) never repopulates them.
+        /// </remarks>
         /// <param name="facilityId">
         /// The unique identifier of the facility.
         /// </param>

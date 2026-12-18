@@ -273,6 +273,11 @@ public class PatientDataService : IPatientDataService
                 ResourceType = x,
             }).ToList();
 
+        // Every report's logs for this correlation are written under the correlation's lock, so a resource cache
+        // purge for one report cannot check for live logs and delete the shared cache entries between this
+        // request's reports. See ResourceCacheCorrelationLock.
+        await using var correlationLock = await AcquireCorrelationLockAsync(request.CorrelationId, cancellationToken);
+
         int totalLogsCreated = 0;
 
         foreach (var schedReport in request.ConsumeResult.Message.Value.ScheduledReports)
@@ -375,6 +380,28 @@ public class PatientDataService : IPatientDataService
                 totalLogsCreated,
                 cancellationToken);
         }
+    }
+
+    /// <summary>How long log creation waits for a resource cache purge that holds the correlation's lock.</summary>
+    private static readonly TimeSpan CorrelationLockWait = TimeSpan.FromMinutes(2);
+
+    private async Task<IDistributedSynchronizationHandle?> AcquireCorrelationLockAsync(
+        string? correlationId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(correlationId))
+        {
+            return null;
+        }
+
+        var handle = await _distributedSemaphoreProvider
+            .CreateSemaphore(ResourceCacheCorrelationLock.Name(correlationId), maxCount: 1)
+            .TryAcquireAsync(CorrelationLockWait, cancellationToken);
+
+        // A purge holds the lock for the length of one batch, so this is not expected. Failing lets the message
+        // be retried, which is safer than writing logs a purge could still delete the cache entries of.
+        return handle ?? throw new TimeoutException(
+            $"The resource cache lock for correlation {correlationId.Sanitize()} was not free within {CorrelationLockWait.TotalSeconds:0}s.");
     }
 
     private static IOrderedEnumerable<KeyValuePair<string, IQueryConfig>> OrderInitialQueries(
