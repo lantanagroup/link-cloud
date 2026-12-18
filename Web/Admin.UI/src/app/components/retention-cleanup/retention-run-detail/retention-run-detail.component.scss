@@ -1,0 +1,63 @@
+@use '../../../../styles/core.scss';
+@use '../../../../styles/link-table.scss';
+
+.header-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+
+  // A link and a button side by side, which browsers give different fonts.
+  .link-button {
+    font-family: inherit;
+    font-weight: 500;
+    line-height: normal;
+    text-decoration: none;
+  }
+}
+
+.run-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 1.5em;
+  margin: 0;
+
+  dt {
+    font-weight: 500;
+    margin-bottom: 0.5em;
+  }
+
+  dd {
+    margin: 0;
+    color: #4b5563;
+    overflow-wrap: anywhere;
+  }
+}
+
+.cleanup-heading {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+}
+
+.link-table .failures-row {
+  border-top: none;
+
+  td {
+    padding-top: 0;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0.75em 0.75em 0.75em 2em;
+    background-color: #fdf2f4;
+    border-left: 4px solid #750022;
+  }
+
+  li {
+    overflow-wrap: anywhere;
+  }
+}
+
+.failure-message {
+  font-weight: 500;
+}

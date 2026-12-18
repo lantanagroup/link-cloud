@@ -27,6 +27,8 @@ const routes: Routes = [
   { path: 'integration-test', loadComponent: () => import('./components/testing/integration-test/integration-test.component').then(mod => mod.IntegrationTestComponent), canActivate: [AuthGuard] },
   { path: 'validation-config', loadComponent: () => import('./components/validation-config/validation-config.component').then(mod => mod.ValidationConfigComponent), canActivate: [AuthGuard]  },
   { path: 'monitor/health', loadComponent: () => import('./components/monitor/link-health-check/link-health-check.component').then(mod => mod.LinkHealthCheckComponent), canActivate: [AuthGuard]  },
+  { path: 'retention-cleanup', loadComponent: () => import('./components/retention-cleanup/retention-run-list/retention-run-list.component').then(mod => mod.RetentionRunListComponent), canActivate: [AuthGuard] },
+  { path: 'retention-cleanup/:runId', loadComponent: () => import('./components/retention-cleanup/retention-run-detail/retention-run-detail.component').then(mod => mod.RetentionRunDetailComponent), canActivate: [AuthGuard] },
   { path: 'themes', loadComponent: () => import('./components/theme-showcase/theme-showcase.component').then(mod => mod.ThemeShowcaseComponent) , canActivate: [AuthGuard] },
   { path: 'reports', loadComponent: () => import('./components/reports/reports-dashboard/reports-dashboard.component').then(mod => mod.ReportsDashboardComponent), canActivate: [AuthGuard]  },
   { path: 'reports/generate-report', loadComponent: () => import('./components/reports/generate-report/generate-report-form.component').then(mod => mod.GenerateReportFormComponent), canActivate: [AuthGuard]  },
