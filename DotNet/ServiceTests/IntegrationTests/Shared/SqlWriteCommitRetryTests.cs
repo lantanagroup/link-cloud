@@ -125,16 +125,14 @@ public class SqlWriteCommitRetryTests(NormalizationSqlServerFixture sqlServer)
         });
         await using var writer = new QueryDispatchDbContext(new DbContextOptionsBuilder<QueryDispatchDbContext>(options)
             .AddInterceptors(failure).Options);
-        var producer = new Mock<IProducer<string, AuditEventMessage>>(MockBehavior.Strict);
         var manager = new QueryDispatchConfigurationManager(NullLogger<QueryDispatchConfigurationManager>.Instance,
-            Mock.Of<IDatabase>(), Mock.Of<ISchedulerFactory>(), producer.Object, writer);
+            Mock.Of<IDatabase>(), Mock.Of<ISchedulerFactory>(), writer);
 
         var exception = await Assert.ThrowsAsync<ApplicationException>(() => manager.SaveConfigEntity(config,
             [new DispatchSchedule { Duration = "PT2H" }], CancellationToken.None));
 
         Assert.IsType<TimeoutException>(exception.InnerException);
         Assert.Equal(1, failure.AttemptCount);
-        producer.VerifyNoOtherCalls();
         var saved = await setup.QueryDispatchConfigurations.AsNoTracking().SingleAsync(item => item.Id == config.Id);
         Assert.Equal("PT3H", Assert.Single(saved.DispatchSchedules).Duration);
     }
@@ -220,7 +218,7 @@ public class SqlWriteCommitRetryTests(NormalizationSqlServerFixture sqlServer)
         database.SetupGet(d => d.PatientDispatchRepo).Returns(new DataEntityRepository<PatientDispatchEntity>(
             NullLogger<BaseEntityRepository<PatientDispatchEntity, QueryDispatchDbContext>>.Instance, writer));
         var manager = new PatientDispatchManager(NullLogger<QueryDispatchConfigurationManager>.Instance, database.Object,
-            schedulerFactory.Object, Mock.Of<IProducer<string, AuditEventMessage>>(), writer);
+            schedulerFactory.Object, writer);
         var dispatch = new PatientDispatchEntity
         {
             FacilityId = "retry-test", PatientId = "patient", CorrelationId = "correlation",

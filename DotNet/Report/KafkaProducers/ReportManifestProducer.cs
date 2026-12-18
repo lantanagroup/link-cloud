@@ -490,7 +490,7 @@ namespace LantanaGroup.Link.Report.KafkaProducers
                 {
                     Severity = OperationOutcome.IssueSeverity.Warning,
                     Code = OperationOutcome.IssueType.Incomplete,
-                    Diagnostics = $"Processing incomplete for patient {entry.PatientId} (ReportingStatus = {entry.ReportingStatus}, SubmissionStatus = {entry.SubmissionStatus?.ToString() ?? "None"})"
+                    Diagnostics = $"Processing incomplete for patient {entry.PatientId} (ReportingStatus = {entry.ReportingStatus}, SubmissionStatus = {entry.SubmissionStatus?.ToString() ?? "Pending"})"
                 });
             }
 

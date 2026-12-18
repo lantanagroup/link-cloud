@@ -1,6 +1,8 @@
 ﻿using LantanaGroup.Link.QueryDispatch.Application.Interfaces;
 using LantanaGroup.Link.QueryDispatch.Application.Models;
 using LantanaGroup.Link.QueryDispatch.Domain.Entities;
+using LantanaGroup.Link.Shared.Application.Auditing;
+using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Services;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
@@ -24,6 +26,18 @@ namespace LantanaGroup.Link.QueryDispatch.Presentation.Controllers
         private readonly ITenantApiService _tenantApiService;
         private readonly IBaseEntityRepository<QueryDispatchConfigurationEntity> _queryDispatchConfigRepo;
         private readonly IQueryDispatchConfigurationManager _queryDispatchConfigurationManager;
+
+        /// <summary>
+        /// What the ADR's QueryDispatch rows act on. A literal rather than the entity's type name,
+        /// because stored audit rows are queried by it: renaming the entity must not rename the
+        /// resource. Events published before LEGLINK-1338 read QueryDispatchConfigurationEntity.
+        /// </summary>
+        private const string ConfigurationResource = "QueryDispatchConfiguration";
+
+        /// <summary>
+        /// The request's audit context. Null when the controller is constructed directly, outside a request.
+        /// </summary>
+        private IAuditContext? Audit => HttpContext?.RequestServices?.GetService<IAuditContext>();
 
         public QueryDispatchController(ILogger<QueryDispatchController> logger, IQueryDispatchConfigurationFactory configurationFactory, ITenantApiService tenantApiService, IBaseEntityRepository<QueryDispatchConfigurationEntity> queryDispatchConfigRepo, IQueryDispatchConfigurationManager queryDispatchConfigurationManager)
         {
@@ -88,6 +102,7 @@ namespace LantanaGroup.Link.QueryDispatch.Presentation.Controllers
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         [HttpPost("configuration")]
+        [Auditable(AuditEventType.Create, ConfigurationResource)]
         public async Task<ActionResult<RequestResponse>> CreateQueryDispatchConfigurationAsync(QueryDispatchConfiguration model, CancellationToken cancellationToken)
         {
             //validate config values
@@ -121,7 +136,7 @@ namespace LantanaGroup.Link.QueryDispatch.Presentation.Controllers
 
             try
             {
-                var facilityCheckResult = await _tenantApiService.CheckFacilityExists(model.FacilityId);
+                var facilityCheckResult = await _tenantApiService.CheckFacilityExists(model.FacilityId, cancellationToken);
 
                 if (!facilityCheckResult)
                     return BadRequest($"Facility {model.FacilityId} does not exist.");
@@ -131,6 +146,13 @@ namespace LantanaGroup.Link.QueryDispatch.Presentation.Controllers
 
                 await _queryDispatchConfigurationManager.AddConfigEntity(config, cancellationToken);
 
+                if (Audit is { } audit)
+                {
+                    //the route carries neither: the new row's id exists only once it is saved, and
+                    //the facility arrived in the body.
+                    audit.RecordId = config.Id;
+                    audit.FacilityId = config.FacilityId;
+                }
 
                 return Created(config.Id, config);
             }
@@ -153,6 +175,7 @@ namespace LantanaGroup.Link.QueryDispatch.Presentation.Controllers
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         [HttpDelete("configuration/facility/{facilityId}")]
+        [Auditable(AuditEventType.Delete, ConfigurationResource)]
         public async Task<ActionResult<RequestResponse>> DeleteQueryDispatchConfiguration(string facilityId, CancellationToken cancellationToken)
         {
             if (string.IsNullOrEmpty(facilityId))
@@ -162,7 +185,16 @@ namespace LantanaGroup.Link.QueryDispatch.Presentation.Controllers
 
             try
             {
-                await _queryDispatchConfigurationManager.DeleteConfigEntity(facilityId, cancellationToken);
+                var deletedId = await _queryDispatchConfigurationManager.DeleteConfigEntity(facilityId, cancellationToken);
+
+                if (Audit is { } audit)
+                {
+                    //the route names the facility, not the configuration, so the event's ResourceId is
+                    //the id of the row this request removed. This endpoint answers 204 whether or not
+                    //it removed one, so a delete that removed nothing is recorded with no ResourceId
+                    //rather than with the facility's.
+                    audit.RecordId = deletedId;
+                }
 
                 return NoContent();
             }
@@ -190,6 +222,7 @@ namespace LantanaGroup.Link.QueryDispatch.Presentation.Controllers
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         [HttpPut("configuration/facility/{facilityId}")]
+        [Auditable(AuditEventType.Update, ConfigurationResource)]
         public async Task<ActionResult<RequestResponse>> UpdateQueryDispatchConfiguration(string facilityId, QueryDispatchConfiguration model, CancellationToken cancellationToken)
         {
             if (model == null)
@@ -214,7 +247,7 @@ namespace LantanaGroup.Link.QueryDispatch.Presentation.Controllers
 
             try
             {
-                var facilityCheckResult = await _tenantApiService.CheckFacilityExists(facilityId);
+                var facilityCheckResult = await _tenantApiService.CheckFacilityExists(facilityId, cancellationToken);
 
                 if (!facilityCheckResult)
                 {
@@ -228,11 +261,24 @@ namespace LantanaGroup.Link.QueryDispatch.Presentation.Controllers
                     var config = _configurationFactory.CreateQueryDispatchConfiguration(facilityId, model.DispatchSchedules);
                     await _queryDispatchConfigurationManager.AddConfigEntity(config, cancellationToken);
 
+                    if (Audit is { } createAudit)
+                    {
+                        //this branch creates the configuration and answers 201, so the event says Create
+                        createAudit.ActionOverride = AuditEventType.Create;
+                        createAudit.RecordId = config.Id;
+                    }
+
                     return Created(config.Id, config);
                 }
                 else
                 {
                     await _queryDispatchConfigurationManager.SaveConfigEntity(existingConfig, model.DispatchSchedules, cancellationToken);
+
+                    if (Audit is { } updateAudit)
+                    {
+                        updateAudit.RecordId = existingConfig.Id;
+                    }
+
                     return NoContent();
                 }
             }

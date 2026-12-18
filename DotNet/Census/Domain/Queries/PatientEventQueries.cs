@@ -42,7 +42,8 @@ public interface IPatientEventQueries
         string id,
         CancellationToken cancellationToken);
 
-    Task DeletePatientEventByCorrelationId(
+    /// <returns>The events that were deleted, so a caller can say whose visit it was. Empty when the visit had none.</returns>
+    Task<IReadOnlyList<PatientEvent>> DeletePatientEventByCorrelationId(
         string correlationId,
         CancellationToken cancellationToken);
 
@@ -70,7 +71,7 @@ public class PatientEventQueries : IPatientEventQueries
 
 
 
-    public async Task DeletePatientEventByCorrelationId(string correlationId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<PatientEvent>> DeletePatientEventByCorrelationId(string correlationId, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(correlationId))
         {
@@ -80,28 +81,33 @@ public class PatientEventQueries : IPatientEventQueries
         bool isInMemory = _context.Database.ProviderName?.Contains("InMemory", StringComparison.OrdinalIgnoreCase) == true;
         if (isInMemory)
         {
-            await DeletePatientEventByCorrelationIdInMemory(correlationId, cancellationToken);
+            return await DeletePatientEventByCorrelationIdInMemory(correlationId, cancellationToken);
         }
         else
         {
-            await DeletePatientEventByCorrelationIdBatch(correlationId, cancellationToken);
+            return await DeletePatientEventByCorrelationIdBatch(correlationId, cancellationToken);
         }
     }
 
-    private async Task DeletePatientEventByCorrelationIdInMemory(string correlationId, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<PatientEvent>> DeletePatientEventByCorrelationIdInMemory(string correlationId, CancellationToken cancellationToken)
     {
         var entities = await _context.PatientEvents
             .Where(x => x.CorrelationId == correlationId)
             .ToListAsync(cancellationToken);
         _context.PatientEvents.RemoveRange(entities);
         await _context.SaveChangesAsync(cancellationToken);
+        return entities;
     }
 
-    private async Task DeletePatientEventByCorrelationIdBatch(string correlationId, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<PatientEvent>> DeletePatientEventByCorrelationIdBatch(string correlationId, CancellationToken cancellationToken)
     {
-        var entities = _context.PatientEvents.Where(x => x.CorrelationId == correlationId);
+        //loaded once here rather than enumerated by RemoveRange, so the same rows can be handed back.
+        var entities = await _context.PatientEvents
+            .Where(x => x.CorrelationId == correlationId)
+            .ToListAsync(cancellationToken);
         _context.PatientEvents.RemoveRange(entities);
         await _context.SaveChangesAsync(cancellationToken);
+        return entities;
     }
 
     public async Task<PatientEvent> GetLatestEventByFacilityAndPatientId(string facilityId, string patientId,

@@ -1,7 +1,9 @@
 ﻿using LantanaGroup.Link.Census.Application.Models;
 using LantanaGroup.Link.Census.Domain.Managers;
 using LantanaGroup.Link.Census.Domain.Queries;
+using LantanaGroup.Link.Shared.Application.Auditing;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using Link.Authorization.Policies;
@@ -15,6 +17,11 @@ namespace LantanaGroup.Link.Census.Controllers;
 [ApiController]
 public class PatientEventsController : Controller
 {
+    /// <summary>
+    /// The request's audit context. Null when the controller is constructed directly, outside a request.
+    /// </summary>
+    private IAuditContext? Audit => HttpContext?.RequestServices?.GetService<IAuditContext>();
+
     private readonly ILogger<PatientEventsController> _logger;
     private readonly IPatientEventManager _patientEventManager;
     private readonly IPatientEventQueries _patientEventQueries;
@@ -164,6 +171,7 @@ public class PatientEventsController : Controller
     /// <param name="cancellationToken">Cancellation token for the request.</param>
     /// <returns>Accepted if deletion is successful; error details otherwise.</returns>
     [HttpDelete("{id}")]
+    [Auditable(AuditEventType.Delete, "PatientEvents")]
     public async Task<IActionResult> DeletePatientEvent(string id, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(id))
@@ -175,11 +183,20 @@ public class PatientEventsController : Controller
         {
             var deleted = await _patientEventQueries.ExecuteInTransactionAsync(async token =>
             {
-                var patientEventFaciltyId = (await _patientEventQueries.GetPatientEventById(id, token))?.FacilityId;
+                var patientEvent = await _patientEventQueries.GetPatientEventById(id, token);
+                var patientEventFaciltyId = patientEvent?.FacilityId;
 
                 if (string.IsNullOrWhiteSpace(patientEventFaciltyId))
                 {
                     return false;
+                }
+
+                //the route names the event and nothing else; whose it was is only on the row, which
+                //is gone once it is deleted.
+                if (Audit is { } audit)
+                {
+                    audit.FacilityId = patientEventFaciltyId;
+                    audit.PatientId = patientEvent!.SourcePatientId;
                 }
 
                 await _patientEventManager.DeletePatientEventById(id, token);
@@ -215,6 +232,7 @@ public class PatientEventsController : Controller
     /// <param name="cancellationToken">Cancellation token for the request.</param>
     /// <returns>Accepted if deletion is successful; error details otherwise.</returns>
     [HttpDelete("visit/{correlationId}")]
+    [Auditable(AuditEventType.Delete, "PatientEvents", "Visit deleted")]
     public async Task<IActionResult> DeletePatientEventsByCorrelation(string correlationId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(correlationId))
@@ -226,7 +244,21 @@ public class PatientEventsController : Controller
         {
             await _patientEventQueries.ExecuteInTransactionAsync(async token =>
             {
-                await _patientEventQueries.DeletePatientEventByCorrelationId(correlationId, token);
+                var deleted = await _patientEventQueries.DeletePatientEventByCorrelationId(correlationId, token);
+
+                //a visit is many rows, so the event names none of them - but it does name whose
+                //visit it was. A patient merge can leave a visit's events under more than one patient
+                //id, and the event has room for one: the id on the most recent event, since a merge
+                //records its event under the surviving patient. Both are set on every attempt, to
+                //nothing when nothing was deleted, so a retry never keeps what an attempt that
+                //rolled back found.
+                if (Audit is { } audit)
+                {
+                    var latest = deleted?.OrderByDescending(e => e.EventDate).ThenByDescending(e => e.CreateDate).FirstOrDefault();
+                    audit.FacilityId = latest?.FacilityId;
+                    audit.PatientId = latest?.SourcePatientId;
+                }
+
                 await _patientEncounterQueries.RebuildPatientEncounterTable(
                     facilityId: null,
                     correlationId: correlationId,
