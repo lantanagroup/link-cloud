@@ -30,18 +30,23 @@ public class RubricVersionPayloadDto {
     public static final int ID_MAX_LENGTH = 128;
     public static final int TITLE_MAX_LENGTH = 256;
     public static final int OWNER_MAX_LENGTH = 128;
+    public static final int SEMVER_MAX_LENGTH = 32;
+    // the form of a rubric id, shared with the id check (N2) so both accept exactly the same ids
+    public static final String ID_PATTERN = "^[a-z0-9]+([.-][a-z0-9]+)*$";
+    // the form of a semver as sent; Semver.parse then checks each number fits, and 0.0.0 is refused
+    public static final String SEMVER_PATTERN = "^\\d+\\.\\d+\\.\\d+$";
 
     // max sizes mirror the rubric / rubric_version column widths so oversized values fail
     // with a 400 here instead of a SQL truncation error at insert time
     @NotBlank
     @Size(min = ID_MIN_LENGTH, max = ID_MAX_LENGTH)
-    @Pattern(regexp = "^[a-z0-9]+([.-][a-z0-9]+)*$",
+    @Pattern(regexp = ID_PATTERN,
             message = "must be lowercase letters/digits in segments separated by '.' or '-' (e.g. piqi.core, bundle-all-dimensions-v1)")
     private String id;
 
     @NotBlank
-    @Size(max = 32, message = "must be at most 32 characters")
-    @Pattern(regexp = "^\\d+\\.\\d+\\.\\d+$",
+    @Size(max = SEMVER_MAX_LENGTH, message = "must be at most 32 characters")
+    @Pattern(regexp = SEMVER_PATTERN,
             message = "must be a semantic version like 1.2.0 (MAJOR.MINOR.PATCH, no pre-release tag)")
     private String semver;
 

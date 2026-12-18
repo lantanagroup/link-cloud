@@ -9,6 +9,7 @@ import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
+import com.fasterxml.jackson.databind.util.RawValue;
 import com.fasterxml.jackson.dataformat.yaml.YAMLGenerator;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import com.lantanagroup.link.validation.entities.Rubric;
@@ -19,6 +20,7 @@ import com.lantanagroup.link.validation.exceptions.InvalidRubricRequestException
 import com.lantanagroup.link.validation.exceptions.PayloadParseException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import com.lantanagroup.link.validation.models.RubricDetailDto;
+import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
 import com.lantanagroup.link.validation.models.RubricLifecycleEventDto;
 import com.lantanagroup.link.validation.models.RubricSearchRequest;
 import com.lantanagroup.link.validation.models.RubricSearchPageDto;
@@ -35,6 +37,7 @@ import com.lantanagroup.link.validation.records.RubricSavePrecondition;
 import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.records.RubricSearchResult;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
+import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
 import com.lantanagroup.link.validation.utils.Sha256;
 import io.swagger.v3.oas.annotations.Operation;
@@ -91,6 +94,7 @@ public class RubricController {
 
     private final RubricRegistryService registry;
     private final RubricSettingsService settings;
+    private final RubricSampleService samples;
     private final ObjectMapper objectMapper;
     private final Validator validator;
     // Strict copies used only for request parsing: unknown payload keys are treated as typos,
@@ -103,11 +107,13 @@ public class RubricController {
 
     public RubricController(RubricRegistryService registry,
                             RubricSettingsService settings,
+                            RubricSampleService samples,
                             ObjectMapper objectMapper,
                             Validator validator,
                             @Value("${link.rubric.max-payload-bytes:262144}") int maxPayloadBytes) {
         this.registry = registry;
         this.settings = settings;
+        this.samples = samples;
         this.objectMapper = objectMapper;
         this.validator = validator;
         this.maxPayloadBytes = maxPayloadBytes;
@@ -254,6 +260,30 @@ public class RubricController {
                 .body(ApiResponse.ok("Rubric settings fetched successfully", current));
     }
 
+    @Operation(summary = "The sample input rubric checks are tried against: a patient FHIR Bundle, returned as stored. "
+            + "Loaded when the service starts, from link.rubric.sample-path when that is set, otherwise from the bundled "
+            + "sample")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "304", description = "If-None-Match holds the ETag of the sample as it is now, so the caller's copy is current"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "The sample could not be loaded, "
+                    + "or it is larger than link.rubric.sample-max-bytes (10 MB unless set), in which case the detail gives its size and the limit")
+    })
+    @GetMapping("/$samples")
+    public ResponseEntity<ApiResponse<RawValue>> getSamples(
+            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
+        RubricSampleService.Sample sample = samples.get();
+        // the ETag is the hash of the sample text, worked out once when it was loaded
+        String etag = "\"" + sample.sha256() + "\"";
+        if (etagMatches(ifNoneMatch, etag)) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).build();
+        }
+        // the stored text goes into the envelope as it is: not read into objects and written out again, which for
+        // a large bundle would hold several copies of it and could change how its numbers are written
+        return ResponseEntity.ok().eTag(etag)
+                .body(ApiResponse.ok("Samples fetched successfully", new RawValue(sample.json())));
+    }
+
     // True when the If-None-Match header names the current ETag: any of the tags it lists, as a strong or weak tag or
     // bare, or "*". The weak comparison is the one HTTP uses for a conditional read.
     static boolean etagMatches(String ifNoneMatch, String etag) {
@@ -324,6 +354,21 @@ public class RubricController {
         RubricVersionDetailDto dto = RubricVersionDetailDto.from(version, registry.getRubric(version.getRubricId()),
                 registry.getChecks(version.getRubricVersionId()), objectMapper);
         return ResponseEntity.ok(ApiResponse.ok("Rubric version fetched successfully", dto));
+    }
+
+    @Operation(summary = "Check an id and a semver being typed for a new version: whether each has the form a save "
+            + "accepts, whether it is already taken (and the status of the version that has it), and the next free "
+            + "version. A bad form is answered with valid=false, never a 400. Nothing is created, and the rubric does "
+            + "not have to exist")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200")
+    })
+    @GetMapping("/{rubricId}/versions/{semver}/$validate-id-semver")
+    public ResponseEntity<ApiResponse<RubricIdSemverCheckDto>> validateIdAndSemver(
+            @PathVariable String rubricId,
+            @PathVariable String semver) {
+        return ResponseEntity.ok(ApiResponse.ok("Rubric id and version checked",
+                registry.checkIdAndSemver(rubricId, semver)));
     }
 
     @Operation(summary = "A version's definition alone, as a file: YAML when the Accept header asks for it "
