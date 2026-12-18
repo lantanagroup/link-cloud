@@ -16,7 +16,7 @@ namespace LantanaGroup.Link.Tests.E2ETests;
 public sealed class ConcurrentReportBatchTest : IClassFixture<BackendE2ETestFixture>
 {
     private const int BatchCap = 3;
-    private const string EhrSystem = "default";
+    private const string EhrSystem = "local";
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(30);
     private static readonly TimeSpan CleanupTimeout = TimeSpan.FromSeconds(30);

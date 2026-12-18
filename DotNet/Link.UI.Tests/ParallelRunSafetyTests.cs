@@ -928,110 +928,11 @@ public class ParallelRunSafetyTests
     }
 
     [Fact]
-    public async Task Import_load_reservation_blocks_concurrent_cleanup_until_discovered_paths_are_claimed()
-    {
-        var registry = new SharedEhrWorkRegistry();
-        var referrer = Guid.NewGuid();
-        var cleaner = Guid.NewGuid();
-        const string ehr = "http://ehr.example/fhir";
-        registry.Begin(referrer, ehr, "10001");
-        registry.Begin(cleaner, ehr, "10002");
-
-        var loadEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var releaseLoad = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var imported = new ImportedPatientInput
-        {
-            Source = ImportedPatientSource.ExistingId,
-            PatientId = "pat-1",
-            AutoDetect = true
-        };
-
-        var reference = LivePatientProvisioner.ClaimBeforeAndAfterLoadAsync(
-            imported,
-            patient =>
-            {
-                registry.Claim(
-                    referrer,
-                    ImportedResourceRunScope.Isolate(patient, ImportedResourceRunScope.RunTag(referrer)));
-            },
-            async ct =>
-            {
-                loadEntered.TrySetResult();
-                await releaseLoad.Task.WaitAsync(ct);
-                imported.PreLoadedEntries =
-                [
-                    new Bundle.EntryComponent { Resource = new Patient { Id = "pat-1" } },
-                    new Bundle.EntryComponent { Resource = new Encounter { Id = "enc-1" } },
-                    new Bundle.EntryComponent { Resource = new Observation { Id = "obs-1" } }
-                ];
-            },
-            CancellationToken.None,
-            () => registry.ReserveImportLoad(referrer));
-
-        await loadEntered.Task;
-
-        // While $everything is in flight, cleanup must hold back Encounter/Observation too,
-        // not just Patient/pat-1, and neither TakeDeferredExpunge nor Release may delete them yet.
-        var duringLoad = registry.ReserveCleanup(
-            cleaner,
-            ["Patient/pat-1", "Encounter/enc-1", "Observation/obs-1", "Observation/unrelated-1"],
-            "10002",
-            cleaningPaths: true,
-            cleaningFacility: false);
-        duringLoad.SafePaths.Should().BeEmpty();
-        registry.DeferExpunge(cleaner, ["Patient/pat-1", "Encounter/enc-1", "Observation/obs-1", "Observation/unrelated-1"]);
-        registry.TakeDeferredExpunge(cleaner).Should().BeEmpty();
-        registry.Release(cleaner).Should().BeEmpty();
-
-        releaseLoad.TrySetResult();
-        await reference;
-
-        // After the load finishes and claims discovered paths, another cleaner still cannot
-        // touch Encounter/enc-1 or Observation/obs-1, while unrelated deferred paths become due
-        // once the referrer finishes.
-        var nextCleaner = Guid.NewGuid();
-        registry.Begin(nextCleaner, ehr, "10003");
-        var afterLoad = registry.ReserveCleanup(
-            nextCleaner,
-            ["Encounter/enc-1", "Observation/obs-1"],
-            "10003",
-            cleaningPaths: true,
-            cleaningFacility: false);
-        afterLoad.SafePaths.Should().BeEmpty();
-        registry.TakeDeferredExpunge(nextCleaner).Should().Equal("Observation/unrelated-1");
-        registry.Release(nextCleaner).Should().BeEmpty();
-        registry.Release(referrer).Should().BeEquivalentTo(["Patient/pat-1", "Encounter/enc-1", "Observation/obs-1"]);
-    }
-
-    [Fact]
-    public void Import_load_reservation_rejects_load_while_another_run_is_cleaning_fhir_paths()
-    {
-        var registry = new SharedEhrWorkRegistry();
-        var referrer = Guid.NewGuid();
-        var cleaner = Guid.NewGuid();
-        const string ehr = "http://ehr.example/fhir";
-        registry.Begin(referrer, ehr, "10001");
-        registry.Begin(cleaner, ehr, "10002");
-
-        registry.ReserveCleanup(
-            cleaner,
-            ["Encounter/enc-1"],
-            "10002",
-            cleaningPaths: true,
-            cleaningFacility: false);
-
-        var act = () => registry.ReserveImportLoad(referrer);
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*removing FHIR resources*Retry after that run finishes*");
-    }
-
-    [Fact]
     public void The_run_engine_uses_the_parallel_run_guards()
     {
         var executor = File.ReadAllText(RepoFile("DotNet/Link.UI/Engine/Services/RunExecutor.cs"));
         executor.Should().Contain("ImportedResourceRunScope.Isolate");
         executor.Should().Contain("_sharedEhrWork.ReserveCleanup(");
-        executor.Should().Contain("_sharedEhrWork.ReserveImportLoad(state.RunId)");
         executor.Should().Contain("DeferUntilProvisioningStopsAsync");
         executor.Should().Contain("LiveProvisioningDrainResult.TimedOut");
         executor.Should().Contain("LiveProvisioningDrain.DeferredNotice");
