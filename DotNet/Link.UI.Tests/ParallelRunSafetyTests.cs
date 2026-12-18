@@ -1058,6 +1058,34 @@ public class ParallelRunSafetyTests
     }
 
     [Fact]
+    public void An_absolute_put_url_on_the_source_server_is_written_as_the_scoped_path()
+    {
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "type": "transaction",
+              "entry": [
+                {
+                  "fullUrl": "urn:uuid:11111111-1111-1111-1111-111111111111",
+                  "resource": { "resourceType": "Patient", "id": "p1" },
+                  "request": { "method": "PUT", "url": "https://source.example/fhir/Patient/p1" }
+                },
+                {
+                  "resource": { "resourceType": "Observation", "id": "o1" },
+                  "request": { "method": "PUT", "url": "https://source.example/fhir/Observation/o1" }
+                }
+              ]
+            }
+            """;
+
+        var isolated = IsolateCopy(bundle, "aaaa1111", "https://selected.example/fhir");
+        var entries = JsonNode.Parse(isolated.Json)!["entry"]!.AsArray();
+
+        entries[0]!["request"]!["url"]!.GetValue<string>().Should().Be("Patient/aaaa1111-p1");
+        entries[1]!["request"]!["url"]!.GetValue<string>().Should().Be("Observation/aaaa1111-o1");
+    }
+
+    [Fact]
     public void Same_host_nested_fhir_base_reference_is_not_rewritten()
     {
         const string bundle = """

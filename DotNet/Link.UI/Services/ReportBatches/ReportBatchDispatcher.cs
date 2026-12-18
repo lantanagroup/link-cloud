@@ -24,6 +24,8 @@ public sealed class ReportBatchDispatcher : IHostedService
     public const string InterruptedByRestart = "Interrupted by process restart.";
     public const string CancelledBeforeStart = "Cancelled before start.";
     public const string InterruptedStart = "The start was interrupted before the run id was saved.";
+    public const string LaunchNotFinished = "The launch was not finished.";
+    public const string LaunchFailedBeforeDispatch = "The launch failed before it was dispatched.";
 
     /// <summary>How long another process waits before it may recover a batch this process stopped saving.</summary>
     public static readonly TimeSpan OwnerLease = TimeSpan.FromSeconds(30);
@@ -181,6 +183,7 @@ public sealed class ReportBatchDispatcher : IHostedService
                         launchId,
                         launchingUser,
                         cancellationToken);
+                    batch.LaunchSliceCount = slices.Count;
                     await _batches.InsertAsync(batch, cancellationToken);
                     created.Add(batch);
                 }
@@ -192,6 +195,13 @@ public sealed class ReportBatchDispatcher : IHostedService
                     peers,
                     _stop.Token,
                     created.Select(batch => batch.BatchId).ToHashSet());
+            }
+            catch (Exception)
+            {
+                // Still holding the gate. Mark the saved slices failed before the
+                // gate is released, so the pump that wakes next does not start them.
+                await MarkLaunchFailedAsync(launchId, created);
+                throw;
             }
             finally
             {
@@ -360,6 +370,96 @@ public sealed class ReportBatchDispatcher : IHostedService
         return created;
     }
 
+    private async Task MarkLaunchFailedAsync(Guid launchId, IReadOnlyList<ReportBatchDocument> created)
+    {
+        IReadOnlyList<ReportBatchDocument> saved;
+        try
+        {
+            saved = await BatchesToCancelAsync(launchId, created);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not list launch {LaunchId} to mark it failed.", launchId);
+            saved = created;
+        }
+
+        foreach (var batch in saved)
+        {
+            if (!ReportBatchStatus.IsOpen(batch.Status) || batch.LaunchFailed)
+                continue;
+
+            try
+            {
+                batch.LaunchFailed = true;
+                await SaveAsync(batch, CancellationToken.None);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not mark batch {BatchId} of a failed launch.", batch.BatchId);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Cancels the saved batches of a launch that was never finished: a later
+    /// slice failed, or the process stopped before every slice was saved.
+    /// </summary>
+    private async Task CloseUnfinishedLaunchesAsync(
+        IReadOnlyList<ReportBatchDocument> batches,
+        CancellationToken cancellationToken)
+    {
+        var byLaunch = new Dictionary<Guid, List<ReportBatchDocument>>();
+        foreach (var batch in batches)
+        {
+            if (batch.LaunchId is not Guid launchId || !ReportBatchStatus.IsOpen(batch.Status))
+                continue;
+            if (!byLaunch.TryGetValue(launchId, out var group))
+                byLaunch[launchId] = group = [];
+            group.Add(batch);
+        }
+
+        if (byLaunch.Count == 0)
+            return;
+
+        foreach (var (launchId, group) in byLaunch)
+        {
+            var expected = group.Max(batch => batch.LaunchSliceCount ?? 0);
+            var failed = group.Any(batch => batch.LaunchFailed);
+            if (!failed && (expected == 0 || group.Count >= expected))
+                continue;
+
+            // A closed slice is not in the active list. Count every stored slice.
+            if (!failed)
+            {
+                var stored = await _batches.ListByLaunchAsync(launchId, cancellationToken);
+                if (stored.Count >= expected)
+                    continue;
+            }
+
+            var reason = failed ? LaunchFailedBeforeDispatch : LaunchNotFinished;
+            foreach (var batch in group)
+            {
+                if (LeaseHeldByOther(batch))
+                    continue;
+
+                batch.CancelRequested = true;
+                foreach (var item in batch.Items)
+                {
+                    if (item.Status != ReportBatchItemStatus.Queued)
+                        continue;
+
+                    item.Status = ReportBatchItemStatus.Cancelled;
+                    item.Error = reason;
+                }
+
+                _logger.LogWarning(
+                    "Report batch {BatchId} belongs to launch {LaunchId}, which was not finished. Cancelling it.",
+                    batch.BatchId,
+                    launchId);
+            }
+        }
+    }
+
     private async Task<string?> CancelCreatedAsync(IReadOnlyList<ReportBatchDocument> created)
     {
         if (created.Count == 0)
@@ -460,6 +560,10 @@ public sealed class ReportBatchDispatcher : IHostedService
     {
         var savedFingerprints = new Dictionary<Guid, string>();
         var candidates = new List<ReportBatchDocument>();
+        // Fingerprints from before unfinished launches are closed, so the close is saved.
+        foreach (var batch in batches)
+            savedFingerprints[batch.BatchId] = Fingerprint(batch);
+        await CloseUnfinishedLaunchesAsync(batches, cancellationToken);
 
         foreach (var batch in batches)
         {
@@ -472,7 +576,7 @@ public sealed class ReportBatchDispatcher : IHostedService
                 if (ForeignOwnerExpired(batch))
                     await InterruptInFlightAsync(batch, cancellationToken);
 
-                savedFingerprints[batch.BatchId] = Fingerprint(batch);
+                savedFingerprints.TryAdd(batch.BatchId, Fingerprint(batch));
                 if (batch.CancelRequested)
                 {
                     await CancelRunningAsync(batch, cancellationToken);

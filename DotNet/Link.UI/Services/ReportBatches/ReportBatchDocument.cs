@@ -45,6 +45,21 @@ public sealed class ReportBatchDocument
     public Guid? LaunchId { get; set; }
 
     /// <summary>
+    /// How many EHR batches the launch saves. Until that many are stored, or
+    /// after the launch is marked failed, the saved batches are not dispatched.
+    /// Absent on a batch started on its own.
+    /// </summary>
+    [BsonIgnoreIfNull]
+    public int? LaunchSliceCount { get; set; }
+
+    /// <summary>
+    /// Set on every saved batch of a launch when a later slice fails, before the
+    /// launch releases the dispatcher, so no pass starts work from that launch.
+    /// </summary>
+    [BsonIgnoreIfDefault]
+    public bool LaunchFailed { get; set; }
+
+    /// <summary>
     /// The user who launched the batch. Queued starts, including ones after a
     /// restart, use this. Absent when the launch had no signed-in user to record.
     /// </summary>

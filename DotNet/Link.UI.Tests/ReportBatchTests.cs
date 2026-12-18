@@ -1050,6 +1050,71 @@ public class ReportBatchTests
     }
 
     [Fact]
+    public async Task A_launch_left_partly_saved_by_a_restart_is_cancelled_instead_of_dispatched()
+    {
+        var harness = Harness();
+        var scenario = harness.AddScenario("alpha");
+        var launchId = Guid.NewGuid();
+        await harness.Batches.InsertAsync(new ReportBatchDocument
+        {
+            BatchId = Guid.NewGuid(),
+            EhrSystem = "local",
+            LaunchId = launchId,
+            LaunchSliceCount = 2,
+            MaxConcurrency = 1,
+            Status = ReportBatchStatus.Queued,
+            CreatedAt = DateTimeOffset.UtcNow,
+            Items =
+            [
+                new ReportBatchItemDocument
+                {
+                    Ordinal = 0,
+                    ScenarioId = scenario.Id,
+                    ScenarioName = scenario.Name,
+                    Status = ReportBatchItemStatus.Queued
+                }
+            ]
+        });
+
+        await harness.Dispatcher.PumpAsync(CancellationToken.None);
+
+        var stored = await harness.Batches.ListByLaunchAsync(launchId, CancellationToken.None);
+        stored.Should().ContainSingle();
+        stored[0].Status.Should().Be(ReportBatchStatus.Cancelled);
+        stored[0].Items.Should().OnlyContain(item =>
+            item.Status == ReportBatchItemStatus.Cancelled
+            && item.Error == ReportBatchDispatcher.LaunchNotFinished);
+        harness.Runs.Started.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_failed_launch_is_marked_before_the_dispatcher_is_released()
+    {
+        var harness = Harness();
+        harness.Batches.FailInsertNumber = 2;
+        var first = harness.AddScenario("alpha");
+        var second = harness.AddScenario("beta");
+
+        var act = () => harness.Dispatcher.StartLaunchAsync(
+            [
+                new ReportBatchLaunchSlice("local", [first.Id], 1),
+                new ReportBatchLaunchSlice("clinic", [second.Id], 1)
+            ],
+            CancellationToken.None);
+
+        await act.Should().ThrowAsync<IOException>();
+        var stored = await harness.Batches.ListRecentAsync(10, CancellationToken.None);
+        stored.Should().ContainSingle();
+        stored[0].LaunchFailed.Should().BeTrue();
+        harness.Runs.Started.Should().BeEmpty();
+
+        await harness.Dispatcher.PumpAsync(CancellationToken.None);
+        stored = await harness.Batches.ListRecentAsync(10, CancellationToken.None);
+        stored.Should().ContainSingle().Which.Status.Should().Be(ReportBatchStatus.Cancelled);
+        harness.Runs.Started.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task The_same_EHR_cannot_be_launched_twice()
     {
         var harness = Harness();
@@ -1264,6 +1329,7 @@ public class ReportBatchTests
 
         public int FailInsertNumber { get; set; }
 
+
         public Action? AfterInsert { get; set; }
 
         private int _inserts;
@@ -1346,6 +1412,8 @@ public class ReportBatchTests
                 BatchId = batch.BatchId,
                 EhrSystem = batch.EhrSystem,
                 LaunchId = batch.LaunchId,
+                LaunchSliceCount = batch.LaunchSliceCount,
+                LaunchFailed = batch.LaunchFailed,
                 InitiatorId = batch.InitiatorId,
                 InitiatorName = batch.InitiatorName,
                 MaxConcurrency = batch.MaxConcurrency,

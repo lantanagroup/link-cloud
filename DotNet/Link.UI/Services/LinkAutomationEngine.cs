@@ -124,6 +124,14 @@ public static class LinkAutomationEngine
         }
 
         services.Configure<AutomationConfig>(configuration.GetSection("Automation"));
+        // Named EHR entries are validated when the catalog or AutomationConfig is
+        // first resolved. A bad entry would otherwise throw from a hosted service
+        // and stop the host. Report it as not ready instead, like the other
+        // automation configuration failures, and leave the shell available.
+        var ehrProblem = NamedEhrConfigurationProblem(configuration);
+        if (ehrProblem is not null)
+            return NotReady(ehrProblem);
+
         services.Configure<FacilityIdFormatSettings>(configuration.GetSection(FacilityIdFormatSettings.SectionName));
         services.PostConfigure<AutomationConfig>(cfg =>
         {
@@ -249,6 +257,24 @@ public static class LinkAutomationEngine
         services.AddHostedService(sp => sp.GetRequiredService<ReportBatchDispatcher>());
 
         return new LinkAutomationEngineStatus { Ready = true };
+    }
+
+    private static string? NamedEhrConfigurationProblem(IConfiguration configuration)
+    {
+        var entries = new List<EhrSystemEntry>();
+        try
+        {
+            configuration.GetSection(EhrSystemCatalog.SectionPath).Bind(entries);
+            if (entries.Count == 0)
+                return null;
+
+            _ = EhrSystemCatalog.SelectDefault(EhrSystemCatalog.Validate(entries));
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return "The named EHR systems are not configured correctly. " + ex.Message;
+        }
     }
 
     private static LinkAutomationEngineStatus NotReady(string message) =>

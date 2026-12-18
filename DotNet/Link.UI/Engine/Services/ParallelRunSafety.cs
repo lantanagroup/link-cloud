@@ -414,6 +414,18 @@ internal static class ImportedResourceRunScope
                 return;
             }
 
+            // A PUT of this entry's own resource names that resource. An absolute
+            // URL can still point at the server the bundle came from, which is not
+            // the selected EHR when the entry's fullUrl is missing or a urn. Write
+            // the scoped path so the import lands on the selected EHR.
+            if (scopedPath is not null
+                && string.Equals(method, "PUT", StringComparison.OrdinalIgnoreCase)
+                && RequestNamesEntryResource(url, resourceType!, resourceId!, scopedPath))
+            {
+                request["url"] = scopedPath;
+                return;
+            }
+
             ReplaceStringProperty(request, "url", replacementTokens, ownedAbsolute, fhirBaseUrl);
             ReplaceStringProperty(request, "ifNoneExist", replacementTokens, ownedAbsolute, fhirBaseUrl);
             return;
@@ -428,6 +440,32 @@ internal static class ImportedResourceRunScope
         request["method"] = "PUT";
         request["url"] = scopedPath;
         request.Remove("ifNoneExist");
+    }
+
+    /// <summary>
+    /// True when a request URL is this entry's resource: <c>Type/id</c>, the scoped
+    /// path, or an absolute URL on any server whose path ends in that identity.
+    /// </summary>
+    private static bool RequestNamesEntryResource(
+        string? url,
+        string resourceType,
+        string resourceId,
+        string scopedPath)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+            return false;
+
+        var identity = Versionless(url.Trim()).TrimEnd('/');
+        foreach (var candidate in new[] { resourceType + "/" + resourceId, scopedPath })
+        {
+            if (string.Equals(identity, candidate, StringComparison.Ordinal)
+                || identity.EndsWith("/" + candidate, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void ReplaceStringProperty(
