@@ -4,8 +4,9 @@ using Microsoft.Extensions.Configuration;
 namespace UnitTests.Admin.BFF;
 
 /// <summary>
-/// Pins the BFF's reverse-proxy routes to Data Acquisition in the shipped appsettings files. The Admin UI
-/// only reaches Data Acquisition through these routes, so a missing or renamed one is a 404 in the browser.
+/// Pins the BFF's reverse-proxy routes to Data Acquisition and to Report's retention endpoints in the shipped
+/// appsettings files. The Admin UI only reaches them through these routes, so a missing or renamed one is a 404
+/// in the browser.
 /// </summary>
 /// <remarks>
 /// The files are linked into the test output by ServiceTests.csproj under Resources/Admin.BFF.
@@ -65,6 +66,20 @@ public class ReverseProxyRouteConfigTests
         var configuration = Load(file);
 
         configuration.GetSection($"ReverseProxy:Clusters:{DataAcquisitionCluster}").Exists().Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("appsettings.json", "route_retentionRuns", "api/retention-runs")]
+    [InlineData("appsettings.json", "route_retentionSettings", "api/retention-settings")]
+    [InlineData("appsettings.Development.json", "route_retentionRuns", "api/retention-runs")]
+    [InlineData("appsettings.Development.json", "route_retentionSettings", "api/retention-settings")]
+    public void Routes_RetentionRoute_ForwardsToReportForSignedInUsers(string file, string name, string prefix)
+    {
+        var route = LoadRoutes(file).GetSection(name);
+
+        route["Match:Path"].Should().Be($"{prefix}/{{**catch-all}}");
+        route["ClusterId"].Should().Be("ReportService");
+        route["AuthorizationPolicy"].Should().Be("AuthenticatedUser");
     }
 
     private static IConfigurationSection LoadRoutes(string file)

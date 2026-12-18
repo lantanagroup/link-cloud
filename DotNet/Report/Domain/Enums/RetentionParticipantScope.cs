@@ -1,8 +1,11 @@
+using System.Text.Json.Serialization;
+
 namespace LantanaGroup.Link.Report.Domain.Enums;
 
 /// <summary>
 /// What a retention participant's data is tied to, which decides how many results Report tracks for it.
 /// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum RetentionParticipantScope
 {
     /// <summary>

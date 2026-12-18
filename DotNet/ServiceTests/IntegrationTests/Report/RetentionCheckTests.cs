@@ -37,7 +37,7 @@ public class RetentionCheckTests
 {
     private const string FacilityId = "retention-check-facility";
 
-    private static readonly string[] DefaultServices = ["Report", "MeasureEval", "Validation", "DataAcquisition"];
+    private static readonly string[] DefaultServices = ["Report", "MeasureEval", "Validation"];
 
     private readonly IServiceScopeFactory _scopeFactory;
 
@@ -225,11 +225,15 @@ public class RetentionCheckTests
                                                       new ConfigurationBuilder().Build()),
                                                   timeProvider,
                                                   NullLogger<RetentionCleanupManager>.Instance);
+        var requester = new RetentionCleanupRequester(settings,
+                                                      new RetentionEligibilityQuery(context),
+                                                      manager,
+                                                      publisher,
+                                                      timeProvider,
+                                                      NullLogger<RetentionCleanupRequester>.Instance);
         var check = new RetentionCheck(settings,
                                        new NoRetentionResends(NullLogger<NoRetentionResends>.Instance),
-                                       new RetentionEligibilityQuery(context),
-                                       manager,
-                                       publisher,
+                                       requester,
                                        timeProvider,
                                        NullLogger<RetentionCheck>.Instance);
 

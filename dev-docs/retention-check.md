@@ -1,8 +1,9 @@
 # Retention check
 
 Each night Report finds the reports whose clinical data has aged past the retention window, records a
-retention cleanup for them, and asks the participating services to delete that data. This page covers that
-check: its settings, which reports it selects, how a run proceeds, and what a failure leaves behind.
+retention cleanup for them, and asks the participating services to delete that data. An administrator can
+also request such a run by hand. This page covers both: the settings, which reports a run selects, how it
+proceeds, what a failure leaves behind, and the endpoints that request a run and read the history.
 
 Related pages:
 
@@ -91,7 +92,8 @@ recomputed.
    Re-sends come first so an unanswered request does not wait behind a large new backlog. New reports do
    not depend on them, so a re-send failure is logged at `Error` and the run carries on.
 3. Computes the cutoff and the run id.
-4. Loops until no eligible report is left, checking for cancellation on each pass:
+4. Hands the run to `RetentionCleanupRequester`, which loops until no eligible report is left, checking for
+   cancellation on each pass:
    1. selects up to `Retention:MaxReportsPerCleanup` eligible reports;
    2. records a cleanup for them with `IRetentionCleanupManager.CreateAsync`, which moves each report it
       takes from `None` to `PendingDeletion`;
@@ -106,6 +108,8 @@ without any paging. A backlog larger than the cap becomes several cleanups in on
 Every scheduled request carries `InitiatedBy = Scheduled`, `Mode = Scrub` and no `Participants` list, which
 means every expected participant. The cleanup record stores `SystemUser` as the initiator; the initiator is
 never sent on Kafka.
+
+Manual runs use the same `RetentionCleanupRequester`; see [Manual runs](#manual-runs).
 
 The run is traced as a `RetentionCheck.Run` span, with the run id, cutoff and counts as tags, inside the
 job's own span.
@@ -142,9 +146,79 @@ it is `None`, in a single `UPDATE`, so a report already in a cleanup is skipped.
 recording a cleanup but before publishing it leaves that cleanup unsent rather than lost, and the recovery
 does not select its reports again. It stays unsent until re-sending is built.
 
-Manual and single-report cleanups are not built yet. When they are, they must create their cleanups through
-the same `CreateAsync`, so that if one runs at the same time as the scheduled check, whichever claims a
-report first takes it and the other skips it.
+A manual run creates its cleanups through the same `CreateAsync`, so if one runs at the same time as the
+scheduled check, whichever claims a report first takes it and the other skips it. Single-report cleanups are
+not built yet. When they are, they must use `CreateAsync` too.
+
+## Manual runs
+
+`POST /api/retention-runs` starts a run for an administrator. `ManualRetentionRun` carries it out inside the
+request. Each batch is one query, one transaction and one Kafka message, so the request does not wait for the
+services to delete anything. It differs from a scheduled run in these ways:
+
+- The window comes from the request, with the rules of `RetentionWindowParser`. Without one, the configured
+  `Retention:Window` is used. A window shorter than the configured one is allowed.
+- The run id is random. `RetentionRunIds.For` is only for scheduled runs.
+- `InitiatedBy` is `Manual`. The cleanup record stores the `sub` claim as the user id. The user name is the
+  token's `name`, then its given and family names, then its email. A token with no user, as with anonymous
+  access, is recorded as `Unknown`.
+- It does not re-send unanswered requests.
+- It does not select reports from a failed or partial cleanup, because those are `PendingDeletion`.
+
+| Outcome | Response |
+|---|---|
+| At least one cleanup was requested | `201`, with the run's address in `Location`, its cutoff and its counts. |
+| No report was eligible | `200` with zero counts and a null `runId`. Nothing is recorded. |
+| The window is invalid | `400`. |
+| Another run is in progress | `409`. `activeRunId` and `activeRunStartedDateTime` name it, and are left out when it has not recorded a cleanup yet. |
+| The retention settings are invalid | `500` with the errors. Nothing is recorded. |
+| `Retention:Participants` is invalid | `500` with the errors. The run is in the history as `Failed`. |
+| Publishing fails | `500`. What is left behind is the same as for a scheduled run. See *One run at a time* for what it blocks. |
+
+### One run at a time
+
+A manual run is refused while any `Scheduled` or `Manual` cleanup has a `Pending` result. The cleanup's status
+does not decide this: it becomes `Failed` or `Partial` at the first failure, while other services still work.
+So one service that never replies blocks every later manual run. That is deliberate, because it makes
+someone look at the stuck cleanup. It also means that every service in `Retention:Participants` must answer
+`RetentionCheckRequested`; a listed service that has no consumer blocks manual runs for good.
+
+A cleanup that was recorded but never published counts too, whether a scheduled or a manual run left it. No
+service has its request, so nobody will reply, and every manual run is refused until re-sending is built or
+someone repairs the cleanup by hand. It is not undone automatically, because Kafka can report a failure for a
+message it did deliver.
+
+`RetentionRunLock` makes the check and the run exclusive across Report instances. It is a SQL Server
+application lock, held for the whole run by a transaction on a connection of its own. A second request waits
+up to five seconds for it, and is then refused.
+
+The scheduled check takes no lock and is never refused.
+
+### Cancellation
+
+The request's token stops a manual run only between batches. Inside a batch, only Report shutting down does.
+Otherwise a closed browser could leave a cleanup recorded but never sent, which nothing re-sends yet and which
+blocks every later manual run.
+
+## Reading the history
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/retention-runs` | A page of runs, newest first, scheduled ones included. |
+| `GET /api/retention-runs/{runId}` | One run, its cleanups, and each service's counts and failures. |
+| `GET /api/retention-settings` | The configured window and the longest one allowed. |
+
+A run is not stored on its own. `RetentionRunQuery` builds it from the cleanups that share a run id:
+
+- `status` applies `RetentionCleanupRules.CalculateStatus` to all of the run's results. A cleanup with no
+  results was recorded `Failed` without a request, and counts as a failure.
+- `isActive` is true while a result is `Pending`. A run can be `Partial` and active at the same time.
+- `completedDateTime` is set only when every cleanup completed.
+- Windows are returned in months or days, as they are stored, so `P1Y` comes back as `P12M`.
+- The user's name is returned, but not the user id.
+
+The Admin UI reaches these endpoints through the `route_retentionRuns` and `route_retentionSettings` routes in
+the Admin BFF.
 
 ## Publishing
 
@@ -166,9 +240,13 @@ client id with `KafkaConnection`'s, so it runs under that one, like Report's oth
 | `UnitTests.Report.RetentionRunIdsTests` | Same firing gives the same id; a pinned id. |
 | `UnitTests.Shared.NameBasedGuidTests` | Values from an independent version 5 implementation. |
 | `UnitTests.Report.RetentionCheckTests` | Call order, the request's fields, batching, every early stop, cancellation. |
+| `UnitTests.Report.RetentionCleanupRequesterTests` | A manual run's cleanups, and a caller that goes away inside a batch. |
+| `UnitTests.Report.ManualRetentionRunTests` | Refusals, the window and cutoff used, each outcome, the lock's release. |
+| `UnitTests.Report.RetentionRunControllerTests`, `RetentionRunControllerHttpTests` | Each response, the recorded user, input limits, the JSON. |
 | `UnitTests.Report.RetentionCheckRequestedProducerTests` | Topic, key, header, delivery failures. |
 | `IntegrationTests.Report.Managers.RetentionEligibilityQueryTests` | The eligibility rule on SQL Server. |
 | `IntegrationTests.Report.RetentionCheckTests` | Whole runs on SQL Server: batching, replay and recovery, a failed publish, invalid participants, and the next run after participants complete or fail a cleanup. |
+| `IntegrationTests.Report.ManualRetentionRunTests` | Manual runs on SQL Server: what is recorded, refusals, several requests at once, the history. |
 
-The integration tests share one database with the rest of the collection, and the check reads every
-facility, so each test works in its own year long before any real data and asserts only on its own reports.
+The integration tests share one database with the rest of the collection, and a run reads every facility, so
+each test works in its own year long before any real data and asserts only on its own reports.

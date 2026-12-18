@@ -99,4 +99,21 @@ public class RetentionWindowParserTests
         Assert.Null(window);
         Assert.Contains("is empty", error);
     }
+
+    [Theory]
+    [InlineData("P3M", "P3M")]
+    [InlineData("P1Y", "P12M")]
+    [InlineData("P2W", "P14D")]
+    [InlineData("P90D", "P90D")]
+    public void Format_ParsedWindow_ReturnsTextThatParsesToTheSameWindow(string text, string expected)
+    {
+        Assert.True(RetentionWindowParser.TryParse(text, out var window, out _));
+
+        var formatted = RetentionWindowParser.Format(window);
+
+        Assert.Equal(expected, formatted);
+        Assert.True(RetentionWindowParser.TryParse(formatted, out var again, out _));
+        Assert.Equal(window.Unit, again.Unit);
+        Assert.Equal(window.Count, again.Count);
+    }
 }

@@ -86,7 +86,7 @@ public class RetentionScheduleHostedServiceTests
 
         var entry = Assert.Single(_logger.Entries,
                                   e => e.Level == LogLevel.Information && e.Message.Contains("will expect"));
-        Assert.Contains("DataAcquisition (Report), the default", entry.Message);
+        Assert.Contains("Validation (Report), the default", entry.Message);
     }
 
     [Fact]
