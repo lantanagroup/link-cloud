@@ -3,6 +3,7 @@ package com.lantanagroup.link.validation.models;
 import com.lantanagroup.link.validation.entities.RubricVersion;
 
 import java.util.Comparator;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -52,10 +53,15 @@ public record Semver(long major, long minor, long patch) implements Comparable<S
     }
 
     private static Semver safeParse(String value) {
+        return tryParse(value).orElse(null);
+    }
+
+    // the version, or empty when the value is null or not a version, for callers that skip such values
+    public static Optional<Semver> tryParse(String value) {
         try {
-            return value != null ? parse(value) : null;
+            return value != null ? Optional.of(parse(value)) : Optional.empty();
         } catch (IllegalArgumentException e) {
-            return null;
+            return Optional.empty();
         }
     }
 

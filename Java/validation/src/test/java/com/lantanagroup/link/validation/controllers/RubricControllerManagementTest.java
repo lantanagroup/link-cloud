@@ -10,7 +10,10 @@ import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionExcept
 import com.lantanagroup.link.validation.exceptions.InvalidRubricRequestException;
 import com.lantanagroup.link.validation.exceptions.RubricLifecycleException;
 import com.lantanagroup.link.validation.exceptions.RubricPreconditionFailedException;
+import com.lantanagroup.link.validation.exceptions.RubricSampleTooLargeException;
+import com.lantanagroup.link.validation.exceptions.RubricSampleUnavailableException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
+import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
 import com.lantanagroup.link.validation.models.RubricSearchRequest;
 import com.lantanagroup.link.validation.models.RubricSettingsDto;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
@@ -19,6 +22,7 @@ import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.records.RubricSearchResult;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricRegistryService.DefinitionPreview;
+import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -42,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.startsWith;
@@ -84,6 +89,9 @@ class RubricControllerManagementTest {
 
     @MockBean
     private RubricSettingsService settings;
+
+    @MockBean
+    private RubricSampleService samples;
 
     private static String validJson(String id, String semver) {
         return """
@@ -502,6 +510,168 @@ class RubricControllerManagementTest {
                     .andExpect(jsonPath("$.data.scoringPolicies[0].rollupRequired").value(false));
 
             verify(registry, never()).getRubric(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("GET /$samples, the sample input")
+    class Samples {
+
+        // the trailing zero of 98.60 and the accent only survive when the text is written out as stored
+        private static final String BUNDLE = "{\"resourceType\":\"Bundle\",\"type\":\"collection\",\"entry\":["
+                + "{\"resource\":{\"resourceType\":\"Observation\",\"id\":\"o1\",\"valueQuantity\":{\"value\":98.60},"
+                + "\"note\":\"M\u00fcller\"}}]}";
+        private static final String HASH = "9f2c6e1ab4d84f0c8d7a5b3e1c0f2a4d6b8e0a1c3e5f70912b3d4c5e6f708192";
+
+        private void sampleIs(String json) {
+            when(samples.get()).thenReturn(new RubricSampleService.Sample(json, HASH));
+        }
+
+        private MvcResult read(String ifNoneMatch) throws Exception {
+            var request = get(BASE + "/$samples");
+            if (ifNoneMatch != null) {
+                request.header(HttpHeaders.IF_NONE_MATCH, ifNoneMatch);
+            }
+            return mockMvc.perform(request).andReturn();
+        }
+
+        @Test
+        @DisplayName("the bundle is the data of the usual envelope, as JSON and not as a string, with its message")
+        void inTheEnvelope() throws Exception {
+            sampleIs(BUNDLE);
+
+            mockMvc.perform(get(BASE + "/$samples"))
+                    .andExpect(status().isOk())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                    .andExpect(jsonPath("$.status").value(200))
+                    .andExpect(jsonPath("$.message").value("Samples fetched successfully"))
+                    .andExpect(jsonPath("$.timestamp").exists())
+                    .andExpect(jsonPath("$.data.resourceType").value("Bundle"))
+                    .andExpect(jsonPath("$.data.entry[0].resource.id").value("o1"))
+                    .andExpect(jsonPath("$.data.entry.length()").value(1));
+        }
+
+        @Test
+        @DisplayName("the stored text is written out as it is: numbers keep their zeros, and accents are not damaged")
+        void writtenAsStored() throws Exception {
+            sampleIs(BUNDLE);
+
+            String body = read(null).getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+
+            assertThat(body).contains("\"data\":" + BUNDLE);
+        }
+
+        @Test
+        @DisplayName("a pretty-printed sample with Windows line breaks goes out unchanged and is still valid JSON")
+        void prettyPrintedText() throws Exception {
+            String pretty = "{\r\n  \"resourceType\": \"Bundle\",\r\n  \"total\": 0\r\n}";
+            sampleIs(pretty);
+
+            MvcResult result = read(null);
+
+            assertThat(result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8)).contains(pretty);
+            assertThat(new com.fasterxml.jackson.databind.ObjectMapper()
+                    .readTree(result.getResponse().getContentAsString()).path("data").path("total").asInt(-1)).isZero();
+        }
+
+        @Test
+        @DisplayName("the ETag is the quoted hash of the sample")
+        void carriesTheEtag() throws Exception {
+            sampleIs(BUNDLE);
+
+            assertThat(read(null).getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo("\"" + HASH + "\"");
+        }
+
+        @Test
+        @DisplayName("a read does not touch the registry")
+        void doesNotTouchTheRegistry() throws Exception {
+            sampleIs(BUNDLE);
+
+            read(null);
+
+            org.mockito.Mockito.verifyNoInteractions(registry);
+        }
+
+        @Test
+        @DisplayName("the current ETag in If-None-Match is a 304 with no body and the ETag repeated")
+        void notModified() throws Exception {
+            sampleIs(BUNDLE);
+            String etag = "\"" + HASH + "\"";
+
+            MvcResult result = read(etag);
+
+            assertThat(result.getResponse().getStatus()).isEqualTo(304);
+            assertThat(result.getResponse().getContentAsString()).isEmpty();
+            assertThat(result.getResponse().getHeader(HttpHeaders.ETAG)).isEqualTo(etag);
+        }
+
+        @Test
+        @DisplayName("the tag as a weak tag, bare, in a list, or *, all count as current")
+        void everyFormOfTheCurrentTag() throws Exception {
+            sampleIs(BUNDLE);
+
+            for (String header : new String[]{"W/\"" + HASH + "\"", HASH, "\"other\", \"" + HASH + "\"", "*"}) {
+                assertThat(read(header).getResponse().getStatus()).as(header).isEqualTo(304);
+            }
+        }
+
+        @Test
+        @DisplayName("an old tag, a blank header and no header all get the whole sample")
+        void anythingElseGetsTheSample() throws Exception {
+            sampleIs(BUNDLE);
+
+            for (String header : new String[]{"\"old\"", "", "   ", null}) {
+                MvcResult result = read(header);
+                assertThat(result.getResponse().getStatus()).as(String.valueOf(header)).isEqualTo(200);
+                assertThat(result.getResponse().getContentAsString()).contains("\"resourceType\":\"Bundle\"");
+            }
+        }
+
+        @Test
+        @DisplayName("with no sample loaded it is a 503 \"Sample is unavailable\", and a matching tag does not turn it into a 304")
+        void unavailable() throws Exception {
+            when(samples.get()).thenThrow(new RubricSampleUnavailableException());
+
+            for (String header : new String[]{null, "*", "\"" + HASH + "\""}) {
+                var request = get(BASE + "/$samples");
+                if (header != null) {
+                    request.header(HttpHeaders.IF_NONE_MATCH, header);
+                }
+                mockMvc.perform(request)
+                        .andExpect(status().isServiceUnavailable())
+                        .andExpect(jsonPath("$.status").value(503))
+                        .andExpect(jsonPath("$.detail").value("Sample is unavailable"))
+                        .andExpect(jsonPath("$.data").doesNotExist());
+            }
+        }
+
+        @Test
+        @DisplayName("a sample over the size limit is a 503 that gives its size and the limit, and a matching tag does not turn it into a 304")
+        void tooLarge() throws Exception {
+            when(samples.get()).thenThrow(new RubricSampleTooLargeException(12_582_912L, 10_485_760L));
+
+            for (String header : new String[]{null, "*", "\"" + HASH + "\""}) {
+                var request = get(BASE + "/$samples");
+                if (header != null) {
+                    request.header(HttpHeaders.IF_NONE_MATCH, header);
+                }
+                mockMvc.perform(request)
+                        .andExpect(status().isServiceUnavailable())
+                        .andExpect(jsonPath("$.status").value(503))
+                        .andExpect(jsonPath("$.detail").value(
+                                "Sample is too large to send: it is 12582912 bytes and the limit is 10485760 bytes"))
+                        .andExpect(jsonPath("$.data").doesNotExist());
+            }
+        }
+
+        @Test
+        @DisplayName("it is only read: any other method is refused")
+        void onlyGet() throws Exception {
+            sampleIs(BUNDLE);
+
+            mockMvc.perform(post(BASE + "/$samples")).andExpect(status().is4xxClientError());
+            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .delete(BASE + "/$samples")).andExpect(status().is4xxClientError());
         }
     }
 
@@ -973,6 +1143,75 @@ class RubricControllerManagementTest {
                     .when(registry).deleteDraft(any(), any(), any(), any());
 
             mockMvc.perform(delete(BASE + "/piqi.core/versions/9.9.9")).andExpect(status().isNotFound());
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    @Nested
+    @DisplayName("GET /{rubricId}/versions/{semver}/$validate-id-semver")
+    class ValidateIdAndSemver {
+
+        private static final String ROUTE = BASE + "/{rubricId}/versions/{semver}/$validate-id-semver";
+
+        @Test
+        @DisplayName("200 in the envelope, with the check the registry made")
+        void envelope() throws Exception {
+            when(registry.checkIdAndSemver("piqi.core", "1.2.0")).thenReturn(new RubricIdSemverCheckDto(
+                    new RubricIdSemverCheckDto.IdCheck("piqi.core", true, true),
+                    new RubricIdSemverCheckDto.SemverCheck("1.2.0", true, true, RubricVersionStatus.PUBLISHED),
+                    "1.2.1"));
+
+            mockMvc.perform(get(ROUTE, "piqi.core", "1.2.0"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value(200))
+                    .andExpect(jsonPath("$.message").value("Rubric id and version checked"))
+                    .andExpect(jsonPath("$.timestamp").exists())
+                    .andExpect(jsonPath("$.data.id.value").value("piqi.core"))
+                    .andExpect(jsonPath("$.data.id.valid").value(true))
+                    .andExpect(jsonPath("$.data.id.exists").value(true))
+                    .andExpect(jsonPath("$.data.semver.value").value("1.2.0"))
+                    .andExpect(jsonPath("$.data.semver.valid").value(true))
+                    .andExpect(jsonPath("$.data.semver.exists").value(true))
+                    .andExpect(jsonPath("$.data.semver.existingStatus").value("PUBLISHED"))
+                    .andExpect(jsonPath("$.data.suggestedSemver").value("1.2.1"))
+                    .andExpect(jsonPath("$.errors").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("existingStatus is left out when the version does not exist, and the false flags are kept")
+        void noExistingStatus() throws Exception {
+            when(registry.checkIdAndSemver(any(), any())).thenReturn(new RubricIdSemverCheckDto(
+                    new RubricIdSemverCheckDto.IdCheck("Bad Id", false, false),
+                    new RubricIdSemverCheckDto.SemverCheck("1.2", false, false, null),
+                    "1.0.0"));
+
+            mockMvc.perform(get(ROUTE, "Bad Id", "1.2"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.id.valid").value(false))
+                    .andExpect(jsonPath("$.data.id.exists").value(false))
+                    .andExpect(jsonPath("$.data.semver.valid").value(false))
+                    .andExpect(jsonPath("$.data.semver.exists").value(false))
+                    .andExpect(jsonPath("$.data.semver.existingStatus").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("the path values reach the registry decoded and untouched: not trimmed, not normalised")
+        void valuesPassedAsTyped() throws Exception {
+            when(registry.checkIdAndSemver(any(), any())).thenReturn(new RubricIdSemverCheckDto(
+                    new RubricIdSemverCheckDto.IdCheck("x", false, false),
+                    new RubricIdSemverCheckDto.SemverCheck("x", false, false, null), "1.0.0"));
+
+            mockMvc.perform(get(ROUTE, " my rubric ", "01.2.3 ")).andExpect(status().isOk());
+
+            verify(registry).checkIdAndSemver(" my rubric ", "01.2.3 ");
+        }
+
+        @Test
+        @DisplayName("only GET is mapped")
+        void onlyGet() throws Exception {
+            mockMvc.perform(post(ROUTE, "piqi.core", "1.0.0")).andExpect(status().isMethodNotAllowed());
+
+            verify(registry, never()).checkIdAndSemver(any(), any());
         }
     }
 }

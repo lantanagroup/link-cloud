@@ -173,6 +173,13 @@ link:
   terminology-service-url: ''
   rubric:
     max-payload-bytes: 262144
+    # A file to serve as the sample input (GET /api/validation/rubrics/$samples) instead of the sample bundled in
+    # the service. Read once, when the service starts. Empty: use the bundled sample. A file that cannot be used is
+    # reported in the log and the bundled sample is used instead.
+    sample-path: ''
+    # The largest sample, in bytes, the sample endpoint sends: 10 MB. A larger one, configured or bundled, is refused
+    # with a 503 that gives its size and the limit. It is checked when the service starts, before the file is read.
+    sample-max-bytes: 10485760
     dry-run:
       required-for-publish: false
   validation-result-ignore-rules:

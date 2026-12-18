@@ -3,6 +3,7 @@ package com.lantanagroup.link.validation.repositories;
 import com.lantanagroup.link.validation.entities.RubricVersion;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.enums.RubricVersionStatus;
+import com.lantanagroup.link.validation.records.RubricVersionKey;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -24,6 +25,11 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
     List<RubricVersion> findByRubricId(String rubricId);
 
     List<RubricVersion> findByRubricIdAndStatus(String rubricId, RubricVersionStatus status);
+
+    // the semver and status of each version of a rubric, and nothing else: no definition JSON is read
+    @Query("select new com.lantanagroup.link.validation.records.RubricVersionKey(v.semver, v.status) "
+            + "from RubricVersion v where v.rubricId = :rubricId")
+    List<RubricVersionKey> findKeysByRubricId(@Param("rubricId") String rubricId);
 
     Optional<RubricVersion> findByRubricIdAndSemver(String rubricId, String semver);
 
