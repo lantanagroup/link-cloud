@@ -8,8 +8,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lantanagroup.link.shared.Timer;
 import com.lantanagroup.link.shared.entities.PatientSubmissionModel;
+import com.lantanagroup.link.shared.exceptions.ValidationException;
 import com.lantanagroup.link.shared.kafka.AbstractAsyncConsumer;
 import com.lantanagroup.link.shared.kafka.Headers;
+import com.lantanagroup.link.shared.kafka.KafkaIdentity;
+import com.lantanagroup.link.shared.kafka.KafkaKeys;
 import com.lantanagroup.link.shared.kafka.Topics;
 import com.lantanagroup.link.shared.services.ReportClient;
 import com.lantanagroup.link.shared.utils.DiagnosticNames;
@@ -51,7 +54,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @Service
-public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForValidation.Key, ReadyForValidation> {
+public class ReadyForValidationConsumer extends AbstractAsyncConsumer<String, ReadyForValidation> {
     private final Logger _logger = LoggerFactory.getLogger(ReadyForValidationConsumer.class);
     private final FhirContext fhirContext;
     private final ReportClient reportClient;
@@ -126,28 +129,27 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
 
     @KafkaListener(topics = Topics.READY_FOR_VALIDATION, containerFactory = "manualAckListenerContainerFactory")
     public void consume(
-            ConsumerRecord<ReadyForValidation.Key, ReadyForValidation> record,
+            ConsumerRecord<String, ReadyForValidation> record,
             Acknowledgment acknowledgment) {
         doConsume(record, acknowledgment);
     }
 
     @Override
-    protected void process(ConsumerRecord<ReadyForValidation.Key, ReadyForValidation> record) {
+    protected void process(ConsumerRecord<String, ReadyForValidation> record) {
         String correlationId = Headers.getCorrelationId(record.headers());
-        if ((correlationId == null || correlationId.isBlank()) && record.key() != null) {
-            // Report also puts the workflow id on the ReadyForValidation key. The status contract
-            // requires correlationId, so use the key when the header did not survive.
-            correlationId = record.key().getCorrelationId();
+        ReadyForValidation value = record.value();
+        String facilityId = KafkaIdentity.facility(value == null ? null : value.getFacilityId(), record.key());
+        String patientId = KafkaIdentity.patient(value == null ? null : value.getPatientId(), record.key());
+        if (facilityId == null || facilityId.isBlank()) {
+            throw new ValidationException("Facility ID is null or empty.");
         }
         _logger.info("Processing {} message for facility {}, patient {}, report {}",
                 LogUtils.sanitize(record.topic()),
-                LogUtils.sanitize(record.key().getFacilityId()),
-                LogUtils.sanitize(record.value().getPatientId()),
-                LogUtils.sanitize(record.value().getReportTrackingId()));
-        String facilityId = record.key().getFacilityId();
-        String patientId = record.value().getPatientId();
-        String reportId = record.value().getReportTrackingId();
-        String payloadUri = record.value().getPayloadUri();
+                LogUtils.sanitize(facilityId),
+                LogUtils.sanitize(patientId),
+                LogUtils.sanitize(value.getReportTrackingId()));
+        String reportId = value.getReportTrackingId();
+        String payloadUri = value.getPayloadUri();
         validationStageFailurePublisher.clearFailedAttempt();
         long startedAt = System.currentTimeMillis();
         Bundle bundle;
@@ -541,6 +543,7 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
             boolean isValid,
             org.apache.kafka.common.header.Headers inboundHeaders) {
         ValidationComplete value = new ValidationComplete();
+        value.setFacilityId(facilityId);
         value.setPatientId(patientId);
         value.setReportTrackingId(reportId);
         value.setValid(isValid);
@@ -552,12 +555,13 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
         Headers.copyMetricsMode(inboundHeaders, headers);
         try {
             // Use .get() to make the send synchronous and wait for broker confirmation
-            validationCompleteTemplate.send(new ProducerRecord<>(Topics.VALIDATION_COMPLETE, null, facilityId, value, headers)).get();
+            validationCompleteTemplate.send(new ProducerRecord<>(Topics.VALIDATION_COMPLETE, null,
+                    KafkaKeys.forPatient(facilityId, patientId), value, headers)).get();
         } catch (Exception e) {
             _logger.error("Failed to send ValidationComplete record for patient {} in report {}",
                     LogUtils.sanitize(patientId), LogUtils.sanitize(reportId), e);
-            // Throwing the exception ensures AsyncListener's catch block handles it
-            // (e.g., sending the source record to the Error topic)
+            // Throwing ensures the consumer recoverer handles it
+            // (sending the source record to the retry or error topic, not the shared main topic)
             throw new RuntimeException("Failed to produce ValidationComplete message", e);
         }
     }

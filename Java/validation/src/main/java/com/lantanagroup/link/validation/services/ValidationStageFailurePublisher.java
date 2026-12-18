@@ -1,6 +1,7 @@
 package com.lantanagroup.link.validation.services;
 
 import com.lantanagroup.link.shared.kafka.Headers;
+import com.lantanagroup.link.shared.kafka.KafkaIdentity;
 import com.lantanagroup.link.validation.records.ReadyForValidation;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.common.header.Header;
@@ -75,7 +76,7 @@ public class ValidationStageFailurePublisher {
             return;
         }
         String reportId = ready.getReportTrackingId();
-        String patientId = ready.getPatientId();
+        String patientId = KafkaIdentity.patient(ready.getPatientId(), record.key() instanceof String s ? s : null);
         if (isBlank(reportId) || isBlank(patientId)) {
             return;
         }

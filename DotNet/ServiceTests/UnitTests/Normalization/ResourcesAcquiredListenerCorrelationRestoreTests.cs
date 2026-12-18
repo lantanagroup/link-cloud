@@ -80,7 +80,7 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
             .Setup(item => item.GetAsync(CorrelationId, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("cache down"));
 
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         var listener = BuildListener(resourceCache, producer);
 
         await listener.ProcessMessageAsync(BuildConsumeResult("Supplemental"), CancellationToken.None);
@@ -90,7 +90,7 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
         producer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -171,7 +171,7 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
             .Setup(item => item.WaitForDurableAsync(It.IsAny<IEnumerable<string>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ResourceCacheDurabilityException("blob storage down"));
 
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         var listener = BuildListener(resourceCache, producer);
 
         // Unlike a failed restore, carrying on here would leave the durable copy without the initial pass.
@@ -180,7 +180,7 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
         producer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
     }
@@ -204,9 +204,9 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
 
     private static ResourcesAcquiredListener BuildListener(
         Mock<IResourceCache> resourceCache,
-        Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>? producer = null)
+        Mock<IProducer<string, ResourcesNormalizedValue>>? producer = null)
     {
-        producer ??= new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        producer ??= new Mock<IProducer<string, ResourcesNormalizedValue>>();
 
         var sequenceQueries = new Mock<IOperationSequenceQueries>();
         sequenceQueries
@@ -226,11 +226,11 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
         var scopeFactory = new Mock<IServiceScopeFactory>();
         scopeFactory.Setup(item => item.CreateScope()).Returns(scope.Object);
 
-        var deadLetterHandler = new Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>>();
+        var deadLetterHandler = new Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, string, ResourcesAcquiredValue>>();
         deadLetterHandler.SetupProperty(item => item.Topic);
-        var transientHandler = new Mock<ITransientExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>>();
+        var transientHandler = new Mock<ITransientExceptionHandler<ResourcesAcquiredListener, string, ResourcesAcquiredValue>>();
         transientHandler.SetupProperty(item => item.Topic);
-        var consumeExceptionHandler = new Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, string>>();
+        var consumeExceptionHandler = new Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, string, string>>();
         consumeExceptionHandler.SetupProperty(item => item.Topic);
 
         var telemetrySettings = new Mock<IOptionsMonitor<TelemetrySettings>>();
@@ -240,7 +240,7 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
             Mock.Of<ILogger<ResourcesAcquiredListener>>(),
             new ServiceInformation { ServiceConfigName = "Normalization" },
             scopeFactory.Object,
-            Mock.Of<IKafkaConsumerFactory<ResourceKey, ResourcesAcquiredValue>>(),
+            Mock.Of<IKafkaConsumerFactory<string, ResourcesAcquiredValue>>(),
             consumeExceptionHandler.Object,
             deadLetterHandler.Object,
             transientHandler.Object,
@@ -257,28 +257,30 @@ public class ResourcesAcquiredListenerCorrelationRestoreTests
             resourceCache.Object,
             Mock.Of<IResourceCachePurger>(),
             telemetrySettings.Object,
-            new Mock<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>>().Object,
+            new Mock<IProducer<string, MappingOutcomeEvaluatedValue>>().Object,
             Mock.Of<INormalizationStatusPublisher>());
     }
 
-    private static ConsumeResult<ResourceKey, ResourcesAcquiredValue> BuildConsumeResult(string queryType)
+    private static ConsumeResult<string, ResourcesAcquiredValue> BuildConsumeResult(string queryType)
     {
         var headers = new Headers
         {
             new Header(NormalizationConstants.HeaderNames.CorrelationId, Encoding.UTF8.GetBytes(CorrelationId))
         };
 
-        return new ConsumeResult<ResourceKey, ResourcesAcquiredValue>
+        return new ConsumeResult<string, ResourcesAcquiredValue>
         {
             Topic = "ResourcesAcquired",
             Partition = new Partition(0),
             Offset = new Offset(0),
-            Message = new Message<ResourceKey, ResourcesAcquiredValue>
+            Message = new Message<string, ResourcesAcquiredValue>
             {
                 Headers = headers,
-                Key = new ResourceKey { FacilityId = FacilityId, PatientId = PatientId },
+                Key = KafkaKeys.ForPatient(FacilityId, PatientId),
                 Value = new ResourcesAcquiredValue
                 {
+                    FacilityId = FacilityId,
+                    PatientId = PatientId,
                     QueryType = queryType,
                     ReportableEvent = "Adhoc",
                     ScheduledReports = new List<ScheduledReport> { new() { ReportTrackingId = "tracking-1" } },

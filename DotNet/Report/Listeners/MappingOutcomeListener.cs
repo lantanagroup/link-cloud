@@ -22,24 +22,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LantanaGroup.Link.Report.Listeners;
 
-public class MappingOutcomeListener : KafkaListenerService<ResourceKey, MappingOutcomeEvaluatedValue>
+public class MappingOutcomeListener : KafkaListenerService<string, MappingOutcomeEvaluatedValue>
 {
     private readonly ILogger<MappingOutcomeListener> _logger;
-    private readonly IKafkaConsumerFactory<ResourceKey, MappingOutcomeEvaluatedValue> _consumerFactory;
+    private readonly IKafkaConsumerFactory<string, MappingOutcomeEvaluatedValue> _consumerFactory;
     private readonly ServiceInformation _serviceInformation;
-    private readonly IDeadLetterExceptionHandler<MappingOutcomeListener, ResourceKey, string> _consumeExceptionHandler;
-    private readonly IDeadLetterExceptionHandler<MappingOutcomeListener, ResourceKey, MappingOutcomeEvaluatedValue> _deadLetterExceptionHandler;
-    private readonly ITransientExceptionHandler<MappingOutcomeListener, ResourceKey, MappingOutcomeEvaluatedValue> _transientExceptionHandler;
+    private readonly IDeadLetterExceptionHandler<MappingOutcomeListener, string, string> _consumeExceptionHandler;
+    private readonly IDeadLetterExceptionHandler<MappingOutcomeListener, string, MappingOutcomeEvaluatedValue> _deadLetterExceptionHandler;
+    private readonly ITransientExceptionHandler<MappingOutcomeListener, string, MappingOutcomeEvaluatedValue> _transientExceptionHandler;
     private readonly IExceptionLogger<MappingOutcomeListener> _exceptionLogger;
     private readonly IServiceScopeFactory _serviceScopeFactory;
 
     public MappingOutcomeListener(
         ILogger<MappingOutcomeListener> logger,
-        IKafkaConsumerFactory<ResourceKey, MappingOutcomeEvaluatedValue> consumerFactory,
+        IKafkaConsumerFactory<string, MappingOutcomeEvaluatedValue> consumerFactory,
         ServiceInformation serviceInformation,
-        IDeadLetterExceptionHandler<MappingOutcomeListener, ResourceKey, string> consumeExceptionHandler,
-        IDeadLetterExceptionHandler<MappingOutcomeListener, ResourceKey, MappingOutcomeEvaluatedValue> deadLetterExceptionHandler,
-        ITransientExceptionHandler<MappingOutcomeListener, ResourceKey, MappingOutcomeEvaluatedValue> transientExceptionHandler,
+        IDeadLetterExceptionHandler<MappingOutcomeListener, string, string> consumeExceptionHandler,
+        IDeadLetterExceptionHandler<MappingOutcomeListener, string, MappingOutcomeEvaluatedValue> deadLetterExceptionHandler,
+        ITransientExceptionHandler<MappingOutcomeListener, string, MappingOutcomeEvaluatedValue> transientExceptionHandler,
         IExceptionLogger<MappingOutcomeListener> exceptionLogger,
         IServiceScopeFactory serviceScopeFactory)
         : base(logger, nameof(KafkaTopic.MappingOutcomeEvaluated))
@@ -65,7 +65,7 @@ public class MappingOutcomeListener : KafkaListenerService<ResourceKey, MappingO
     /// <summary>
     /// Creates the Report consumer for the MappingOutcomeEvaluated topic.
     /// </summary>
-    protected override IConsumer<ResourceKey, MappingOutcomeEvaluatedValue> CreateConsumer()
+    protected override IConsumer<string, MappingOutcomeEvaluatedValue> CreateConsumer()
     {
         return _consumerFactory.CreateConsumer(new ConsumerConfig
         {
@@ -77,7 +77,7 @@ public class MappingOutcomeListener : KafkaListenerService<ResourceKey, MappingO
     /// <summary>
     /// Consumes one message and hands it to the listener's message handling.
     /// </summary>
-    protected override async Task ConsumeOnceAsync(IConsumer<ResourceKey, MappingOutcomeEvaluatedValue> consumer,
+    protected override async Task ConsumeOnceAsync(IConsumer<string, MappingOutcomeEvaluatedValue> consumer,
                                                    CancellationToken cancellationToken)
     {
         await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
@@ -88,7 +88,7 @@ public class MappingOutcomeListener : KafkaListenerService<ResourceKey, MappingO
                     $"Received null message from topic '{nameof(KafkaTopic.MappingOutcomeEvaluated)}'.");
             }
 
-            var facilityId = result.Message.Key?.FacilityId ?? string.Empty;
+            var facilityId = KafkaIdentity.Facility(result.Message?.Value?.FacilityId, result.Message?.Key) ?? string.Empty;
 
             // Every branch below commits. An exception that escaped here would leave the message
             // uncommitted, to be consumed again after a restart or rebalance.
@@ -135,7 +135,7 @@ public class MappingOutcomeListener : KafkaListenerService<ResourceKey, MappingO
     /// <summary>
     /// Sends a record that could not be consumed to the error topic and commits its offset; logs anything else.
     /// </summary>
-    protected override Task HandleLoopErrorAsync(IConsumer<ResourceKey, MappingOutcomeEvaluatedValue> consumer,
+    protected override Task HandleLoopErrorAsync(IConsumer<string, MappingOutcomeEvaluatedValue> consumer,
                                                  Exception exception,
                                                  CancellationToken cancellationToken)
     {
@@ -153,19 +153,13 @@ public class MappingOutcomeListener : KafkaListenerService<ResourceKey, MappingO
             return Task.CompletedTask;
         }
 
-        string facilityId = string.Empty;
-        if (consumeException.ConsumerRecord?.Message?.Key != null)
+        string? keyText = null;
+        if (consumeException.ConsumerRecord?.Message?.Key is { Length: > 0 } keyBytes)
         {
-            try
-            {
-                var key = JsonSerializer.Deserialize<ResourceKey>(consumeException.ConsumerRecord.Message.Key);
-                facilityId = key?.FacilityId ?? string.Empty;
-            }
-            catch
-            {
-                // ignore
-            }
+            keyText = System.Text.Encoding.UTF8.GetString(keyBytes);
         }
+
+        var facilityId = KafkaIdentity.Facility(null, keyText) ?? string.Empty;
 
         _consumeExceptionHandler.HandleConsumeException(consumeException, facilityId);
 
@@ -176,7 +170,7 @@ public class MappingOutcomeListener : KafkaListenerService<ResourceKey, MappingO
     }
 
     private async Task ConsumeMessageAsync(
-        ConsumeResult<ResourceKey,MappingOutcomeEvaluatedValue> result, 
+        ConsumeResult<string,MappingOutcomeEvaluatedValue> result, 
         CancellationToken consumeCancellationToken)
     {
         using var scope = _serviceScopeFactory.CreateScope();
@@ -188,9 +182,12 @@ public class MappingOutcomeListener : KafkaListenerService<ResourceKey, MappingO
         // with a null Key, and dereferencing it would raise a NullReferenceException that the listener's
         // catch-all classifies as transient -- retrying a record that can never succeed. Malformed input
         // belongs in the dead letter topic, which is what the guard below routes it to.
-        var key = result.Message.Key;
-        var facilityId = key?.FacilityId;
-        var patientId = key?.PatientId.SplitReference();
+        var facilityId = KafkaIdentity.Facility(value?.FacilityId, result.Message.Key);
+        var patientId = KafkaIdentity.Patient(value?.PatientId, result.Message.Key);
+        if (!string.IsNullOrWhiteSpace(patientId))
+        {
+            patientId = patientId.SplitReference();
+        }
 
         if (string.IsNullOrWhiteSpace(facilityId) || string.IsNullOrWhiteSpace(patientId) || value is null)
         {

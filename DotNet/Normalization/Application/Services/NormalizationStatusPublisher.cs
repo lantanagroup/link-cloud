@@ -13,7 +13,7 @@ namespace LantanaGroup.Link.Normalization.Application.Services;
 
 public interface INormalizationStatusPublisher
 {
-    Task PublishAsync(ResourceKey? key, ResourcesAcquiredValue? value, Headers? sourceHeaders,
+    Task PublishAsync(string? key, ResourcesAcquiredValue? value, Headers? sourceHeaders,
         bool isSuccess, long? processingTime, string? errorMessage, CancellationToken cancellationToken);
 }
 
@@ -33,7 +33,7 @@ public sealed class NormalizationStatusPublisher(
         Partitioner = Partitioner.Murmur2Random
     };
 
-    public async Task PublishAsync(ResourceKey? key, ResourcesAcquiredValue? value, Headers? sourceHeaders,
+    public async Task PublishAsync(string? key, ResourcesAcquiredValue? value, Headers? sourceHeaders,
         bool isSuccess, long? processingTime, string? errorMessage, CancellationToken cancellationToken)
     {
         // Kafka allows null header values. Malformed correlation headers must not interrupt
@@ -51,7 +51,8 @@ public sealed class NormalizationStatusPublisher(
         else
             return; // An unknown phase cannot identify a completed/failed normalization stage.
 
-        if (string.IsNullOrWhiteSpace(key?.PatientId) || string.IsNullOrWhiteSpace(correlationId))
+        var patientId = KafkaIdentity.Patient(value?.PatientId, key);
+        if (string.IsNullOrWhiteSpace(patientId) || string.IsNullOrWhiteSpace(correlationId))
             return; // Malformed messages still dead-letter, but cannot produce a valid patient event.
 
         var timestamp = timeProvider.GetUtcNow();
@@ -87,12 +88,12 @@ public sealed class NormalizationStatusPublisher(
             KafkaHeaderHelper.CopyMetricsMode(sourceHeaders, headers);
             var message = new Message<ReportStatusUpdatedKey, ReportStatusUpdatedValue>
             {
-                Key = new ReportStatusUpdatedKey { ReportId = reportId!, PatientId = key.PatientId },
+                Key = new ReportStatusUpdatedKey { ReportId = reportId!, PatientId = patientId },
                 Headers = headers,
                 Value = new ReportStatusUpdatedValue
                 {
                     ReportScheduleId = reportId!,
-                    PatientId = key.PatientId,
+                    PatientId = patientId,
                     Status = status,
                     IsSuccess = isSuccess,
                     ProcessingTime = processingTime,
@@ -110,7 +111,7 @@ public sealed class NormalizationStatusPublisher(
             {
                 // As with Submission, a failed diagnostic send must not prevent terminal cleanup.
                 logger.LogError(ex, "Failed to publish normalization failure for report {ReportId}, patient {PatientId}.",
-                    reportId.SanitizeForLog(), key.PatientId.SanitizeForLog());
+                    reportId.SanitizeForLog(), patientId.SanitizeForLog());
             }
         }
     }

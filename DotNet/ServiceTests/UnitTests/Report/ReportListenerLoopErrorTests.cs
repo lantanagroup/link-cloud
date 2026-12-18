@@ -229,21 +229,21 @@ public class ReportListenerLoopErrorTests
     [Fact]
     public async Task MeasureReportGenerated_RecordCannotBeConsumed_DeadLettersItWithoutAFacility()
     {
-        using var consumer = new ScriptedConsumer<Null, MeasureReportGeneratedValue>();
+        using var consumer = new ScriptedConsumer<string, MeasureReportGeneratedValue>();
         var deadLetter = new Mock<IDeadLetterExceptionHandler<MeasureReportGeneratedListener,
-                                                               Null,
+                                                               string,
                                                                MeasureReportGeneratedValue>>();
-        var undeserializable = WithFacilityHeader<Null, MeasureReportGeneratedValue>("MeasureReportGenerated", 8);
+        var undeserializable = WithFacilityHeader<string, MeasureReportGeneratedValue>("MeasureReportGenerated", 8);
         consumer.ThenThrow(undeserializable);
         var scopeFactory = Mock.Of<IServiceScopeFactory>();
         var listener = new MeasureReportGeneratedListener(
             Mock.Of<ILogger<MeasureReportGeneratedListener>>(),
             Factory(consumer),
-            Mock.Of<ITransientExceptionHandler<MeasureReportGeneratedListener, Null, MeasureReportGeneratedValue>>(),
+            Mock.Of<ITransientExceptionHandler<MeasureReportGeneratedListener, string, MeasureReportGeneratedValue>>(),
             deadLetter.Object,
             scopeFactory,
             Report,
-            new ReadyForValidationProducer(Mock.Of<IProducer<ReadyForValidationKey, ReadyForValidationValue>>(),
+            new ReadyForValidationProducer(Mock.Of<IProducer<string, ReadyForValidationValue>>(),
                                            scopeFactory,
                                            Mock.Of<ILogger<ReadyForValidationProducer>>()),
             Mock.Of<IExceptionLogger<MeasureReportGeneratedListener>>());
@@ -257,10 +257,10 @@ public class ReportListenerLoopErrorTests
     [Fact]
     public async Task MappingOutcome_RecordCannotBeConsumed_DeadLettersItForTheKeyFacility()
     {
-        using var consumer = new ScriptedConsumer<ResourceKey, MappingOutcomeEvaluatedValue>();
-        var consumeHandler = new Mock<IDeadLetterExceptionHandler<MappingOutcomeListener, ResourceKey, string>>();
+        using var consumer = new ScriptedConsumer<string, MappingOutcomeEvaluatedValue>();
+        var consumeHandler = new Mock<IDeadLetterExceptionHandler<MappingOutcomeListener, string, string>>();
         var key = JsonSerializer.SerializeToUtf8Bytes(new ResourceKey { FacilityId = FacilityId });
-        var undeserializable = ScriptedConsumer<ResourceKey, MappingOutcomeEvaluatedValue>
+        var undeserializable = ScriptedConsumer<string, MappingOutcomeEvaluatedValue>
             .UndeserializableRecord("MappingOutcomeEvaluated", 9, key);
         consumer.ThenThrow(undeserializable);
 
@@ -273,13 +273,13 @@ public class ReportListenerLoopErrorTests
     [Fact]
     public async Task MappingOutcome_CancellationNotFromShutdown_IgnoresItAndConsumesAgain()
     {
-        using var consumer = new ScriptedConsumer<ResourceKey, MappingOutcomeEvaluatedValue>();
+        using var consumer = new ScriptedConsumer<string, MappingOutcomeEvaluatedValue>();
         var exceptionLogger = new Mock<IExceptionLogger<MappingOutcomeListener>>();
         consumer.ThenThrow(new OperationCanceledException());
 
         await consumer.RunAsync(CreateMappingOutcomeListener(
             consumer,
-            Mock.Of<IDeadLetterExceptionHandler<MappingOutcomeListener, ResourceKey, string>>(),
+            Mock.Of<IDeadLetterExceptionHandler<MappingOutcomeListener, string, string>>(),
             exceptionLogger.Object));
 
         exceptionLogger.Verify(logger => logger.Handle(It.IsAny<Exception>(),
@@ -328,8 +328,8 @@ public class ReportListenerLoopErrorTests
     }
 
     private static MappingOutcomeListener CreateMappingOutcomeListener(
-        ScriptedConsumer<ResourceKey, MappingOutcomeEvaluatedValue> consumer,
-        IDeadLetterExceptionHandler<MappingOutcomeListener, ResourceKey, string> consumeHandler,
+        ScriptedConsumer<string, MappingOutcomeEvaluatedValue> consumer,
+        IDeadLetterExceptionHandler<MappingOutcomeListener, string, string> consumeHandler,
         IExceptionLogger<MappingOutcomeListener>? exceptionLogger = null)
     {
         return new MappingOutcomeListener(
@@ -337,8 +337,8 @@ public class ReportListenerLoopErrorTests
             Factory(consumer),
             Report,
             consumeHandler,
-            Mock.Of<IDeadLetterExceptionHandler<MappingOutcomeListener, ResourceKey, MappingOutcomeEvaluatedValue>>(),
-            Mock.Of<ITransientExceptionHandler<MappingOutcomeListener, ResourceKey, MappingOutcomeEvaluatedValue>>(),
+            Mock.Of<IDeadLetterExceptionHandler<MappingOutcomeListener, string, MappingOutcomeEvaluatedValue>>(),
+            Mock.Of<ITransientExceptionHandler<MappingOutcomeListener, string, MappingOutcomeEvaluatedValue>>(),
             exceptionLogger ?? Mock.Of<IExceptionLogger<MappingOutcomeListener>>(),
             Mock.Of<IServiceScopeFactory>());
     }

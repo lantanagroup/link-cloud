@@ -87,16 +87,7 @@ public class ResourcesAcquiredRetryDeadLetterHandler : DeadLetterExceptionHandle
 
         // RetryListener runs its consume callback on a background thread with no synchronization
         // context, so blocking here cannot deadlock. PurgeAsync does not throw.
-        ResourceKey? key = null;
-        try
-        {
-            if (!string.IsNullOrWhiteSpace(consumeResult.Message.Key))
-                key = JsonSerializer.Deserialize<ResourceKey>(consumeResult.Message.Key, DeserializerOptions);
-        }
-        catch (JsonException)
-        {
-            // Invalid keys cannot identify a patient, but must still release their resource cache.
-        }
+        var key = consumeResult.Message.Key;
 
         var error = consumeResult.Message.Headers.TryGetLastBytes(KafkaConstants.HeaderConstants.RetryExceptionMessage, out var bytes)
             && bytes is not null

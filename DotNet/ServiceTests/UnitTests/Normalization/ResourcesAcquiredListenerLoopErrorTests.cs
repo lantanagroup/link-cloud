@@ -31,15 +31,15 @@ public class ResourcesAcquiredListenerLoopErrorTests
     private const string FacilityId = "facility-a";
 
     private readonly CapturingLogger<ResourcesAcquiredListener> _logger = new();
-    private readonly Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, string>> _consumeHandler =
+    private readonly Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, string, string>> _consumeHandler =
         new();
 
     [Fact]
     public async Task ExecuteAsync_RecordCannotBeConsumed_DeadLettersItForTheKeyFacilityAndCommitsItsOwnOffset()
     {
-        using var consumer = new ScriptedConsumer<ResourceKey, ResourcesAcquiredValue>();
+        using var consumer = new ScriptedConsumer<string, ResourcesAcquiredValue>();
         var key = JsonSerializer.SerializeToUtf8Bytes(new ResourceKey { FacilityId = FacilityId });
-        var undeserializable = ScriptedConsumer<ResourceKey, ResourcesAcquiredValue>
+        var undeserializable = ScriptedConsumer<string, ResourcesAcquiredValue>
             .UndeserializableRecord("ResourcesAcquired", 2, key);
         consumer.ThenThrow(undeserializable);
 
@@ -55,7 +55,7 @@ public class ResourcesAcquiredListenerLoopErrorTests
     [Fact]
     public async Task ExecuteAsync_CancellationNotFromShutdown_IgnoresItAndConsumesAgain()
     {
-        using var consumer = new ScriptedConsumer<ResourceKey, ResourcesAcquiredValue>();
+        using var consumer = new ScriptedConsumer<string, ResourcesAcquiredValue>();
         consumer.ThenThrow(new OperationCanceledException());
 
         await consumer.RunAsync(CreateListener(consumer));
@@ -67,7 +67,7 @@ public class ResourcesAcquiredListenerLoopErrorTests
     [Fact]
     public async Task ExecuteAsync_ClientError_LogsItAndConsumesAgain()
     {
-        using var consumer = new ScriptedConsumer<ResourceKey, ResourcesAcquiredValue>();
+        using var consumer = new ScriptedConsumer<string, ResourcesAcquiredValue>();
         consumer.ThenThrow(new KafkaException(new Error(ErrorCode.Local_Transport, "broker gone")));
 
         await consumer.RunAsync(CreateListener(consumer));
@@ -77,12 +77,12 @@ public class ResourcesAcquiredListenerLoopErrorTests
         consumer.Mock.Verify(mock => mock.Consume(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 
-    private ResourcesAcquiredListener CreateListener(ScriptedConsumer<ResourceKey, ResourcesAcquiredValue> consumer)
+    private ResourcesAcquiredListener CreateListener(ScriptedConsumer<string, ResourcesAcquiredValue> consumer)
     {
-        var factory = new Mock<IKafkaConsumerFactory<ResourceKey, ResourcesAcquiredValue>>();
+        var factory = new Mock<IKafkaConsumerFactory<string, ResourcesAcquiredValue>>();
         factory
             .Setup(mock => mock.CreateConsumer(It.IsAny<ConsumerConfig>(),
-                                               It.IsAny<IDeserializer<ResourceKey>>(),
+                                               It.IsAny<IDeserializer<string>>(),
                                                It.IsAny<IDeserializer<ResourcesAcquiredValue>>()))
             .Returns(consumer.Mock.Object);
         var codeMaps = new CodeMapOperationService(Mock.Of<ILogger<CodeMapOperationService>>());
@@ -93,10 +93,10 @@ public class ResourcesAcquiredListenerLoopErrorTests
             Mock.Of<IServiceScopeFactory>(),
             factory.Object,
             _consumeHandler.Object,
-            Mock.Of<IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>>(),
-            Mock.Of<ITransientExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>>(),
+            Mock.Of<IDeadLetterExceptionHandler<ResourcesAcquiredListener, string, ResourcesAcquiredValue>>(),
+            Mock.Of<ITransientExceptionHandler<ResourcesAcquiredListener, string, ResourcesAcquiredValue>>(),
             Mock.Of<INormalizationServiceMetrics>(),
-            Mock.Of<IProducer<ResourceKey, ResourcesNormalizedValue>>(),
+            Mock.Of<IProducer<string, ResourcesNormalizedValue>>(),
             new CopyPropertyOperationService(Mock.Of<ILogger<CopyPropertyOperationService>>()),
             codeMaps,
             new HSLOCMapOperationService(Mock.Of<ILogger<HSLOCMapOperationService>>(), codeMaps),
@@ -108,7 +108,7 @@ public class ResourcesAcquiredListenerLoopErrorTests
             Mock.Of<IResourceCache>(),
             Mock.Of<IResourceCachePurger>(),
             Mock.Of<IOptionsMonitor<TelemetrySettings>>(),
-            Mock.Of<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>>(),
+            Mock.Of<IProducer<string, MappingOutcomeEvaluatedValue>>(),
             Mock.Of<INormalizationStatusPublisher>());
     }
 }

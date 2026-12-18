@@ -34,14 +34,14 @@ using LantanaGroup.Link.Normalization.Domain.Managers;
 
 namespace LantanaGroup.Link.Normalization.Listeners;
 
-public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, ResourcesAcquiredValue>
+public class ResourcesAcquiredListener : KafkaListenerService<string, ResourcesAcquiredValue>
 {
     private readonly ILogger<ResourcesAcquiredListener> _logger;
-    private readonly IKafkaConsumerFactory<ResourceKey, ResourcesAcquiredValue> _consumerFactory;
-    private readonly IProducer<ResourceKey, ResourcesNormalizedValue> _producer;
-    private readonly IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, string> _consumeExceptionHandler;
-    private readonly IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue> _deadLetterExceptionHandler;
-    private readonly ITransientExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue> _transientExceptionHandler;
+    private readonly IKafkaConsumerFactory<string, ResourcesAcquiredValue> _consumerFactory;
+    private readonly IProducer<string, ResourcesNormalizedValue> _producer;
+    private readonly IDeadLetterExceptionHandler<ResourcesAcquiredListener, string, string> _consumeExceptionHandler;
+    private readonly IDeadLetterExceptionHandler<ResourcesAcquiredListener, string, ResourcesAcquiredValue> _deadLetterExceptionHandler;
+    private readonly ITransientExceptionHandler<ResourcesAcquiredListener, string, ResourcesAcquiredValue> _transientExceptionHandler;
     private readonly INormalizationServiceMetrics _metrics;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ServiceInformation _serviceInformation;
@@ -56,19 +56,19 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
     private readonly IResourceCache _resourceCache;
     private readonly IResourceCachePurger _resourceCachePurger;
     private readonly IOptionsMonitor<TelemetrySettings> _telemetrySettings;
-    private readonly IProducer<ResourceKey, MappingOutcomeEvaluatedValue> _mappingOutcomeProducer;
+    private readonly IProducer<string, MappingOutcomeEvaluatedValue> _mappingOutcomeProducer;
     private readonly INormalizationStatusPublisher _statusPublisher;
 
     public ResourcesAcquiredListener(
         ILogger<ResourcesAcquiredListener> logger,
         ServiceInformation serviceInformation,
         IServiceScopeFactory scopeFactory,
-        IKafkaConsumerFactory<ResourceKey, ResourcesAcquiredValue> consumerFactory,
-        IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, string> consumeExceptionHandler,
-        IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue> deadLetterExceptionHandler,
-        ITransientExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue> transientExceptionHandler,
+        IKafkaConsumerFactory<string, ResourcesAcquiredValue> consumerFactory,
+        IDeadLetterExceptionHandler<ResourcesAcquiredListener, string, string> consumeExceptionHandler,
+        IDeadLetterExceptionHandler<ResourcesAcquiredListener, string, ResourcesAcquiredValue> deadLetterExceptionHandler,
+        ITransientExceptionHandler<ResourcesAcquiredListener, string, ResourcesAcquiredValue> transientExceptionHandler,
         INormalizationServiceMetrics metrics,
-        IProducer<ResourceKey, ResourcesNormalizedValue> producer,
+        IProducer<string, ResourcesNormalizedValue> producer,
         CopyPropertyOperationService copyPropertyOperationService,
         CodeMapOperationService codeMapOperationService,
         HSLOCMapOperationService hslocMapOperationService,
@@ -79,7 +79,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         IResourceCache resourceCache,
         IResourceCachePurger resourceCachePurger,
         IOptionsMonitor<TelemetrySettings> telemetrySettings,
-        IProducer<ResourceKey, MappingOutcomeEvaluatedValue> mappingOutcomeProducer,
+        IProducer<string, MappingOutcomeEvaluatedValue> mappingOutcomeProducer,
         INormalizationStatusPublisher statusPublisher)
         : base(logger, nameof(KafkaTopic.ResourcesAcquired))
     {
@@ -118,7 +118,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
     /// <summary>
     /// Creates the consumer for the ResourcesAcquired topic.
     /// </summary>
-    protected override IConsumer<ResourceKey, ResourcesAcquiredValue> CreateConsumer()
+    protected override IConsumer<string, ResourcesAcquiredValue> CreateConsumer()
     {
         return _consumerFactory.CreateConsumer(new ConsumerConfig
         {
@@ -130,7 +130,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
     /// <summary>
     /// Consumes one ResourcesAcquired event, normalizes its resources, and commits it.
     /// </summary>
-    protected override async Task ConsumeOnceAsync(IConsumer<ResourceKey, ResourcesAcquiredValue> consumer,
+    protected override async Task ConsumeOnceAsync(IConsumer<string, ResourcesAcquiredValue> consumer,
                                                    CancellationToken cancellationToken)
     {
         await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
@@ -151,7 +151,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
     /// Sends a record that could not be consumed to the error topic and commits its offset; the base class handles
     /// anything else.
     /// </summary>
-    protected override Task HandleLoopErrorAsync(IConsumer<ResourceKey, ResourcesAcquiredValue> consumer,
+    protected override Task HandleLoopErrorAsync(IConsumer<string, ResourcesAcquiredValue> consumer,
                                                  Exception exception,
                                                  CancellationToken cancellationToken)
     {
@@ -166,20 +166,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
             return base.HandleLoopErrorAsync(consumer, exception, cancellationToken);
         }
 
-        string facilityId = string.Empty;
-        if (consumeException.ConsumerRecord?.Message?.Key != null)
-        {
-            try
-            {
-                var key = JsonSerializer.Deserialize<ResourceKey>(consumeException.ConsumerRecord.Message.Key);
-                facilityId = key?.FacilityId ?? string.Empty;
-            }
-            catch
-            {
-                // ignore
-            }
-        }
-
+        var facilityId = FacilityIdFromConsumeException(consumeException);
         _consumeExceptionHandler.HandleConsumeException(consumeException, facilityId);
 
         TopicPartitionOffset? offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
@@ -202,7 +189,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
     /// Separate from the consume loop (which owns only the offset commit) so that the failure routing —
     /// in particular which failures release the resource cache — is directly testable.
     /// </remarks>
-    public async Task ConsumeMessageAsync(ConsumeResult<ResourceKey, ResourcesAcquiredValue> result, CancellationToken consumeCancellationToken)
+    public async Task ConsumeMessageAsync(ConsumeResult<string, ResourcesAcquiredValue> result, CancellationToken consumeCancellationToken)
     {
         var stopwatch = Stopwatch.StartNew();
         try
@@ -213,7 +200,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         {
             await _statusPublisher.PublishAsync(result.Message.Key, result.Message.Value, result.Message.Headers,
                 false, stopwatch.ElapsedMilliseconds, ex.Message, consumeCancellationToken);
-            _deadLetterExceptionHandler.HandleException(result, ex, result.Message.Key?.FacilityId ?? string.Empty);
+            _deadLetterExceptionHandler.HandleException(result, ex, FacilityIdOf(result.Message));
 
             // Terminal failure: the message is on ResourcesAcquired-Error and will never be normalized,
             // so release its acquisition keys and the {correlationId} key normalization was writing.
@@ -225,7 +212,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         }
         catch (TransientException ex)
         {
-            _transientExceptionHandler.HandleException(result, ex, result.Message.Key?.FacilityId ?? string.Empty);
+            _transientExceptionHandler.HandleException(result, ex, FacilityIdOf(result.Message));
         }
         catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
         {
@@ -233,27 +220,27 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Failed to process ResourceAcquired event for facility {FacilityId}.", result?.Message.Key?.FacilityId?.SanitizeForLog());
+            _logger.LogError(ex, "Failed to process ResourceAcquired event for facility {FacilityId}.", FacilityIdOf(result?.Message).SanitizeForLog());
 
-            _transientExceptionHandler.HandleException(result, new TransientException("Normalization Exception thrown: " + ex.Message, ex), result.Message.Key?.FacilityId ?? string.Empty);
+            _transientExceptionHandler.HandleException(result, new TransientException("Normalization Exception thrown: " + ex.Message, ex), FacilityIdOf(result.Message));
         }
     }
 
-    public async Task ProcessMessageAsync(ConsumeResult<ResourceKey, ResourcesAcquiredValue> result, CancellationToken cancellationToken)
+    public async Task ProcessMessageAsync(ConsumeResult<string, ResourcesAcquiredValue> result, CancellationToken cancellationToken)
     {
         ValidateResourcesAcquiredEvent(result, out string correlationId);
         var stopwatch = Stopwatch.StartNew();
 
         using var duration = _metrics.MeasureNormalizationDuration(
         [
-            new KeyValuePair<string, object?>(DiagnosticNames.FacilityId, result.Message.Key.FacilityId),
+            new KeyValuePair<string, object?>(DiagnosticNames.FacilityId, FacilityIdOf(result.Message)),
             new KeyValuePair<string, object?>(DiagnosticNames.Phase, DiagnosticNames.NormalizePhase(result.Message.Value.QueryType))
         ]);
         using var scope = _scopeFactory.CreateScope();
         var abortRegistry = scope.ServiceProvider.GetService<IPipelineAbortRegistry>();
         if (abortRegistry != null)
         {
-            var facilityId = result.Message.Key.FacilityId;
+            var facilityId = FacilityIdOf(result.Message);
             if (await abortRegistry.IsAbortedAsync(facilityId, reportId: null, cancellationToken))
             {
                 _logger.LogDebug(
@@ -298,11 +285,11 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
             resourceCache,
             result.Message.Value.QueryType,
             correlationId,
-            result.Message.Key.FacilityId,
+            FacilityIdOf(result.Message),
             cancellationToken);
 
         await RegisterConfiguredCodeMapsAsync(
-            scope, result.Message.Key.FacilityId, mappingOutcomes, cancellationToken);
+            scope, FacilityIdOf(result.Message), mappingOutcomes, cancellationToken);
 
         foreach (var cacheKey in cacheKeys)
         {
@@ -313,7 +300,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
 
                 var sequences = await operationSequenceQueries.Search(new OperationSequenceSearchModel()
                 {
-                    FacilityId = result.Message.Key.FacilityId,
+                    FacilityId = FacilityIdOf(result.Message),
                     ResourceType = resourceType.ToString()
                 }, cancellationToken: cancellationToken);
 
@@ -333,7 +320,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                             "ResourcesAcquired for FacilityId={FacilityId}, CorrelationId={CorrelationId}, QueryType={QueryType} "
                             + "lists cache key {CacheKey} first, and it is empty while the correlation entry is populated. "
                             + "Treating the message as already normalized and acknowledging it without producing again.",
-                            result.Message.Key.FacilityId.SanitizeForLog(),
+                            FacilityIdOf(result.Message).SanitizeForLog(),
                             correlationId.SanitizeForLog(),
                             result.Message.Value.QueryType.SanitizeForLog(),
                             cacheKey.SanitizeForLog());
@@ -350,14 +337,14 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                     // cached (org-map filter, Encounter strip, etc.).
                     throw new DeadLetterException(
                         $"Resource cache key '{cacheKey.SanitizeForLog()}' was listed on ResourcesAcquired but contained no resources. " +
-                        $"FacilityId={result.Message.Key.FacilityId.SanitizeForLog()}.");
+                        $"FacilityId={FacilityIdOf(result.Message).SanitizeForLog()}.");
                 }
 
                 normalizedResources += resources.Count;
 
                 if (sequences == null || sequences.Count == 0)
                 {
-                    _logger.LogDebug("No operation sequences configured for {FacilityId}/{ResourceType}. Passing resource through without normalization.", result.Message.Key.FacilityId.SanitizeForLog(), resourceType.ToString().SanitizeForLog());
+                    _logger.LogDebug("No operation sequences configured for {FacilityId}/{ResourceType}. Passing resource through without normalization.", FacilityIdOf(result.Message).SanitizeForLog(), resourceType.ToString().SanitizeForLog());
                 }
                 else
                 {
@@ -378,7 +365,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
 
                             if(dbEntity != null && dbEntity.IsDisabled)
                             {
-                                _logger.LogDebug("Skipping disabled operation {OperationType} ({OperationName}) for {FacilityId}/{ResourceType}/{ResourceId}.", dbEntity.OperationType, dbEntity.Name.SanitizeForLog(), result.Message.Key.FacilityId.SanitizeForLog(), resource.TypeName.SanitizeForLog(), resource.Id.SanitizeForLog());
+                                _logger.LogDebug("Skipping disabled operation {OperationType} ({OperationName}) for {FacilityId}/{ResourceType}/{ResourceId}.", dbEntity.OperationType, dbEntity.Name.SanitizeForLog(), FacilityIdOf(result.Message).SanitizeForLog(), resource.TypeName.SanitizeForLog(), resource.Id.SanitizeForLog());
                                 continue;
                             }
 
@@ -409,14 +396,14 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                                 if (operationResult.SuccessCode == OperationStatus.Success)
                                 {
                                     _metrics.IncrementResourceChangedCounter(
-                                        BuildResourceChangedTags(result.Message.Key.FacilityId, correlationId, result.Message.Key.PatientId, resource.TypeName, operation.OperationType.ToString()),
+                                        BuildResourceChangedTags(FacilityIdOf(result.Message), correlationId, PatientIdOf(result.Message), resource.TypeName, operation.OperationType.ToString()),
                                         operationResult.SuccessCode == OperationStatus.Success);
                                 }
                                 
                                 if(operation.OperationType == OperationType.HSLOCMap)
                                 {
-                                    _logger.LogDebug("HSLOCMap operation produced {CodeMappingCount} code mappings for {FacilityId}/{ResourceType}/{ResourceId}.", operationResult.CodeMapping?.Count ?? 0, result.Message.Key.FacilityId.SanitizeForLog(), resource.TypeName.SanitizeForLog(), resource.Id.SanitizeForLog());
-                                    hslocMappingResults.AddRange(BuildHSLOCMappingResults(result.Message.Key.FacilityId, resource, operationResult));
+                                    _logger.LogDebug("HSLOCMap operation produced {CodeMappingCount} code mappings for {FacilityId}/{ResourceType}/{ResourceId}.", operationResult.CodeMapping?.Count ?? 0, FacilityIdOf(result.Message).SanitizeForLog(), resource.TypeName.SanitizeForLog(), resource.Id.SanitizeForLog());
+                                    hslocMappingResults.AddRange(BuildHSLOCMappingResults(FacilityIdOf(result.Message), resource, operationResult));
                                 }
                             }
                             else
@@ -428,7 +415,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                                     mappingOutcomes.AddFailure(codeMapOperation); 
                                 }
 
-                                _logger.LogWarning("Normalization Operation Failed ({FacilityId}, {CorrelationId}, {OperationType}): {ErrorMessage}", result.Message.Key.FacilityId.SanitizeForLog(), correlationId.SanitizeForLog(), operation.OperationType.ToString().SanitizeForLog(), operationResult?.ErrorMessage?.SanitizeForLog() ?? "No Operation Result Error result");
+                                _logger.LogWarning("Normalization Operation Failed ({FacilityId}, {CorrelationId}, {OperationType}): {ErrorMessage}", FacilityIdOf(result.Message).SanitizeForLog(), correlationId.SanitizeForLog(), operation.OperationType.ToString().SanitizeForLog(), operationResult?.ErrorMessage?.SanitizeForLog() ?? "No Operation Result Error result");
                             }
                         }
 
@@ -442,8 +429,8 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                             // Automation validators query Loki for this marker and parse
                             // FacilityId/ResourceType/ResourceId/Steps from the rendered line.
                             "[NormalizationExecutionSummary] FacilityId={FacilityId}, PatientId={PatientId}, CorrelationId={CorrelationId}, ReportTrackingId={ReportTrackingId}, ResourceType={ResourceType}, ResourceId={ResourceId}, Steps=[{Steps}]",
-                            result.Message.Key.FacilityId.SanitizeForLog(),
-                            result.Message.Key.PatientId.SanitizeForLog(),
+                            FacilityIdOf(result.Message).SanitizeForLog(),
+                            PatientIdOf(result.Message).SanitizeForLog(),
                             correlationId.SanitizeForLog(),
                             reportTrackingId.SanitizeForLog(),
                             resource.TypeName.SanitizeForLog(),
@@ -453,7 +440,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
 
                     try{
                         var facilityLocationLocalCodeMappingManager = scope.ServiceProvider.GetRequiredService<IFacilityLocationLocalCodeMappingManager>();
-                        await facilityLocationLocalCodeMappingManager.UpdateFacilityLocationLocalCodeMappings(result.Message.Key.FacilityId, hslocMappingResults, cancellationToken);
+                        await facilityLocationLocalCodeMappingManager.UpdateFacilityLocationLocalCodeMappings(FacilityIdOf(result.Message), hslocMappingResults, cancellationToken);
                     }
                     catch (OperationCanceledException)
                     {
@@ -464,7 +451,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                         _logger.LogError(
                             exception,
                             "Failed to save HSLOC map results for FacilityId={FacilityId}, CorrelationId={CorrelationId}.",
-                            result.Message.Key.FacilityId.SanitizeForLog(),
+                            FacilityIdOf(result.Message).SanitizeForLog(),
                             correlationId.SanitizeForLog());
 
                         throw new TransientException("Failed to save HSLOC map results.", exception);
@@ -480,7 +467,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         {
             _logger.LogInformation(
                 "ResourcesAcquired listed no cache keys for FacilityId={FacilityId}, CorrelationId={CorrelationId}. Producing ResourcesNormalized so the pipeline can complete.",
-                result.Message.Key.FacilityId.SanitizeForLog(),
+                FacilityIdOf(result.Message).SanitizeForLog(),
                 correlationId.SanitizeForLog());
         }
 
@@ -500,8 +487,9 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         await _statusPublisher.PublishAsync(result.Message.Key, result.Message.Value, result.Message.Headers,
             true, stopwatch.ElapsedMilliseconds, null, cancellationToken);
 
-        await ProduceResourcesNormalizedMessage(result, result.Message.Key.FacilityId, correlationId, cancellationToken);
-        await RecordReportActivityAsync(scope, result.Message.Value, result.Message.Key.FacilityId, correlationId, normalizedResources, failedOperations, cancellationToken);
+        var normalizedFacilityId = FacilityIdOf(result.Message);
+        await ProduceResourcesNormalizedMessage(result, normalizedFacilityId, correlationId, cancellationToken);
+        await RecordReportActivityAsync(scope, result.Message.Value, normalizedFacilityId, correlationId, normalizedResources, failedOperations, cancellationToken);
 
         // Deliberately after ResourcesNormalized. A ResourcesNormalized failure throws, so the whole
         // ResourcesAcquired message is redelivered and reprocessed; produced first, the outcome would
@@ -514,8 +502,8 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         // this still reports them with zero counts, which is what separates "nothing reached the map"
         // from "no map is configured".
         await ProduceMappingOutcomeEvaluatedMessage(
-            result.Message.Key.FacilityId,
-            result.Message.Key.PatientId,
+            FacilityIdOf(result.Message),
+            PatientIdOf(result.Message),
             correlationId,
             result.Message.Value,
             mappingOutcomes,
@@ -690,16 +678,16 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         return hslocMappingResults;
     }
 
-    private void ValidateResourcesAcquiredEvent(ConsumeResult<ResourceKey, ResourcesAcquiredValue>? message, out string correlationId)
+    private void ValidateResourcesAcquiredEvent(ConsumeResult<string, ResourcesAcquiredValue>? message, out string correlationId)
     {
         if (message == null || message.Message == null)
         {
             throw new DeadLetterException("Event is null");
         }
 
-        if (message.Message.Key == null || string.IsNullOrWhiteSpace(message.Message.Key.FacilityId) || string.IsNullOrWhiteSpace(message.Message.Key.PatientId))
+        if (string.IsNullOrWhiteSpace(FacilityIdOf(message.Message)) || string.IsNullOrWhiteSpace(PatientIdOf(message.Message)))
         {
-            throw new DeadLetterException("Malformed key in the event. Facility Id and Patient Id are required.");
+            throw new DeadLetterException("Malformed message. Facility Id and Patient Id are required.");
         }
 
         if (string.IsNullOrWhiteSpace(message.Message.Value?.QueryType))
@@ -750,7 +738,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         return tags;
     }
 
-    private async Task ProduceResourcesNormalizedMessage(ConsumeResult<ResourceKey, ResourcesAcquiredValue>? message, string facilityId, string correlationId, CancellationToken cancellationToken = default)
+    private async Task ProduceResourcesNormalizedMessage(ConsumeResult<string, ResourcesAcquiredValue>? message, string facilityId, string correlationId, CancellationToken cancellationToken = default)
     {
         var headers = new Headers
         {
@@ -760,6 +748,8 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
 
         var resourceNormalizedMessage = new ResourcesNormalizedValue
         {
+            FacilityId = facilityId,
+            PatientId = PatientIdOf(message.Message),
             QueryType = message.Message.Value.QueryType,
             ScheduledReports = message.Message.Value.ScheduledReports,
             ReportableEvent = message.Message.Value.ReportableEvent,
@@ -768,9 +758,9 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
             // removes it from the contract in both runtimes.
             CacheKey = correlationId
         };
-        Message<ResourceKey, ResourcesNormalizedValue> produceMessage = new Message<ResourceKey, ResourcesNormalizedValue>
+        Message<string, ResourcesNormalizedValue> produceMessage = new Message<string, ResourcesNormalizedValue>
         {
-            Key = message.Message.Key,
+            Key = KafkaKeys.ForPatient(facilityId, PatientIdOf(message.Message)),
             Headers = headers,
             Value = resourceNormalizedMessage
         };
@@ -779,7 +769,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         {
             await _producer.ProduceAsync(KafkaTopic.ResourcesNormalized.ToString(), produceMessage, cancellationToken);
         }
-        catch (ProduceException<ResourceKey, ResourcesNormalizedValue> ex)
+        catch (ProduceException<string, ResourcesNormalizedValue> ex)
         {
             _logger.LogError(ex, "Failed to produce ResourceNormalized message. FacilityId: {FacilityId}, CorrelationId: {CorrelationId}, ResourceAcquired Partition: {Partition}, ResourceAcquired Offset: {Offset}", facilityId.SanitizeForLog(), correlationId.SanitizeForLog(), message.Partition.Value, message.Offset.Value);
             throw new TransientException($"Failed to produce ResourcesNormalized message: {ex.Message}", ex);
@@ -973,6 +963,8 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         var outcomes = mappingOutcomes.BuildAll().ToList();
         var value = new MappingOutcomeEvaluatedValue
         {
+            FacilityId = facilityId,
+            PatientId = patientId,
             Source = MappingOutcomeSource.Normalization,
             ScheduledReports = acquiredValue.ScheduledReports,
             CodeMapOutcomes = outcomes,
@@ -999,13 +991,9 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         try
         {
             await _mappingOutcomeProducer.ProduceAsync(KafkaTopic.MappingOutcomeEvaluated.ToString(),
-                new Message<ResourceKey, MappingOutcomeEvaluatedValue>
+                new Message<string, MappingOutcomeEvaluatedValue>
                 {
-                    Key = new ResourceKey
-                    {
-                        FacilityId = facilityId ?? string.Empty,
-                        PatientId = patientId ?? string.Empty
-                    },
+                    Key = KafkaKeys.ForPatient(facilityId, patientId),
                     Headers = headers,
                     Value = value
                 }, cancellationToken);
@@ -1020,7 +1008,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         }
     }
 
-    private string ExtractCorrelationId(Message<ResourceKey, ResourcesAcquiredValue> message)
+    private string ExtractCorrelationId(Message<string, ResourcesAcquiredValue> message)
     {
         var cIBytes = message.Headers.FirstOrDefault(x => x.Key == NormalizationConstants.HeaderNames.CorrelationId)?.GetValueBytes();
 
@@ -1030,5 +1018,40 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         var correlationId = Encoding.UTF8.GetString(cIBytes);
 
         return correlationId;
+    }
+
+    private static string FacilityIdOf(Message<string, ResourcesAcquiredValue>? message) =>
+        KafkaIdentity.Facility(message?.Value?.FacilityId, message?.Key) ?? string.Empty;
+
+    private static string PatientIdOf(Message<string, ResourcesAcquiredValue>? message) =>
+        KafkaIdentity.Patient(message?.Value?.PatientId, message?.Key) ?? string.Empty;
+
+    private static string FacilityIdFromConsumeException(ConsumeException exception)
+    {
+        string? keyText = null;
+        if (exception.ConsumerRecord?.Message?.Key is { Length: > 0 } keyBytes)
+        {
+            keyText = Encoding.UTF8.GetString(keyBytes);
+        }
+
+        string? valueFacilityId = null;
+        if (exception.ConsumerRecord?.Message?.Value is { Length: > 0 } valueBytes)
+        {
+            try
+            {
+                var value = JsonSerializer.Deserialize<ResourcesAcquiredValue>(valueBytes, new JsonSerializerOptions
+                {
+                    PropertyNameCaseInsensitive = true,
+                    AllowTrailingCommas = true
+                });
+                valueFacilityId = value?.FacilityId;
+            }
+            catch (JsonException)
+            {
+                // The value is not readable. The legacy key is the remaining source.
+            }
+        }
+
+        return KafkaIdentity.Facility(valueFacilityId, keyText) ?? string.Empty;
     }
 }

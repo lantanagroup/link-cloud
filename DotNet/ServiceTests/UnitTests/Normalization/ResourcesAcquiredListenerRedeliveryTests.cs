@@ -58,7 +58,7 @@ public class ResourcesAcquiredListenerRedeliveryTests
         producer.Verify(
             item => item.ProduceAsync(
                 KafkaTopic.ResourcesNormalized.ToString(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Once);
     }
@@ -143,7 +143,7 @@ public class ResourcesAcquiredListenerRedeliveryTests
         producer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
 
@@ -236,7 +236,7 @@ public class ResourcesAcquiredListenerRedeliveryTests
         producer.Verify(
             item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()),
             Times.Never);
         resourceCache.Verify(
@@ -259,7 +259,7 @@ public class ResourcesAcquiredListenerRedeliveryTests
             .ReturnsAsync(true);
 
         var purger = new Mock<IResourceCachePurger>();
-        var deadLetterHandler = new Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>>();
+        var deadLetterHandler = new Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, string, ResourcesAcquiredValue>>();
         var listener = BuildListener(resourceCache, ProducingProducer(), purger.Object, deadLetterHandler);
 
         await listener.ConsumeMessageAsync(BuildConsumeResult([PatientCacheKey]), CancellationToken.None);
@@ -267,7 +267,7 @@ public class ResourcesAcquiredListenerRedeliveryTests
         purger.VerifyNoOtherCalls();
         deadLetterHandler.Verify(
             item => item.HandleException(
-                It.IsAny<ConsumeResult<ResourceKey, ResourcesAcquiredValue>>(),
+                It.IsAny<ConsumeResult<string, ResourcesAcquiredValue>>(),
                 It.IsAny<DeadLetterException>(),
                 It.IsAny<string>()),
             Times.Never);
@@ -286,24 +286,24 @@ public class ResourcesAcquiredListenerRedeliveryTests
         return resourceCache;
     }
 
-    private static Mock<IProducer<ResourceKey, ResourcesNormalizedValue>> ProducingProducer()
+    private static Mock<IProducer<string, ResourcesNormalizedValue>> ProducingProducer()
     {
-        var producer = new Mock<IProducer<ResourceKey, ResourcesNormalizedValue>>();
+        var producer = new Mock<IProducer<string, ResourcesNormalizedValue>>();
         producer
             .Setup(item => item.ProduceAsync(
                 It.IsAny<string>(),
-                It.IsAny<Message<ResourceKey, ResourcesNormalizedValue>>(),
+                It.IsAny<Message<string, ResourcesNormalizedValue>>(),
                 It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new DeliveryResult<ResourceKey, ResourcesNormalizedValue>());
+            .ReturnsAsync(new DeliveryResult<string, ResourcesNormalizedValue>());
 
         return producer;
     }
 
     private static ResourcesAcquiredListener BuildListener(
         Mock<IResourceCache> resourceCache,
-        Mock<IProducer<ResourceKey, ResourcesNormalizedValue>> producer,
+        Mock<IProducer<string, ResourcesNormalizedValue>> producer,
         IResourceCachePurger? purger = null,
-        Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>>? deadLetterHandler = null)
+        Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, string, ResourcesAcquiredValue>>? deadLetterHandler = null)
     {
         var sequenceQueries = new Mock<IOperationSequenceQueries>();
         sequenceQueries
@@ -323,11 +323,11 @@ public class ResourcesAcquiredListenerRedeliveryTests
         var scopeFactory = new Mock<IServiceScopeFactory>();
         scopeFactory.Setup(item => item.CreateScope()).Returns(scope.Object);
 
-        deadLetterHandler ??= new Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>>();
+        deadLetterHandler ??= new Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, string, ResourcesAcquiredValue>>();
         deadLetterHandler.SetupProperty(item => item.Topic);
-        var transientHandler = new Mock<ITransientExceptionHandler<ResourcesAcquiredListener, ResourceKey, ResourcesAcquiredValue>>();
+        var transientHandler = new Mock<ITransientExceptionHandler<ResourcesAcquiredListener, string, ResourcesAcquiredValue>>();
         transientHandler.SetupProperty(item => item.Topic);
-        var consumeExceptionHandler = new Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, ResourceKey, string>>();
+        var consumeExceptionHandler = new Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, string, string>>();
         consumeExceptionHandler.SetupProperty(item => item.Topic);
 
         var telemetrySettings = new Mock<IOptionsMonitor<TelemetrySettings>>();
@@ -337,7 +337,7 @@ public class ResourcesAcquiredListenerRedeliveryTests
             Mock.Of<ILogger<ResourcesAcquiredListener>>(),
             new ServiceInformation { ServiceConfigName = "Normalization" },
             scopeFactory.Object,
-            Mock.Of<IKafkaConsumerFactory<ResourceKey, ResourcesAcquiredValue>>(),
+            Mock.Of<IKafkaConsumerFactory<string, ResourcesAcquiredValue>>(),
             consumeExceptionHandler.Object,
             deadLetterHandler.Object,
             transientHandler.Object,
@@ -354,28 +354,30 @@ public class ResourcesAcquiredListenerRedeliveryTests
             resourceCache.Object,
             purger ?? Mock.Of<IResourceCachePurger>(),
             telemetrySettings.Object,
-            Mock.Of<IProducer<ResourceKey, MappingOutcomeEvaluatedValue>>(),
+            Mock.Of<IProducer<string, MappingOutcomeEvaluatedValue>>(),
             Mock.Of<INormalizationStatusPublisher>());
     }
 
-    private static ConsumeResult<ResourceKey, ResourcesAcquiredValue> BuildConsumeResult(List<string> cacheKeys)
+    private static ConsumeResult<string, ResourcesAcquiredValue> BuildConsumeResult(List<string> cacheKeys)
     {
         var headers = new Headers
         {
             new Header(NormalizationConstants.HeaderNames.CorrelationId, Encoding.UTF8.GetBytes(CorrelationId))
         };
 
-        return new ConsumeResult<ResourceKey, ResourcesAcquiredValue>
+        return new ConsumeResult<string, ResourcesAcquiredValue>
         {
             Topic = "ResourcesAcquired",
             Partition = new Partition(0),
             Offset = new Offset(0),
-            Message = new Message<ResourceKey, ResourcesAcquiredValue>
+            Message = new Message<string, ResourcesAcquiredValue>
             {
                 Headers = headers,
-                Key = new ResourceKey { FacilityId = FacilityId, PatientId = PatientId },
+                Key = KafkaKeys.ForPatient(FacilityId, PatientId),
                 Value = new ResourcesAcquiredValue
                 {
+                    FacilityId = FacilityId,
+                    PatientId = PatientId,
                     QueryType = "Initial",
                     ReportableEvent = "Adhoc",
                     ScheduledReports = new List<ScheduledReport> { new() { ReportTrackingId = "tracking-1" } },

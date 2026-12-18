@@ -5,7 +5,7 @@ import com.lantanagroup.link.measureeval.exceptions.ResourceCacheUnavailableExce
 import com.lantanagroup.link.measureeval.records.DataAcquisitionRequested;
 import com.lantanagroup.link.measureeval.records.ResourcesNormalized;
 import com.lantanagroup.link.measureeval.repositories.PatientReportingEvaluationStatusRepository;
-import com.lantanagroup.link.shared.kafka.records.ResourceKey;
+import com.lantanagroup.link.shared.kafka.KafkaKeys;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 
@@ -507,7 +507,7 @@ class AbstractResourceConsumerTest {
         verify(reportStatusUpdatedProducer).noteFailedAttempt(eq(record), anyLong());
     }
 
-    private ConsumerRecord<ResourceKey, ResourcesNormalized> prepareInitialRecord() {
+    private ConsumerRecord<String, ResourcesNormalized> prepareInitialRecord() {
         var value = buildValue("correlation-1");
         var patient = new PatientReportingEvaluationStatus();
         patient.setFacilityId("facility-1");
@@ -603,10 +603,37 @@ class AbstractResourceConsumerTest {
         return value;
     }
 
-    private ConsumerRecord<ResourceKey, ResourcesNormalized> buildConsumerRecord(
+    private ConsumerRecord<String, ResourcesNormalized> buildConsumerRecord(
             String facilityId, String patientId, ResourcesNormalized value) {
-        ResourceKey key = ResourceKey.builder().facilityId(facilityId).patientId(patientId).build();
-        return new ConsumerRecord<>("ResourcesNormalized", 0, 0L, key, value);
+        value.setFacilityId(facilityId);
+        value.setPatientId(patientId);
+        return new ConsumerRecord<>("ResourcesNormalized", 0, 0L, KafkaKeys.forPatient(facilityId, patientId), value);
+    }
+
+    @Test
+    void process_legacyJsonKeySuppliesIdsWhenValueOmitsThem() {
+        ResourcesNormalized value = buildValue("cache-legacy");
+        String key = "{\"FacilityId\":\"fac-legacy\",\"PatientId\":\"pat-legacy\"}";
+        when(redisResourceService.readEntry("fac-legacy", "cache-legacy", "pat-legacy"))
+                .thenThrow(new RuntimeException("stop-after-ids"));
+
+        RuntimeException ex = assertThrows(RuntimeException.class,
+                () -> consumer.process(new ConsumerRecord<>("ResourcesNormalized", 0, 0L, key, value)));
+
+        assertEquals("stop-after-ids", ex.getMessage());
+        verify(redisResourceService).readEntry("fac-legacy", "cache-legacy", "pat-legacy");
+    }
+
+    @Test
+    void process_colonKeyIsNotParsedWhenValueOmitsFacility() {
+        ResourcesNormalized value = buildValue("cache-colon");
+        ConsumerRecord<String, ResourcesNormalized> record =
+                new ConsumerRecord<>("ResourcesNormalized", 0, 0L, "fac:pat", value);
+
+        ValidationException ex = assertThrows(ValidationException.class, () -> consumer.process(record));
+
+        assertEquals("Facility ID is null or empty.", ex.getMessage());
+        verifyNoInteractions(redisResourceService);
     }
 
     private static class TestScheduledReport {

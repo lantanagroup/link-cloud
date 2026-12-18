@@ -7,6 +7,7 @@ import com.lantanagroup.link.measureeval.records.EvaluationRequested;
 import com.lantanagroup.link.measureeval.repositories.PatientReportingEvaluationStatusRepository;
 import com.lantanagroup.link.shared.kafka.Headers;
 import com.lantanagroup.link.shared.kafka.Topics;
+import com.lantanagroup.link.shared.kafka.KafkaIdentity;
 import com.lantanagroup.link.shared.kafka.records.ResourceKey;
 import com.lantanagroup.link.shared.kafka.records.reportstatus.PatientReportingStatus;
 import com.lantanagroup.link.shared.kafka.records.reportstatus.ReportStatusUpdated;
@@ -87,19 +88,24 @@ public class ReportStatusUpdatedProducer {
 
     public void publishFinalFailure(ConsumerRecord<?, ?> record, Exception failure) {
         String patientId;
+        String facilityId = null;
         String correlationId;
         List<String> reportIds;
         PatientReportingStatus stage;
-        if (record.value() instanceof AbstractResourceRecord resource && record.key() instanceof ResourceKey key) {
+        String keyString = record.key() instanceof String s ? s : null;
+        if (record.value() instanceof AbstractResourceRecord resource) {
             if (resource.getQueryType() == null) return;
             stage = stage(resource.getQueryType());
-            patientId = key.getPatientId();
+            String legacyPatientId = record.key() instanceof ResourceKey key ? key.getPatientId() : null;
+            String legacyFacilityId = record.key() instanceof ResourceKey key ? key.getFacilityId() : null;
+            patientId = KafkaIdentity.patient(!blank(resource.getPatientId()) ? resource.getPatientId() : legacyPatientId, keyString);
+            facilityId = KafkaIdentity.facility(!blank(resource.getFacilityId()) ? resource.getFacilityId() : legacyFacilityId, keyString);
             correlationId = resource.getCacheKey();
             reportIds = resource.getScheduledReports().stream().filter(Objects::nonNull)
                     .map(AbstractResourceRecord.ScheduledReport::getReportTrackingId).toList();
         } else if (record.value() instanceof EvaluationRequested evaluation) {
             stage = PatientReportingStatus.SUPPLEMENTAL_EVALUATION;
-            patientId = evaluation.getPatientId();
+            patientId = KafkaIdentity.patient(evaluation.getPatientId(), keyString);
             var correlation = record.headers().lastHeader(Headers.CORRELATION_ID);
             correlationId = correlation == null || correlation.value() == null
                     ? null : Headers.getString(correlation.value());
@@ -109,9 +115,9 @@ public class ReportStatusUpdatedProducer {
         }
         if (blank(patientId) || blank(correlationId)) return;
         if (record.value() instanceof AbstractResourceRecord resource
-                && resource.getQueryType() == QueryType.SUPPLEMENTAL && record.key() instanceof ResourceKey key) {
+                && resource.getQueryType() == QueryType.SUPPLEMENTAL && !blank(facilityId)) {
             // As in publishSuccess, a schedule is eligible if any of its measures was reportable.
-            reportIds = patientStatusRepository.findByFacilityIdAndCorrelationId(key.getFacilityId(), correlationId)
+            reportIds = patientStatusRepository.findByFacilityIdAndCorrelationId(facilityId, correlationId)
                     .map(patient -> patient.getReports().stream()
                             .filter(report -> Boolean.TRUE.equals(report.getReportable()))
                             .map(PatientReportingEvaluationStatus.Report::getReportTrackingId).toList())

@@ -53,6 +53,7 @@ namespace LanatanGroup.Link.QueryDispatch.Jobs
 
                 var dataAcquisitionRequestedValue = new DataAcquisitionRequestedValue()
                 {
+                    FacilityId = patientDispatchEntity.FacilityId,
                     PatientId = patientDispatchEntity.PatientId,
                     ScheduledReports = new List<ScheduledReport>(),
                     QueryType = QueryType.Initial.ToString(),
@@ -78,7 +79,7 @@ namespace LanatanGroup.Link.QueryDispatch.Jobs
 
                 _acquisitionProducer.Produce(nameof(KafkaTopic.DataAcquisitionRequested), new Message<string, DataAcquisitionRequestedValue>
                 {
-                    Key = patientDispatchEntity.FacilityId,
+                    Key = KafkaKeys.ForPatient(patientDispatchEntity.FacilityId, patientDispatchEntity.PatientId),
                     Value = dataAcquisitionRequestedValue,
                     Headers = acqHeaders
                 });

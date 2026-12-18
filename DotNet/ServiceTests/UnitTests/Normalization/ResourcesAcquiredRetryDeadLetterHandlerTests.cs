@@ -85,7 +85,7 @@ public class ResourcesAcquiredRetryDeadLetterHandlerTests
         var status = new Mock<INormalizationStatusPublisher>();
         var purger = new Mock<IResourceCachePurger>();
         var order = new List<string>();
-        status.Setup(p => p.PublishAsync(It.IsAny<ResourceKey>(), It.IsAny<ResourcesAcquiredValue>(),
+        status.Setup(p => p.PublishAsync(It.IsAny<string?>(), It.IsAny<ResourcesAcquiredValue>(),
                 It.IsAny<Headers>(), false, null, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Callback(() => order.Add("status"))
             .Returns(Task.CompletedTask);
@@ -105,7 +105,7 @@ public class ResourcesAcquiredRetryDeadLetterHandlerTests
             Encoding.UTF8.GetBytes("Original normalization error\r\nstack trace"));
         handler.ProduceDeadLetter(result, "Retry count exceeded");
         Assert.Equal(new[] { "status", "purge" }, order);
-        status.Verify(p => p.PublishAsync(It.Is<ResourceKey>(k => k.PatientId == "patient-1"),
+        status.Verify(p => p.PublishAsync(It.Is<string?>(k => KafkaIdentity.Patient(null, k) == "patient-1"),
             It.Is<ResourcesAcquiredValue>(v => v.QueryType == phase), result.Message.Headers,
             false, null, "Original normalization error", It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -124,7 +124,7 @@ public class ResourcesAcquiredRetryDeadLetterHandlerTests
 
         handler.ProduceDeadLetter(result, "Retry count exceeded");
 
-        status.Verify(p => p.PublishAsync(It.IsAny<ResourceKey>(), It.IsAny<ResourcesAcquiredValue>(),
+        status.Verify(p => p.PublishAsync(It.IsAny<string?>(), It.IsAny<ResourcesAcquiredValue>(),
             result.Message.Headers, false, null, "Retry count exceeded", It.IsAny<CancellationToken>()), Times.Once);
         purger.Verify(p => p.PurgeAsync(It.IsAny<ResourcesAcquiredValue>(),
             It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
@@ -140,7 +140,7 @@ public class ResourcesAcquiredRetryDeadLetterHandlerTests
         var logger = new Mock<ILogger<ResourcesAcquiredRetryDeadLetterHandler>>();
         var failure = new InvalidOperationException("Status publisher failed");
         var order = new List<string>();
-        var publish = status.Setup(p => p.PublishAsync(It.IsAny<ResourceKey>(), It.IsAny<ResourcesAcquiredValue>(),
+        var publish = status.Setup(p => p.PublishAsync(It.IsAny<string?>(), It.IsAny<ResourcesAcquiredValue>(),
                 It.IsAny<Headers>(), false, null, It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Callback(() => order.Add("status"));
         if (throwSynchronously)

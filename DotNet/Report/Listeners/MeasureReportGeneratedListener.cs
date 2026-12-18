@@ -12,6 +12,7 @@ using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Utilities;
 using System.Diagnostics;
 using System.Text;
@@ -19,15 +20,15 @@ using Task = System.Threading.Tasks.Task;
 
 namespace LantanaGroup.Link.Report.Listeners
 {
-    public class MeasureReportGeneratedListener : KafkaListenerService<Null, MeasureReportGeneratedValue>
+    public class MeasureReportGeneratedListener : KafkaListenerService<string, MeasureReportGeneratedValue>
     {
         private readonly ILogger<MeasureReportGeneratedListener> _logger;
-        private readonly IKafkaConsumerFactory<Null, MeasureReportGeneratedValue> _kafkaConsumerFactory;
+        private readonly IKafkaConsumerFactory<string, MeasureReportGeneratedValue> _kafkaConsumerFactory;
 
         private readonly IServiceScopeFactory _serviceScopeFactory;
 
-        private readonly ITransientExceptionHandler<MeasureReportGeneratedListener, Null, MeasureReportGeneratedValue> _transientExceptionHandler;
-        private readonly IDeadLetterExceptionHandler<MeasureReportGeneratedListener, Null, MeasureReportGeneratedValue> _deadLetterExceptionHandler;
+        private readonly ITransientExceptionHandler<MeasureReportGeneratedListener, string, MeasureReportGeneratedValue> _transientExceptionHandler;
+        private readonly IDeadLetterExceptionHandler<MeasureReportGeneratedListener, string, MeasureReportGeneratedValue> _deadLetterExceptionHandler;
 
         private readonly ReadyForValidationProducer _readyForValidationProducer;
         private readonly ServiceInformation _serviceInformation;
@@ -38,9 +39,9 @@ namespace LantanaGroup.Link.Report.Listeners
 
         public MeasureReportGeneratedListener(
             ILogger<MeasureReportGeneratedListener> logger,
-            IKafkaConsumerFactory<Null, MeasureReportGeneratedValue> kafkaConsumerFactory,
-            ITransientExceptionHandler<MeasureReportGeneratedListener, Null, MeasureReportGeneratedValue> transientExceptionHandler,
-            IDeadLetterExceptionHandler<MeasureReportGeneratedListener, Null, MeasureReportGeneratedValue> deadLetterExceptionHandler,
+            IKafkaConsumerFactory<string, MeasureReportGeneratedValue> kafkaConsumerFactory,
+            ITransientExceptionHandler<MeasureReportGeneratedListener, string, MeasureReportGeneratedValue> transientExceptionHandler,
+            IDeadLetterExceptionHandler<MeasureReportGeneratedListener, string, MeasureReportGeneratedValue> deadLetterExceptionHandler,
             IServiceScopeFactory serviceScopeFactory,
             ServiceInformation serviceInformation,
             ReadyForValidationProducer readyForValidationProducer,
@@ -66,7 +67,7 @@ namespace LantanaGroup.Link.Report.Listeners
         /// <summary>
         /// Creates the Report consumer for the MeasureReportGenerated topic.
         /// </summary>
-        protected override IConsumer<Null, MeasureReportGeneratedValue> CreateConsumer()
+        protected override IConsumer<string, MeasureReportGeneratedValue> CreateConsumer()
         {
             var consumerConfig = new ConsumerConfig()
             {
@@ -80,7 +81,7 @@ namespace LantanaGroup.Link.Report.Listeners
         /// <summary>
         /// Consumes one message and hands it to the listener's message handling.
         /// </summary>
-        protected override async Task ConsumeOnceAsync(IConsumer<Null, MeasureReportGeneratedValue> consumer,
+        protected override async Task ConsumeOnceAsync(IConsumer<string, MeasureReportGeneratedValue> consumer,
                                                        CancellationToken cancellationToken)
         {
             string facilityId = string.Empty;
@@ -119,7 +120,7 @@ namespace LantanaGroup.Link.Report.Listeners
         /// <summary>
         /// Sends a record that could not be consumed to the error topic and commits its offset; logs anything else.
         /// </summary>
-        protected override Task HandleLoopErrorAsync(IConsumer<Null, MeasureReportGeneratedValue> consumer,
+        protected override Task HandleLoopErrorAsync(IConsumer<string, MeasureReportGeneratedValue> consumer,
                                                      Exception exception,
                                                      CancellationToken cancellationToken)
         {
@@ -145,7 +146,7 @@ namespace LantanaGroup.Link.Report.Listeners
             return Task.CompletedTask;
         }
 
-        public async Task ProcessMessageAsync(ConsumeResult<Null, MeasureReportGeneratedValue> result, string facilityId, CancellationToken cancellationToken)
+        public async Task ProcessMessageAsync(ConsumeResult<string, MeasureReportGeneratedValue> result, string facilityId, CancellationToken cancellationToken)
         {
             using var metricsMode = MetricsModeScope.Begin(KafkaHeaderHelper.IsPerformanceMode(result.Message?.Headers));
 
@@ -156,6 +157,19 @@ namespace LantanaGroup.Link.Report.Listeners
                 throw new DeadLetterException($"{Name}: Received message without correlation ID (ReportId = {result.Message.Value.ReportTrackingId}, FacilityId = {result.Message.Value.FacilityId}).");
 
             var messageValue = result.Message.Value;
+            var resolvedFacilityId = KafkaIdentity.Facility(messageValue.FacilityId, result.Message.Key);
+            var resolvedPatientId = KafkaIdentity.Patient(messageValue.PatientId, result.Message.Key);
+            if (!string.IsNullOrWhiteSpace(resolvedFacilityId))
+            {
+                messageValue.FacilityId = resolvedFacilityId;
+                facilityId = resolvedFacilityId;
+            }
+
+            if (!string.IsNullOrWhiteSpace(resolvedPatientId))
+            {
+                messageValue.PatientId = resolvedPatientId;
+            }
+
             var correlationId = Encoding.UTF8.GetString(headerValue);
 
             _logger.LogDebug("Consuming MeasureReportGenerated (Facility = {FacilityId}, PatientId = {PatientId}, ReportScheduleId = {ReportScheduleId}, ReportType = {ReportType})", messageValue.FacilityId, messageValue.PatientId, messageValue.ReportTrackingId, messageValue.ReportType);

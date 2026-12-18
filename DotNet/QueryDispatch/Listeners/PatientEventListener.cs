@@ -80,6 +80,7 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
             await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
             {
                 consumeResult = result;
+                string facilityId = string.Empty;
 
                 try
                 {
@@ -88,12 +89,23 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
                     var scheduledReportRepository = scope.ServiceProvider.GetRequiredService<IBaseEntityRepository<ScheduledReportEntity>>();
                     var queryDispatchConfigurationRepo = scope.ServiceProvider.GetRequiredService<IBaseEntityRepository<QueryDispatchConfigurationEntity>>();
 
-                    if (consumeResult == null || consumeResult.Key == null || !consumeResult.Value.IsValid())
+                    if (consumeResult == null || consumeResult.Value == null || !consumeResult.Value.IsValid())
                     {
                         throw new DeadLetterException("Invalid Patient Event");
                     }
 
                     PatientEventValue value = consumeResult.Message.Value;
+                    facilityId = KafkaIdentity.Facility(value.FacilityId, consumeResult.Message.Key) ?? string.Empty;
+                    if (string.IsNullOrWhiteSpace(facilityId))
+                    {
+                        throw new DeadLetterException("Invalid Patient Event");
+                    }
+
+                    var resolvedPatientId = KafkaIdentity.Patient(value.PatientId, facilityId);
+                    if (!string.IsNullOrWhiteSpace(resolvedPatientId))
+                    {
+                        value.PatientId = resolvedPatientId;
+                    }
 
                     if (value.EventType != PatientEvents.Discharge.ToString())
                     {
@@ -113,10 +125,10 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
                         throw new DeadLetterException("Correlation Id missing");
                     }
 
-                    _logger.LogInformation("Consumed Patient Event for: Facility '{FacilityId}'. PatientId '{PatientId}' with a event type of {EventType}", HtmlInputSanitizer.Sanitize(consumeResult.Message.Key), HtmlInputSanitizer.Sanitize(value.PatientId), HtmlInputSanitizer.Sanitize(value.EventType));
+                    _logger.LogInformation("Consumed Patient Event for: Facility '{FacilityId}'. PatientId '{PatientId}' with a event type of {EventType}", HtmlInputSanitizer.Sanitize(facilityId), HtmlInputSanitizer.Sanitize(value.PatientId), HtmlInputSanitizer.Sanitize(value.EventType));
 
-                    //ScheduledReportEntity scheduledReport = getScheduledReportQuery.Execute(consumeResult.Message.Key);
-                    var scheduledReport = await scheduledReportRepository.FirstOrDefaultAsync(x => x.FacilityId == consumeResult.Message.Key, consumeCancellationToken);
+                    //ScheduledReportEntity scheduledReport = getScheduledReportQuery.Execute(facilityId);
+                    var scheduledReport = await scheduledReportRepository.FirstOrDefaultAsync(x => x.FacilityId == facilityId, consumeCancellationToken);
 
                     if (scheduledReport == null)
                     {
@@ -126,26 +138,26 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
                     var now = DateTime.UtcNow;
                     scheduledReport.ReportPeriods = scheduledReport.ReportPeriods.Where(r => r.StartDate <= now && r.EndDate >= now).ToList();
 
-                    // QueryDispatchConfigurationEntity dispatchSchedule = await queryDispatchConfigurationQuery.Execute(consumeResult.Message.Key);
-                    QueryDispatchConfigurationEntity dispatchSchedule = await queryDispatchConfigurationRepo.FirstOrDefaultAsync(x => x.FacilityId == consumeResult.Message.Key, consumeCancellationToken);
+                    // QueryDispatchConfigurationEntity dispatchSchedule = await queryDispatchConfigurationQuery.Execute(facilityId);
+                    QueryDispatchConfigurationEntity dispatchSchedule = await queryDispatchConfigurationRepo.FirstOrDefaultAsync(x => x.FacilityId == facilityId, consumeCancellationToken);
 
                     if (dispatchSchedule == null)
                     {
-                        throw new TransientException($"Query dispatch configuration missing for facility {HtmlInputSanitizer.Sanitize(consumeResult.Message.Key)}");
+                        throw new TransientException($"Query dispatch configuration missing for facility {HtmlInputSanitizer.Sanitize(facilityId)}");
                     }
 
                     DispatchSchedule dischargeDispatchSchedule = dispatchSchedule.DispatchSchedules.FirstOrDefault(x => x.Event == QueryDispatchConstants.EventType.Discharge);
 
                     if (dischargeDispatchSchedule == null)
                     {
-                        throw new TransientException($"'Discharge' query dispatch configuration missing for facility {HtmlInputSanitizer.Sanitize(consumeResult.Message.Key)}");
+                        throw new TransientException($"'Discharge' query dispatch configuration missing for facility {HtmlInputSanitizer.Sanitize(facilityId)}");
                     }
 
                     PatientDispatchEntity patientDispatch = _queryDispatchFactory.CreatePatientDispatch(consumeResult.Message.Key, value.PatientId, value.EventType, correlationId, scheduledReport, dischargeDispatchSchedule);
 
                     if (patientDispatch.ScheduledReportPeriods == null || patientDispatch.ScheduledReportPeriods.Count == 0)
                     {
-                        throw new TransientException($"No active scheduled report periods found for facility {HtmlInputSanitizer.Sanitize(consumeResult.Message.Key)}");
+                        throw new TransientException($"No active scheduled report periods found for facility {HtmlInputSanitizer.Sanitize(facilityId)}");
                     }
 
                     await patientDispatchMgr.createPatientDispatch(patientDispatch, consumeCancellationToken);
@@ -154,12 +166,12 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
                 }
                 catch (DeadLetterException ex)
                 {
-                    _deadLetterExceptionHandler.HandleException(consumeResult, ex, HtmlInputSanitizer.Sanitize(consumeResult.Key));
+                    _deadLetterExceptionHandler.HandleException(consumeResult, ex, HtmlInputSanitizer.Sanitize(string.IsNullOrWhiteSpace(facilityId) ? (KafkaIdentity.Facility(consumeResult?.Message?.Value?.FacilityId, consumeResult?.Message?.Key) ?? string.Empty) : facilityId));
                     consumer.Commit(consumeResult);
                 }
                 catch (TransientException ex)
                 {
-                    _transientExceptionHandler.HandleException(consumeResult, ex, HtmlInputSanitizer.Sanitize(consumeResult.Key));
+                    _transientExceptionHandler.HandleException(consumeResult, ex, HtmlInputSanitizer.Sanitize(string.IsNullOrWhiteSpace(facilityId) ? (KafkaIdentity.Facility(consumeResult?.Message?.Value?.FacilityId, consumeResult?.Message?.Key) ?? string.Empty) : facilityId));
                     consumer.Commit(consumeResult);
                 }
                 catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
@@ -170,7 +182,7 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
                 {
                     _logger.LogError(ex, "Failed to process Patient Event");
 
-                    _deadLetterExceptionHandler.HandleException(consumeResult, new DeadLetterException("Query Dispatch Exception thrown: " + ex.Message, ex), consumeResult.Message.Key);
+                    _deadLetterExceptionHandler.HandleException(consumeResult, new DeadLetterException("Query Dispatch Exception thrown: " + ex.Message, ex), string.IsNullOrWhiteSpace(facilityId) ? (KafkaIdentity.Facility(consumeResult?.Message?.Value?.FacilityId, consumeResult?.Message?.Key) ?? string.Empty) : facilityId);
                     consumer.Commit();
 
                     //continue;

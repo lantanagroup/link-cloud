@@ -129,7 +129,6 @@ namespace LantanaGroup.Link.Report.Listeners
                 }
 
                 using var metricsMode = MetricsModeScope.Begin(KafkaHeaderHelper.IsPerformanceMode(result.Message?.Headers));
-                var key = result.Message.Key;
                 var value = result.Message.Value;
 
                 if (!value.IsValid())
@@ -140,7 +139,7 @@ namespace LantanaGroup.Link.Report.Listeners
                 using var scope = _serviceScopeFactory.CreateScope();
                 var reportScheduleManager = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
 
-                facilityId = key;
+                facilityId = KafkaIdentity.Facility(value?.FacilityId, result.Message.Key) ?? string.Empty;
                 var startDate = value.StartDate;
                 var endDate = value.EndDate;
                 var frequency = value.Frequency;

@@ -2,6 +2,7 @@ using Confluent.Kafka;
 using LantanaGroup.Link.Census.Application.Models;
 using LantanaGroup.Link.Census.Application.Services;
 using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using Microsoft.Extensions.Logging;
 using Moq;
 using PatientEvent = LantanaGroup.Link.Census.Application.Models.Messages.PatientEvent;
@@ -35,7 +36,7 @@ public class EventProducerServiceTests
         Assert.DoesNotContain(entry.Message, char.IsControl);
         Assert.Contains("PatientId = patient  forged", entry.Message);
         Assert.NotNull(sent);
-        Assert.Equal(response.FacilityId, sent.Key);
+        Assert.Equal(KafkaKeys.ForPatient(response.FacilityId, response.PatientEvent.PatientId), sent.Key);
         Assert.Same(response.PatientEvent, sent.Value);
         Assert.Equal("patient" + controls + "forged", sent.Value.PatientId);
         producer.VerifyAll();

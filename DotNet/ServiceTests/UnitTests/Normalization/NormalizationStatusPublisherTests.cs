@@ -107,7 +107,7 @@ public class NormalizationStatusPublisherTests
     public async Task CannotIdentifyStageOrPatient_DoesNotInventStatus(string phase, string patient, string correlation)
     {
         var (publisher, producer, _) = CreatePublisher();
-        await publisher.PublishAsync(new ResourceKey { PatientId = patient }, Value(phase), Headers(correlation),
+        await publisher.PublishAsync(string.IsNullOrWhiteSpace(patient) ? null : KafkaKeys.ForPatient("facility-1", patient), Value(phase, patient), Headers(correlation),
             false, null, "invalid input", CancellationToken.None);
         producer.VerifyNoOtherCalls();
     }
@@ -140,9 +140,11 @@ public class NormalizationStatusPublisherTests
         producer.VerifyNoOtherCalls();
     }
 
-    private static ResourceKey Key() => new() { FacilityId = "facility-1", PatientId = "patient-1" };
-    private static ResourcesAcquiredValue Value(string phase) => new()
+    private static string Key() => KafkaKeys.ForPatient("facility-1", "patient-1");
+    private static ResourcesAcquiredValue Value(string phase, string? patientId = "patient-1") => new()
     {
+        FacilityId = "facility-1",
+        PatientId = patientId,
         QueryType = phase,
         ScheduledReports = [new() { ReportTrackingId = "report-1" }, new() { ReportTrackingId = "report-1" },
             new() { ReportTrackingId = "report-2" }, new() { ReportTrackingId = "" }]
