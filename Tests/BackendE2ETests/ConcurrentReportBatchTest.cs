@@ -19,6 +19,7 @@ public sealed class ConcurrentReportBatchTest : IClassFixture<BackendE2ETestFixt
     private const string EhrSystem = "local";
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan CleanupTimeout = TimeSpan.FromSeconds(30);
     private static readonly Regex PatientIdPattern = new(
         "^Patient-(?<tag>[0-9a-fA-F]{8})-\\d{3}$",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -71,99 +72,110 @@ public sealed class ConcurrentReportBatchTest : IClassFixture<BackendE2ETestFixt
         finally
         {
             if (capChanged)
-                await PutCapAsync(link, originalCap, CancellationToken.None);
+            {
+                using var cleanupCts = new CancellationTokenSource(CleanupTimeout);
+                await PutCapAsync(link, originalCap, cleanupCts.Token);
+            }
         }
     }
 
     private async Task RunBatchAsync(HttpClient link, ConsoleAutomationOutput output, CancellationToken cancellationToken)
     {
-        using var startResponse = await link.PostAsJsonAsync(
-            "api/report-batches",
-            new
-            {
-                ehrSystem = EhrSystem,
-                scenarioIds = new[]
-                {
-                    AutomationUiScenarioRunner.AdhocReportScenarioId,
-                    AutomationUiScenarioRunner.AdhocReportDailyAchScenarioId,
-                    AutomationUiScenarioRunner.RegenerateReportScenarioId
-                }
-            },
-            cancellationToken);
-        var startText = await startResponse.Content.ReadAsStringAsync(cancellationToken);
-        Assert.True(
-            startResponse.IsSuccessStatusCode,
-            $"POST /api/report-batches returned {(int)startResponse.StatusCode}: {startText}");
-
-        var batch = JsonSerializer.Deserialize<BatchBody>(startText, JsonOpts);
-        Assert.NotNull(batch);
-        Assert.Equal(BatchCap, batch.MaxConcurrency);
-        Assert.Equal(3, batch.Items.Count);
-
-        var watches = batch.Items.ToDictionary(
-            item => item.ScenarioId,
-            item => new RunWatch(item.ScenarioId, item.ScenarioName));
-        var overlapped = false;
-
-        while (!cancellationToken.IsCancellationRequested)
+        Guid? batchId = null;
+        var batchTerminal = false;
+        try
         {
-            using var batchResponse = await link.GetAsync($"api/report-batches/{batch.BatchId}", cancellationToken);
-            var batchText = await batchResponse.Content.ReadAsStringAsync(cancellationToken);
+            using var startResponse = await link.PostAsJsonAsync(
+                "api/report-batches",
+                new
+                {
+                    ehrSystem = EhrSystem,
+                    scenarioIds = new[]
+                    {
+                        AutomationUiScenarioRunner.AdhocReportScenarioId,
+                        AutomationUiScenarioRunner.AdhocReportDailyAchScenarioId,
+                        AutomationUiScenarioRunner.RegenerateReportScenarioId
+                    }
+                },
+                cancellationToken);
+            var startText = await startResponse.Content.ReadAsStringAsync(cancellationToken);
             Assert.True(
-                batchResponse.IsSuccessStatusCode,
-                $"GET /api/report-batches/{batch.BatchId} returned {(int)batchResponse.StatusCode}: {batchText}");
-            batch = JsonSerializer.Deserialize<BatchBody>(batchText, JsonOpts);
+                startResponse.IsSuccessStatusCode,
+                $"POST /api/report-batches returned {(int)startResponse.StatusCode}: {startText}");
+
+            var batch = JsonSerializer.Deserialize<BatchBody>(startText, JsonOpts);
             Assert.NotNull(batch);
+            batchId = batch.BatchId;
+            Assert.Equal(BatchCap, batch.MaxConcurrency);
+            Assert.Equal(3, batch.Items.Count);
 
-            foreach (var item in batch.Items)
+            var watches = batch.Items.ToDictionary(
+                item => item.ScenarioId,
+                item => new RunWatch(item.ScenarioId, item.ScenarioName));
+            var overlapped = false;
+
+            while (!cancellationToken.IsCancellationRequested)
             {
-                if (!watches.TryGetValue(item.ScenarioId, out var watch))
-                    continue;
-                watch.ItemStatus = item.Status;
-                watch.ItemError = item.Error;
-                if (item.RunId is Guid runId && runId != Guid.Empty)
-                    watch.RunId = runId;
-            }
-
-            var started = new List<RunWatch>();
-            foreach (var watch in watches.Values)
-            {
-                if (watch.RunId is not Guid runId)
-                    continue;
-
-                using var statusResponse = await link.GetAsync($"api/runs/{runId}/status", cancellationToken);
-                var statusText = await statusResponse.Content.ReadAsStringAsync(cancellationToken);
+                using var batchResponse = await link.GetAsync($"api/report-batches/{batch.BatchId}", cancellationToken);
+                var batchText = await batchResponse.Content.ReadAsStringAsync(cancellationToken);
                 Assert.True(
-                    statusResponse.IsSuccessStatusCode,
-                    $"GET /api/runs/{runId}/status returned {(int)statusResponse.StatusCode}: {statusText}");
-                var status = JsonSerializer.Deserialize<RunStatusBody>(statusText, JsonOpts);
-                Assert.NotNull(status);
-                watch.Status = status.Status;
-                watch.IsTerminal = status.IsTerminal;
-                watch.StartedAt = status.StartedAt ?? watch.StartedAt;
-                watch.FinishedAt = status.FinishedAt ?? watch.FinishedAt;
-                watch.RunError = status.Error;
-                if (!string.IsNullOrWhiteSpace(status.FacilityId))
-                    watch.FacilityId = status.FacilityId;
+                    batchResponse.IsSuccessStatusCode,
+                    $"GET /api/report-batches/{batch.BatchId} returned {(int)batchResponse.StatusCode}: {batchText}");
+                batch = JsonSerializer.Deserialize<BatchBody>(batchText, JsonOpts);
+                Assert.NotNull(batch);
 
-                output.WriteLine(
-                    $"  {watch.ScenarioName} status={status.Status} facility={watch.FacilityId ?? "(none)"}" +
-                    (status.Error != null ? $" error={status.Error}" : ""));
+                foreach (var item in batch.Items)
+                {
+                    if (!watches.TryGetValue(item.ScenarioId, out var watch))
+                        continue;
+                    watch.ItemStatus = item.Status;
+                    watch.ItemError = item.Error;
+                    if (item.RunId is Guid runId && runId != Guid.Empty)
+                        watch.RunId = runId;
+                }
 
-                if (!status.IsTerminal && status.StartedAt != null)
-                    started.Add(watch);
+                var started = new List<RunWatch>();
+                foreach (var watch in watches.Values)
+                {
+                    if (watch.RunId is not Guid runId)
+                        continue;
 
-                if (!status.IsTerminal && !string.IsNullOrWhiteSpace(watch.FacilityId))
-                    await SampleAsync(watch, output, cancellationToken);
-            }
+                    using var statusResponse = await link.GetAsync($"api/runs/{runId}/status", cancellationToken);
+                    var statusText = await statusResponse.Content.ReadAsStringAsync(cancellationToken);
+                    Assert.True(
+                        statusResponse.IsSuccessStatusCode,
+                        $"GET /api/runs/{runId}/status returned {(int)statusResponse.StatusCode}: {statusText}");
+                    var status = JsonSerializer.Deserialize<RunStatusBody>(statusText, JsonOpts);
+                    Assert.NotNull(status);
+                    watch.Status = status.Status;
+                    watch.IsTerminal = status.IsTerminal;
+                    watch.StartedAt = status.StartedAt ?? watch.StartedAt;
+                    watch.FinishedAt = status.FinishedAt ?? watch.FinishedAt;
+                    watch.RunError = status.Error;
+                    if (!string.IsNullOrWhiteSpace(status.FacilityId))
+                        watch.FacilityId = status.FacilityId;
 
-            if (started.Count == watches.Count)
-                overlapped = true;
+                    output.WriteLine(
+                        $"  {watch.ScenarioName} status={status.Status} facility={watch.FacilityId ?? "(none)"}" +
+                        (status.Error != null ? $" error={status.Error}" : ""));
 
-            if (batch.Items.Count > 0 && batch.Items.TrueForAll(item => IsTerminalItem(item.Status)))
-                break;
+                    if (!status.IsTerminal && status.StartedAt != null)
+                        started.Add(watch);
 
-            await Task.Delay(PollInterval, cancellationToken);
+                    if (!status.IsTerminal && !string.IsNullOrWhiteSpace(watch.FacilityId))
+                        await SampleAsync(watch, output, cancellationToken);
+                }
+
+                if (started.Count == watches.Count)
+                    overlapped = true;
+
+                if (batch.Items.Count > 0 && batch.Items.TrueForAll(item => IsTerminalItem(item.Status)))
+                {
+                    batchTerminal = true;
+                    break;
+                }
+
+                await Task.Delay(PollInterval, cancellationToken);
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -233,6 +245,45 @@ public sealed class ConcurrentReportBatchTest : IClassFixture<BackendE2ETestFixt
                     patient.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone,
                     $"{run.ScenarioName} patient {patientId} was not removed (HTTP {(int)patient.StatusCode}).");
             }
+        }
+        }
+        finally
+        {
+            if (batchId is Guid activeBatchId && !batchTerminal)
+            {
+                using var cleanupCts = new CancellationTokenSource(CleanupTimeout);
+                await CancelBatchBestEffortAsync(link, activeBatchId, output, cleanupCts.Token);
+            }
+        }
+    }
+
+    private static async Task CancelBatchBestEffortAsync(
+        HttpClient link,
+        Guid batchId,
+        ConsoleAutomationOutput output,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await link.PostAsync(
+                $"api/report-batches/{batchId}/cancel",
+                content: null,
+                cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                output.WriteLine(
+                    $"WARNING: Cleanup cancel for batch {batchId} returned {(int)response.StatusCode}: {body}");
+            }
+            else
+            {
+                output.WriteLine($"Cancelled unfinished report batch {batchId} during test cleanup.");
+            }
+        }
+        catch (Exception ex)
+        {
+            output.WriteLine(
+                $"WARNING: Failed to cancel unfinished report batch {batchId} during test cleanup: {ex.Message}");
         }
     }
 

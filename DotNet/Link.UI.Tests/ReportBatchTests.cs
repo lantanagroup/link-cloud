@@ -953,6 +953,41 @@ public class ReportBatchTests
     }
 
     [Fact]
+    public async Task Multi_EHR_dispatch_allocates_slots_round_robin_across_waiting_batches()
+    {
+        var harness = Harness();
+        await harness.Settings.SaveMaxConcurrencyAsync(4, CancellationToken.None);
+        var local = harness.AddScenario("local-scenario");
+        var clinic = harness.AddScenario("clinic-scenario");
+
+        var launch = await harness.Dispatcher.StartLaunchAsync(
+            [
+                new ReportBatchLaunchSlice("local", [local.Id, local.Id, local.Id, local.Id], 4),
+                new ReportBatchLaunchSlice("clinic", [clinic.Id, clinic.Id, clinic.Id], 4)
+            ],
+            CancellationToken.None);
+
+        harness.Runs.Started.Select(request => request.EhrSystem)
+            .Should().Equal("local", "clinic", "local", "clinic");
+
+        var localBatch = launch.Batches.Single(batch => batch.EhrSystem == "local");
+        var clinicBatch = launch.Batches.Single(batch => batch.EhrSystem == "clinic");
+        localBatch.Items.Count(item => item.Status == ReportBatchItemStatus.Running).Should().Be(2);
+        clinicBatch.Items.Count(item => item.Status == ReportBatchItemStatus.Running).Should().Be(2);
+
+        // Complete one run on each EHR and confirm the next pump refills round-robin as well.
+        var finishedLocal = localBatch.Items.First(item => item.Status == ReportBatchItemStatus.Running).RunId!.Value;
+        var finishedClinic = clinicBatch.Items.First(item => item.Status == ReportBatchItemStatus.Running).RunId!.Value;
+        harness.Runs.Status[finishedLocal] = AutomationRunStatus.Succeeded;
+        harness.Runs.Status[finishedClinic] = AutomationRunStatus.Succeeded;
+
+        await harness.Dispatcher.PumpAsync(CancellationToken.None);
+
+        harness.Runs.Started.Select(request => request.EhrSystem)
+            .Should().Equal("local", "clinic", "local", "clinic", "local", "clinic");
+    }
+
+    [Fact]
     public async Task A_second_batch_that_fails_to_create_cancels_the_first()
     {
         var harness = Harness();

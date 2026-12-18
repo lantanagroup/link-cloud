@@ -126,8 +126,8 @@ public sealed class ReportBatchDispatcher : IHostedService
             await _batches.InsertAsync(batch, cancellationToken);
             // The batch is saved. A disconnected caller must not cancel this start
             // or leave an attempt the next pass marks failed. Host shutdown still stops it.
-            var peers = await ActivePeersAsync(batch, _stop.Token);
-            await DispatchOneAsync(batch, peers, _stop.Token);
+            var peers = await ActivePeersAsync([batch], _stop.Token);
+            await DispatchActiveAsync(peers, _stop.Token, [batch.BatchId]);
             _logger.LogInformation(
                 "Started report batch {BatchId} on {EhrSystem} with {RunCount} runs at cap {Cap}.",
                 batch.BatchId,
@@ -164,32 +164,53 @@ public sealed class ReportBatchDispatcher : IHostedService
                 throw new InvalidOperationException($"{name} is selected more than once.");
         }
 
+        var launchingUser = await ResolveLaunchInitiatorAsync(null, cancellationToken);
         var launchId = Guid.NewGuid();
         var created = new List<ReportBatchDocument>();
-        foreach (var slice in slices)
+        try
         {
+            await _gate.WaitAsync(cancellationToken);
             try
             {
-                created.Add(await StartBatchAsync(
-                    slice.EhrSystem,
-                    slice.ScenarioIds,
-                    slice.MaxConcurrency,
-                    cancellationToken,
-                    launchId));
-            }
-            catch (Exception ex)
-            {
-                var cancelError = await CancelCreatedAsync(await BatchesToCancelAsync(launchId, created));
-                if (cancelError is not null)
+                foreach (var slice in slices)
                 {
-                    throw new InvalidOperationException(
-                        "The launch was not started. " + ex.Message
-                        + " Cancelling the batches already created failed. " + cancelError,
-                        ex);
+                    var batch = await CreateBatchAsync(
+                        slice.EhrSystem,
+                        slice.ScenarioIds,
+                        slice.MaxConcurrency,
+                        launchId,
+                        launchingUser,
+                        cancellationToken);
+                    await _batches.InsertAsync(batch, cancellationToken);
+                    created.Add(batch);
                 }
 
-                throw;
+                // All batches are saved. A disconnected caller must not cancel dispatch
+                // or leave an attempt the next pass marks failed. Host shutdown still stops it.
+                var peers = await ActivePeersAsync(created, _stop.Token);
+                await DispatchActiveAsync(
+                    peers,
+                    _stop.Token,
+                    created.Select(batch => batch.BatchId).ToHashSet());
             }
+            finally
+            {
+                _gate.Release();
+                Wake();
+            }
+        }
+        catch (Exception ex)
+        {
+            var cancelError = await CancelCreatedAsync(await BatchesToCancelAsync(launchId, created));
+            if (cancelError is not null)
+            {
+                throw new InvalidOperationException(
+                    "The launch was not started. " + ex.Message
+                    + " Cancelling the batches already created failed. " + cancelError,
+                    ex);
+            }
+
+            throw;
         }
 
         _logger.LogInformation(
@@ -225,7 +246,7 @@ public sealed class ReportBatchDispatcher : IHostedService
             }
 
             await SaveAsync(batch, cancellationToken);
-            var peers = await ActivePeersAsync(batch, cancellationToken);
+            var peers = await ActivePeersAsync([batch], cancellationToken);
             await DispatchOneAsync(batch, peers, cancellationToken);
             return batch;
         }
@@ -313,22 +334,7 @@ public sealed class ReportBatchDispatcher : IHostedService
         try
         {
             var batches = await _batches.ListActiveAsync(cancellationToken);
-            foreach (var batch in batches)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    await DispatchOneAsync(batch, batches, cancellationToken);
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogError(ex, "Report batch {BatchId} could not be dispatched.", batch.BatchId);
-                }
-            }
+            await DispatchActiveAsync(batches, cancellationToken);
         }
         finally
         {
@@ -447,6 +453,116 @@ public sealed class ReportBatchDispatcher : IHostedService
         };
     }
 
+    private async Task DispatchActiveAsync(
+        IReadOnlyList<ReportBatchDocument> batches,
+        CancellationToken cancellationToken,
+        HashSet<Guid>? propagateErrorBatchIds = null)
+    {
+        var savedFingerprints = new Dictionary<Guid, string>();
+        var candidates = new List<ReportBatchDocument>();
+
+        foreach (var batch in batches)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                if (LeaseHeldByOther(batch))
+                    continue;
+
+                if (ForeignOwnerExpired(batch))
+                    await InterruptInFlightAsync(batch, cancellationToken);
+
+                savedFingerprints[batch.BatchId] = Fingerprint(batch);
+                if (batch.CancelRequested)
+                {
+                    await CancelRunningAsync(batch, cancellationToken);
+                }
+                else
+                {
+                    foreach (var item in batch.Items.Where(row => row.Status == ReportBatchItemStatus.Running))
+                        await ApplyObservedRunAsync(item, missingIsFailure: true, cancellationToken);
+
+                    Rollup(batch, _clock.GetUtcNow());
+                    if (ReportBatchStatus.IsOpen(batch.Status))
+                        candidates.Add(batch);
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                savedFingerprints.Remove(batch.BatchId);
+                if (propagateErrorBatchIds?.Contains(batch.BatchId) == true)
+                    throw;
+
+                _logger.LogError(ex, "Report batch {BatchId} could not be dispatched.", batch.BatchId);
+            }
+        }
+
+        // Allocate slots round-robin across waiting batches so a large queue on one EHR
+        // does not starve another EHR before the shared concurrency ceiling is reached.
+        var anyStarted = candidates.Count > 0;
+        while (anyStarted)
+        {
+            anyStarted = false;
+            for (var index = 0; index < candidates.Count; index++)
+            {
+                var batch = candidates[index];
+                cancellationToken.ThrowIfCancellationRequested();
+                try
+                {
+                    if (await TryFillOneSlotAsync(batch, batches, cancellationToken))
+                    {
+                        savedFingerprints[batch.BatchId] = Fingerprint(batch);
+                        anyStarted = true;
+                    }
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    savedFingerprints.Remove(batch.BatchId);
+                    candidates.RemoveAt(index);
+                    index--;
+                    if (propagateErrorBatchIds?.Contains(batch.BatchId) == true)
+                        throw;
+
+                    _logger.LogError(ex, "Report batch {BatchId} could not be dispatched.", batch.BatchId);
+                }
+            }
+        }
+
+        foreach (var batch in batches)
+        {
+            if (!savedFingerprints.TryGetValue(batch.BatchId, out var before))
+                continue;
+
+            cancellationToken.ThrowIfCancellationRequested();
+            if (string.Equals(Fingerprint(batch), before, StringComparison.Ordinal) && LeaseIsFresh(batch))
+                continue;
+
+            try
+            {
+                await SaveAsync(batch, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (propagateErrorBatchIds?.Contains(batch.BatchId) == true)
+                    throw;
+
+                _logger.LogError(ex, "Report batch {BatchId} could not be dispatched.", batch.BatchId);
+            }
+        }
+    }
+
     private async Task DispatchOneAsync(
         ReportBatchDocument batch,
         IReadOnlyList<ReportBatchDocument> peers,
@@ -460,9 +576,17 @@ public sealed class ReportBatchDispatcher : IHostedService
 
         var before = Fingerprint(batch);
         if (batch.CancelRequested)
+        {
             await CancelRunningAsync(batch, cancellationToken);
+        }
         else
-            await ReconcileAndFillAsync(batch, peers, cancellationToken);
+        {
+            foreach (var item in batch.Items.Where(row => row.Status == ReportBatchItemStatus.Running))
+                await ApplyObservedRunAsync(item, missingIsFailure: true, cancellationToken);
+
+            while (await TryFillOneSlotAsync(batch, peers, cancellationToken))
+                before = Fingerprint(batch);
+        }
 
         if (string.Equals(Fingerprint(batch), before, StringComparison.Ordinal) && LeaseIsFresh(batch))
             return;
@@ -470,14 +594,11 @@ public sealed class ReportBatchDispatcher : IHostedService
         await SaveAsync(batch, cancellationToken);
     }
 
-    private async Task ReconcileAndFillAsync(
+    private async Task<bool> TryFillOneSlotAsync(
         ReportBatchDocument batch,
         IReadOnlyList<ReportBatchDocument> peers,
         CancellationToken cancellationToken)
     {
-        foreach (var item in batch.Items.Where(row => row.Status == ReportBatchItemStatus.Running))
-            await ApplyObservedRunAsync(item, missingIsFailure: true, cancellationToken);
-
         var ceiling = GlobalCeiling(batch, peers);
         while (RunningCount(batch) < batch.MaxConcurrency && GlobalRunning(batch, peers) < ceiling)
         {
@@ -487,7 +608,7 @@ public sealed class ReportBatchDispatcher : IHostedService
                 .OrderBy(row => row.Ordinal)
                 .FirstOrDefault(row => !BlockedByOwnMetricsRun(batch, row));
             if (next is null)
-                break;
+                return false;
 
             if (!await TryStartAsync(batch, next, cancellationToken))
                 continue;
@@ -503,7 +624,11 @@ public sealed class ReportBatchDispatcher : IHostedService
                 await AbandonUnsavedStartAsync(batch, next, ex);
                 throw;
             }
+
+            return true;
         }
+
+        return false;
     }
 
     private async Task<bool> TryStartAsync(
@@ -816,15 +941,19 @@ public sealed class ReportBatchDispatcher : IHostedService
     }
 
     private async Task<List<ReportBatchDocument>> ActivePeersAsync(
-        ReportBatchDocument batch,
+        IReadOnlyList<ReportBatchDocument> current,
         CancellationToken cancellationToken)
     {
         var peers = (await _batches.ListActiveAsync(cancellationToken)).ToList();
-        var index = peers.FindIndex(peer => peer.BatchId == batch.BatchId);
-        if (index >= 0)
-            peers[index] = batch;
-        else
-            peers.Add(batch);
+        foreach (var batch in current)
+        {
+            var index = peers.FindIndex(peer => peer.BatchId == batch.BatchId);
+            if (index >= 0)
+                peers[index] = batch;
+            else
+                peers.Add(batch);
+        }
+
         return peers;
     }
 

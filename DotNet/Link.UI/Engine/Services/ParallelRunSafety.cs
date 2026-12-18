@@ -166,7 +166,7 @@ internal static class ImportedResourceRunScope
         var originals = new List<(string Type, string Id)>();
         CollectResources(root, originals);
         var oldPathToNewPath = BuildPathMap(runTag, originals);
-        var ownedAbsolute = OwnedAbsoluteUrls(root, oldPathToNewPath);
+        var ownedAbsolute = OwnedAbsoluteUrls(root, oldPathToNewPath, fhirBaseUrl);
         RewriteNode(root, oldPathToNewPath, ReplacementTokens(oldPathToNewPath), ownedAbsolute, fhirBaseUrl);
         if (originals.Count == 0)
             return ResourcePaths(input);
@@ -281,16 +281,25 @@ internal static class ImportedResourceRunScope
     /// </summary>
     private static Dictionary<string, string> OwnedAbsoluteUrls(
         JsonNode? node,
-        IReadOnlyDictionary<string, string> oldPathToNewPath)
+        IReadOnlyDictionary<string, string> oldPathToNewPath,
+        string? fhirBaseUrl)
     {
         var owned = new Dictionary<string, string>(StringComparer.Ordinal);
-        CollectOwnedAbsolute(node, oldPathToNewPath, owned);
+        string? normalizedBase = null;
+        if (!string.IsNullOrWhiteSpace(fhirBaseUrl)
+            && Uri.TryCreate(fhirBaseUrl.Trim(), UriKind.Absolute, out _))
+        {
+            normalizedBase = fhirBaseUrl.Trim().TrimEnd('/');
+        }
+
+        CollectOwnedAbsolute(node, oldPathToNewPath, normalizedBase, owned);
         return owned;
     }
 
     private static void CollectOwnedAbsolute(
         JsonNode? node,
         IReadOnlyDictionary<string, string> oldPathToNewPath,
+        string? normalizedBase,
         Dictionary<string, string> owned)
     {
         switch (node)
@@ -310,17 +319,19 @@ internal static class ImportedResourceRunScope
                         if (versionless.EndsWith(oldTail, StringComparison.Ordinal))
                         {
                             var newId = newPath[(type.Length + 1)..];
-                            owned[versionless] = versionless[..^id.Length] + newId;
+                            owned[versionless] = normalizedBase is not null
+                                ? normalizedBase + "/" + newPath
+                                : versionless[..^id.Length] + newId;
                         }
                     }
                 }
 
                 foreach (var property in obj)
-                    CollectOwnedAbsolute(property.Value, oldPathToNewPath, owned);
+                    CollectOwnedAbsolute(property.Value, oldPathToNewPath, normalizedBase, owned);
                 break;
             case JsonArray array:
                 foreach (var item in array)
-                    CollectOwnedAbsolute(item, oldPathToNewPath, owned);
+                    CollectOwnedAbsolute(item, oldPathToNewPath, normalizedBase, owned);
                 break;
         }
     }
@@ -384,6 +395,9 @@ internal static class ImportedResourceRunScope
                 ? mapped
                 : resourceType + "/" + resourceId;
         }
+
+        if (scopedPath is not null)
+            request.Remove("ifMatch");
 
         var url = StringProperty(request, "url");
         var ifNoneExist = StringProperty(request, "ifNoneExist");
@@ -494,8 +508,12 @@ internal static class ImportedResourceRunScope
 
         var relative = targetPath[(basePath.Length + 1)..];
         var canonical = FhirResourcePath.Canonical(relative);
-        if (canonical is null || !oldPathToNewPath.TryGetValue(canonical, out var newPath))
+        if (canonical is null
+            || !string.Equals(relative, canonical, StringComparison.Ordinal)
+            || !oldPathToNewPath.TryGetValue(canonical, out var newPath))
+        {
             return null;
+        }
         if (!key.EndsWith("/" + canonical, StringComparison.Ordinal) && !key.EndsWith(canonical, StringComparison.Ordinal))
             return null;
 

@@ -508,6 +508,45 @@ public class ReportBatchLaunchTests
             MaxConcurrency = maxConcurrency
         };
 
+    [Fact]
+    public async Task Launch_post_probes_selected_EHRs_concurrently_and_reuses_probe_results_on_failure()
+    {
+        var probeHandler = new ConcurrentProbeHandler(HttpStatusCode.OK, HttpStatusCode.ServiceUnavailable);
+        var harness = new LaunchHarness(secondEhr: true, probeHandler: probeHandler);
+        var scenario = harness.AddScenario("alpha");
+
+        var result = await harness.Controller().Index(
+            [
+                new ReportBatchLaunchEhrForm
+                {
+                    Name = "local",
+                    Selected = true,
+                    Copies = 1,
+                    MaxConcurrency = 2,
+                    ScenarioIds = [scenario.Id]
+                },
+                new ReportBatchLaunchEhrForm
+                {
+                    Name = "clinic",
+                    Selected = true,
+                    Copies = 1,
+                    MaxConcurrency = 2,
+                    ScenarioIds = [scenario.Id]
+                }
+            ],
+            CancellationToken.None);
+
+        probeHandler.ProbesOverlapped.Should().BeTrue("selected EHR probes should run concurrently");
+        probeHandler.LocalCalls.Should().Be(1, "validation probe results should be reused when re-rendering");
+        probeHandler.ClinicCalls.Should().Be(1, "validation probe results should be reused when re-rendering");
+
+        var view = result.Should().BeOfType<ViewResult>().Subject;
+        var page = view.Model.Should().BeOfType<ReportBatchLaunchPage>().Subject;
+        page.Errors.Should().Contain(error => error.Contains("clinic is not ready", StringComparison.Ordinal));
+        page.EhrSystems.Single(row => row.Name == "local").Ready.Should().BeTrue();
+        page.EhrSystems.Single(row => row.Name == "clinic").Ready.Should().BeFalse();
+    }
+
     private static string RepoFile(string relative)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -525,7 +564,8 @@ public class ReportBatchLaunchTests
             bool secondEhr = false,
             HttpStatusCode clinicStatus = HttpStatusCode.OK,
             string? template = null,
-            string primaryName = "local")
+            string primaryName = "local",
+            HttpMessageHandler? probeHandler = null)
         {
             Settings = new MemorySettings();
             Scenarios = new MemoryScenarios();
@@ -553,7 +593,7 @@ public class ReportBatchLaunchTests
             services.AddSingleton<IOptionsMonitor<AutomationConfig>>(new FixedMonitor(new AutomationConfig()));
             services.AddSingleton<EhrSystemCatalog>();
             services.AddHttpClient(EhrSystemReadinessChecker.HttpClientName)
-                .ConfigurePrimaryHttpMessageHandler(() => new StatusHandler(probeStatus, clinicStatus));
+                .ConfigurePrimaryHttpMessageHandler(() => probeHandler ?? new StatusHandler(probeStatus, clinicStatus));
             services.AddSingleton<EhrSystemReadinessChecker>();
             services.AddSingleton<IScenarioStore>(Scenarios);
             services.AddSingleton<IReportBatchSettingsStore>(Settings);
@@ -623,6 +663,36 @@ public class ReportBatchLaunchTests
             var path = request.RequestUri?.AbsolutePath ?? string.Empty;
             var status = path.Contains("/clinic/", StringComparison.Ordinal) ? clinic : local;
             return Task.FromResult(new HttpResponseMessage(status));
+        }
+    }
+
+    private sealed class ConcurrentProbeHandler(HttpStatusCode local, HttpStatusCode clinic) : HttpMessageHandler
+    {
+        private readonly TaskCompletionSource _bothInFlight = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _inFlight;
+        private int _localCalls;
+        private int _clinicCalls;
+
+        public bool ProbesOverlapped => _bothInFlight.Task.IsCompletedSuccessfully;
+        public int LocalCalls => Volatile.Read(ref _localCalls);
+        public int ClinicCalls => Volatile.Read(ref _clinicCalls);
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri?.AbsolutePath ?? string.Empty;
+            var isClinic = path.Contains("/clinic/", StringComparison.Ordinal);
+            if (isClinic)
+                Interlocked.Increment(ref _clinicCalls);
+            else
+                Interlocked.Increment(ref _localCalls);
+
+            if (Interlocked.Increment(ref _inFlight) >= 2)
+                _bothInFlight.TrySetResult();
+
+            await Task.WhenAny(_bothInFlight.Task, Task.Delay(TimeSpan.FromSeconds(5), cancellationToken));
+            return new HttpResponseMessage(isClinic ? clinic : local);
         }
     }
 

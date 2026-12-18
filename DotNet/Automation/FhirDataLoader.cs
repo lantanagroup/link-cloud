@@ -110,7 +110,7 @@ public class FhirDataLoader
         var failed = 0;
         var failures = new List<string>();
 
-        foreach (var resource in resources.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.OrdinalIgnoreCase))
+        foreach (var resource in resources.Where(r => !string.IsNullOrWhiteSpace(r)).Distinct(StringComparer.Ordinal))
         {
             ct.ThrowIfCancellationRequested();
 

@@ -1,3 +1,7 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using System.Text.Json.Nodes;
 using Hl7.Fhir.Model;
 using Task = System.Threading.Tasks.Task;
@@ -967,6 +971,194 @@ public class ParallelRunSafetyTests
         var end = executor.IndexOf(");", expunge, StringComparison.Ordinal);
         executor[expunge..end].Should().Contain("CancellationToken.None");
         executor[expunge..end].Should().NotContain("cancellationToken");
+    }
+
+    [Fact]
+    public void Cross_server_bundle_owned_urls_and_references_retarget_to_selected_EHR_while_external_references_stay()
+    {
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "type": "transaction",
+              "entry": [
+                {
+                  "fullUrl": "https://source.example/fhir/Patient/p1",
+                  "resource": { "resourceType": "Patient", "id": "p1" },
+                  "request": { "method": "PUT", "url": "Patient/p1" }
+                },
+                {
+                  "fullUrl": "https://source.example/fhir/Observation/o1",
+                  "resource": {
+                    "resourceType": "Observation",
+                    "id": "o1",
+                    "subject": { "reference": "https://source.example/fhir/Patient/p1/_history/2" },
+                    "performer": [ { "reference": "https://source.example/fhir/Practitioner/doc-1" } ],
+                    "basedOn": [ { "reference": "https://other.example/fhir/Patient/p1" } ]
+                  },
+                  "request": { "method": "PUT", "url": "Observation/o1" }
+                }
+              ]
+            }
+            """;
+
+        var isolated = IsolateCopy(bundle, "aaaa1111", "https://ehr.example/fhir/");
+        var entries = JsonNode.Parse(isolated.Json)!["entry"]!.AsArray();
+
+        entries[0]!["fullUrl"]!.GetValue<string>().Should().Be("https://ehr.example/fhir/Patient/aaaa1111-p1");
+        entries[1]!["fullUrl"]!.GetValue<string>().Should().Be("https://ehr.example/fhir/Observation/aaaa1111-o1");
+        Reference(entries, "Observation", "subject").Should().Be("https://ehr.example/fhir/Patient/aaaa1111-p1");
+        Reference(entries, "Observation", "performer", arrayIndex: 0)
+            .Should().Be("https://source.example/fhir/Practitioner/doc-1");
+        Reference(entries, "Observation", "basedOn", arrayIndex: 0)
+            .Should().Be("https://other.example/fhir/Patient/p1");
+    }
+
+    [Fact]
+    public void Scoped_version_aware_put_and_conditional_put_clear_ifMatch()
+    {
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "type": "transaction",
+              "entry": [
+                {
+                  "fullUrl": "Patient/p1",
+                  "resource": { "resourceType": "Patient", "id": "p1" },
+                  "request": {
+                    "method": "PUT",
+                    "url": "Patient/p1",
+                    "ifMatch": "W/\"7\""
+                  }
+                },
+                {
+                  "fullUrl": "Observation/o1",
+                  "resource": { "resourceType": "Observation", "id": "o1" },
+                  "request": {
+                    "method": "PUT",
+                    "url": "Observation?identifier=o1",
+                    "ifMatch": "W/\"3\""
+                  }
+                }
+              ]
+            }
+            """;
+
+        var isolated = IsolateCopy(bundle, "aaaa1111", "https://ehr.example/fhir");
+        var entries = JsonNode.Parse(isolated.Json)!["entry"]!.AsArray();
+
+        var patientRequest = entries[0]!["request"]!.AsObject();
+        patientRequest["method"]!.GetValue<string>().Should().Be("PUT");
+        patientRequest["url"]!.GetValue<string>().Should().Be("Patient/aaaa1111-p1");
+        patientRequest.ContainsKey("ifMatch").Should().BeFalse();
+
+        var observationRequest = entries[1]!["request"]!.AsObject();
+        observationRequest["method"]!.GetValue<string>().Should().Be("PUT");
+        observationRequest["url"]!.GetValue<string>().Should().Be("Observation/aaaa1111-o1");
+        observationRequest.ContainsKey("ifMatch").Should().BeFalse();
+    }
+
+    [Fact]
+    public void Same_host_nested_fhir_base_reference_is_not_rewritten()
+    {
+        const string bundle = """
+            {
+              "resourceType": "Bundle",
+              "type": "transaction",
+              "entry": [
+                {
+                  "fullUrl": "Patient/p1",
+                  "resource": { "resourceType": "Patient", "id": "p1" },
+                  "request": { "method": "PUT", "url": "Patient/p1" }
+                },
+                {
+                  "fullUrl": "Observation/o1",
+                  "resource": {
+                    "resourceType": "Observation",
+                    "id": "o1",
+                    "subject": { "reference": "https://ehr.example/fhir/Patient/p1" },
+                    "basedOn": [ { "reference": "https://ehr.example/fhir/other/Patient/p1" } ]
+                  },
+                  "request": { "method": "PUT", "url": "Observation/o1" }
+                }
+              ]
+            }
+            """;
+
+        var isolated = IsolateCopy(bundle, "aaaa1111", "https://ehr.example/fhir");
+        var entries = JsonNode.Parse(isolated.Json)!["entry"]!.AsArray();
+
+        Reference(entries, "Observation", "subject").Should().Be("https://ehr.example/fhir/Patient/aaaa1111-p1");
+        Reference(entries, "Observation", "basedOn", arrayIndex: 0)
+            .Should().Be("https://ehr.example/fhir/other/Patient/p1");
+    }
+
+    [Fact]
+    public async Task DeleteResourcesWithExpungeAsync_deduplicates_paths_case_sensitively()
+    {
+        var requests = new ConcurrentBag<string>();
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+
+        using var serverCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var acceptTask = Task.Run(async () =>
+        {
+            while (!serverCts.IsCancellationRequested)
+            {
+                TcpClient client;
+                try
+                {
+                    client = await listener.AcceptTcpClientAsync(serverCts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (SocketException)
+                {
+                    break;
+                }
+
+                using (client)
+                using (var stream = client.GetStream())
+                using (var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true))
+                {
+                    var requestLine = await reader.ReadLineAsync(serverCts.Token);
+                    if (!string.IsNullOrEmpty(requestLine))
+                        requests.Add(requestLine);
+
+                    while (!string.IsNullOrEmpty(await reader.ReadLineAsync(serverCts.Token)))
+                    {
+                    }
+
+                    var response = Encoding.ASCII.GetBytes(
+                        "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    await stream.WriteAsync(response, serverCts.Token);
+                }
+            }
+        });
+
+        try
+        {
+            var loader = new FhirDataLoader($"http://127.0.0.1:{port}/fhir");
+            var result = await loader.DeleteResourcesWithExpungeAsync(
+                ["Observation/Foo", "Observation/foo", "Observation/Foo"],
+                serverCts.Token);
+
+            result.Succeeded.Should().Be(2);
+            result.Failed.Should().Be(0);
+            requests.Should().BeEquivalentTo(
+                [
+                    "DELETE /fhir/Observation/Foo?_expunge=true HTTP/1.1",
+                    "DELETE /fhir/Observation/foo?_expunge=true HTTP/1.1"
+                ]);
+        }
+        finally
+        {
+            await serverCts.CancelAsync();
+            listener.Stop();
+            await acceptTask;
+        }
     }
 
     private static string Reference(JsonArray entries, string resourceType, string property, int? arrayIndex = null, string? nested = null)

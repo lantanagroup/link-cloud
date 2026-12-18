@@ -42,7 +42,7 @@ public sealed class ReportBatchLaunchController(IServiceProvider services) : Con
         var decision = await DecideAsync(dispatcher, ehrs, cancellationToken);
         if (decision.Errors.Count > 0 || dispatcher is null)
         {
-            return View(await BuildPageAsync(ehrs, decision.Errors, cancellationToken));
+            return View(await BuildPageAsync(ehrs, decision.Errors, cancellationToken, decision.Probes));
         }
 
         try
@@ -53,7 +53,7 @@ public sealed class ReportBatchLaunchController(IServiceProvider services) : Con
         catch (InvalidOperationException ex)
         {
             var errors = new List<string>(decision.Errors) { ex.Message };
-            return View(await BuildPageAsync(ehrs, errors, cancellationToken));
+            return View(await BuildPageAsync(ehrs, errors, cancellationToken, decision.Probes));
         }
     }
 
@@ -66,7 +66,8 @@ public sealed class ReportBatchLaunchController(IServiceProvider services) : Con
     private async Task<ReportBatchLaunchPage> BuildPageAsync(
         IReadOnlyList<ReportBatchLaunchEhrForm>? posted,
         IReadOnlyList<string> errors,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, EhrReadinessResult>? existingProbes = null)
     {
         var dispatcher = services.GetService<ReportBatchDispatcher>();
         var ready = dispatcher is not null;
@@ -80,7 +81,7 @@ public sealed class ReportBatchLaunchController(IServiceProvider services) : Con
             Ready = ready,
             SavedCap = savedCap,
             Errors = pageErrors,
-            EhrSystems = await ProbeAsync(posted, savedCap, cancellationToken),
+            EhrSystems = await ProbeAsync(posted, savedCap, existingProbes, cancellationToken),
             Scenarios = await LoadScenariosAsync(cancellationToken)
         };
     }
@@ -96,6 +97,7 @@ public sealed class ReportBatchLaunchController(IServiceProvider services) : Con
     private async Task<IReadOnlyList<ReportBatchLaunchEhr>> ProbeAsync(
         IReadOnlyList<ReportBatchLaunchEhrForm>? posted,
         int savedCap,
+        IReadOnlyDictionary<string, EhrReadinessResult>? existingProbes,
         CancellationToken cancellationToken)
     {
         var catalog = services.GetService<EhrSystemCatalog>();
@@ -109,6 +111,12 @@ public sealed class ReportBatchLaunchController(IServiceProvider services) : Con
         {
             await Task.WhenAll(systems.Select(async (system, index) =>
             {
+                if (existingProbes is not null && existingProbes.TryGetValue(system.Name, out var cached))
+                {
+                    probes[index] = cached;
+                    return;
+                }
+
                 probes[index] = await readiness.CheckAsync(system, cancellationToken);
             }));
         }
@@ -173,23 +181,46 @@ public sealed class ReportBatchLaunchController(IServiceProvider services) : Con
         CancellationToken cancellationToken)
     {
         var errors = new List<string>();
+        var probes = new Dictionary<string, EhrReadinessResult>(StringComparer.OrdinalIgnoreCase);
         if (dispatcher is null)
         {
             errors.Add(Unavailable);
-            return new LaunchDecision(errors, []);
+            return new LaunchDecision(errors, [], probes);
         }
 
         var selected = (posted ?? []).Where(row => row.Selected).ToList();
         if (selected.Count == 0)
         {
             errors.Add("At least one EHR system is required.");
-            return new LaunchDecision(errors, []);
+            return new LaunchDecision(errors, [], probes);
         }
 
         var catalog = services.GetService<EhrSystemCatalog>();
         var readiness = services.GetService<EhrSystemReadinessChecker>();
         var store = services.GetService<IScenarioStore>();
         var savedCap = await SavedCapAsync(cancellationToken);
+
+        if (readiness is not null && catalog is not null)
+        {
+            var toProbe = new List<NamedEhrSystem>();
+            var probeSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var row in selected)
+            {
+                var requested = Trimmed(row.Name);
+                var system = string.IsNullOrEmpty(requested) ? null : catalog.Find(requested);
+                if (system is not null && probeSeen.Add(system.Name))
+                    toProbe.Add(system);
+            }
+
+            if (toProbe.Count > 0)
+            {
+                var probeResults = await Task.WhenAll(toProbe.Select(async system =>
+                    (system.Name, Result: await readiness.CheckAsync(system, cancellationToken))));
+                foreach (var (name, result) in probeResults)
+                    probes[name] = result;
+            }
+        }
+
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var slices = new List<ReportBatchLaunchSlice>();
 
@@ -211,19 +242,15 @@ public sealed class ReportBatchLaunchController(IServiceProvider services) : Con
                 continue;
             }
 
-            if (readiness is null)
+            if (readiness is null || !probes.TryGetValue(system.Name, out var probe))
             {
                 errors.Add($"{system.Name} is not ready.");
             }
-            else
+            else if (!probe.Ready)
             {
-                var probe = await readiness.CheckAsync(system, cancellationToken);
-                if (!probe.Ready)
-                {
-                    errors.Add(string.IsNullOrWhiteSpace(probe.Error)
-                        ? $"{system.Name} is not ready."
-                        : $"{system.Name} is not ready. {probe.Error}");
-                }
+                errors.Add(string.IsNullOrWhiteSpace(probe.Error)
+                    ? $"{system.Name} is not ready."
+                    : $"{system.Name} is not ready. {probe.Error}");
             }
 
             var chosen = new List<Guid>();
@@ -288,9 +315,9 @@ public sealed class ReportBatchLaunchController(IServiceProvider services) : Con
         }
 
         if (errors.Count > 0)
-            return new LaunchDecision(errors, []);
+            return new LaunchDecision(errors, [], probes);
 
-        return new LaunchDecision(errors, slices);
+        return new LaunchDecision(errors, slices, probes);
     }
 
     /// <summary>
@@ -402,5 +429,6 @@ public sealed class ReportBatchLaunchController(IServiceProvider services) : Con
 
     private sealed record LaunchDecision(
         IReadOnlyList<string> Errors,
-        IReadOnlyList<ReportBatchLaunchSlice> Slices);
+        IReadOnlyList<ReportBatchLaunchSlice> Slices,
+        IReadOnlyDictionary<string, EhrReadinessResult> Probes);
 }
