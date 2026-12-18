@@ -93,6 +93,7 @@ public static class FhirSearchLimits
     /// Other parameters are copied onto every batch.
     /// When <paramref name="maxQueryStringLength"/> is greater than 0, a batch whose encoded query string is
     /// longer than that is split again on its longest comma-separated parameter.
+    /// A parameter that splitting would change, such as <c>_sort</c>, stays whole.
     /// See dev-docs/data-acquisition-id-batching.md.
     /// </summary>
     public static List<List<string>> SplitOversizedIdParameters(
@@ -123,13 +124,11 @@ public static class FhirSearchLimits
         var oversized = new List<(int Index, string Key, string[] Tokens)>();
         for (var i = 0; i < parameters.Count; i++)
         {
-            var parts = SplitKeyValue(parameters[i]);
-            if (parts == null)
-                continue;
-
-            var tokens = SplitValues(parts.Value.Value);
-            if (tokens.Length > maxIds)
-                oversized.Add((i, parts.Value.Key, tokens));
+            var list = SplitListParameter(parameters[i]);
+            if (list != null && list.Value.Values.Length > maxIds)
+            {
+                oversized.Add((i, list.Value.Key, list.Value.Values));
+            }
         }
 
         if (oversized.Count == 0)
@@ -166,10 +165,12 @@ public static class FhirSearchLimits
 
         var index = -1;
         var longestLength = 0;
+        var key = string.Empty;
+        string[] values = [];
         for (var i = 0; i < batch.Count; i++)
         {
-            var parts = SplitKeyValue(batch[i]);
-            if (parts == null || SplitValues(parts.Value.Value).Length < 2)
+            var list = SplitListParameter(batch[i]);
+            if (list == null || list.Value.Values.Length < 2)
             {
                 continue;
             }
@@ -179,6 +180,7 @@ public static class FhirSearchLimits
             {
                 index = i;
                 longestLength = length;
+                (key, values) = list.Value;
             }
         }
 
@@ -189,9 +191,8 @@ public static class FhirSearchLimits
             yield break;
         }
 
-        var (key, value) = SplitKeyValue(batch[index])!.Value;
         var valueBudget = maxQueryStringLength - (queryLength - longestLength) - Uri.EscapeDataString(key).Length - 1;
-        foreach (var chunk in ChunkByEncodedLength(SplitValues(value), int.MaxValue, valueBudget))
+        foreach (var chunk in ChunkByEncodedLength(values, int.MaxValue, valueBudget))
         {
             var copy = new List<string>(batch);
             copy[index] = $"{key}={string.Join(',', chunk)}";
@@ -202,8 +203,30 @@ public static class FhirSearchLimits
         }
     }
 
-    private static string[] SplitValues(string value) =>
-        value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    /// <summary>
+    /// The key and the comma-separated values of <paramref name="parameter"/>, or null when separate requests
+    /// for parts of the list would not find the same resources as one request.
+    /// See dev-docs/data-acquisition-id-batching.md.
+    /// </summary>
+    private static (string Key, string[] Values)? SplitListParameter(string parameter)
+    {
+        var parts = SplitKeyValue(parameter);
+        if (parts == null)
+        {
+            return null;
+        }
+
+        var (key, value) = parts.Value;
+        var isResultParameter = key.StartsWith('_') && key != "_id";
+        var isNegated = key.Contains(":not", StringComparison.Ordinal);
+        var hasEscapedCharacter = value.Contains('\\');
+        if (isResultParameter || isNegated || hasEscapedCharacter)
+        {
+            return null;
+        }
+
+        return (key, value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    }
 
     private static (string Key, string Value)? SplitKeyValue(string parameter)
     {

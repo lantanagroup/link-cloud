@@ -32,6 +32,12 @@ Many web servers in front of an EHR reject a query string longer than 2,048 char
 
 For a parameter query, `SplitOversizedIdParameters` first applies the count limit. If a batch is still too long, it splits the longest comma-separated parameter of that batch. It repeats this until every batch fits or nothing is left to split.
 
+Some parameters are never split, because the parts would not find the same resources as the whole. They are sent as they are, even when the query is too long:
+
+- A parameter that starts with `_`, except `_id`. For example, the values of `_sort` and `_elements` are not alternatives.
+- A parameter with a `:not` modifier. Each part would return the resources that the other parts exclude.
+- A value with a backslash. FHIR uses `\,` for a comma that is part of the value.
+
 ## 404 and 410 on a search
 
 A search that matches nothing answers 200 with an empty bundle. So a 404 or 410 on a search means that the request failed, not that the resources do not exist.
@@ -45,7 +51,7 @@ The FHIR R4 specification is the source for this rule. In section 3.1.0.9 of `ht
 
 ## Data acquired before a failure
 
-A search can send several requests, and a later one can fail after earlier ones succeeded. `FhirApiService` adds the ids of each page to `log.ResourceAcquiredIds` after that page is in the resource cache. If the log ends for good (any terminal status), `PatientDataService.HandOverPartialResultsAsync` hands over what it acquired, in this order:
+A search can send several requests, and a later one can fail after earlier ones succeeded. `FhirApiService` adds the ids of each page to `log.ResourceAcquiredIds`, one resource type at a time, after the resources of that type are in the resource cache. If the log ends for good (any terminal status), `PatientDataService.HandOverPartialResultsAsync` hands over what it acquired, in this order:
 
 1. It saves the references that the log discovered, so that reference logs fetch them. This comes before the status, because a new reference log must exist before the patient's acquisition can count as finished.
 2. It waits until the cached resources are in durable storage. See [resource-cache.md](resource-cache.md).

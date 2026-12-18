@@ -23,6 +23,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
 using FhirQueryType = LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition.FhirQueryType;
+using DomainResource = Hl7.Fhir.Model.DomainResource;
 using ResourceType = Hl7.Fhir.Model.ResourceType;
 using Task = System.Threading.Tasks.Task;
 
@@ -210,6 +211,76 @@ public class FhirApiServiceQueryLengthTests
         Assert.All(server.Requests, request => Assert.True(request.QueryLength <= 1000));
     }
 
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public async Task ExecuteSearch_LimitBelowOne_UsesTheDefaultLimit(int maxQueryStringLength)
+    {
+        var defaultServer = new LengthLimitedFhirServer();
+        var server = new LengthLimitedFhirServer();
+        var ids = EpicLikeIds(100);
+
+        await CreateService(defaultServer)
+            .ExecuteSearch(CreateLog(),
+                           ReferenceQuery(ids, FhirQueryType.Search),
+                           QueryConfiguration(),
+                           ResourceType.Medication);
+        await CreateService(server, new FhirSearchSettings { MaxQueryStringLength = maxQueryStringLength })
+            .ExecuteSearch(CreateLog(),
+                           ReferenceQuery(ids, FhirQueryType.Search),
+                           QueryConfiguration(),
+                           ResourceType.Medication);
+
+        Assert.True(server.Requests.Count > 1);
+        Assert.Equal(defaultServer.Requests.Select(request => request.Query),
+                     server.Requests.Select(request => request.Query));
+    }
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(-1, 2)]
+    public async Task ExecuteSearch_QueryHasItsOwnCount_KeepsItAndCountsItOnce(int limitOffset, int expectedRequests)
+    {
+        var encounters = EpicLikeIds(10);
+        var query = EncounterQuery(encounters, FhirQueryType.Search);
+        query.QueryParameters = [.. query.QueryParameters, "_count=25"];
+        var limit = FhirSearchLimits.EncodedQueryLength(query.QueryParameters.ToList()) + limitOffset;
+        var server = new LengthLimitedFhirServer();
+        var service = CreateService(server, new FhirSearchSettings { MaxQueryStringLength = limit });
+
+        await service.ExecuteSearch(CreateLog(), query, QueryConfiguration(), ResourceType.Observation);
+
+        Assert.Equal(expectedRequests, server.Requests.Count);
+        Assert.All(server.Requests, request =>
+        {
+            Assert.True(request.QueryLength <= limit);
+            Assert.Equal(["25"], request.Values("_count"));
+        });
+        Assert.Equal(encounters, server.Requests.SelectMany(request => request.Values("encounter")));
+    }
+
+    [Fact]
+    public async Task ExecuteSearch_CachingTheSecondTypeOfAPageFails_KeepsTheIdsOfTheFirstType()
+    {
+        var cache = new Mock<IResourceCache>();
+        cache
+            .Setup(c => c.AppendResourcesAsync(It.IsAny<string>(),
+                                               It.IsAny<List<DomainResource>>(),
+                                               ResourceType.Specimen,
+                                               It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("cache unavailable"));
+        var service = CreateService(new LengthLimitedFhirServer { IncludeSpecimen = true }, cache: cache.Object);
+        var log = CreateLog();
+
+        await Assert.ThrowsAsync<IOException>(() =>
+            service.ExecuteSearch(log,
+                                  ReferenceQuery(["med-1", "med-2"], FhirQueryType.Search),
+                                  QueryConfiguration(),
+                                  ResourceType.Medication));
+
+        Assert.Equal(["Medication/med-1", "Medication/med-2"], log.ResourceAcquiredIds);
+    }
+
     private static List<string> EpicLikeIds(int count) => Enumerable
         .Range(1, count)
         .Select(i => $"e{i:D4}".PadRight(45, 'A'))
@@ -252,7 +323,9 @@ public class FhirApiServiceQueryLengthTests
         Authentication = null
     };
 
-    private static FhirApiService CreateService(LengthLimitedFhirServer server, FhirSearchSettings? settings = null)
+    private static FhirApiService CreateService(LengthLimitedFhirServer server,
+                                                FhirSearchSettings? settings = null,
+                                                IResourceCache? cache = null)
     {
         var locationMappingService = new Mock<ILocationMappingService>();
         locationMappingService
@@ -272,7 +345,7 @@ public class FhirApiServiceQueryLengthTests
                                   new TestableSearchFhirCommand(server),
                                   new Mock<IReadFhirCommand>().Object,
                                   NullLogger<FhirApiService>.Instance,
-                                  new Mock<IResourceCache>().Object,
+                                  cache ?? new Mock<IResourceCache>().Object,
                                   locationMappingService.Object,
                                   Options.Create(settings ?? new FhirSearchSettings()));
     }
@@ -328,6 +401,11 @@ public class FhirApiServiceQueryLengthTests
         /// </summary>
         public bool LinkNextPage { get; init; }
 
+        /// <summary>
+        /// Adds a Specimen at the end of every bundle, the way a search with <c>_include</c> does.
+        /// </summary>
+        public bool IncludeSpecimen { get; init; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
                                                                      CancellationToken cancellationToken)
         {
@@ -354,7 +432,13 @@ public class FhirApiServiceQueryLengthTests
                 .First(segment => segment.Length > 0);
             var entries = recorded
                 .Values("_id")
-                .Select(id => $$$"""{"resource":{"resourceType":"{{{resourceType}}}","id":"{{{id}}}"}}""");
+                .Select(id => $$$"""{"resource":{"resourceType":"{{{resourceType}}}","id":"{{{id}}}"}}""")
+                .ToList();
+            if (IncludeSpecimen)
+            {
+                entries.Add("""{"resource":{"resourceType":"Specimen","id":"spec-1"}}""");
+            }
+
             var links = LinkNextPage
                 ? $$$"""{"relation":"next","url":"http://fhir.test/{{{resourceType}}}?page=2"}"""
                 : "";

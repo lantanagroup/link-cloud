@@ -228,6 +228,32 @@ public class FhirSearchParameterBatcherTests
         Assert.Equal(parameters, Assert.Single(batches));
     }
 
+    [Theory]
+    [InlineData(@"code=alpha\,beta")]
+    [InlineData("_sort=date,-status")]
+    [InlineData("_elements=id,status")]
+    [InlineData("code:not=alpha,beta")]
+    public void Split_ParameterThatSplittingWouldChange_IsSentAsItIs(string parameter)
+    {
+        List<string> parameters = ["patient=Patient/p-1", parameter];
+
+        var batches = FhirSearchLimits.SplitOversizedIdParameters(parameters, maxIds: 1, maxQueryStringLength: 10);
+
+        Assert.Equal(parameters, Assert.Single(batches));
+    }
+
+    [Fact]
+    public void Split_IdListNextToALongerSortParameter_SplitsOnlyTheIdList()
+    {
+        var sort = $"_sort={string.Join(',', EpicLikeIds(10))}";
+        List<string> parameters = ["encounter=a,b,c", sort];
+
+        var batches = FhirSearchLimits.SplitOversizedIdParameters(parameters, maxIds: 100, maxQueryStringLength: 20);
+
+        Assert.Equal(["encounter=a", "encounter=b", "encounter=c"], batches.Select(batch => batch[0]));
+        Assert.All(batches, batch => Assert.Equal(sort, batch[1]));
+    }
+
     private static int EncodedValueLength(IEnumerable<string> values) =>
         Uri.EscapeDataString(string.Join(',', values)).Length;
 }

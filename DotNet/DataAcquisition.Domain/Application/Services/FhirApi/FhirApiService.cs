@@ -168,8 +168,6 @@ public class FhirApiService : IFhirApiService
 
             await AddResourcesToCacheAsync(log, [resource], cancellationToken);
 
-            AddAcquiredIdsToLog(log, [resource]);
-
             return resourceIds;
         }
         catch (TooManyRequestsException ex)
@@ -366,8 +364,6 @@ public class FhirApiService : IFhirApiService
 
                 await AddResourcesToCacheAsync(log, resources, cancellationToken);
 
-                AddAcquiredIdsToLog(log, resources);
-
                 pageNumber++;
                 var hasNextPage = bundle.Link?.Exists(link => link.Relation == "next") == true;
                 var resourceLabel = resources.Count == 1 ? "resource" : "resources";
@@ -558,6 +554,8 @@ public class FhirApiService : IFhirApiService
                 typedResources,
                 resourceType,
                 cancellationToken);
+
+            AddAcquiredIdsToLog(log, typedResources);
         }
     }
 
@@ -606,7 +604,7 @@ public class FhirApiService : IFhirApiService
 
     /// <summary>
     /// Records resources that are in the cache on <paramref name="log"/>, so that they are handed over even when a
-    /// later page or batch fails for good. See dev-docs/data-acquisition-id-batching.md.
+    /// later type, page or batch fails for good. See dev-docs/data-acquisition-id-batching.md.
     /// </summary>
     private static void AddAcquiredIdsToLog(DataAcquisitionLogModel log, IReadOnlyCollection<Resource> resources)
     {
