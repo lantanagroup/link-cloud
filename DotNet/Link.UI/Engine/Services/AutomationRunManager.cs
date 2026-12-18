@@ -39,8 +39,10 @@ public class AutomationRunManager : IAutomationRunManager
     private readonly ITestRailPublisher _testRailPublisher;
     private readonly TestRailRunLinkRecorder _testRailRunLinks;
     private readonly bool _numericOnlyFacilityId;
+    private readonly EhrSystemCatalog _ehrCatalog;
     private readonly ConcurrentDictionary<Guid, MutableRunState> _runs = new();
     private readonly SemaphoreSlim _organizationIdGate = new(1, 1);
+    private readonly SemaphoreSlim _parallelRunGate = new(1, 1);
 
     public AutomationRunManager(
         IHubContext<RunHub> hub,
@@ -61,7 +63,8 @@ public class AutomationRunManager : IAutomationRunManager
         IMeasureTemplateStore measureTemplateStore,
         IFacilityTemplateStore facilityTemplateStore,
         ITestRailPublisher testRailPublisher,
-        IOptions<FacilityIdFormatSettings> facilityIdSettings)
+        IOptions<FacilityIdFormatSettings> facilityIdSettings,
+        EhrSystemCatalog ehrCatalog)
     {
         _hub = hub;
         _automationConfig = automationConfig.Value;
@@ -81,6 +84,7 @@ public class AutomationRunManager : IAutomationRunManager
         // Tenant copies this flag into a singleton at startup. Read it the same way
         // so a run does not disagree with the check Tenant will apply.
         _numericOnlyFacilityId = facilityIdSettings.Value.NumericOnlyFacilityId;
+        _ehrCatalog = ehrCatalog;
         _runExecutor = new RunExecutor(
             _automationConfig,
             _hostServices,
@@ -102,6 +106,8 @@ public class AutomationRunManager : IAutomationRunManager
     {
         var runId = Guid.NewGuid();
         var resolved = StartScenarioRequestResolver.Resolve(request);
+        resolved = await EhrSystemRunSelector.ApplyAsync(
+            resolved, request, _ehrCatalog, _facilityTemplateStore, cancellationToken);
         resolved = await FacilityTemplateRunBinder.ApplyAsync(resolved, _facilityTemplateStore, cancellationToken);
         resolved = await MeasureTemplateRunBinder.AttachBundlesAsync(resolved, _measureTemplateStore, cancellationToken);
         var options = await PatientConfigurationHydrator.HydrateAsync(
@@ -111,36 +117,54 @@ public class AutomationRunManager : IAutomationRunManager
         var runNameOverride = string.IsNullOrWhiteSpace(request.ScenarioName) ? null : request.ScenarioName.Trim();
         var initiator = await ResolveInitiatorAsync(cancellationToken);
         MutableRunState state;
-        if (_numericOnlyFacilityId)
-            await _organizationIdGate.WaitAsync(cancellationToken);
+        await _parallelRunGate.WaitAsync(cancellationToken);
         try
         {
-            var taken = _numericOnlyFacilityId
-                ? await TakenOrganizationIdsAsync(cancellationToken)
-                : new HashSet<string>(StringComparer.Ordinal);
-            var organizationId = RunOrganizationIdAllocator.Choose(
-                _numericOnlyFacilityId,
-                runId,
-                taken);
-            options = options with { NhsnOrganizationId = organizationId };
-            StampRunOrganizationId(request, organizationId);
-
-            state = new MutableRunState(runId, request.ScenarioId, request.Scenario, options, runNameOverride, request.RunConfigurationJson)
+            // Only a Metrics run can be refused, so a normal start does not load every active run.
+            var anotherMetrics = false;
+            if (options.IsMetricsRun)
+                anotherMetrics = await AnotherMetricsRunIsOngoingAsync(cancellationToken);
+            if (ParallelRunSafety.BlocksMetricsStart(options.IsMetricsRun, anotherMetrics))
             {
-                FacilityId = organizationId,
-                Initiator = initiator
-            };
-            _runs[runId] = state;
+                throw new InvalidOperationException(ParallelRunSafety.MetricsRunBlockedMessage);
+            }
 
-            // Persist before releasing the gate so the next numeric-only start,
-            // including one in another process, sees this id as ongoing.
-            await PersistRunInputAsync(runId, request);
-            await PersistRunSummaryAsync(state);
+            if (_numericOnlyFacilityId)
+                await _organizationIdGate.WaitAsync(cancellationToken);
+            try
+            {
+                var taken = _numericOnlyFacilityId
+                    ? await TakenOrganizationIdsAsync(cancellationToken)
+                    : new HashSet<string>(StringComparer.Ordinal);
+                var organizationId = RunOrganizationIdAllocator.Choose(
+                    _numericOnlyFacilityId,
+                    runId,
+                    taken);
+                options = options with { NhsnOrganizationId = organizationId };
+                StampRunOrganizationId(request, organizationId);
+                StampEhrSystem(request, options.EhrSystemName);
+
+                state = new MutableRunState(runId, request.ScenarioId, request.Scenario, options, runNameOverride, request.RunConfigurationJson)
+                {
+                    FacilityId = organizationId,
+                    Initiator = initiator
+                };
+                _runs[runId] = state;
+
+                // Persist before releasing the gate so the next numeric-only start,
+                // including one in another process, sees this id as ongoing.
+                await PersistRunInputAsync(runId, request);
+                await PersistRunSummaryAsync(state);
+            }
+            finally
+            {
+                if (_numericOnlyFacilityId)
+                    _organizationIdGate.Release();
+            }
         }
         finally
         {
-            if (_numericOnlyFacilityId)
-                _organizationIdGate.Release();
+            _parallelRunGate.Release();
         }
 
         state.ExecutionTask = Task.Run(async () =>
@@ -190,8 +214,34 @@ public class AutomationRunManager : IAutomationRunManager
         return runId;
     }
 
+    /// <summary>
+    /// True when a Metrics run is still in this process, or still marked active in
+    /// the store. The check runs under <see cref="_parallelRunGate"/> so two starts
+    /// cannot both pass it.
+    /// </summary>
+    private async Task<bool> AnotherMetricsRunIsOngoingAsync(CancellationToken cancellationToken)
+    {
+        foreach (var state in _runs.Values)
+        {
+            lock (state.Sync)
+            {
+                if (state.Options.IsMetricsRun && !state.Status.IsTerminal())
+                    return true;
+            }
+        }
+
+        var active = await _snapshotStore.GetActiveRunsAsync(cancellationToken);
+        return active.Any(run => run.IsActive && run.IsMetricsRun);
+    }
+
     private async Task<AutomationRunInitiator> ResolveInitiatorAsync(CancellationToken cancellationToken)
     {
+        // A batch start that has left the launching request (the queue, or a
+        // start after restart) names the user stored on the batch. The request
+        // cookie is not available on that path, and a bearer token is not a user.
+        if (LaunchedRunInitiator.Current is { } launched)
+            return launched;
+
         var userService = _hostServices.GetService<IAdminBffUserService>();
         if (userService is null)
             return AutomationRunInitiator.System;
@@ -260,6 +310,35 @@ public class AutomationRunManager : IAutomationRunManager
         }
 
         obj["nhsnOrganizationId"] = organizationId;
+        request.RunConfigurationJson = obj.ToJsonString();
+    }
+
+    /// <summary>Records the named EHR on the input snapshot. The run document stores the same name.</summary>
+    private static void StampEhrSystem(StartScenarioRequest request, string? ehrSystem)
+    {
+        if (string.IsNullOrWhiteSpace(ehrSystem))
+            return;
+
+        JsonObject obj;
+        if (string.IsNullOrWhiteSpace(request.RunConfigurationJson))
+        {
+            obj = new JsonObject();
+        }
+        else
+        {
+            try
+            {
+                if (JsonNode.Parse(request.RunConfigurationJson) is not JsonObject parsed)
+                    return;
+                obj = parsed;
+            }
+            catch (JsonException)
+            {
+                return;
+            }
+        }
+
+        obj["ehrSystem"] = ehrSystem;
         request.RunConfigurationJson = obj.ToJsonString();
     }
 
@@ -344,7 +423,8 @@ public class AutomationRunManager : IAutomationRunManager
                 state.ReportId,
                 state.FhirDataLoader,
                 state.ExecutionTask,
-                message => WriteLog(state, message));
+                message => WriteLog(state, message),
+                state.Options.EhrSystemName);
         }
 
         return true;
@@ -431,7 +511,8 @@ public class AutomationRunManager : IAutomationRunManager
             summary.ReportId,
             fhirDataLoader: null,
             executionTask: null,
-            writeLog: null);
+            writeLog: null,
+            ehrSystem: summary.EhrSystem);
 
         await _hub.Clients.Group(runId.ToString()).SendAsync("status", summary, cancellationToken);
         await _hub.Clients.Group(RunHub.DashboardGroup).SendAsync("dashboardUpdate", summary, cancellationToken);
@@ -450,14 +531,15 @@ public class AutomationRunManager : IAutomationRunManager
         string? reportId,
         FhirDataLoader? fhirDataLoader,
         Task? executionTask,
-        Action<string>? writeLog)
+        Action<string>? writeLog,
+        string? ehrSystem)
     {
         var initiator = _runs.TryGetValue(runId, out var run) ? run.Initiator : AutomationRunInitiator.System;
         _ = Task.Run(async () =>
         {
             using var callScope = BackgroundServiceCallScope.Begin(initiator);
             await CleanupCancelledRunInBackgroundAsync(
-                runId, facilityId, automationCreatedFacility, reportId, fhirDataLoader, executionTask, writeLog);
+                runId, facilityId, automationCreatedFacility, reportId, fhirDataLoader, executionTask, writeLog, ehrSystem);
         });
     }
 
@@ -468,7 +550,8 @@ public class AutomationRunManager : IAutomationRunManager
         string? reportId,
         FhirDataLoader? fhirDataLoader,
         Task? executionTask,
-        Action<string>? writeLog)
+        Action<string>? writeLog,
+        string? ehrSystem)
     {
         try
         {
@@ -505,15 +588,20 @@ public class AutomationRunManager : IAutomationRunManager
                 ? (await settingsStore.GetEffectiveAsync(CancellationToken.None)).AbortTtl
                 : scope.ServiceProvider.GetService<IOptions<LeftoverRunCleanupOptions>>()?.Value.AbortTtl
                   ?? TimeSpan.FromDays(14);
-            var loader = fhirDataLoader
-                ?? new FhirDataLoader(_automationConfig.FhirServerBase, _automationConfig.FhirServerOAuth, _automationConfig.FhirServerBasicAuth);
+            if (fhirDataLoader is null)
+            {
+                _logger.LogInformation(
+                    "Cancel cleanup for run {RunId} on EHR {EhrSystem} is leaving FHIR resources in place.",
+                    runId,
+                    (ehrSystem ?? string.Empty).SanitizeForLog());
+            }
 
             await RunCleanupHelper.CleanupCancelledRunAsync(
                 dataAcqClient,
                 censusClient,
                 reportClient,
                 abortRegistry,
-                loader,
+                fhirDataLoader,
                 output,
                 facilityId,
                 reportId,
@@ -1234,6 +1322,7 @@ public class AutomationRunManager : IAutomationRunManager
                 GeneratedTemplateCacheScenarioKey = state.GeneratedTemplateCacheScenarioKey,
                 GeneratedTemplateSetHash = state.GeneratedTemplateSetHash,
                 TestRailRuns = TestRailRunLinks.Copy(state.TestRailRuns),
+                EhrSystem = state.Options.EhrSystemName,
                 Logs = includeLogs ? state.Logs.ToList() : []
             };
         }
