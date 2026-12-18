@@ -34,6 +34,8 @@ public class RetentionScheduleRegistrationTests
 
         using var scope = provider.CreateScope();
         Assert.IsType<RetentionCheck>(scope.ServiceProvider.GetRequiredService<IRetentionCheckWorker>());
+        Assert.IsType<RetentionCleanupRequester>(
+            scope.ServiceProvider.GetRequiredService<IRetentionCleanupRequester>());
         Assert.IsType<NoRetentionResends>(scope.ServiceProvider.GetRequiredService<IRetentionPendingResender>());
     }
 

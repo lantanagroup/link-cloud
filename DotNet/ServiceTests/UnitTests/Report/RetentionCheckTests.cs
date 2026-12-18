@@ -34,6 +34,7 @@ public class RetentionCheckTests
     private readonly Mock<IRetentionCheckRequestedPublisher> _publisher = new();
     private readonly FakeTimeProvider _timeProvider = new(Now);
     private readonly CapturingLogger<RetentionCheck> _logger = new();
+    private readonly CapturingLogger<RetentionCleanupRequester> _requesterLogger = new();
     private readonly List<string> _calls = [];
 
     public RetentionCheckTests()
@@ -55,6 +56,9 @@ public class RetentionCheckTests
             .ReturnsAsync(1);
     }
 
+    private IEnumerable<(LogLevel Level, string Message)> LogEntries =>
+        _logger.Entries.Concat(_requesterLogger.Entries);
+
     [Fact]
     public async Task RunAsync_InvalidSettings_LogsErrorAndDoesNothing()
     {
@@ -62,7 +66,7 @@ public class RetentionCheckTests
 
         await check.RunAsync(Run(), CancellationToken.None);
 
-        var error = Assert.Single(_logger.Entries, e => e.Level == LogLevel.Error);
+        var error = Assert.Single(LogEntries, e => e.Level == LogLevel.Error);
         Assert.Contains("'P4Y' is 48 months", error.Message);
         _resender.VerifyNoOtherCalls();
         _query.VerifyNoOtherCalls();
@@ -79,7 +83,7 @@ public class RetentionCheckTests
 
         Assert.Equal(["resend", "find"], _calls);
         _manager.VerifyNoOtherCalls();
-        var summary = Assert.Single(_logger.Entries, e => e.Level == LogLevel.Information);
+        var summary = Assert.Single(LogEntries, e => e.Level == LogLevel.Information);
         Assert.Contains("0 cleanups requested for 0 reports", summary.Message);
     }
 
@@ -151,7 +155,7 @@ public class RetentionCheckTests
         _publisher.Verify(p => p.PublishAsync(It.IsAny<RetentionCheckRequestedValue>(),
                                               It.IsAny<CancellationToken>()),
                           Times.Exactly(3));
-        var summary = Assert.Single(_logger.Entries, e => e.Level == LogLevel.Information);
+        var summary = Assert.Single(LogEntries, e => e.Level == LogLevel.Information);
         Assert.Contains("3 cleanups requested for 5 reports", summary.Message);
     }
 
@@ -173,7 +177,7 @@ public class RetentionCheckTests
         await CreateCheck().RunAsync(Run(), CancellationToken.None);
 
         Assert.Equal(["resend", "find", "create"], _calls);
-        var warning = Assert.Single(_logger.Entries, e => e.Level == LogLevel.Warning);
+        var warning = Assert.Single(LogEntries, e => e.Level == LogLevel.Warning);
         Assert.Contains(cleanupId.ToString(), warning.Message);
         _publisher.VerifyNoOtherCalls();
     }
@@ -195,7 +199,7 @@ public class RetentionCheckTests
 
         Assert.Equal(["resend", "find", "create", "find"], _calls);
         _publisher.VerifyNoOtherCalls();
-        var summary = Assert.Single(_logger.Entries, e => e.Level == LogLevel.Information);
+        var summary = Assert.Single(LogEntries, e => e.Level == LogLevel.Information);
         Assert.Contains("2 reports skipped", summary.Message);
     }
 
@@ -218,7 +222,7 @@ public class RetentionCheckTests
         await CreateCheck().RunAsync(Run(), CancellationToken.None);
 
         Assert.Equal(["resend", "find", "create", $"publish {cleanupId}", $"sent {cleanupId}", "find"], _calls);
-        var summary = Assert.Single(_logger.Entries, e => e.Level == LogLevel.Information);
+        var summary = Assert.Single(LogEntries, e => e.Level == LogLevel.Information);
         Assert.Contains("1 cleanups requested for 2 reports; 1 reports skipped", summary.Message);
     }
 
@@ -248,7 +252,7 @@ public class RetentionCheckTests
 
         await CreateCheck().RunAsync(Run(), CancellationToken.None);
 
-        var error = Assert.Single(_logger.Entries, e => e.Level == LogLevel.Error);
+        var error = Assert.Single(LogEntries, e => e.Level == LogLevel.Error);
         Assert.Contains("Re-sending unanswered retention requests failed", error.Message);
         Assert.Equal(["find", "create", $"publish {cleanupId}", $"sent {cleanupId}", "find"], _calls);
     }
@@ -267,7 +271,7 @@ public class RetentionCheckTests
                                                                                           cancellation.Token));
 
         _query.VerifyNoOtherCalls();
-        Assert.DoesNotContain(_logger.Entries, e => e.Level == LogLevel.Error);
+        Assert.DoesNotContain(LogEntries, e => e.Level == LogLevel.Error);
     }
 
     [Fact]
@@ -283,7 +287,7 @@ public class RetentionCheckTests
         await CreateCheck().RunAsync(Run(), CancellationToken.None);
 
         Assert.Equal(["resend", "find", "create", "find"], _calls);
-        Assert.Single(_logger.Entries, e => e.Level == LogLevel.Error && e.Message.Contains("selected again"));
+        Assert.Single(LogEntries, e => e.Level == LogLevel.Error && e.Message.Contains("selected again"));
     }
 
     [Fact]
@@ -301,7 +305,7 @@ public class RetentionCheckTests
         _manager.Verify(m => m.RecordSentAsync(It.IsAny<Guid>(), It.IsAny<DateTimeOffset>(),
                                                It.IsAny<CancellationToken>()),
                         Times.Never);
-        var error = Assert.Single(_logger.Entries, e => e.Level == LogLevel.Error);
+        var error = Assert.Single(LogEntries, e => e.Level == LogLevel.Error);
         Assert.Contains(cleanupId.ToString(), error.Message);
     }
 
@@ -346,11 +350,17 @@ public class RetentionCheckTests
             .AddInMemoryCollection(values ?? [])
             .Build();
 
-        return new RetentionCheck(RetentionCheckSettings.FromConfiguration(configuration),
+        var settings = RetentionCheckSettings.FromConfiguration(configuration);
+        var requester = new RetentionCleanupRequester(settings,
+                                                      _query.Object,
+                                                      _manager.Object,
+                                                      _publisher.Object,
+                                                      _timeProvider,
+                                                      _requesterLogger);
+
+        return new RetentionCheck(settings,
                                   _resender.Object,
-                                  _query.Object,
-                                  _manager.Object,
-                                  _publisher.Object,
+                                  requester,
                                   _timeProvider,
                                   _logger);
     }

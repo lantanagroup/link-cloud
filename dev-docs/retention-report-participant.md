@@ -123,11 +123,11 @@ published before this listener was first deployed are answered too, for as long 
 
 ## Checking it by hand
 
-Manual cleanups are not built yet (LEGLINK-1247), so a scheduled run is the way to start one.
+Start a cleanup with a manual run; see [Manual runs](retention-check.md#manual-runs).
 
-- **A normal cleanup:** submit a report. Set `Retention:Window` to `P1D` and `Retention:Schedule:Cron` to a few
-  minutes ahead, and restart Report. Move the report's `CompletedDate` back two days in `link-report`. After the
-  run, the report's folder is gone from the internal container, the external container is unchanged, and
+- **A normal cleanup:** submit a report. Move its `CompletedDate` back two days in `link-report`. Send
+  `{"window": "P1D"}` to `POST /api/retention-runs`. This cleans up every report in the database that is more than
+  a day old. After the run, the report's folder is gone from the internal container, the external container is unchanged, and
   Report's row in `RetentionCleanupResult` is `Completed`.
 - **The same request twice:** copy the `RetentionCheckRequested` message in Kafka UI and produce it again.
   Report replies a second time, with 0 for every report.

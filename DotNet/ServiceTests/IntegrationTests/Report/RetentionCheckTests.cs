@@ -225,11 +225,15 @@ public class RetentionCheckTests
                                                       new ConfigurationBuilder().Build()),
                                                   timeProvider,
                                                   NullLogger<RetentionCleanupManager>.Instance);
+        var requester = new RetentionCleanupRequester(settings,
+                                                      new RetentionEligibilityQuery(context),
+                                                      manager,
+                                                      publisher,
+                                                      timeProvider,
+                                                      NullLogger<RetentionCleanupRequester>.Instance);
         var check = new RetentionCheck(settings,
                                        new NoRetentionResends(NullLogger<NoRetentionResends>.Instance),
-                                       new RetentionEligibilityQuery(context),
-                                       manager,
-                                       publisher,
+                                       requester,
                                        timeProvider,
                                        NullLogger<RetentionCheck>.Instance);
 
