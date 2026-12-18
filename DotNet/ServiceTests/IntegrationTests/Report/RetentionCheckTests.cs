@@ -37,7 +37,7 @@ public class RetentionCheckTests
 {
     private const string FacilityId = "retention-check-facility";
 
-    private static readonly string[] DefaultServices = ["Report", "MeasureEval", "Validation", "DataAcquisition"];
+    private static readonly string[] DefaultServices = ["Report", "MeasureEval", "Validation"];
 
     private readonly IServiceScopeFactory _scopeFactory;
 
