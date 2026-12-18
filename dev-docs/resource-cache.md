@@ -71,11 +71,13 @@ the cache. Restore, and the rollbacks that call the soft delete, never request a
 
 - **Which keys.** For each distinct correlation ID on the report's (or facility's) logs, the bare
   `{correlationId}` key and one `{correlationId}:{ResourceType}` key per resource type the correlation's
-  logs recorded. Types come from, in order: `DataAcquisitionLogCachedResourceTypes`, written as each page is
-  cached, before the write, so the keys of an acquisition that failed part way are found even though its
-  resource ids were never saved; `DataAcquisitionLogResourceTypeCounts`, saved with the resource ids; and the
-  `DataAcquisitionLogResourceIds` rows themselves, read only for logs saved before the counts existed. They go
-  through `IResourceCache.DeleteAsync`, so Redis and ABS (the bare key and its `_ids` blob) are both cleared.
+  logs recorded. Types come from `DataAcquisitionLogResourceTypeCounts`, saved with the resource ids once an
+  acquisition succeeds, and from the `DataAcquisitionLogResourceIds` rows themselves, read only for logs saved
+  before the counts existed. They go through `IResourceCache.DeleteAsync`, so Redis and ABS (the bare key and
+  its `_ids` blob) are both cleared. A resource id and its type count are saved only when the whole
+  acquisition succeeds, so a `{correlationId}:{ResourceType}` key written by an acquisition that cached some
+  pages and then failed is not named by the purge; those leftovers expire through the Redis TTL and the ABS
+  lifecycle rule.
 - **Shared correlations.** A correlation that any log which is not soft-deleted still uses is skipped:
   the same acquisition run can serve more than one report. Each correlation is checked and deleted
   while holding the `da:resource-cache:{correlationId}` lock, which `PatientDataService.CreateLogEntries`
@@ -85,7 +87,7 @@ the cache. Restore, and the rollbacks that call the soft delete, never request a
 - **Scale.** Correlation IDs are read in keyset pages of 500 and never all held at once. Every lookup by
   correlation (is a live log using it, and which types did its logs record) seeks
   `IX_DataAcquisitionLogs_CorrelationId_IsDeleted` and the per-log type tables, so no lookup scans other
-  facilities' logs or reads resource-id rows that a stored count or recorded type already answers. Keys
+  facilities' logs or reads resource-id rows that a stored count already answers. Keys
   are deleted in batches of 100, four batches at a time, under locks taken for 100 correlations at once.
 - **Aborted reports.** AbortReport writes the abort flag before it soft-deletes the logs and requests the
   purge. A normalizer already running when the abort lands checks the flag again after its own writes are

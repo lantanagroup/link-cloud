@@ -324,42 +324,4 @@ public class DataAcquisitionLogManagerResourceCachePurgeTests
         Assert.Empty(deleted);
         Assert.Equal(new ResourceCachePurgeResult(1, 0, 1, 0, 0), result);
     }
-
-    [Fact]
-    public async Task RecordCachedResourceTypesAsync_IsIdempotent_AndLetsAPurgeFindAnAcquisitionThatNeverSavedItsResourceIds()
-    {
-        using var scope = _fixture.ServiceProvider.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
-        // A page was cached and a later page failed: the log has no resource ids and no counts.
-        var seeded = await SeedAsync(dbContext, false, ("c1", []));
-        var logId = await dbContext.DataAcquisitionLogs.AsNoTracking()
-            .Where(l => l.ReportTrackingId == seeded.ReportTrackingId)
-            .Select(l => l.Id)
-            .SingleAsync();
-        var manager = CreateManager(scope, new ResourceCachePurgeQueue());
-
-        await manager.RecordCachedResourceTypesAsync(logId, ["Observation", "Encounter"]);
-        await manager.RecordCachedResourceTypesAsync(logId, ["Observation"]);
-        // A second manager, as a second worker has, records the same type again.
-        await CreateManager(scope, new ResourceCachePurgeQueue()).RecordCachedResourceTypesAsync(logId, ["Observation"]);
-
-        Assert.Equal(
-            ["Encounter", "Observation"],
-            await dbContext.DataAcquisitionLogCachedResourceTypes.AsNoTracking()
-                .Where(t => t.DataAcquisitionLogId == logId)
-                .Select(t => t.ResourceType)
-                .OrderBy(t => t)
-                .ToListAsync());
-
-        await manager.SoftDeleteByReportTrackingIdAsync(seeded.ReportTrackingId.ToString());
-        var deleted = new List<string>();
-        var purgeService = new ResourceCachePurgeService(
-            dbContext, CreateRecordingCache(deleted).Object, CreateSemaphoreProvider(), new Mock<ILogger<ResourceCachePurgeService>>().Object);
-        await purgeService.PurgeAsync(ResourceCachePurgeRequest.ForReport(seeded.ReportTrackingId));
-
-        var c1 = seeded.Correlation("c1");
-        Assert.Equal(
-            new[] { c1, $"{c1}:Encounter", $"{c1}:Observation" }.OrderBy(k => k, StringComparer.Ordinal),
-            deleted.OrderBy(k => k, StringComparer.Ordinal));
-    }
 }

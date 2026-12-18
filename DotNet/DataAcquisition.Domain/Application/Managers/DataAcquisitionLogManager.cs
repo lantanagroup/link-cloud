@@ -39,11 +39,6 @@ public interface IDataAcquisitionLogManager
     Task UpdateAsync(UpdateDataAcquisitionLogModel updateLog, CancellationToken cancellationToken = default);
     Task<int> UpdateStatusBatchAsync(IEnumerable<long> ids, RequestStatus newStatus, bool incrementRetry = false, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Records, before the resources are written, that a log is about to cache resources of these types, so a
-    /// purge finds the cache keys even when the acquisition fails before it saves the log's resource ids.
-    /// </summary>
-    Task RecordCachedResourceTypesAsync(long logId, IEnumerable<string> resourceTypes, CancellationToken cancellationToken = default);
     Task DeleteAsync(long id, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -556,38 +551,6 @@ public class DataAcquisitionLogManager : IDataAcquisitionLogManager
     public async Task<List<DataAcquisitionLog>> GetLogsByIdsAsync(List<long> ids, CancellationToken cancellationToken = default)
     {
         return await _database.DataAcquisitionLogRepository.FindAsync(x => ids.Contains(x.Id), cancellationToken);
-    }
-
-    // Types this instance has already recorded, so a log that caches many pages writes each type once.
-    private readonly HashSet<(long LogId, string ResourceType)> _recordedCachedResourceTypes = new();
-
-    public async Task RecordCachedResourceTypesAsync(long logId, IEnumerable<string> resourceTypes, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(resourceTypes);
-
-        foreach (var resourceType in resourceTypes.Where(t => !string.IsNullOrWhiteSpace(t)).Distinct(StringComparer.Ordinal))
-        {
-            if (!_recordedCachedResourceTypes.Add((logId, resourceType)))
-            {
-                continue;
-            }
-
-            try
-            {
-                // HOLDLOCK makes the insert-if-missing safe when two workers cache the same type for a log at once.
-                await _dbContext.Database.ExecuteSqlInterpolatedAsync(
-                    $@"MERGE INTO [DataAcquisitionLogCachedResourceTypes] WITH (HOLDLOCK) AS target
-                       USING (SELECT {logId} AS DataAcquisitionLogId, {resourceType} AS ResourceType) AS source
-                       ON target.DataAcquisitionLogId = source.DataAcquisitionLogId AND target.ResourceType = source.ResourceType
-                       WHEN NOT MATCHED THEN INSERT (DataAcquisitionLogId, ResourceType) VALUES (source.DataAcquisitionLogId, source.ResourceType);",
-                    cancellationToken);
-            }
-            catch
-            {
-                _recordedCachedResourceTypes.Remove((logId, resourceType));
-                throw;
-            }
-        }
     }
 
     public Task<int> UpdateStatusBatchAsync(IEnumerable<long> ids, RequestStatus newStatus, CancellationToken cancellationToken = default)

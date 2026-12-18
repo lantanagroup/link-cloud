@@ -271,22 +271,6 @@ public class ResourceCachePurgeServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task PurgeAsync_FindsTheKeysOfAnAcquisitionThatFailedBeforeSavingItsResourceIds()
-    {
-        // A page was cached, then a later page failed: no resource ids or counts were saved, only the cached type.
-        var report = Guid.NewGuid();
-        var log = new DataAcquisitionLog { FacilityId = "F1", CorrelationId = "c1", ReportTrackingId = report, IsDeleted = true };
-        _dbContext.DataAcquisitionLogCachedResourceTypes.Add(
-            new DataAcquisitionLogCachedResourceType { DataAcquisitionLog = log, ResourceType = "Observation" });
-        await _dbContext.SaveChangesAsync();
-
-        var result = await CreateService().PurgeAsync(ResourceCachePurgeRequest.ForReport(report));
-
-        Assert.Equal(["c1", "c1:Observation"], DeletedKeys.OrderBy(k => k));
-        Assert.Equal(1, result.CorrelationsPurged);
-    }
-
-    [Fact]
     public async Task PurgeAsync_ReadsStoredTypeCountsAndScansResourceIdsOnlyForLogsWithoutThem()
     {
         var report = Guid.NewGuid();

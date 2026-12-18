@@ -22,7 +22,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ResourceType = Hl7.Fhir.Model.ResourceType;
 
-
 namespace LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Context;
 
 public class DataAcquisitionDbContext : DbContext
@@ -50,7 +49,6 @@ public class DataAcquisitionDbContext : DbContext
     public DbSet<DataAcquisitionLogNote> DataAcquisitionLogNotes { get; set; }
     public DbSet<DataAcquisitionLogResourceId> DataAcquisitionLogResourceIds { get; set; }
     public DbSet<DataAcquisitionLogResourceTypeCount> DataAcquisitionLogResourceTypeCounts { get; set; }
-    public DbSet<DataAcquisitionLogCachedResourceType> DataAcquisitionLogCachedResourceTypes { get; set; }
     public DbSet<ScheduledReportEntity> ScheduledReports { get; set; }
     public DbSet<PendingReferenceId> PendingReferenceIds { get; set; }
 
@@ -354,23 +352,6 @@ public class DataAcquisitionDbContext : DbContext
                     .IncludeProperties(e => e.Count);
             });
 
-            //-------------------DataAcquisitionLogCachedResourceType-------------------
-            // Which resource types a log wrote to the resource cache, so a purge finds the keys of an acquisition
-            // that failed part way. They go with the log.
-            modelBuilder.Entity<DataAcquisitionLogCachedResourceType>(entity =>
-            {
-                entity.Property(e => e.Id).ValueGeneratedOnAdd();
-
-                entity.HasOne(e => e.DataAcquisitionLog)
-                    .WithMany()
-                    .HasForeignKey(e => e.DataAcquisitionLogId)
-                    .OnDelete(DeleteBehavior.Cascade);
-
-                entity.HasIndex(e => new { e.DataAcquisitionLogId, e.ResourceType })
-                    .IsUnique()
-                    .HasDatabaseName("UX_DataAcquisitionLogCachedResourceTypes_Log_ResourceType");
-            });
-
             //-------------------ResourceReferenceType-------------------
         modelBuilder.Entity<ResourceReferenceType>()
             .Property(b => b.Id).ValueGeneratedOnAdd();
@@ -505,7 +486,6 @@ public class DataAcquisitionDbContext : DbContext
                     c => JsonSerializer.Deserialize<List<SftpAcquisitionTypeConfiguration>>(JsonSerializer.Serialize(c, jsonOptions), jsonOptions) ?? new List<SftpAcquisitionTypeConfiguration>()));
         });
 
-
         //-------------------OrganizationLocationCondition-------------------
         modelBuilder.Entity<OrganizationLocationCondition>(entity =>
         {
@@ -583,7 +563,6 @@ public class DataAcquisitionDbContext : DbContext
         // Prefix and schema can be passed as parameters
         // Adds Quartz.NET SqlServer schema to EntityFrameworkCore
         modelBuilder.AddQuartz(builder => builder.UseSqlServer());
-
 
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {

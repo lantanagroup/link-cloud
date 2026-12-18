@@ -66,9 +66,8 @@ public interface IResourceCachePurgeService
 /// A correlation owns up to two generations of keys, <c>{correlationId}</c> and one
 /// <c>{correlationId}:{ResourceType}</c> per resource type acquired for it (see dev-docs/resource-cache.md).
 /// <see cref="IResourceCache.DeleteAsync"/> removes exactly the keys it is given, so the resource types come from
-/// what the correlation's logs recorded: the types each page cached as it was written (which covers an acquisition
-/// that failed part way), the per-type counts saved with the resource ids, and, for logs saved before the counts
-/// existed, the resource ids themselves.
+/// what the correlation's logs recorded: the per-type counts saved with the resource ids, and, for logs saved
+/// before the counts existed, the resource ids themselves.
 /// <para>
 /// Sized for a facility with a very large number of patients: correlation IDs are read one keyset page at a
 /// time and never all held at once, every lookup by correlation seeks
@@ -348,14 +347,6 @@ public class ResourceCachePurgeService : IResourceCachePurgeService
         CancellationToken cancellationToken)
     {
         var found = new HashSet<(string CorrelationId, string ResourceType)>();
-
-        // Written as each page was cached, so present even when the acquisition failed before saving its ids.
-        var cached = await _dbContext.DataAcquisitionLogCachedResourceTypes.AsNoTracking()
-            .Where(t => correlationIds.Contains(t.DataAcquisitionLog.CorrelationId!))
-            .Select(t => new { CorrelationId = t.DataAcquisitionLog.CorrelationId!, t.ResourceType })
-            .Distinct()
-            .ToListAsync(cancellationToken);
-        found.UnionWith(cached.Select(t => (t.CorrelationId, t.ResourceType)));
 
         // Saved with the resource ids once an acquisition succeeded.
         var counted = await _dbContext.DataAcquisitionLogResourceTypeCounts.AsNoTracking()

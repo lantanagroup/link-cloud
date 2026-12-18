@@ -51,7 +51,6 @@ public class FhirApiService : IFhirApiService
     private readonly IResourceCache _resourceCache;
     private readonly ILocationMappingService _locationMappingService;
     private readonly IAuthenticationRetrievalService? _authenticationRetrievalService;
-    private readonly IDataAcquisitionLogManager? _logManager;
     private readonly int _searchPageSize;
 
     public FhirApiService(
@@ -63,11 +62,9 @@ public class FhirApiService : IFhirApiService
         IResourceCache resourceCache,
         ILocationMappingService locationMappingService,
         IOptions<FhirSearchSettings>? fhirSearchSettings = null,
-        IAuthenticationRetrievalService? authenticationRetrievalService = null,
-        IDataAcquisitionLogManager? logManager = null)
+        IAuthenticationRetrievalService? authenticationRetrievalService = null)
     {
         _authenticationRetrievalService = authenticationRetrievalService;
-        _logManager = logManager;
         _referenceResourceManager = referenceResourceManager;
         _referenceResourcesQueries = referenceResourcesQueries;
         _searchFhirCommand = searchFhirCommand;
@@ -509,16 +506,6 @@ public class FhirApiService : IFhirApiService
 
                 typedResources.Add(domainResource);
             }
-        }
-
-        // Recorded before the write, so the keys a failed acquisition leaves behind can still be found: the log's
-        // resource ids are saved only when the whole acquisition succeeds.
-        if (_logManager != null && log.Id > 0 && resourcesByType.Count > 0)
-        {
-            await _logManager.RecordCachedResourceTypesAsync(
-                log.Id,
-                resourcesByType.Keys.Select(t => t.ToString()),
-                cancellationToken);
         }
 
         foreach (var (resourceType, typedResources) in resourcesByType)
