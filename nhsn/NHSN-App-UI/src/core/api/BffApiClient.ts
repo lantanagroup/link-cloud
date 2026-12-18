@@ -4,6 +4,8 @@ import {cachedReference} from './referenceCache';
 import type {
   Acknowledgement,
   AcquisitionLogEntry,
+  ActionCompletedTaskKey,
+  AutoSavedTaskKey,
   AvailableMeasure,
   CensusListKey,
   CensusListResult,
@@ -11,6 +13,7 @@ import type {
   ConnectionResult,
   EncounterCode,
   EncounterCodeDetail,
+  EhrVendor,
   EncounterMapping,
   FhirConfig,
   HslocCode,
@@ -20,6 +23,9 @@ import type {
   LocationMethod,
   MrnIntake,
   MrnIntakeOptions,
+  OnboardingTaskDetail,
+  OnboardingTaskKey,
+  OnboardingTaskState,
   Paged,
   PageRequest,
   PatientIdentifier,
@@ -36,6 +42,8 @@ import type {
   SftpConfig,
   SftpCredentials,
   SftpFile,
+  TaskSaved,
+  TaskValuesByKey,
   Timezone,
   UserInfoResponse,
   VendorProfile
@@ -88,18 +96,30 @@ export class BffApiClient implements ApiClient {
 
   // ------------------------------------------------------------ onboarding tasks (Phase 2)
 
-  // NHSN-App-BFF does not serve these routes yet: each call rejects without a request.
+  // The Server and Poi action routes below are not wired yet and reject without a request; the
+  // task read/save/completion, vendor and facility-name routes are served by NHSN-App-BFF.
 
-  getOnboardingTasks(): Promise<never> {
-    return unavailable(UNAVAILABLE_ROUTE.TASKS);
+  async getOnboardingTasks(): Promise<OnboardingTaskState[]> {
+    const {data} = await this.http.get<{tasks: OnboardingTaskState[]}>('/onboarding/tasks');
+    return data.tasks;
   }
 
-  getOnboardingTask(): Promise<never> {
-    return unavailable(UNAVAILABLE_ROUTE.TASK);
+  async getOnboardingTask<K extends OnboardingTaskKey>(task: K): Promise<OnboardingTaskDetail<K>> {
+    const {data} = await this.http.get<OnboardingTaskDetail<K>>(`/onboarding/tasks/${taskRoute(task)}`);
+    return data;
   }
 
-  saveOnboardingTask(): Promise<never> {
-    return unavailable(UNAVAILABLE_ROUTE.TASK);
+  async saveOnboardingTask<K extends AutoSavedTaskKey>(
+    task: K,
+    values: TaskValuesByKey[K],
+    rowVersion: string | null,
+    options?: {keepalive?: boolean}
+  ): Promise<TaskSaved> {
+    const {data} = await this.http.put<TaskSaved>(`/onboarding/tasks/${taskRoute(task)}`, values, {
+      headers: rowVersion ? {'If-Match': `"${rowVersion}"`} : undefined,
+      keepalive: options?.keepalive
+    });
+    return data;
   }
 
   testServerConnection(): Promise<never> {
@@ -114,16 +134,18 @@ export class BffApiClient implements ApiClient {
     return unavailable(UNAVAILABLE_ROUTE.CENSUS_REVIEW);
   }
 
-  completeOnboardingTask(): Promise<never> {
-    return unavailable(UNAVAILABLE_ROUTE.TASK_COMPLETION);
+  async completeOnboardingTask(task: ActionCompletedTaskKey): Promise<TaskSaved> {
+    const {data} = await this.http.post<TaskSaved>(`/onboarding/tasks/${taskRoute(task)}/completion`);
+    return data;
   }
 
-  selectVendor(): Promise<never> {
-    return unavailable(UNAVAILABLE_ROUTE.VENDOR);
+  async selectVendor(vendor: EhrVendor): Promise<OnboardingTaskState[]> {
+    const {data} = await this.http.put<{tasks: OnboardingTaskState[]}>('/onboarding/vendor', {vendor});
+    return data.tasks;
   }
 
-  renameFacility(): Promise<never> {
-    return unavailable(UNAVAILABLE_ROUTE.FACILITY_NAME);
+  async renameFacility(facilityName: string): Promise<void> {
+    await this.http.put<void>('/onboarding/facility-name', {facilityName});
   }
 
   // ------------------------------------------------------------ reference data
@@ -442,14 +464,9 @@ export class BffApiClient implements ApiClient {
 const BLOB_OPTIONS = {responseType: RESPONSE_TYPE.blob} as const;
 
 const UNAVAILABLE_ROUTE = {
-  TASKS: 'GET /onboarding/tasks',
-  TASK: '/onboarding/tasks/{task}',
   SERVER_TEST_CONNECTION: 'POST /onboarding/tasks/server/test-connection',
   CENSUS_PULL: 'POST /onboarding/tasks/poi/census-pull',
   CENSUS_REVIEW: 'POST /onboarding/tasks/poi/census-review',
-  TASK_COMPLETION: 'POST /onboarding/tasks/{task}/completion',
-  VENDOR: 'PUT /onboarding/vendor',
-  FACILITY_NAME: 'PUT /onboarding/facility-name',
   MEASURES: 'GET /reference/measures',
   ENCOUNTER_WORKSHEET: 'GET /worksheets/encounter-mappings',
   HSLOC_WORKSHEET: 'GET /worksheets/hsloc-mappings'
@@ -461,6 +478,11 @@ export class BffEndpointUnavailableError extends Error {
     super(`NHSN-App-BFF does not serve ${route} yet.`);
     this.name = 'BffEndpointUnavailableError';
   }
+}
+
+/** The BFF's task routes are the lower-case task key: /onboarding/tasks/facility. */
+function taskRoute(task: string): string {
+  return task.toLowerCase();
 }
 
 function unavailable(route: string): Promise<never> {
