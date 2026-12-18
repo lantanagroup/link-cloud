@@ -1,14 +1,21 @@
 import {useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {LuCircleHelp} from 'react-icons/lu';
-import {Button, Drawer, Link, SupportTag} from '../../../fields';
+import {Button, Dialog, Drawer, Link, SupportTag} from '../../../fields';
 import {DrawerLinkIcon} from '../../../shared/icons';
 import {ROUTE_ID} from '../../../routing/constants';
 import {useRouter} from '../../../routing/RouterProvider';
-import {WELCOME_EXPECT_TOPICS, WELCOME_EXPERT_KINDS, WELCOME_TEAM_TOPICS} from '../../../shared/appConstants';
+import {
+  DIALOG_PLACEMENT,
+  WELCOME_EXPECT_TOPICS,
+  WELCOME_EXPERT_KINDS,
+  WELCOME_TEAM_TOPICS
+} from '../../../shared/appConstants';
 import './WelcomeStep.css';
 
 const HELP_FAQ_COUNT = 5;
+const LEARN_MORE_ICON_SIZE = 24;
+const EXPERT_ICON_SIZE = 16;
 const FAQS_TAB = 'faqs';
 const HSLOC_TAB = 'hsloc';
 const WORKSHEETS_TAB = 'worksheets';
@@ -84,15 +91,15 @@ export function WelcomeStep() {
                     <ul className="nhsn-link__welcome-experts">
                       {WELCOME_EXPERT_KINDS.map(kind => (
                         <li key={kind}>
-                          <SupportTag kind={kind} label={t(`welcome.experts.${kind}`)} />
+                          <SupportTag kind={kind} iconSize={EXPERT_ICON_SIZE} label={t(`welcome.experts.${kind}`)} />
                         </li>
                       ))}
                     </ul>
                   )}
                   <div className="nhsn-link__welcome-more">
                     <Link
-                      variant="chip"
                       icon={DrawerLinkIcon}
+                      iconSize={LEARN_MORE_ICON_SIZE}
                       prefix={t('welcome.learnMore')}
                       label={link}
                       ariaLabel={t('welcome.learnMoreAbout', {topic: link})}
@@ -114,18 +121,23 @@ export function WelcomeStep() {
         </div>
       </main>
 
-      <Drawer
+      <Dialog
         open={helpOpen}
-        ariaLabel={t('help.region')}
         title={t('help.region')}
         closeLabel={t('common:actions.close')}
-        onClose={() => setHelpOpen(false)}
-        tabs={tabs}
-        activeTab={tabs[tabKeys.indexOf(helpTab)] ?? tabs[0]}
-        onTabChange={tab => setHelpTab(tabKeys[tabs.indexOf(tab)] ?? FAQS_TAB)}
-        faqs={faqs}>
-        {helpTab !== FAQS_TAB && <p>{t('help.comingSoon')}</p>}
-      </Drawer>
+        placement={DIALOG_PLACEMENT.SIDE}
+        onClose={() => setHelpOpen(false)}>
+        <Drawer
+          inline
+          height="100%"
+          ariaLabel={t('help.region')}
+          tabs={tabs}
+          activeTab={tabs[tabKeys.indexOf(helpTab)] ?? tabs[0]}
+          onTabChange={tab => setHelpTab(tabKeys[tabs.indexOf(tab)] ?? FAQS_TAB)}
+          faqs={faqs}>
+          {helpTab !== FAQS_TAB && <p>{t('help.comingSoon')}</p>}
+        </Drawer>
+      </Dialog>
     </div>
   );
 }

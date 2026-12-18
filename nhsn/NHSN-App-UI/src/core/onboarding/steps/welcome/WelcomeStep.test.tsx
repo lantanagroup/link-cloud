@@ -42,20 +42,21 @@ describe('WelcomeStep', () => {
     const user = userEvent.setup();
     render(<WelcomeStep />);
     const drawer = () => document.querySelector('.nhsn-link__ds-drawer');
+    const isOpen = () => drawer() !== null;
 
-    expect(drawer()?.getAttribute('aria-hidden')).toBe('true');
+    expect(isOpen()).toBe(false);
     await user.click(screen.getByRole('button', {name: 'Help'}));
-    expect(drawer()?.getAttribute('aria-hidden')).toBe('false');
+    expect(isOpen()).toBe(true);
 
     await user.click(screen.getByRole('button', {name: 'Close'}));
-    expect(drawer()?.getAttribute('aria-hidden')).toBe('true');
+    expect(isOpen()).toBe(false);
 
     await user.click(screen.getByRole('button', {name: 'Help'}));
     await user.keyboard('{Escape}');
-    expect(drawer()?.getAttribute('aria-hidden')).toBe('true');
+    expect(isOpen()).toBe(false);
 
     await user.click(screen.getByRole('button', {name: 'Learn more: Collecting information'}));
-    expect(drawer()?.getAttribute('aria-hidden')).toBe('false');
+    expect(isOpen()).toBe(true);
     expect(screen.getByRole('tab', {name: 'Worksheets and Instructions', selected: true})).toBeTruthy();
 
     await user.click(screen.getByRole('button', {name: 'Learn more: Identify your experts'}));
