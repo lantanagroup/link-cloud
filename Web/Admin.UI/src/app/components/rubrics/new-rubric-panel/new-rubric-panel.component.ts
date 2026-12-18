@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Subject, catchError, debounceTime, distinctUntilChanged, map, of, switchMap, tap } from 'rxjs';
 
-import { IRubricCopySource, IRubricDefinition, IRubricSummary, IRubricValidationResult } from '../../../interfaces/validation/rubric.interface';
+import { IRubricCopySource, IRubricDefinition, IRubricValidationResult } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
 import { SidePanelComponent } from '../../core/side-panel/side-panel.component';
 import { EDITOR_DEFINITION_STATE, EDITOR_NOTICE_STATE, openInEditor } from '../rubric-editor/rubric-editor-state';
@@ -70,8 +70,8 @@ export function importTarget(result: IRubricValidationResult): { path: string[] 
   encapsulation: ViewEncapsulation.None
 })
 export class NewRubricPanelComponent {
-  /** Every rubric: the ones to copy from. */
-  readonly rubrics = input.required<IRubricSummary[]>();
+  /** There is at least one rubric to copy. */
+  readonly canCopy = input(true);
   readonly closed = output<void>();
 
   /** The import screen is open; otherwise the panel offers the ways to start. */

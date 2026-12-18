@@ -86,6 +86,47 @@ export interface IRubricSummary {
   updatedAt?: string;
 }
 
+/** The body of POST /rubrics/$search. Every field is optional; status and dimension match any of their values. */
+export interface IRubricSearchRequest {
+  status?: RubricVersionStatus[];
+  dimension?: RubricDimension[];
+  /** Text in the id, title or owner of the rubric or its version. */
+  search?: string;
+  /** Zero-based. */
+  page?: number;
+  size?: number;
+  /** `field,dir`, the field one of rubricId, rubricTitle, updatedAt; default updatedAt,desc. */
+  sort?: string;
+}
+
+/** A version in a search result: only the versions matching every filter are listed. */
+export interface IRubricSearchVersion {
+  rubricVersionId: number;
+  semver: string;
+  status: RubricVersionStatus;
+  title?: string;
+  owner?: string;
+  dimensions?: RubricDimension[];
+  updatedAt?: string;
+  /** For a retired version, the status it was retired from. */
+  retiredFrom?: RubricVersionStatus;
+}
+
+export interface IRubricSearchResult {
+  rubricId: string;
+  rubricTitle?: string;
+  rubricOwner?: string;
+  versions: IRubricSearchVersion[];
+  createdAt?: string;
+  /** The newest update among the versions listed. */
+  updatedAt?: string;
+}
+
+export interface IRubricSearchPage extends IRubricPage<IRubricSearchResult> {
+  /** Versions in each status across every rubric, whatever the filters. */
+  statusCounts: Partial<Record<RubricVersionStatus, number>>;
+}
+
 /** A rubric that can be copied, with the versions to copy from. */
 export interface IRubricCopySource {
   rubricId: string;

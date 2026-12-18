@@ -46,9 +46,9 @@
           <span class="new-rubric-panel__option-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
           <span><b>Start new</b><small>Build it from scratch: name it, pick what it scores, add checks.</small><span class="new-rubric-panel__path">Opens the full editor</span></span>
         </button>
-        <button type="button" class="new-rubric-panel__option" [disabled]="!rubrics().length" (click)="copyOpen = true">
+        <button type="button" class="new-rubric-panel__option" [disabled]="!canCopy()" (click)="copyOpen = true">
           <span class="new-rubric-panel__option-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.8"/></svg></span>
-          <span><b>Copy existing</b><small>{{ rubrics().length ? 'Reuse the dimensions, scoring and checks of a rubric you already have, then adjust.' : 'No rubrics to copy yet.' }}</small><span class="new-rubric-panel__path">Opens the full editor</span></span>
+          <span><b>Copy existing</b><small>{{ canCopy() ? 'Reuse the dimensions, scoring and checks of a rubric you already have, then adjust.' : 'No rubrics to copy yet.' }}</small><span class="new-rubric-panel__path">Opens the full editor</span></span>
         </button>
         <button type="button" class="new-rubric-panel__option" (click)="importOpen = true">
           <span class="new-rubric-panel__option-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M9 3.6h6v1.8a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V3.6Z" fill="currentColor"/><path d="M8.5 12h7M8.5 16h5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>

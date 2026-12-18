@@ -13,6 +13,8 @@ import {
   IRubricPage,
   IRubricRunResult,
   IRubricSavePrecondition,
+  IRubricSearchPage,
+  IRubricSearchRequest,
   IRubricSettings,
   IRubricSummary,
   IRubricValidationResult,
@@ -87,6 +89,14 @@ export class RubricService {
 
     return this.http.get<IRubricApiResponse<IRubricPage<IRubricSummary>>>(this.baseUrl, { params }).pipe(
       map(response => response?.data ?? { content: [], page: 0, size: query.size ?? 20, totalElements: 0, totalPages: 0 }),
+      catchError(RubricService.toApiError)
+    );
+  }
+
+  /** One page of rubrics, each with the versions matching every filter, and the version count of each status. */
+  searchRubrics(request: IRubricSearchRequest): Observable<IRubricSearchPage> {
+    return this.http.post<IRubricApiResponse<IRubricSearchPage>>(`${this.baseUrl}/$search`, request).pipe(
+      map(response => RubricService.required(response)),
       catchError(RubricService.toApiError)
     );
   }
