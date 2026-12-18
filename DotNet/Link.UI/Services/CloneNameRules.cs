@@ -38,7 +38,8 @@ public static class CloneNameRules
 
     /// <summary>
     /// Returns the first free clone name for the source's base name, starting at "(Copy)" and then
-    /// "(Copy 2)", "(Copy 3)" and so on. Names are compared without regard to case or repeated whitespace.
+    /// "(Copy 2)", "(Copy 3)" and so on. Names are compared without regard to case, repeated whitespace,
+    /// or spacing inside a recognized copy suffix.
     /// </summary>
     public static string NextCloneName(string? sourceName, IEnumerable<string?> existingNames)
     {
@@ -68,5 +69,39 @@ public static class CloneNameRules
         return baseName.Length == 0 ? suffix : baseName + " " + suffix;
     }
 
-    private static string Normalize(string name) => Whitespace.Replace(name.Trim(), " ");
+    /// <summary>
+    /// Canonical form used for collision checks: whitespace is collapsed and every trailing copy suffix is
+    /// rewritten in its standard form, so "Template(Copy)" and "Template ( Copy )" both compare equal to
+    /// "Template (Copy)".
+    /// </summary>
+    private static string Normalize(string name)
+    {
+        var current = Whitespace.Replace(name.Trim(), " ");
+        var suffixes = new Stack<string>();
+        while (true)
+        {
+            var match = CopySuffix.Match(current);
+            if (!match.Success)
+                break;
+
+            var number = match.Groups["n"];
+            suffixes.Push(number.Success
+                ? string.Create(CultureInfo.InvariantCulture, $"(Copy {number.Value})")
+                : "(Copy)");
+
+            if (match.Index == 0)
+            {
+                current = string.Empty;
+                break;
+            }
+
+            current = current[..match.Index].TrimEnd();
+        }
+
+        if (suffixes.Count == 0)
+            return current;
+
+        var canonical = string.Join(" ", suffixes);
+        return current.Length == 0 ? canonical : current + " " + canonical;
+    }
 }

@@ -96,6 +96,35 @@ public class CloneNameRulesTests
         CloneNameRules.NextCloneName("Template", [null, "", "   "]).Should().Be("Template (Copy)");
     }
 
+    [Theory]
+    [InlineData("Template(Copy)")]
+    [InlineData("Template ( Copy )")]
+    [InlineData("Template (Copy )")]
+    [InlineData("template(copy)")]
+    public void Existing_copy_suffix_spacing_variants_reserve_the_first_copy_number(string existingCopy)
+    {
+        CloneNameRules.NextCloneName("Template", ["Template", existingCopy]).Should().Be("Template (Copy 2)");
+    }
+
+    [Fact]
+    public void Existing_numbered_copy_suffix_spacing_variants_reserve_their_copy_number()
+    {
+        var existing = new[] { "Template", "Template(Copy)", "Template ( Copy  2 )", "Template(Copy 3)" };
+
+        CloneNameRules.NextCloneName("Template(Copy)", existing).Should().Be("Template (Copy 4)");
+    }
+
+    [Fact]
+    public void Stacked_copy_suffix_spacing_variants_do_not_reserve_a_single_copy_number()
+    {
+        CloneNameRules.NextCloneName("Template", ["Template", "Template(Copy)(Copy)"]).Should().Be("Template (Copy)");
+    }
+
+    [Fact]
+    public void A_blank_source_treats_suffix_spacing_variants_as_the_same_copy()
+    {
+        CloneNameRules.NextCloneName("   ", ["( Copy )"]).Should().Be("(Copy 2)");
+    }
     [Fact]
     public void A_blank_source_name_still_gets_a_copy_suffix()
     {
