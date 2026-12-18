@@ -1180,6 +1180,30 @@ public class DataAcquisitionLogManagerTests
     }
 
     [Fact]
+    public async Task TryCompleteTailAsync_LogFailedPartway_AnnouncesTheTypeItAcquired()
+    {
+        var tag = Guid.NewGuid().ToString("N");
+        var correlationId = $"TailPartialCorr_{tag}";
+
+        using var scope = _fixture.ServiceProvider.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+        var logs = await SeedCompleteTailGroupAsync(dbContext, $"TailPartialFac_{tag}", correlationId);
+
+        var manager = CreateManager(scope);
+        await manager.UpdateAsync(new UpdateDataAcquisitionLogModel
+        {
+            Id = logs[1].Id,
+            Status = RequestStatus.MaxRetriesReached,
+            CompletionDate = DateTime.UtcNow,
+            ResourceAcquiredIds = ["Medication/med-1"]
+        });
+        var result = await manager.TryCompleteTailAsync(logs[1].Id);
+
+        Assert.NotNull(result);
+        Assert.Contains($"{correlationId}:Medication", result.ResourcesAcquired.CacheKeys);
+    }
+
+    [Fact]
     public async Task TryCompleteTailAsync_WhenClaimIsFresh_ReturnsNull()
     {
         var tag = Guid.NewGuid().ToString("N");

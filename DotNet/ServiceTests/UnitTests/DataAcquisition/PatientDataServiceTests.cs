@@ -35,6 +35,7 @@ using RequestStatus = LantanaGroup.Link.Shared.Application.Models.Integration.Da
 using RequestStatusExtensions = LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition.RequestStatusExtensions;
 using ResourceType = Hl7.Fhir.Model.ResourceType;
 using Task = System.Threading.Tasks.Task;
+using LantanaGroup.Link.Shared.Application.Models.Exceptions;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
 
 namespace UnitTests.DataAcquisition;
@@ -2121,6 +2122,147 @@ public class PatientDataServiceTests
         Assert.NotNull(_capturedUpdate?.NewNotes);
         var note = Assert.Single(_capturedUpdate.NewNotes);
         Assert.DoesNotContain("[stored]", note);
+    }
+
+    // Arranges a search that acquires an Observation and discovers a Medication, then throws, and records the
+    // order of the calls that hand the results over.
+    private List<string> ArrangeSearchThatFailsPartway(int? retryAttempts, Exception fhirException)
+    {
+        ArrangeQueuedObservationSearchThatFails(retryAttempts, maxRetries: 5, fhirException);
+        _mockFhirApiService
+            .Setup(x => x.ExecuteSearch(
+                It.IsAny<DataAcquisitionLogModel>(),
+                It.IsAny<FhirQueryModel>(),
+                It.IsAny<FhirQueryConfigurationModel>(),
+                It.IsAny<ResourceType>(),
+                It.IsAny<DiscoveredReferenceAccumulator>(),
+                It.IsAny<CancellationToken>()))
+            .Callback<DataAcquisitionLogModel, FhirQueryModel, FhirQueryConfigurationModel, ResourceType, DiscoveredReferenceAccumulator?, CancellationToken>(
+                (model, _, _, _, accumulator, _) =>
+                {
+                    model.ResourceAcquiredIds!.AddRange(["Observation/obs-1", "Observation/obs-1"]);
+                    accumulator!.Add("Medication", "med-1");
+                })
+            .ThrowsAsync(fhirException);
+
+        var calls = new List<string>();
+        _mockRefService
+            .Setup(r => r.FetchAndPersistAsync(It.IsAny<DataAcquisitionLogModel>(), It.IsAny<DiscoveredReferenceAccumulator>(), It.IsAny<CancellationToken>()))
+            .Callback(() => calls.Add("references"))
+            .ReturnsAsync(1);
+        _mockResourceCache
+            .Setup(c => c.WaitForDurableAsync(It.IsAny<IEnumerable<string>>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            .Callback<IEnumerable<string>, IReadOnlyCollection<string>, CancellationToken>(
+                (keys, references, _) => calls.Add($"durable {string.Join(',', keys)} {string.Join(',', references)}"))
+            .Returns(Task.CompletedTask);
+        _mockLogManager
+            .Setup(manager => manager.UpdateAsync(It.IsAny<UpdateDataAcquisitionLogModel>(), It.IsAny<CancellationToken>()))
+            .Callback<UpdateDataAcquisitionLogModel, CancellationToken>((m, _) =>
+            {
+                calls.Add("status");
+                _capturedUpdate = m;
+            })
+            .Returns(Task.CompletedTask);
+        return calls;
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, RequestStatus.MaxRetriesReached)]
+    [InlineData(HttpStatusCode.Forbidden, RequestStatus.AccessDenied)]
+    public async Task ExecuteLogRequest_FailsForGoodPartway_HandsOverWhatItAcquiredBeforeTheStatus(HttpStatusCode httpStatus,
+                                                                                                    RequestStatus expectedStatus)
+    {
+        var calls = ArrangeSearchThatFailsPartway(retryAttempts: null, SearchOutcomeWithStatus(httpStatus));
+
+        await _service.ExecuteLogRequest(new AcquisitionRequest(1, "facilityId"), CancellationToken.None);
+
+        Assert.Equal(expectedStatus, _capturedUpdate!.Status);
+        Assert.Equal(["Observation/obs-1"], _capturedUpdate.ResourceAcquiredIds);
+        Assert.Equal(["references", "durable corr-1:Observation Observation/obs-1", "status"], calls);
+    }
+
+    [Fact]
+    public async Task ExecuteLogRequest_UnexpectedFailureAtMaxRetries_HandsOverWhatItAcquired()
+    {
+        var calls = ArrangeSearchThatFailsPartway(retryAttempts: 4, new InvalidOperationException("boom"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _service.ExecuteLogRequest(new AcquisitionRequest(1, "facilityId"), CancellationToken.None));
+
+        Assert.Equal(RequestStatus.MaxRetriesReached, _capturedUpdate!.Status);
+        Assert.Equal(["Observation/obs-1"], _capturedUpdate.ResourceAcquiredIds);
+        Assert.Equal(3, calls.Count);
+    }
+
+    [Fact]
+    public async Task ExecuteLogRequest_FailsPartwayButWillRetry_HandsNothingOver()
+    {
+        var calls = ArrangeSearchThatFailsPartway(retryAttempts: null, SearchOutcomeWithStatus(HttpStatusCode.InternalServerError));
+
+        await _service.ExecuteLogRequest(new AcquisitionRequest(1, "facilityId"), CancellationToken.None);
+
+        Assert.Equal(RequestStatus.Failed, _capturedUpdate!.Status);
+        Assert.Null(_capturedUpdate.ResourceAcquiredIds);
+        Assert.Equal(["status"], calls);
+    }
+
+    [Fact]
+    public async Task ExecuteLogRequest_ReferencesCannotBeSavedAfterAFailure_StillSavesTheStatusAndTheIds()
+    {
+        ArrangeSearchThatFailsPartway(retryAttempts: null, SearchOutcomeWithStatus(HttpStatusCode.NotFound));
+        _mockRefService
+            .Setup(r => r.FetchAndPersistAsync(It.IsAny<DataAcquisitionLogModel>(), It.IsAny<DiscoveredReferenceAccumulator>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("lock timeout"));
+
+        await _service.ExecuteLogRequest(new AcquisitionRequest(1, "facilityId"), CancellationToken.None);
+
+        Assert.Equal(RequestStatus.MaxRetriesReached, _capturedUpdate!.Status);
+        Assert.Equal(["Observation/obs-1"], _capturedUpdate.ResourceAcquiredIds);
+        Assert.Contains(_capturedUpdate.NewNotes!, n => n.Contains("references discovered before the failure could not be saved"));
+    }
+
+    [Fact]
+    public async Task ExecuteLogRequest_PartialResultsNotDurable_SavesTheStatusWithoutTheIds()
+    {
+        ArrangeSearchThatFailsPartway(retryAttempts: null, SearchOutcomeWithStatus(HttpStatusCode.NotFound));
+        _mockResourceCache
+            .Setup(c => c.WaitForDurableAsync(It.IsAny<IEnumerable<string>>(), It.IsAny<IReadOnlyCollection<string>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ResourceCacheDurabilityException("write failed"));
+
+        await _service.ExecuteLogRequest(new AcquisitionRequest(1, "facilityId"), CancellationToken.None);
+
+        Assert.Equal(RequestStatus.MaxRetriesReached, _capturedUpdate!.Status);
+        Assert.Null(_capturedUpdate.ResourceAcquiredIds);
+        Assert.Contains(_capturedUpdate.NewNotes!, n => n.Contains("did not reach durable storage"));
+    }
+
+    [Fact]
+    public async Task ExecuteLogRequest_ReferenceLogSearchFails_SavesThePreparedIdsAndNotes()
+    {
+        ArrangeLog(BuildQueuedLog(ResourceType.Medication, FhirQueryType.Search, isReference: true));
+        _mockRefService
+            .Setup(r => r.PrepareReferenceLogExecutionAsync(It.IsAny<DataAcquisitionLogModel>(), It.IsAny<DiscoveredReferenceAccumulator>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PreparedReferenceLogExecutionModel
+            {
+                ResourceIds = ["Medication/cached-1"],
+                Notes = ["1 reference resource(s) were served from canonical cache."]
+            });
+        _mockFhirApiService
+            .Setup(x => x.ExecuteSearch(
+                It.IsAny<DataAcquisitionLogModel>(),
+                It.IsAny<FhirQueryModel>(),
+                It.IsAny<FhirQueryConfigurationModel>(),
+                It.IsAny<ResourceType>(),
+                It.IsAny<DiscoveredReferenceAccumulator>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(SearchOutcomeWithStatus(HttpStatusCode.NotFound));
+
+        await _service.ExecuteLogRequest(new AcquisitionRequest(1, "facilityId"), CancellationToken.None);
+
+        Assert.Equal(RequestStatus.MaxRetriesReached, _capturedUpdate!.Status);
+        Assert.Equal(["Medication/cached-1"], _capturedUpdate.ResourceAcquiredIds);
+        Assert.Equal("1 reference resource(s) were served from canonical cache.", _capturedUpdate.NewNotes![0]);
+        Assert.Contains("Not retried", _capturedUpdate.NewNotes[1]);
     }
 
     [Fact]

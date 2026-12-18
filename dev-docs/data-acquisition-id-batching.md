@@ -26,7 +26,7 @@ A POST search (`SearchPost`) sends its parameters in the request body, so only t
 
 ## Why there is a length limit
 
-Many web servers in front of an EHR reject a query string longer than 2,048 characters. Epic ids are 45 characters, so at most 42 of them fit in one GET request. When the request is too long, the server can answer 404 with an HTML page, not a FHIR response. The default of 1900 leaves room for other parameters and for an authentication key that some facilities send as a query parameter.
+Many web servers in front of an EHR reject a query string longer than 2,048 characters. Epic ids are 45 characters, so at most 42 of them fit in one GET request. When the request is too long, the server can answer 404 with an HTML page, not a FHIR response. The default of 1900 leaves a safety margin below that limit.
 
 `FhirSearchLimits.ChunkByEncodedLength` fills each batch until the next id breaks a limit. An id that is longer than the limit by itself goes in a batch of its own, because it cannot be split.
 
@@ -39,10 +39,24 @@ A search that matches nothing answers 200 with an empty bundle. So a 404 or 410 
 - `FhirApiService.ExecutePagingSearch` marks the `OpOutcomeException` it throws with `IsSearch`. This includes a failure on a next page.
 - `PatientDataService.RecordFhirOutcomeAsync` completes the log on 404 or 410 only for a read. A search with 404 or 410 ends the log at once as `MaxRetriesReached`, with a note that names the status and the resource types. It is not retried, because the same request gets the same answer.
 
-`MaxRetriesReached` is a terminal status, like `Completed`. The checks that decide whether a patient's acquisition is finished use the terminal set, so the patient goes on with the data that the other logs acquired. The difference is that the failure is visible on the log.
+`MaxRetriesReached` is a terminal status, like `Completed`. The checks that decide whether a patient's acquisition is finished use the terminal set, so the patient goes on with the data that was acquired. The difference is that the failure is visible on the log.
 
 The FHIR R4 specification is the source for this rule. In section 3.1.0.9 of `http.html`, a search that succeeds returns 200 with "zero or more resources", and a search that fails "SHALL be a status code 4xx or 5xx". The only meaning it gives a 404 on a search is "resource type not supported, or not a FHIR end-point". The `search.html` page adds: "An empty search result is not a failure."
 
+## Data acquired before a failure
+
+A search can send several requests, and a later one can fail after earlier ones succeeded. `FhirApiService` adds the ids of each page to `log.ResourceAcquiredIds` after that page is in the resource cache. If the log ends for good (any terminal status), `PatientDataService.HandOverPartialResultsAsync` hands over what it acquired, in this order:
+
+1. It saves the references that the log discovered, so that reference logs fetch them. This comes before the status, because a new reference log must exist before the patient's acquisition can count as finished.
+2. It waits until the cached resources are in durable storage. See [resource-cache.md](resource-cache.md).
+3. It returns the ids, which are saved with the final status. `TryCompleteTailAsync` builds the cache keys for Normalization from these ids.
+
+If step 1 or step 2 fails, the log still gets its final status, and a note says what was lost. If step 2 fails, the ids are not saved, because a cache key must not be announced before its data is durable.
+
+A log that will be retried hands over nothing. The retry acquires everything again. A Location reference log can run before the other logs finish, so an early hand-over could let it complete before the retry discovers more ids for it.
+
+One limit remains. A log that is not a reference log hands over only what its last attempt acquired, not what earlier attempts acquired. A reference log does not have this limit, because its resources are also in the `ReferenceResources` table.
+
 ## Notes on a failed execution
 
-`ExecuteLogRequest` gives each execution an empty `log.Notes` list. The FHIR calls add notes to it, for example "HTTP NotFound returned for Search operation". The success handler and all three failure handlers save these notes, followed by the note that records the outcome. So the HTTP status of a failed search is on the log in the database, and not only in the application logs.
+`ExecuteLogRequest` gives each execution an empty `log.Notes` list. The FHIR calls and the reference preparation add notes to it, for example "HTTP NotFound returned for Search operation". The success handler and all three failure handlers save these notes, followed by the note that records the outcome. So the HTTP status of a failed search is on the log in the database, and not only in the application logs.

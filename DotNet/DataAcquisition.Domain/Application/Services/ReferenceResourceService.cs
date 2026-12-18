@@ -520,6 +520,8 @@ public class ReferenceResourceService : IReferenceResourceService
             }
             catch
             {
+                // The caller still has to save the log's status on this context, without these failed inserts.
+                _dbContext.ChangeTracker.Clear();
                 await transaction.RollbackAsync(ct);
                 throw;
             }

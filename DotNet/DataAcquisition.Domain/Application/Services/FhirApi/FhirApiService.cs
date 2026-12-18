@@ -168,6 +168,8 @@ public class FhirApiService : IFhirApiService
 
             await AddResourcesToCacheAsync(log, [resource], cancellationToken);
 
+            AddAcquiredIdsToLog(log, [resource]);
+
             return resourceIds;
         }
         catch (TooManyRequestsException ex)
@@ -364,6 +366,8 @@ public class FhirApiService : IFhirApiService
 
                 await AddResourcesToCacheAsync(log, resources, cancellationToken);
 
+                AddAcquiredIdsToLog(log, resources);
+
                 pageNumber++;
                 var hasNextPage = bundle.Link?.Exists(link => link.Relation == "next") == true;
                 var resourceLabel = resources.Count == 1 ? "resource" : "resources";
@@ -428,8 +432,9 @@ public class FhirApiService : IFhirApiService
             return _maxQueryStringLength;
         }
 
+        // At least 1, because the splitter reads a limit below 1 as no limit.
         var pageSize = fhirQuery.Paged is > 0 ? fhirQuery.Paged.Value : _searchPageSize;
-        return _maxQueryStringLength - $"&_count={pageSize}".Length;
+        return Math.Max(1, _maxQueryStringLength - $"&_count={pageSize}".Length);
     }
 
     private async Task UpdateResourceMappingsAsync(
@@ -597,6 +602,16 @@ public class FhirApiService : IFhirApiService
 
             accumulator.Add(identity.ResourceType, identity.Id);
         }
+    }
+
+    /// <summary>
+    /// Records resources that are in the cache on <paramref name="log"/>, so that they are handed over even when a
+    /// later page or batch fails for good. See dev-docs/data-acquisition-id-batching.md.
+    /// </summary>
+    private static void AddAcquiredIdsToLog(DataAcquisitionLogModel log, IReadOnlyCollection<Resource> resources)
+    {
+        log.ResourceAcquiredIds ??= new List<string>();
+        log.ResourceAcquiredIds.AddRange(resources.Select(resource => $"{resource.TypeName}/{resource.Id}"));
     }
 
     private void addNoteToLog(DataAcquisitionLogModel log, string note)

@@ -84,16 +84,11 @@ public class FhirApiServiceQueryLengthTests
             .ToList();
         var server = new LengthLimitedFhirServer();
         var service = CreateService(server);
-        var query = new FhirQueryModel
-        {
-            IsReference = false,
-            QueryType = FhirQueryType.Search,
-            ResourceTypes = [ResourceType.Observation],
-            QueryParameters = ["patient=Patient/p-1", $"encounter={string.Join(',', encounters)}"],
-            ResourceReferenceTypes = []
-        };
 
-        await service.ExecuteSearch(CreateLog(), query, QueryConfiguration(), ResourceType.Observation);
+        await service.ExecuteSearch(CreateLog(),
+                                    EncounterQuery(encounters, FhirQueryType.Search),
+                                    QueryConfiguration(),
+                                    ResourceType.Observation);
 
         Assert.True(server.Requests.Count > 1);
         Assert.All(server.Requests, request => Assert.True(request.QueryLength <= ServerQueryStringLimit));
@@ -122,6 +117,86 @@ public class FhirApiServiceQueryLengthTests
     }
 
     [Fact]
+    public async Task ExecuteSearch_LaterBatchAnswers404_KeepsTheAcquiredIdsOnTheLog()
+    {
+        var ids = EpicLikeIds(100);
+        var server = new LengthLimitedFhirServer { NotFoundFromRequest = 3 };
+        var service = CreateService(server);
+        var log = CreateLog();
+
+        var ex = await Assert.ThrowsAsync<OpOutcomeException>(() =>
+            service.ExecuteSearch(log,
+                                  ReferenceQuery(ids, FhirQueryType.Search),
+                                  QueryConfiguration(),
+                                  ResourceType.Medication));
+
+        Assert.True(ex.IsSearch);
+        var answeredIds = server.Requests
+            .Take(2)
+            .SelectMany(request => request.Values("_id"))
+            .Select(id => $"Medication/{id}")
+            .ToList();
+        Assert.NotEmpty(answeredIds);
+        Assert.Equal(answeredIds, log.ResourceAcquiredIds);
+    }
+
+    [Fact]
+    public async Task ExecuteSearch_NextPageAnswers404_ThrowsOutcomeMarkedAsSearch()
+    {
+        var server = new LengthLimitedFhirServer { NotFoundFromRequest = 2, LinkNextPage = true };
+        var service = CreateService(server);
+        var log = CreateLog();
+
+        var ex = await Assert.ThrowsAsync<OpOutcomeException>(() =>
+            service.ExecuteSearch(log,
+                                  ReferenceQuery(EpicLikeIds(5), FhirQueryType.Search),
+                                  QueryConfiguration(),
+                                  ResourceType.Medication));
+
+        Assert.Equal(2, server.Requests.Count);
+        Assert.Equal(HttpStatusCode.NotFound, ex.StatusCode);
+        Assert.True(ex.IsSearch);
+        Assert.Equal(5, log.ResourceAcquiredIds!.Count);
+    }
+
+    [Fact]
+    public async Task ExecuteSearch_ParameterSearchPostWithLongEncounterList_SendsOneRequest()
+    {
+        var encounters = EpicLikeIds(80)
+            .Select(id => $"Encounter/{id}")
+            .ToList();
+        var server = new LengthLimitedFhirServer();
+        var service = CreateService(server);
+
+        await service.ExecuteSearch(CreateLog(),
+                                    EncounterQuery(encounters, FhirQueryType.SearchPost),
+                                    QueryConfiguration(),
+                                    ResourceType.Observation);
+
+        var request = Assert.Single(server.Requests);
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Equal(encounters, request.Values("encounter"));
+    }
+
+    [Fact]
+    public async Task ExecuteSearch_LimitSmallerThanTheCountParameter_StillSplitsTheList()
+    {
+        var encounters = EpicLikeIds(3)
+            .Select(id => $"Encounter/{id}")
+            .ToList();
+        var server = new LengthLimitedFhirServer();
+        var service = CreateService(server,
+                                    new FhirSearchSettings { MaxQueryStringLength = "&_count=100".Length });
+
+        await service.ExecuteSearch(CreateLog(),
+                                    EncounterQuery(encounters, FhirQueryType.Search),
+                                    QueryConfiguration(),
+                                    ResourceType.Observation);
+
+        Assert.Equal(encounters.Count, server.Requests.Count);
+    }
+
+    [Fact]
     public async Task ExecuteSearch_LowerConfiguredLimit_IsUsed()
     {
         var server = new LengthLimitedFhirServer();
@@ -147,6 +222,15 @@ public class FhirApiServiceQueryLengthTests
         Paged = 100,
         ResourceTypes = [ResourceType.Medication],
         IdQueryParameterValues = ids,
+        ResourceReferenceTypes = []
+    };
+
+    private static FhirQueryModel EncounterQuery(List<string> encounters, FhirQueryType queryType) => new()
+    {
+        IsReference = false,
+        QueryType = queryType,
+        ResourceTypes = [ResourceType.Observation],
+        QueryParameters = ["patient=Patient/p-1", $"encounter={string.Join(',', encounters)}"],
         ResourceReferenceTypes = []
     };
 
@@ -234,6 +318,16 @@ public class FhirApiServiceQueryLengthTests
 
         public bool AlwaysNotFound { get; init; }
 
+        /// <summary>
+        /// The number of the first request, counted from 1, that gets a 404. All later requests get one too.
+        /// </summary>
+        public int NotFoundFromRequest { get; init; } = int.MaxValue;
+
+        /// <summary>
+        /// Adds a <c>next</c> link to every bundle.
+        /// </summary>
+        public bool LinkNextPage { get; init; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
                                                                      CancellationToken cancellationToken)
         {
@@ -247,7 +341,7 @@ public class FhirApiServiceQueryLengthTests
             var recorded = new RecordedRequest(request.Method, query, form);
             Requests.Add(recorded);
 
-            if (AlwaysNotFound || query.Length > ServerQueryStringLimit)
+            if (AlwaysNotFound || Requests.Count >= NotFoundFromRequest || query.Length > ServerQueryStringLimit)
             {
                 return new HttpResponseMessage(HttpStatusCode.NotFound)
                 {
@@ -261,7 +355,10 @@ public class FhirApiServiceQueryLengthTests
             var entries = recorded
                 .Values("_id")
                 .Select(id => $$$"""{"resource":{"resourceType":"{{{resourceType}}}","id":"{{{id}}}"}}""");
-            var bundle = $$$"""{"resourceType":"Bundle","type":"searchset","entry":[{{{string.Join(',', entries)}}}]}""";
+            var links = LinkNextPage
+                ? $$$"""{"relation":"next","url":"http://fhir.test/{{{resourceType}}}?page=2"}"""
+                : "";
+            var bundle = $$$"""{"resourceType":"Bundle","type":"searchset","link":[{{{links}}}],"entry":[{{{string.Join(',', entries)}}}]}""";
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(bundle, Encoding.UTF8, "application/fhir+json")
