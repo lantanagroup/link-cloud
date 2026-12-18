@@ -62,7 +62,7 @@ public class ReportListenerLoopErrorTests
 
         factory.Verify(mock => mock.CreateConsumer(
             It.Is<ConsumerConfig>(config => config.AutoOffsetReset == AutoOffsetReset.Earliest), null, null), Times.Once);
-        consumer.Mock.Verify(mock => mock.Subscribe(nameof(KafkaTopic.ReportStatusUpdated)), Times.Once);
+        consumer.Mock.Verify(mock => mock.Subscribe(It.Is<IEnumerable<string>>(topics => topics.SequenceEqual(new[] { nameof(KafkaTopic.ReportStatusUpdated), "ReportStatusUpdated-Redrive-Report" }))), Times.Once);
     }
 
     [Fact]

@@ -33,22 +33,22 @@ public sealed class SubmitPayloadRetryDeadLetterHandler : IDeadLetterExceptionHa
         set => _inner.Topic = value;
     }
 
-    public void HandleException(ConsumeResult<string, string> consumeResult, string facilityId, string message = "")
+    public bool HandleException(ConsumeResult<string, string> consumeResult, string facilityId, string message = "")
     {
         PublishIfTerminal(consumeResult, failure: null, message);
-        _inner.HandleException(consumeResult, facilityId, message);
+        return _inner.HandleException(consumeResult, facilityId, message);
     }
 
-    public void HandleException(ConsumeResult<string, string> consumeResult, Exception ex, string facilityId)
+    public bool HandleException(ConsumeResult<string, string> consumeResult, Exception ex, string facilityId)
     {
         PublishIfTerminal(consumeResult, ex, ex.Message);
-        _inner.HandleException(consumeResult, ex, facilityId);
+        return _inner.HandleException(consumeResult, ex, facilityId);
     }
 
-    public void HandleException(ConsumeResult<string, string> consumeResult, DeadLetterException ex, string facilityId)
+    public bool HandleException(ConsumeResult<string, string> consumeResult, DeadLetterException ex, string facilityId)
     {
         PublishIfTerminal(consumeResult, ex, ex.Message);
-        _inner.HandleException(consumeResult, ex, facilityId);
+        return _inner.HandleException(consumeResult, ex, facilityId);
     }
 
     public void HandleConsumeException(ConsumeException ex, string facilityId)

@@ -67,6 +67,8 @@ namespace LantanaGroup.Link.Report.Listeners
         /// <summary>
         /// Creates the Report consumer for the MeasureReportGenerated topic.
         /// </summary>
+        protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, _serviceInformation.ServiceConfigName);
+
         protected override IConsumer<string, MeasureReportGeneratedValue> CreateConsumer()
         {
             var consumerConfig = new ConsumerConfig()
@@ -88,18 +90,23 @@ namespace LantanaGroup.Link.Report.Listeners
 
             await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
             {
+                var accounted = false;
                 try
                 {
                     facilityId = result.Message.Value.FacilityId;
                     await ProcessMessageAsync(result, facilityId, consumeCancellationToken);
+                    accounted = true;
                 }
                 catch (DeadLetterException ex)
                 {
-                    _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
+                    accounted = await DeadLetterCommit.AccountAsync(
+                        _deadLetterExceptionHandler.HandleException(result, ex, facilityId),
+                        consumer, result, _logger, consumeCancellationToken);
                 }
                 catch (TransientException ex)
                 {
                     _transientExceptionHandler.HandleException(result, ex, facilityId);
+                    accounted = true;
                 }
                 catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
                 {
@@ -107,11 +114,13 @@ namespace LantanaGroup.Link.Report.Listeners
                 }
                 catch (Exception ex)
                 {
-                    _deadLetterExceptionHandler.HandleException(result, new DeadLetterException("Report - MeasureReportGenerated Exception thrown", ex), facilityId);
+                    accounted = await DeadLetterCommit.AccountAsync(
+                        _deadLetterExceptionHandler.HandleException(result, new DeadLetterException("Report - MeasureReportGenerated Exception thrown", ex), facilityId),
+                        consumer, result, _logger, consumeCancellationToken);
                 }
                 finally
                 {
-                    if (!consumeCancellationToken.IsCancellationRequested)
+                    if (accounted && !consumeCancellationToken.IsCancellationRequested)
                         consumer.SafeCommit(result, _logger);
                 }
             }, cancellationToken);

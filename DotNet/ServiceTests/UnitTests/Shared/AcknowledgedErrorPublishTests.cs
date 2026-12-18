@@ -17,6 +17,7 @@ namespace UnitTests.Shared;
 public class AcknowledgedErrorPublishTests
 {
     private const string Topic = "Topic-Companion";
+    private const string RetryTopic = "Topic-Companion-Retry-Service";
 
     private readonly Mock<IProducer<string, string>> _producer = new();
     private readonly List<Message<string, string>> _published = [];
@@ -24,13 +25,13 @@ public class AcknowledgedErrorPublishTests
     public AcknowledgedErrorPublishTests()
     {
         _producer
-            .Setup(p => p.Produce(Topic,
+            .Setup(p => p.Produce(It.Is<string>(t => t == Topic || t == RetryTopic),
                                   It.IsAny<Message<string, string>>(),
                                   It.IsAny<Action<DeliveryReport<string, string>>>()))
             .Callback((string _, Message<string, string> message, Action<DeliveryReport<string, string>> _) =>
                 _published.Add(message));
         _producer
-            .Setup(p => p.ProduceAsync(Topic, It.IsAny<Message<string, string>>(), It.IsAny<CancellationToken>()))
+            .Setup(p => p.ProduceAsync(It.Is<string>(t => t == Topic || t == RetryTopic), It.IsAny<Message<string, string>>(), It.IsAny<CancellationToken>()))
             .Callback((string _, Message<string, string> message, CancellationToken _) => _published.Add(message))
             .ReturnsAsync(new DeliveryResult<string, string>());
     }
@@ -65,7 +66,7 @@ public class AcknowledgedErrorPublishTests
     public async Task HandleAsync_DeliveryFails_Throws(Publish publish)
     {
         _producer
-            .Setup(p => p.ProduceAsync(Topic, It.IsAny<Message<string, string>>(), It.IsAny<CancellationToken>()))
+            .Setup(p => p.ProduceAsync(It.Is<string>(t => t == Topic || t == RetryTopic), It.IsAny<Message<string, string>>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new ProduceException<string, string>(new Error(ErrorCode.Local_MsgTimedOut),
                                                               new DeliveryResult<string, string>()));
 
@@ -79,7 +80,7 @@ public class AcknowledgedErrorPublishTests
     public async Task HandleAsync_CanceledWhileWaiting_Throws(Publish publish)
     {
         _producer
-            .Setup(p => p.ProduceAsync(Topic, It.IsAny<Message<string, string>>(), It.IsAny<CancellationToken>()))
+            .Setup(p => p.ProduceAsync(It.Is<string>(t => t == Topic || t == RetryTopic), It.IsAny<Message<string, string>>(), It.IsAny<CancellationToken>()))
             .Returns(async (string _, Message<string, string> _, CancellationToken token) =>
             {
                 await Task.Delay(Timeout.InfiniteTimeSpan, token);

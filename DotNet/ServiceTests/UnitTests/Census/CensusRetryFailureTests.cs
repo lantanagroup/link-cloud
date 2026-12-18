@@ -293,6 +293,8 @@ public class CensusRetryFailureTests
         consumer.ThenReturn(Record("CernerPatientsAcquired", value));
         var transient = new Mock<ITransientExceptionHandler<CernerPatientsAcquiredListener, string, CernerPatientsAcquired>>();
         var deadLetter = new Mock<IDeadLetterExceptionHandler<CernerPatientsAcquiredListener, string, CernerPatientsAcquired>>();
+        deadLetter.Setup(h => h.HandleException(It.IsAny<ConsumeResult<string, CernerPatientsAcquired>>(), It.IsAny<DeadLetterException>(), It.IsAny<string>())).Returns(true);
+        deadLetter.Setup(h => h.HandleException(It.IsAny<ConsumeResult<string, CernerPatientsAcquired>>(), It.IsAny<Exception>(), It.IsAny<string>())).Returns(true);
         var cerner = new Mock<ICernerListService>();
         cerner
             .Setup(service => service.ProcessDischarges(It.IsAny<string>(), It.IsAny<CernerPatientsAcquired>(), It.IsAny<CancellationToken>()))
@@ -319,6 +321,8 @@ public class CensusRetryFailureTests
         consumer.ThenReturn(Record("ADTAcquired", new ADTAcquired()));
         var transient = new Mock<ITransientExceptionHandler<ADTAcquiredListener, string, ADTAcquired>>();
         var deadLetter = new Mock<IDeadLetterExceptionHandler<ADTAcquiredListener, string, ADTAcquired>>();
+        deadLetter.Setup(h => h.HandleException(It.IsAny<ConsumeResult<string, ADTAcquired>>(), It.IsAny<DeadLetterException>(), It.IsAny<string>())).Returns(true);
+        deadLetter.Setup(h => h.HandleException(It.IsAny<ConsumeResult<string, ADTAcquired>>(), It.IsAny<Exception>(), It.IsAny<string>())).Returns(true);
         var adt = new Mock<IAdtEventService>();
         adt
             .Setup(service => service.ProcessEvents(It.IsAny<string>(), It.IsAny<ADTAcquired>(), It.IsAny<CancellationToken>()))
@@ -345,6 +349,8 @@ public class CensusRetryFailureTests
         consumer.ThenReturn(Record("PatientListsAcquired", new PatientListMessage()));
         var transient = new Mock<ITransientExceptionHandler<PatientListsAcquiredListener, string, PatientListMessage>>();
         var deadLetter = new Mock<IDeadLetterExceptionHandler<PatientListsAcquiredListener, string, PatientListMessage>>();
+        deadLetter.Setup(h => h.HandleException(It.IsAny<ConsumeResult<string, PatientListMessage>>(), It.IsAny<DeadLetterException>(), It.IsAny<string>())).Returns(true);
+        deadLetter.Setup(h => h.HandleException(It.IsAny<ConsumeResult<string, PatientListMessage>>(), It.IsAny<Exception>(), It.IsAny<string>())).Returns(true);
         var lists = new Mock<IPatientListService>();
         lists
             .Setup(service => service.ProcessLists(It.IsAny<string>(), It.IsAny<List<PatientListItem>>(), It.IsAny<CancellationToken>()))
@@ -396,6 +402,8 @@ public class CensusRetryFailureTests
             .ReturnsAsync(scheduler.Object);
 
         var deadLetter = new Mock<IDeadLetterExceptionHandler<RetryListener, string, string>>();
+        deadLetter.Setup(h => h.HandleException(It.IsAny<ConsumeResult<string, string>>(), It.IsAny<DeadLetterException>(), It.IsAny<string>())).Returns(true);
+        deadLetter.Setup(h => h.HandleException(It.IsAny<ConsumeResult<string, string>>(), It.IsAny<Exception>(), It.IsAny<string>())).Returns(true);
         var listener = new RetryListener(
             NullLogger<RetryListener>.Instance,
             Factory(scripted),

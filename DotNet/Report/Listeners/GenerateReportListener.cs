@@ -94,6 +94,8 @@ namespace LantanaGroup.Link.Report.Listeners
         /// <summary>
         /// Creates the Report consumer for the GenerateReportRequested topic.
         /// </summary>
+        protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, _serviceInformation.ServiceConfigName);
+
         protected override IConsumer<string, GenerateReportValue> CreateConsumer()
         {
             var config = new ConsumerConfig()
@@ -116,8 +118,14 @@ namespace LantanaGroup.Link.Report.Listeners
         {
             await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
             {
-                await ProcessMessageAsync(result, consumeCancellationToken);
-                consumer.SafeCommit(result, _logger);
+                if (await ProcessMessageAsync(result, consumeCancellationToken))
+                {
+                    consumer.SafeCommit(result, _logger);
+                }
+                else
+                {
+                    await DeadLetterCommit.RewindAsync(consumer, result, _logger, consumeCancellationToken);
+                }
             }, cancellationToken);
         }
 
@@ -149,14 +157,14 @@ namespace LantanaGroup.Link.Report.Listeners
             return Task.CompletedTask;
         }
 
-        public async Task ProcessMessageAsync(ConsumeResult<string, GenerateReportValue> result, CancellationToken cancellationToken)
+        public async Task<bool> ProcessMessageAsync(ConsumeResult<string, GenerateReportValue> result, CancellationToken cancellationToken)
         {
             string facilityId = string.Empty;
             try
             {
                 if (result == null)
                 {
-                    return;
+                    return true;
                 }
 
                 using var metricsMode = MetricsModeScope.Begin(KafkaHeaderHelper.IsPerformanceMode(result.Message?.Headers));
@@ -182,7 +190,7 @@ namespace LantanaGroup.Link.Report.Listeners
 
                 if (await PipelineAbortSkip.ShouldSkipAsync(
                         scope.ServiceProvider, _logger, Name, facilityId, value.AdhocReportId.ToString(), cancellationToken))
-                    return;
+                    return true;
 
                 if (value is { Regenerate: true, ReportId: not null })
                 {
@@ -404,7 +412,7 @@ namespace LantanaGroup.Link.Report.Listeners
             }
             catch (DeadLetterException ex)
             {
-                _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
+                return _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
             }
             catch (TransientException ex)
             {
@@ -424,6 +432,8 @@ namespace LantanaGroup.Link.Report.Listeners
             {
                 _transientExceptionHandler.HandleException(result, ex, facilityId);
             }
+
+            return true;
         }
 
         private async Task<List<string>> GetPatientList(string facilityId, DateTime startDate, DateTime enddate, CancellationToken cancellationToken = default)

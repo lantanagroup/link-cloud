@@ -6,6 +6,7 @@ using LantanaGroup.Link.Census.Application.Services;
 using LantanaGroup.Link.Census.Application.Settings;
 using LantanaGroup.Link.Shared.Application.Error;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
+using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
@@ -52,6 +53,8 @@ public class PatientListsAcquiredListener : KafkaListenerService<string, Patient
     /// <summary>
     /// Creates the Census consumer for the PatientListsAcquired topic.
     /// </summary>
+    protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, CensusConstants.ServiceName);
+
     protected override IConsumer<string, PatientListMessage> CreateConsumer()
     {
         var consumerConfig = new ConsumerConfig
@@ -77,6 +80,7 @@ public class PatientListsAcquiredListener : KafkaListenerService<string, Patient
         await consumer.ConsumeWithInstrumentation((Func<ConsumeResult<string, PatientListMessage>?, CancellationToken, Task>)(async (result, consumeCancellationToken) =>
         {
             rawmessage = result;
+            var accounted = false;
 
             try
             {
@@ -94,6 +98,7 @@ public class PatientListsAcquiredListener : KafkaListenerService<string, Patient
                                                nameof(PatientListsAcquiredListener),
                                                CensusConstants.ServiceName,
                                                Encoding.UTF8.GetString(exceptionService).SanitizeForLog());
+                            accounted = true;
                             return;
                         }
                     }
@@ -158,16 +163,20 @@ public class PatientListsAcquiredListener : KafkaListenerService<string, Patient
                         throw new TransientException("Error processing message: " + ex.Message, ex);
                     }
                 }
+                accounted = true;
             }
             catch (DeadLetterException ex)
             {
-                _nonTransientExceptionHandler.Topic = rawmessage?.Topic + "-Error";
-                _nonTransientExceptionHandler.HandleException(rawmessage, ex, rawmessage.Key);
+                _nonTransientExceptionHandler.Topic = KafkaTopicNames.Error(KafkaTopicNames.Main(rawmessage?.Topic ?? TopicName));
+                accounted = await DeadLetterCommit.AccountAsync(
+                    _nonTransientExceptionHandler.HandleException(rawmessage, ex, rawmessage.Key),
+                    consumer, rawmessage, _logger, consumeCancellationToken);
             }
             catch (TransientException ex)
             {
-                _transientExceptionHandler.Topic = rawmessage?.Topic + "-Retry";
+                _transientExceptionHandler.Topic = KafkaTopicNames.Main(rawmessage?.Topic ?? TopicName) + "-Retry";
                 _transientExceptionHandler.HandleException(rawmessage, ex, rawmessage.Key);
+                accounted = true;
             }
             catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
             {
@@ -176,12 +185,14 @@ public class PatientListsAcquiredListener : KafkaListenerService<string, Patient
             catch (Exception ex)
             {
                 _logger.LogError(ex, $"Failed to process Patient Event.");
+                _transientExceptionHandler.Topic = KafkaTopicNames.Main(rawmessage?.Topic ?? TopicName) + "-Retry";
                 _transientExceptionHandler.HandleException(rawmessage, ex, rawmessage.Message.Key);
+                accounted = true;
             }
             finally
             {
-                if (!consumeCancellationToken.IsCancellationRequested)
-                    consumer.Commit(rawmessage);
+                if (accounted && !consumeCancellationToken.IsCancellationRequested)
+                    consumer.SafeCommit(rawmessage, _logger);
             }
 
         }), cancellationToken);

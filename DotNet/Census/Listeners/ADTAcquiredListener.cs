@@ -5,6 +5,7 @@ using LantanaGroup.Link.Census.Application.Services;
 using LantanaGroup.Link.Census.Application.Settings;
 using LantanaGroup.Link.Shared.Application.Error;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
+using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
@@ -52,6 +53,8 @@ public class ADTAcquiredListener : KafkaListenerService<string, ADTAcquired>
     /// <summary>
     /// Creates the Census consumer for the ADTAcquired topic.
     /// </summary>
+    protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, CensusConstants.ServiceName);
+
     protected override IConsumer<string, ADTAcquired> CreateConsumer()
     {
         var consumerConfig = new ConsumerConfig
@@ -72,18 +75,23 @@ public class ADTAcquiredListener : KafkaListenerService<string, ADTAcquired>
         await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
         {
             var facilityId = result.Message.Key;
+            var accounted = false;
 
             try
             {
                 await ProcessMessageAsync(result, consumeCancellationToken);
+                accounted = true;
             }
             catch (DeadLetterException ex)
             {
-                _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
+                accounted = await DeadLetterCommit.AccountAsync(
+                    _deadLetterExceptionHandler.HandleException(result, ex, facilityId),
+                    consumer, result, _logger, consumeCancellationToken);
             }
             catch (TransientException ex)
             {
                 _transientExceptionHandler.HandleException(result, ex, facilityId);
+                accounted = true;
             }
             catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
             {
@@ -92,16 +100,19 @@ public class ADTAcquiredListener : KafkaListenerService<string, ADTAcquired>
             catch (OperationCanceledException ex)
             {
                 _transientExceptionHandler.HandleException(result, new TransientException("Operation canceled (non-shutdown): " + ex.Message, ex), facilityId);
+                accounted = true;
             }
             catch (Exception ex)
             {
-                _deadLetterExceptionHandler.HandleException(result, new DeadLetterException(ClassName + " Exception thrown: " + ex.Message), facilityId);
+                accounted = await DeadLetterCommit.AccountAsync(
+                    _deadLetterExceptionHandler.HandleException(result, new DeadLetterException(ClassName + " Exception thrown: " + ex.Message), facilityId),
+                    consumer, result, _logger, consumeCancellationToken);
             }
             finally
             {
-                if (!consumeCancellationToken.IsCancellationRequested)
+                if (accounted && !consumeCancellationToken.IsCancellationRequested)
                 {
-                    consumer.Commit(result);
+                    consumer.SafeCommit(result, _logger);
                 }
             }
         }, cancellationToken);

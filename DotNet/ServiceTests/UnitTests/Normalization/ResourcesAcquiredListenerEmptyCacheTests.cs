@@ -395,6 +395,8 @@ public class ResourcesAcquiredListenerEmptyCacheTests
 
         deadLetterHandler ??= new Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, string, ResourcesAcquiredValue>>();
         deadLetterHandler.SetupProperty(item => item.Topic);
+        deadLetterHandler.Setup(h => h.HandleException(It.IsAny<ConsumeResult<string, ResourcesAcquiredValue>>(), It.IsAny<DeadLetterException>(), It.IsAny<string>())).Returns(true);
+        deadLetterHandler.Setup(h => h.HandleException(It.IsAny<ConsumeResult<string, ResourcesAcquiredValue>>(), It.IsAny<Exception>(), It.IsAny<string>())).Returns(true);
         var transientHandler = new Mock<ITransientExceptionHandler<ResourcesAcquiredListener, string, ResourcesAcquiredValue>>();
         transientHandler.SetupProperty(item => item.Topic);
         var consumeExceptionHandler = new Mock<IDeadLetterExceptionHandler<ResourcesAcquiredListener, string, string>>();

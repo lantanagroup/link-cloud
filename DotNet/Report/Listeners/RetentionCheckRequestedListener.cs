@@ -10,6 +10,7 @@ using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Retention;
 using LantanaGroup.Link.Shared.Application.Services.Security;
@@ -100,6 +101,8 @@ public class RetentionCheckRequestedListener : KafkaListenerService<string, Rete
     /// <summary>
     /// Creates the Report consumer for the RetentionCheckRequested topic.
     /// </summary>
+    protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, _serviceInformation.ServiceConfigName);
+
     protected override IConsumer<string, RetentionCheckRequestedValue> CreateConsumer()
     {
         return _consumerFactory.CreateConsumer(new ConsumerConfig

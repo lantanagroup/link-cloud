@@ -9,6 +9,7 @@ using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Models.Retention;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Application.Utilities;
@@ -107,6 +108,8 @@ public class RetentionCheckCompleteListener : KafkaListenerService<string, Reten
     /// <summary>
     /// Creates the Report consumer for the RetentionCheckComplete topic.
     /// </summary>
+    protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, _serviceInformation.ServiceConfigName);
+
     protected override IConsumer<string, RetentionCheckCompleteValue> CreateConsumer()
     {
         return _consumerFactory.CreateConsumer(new ConsumerConfig
@@ -138,8 +141,12 @@ public class RetentionCheckCompleteListener : KafkaListenerService<string, Reten
             }
             catch (DeadLetterException ex)
             {
-                _deadLetterExceptionHandler.HandleException(result, ex, NoFacility);
-                consumer.SafeCommit(result, _logger);
+                if (await DeadLetterCommit.AccountAsync(
+                        _deadLetterExceptionHandler.HandleException(result, ex, NoFacility),
+                        consumer, result, _logger, consumeCancellationToken))
+                {
+                    consumer.SafeCommit(result, _logger);
+                }
             }
             catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
             {

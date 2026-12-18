@@ -80,6 +80,8 @@ public class QueryDispatchListenerLoopErrorTests
             }
         });
         var deadLetter = new Mock<IDeadLetterExceptionHandler<PatientEventListener, string, PatientEventValue>>();
+        deadLetter.Setup(h => h.HandleException(It.IsAny<ConsumeResult<string, PatientEventValue>>(), It.IsAny<Exception>(), It.IsAny<string>())).Returns(true);
+        deadLetter.Setup(h => h.HandleException(It.IsAny<ConsumeResult<string, PatientEventValue>>(), It.IsAny<DeadLetterException>(), It.IsAny<string>())).Returns(true);
         var logger = new CapturingLogger<PatientEventListener>();
 
         //nothing is registered in the mocked scope, so handling fails with an error the listener does not expect

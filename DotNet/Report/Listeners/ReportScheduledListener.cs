@@ -66,6 +66,8 @@ namespace LantanaGroup.Link.Report.Listeners
         /// <summary>
         /// Creates the Report consumer for the ReportScheduled topic.
         /// </summary>
+        protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, _serviceInformation.ServiceConfigName);
+
         protected override IConsumer<string, ReportScheduledValue> CreateConsumer()
         {
             var config = new ConsumerConfig()
@@ -85,8 +87,14 @@ namespace LantanaGroup.Link.Report.Listeners
         {
             await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
             {
-                await ProcessMessageAsync(result, consumeCancellationToken);
-                consumer.SafeCommit(result, _logger);
+                if (await ProcessMessageAsync(result, consumeCancellationToken))
+                {
+                    consumer.SafeCommit(result, _logger);
+                }
+                else
+                {
+                    await DeadLetterCommit.RewindAsync(consumer, result, _logger, consumeCancellationToken);
+                }
             }, cancellationToken);
         }
 
@@ -118,7 +126,7 @@ namespace LantanaGroup.Link.Report.Listeners
             return Task.CompletedTask;
         }
 
-        public async Task ProcessMessageAsync(ConsumeResult<string, ReportScheduledValue> result, CancellationToken cancellationToken)
+        public async Task<bool> ProcessMessageAsync(ConsumeResult<string, ReportScheduledValue> result, CancellationToken cancellationToken)
         {
             string facilityId = string.Empty;
             try
@@ -147,7 +155,7 @@ namespace LantanaGroup.Link.Report.Listeners
 
                 if (await PipelineAbortSkip.ShouldSkipAsync(
                         scope.ServiceProvider, _logger, nameof(ReportScheduledListener), facilityId, reportId.ToString(), cancellationToken))
-                    return;
+                    return true;
 
                 var reportTypes = value.ReportTypes;
 
@@ -163,7 +171,7 @@ namespace LantanaGroup.Link.Report.Listeners
                     }
 
                     if (reportSchedule.EndOfReportPeriodJobHasRun || reportSchedule.IsDeleted == true)
-                        return;
+                        return true;
                 }
                 else
                 {
@@ -206,7 +214,7 @@ namespace LantanaGroup.Link.Report.Listeners
             }
             catch (DeadLetterException ex)
             {
-                _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
+                return _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
             }
             catch (TransientException ex)
             {
@@ -226,6 +234,8 @@ namespace LantanaGroup.Link.Report.Listeners
             {
                 _transientExceptionHandler.HandleException(result, ex, facilityId);
             }
+
+            return true;
         }
 
         private static string GetFacilityIdFromHeader(Headers headers)

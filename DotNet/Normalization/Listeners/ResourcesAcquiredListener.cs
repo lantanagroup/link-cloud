@@ -11,6 +11,7 @@ using LantanaGroup.Link.Normalization.Application.Services.Operations;
 using LantanaGroup.Link.Normalization.Application.Settings;
 using LantanaGroup.Link.Normalization.Domain.Queries;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
+using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Listeners;
@@ -118,6 +119,8 @@ public class ResourcesAcquiredListener : KafkaListenerService<string, ResourcesA
     /// <summary>
     /// Creates the consumer for the ResourcesAcquired topic.
     /// </summary>
+    protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, NormalizationConstants.ServiceName);
+
     protected override IConsumer<string, ResourcesAcquiredValue> CreateConsumer()
     {
         return _consumerFactory.CreateConsumer(new ConsumerConfig
@@ -135,14 +138,19 @@ public class ResourcesAcquiredListener : KafkaListenerService<string, ResourcesA
     {
         await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
         {
+            var accounted = false;
             try
             {
-                await ConsumeMessageAsync(result, consumeCancellationToken);
+                accounted = await ConsumeMessageAsync(result, consumeCancellationToken);
+                if (!accounted)
+                {
+                    await DeadLetterCommit.RewindAsync(consumer, result, _logger, consumeCancellationToken);
+                }
             }
             finally
             {
-                if (!consumeCancellationToken.IsCancellationRequested)
-                    consumer.Commit(result);
+                if (accounted && !consumeCancellationToken.IsCancellationRequested)
+                    consumer.SafeCommit(result, _logger);
             }
         }, cancellationToken);
     }
@@ -189,18 +197,22 @@ public class ResourcesAcquiredListener : KafkaListenerService<string, ResourcesA
     /// Separate from the consume loop (which owns only the offset commit) so that the failure routing —
     /// in particular which failures release the resource cache — is directly testable.
     /// </remarks>
-    public async Task ConsumeMessageAsync(ConsumeResult<string, ResourcesAcquiredValue> result, CancellationToken consumeCancellationToken)
+    public async Task<bool> ConsumeMessageAsync(ConsumeResult<string, ResourcesAcquiredValue> result, CancellationToken consumeCancellationToken)
     {
         var stopwatch = Stopwatch.StartNew();
         try
         {
             await ProcessMessageAsync(result, consumeCancellationToken);
+            return true;
         }
         catch (DeadLetterException ex)
         {
             await _statusPublisher.PublishAsync(result.Message.Key, result.Message.Value, result.Message.Headers,
                 false, stopwatch.ElapsedMilliseconds, ex.Message, consumeCancellationToken);
-            _deadLetterExceptionHandler.HandleException(result, ex, FacilityIdOf(result.Message));
+            if (!_deadLetterExceptionHandler.HandleException(result, ex, FacilityIdOf(result.Message)))
+            {
+                return false;
+            }
 
             // Terminal failure: the message is on ResourcesAcquired-Error and will never be normalized,
             // so release its acquisition keys and the {correlationId} key normalization was writing.
@@ -209,10 +221,12 @@ public class ResourcesAcquiredListener : KafkaListenerService<string, ResourcesA
                 result.Message.Value,
                 $"{nameof(KafkaTopic.ResourcesAcquired)} dead-lettered: {ex.Message}",
                 consumeCancellationToken);
+            return true;
         }
         catch (TransientException ex)
         {
             _transientExceptionHandler.HandleException(result, ex, FacilityIdOf(result.Message));
+            return true;
         }
         catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
         {
@@ -223,6 +237,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<string, ResourcesA
             _logger.LogError(ex, "Failed to process ResourceAcquired event for facility {FacilityId}.", FacilityIdOf(result?.Message).SanitizeForLog());
 
             _transientExceptionHandler.HandleException(result, new TransientException("Normalization Exception thrown: " + ex.Message, ex), FacilityIdOf(result.Message));
+            return true;
         }
     }
 

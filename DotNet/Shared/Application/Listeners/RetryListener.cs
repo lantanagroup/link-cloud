@@ -3,10 +3,12 @@ using Confluent.Kafka.Extensions.Diagnostics;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Error;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
+using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
+using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Services;
 using LantanaGroup.Link.Shared.Settings;
 using Microsoft.Extensions.DependencyInjection;
@@ -65,9 +67,12 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
 
         private async Task StartConsumerLoop(CancellationToken cancellationToken)
         {
+            var serviceName = string.IsNullOrWhiteSpace(_serviceInformation.ServiceConfigName)
+                ? _serviceInformation.ServiceName
+                : _serviceInformation.ServiceConfigName;
             var config = new ConsumerConfig()
             {
-                GroupId = _serviceInformation.ServiceConfigName,
+                GroupId = serviceName + "-retry",
                 EnableAutoCommit = false
             };
 
@@ -75,7 +80,11 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
 
             try
             {
-                consumer.Subscribe(_retryListenerSettings.Topics);
+                var topics = _retryListenerSettings.Topics
+                    .Select(topic => ToServiceRetryTopic(topic, serviceName))
+                    .Distinct(StringComparer.Ordinal)
+                    .ToArray();
+                consumer.Subscribe(topics);
 
                 _logger.LogInformation("Started {ServiceName} retry consumer for topics: [{Topics}] {Timestamp}", _serviceInformation.ServiceConfigName, string.Join(", ", consumer.Subscription), DateTime.UtcNow);
 
@@ -88,7 +97,7 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
                         await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
                         {
                             consumeResult = result;
-                            var commitResult = true;
+                            var accounted = false;
 
                             try
                             {
@@ -98,6 +107,7 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
                                     if (Encoding.UTF8.GetString(exceptionService) != _serviceInformation.ServiceConfigName)
                                     {
                                         _logger.LogWarning("Service that Retry instance is running in ({instanceServiceName}) is different from the service that produced the message ({messageServiceName}). Message will be disregarded.", _serviceInformation.ServiceConfigName, Encoding.UTF8.GetString(exceptionService));
+                                        accounted = true;
                                         return;
                                     }
                                 }
@@ -120,14 +130,22 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
                                 var scheduler = await _schedulerFactory.GetScheduler(consumeCancellationToken);
 
                                 await RetryScheduleService.CreateJobAndTrigger(retryModel, scheduler, consumeCancellationToken);
-
                                 _logger.LogInformation("Scheduling retry for {Topic}-{Id} at {ScheduledTrigger}, Retry Count: {RetryCount}", retryModel.Topic, retryModel.Id, retryModel.ScheduledTrigger, retryModel.RetryCount);
+                                accounted = true;
                             }
                             catch (DeadLetterException ex)
                             {
                                 var facilityId = GetStringValueFromHeader(consumeResult.Message.Headers, KafkaConstants.HeaderConstants.ExceptionFacilityId);
-                                _deadLetterExceptionHandler.Topic = consumeResult.Topic.Replace("-Retry", "-Error");
-                                _deadLetterExceptionHandler.HandleException(consumeResult, ex, facilityId);
+                                var mainTopic = KafkaTopicNames.TryMainFromRetry(consumeResult.Topic, out var parsed, out _)
+                                    ? parsed
+                                    : consumeResult.Topic;
+                                _deadLetterExceptionHandler.Topic = KafkaTopicNames.Error(mainTopic);
+                                accounted = await DeadLetterCommit.AccountAsync(
+                                    _deadLetterExceptionHandler.HandleException(consumeResult, ex, facilityId),
+                                    consumer,
+                                    consumeResult,
+                                    _logger,
+                                    consumeCancellationToken);
                             }
                             catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
                             {
@@ -138,7 +156,7 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
                                 // Scheduling never started, so this attempt does not count. Leave the
                                 // offset uncommitted and pause. Seek stays on this thread; one timer
                                 // resumes the assignment after the first configured duration.
-                                commitResult = false;
+                                accounted = false;
                                 if (consumeResult != null)
                                 {
                                     DeferForDatabaseOutage(consumer, consumeResult, ex);
@@ -147,11 +165,14 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
                             catch (Exception ex)
                             {
                                 _logger.LogError(ex, "Error in {ServiceName} retry consumer for topics: [{Topics}] at {Timestamp}", _serviceInformation.ServiceConfigName, string.Join(", ", consumer.Subscription), DateTime.UtcNow);
+                                accounted = true;
                             }
                             finally
                             {
-                                if (commitResult && !consumeCancellationToken.IsCancellationRequested)
+                                if (accounted && consumeResult != null && !consumeCancellationToken.IsCancellationRequested)
+                                {
                                     consumer.SafeCommit(consumeResult, _logger);
+                                }
                             }
 
                         }, cancellationToken);
@@ -160,7 +181,11 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
                     {
                         var facilityId = GetStringValueFromHeader(ex.ConsumerRecord.Message.Headers, KafkaConstants.HeaderConstants.ExceptionFacilityId);
 
-                        _deadLetterExceptionHandler.Topic = ex.ConsumerRecord.Topic.Replace("-Retry", "-Error");
+                        var failedTopic = ex.ConsumerRecord.Topic ?? string.Empty;
+                        var mainTopic = KafkaTopicNames.TryMainFromRetry(failedTopic, out var parsed, out _)
+                            ? parsed
+                            : failedTopic;
+                        _deadLetterExceptionHandler.Topic = KafkaTopicNames.Error(mainTopic);
                         _deadLetterExceptionHandler.HandleConsumeException(ex, facilityId);
                         _logger.LogError(ex, "Error consuming message for topics: [{Topics}] at {Timestamp}", string.Join(", ", consumer.Subscription), DateTime.UtcNow);
                         continue;
@@ -271,6 +296,20 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
                 _pausedConsumer = null;
                 _pausedPartitions = [];
             }
+        }
+
+        private static string ToServiceRetryTopic(string topic, string serviceName)
+        {
+            if (KafkaTopicNames.TryMainFromRetry(topic, out _, out _))
+            {
+                return topic;
+            }
+
+            const string sharedSuffix = "-Retry";
+            var main = topic.EndsWith(sharedSuffix, StringComparison.Ordinal)
+                ? topic[..^sharedSuffix.Length]
+                : topic;
+            return KafkaTopicNames.Retry(main, serviceName);
         }
 
         private static string GetStringValueFromHeader(Headers headers, string key)

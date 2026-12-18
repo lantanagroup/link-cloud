@@ -3,6 +3,7 @@ using Confluent.Kafka.Extensions.Diagnostics;
 using LantanaGroup.Link.QueryDispatch.Application.Interfaces;
 using LantanaGroup.Link.QueryDispatch.Domain.Entities;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
+using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Listeners;
@@ -51,6 +52,8 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
         /// <summary>
         /// Creates the consumer for the ReportScheduled topic.
         /// </summary>
+        protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, QueryDispatchConstants.ServiceName);
+
         protected override IConsumer<string, ReportScheduledValue> CreateConsumer()
         {
             var config = new ConsumerConfig()
@@ -126,8 +129,12 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
                 }
                 catch (DeadLetterException ex)
                 {
-                    _deadLetterExceptionHandler.HandleException(consumeResult, ex, consumeResult.Key);
-                    consumer.Commit(consumeResult);
+                    if (await DeadLetterCommit.AccountAsync(
+                            _deadLetterExceptionHandler.HandleException(consumeResult, ex, consumeResult.Key),
+                            consumer, consumeResult, _logger, consumeCancellationToken))
+                    {
+                        consumer.SafeCommit(consumeResult, _logger);
+                    }
                 }
                 catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
                 {
@@ -137,9 +144,12 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
                 {
                     _logger.LogError(ex, "Failed to process Report Scheduled event");
 
-                    _deadLetterExceptionHandler.HandleException(consumeResult, new DeadLetterException("Query Dispatch Exception thrown: " + ex.Message, ex), consumeResult.Message.Key);
-
-                    consumer.Commit(consumeResult);
+                    if (await DeadLetterCommit.AccountAsync(
+                            _deadLetterExceptionHandler.HandleException(consumeResult, new DeadLetterException("Query Dispatch Exception thrown: " + ex.Message, ex), consumeResult.Message.Key),
+                            consumer, consumeResult, _logger, consumeCancellationToken))
+                    {
+                        consumer.SafeCommit(consumeResult, _logger);
+                    }
                 }
 
             }, cancellationToken);

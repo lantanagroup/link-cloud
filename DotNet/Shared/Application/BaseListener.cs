@@ -1,11 +1,13 @@
 ﻿using Confluent.Kafka;
 using Confluent.Kafka.Extensions.Diagnostics;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
+using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using Microsoft.Extensions.Logging;
 
 namespace LantanaGroup.Link.Shared.Application;
@@ -44,6 +46,23 @@ public abstract class BaseListener<MessageType, ConsumeKeyType, ConsumeValueType
     /// <summary>
     /// Creates the consumer from the subclass's <see cref="CreateConsumerConfig"/>.
     /// </summary>
+    /// <summary>
+    /// False when this service does not host a consumer for its retry topic.
+    /// Failures then go to the error topic instead of a topic nobody reads.
+    /// </summary>
+    protected virtual bool RetryFailures => true;
+
+    protected override IReadOnlyList<string> SubscriptionTopics
+    {
+        get
+        {
+            var serviceName = string.IsNullOrWhiteSpace(ServiceInformation.ServiceConfigName)
+                ? ServiceInformation.ServiceName
+                : ServiceInformation.ServiceConfigName;
+            return KafkaTopicNames.Subscription(TopicName, serviceName);
+        }
+    }
+
     protected override IConsumer<ConsumeKeyType, ConsumeValueType> CreateConsumer()
     {
         return KafkaConsumerFactory.CreateConsumer(CreateConsumerConfig());
@@ -60,21 +79,46 @@ public abstract class BaseListener<MessageType, ConsumeKeyType, ConsumeValueType
         {
             ConsumeResult<ConsumeKeyType, ConsumeValueType>? consumeResult = result;
             _lastConsumeResult = consumeResult;
+            var accounted = false;
+
+            async Task<bool> AccountDeadLetterAsync(Exception ex)
+            {
+                if (consumeResult == null)
+                {
+                    return false;
+                }
+
+                return await DeadLetterCommit.AccountAsync(
+                    DeadLetterConsumerHandler.HandleException(consumeResult, ex, ExtractFacilityId(consumeResult)),
+                    consumer,
+                    consumeResult,
+                    Logger,
+                    consumeCancellationToken);
+            }
 
             try
             {
                 if (consumeResult != null)
                 {
                     await ExecuteListenerAsync(consumeResult, consumeCancellationToken);
+                    accounted = true;
                 }
             }
             catch (DeadLetterException ex)
             {
-                DeadLetterConsumerHandler.HandleException(consumeResult, ex, ExtractFacilityId(consumeResult));
+                accounted = await AccountDeadLetterAsync(ex);
             }
             catch (TransientException ex)
             {
-                TransientExceptionHandler.HandleException(consumeResult, ex, ExtractFacilityId(consumeResult));
+                if (RetryFailures)
+                {
+                    TransientExceptionHandler.HandleException(consumeResult, ex, ExtractFacilityId(consumeResult));
+                    accounted = true;
+                }
+                else
+                {
+                    accounted = await AccountDeadLetterAsync(ex);
+                }
             }
             catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
             {
@@ -86,11 +130,19 @@ public abstract class BaseListener<MessageType, ConsumeKeyType, ConsumeValueType
                     "Unhandled exception in listener for {ServiceName} on topic {Topic}",
                     ServiceInformation.ServiceConfigName, this.TopicName);
 
-                TransientExceptionHandler.HandleException(consumeResult, new TransientException($"{ServiceInformation.ServiceConfigName} Exception thrown: " + ex.Message, ex), ExtractFacilityId(consumeResult));
+                if (RetryFailures)
+                {
+                    TransientExceptionHandler.HandleException(consumeResult, new TransientException($"{ServiceInformation.ServiceConfigName} Exception thrown: " + ex.Message, ex), ExtractFacilityId(consumeResult));
+                    accounted = true;
+                }
+                else
+                {
+                    accounted = await AccountDeadLetterAsync(new DeadLetterException($"{ServiceInformation.ServiceConfigName} Exception thrown: " + ex.Message, ex));
+                }
             }
             finally
             {
-                if (!consumeCancellationToken.IsCancellationRequested)
+                if (accounted && consumeResult != null && !consumeCancellationToken.IsCancellationRequested)
                     consumer.SafeCommit(consumeResult, Logger);
             }
         }, cancellationToken);

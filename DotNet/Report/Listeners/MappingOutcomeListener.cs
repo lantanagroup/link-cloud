@@ -65,6 +65,8 @@ public class MappingOutcomeListener : KafkaListenerService<string, MappingOutcom
     /// <summary>
     /// Creates the Report consumer for the MappingOutcomeEvaluated topic.
     /// </summary>
+    protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, _serviceInformation.ServiceConfigName);
+
     protected override IConsumer<string, MappingOutcomeEvaluatedValue> CreateConsumer()
     {
         return _consumerFactory.CreateConsumer(new ConsumerConfig
@@ -99,8 +101,12 @@ public class MappingOutcomeListener : KafkaListenerService<string, MappingOutcom
             }
             catch (DeadLetterException ex)
             {
-                _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
-                consumer.SafeCommit(result, _logger);
+                if (await DeadLetterCommit.AccountAsync(
+                        _deadLetterExceptionHandler.HandleException(result, ex, facilityId),
+                        consumer, result, _logger, consumeCancellationToken))
+                {
+                    consumer.SafeCommit(result, _logger);
+                }
             }
             catch (TransientException ex)
             {

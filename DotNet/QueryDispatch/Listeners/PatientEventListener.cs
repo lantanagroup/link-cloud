@@ -5,6 +5,7 @@ using LantanaGroup.Link.QueryDispatch.Application.Interfaces;
 using LantanaGroup.Link.QueryDispatch.Application.Models;
 using LantanaGroup.Link.QueryDispatch.Domain.Entities;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
+using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Listeners;
@@ -58,6 +59,8 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
         /// <summary>
         /// Creates the consumer for the PatientEvent topic.
         /// </summary>
+        protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, QueryDispatchConstants.ServiceName);
+
         protected override IConsumer<string, PatientEventValue> CreateConsumer()
         {
             var config = new ConsumerConfig()
@@ -166,8 +169,12 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
                 }
                 catch (DeadLetterException ex)
                 {
-                    _deadLetterExceptionHandler.HandleException(consumeResult, ex, HtmlInputSanitizer.Sanitize(string.IsNullOrWhiteSpace(facilityId) ? (KafkaIdentity.Facility(consumeResult?.Message?.Value?.FacilityId, consumeResult?.Message?.Key) ?? string.Empty) : facilityId));
-                    consumer.Commit(consumeResult);
+                    if (await DeadLetterCommit.AccountAsync(
+                            _deadLetterExceptionHandler.HandleException(consumeResult, ex, HtmlInputSanitizer.Sanitize(string.IsNullOrWhiteSpace(facilityId) ? (KafkaIdentity.Facility(consumeResult?.Message?.Value?.FacilityId, consumeResult?.Message?.Key) ?? string.Empty) : facilityId)),
+                            consumer, consumeResult, _logger, consumeCancellationToken))
+                    {
+                        consumer.SafeCommit(consumeResult, _logger);
+                    }
                 }
                 catch (TransientException ex)
                 {
@@ -182,8 +189,12 @@ namespace LantanaGroup.Link.QueryDispatch.Listeners
                 {
                     _logger.LogError(ex, "Failed to process Patient Event");
 
-                    _deadLetterExceptionHandler.HandleException(consumeResult, new DeadLetterException("Query Dispatch Exception thrown: " + ex.Message, ex), string.IsNullOrWhiteSpace(facilityId) ? (KafkaIdentity.Facility(consumeResult?.Message?.Value?.FacilityId, consumeResult?.Message?.Key) ?? string.Empty) : facilityId);
-                    consumer.Commit();
+                    if (await DeadLetterCommit.AccountAsync(
+                            _deadLetterExceptionHandler.HandleException(consumeResult, new DeadLetterException("Query Dispatch Exception thrown: " + ex.Message, ex), string.IsNullOrWhiteSpace(facilityId) ? (KafkaIdentity.Facility(consumeResult?.Message?.Value?.FacilityId, consumeResult?.Message?.Key) ?? string.Empty) : facilityId),
+                            consumer, consumeResult, _logger, consumeCancellationToken))
+                    {
+                        consumer.SafeCommit(_logger);
+                    }
 
                     //continue;
                 }

@@ -2,6 +2,7 @@ using Confluent.Kafka;
 using Confluent.Kafka.Extensions.Diagnostics;
 using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
+using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
@@ -25,6 +26,8 @@ public sealed class ReportStatusUpdatedListener(
     private const string NoFacility = "";
     private readonly ILogger<ReportStatusUpdatedListener> _logger = logger;
 
+    protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, serviceInformation.ServiceConfigName);
+
     protected override IConsumer<ReportStatusUpdatedKey, ReportStatusUpdatedValue> CreateConsumer()
     {
         deadLetterHandler.Topic = KafkaTopic.ReportStatusUpdatedError.GetStringValue();
@@ -44,21 +47,29 @@ public sealed class ReportStatusUpdatedListener(
     {
         return consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
         {
+            var accounted = false;
             try
             {
                 await ProcessMessageAsync(result, consumeCancellationToken);
+                accounted = true;
             }
             catch (DeadLetterException ex)
             {
-                deadLetterHandler.HandleException(result, ex, NoFacility);
+                accounted = await DeadLetterCommit.AccountAsync(
+                    deadLetterHandler.HandleException(result, ex, NoFacility),
+                    consumer, result, _logger, consumeCancellationToken);
             }
             catch (Exception ex) when (!consumeCancellationToken.IsCancellationRequested)
             {
                 retryHandler.HandleException(result, ex, NoFacility);
+                accounted = true;
             }
 
             consumeCancellationToken.ThrowIfCancellationRequested();
-            consumer.SafeCommit(result, _logger);
+            if (accounted)
+            {
+                consumer.SafeCommit(result, _logger);
+            }
         }, cancellationToken);
     }
 

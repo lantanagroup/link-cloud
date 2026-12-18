@@ -3,6 +3,7 @@ using LantanaGroup.Link.Audit.Application.Interfaces;
 using LantanaGroup.Link.Audit.Infrastructure.Logging;
 using LantanaGroup.Link.Audit.Settings;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
+using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Interfaces;
@@ -44,6 +45,8 @@ namespace LantanaGroup.Link.Audit.Listeners
         /// <summary>
         /// Creates the Audit consumer for the AuditableEventOccurred topic.
         /// </summary>
+        protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, AuditConstants.ServiceName);
+
         protected override IConsumer<string, AuditEventMessage> CreateConsumer()
         {
             var config = new ConsumerConfig()
@@ -78,8 +81,15 @@ namespace LantanaGroup.Link.Audit.Listeners
                 Activity.Current?.AddException(ex);
 
                 //TODO: may need to make dead letter exception handler accept nulls as that is a possibility for throwing a dead letter exception
-                _deadLetterExceptionHandler.HandleException(result, ex, result?.Message.Key);
-                consumer.Commit(result);
+                if (await DeadLetterCommit.AccountAsync(
+                        _deadLetterExceptionHandler.HandleException(result, ex, result?.Message.Key),
+                        consumer,
+                        result,
+                        _logger,
+                        cancellationToken))
+                {
+                    consumer.SafeCommit(result, _logger);
+                }
             }
             catch (TransientException ex)
             {

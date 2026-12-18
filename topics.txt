@@ -1,6 +1,8 @@
 ADTAcquired:3:1
 ADTAcquired-Error:3:1
 ADTAcquired-Retry:3:1
+CernerPatientsAcquired:3:1
+CernerPatientsAcquired-Error:3:1
 AuditableEventOccurred:3:1
 AuditableEventOccurred-Error:3:1
 AuditableEventOccurred-Retry:3:1
@@ -22,6 +24,7 @@ MappingOutcomeEvaluated-Retry:3:1
 MeasureReportGenerated:3:1
 MeasureReportGenerated-Error:3:1
 MeasureReportGenerated-Retry:3:1
+# Redrives for this topic are published back onto PayloadSubmitted. There is no PayloadSubmitted-Redrive-Report topic.
 PayloadSubmitted:3:1
 PayloadSubmitted-Error:3:1
 PayloadSubmitted-Retry:3:1

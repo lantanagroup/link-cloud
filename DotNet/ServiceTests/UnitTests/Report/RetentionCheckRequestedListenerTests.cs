@@ -30,7 +30,7 @@ namespace UnitTests.Report;
 public sealed class RetentionCheckRequestedListenerTests : IDisposable
 {
     private const string CompleteTopic = "RetentionCheckComplete";
-    private const string RetryTopic = "RetentionCheckRequested-Retry";
+    private const string RetryTopic = "RetentionCheckRequested-Retry-Report";
     private const string ErrorTopic = "RetentionCheckRequested-Error";
     private const string StorageFailed = "Deleting the report's files from internal storage failed";
 

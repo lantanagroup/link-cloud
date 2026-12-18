@@ -47,6 +47,8 @@ namespace LantanaGroup.Link.Census.Listeners
         /// <summary>
         /// Creates the Census consumer for the CernerPatientsAcquired topic.
         /// </summary>
+        protected override IReadOnlyList<string> SubscriptionTopics => KafkaTopicNames.Subscription(TopicName, CensusConstants.ServiceName);
+
         protected override IConsumer<string, CernerPatientsAcquired> CreateConsumer()
         {
             var consumerConfig = new ConsumerConfig()
@@ -68,17 +70,20 @@ namespace LantanaGroup.Link.Census.Listeners
 
             await consumer.ConsumeWithInstrumentation(async (result, consumeCancellationToken) =>
             {
+                var accounted = false;
                 try
                 {
                     await ProcessMessageAsync(result, consumeCancellationToken);
+                    accounted = true;
                 }
                 catch (DeadLetterException ex)
                 {
-                    _deadLetterExceptionHandler.HandleException(result, ex, facilityId);
+                    accounted = await DeadLetterCommit.AccountAsync(_deadLetterExceptionHandler.HandleException(result, ex, facilityId), consumer, result, _logger, consumeCancellationToken);
                 }
                 catch (TransientException ex)
                 {
                     _transientExceptionHandler.HandleException(result, ex, facilityId);
+                    accounted = true;
                 }
                 catch (OperationCanceledException) when (consumeCancellationToken.IsCancellationRequested)
                 {
@@ -87,19 +92,21 @@ namespace LantanaGroup.Link.Census.Listeners
                 catch (OperationCanceledException ex)
                 {
                     _transientExceptionHandler.HandleException(result, new TransientException("Operation canceled (non-shutdown): " + ex.Message, ex), facilityId);
+                    accounted = true;
                 }
                 catch (Exception ex) when (DatabaseTransientFailure.IsTransient(ex))
                 {
                     _transientExceptionHandler.HandleException(result, new TransientException(ClassName + " Exception thrown: " + ex.Message, ex), facilityId);
+                    accounted = true;
                 }
                 catch (Exception ex)
                 {
-                    _deadLetterExceptionHandler.HandleException(result, new DeadLetterException(ClassName + " Exception thrown: " + ex.Message), facilityId);
+                    accounted = await DeadLetterCommit.AccountAsync(_deadLetterExceptionHandler.HandleException(result, new DeadLetterException(ClassName + " Exception thrown: " + ex.Message), facilityId), consumer, result, _logger, consumeCancellationToken);
                 }
                 finally
                 {
-                    if (!consumeCancellationToken.IsCancellationRequested)
-                        consumer.Commit(result);
+                    if (accounted && !consumeCancellationToken.IsCancellationRequested)
+                        consumer.SafeCommit(result, _logger);
                 }
             }, cancellationToken);
         }

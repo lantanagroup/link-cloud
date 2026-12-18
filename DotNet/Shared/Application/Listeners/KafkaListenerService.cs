@@ -45,6 +45,12 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService, IK
     /// </summary>
     protected string TopicName { get; }
 
+    /// <summary>
+    /// The topics this listener subscribes to. Defaults to <see cref="TopicName"/> alone;
+    /// listeners that also consume a per-service redrive topic override this.
+    /// </summary>
+    protected virtual IReadOnlyList<string> SubscriptionTopics => [TopicName];
+
     private string ListenerName => GetType().Name;
 
     /// <summary>
@@ -159,7 +165,7 @@ public abstract class KafkaListenerService<TKey, TValue> : BackgroundService, IK
 
         try
         {
-            consumer.Subscribe(TopicName);
+            var subscriptionTopics = SubscriptionTopics;             if (subscriptionTopics.Count == 1)             {                 consumer.Subscribe(subscriptionTopics[0]);             }             else             {                 consumer.Subscribe(subscriptionTopics);             }
             _logger.LogInformation("Kafka listener {Listener} started consuming topic {Topic}.",
                                    ListenerName,
                                    TopicName);
