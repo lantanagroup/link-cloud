@@ -243,6 +243,67 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
 
     // ---------------------------------------------------------------- status
 
+    // ---------------------------------------------------------------- statusCounts
+
+    private Map<String, Long> statusCounts(JsonNode data) {
+        Map<String, Long> counts = new LinkedHashMap<>();
+        data.get("statusCounts").fields().forEachRemaining(e -> counts.put(e.getKey(), e.getValue().asLong()));
+        return counts;
+    }
+
+    @Test
+    void statusCountsAreTheVersionsInEachStatusInTheDatabase() throws Exception {
+        Map<String, Long> counts = statusCounts(searchOk("{}"));
+
+        assertThat(counts.keySet()).containsExactly("DRAFT", "PUBLISHED", "RETIRED");
+        for (String status : counts.keySet()) {
+            assertThat(counts.get(status)).as(status)
+                    .isEqualTo(versionRepository.findAll().stream().filter(v -> v.getStatus().name().equals(status)).count());
+        }
+        assertThat(counts.values().stream().mapToLong(Long::longValue).sum()).isEqualTo(versionRepository.count());
+        // the sample data holds all three
+        assertThat(counts.values()).allMatch(c -> c > 0);
+    }
+
+    @Test
+    void statusCountsIgnoreEveryFilterPagingAndSort() throws Exception {
+        Map<String, Long> all = statusCounts(searchOk("{}"));
+
+        assertThat(statusCounts(searchOk("{\"status\":[\"DRAFT\"]}"))).isEqualTo(all);
+        assertThat(statusCounts(searchOk("{\"status\":[\"RETIRED\"],\"dimension\":[\"CONFORMANCE\"]}"))).isEqualTo(all);
+        assertThat(statusCounts(searchOk("{\"search\":\"vital\"}"))).isEqualTo(all);
+        assertThat(statusCounts(searchOk("{\"page\":1,\"size\":2,\"sort\":\"rubricTitle,asc\"}"))).isEqualTo(all);
+    }
+
+    @Test
+    void statusCountsStayWhenNothingMatches() throws Exception {
+        JsonNode data = searchOk("{\"search\":\"zzz-no-such-rubric-zzz\"}");
+
+        assertThat(data.get("totalElements").asInt()).isZero();
+        assertThat(data.get("content")).isEmpty();
+        assertThat(statusCounts(data)).isEqualTo(statusCounts(searchOk("{}")));
+    }
+
+    @Test
+    void statusCountsFollowAnUpdateAtOnce() throws Exception {
+        Map<String, Long> before = statusCounts(searchOk("{}"));
+        com.lantanagroup.link.validation.entities.RubricVersion draft = versionRepository.findAll().stream()
+                .filter(v -> v.getStatus() == com.lantanagroup.link.validation.enums.RubricVersionStatus.DRAFT)
+                .findFirst().orElseThrow();
+
+        versionRepository.retireIfNotRetired(draft.getRubricVersionId(),
+                com.lantanagroup.link.validation.enums.RubricVersionStatus.RETIRED,
+                java.time.OffsetDateTime.now(), "tester");
+        em.flush();
+        em.clear();
+
+        Map<String, Long> after = statusCounts(searchOk("{}"));
+        assertThat(after.get("DRAFT")).isEqualTo(before.get("DRAFT") - 1);
+        assertThat(after.get("RETIRED")).isEqualTo(before.get("RETIRED") + 1);
+        assertThat(after.get("PUBLISHED")).isEqualTo(before.get("PUBLISHED"));
+    }
+
+
     @Test
     void statusDraftKeepsOnlyDraftVersions() throws Exception {
         JsonNode data = searchOk("{\"status\":[\"DRAFT\"],\"size\":100}");
