@@ -17,4 +17,26 @@
 
   --r-md: 8px;
   --r-lg: 12px;
+
+  /* Welcome screen and its shared Link, SupportTag and Drawer styles. */
+  --nhsn-ink-2: #2a2c3a;
+  --nhsn-muted: #6b6e85;
+  --nhsn-divider: #e6e7ee;
+  --nhsn-faq-border: #dcdde6;
+  --nhsn-link-underline: #9a9cb5;
+  --nhsn-surface-drawer: #f8f8fc;
+
+  --fs-card: 20px;
+  --fs-body: 16px;
+  --fs-label: 15px;
+  --fs-small: 14px;
+
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px; --s-6: 24px;
+  --s-8: 32px; --s-10: 40px; --s-12: 48px;
+
+  --control-h-sm: 44px;
+  --control-border: 2px;
+  --control-radius: var(--r-md);
+  --control-gap: var(--s-2);
+  --tab-h: 44px;
 }

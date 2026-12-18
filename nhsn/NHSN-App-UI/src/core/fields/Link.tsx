@@ -21,6 +21,8 @@ export interface LinkProps {
   /** Defaults to the open-drawer icon for `learn-more` and a square arrow otherwise; pass `null` for none. */
   icon?: IconName | IconType | null;
   iconPosition?: 'left' | 'right';
+  /** Pixel size of the icon. Defaults to the standard link icon size. */
+  iconSize?: number;
   /** Set when the link toggles a disclosure; renders `aria-expanded`. */
   expanded?: boolean;
   /** Id of the element the link toggles; renders `aria-controls`. */
@@ -36,6 +38,7 @@ export function Link({
   prefix,
   icon,
   iconPosition = 'right',
+  iconSize = LINK_ICON_SIZE,
   expanded,
   controls,
   onClick
@@ -43,9 +46,9 @@ export function Link({
   const learnMore = variant === 'learn-more';
   const glyph = icon === undefined ? (learnMore ? ICON_NAME.OPEN_DRAWER : LuSquareArrowRight) : icon;
   const iconNode = !glyph ? null : typeof glyph === 'string' ? (
-    <Icon name={glyph} size={LINK_ICON_SIZE} />
+    <Icon name={glyph} size={iconSize} />
   ) : (
-    <LinkGlyph icon={glyph} size={LINK_ICON_SIZE} />
+    <LinkGlyph icon={glyph} size={iconSize} />
   );
 
   const button = (
