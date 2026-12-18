@@ -15,7 +15,7 @@ describe('retention run display', () => {
     ['P2W', '2 weeks'],
     ['P1Y', '1 year'],
     ['P1Y6M', 'P1Y6M'],
-    [null, 'Not recorded']
+    [null, 'Not applicable']
   ];
 
   windows.forEach(([window, expected]) => {

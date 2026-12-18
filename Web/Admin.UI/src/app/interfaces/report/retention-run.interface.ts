@@ -11,7 +11,7 @@ export interface IRetentionRun {
   runId: string;
   initiatedBy: RetentionInitiatedBy;
   initiatedByUserName: string;
-  /** An ISO-8601 duration in months or days. Null when no window selected the reports. */
+  /** An ISO-8601 duration in months or days. Null for a single-report run, which no window selected. */
   window: string | null;
   cutoffDateTime: string;
   /** Can be Partial or Failed while other services still work; isActive says whether the run is over. */

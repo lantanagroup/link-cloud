@@ -37,10 +37,13 @@ export function retentionTriggerLabel(initiatedBy: RetentionInitiatedBy): string
   return TRIGGER_LABELS[initiatedBy] ?? initiatedBy;
 }
 
-/** The window in words: P3M is "3 months". A value in another form shows as it is. */
+/**
+ * The window in words: P3M is "3 months". A value in another form shows as it is. Only a single-report run has
+ * no window, because the report was chosen by hand.
+ */
 export function retentionWindowLabel(window: string | null): string {
   if (!window) {
-    return 'Not recorded';
+    return 'Not applicable';
   }
 
   const match = /^P(\d+)([YMWD])$/.exec(window);
