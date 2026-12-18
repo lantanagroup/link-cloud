@@ -1,3 +1,14 @@
+/* Public Sans, one variable-font file for weights 400-700 (latin). Loaded from Google Fonts' CDN; the host page's
+   CSP must allow font-src https://fonts.gstatic.com. Without it the text falls back to Inter (see --nhsn-font). */
+@font-face {
+  font-family: 'Public Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/publicsans/v21/ijwRs572Xtc6ZYQws9YVwnNGfJ4.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 .nhsn-link {
   font-family: var(
     --kendo-font-family,
@@ -136,6 +147,11 @@
 .nhsn-link::-webkit-scrollbar-thumb:hover,
 .nhsn-link *::-webkit-scrollbar-thumb:hover {
   background-color: var(--nhsn-scrollbar-thumb-hover);
+}
+
+/* The Kendo theme sets a font family on these elements directly, which beats inheritance; follow the container so a screen can set its own. */
+.nhsn-link :is(p, ul, ol, li, td, dd, dt) {
+  font-family: inherit;
 }
 
 .nhsn-link h1 {
@@ -2940,5 +2956,209 @@ a.nhsn-link__report-results-link {
 @media (prefers-reduced-motion: reduce) {
   .nhsn-link__ds-accordion-summary::before {
     transition: none;
+  }
+}
+
+/* ======== Link ========
+   Component: core/fields/Link.tsx
+   Classes:   .nhsn-link__ds-link*
+   Source:    storybook-static/Design/NhsnLink.dc.html + phase-2 prototype .lnk / .land-chip
+   */
+
+/* Wrapper: optional "Learn more:" prefix plus the link. */
+.nhsn-link__ds-link-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-family: var(--nhsn-font);
+}
+
+.nhsn-link__ds-link-prefix {
+  font-size: var(--fs-small);
+  line-height: 21px;
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link .nhsn-link__ds-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--control-gap);
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--nhsn-font);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--nhsn-ink);
+  cursor: pointer;
+}
+
+/* Variant inline (variant="inline"). */
+.nhsn-link .nhsn-link__ds-link--inline .nhsn-link__ds-link-text {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--nhsn-link-underline);
+}
+
+.nhsn-link .nhsn-link__ds-link--inline:hover {
+  color: var(--nhsn-muted);
+}
+
+/* Variants chip and chip-lg (variant="chip" / "chip-lg"): the Learn more pills. */
+.nhsn-link .nhsn-link__ds-link--chip {
+  min-height: var(--control-h-sm);
+  padding: 0 var(--s-4);
+  border: var(--control-border) solid transparent;
+  border-radius: var(--control-radius);
+  background: var(--nhsn-chip);
+}
+
+.nhsn-link .nhsn-link__ds-link--chip-lg {
+  gap: var(--s-3);
+  padding: 10px 14px;
+  border-radius: var(--control-radius);
+  background: var(--nhsn-chip);
+  font-size: 18px;
+}
+
+.nhsn-link .nhsn-link__ds-link--chip:hover,
+.nhsn-link .nhsn-link__ds-link--chip-lg:hover {
+  background: var(--nhsn-ehr-option);
+}
+
+/* ======== SupportTag ========
+   Component: core/fields/SupportTag.tsx
+   Classes:   .nhsn-link__ds-support-tag*, .nhsn-link__ds-support-icon
+   Source:    storybook-static/Design/NhsnSupportTag.dc.html + phase-2 prototype .etag
+   */
+
+.nhsn-link__ds-support-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--nhsn-font);
+  font-size: var(--fs-small);
+  line-height: 21px;
+  font-weight: 600;
+  color: var(--nhsn-ink);
+  white-space: nowrap;
+}
+
+.nhsn-link__ds-support-tag--dimmed {
+  opacity: 0.4;
+}
+
+.nhsn-link__ds-support-icon {
+  flex: none;
+}
+
+/* ======== Drawer ========
+   Component: core/fields/Drawer.tsx
+   Classes:   .nhsn-link__ds-drawer*
+   Source:    storybook-static/Design/NhsnDrawer.dc.html + phase-2 prototype help drawer (#dlg)
+   */
+
+.nhsn-link__ds-drawer {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--nhsn-surface);
+  font-family: var(--nhsn-font);
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link__ds-drawer--inline {
+  width: 100%;
+  background: var(--nhsn-surface);
+}
+
+.nhsn-link__ds-drawer--closed {
+  display: none;
+}
+
+/* Tab strip (tabs, activeTab, onTabChange props). */
+.nhsn-link__ds-drawer-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  margin: var(--s-5) var(--s-6) 0;
+  border-bottom: 1px solid var(--nhsn-divider);
+}
+
+.nhsn-link .nhsn-link__ds-drawer-tab {
+  min-height: var(--tab-h);
+  margin-bottom: -1px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  font-family: var(--nhsn-font);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--nhsn-ink-2);
+  cursor: pointer;
+}
+
+.nhsn-link .nhsn-link__ds-drawer-tab:hover {
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link .nhsn-link__ds-drawer-tab--selected,
+.nhsn-link .nhsn-link__ds-drawer-tab--selected:hover {
+  border-bottom-color: var(--nhsn-primary);
+  color: var(--nhsn-primary);
+}
+
+/* Scrolling body: children and the FAQ list (faqs prop). */
+.nhsn-link__ds-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--s-5) var(--s-6) var(--s-6);
+}
+
+.nhsn-link__ds-drawer-faq {
+  border-top: 1px solid var(--nhsn-faq-border);
+}
+
+.nhsn-link .nhsn-link__ds-drawer-faq-question {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  width: 100%;
+  padding: var(--s-4) 0;
+  border: 0;
+  background: none;
+  font-family: var(--nhsn-font);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  color: var(--nhsn-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.nhsn-link .nhsn-link__ds-drawer-faq-answer {
+  margin: 0 0 var(--s-4);
+  font-size: var(--fs-small);
+  line-height: 1.55;
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link__ds-drawer-footer {
+  padding: var(--s-4) var(--s-6);
+  border-top: 1px solid var(--nhsn-divider);
+}
+
+@media (max-width: 640px) {
+  .nhsn-link__ds-drawer-tabs {
+    margin-left: var(--s-4);
+    margin-right: var(--s-4);
+  }
+
+  .nhsn-link__ds-drawer-body,
+  .nhsn-link__ds-drawer-footer {
+    padding-left: var(--s-4);
+    padding-right: var(--s-4);
   }
 }

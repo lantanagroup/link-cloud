@@ -48,7 +48,7 @@
       },
       "faq": {
         "title": "Get help when needed",
-        "body": "Open the help drawer, on the right hand side of your screen, at any time to find task-specific guidance, FAQs, and a link to submit a NHSN ServiceNow ticket.",
+        "body": "Select Help at the top right of any screen to open the help drawer, where you can find task-specific guidance, FAQs, and a link to submit an NHSN ServiceNow ticket.",
         "link": "Explore the drawer"
       }
     },

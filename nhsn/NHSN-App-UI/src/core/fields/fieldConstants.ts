@@ -1,6 +1,7 @@
 import type {ButtonSize, ButtonVariant} from './Button';
 import type {DialogPlacement} from './Dialog';
 import type {IconName} from './icons';
+import type {SupportKind} from './SupportIcon';
 import {BUTTON_SIZE, BUTTON_VARIANT, DIALOG_PLACEMENT} from '../shared/appConstants';
 
 export const BUTTON_VARIANT_CLASS: Record<ButtonVariant, string> = {
@@ -23,6 +24,13 @@ export const ICON_NAME = {
   HELP: 'help',
   OPEN_DRAWER: 'openDrawer'
 } as const satisfies Record<string, IconName>;
+
+/** Each recommended-expert kind's glyph in `icons.tsx`. */
+export const SUPPORT_ICON_NAME: Record<SupportKind, IconName> = {
+  mapping: 'expertMapping',
+  it: 'expertItEhr',
+  clinical: 'expertQuality'
+};
 
 export const BUTTON_ICON_SIZE = 18;
 

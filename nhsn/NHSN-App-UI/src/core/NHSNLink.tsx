@@ -1,4 +1,7 @@
 import React, {useEffect, useMemo} from 'react';
+// Global styles (tokens, shared components) first, so screen stylesheets imported below win at equal specificity.
+import './nhsn-tokens.css';
+import './NHSNLink.css';
 import {useQuery} from '@tanstack/react-query';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from './api/ApiClientContext';
@@ -7,6 +10,7 @@ import {ConfigurationScreen} from './ConfigurationScreen';
 import {NHSNLoadingIndicator} from './fields';
 import {Home} from './Home';
 import {setAppLocale} from './localization/i18n';
+import {WelcomeStep} from './onboarding/steps/welcome/WelcomeStep';
 import {ROUTE_ID, ROUTING_MODE, SESSION_BLOCK, type RoutingMode} from './routing/constants';
 import {sessionGuard} from './routing/guards';
 import {createHistory} from './routing/hostBridge';
@@ -15,7 +19,6 @@ import {normalizeBaseUrl} from './routing/paths';
 import {getRoute, type RouteTarget} from './routing/routes';
 import {RouterProvider, useRouter, type RouteChange, type RouterHandle} from './routing/RouterProvider';
 import {QUERY_KEYS} from './shared/appConstants';
-import './NHSNLink.css';
 
 export interface NHSNLinkProps {
   baseUrl?: string;
@@ -122,6 +125,8 @@ function RouteOutlet({user}: {user: UserInfoResponse}) {
   const {route} = useRouter();
 
   switch (route.id) {
+    case ROUTE_ID.WELCOME:
+      return <WelcomeStep />;
     case ROUTE_ID.HOME:
       return <Home userInfo={user} />;
     case ROUTE_ID.CONFIGURATION:
