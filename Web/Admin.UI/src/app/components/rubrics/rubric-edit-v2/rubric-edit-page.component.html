@@ -51,6 +51,8 @@
         [checkCount]="store.checks().length"
         [dirty]="store.dirty()"
         [dryRunCompletedAt]="version.dryRunCompletedAt"
+        [canRun]="!store.dirty() && !store.isNew()"
+        (dryRun)="openDryRun()"
         (showIssues)="openIssues()"
         (go)="scrollTo($event)" />
     </div>
