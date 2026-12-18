@@ -1,4 +1,4 @@
-﻿using Automation.UI.Models;
+using Automation.UI.Models;
 using Automation.UI.Services.Persistence;
 using LantanaGroup.Automation;
 using LantanaGroup.Automation.Diagnostics;
@@ -600,10 +600,15 @@ internal sealed class RunExecutor
             if (importedPatients.Count > 0)
             {
                 output.WriteLine($"Pre-loading {importedPatients.Count} imported patient(s) (report period [{scenarioConfig.StartDate} ? {scenarioConfig.EndDate}])...");
-                await ImportedPatientLoader.LoadAllAsync(fhirDataLoader, importedPatients, output, state.RunCancellation.Token);
-                _sharedEhrWork.Claim(
-                    state.RunId,
-                    importedPatients.SelectMany(ImportedResourceRunScope.ResourcePaths));
+                using (importedPatients.Any(p => p.Source == ImportedPatientSource.ExistingId)
+                    ? _sharedEhrWork.ReserveImportLoad(state.RunId)
+                    : null)
+                {
+                    await ImportedPatientLoader.LoadAllAsync(fhirDataLoader, importedPatients, output, state.RunCancellation.Token);
+                    _sharedEhrWork.Claim(
+                        state.RunId,
+                        importedPatients.SelectMany(ImportedResourceRunScope.ResourcePaths));
+                }
 
                 var (impStart, impEnd) = ImportedPatientLoader.ComputeEncounterDateRange(importedPatients);
                 if (impStart.HasValue || impEnd.HasValue)
@@ -2836,7 +2841,8 @@ internal sealed class RunExecutor
                         ImportedResourceRunScope.RunTag(state.RunId),
                         fhirDataLoader.FhirServerBase.AbsoluteUri);
                     _sharedEhrWork.Claim(state.RunId, paths);
-                });
+                },
+                () => _sharedEhrWork.ReserveImportLoad(state.RunId));
         _liveInjector.OpenSession(
             state.RunId,
             windowStart,

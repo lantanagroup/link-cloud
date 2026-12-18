@@ -27,7 +27,8 @@ internal sealed class LivePatientProvisioner(
     PatientProfile? shapeTemplate = null,
     IReadOnlyList<string>? measureBundleJsons = null,
     RunSnapshotOrchestrator? snapshotWrites = null,
-    Action<ImportedPatientInput>? scopeImportedPatient = null) : ILivePatientProvisioner
+    Action<ImportedPatientInput>? scopeImportedPatient = null,
+    Func<IDisposable>? reserveImportLoad = null) : ILivePatientProvisioner
 {
     public async Task<LiveProvisionedPatient> GenerateQualifyingPatientAsync(CancellationToken cancellationToken)
     {
@@ -99,13 +100,15 @@ internal sealed class LivePatientProvisioner(
             AutoDetect = true
         };
 
-        // Claim Patient/{id} before $everything, then claim the resources that load discovers.
-        // A cleanup reservation taken during the fetch can no longer expunge the patient.
+        // Claim Patient/{id}, hold a loading reservation across $everything and the
+        // discovered-path claim so concurrent cleanup cannot delete Encounter/Observation
+        // resources mid-fetch.
         await ClaimBeforeAndAfterLoadAsync(
             imported,
             scopeImportedPatient,
             ct => ImportedPatientLoader.LoadAllAsync(fhirDataLoader, [imported], output, ct),
-            cancellationToken);
+            cancellationToken,
+            reserveImportLoad);
 
         var (id, effectiveProfile) = await FhirGenerationPipeline.ImportAndAppendPatientAsync(
             output,
@@ -125,10 +128,12 @@ internal sealed class LivePatientProvisioner(
         ImportedPatientInput imported,
         Action<ImportedPatientInput>? scopeImportedPatient,
         Func<CancellationToken, Task> load,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<IDisposable>? reserveImportLoad = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         scopeImportedPatient?.Invoke(imported);
+        using var loadReservation = reserveImportLoad?.Invoke();
         await load(cancellationToken);
         scopeImportedPatient?.Invoke(imported);
     }

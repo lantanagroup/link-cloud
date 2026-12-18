@@ -826,7 +826,7 @@ public class ReportBatchTests
     public async Task Cancel_on_the_tracking_page_stops_an_open_batch()
     {
         var harness = Harness();
-        await harness.Dispatcher.StartBatchAsync("local", Ids(harness, 2), 1, CancellationToken.None);
+        var started = await harness.Dispatcher.StartBatchAsync("local", Ids(harness, 2), 1, CancellationToken.None);
         var controller = Tracking(harness.Batches, harness.Dispatcher);
 
         var cancelled = await controller.Cancel(started.BatchId, CancellationToken.None);
@@ -915,7 +915,7 @@ public class ReportBatchTests
     }
 
     [Fact]
-    public async Task A_launch_starts_one_batch_per_EHR_without_waiting()
+    public async Task A_launch_creates_one_batch_per_EHR_and_shares_the_active_batch_cap()
     {
         var harness = Harness();
         var local = harness.AddScenario("local-scenario");

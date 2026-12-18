@@ -42,6 +42,11 @@ public sealed class EhrSystemCatalog
     public const string LegacyName = "default";
     public const string SectionPath = "Automation:EhrSystems";
 
+    private EhrSystemCatalog(IReadOnlyList<NamedEhrSystem> systems)
+    {
+        Systems = systems;
+    }
+
     public EhrSystemCatalog(IConfiguration configuration, IOptionsMonitor<AutomationConfig> automation)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -57,6 +62,17 @@ public sealed class EhrSystemCatalog
             // readiness API, then see no systems instead of a failure.
             Systems = [];
         }
+    }
+
+    /// <summary>
+    /// Builds a single-endpoint catalog from the host <see cref="AutomationConfig"/>
+    /// without reading <c>Automation:EhrSystems</c>, for hosts that share an App
+    /// Configuration label with Link.UI but stay on the legacy single-FHIR model.
+    /// </summary>
+    public static EhrSystemCatalog LegacyOnly(IOptionsMonitor<AutomationConfig> automation)
+    {
+        ArgumentNullException.ThrowIfNull(automation);
+        return new EhrSystemCatalog([FromLegacy(automation.CurrentValue)]);
     }
 
     public IReadOnlyList<NamedEhrSystem> Systems { get; }

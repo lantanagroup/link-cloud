@@ -10,7 +10,7 @@
 
 <div class="mb-3">
     <h1 class="h3 mb-1">Launch</h1>
-    <p class="text-muted mb-0">Start report runs on one or more EHR systems. Each selected EHR gets its own batch, its own scenarios, and its own facility for every run. The batches start together and then run on their own. A failure in one does not stop the others.</p>
+    <p class="text-muted mb-0">Start report runs on one or more EHR systems. Each selected EHR gets its own batch, its own scenarios, and its own facility for every run. Open batches share the highest active batch cap and may wait for a slot, while failures in one batch do not stop the others.</p>
 </div>
 
 @if (Model.Errors.Count > 0)

@@ -547,6 +547,45 @@ public class ReportBatchLaunchTests
         page.EhrSystems.Single(row => row.Name == "clinic").Ready.Should().BeFalse();
     }
 
+    [Theory]
+    [InlineData("duplicate-defaults")]
+    [InlineData("invalid-url")]
+    public async Task Invalid_named_ehr_settings_render_not_ready_launch_page_without_throwing(string mode)
+    {
+        var values = mode == "duplicate-defaults"
+            ? new Dictionary<string, string?>
+            {
+                ["Automation:EhrSystems:0:Name"] = "local",
+                ["Automation:EhrSystems:0:FhirServerBase"] = "http://127.0.0.1:9/fhir",
+                ["Automation:EhrSystems:0:IsDefault"] = "true",
+                ["Automation:EhrSystems:1:Name"] = "clinic",
+                ["Automation:EhrSystems:1:FhirServerBase"] = "http://127.0.0.1:9/clinic/fhir",
+                ["Automation:EhrSystems:1:IsDefault"] = "true"
+            }
+            : new Dictionary<string, string?>
+            {
+                ["Automation:EhrSystems:0:Name"] = "local",
+                ["Automation:EhrSystems:0:FhirServerBase"] = "not-a-valid-url",
+                ["Automation:EhrSystems:0:IsDefault"] = "true"
+            };
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton<IOptionsMonitor<AutomationConfig>>(new FixedMonitor(new AutomationConfig()));
+        services.AddSingleton<EhrSystemCatalog>();
+        using var provider = services.BuildServiceProvider();
+
+        var controller = new ReportBatchLaunchController(provider);
+        var result = await controller.Index(CancellationToken.None);
+
+        var view = result.Should().BeOfType<ViewResult>().Subject;
+        var page = view.Model.Should().BeOfType<ReportBatchLaunchPage>().Subject;
+        page.Ready.Should().BeFalse();
+        page.EhrSystems.Should().BeEmpty();
+        page.Errors.Should().Contain(ReportBatchLaunchController.Unavailable);
+    }
+
     private static string RepoFile(string relative)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

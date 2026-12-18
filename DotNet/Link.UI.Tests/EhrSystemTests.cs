@@ -382,7 +382,7 @@ public class EhrSystemTests
     }
 
     [Fact]
-    public void Committed_link_ui_settings_name_the_local_endpoint_and_hold_no_secrets()
+    public void Committed_link_ui_settings_keep_legacy_fallback_and_hold_no_secrets()
     {
         var root = RepoRoot();
         var baseSettings = File.ReadAllText(Path.Combine(root, "DotNet", "Link.UI", "appsettings.json"));
@@ -392,18 +392,50 @@ public class EhrSystemTests
         {
             var path = Path.Combine(root, "DotNet", "Link.UI", fileName);
             var text = File.ReadAllText(path);
+            text.Should().NotContain("EhrSystems");
             text.Should().NotContain("ClientSecret");
             text.Should().NotContain("Password");
 
-            var config = new ConfigurationBuilder().AddJsonFile(path).Build();
-            var systems = EhrSystemCatalog.Parse(config, new AutomationConfig());
+            var config = new ConfigurationBuilder()
+                .AddJsonFile(path)
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Automation:FhirServerBase"] = "https://override.example/fhir",
+                    ["Automation:FhirServerBasicAuth:ShouldAuthenticate"] = "true",
+                    ["Automation:FhirServerBasicAuth:Username"] = "legacy-user",
+                    ["Automation:FhirServerBasicAuth:Password"] = "not-a-real-password" // trufflehog:ignore
+                })
+                .Build();
+
+            var bound = new AutomationConfig();
+            config.GetSection("Automation").Bind(bound);
+            var systems = EhrSystemCatalog.Parse(config, bound);
             systems.Should().ContainSingle();
-            systems[0].Name.Should().Be("local");
-            systems[0].OAuth.ClientSecret.Should().BeNull();
-            systems[0].OAuth.Password.Should().BeNull();
-            systems[0].BasicAuth.Password.Should().BeNull();
-            systems[0].FhirServerBase.Should().StartWith("http");
+            systems[0].Name.Should().Be(EhrSystemCatalog.LegacyName);
+            systems[0].FhirServerBase.Should().Be("https://override.example/fhir");
+            systems[0].BasicAuth.ShouldAuthenticate.Should().BeTrue();
+            systems[0].BasicAuth.Username.Should().Be("legacy-user");
         }
+    }
+
+    [Fact]
+    public void LegacyOnly_catalog_uses_host_automation_config_and_automation_ui_registers_it()
+    {
+        var host = new AutomationConfig
+        {
+            FhirServerBase = "https://host-legacy.example/fhir",
+            FacilityFhirServerBase = "https://facility-legacy.example/fhir"
+        };
+
+        var catalog = EhrSystemCatalog.LegacyOnly(new FixedOptions(host));
+        catalog.Systems.Should().ContainSingle();
+        catalog.Default.Name.Should().Be(EhrSystemCatalog.LegacyName);
+        catalog.Default.FhirServerBase.Should().Be("https://host-legacy.example/fhir");
+        catalog.Default.FacilityFhirServerBase.Should().Be("https://facility-legacy.example/fhir");
+
+        var automationUiProgram = File.ReadAllText(Path.Combine(RepoRoot(), "DotNet", "Automation.UI", "Program.cs"));
+        automationUiProgram.Should().Contain("EhrSystemCatalog.LegacyOnly(");
+        automationUiProgram.Should().NotContain("AddSingleton<EhrSystemCatalog>()");
     }
 
     [Fact]

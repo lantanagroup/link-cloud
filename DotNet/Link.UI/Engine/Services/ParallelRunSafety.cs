@@ -719,6 +719,36 @@ internal sealed class SharedEhrWorkRegistry
     }
 
     /// <summary>
+    /// Holds a loading reservation on this run's EHR while an existing-ID import
+    /// fetches <c>$everything</c> and claims the discovered resource paths.
+    /// Throws if another run on the same EHR is already cleaning FHIR resources.
+    /// </summary>
+    public IDisposable ReserveImportLoad(Guid runId)
+    {
+        lock (_gate)
+        {
+            var work = WorkFor(runId);
+            if (AnyPathsBeingCleanedByAnother(runId, work.EhrKey))
+            {
+                throw new InvalidOperationException(
+                    "Another run is removing FHIR resources on this EHR right now. Retry after that run finishes.");
+            }
+
+            work.ActiveImportLoads++;
+            return new ImportLoadReservation(this, runId);
+        }
+    }
+
+    private void ReleaseImportLoad(Guid runId)
+    {
+        lock (_gate)
+        {
+            if (_runs.TryGetValue(runId, out var work) && work.ActiveImportLoads > 0)
+                work.ActiveImportLoads--;
+        }
+    }
+
+    /// <summary>
     /// Drops this run. Returns deferred expunge paths on its EHR that no remaining
     /// run still claims, so a cancelled last claimant still deletes them.
     /// </summary>
@@ -734,6 +764,9 @@ internal sealed class SharedEhrWorkRegistry
 
             var ehrKey = self.EhrKey;
             _runs.Remove(runId);
+            if (AnyRunLoadingOn(ehrKey))
+                return [];
+
             return TakeDue(ehrKey, PathsHeldOn(ehrKey));
         }
     }
@@ -779,6 +812,8 @@ internal sealed class SharedEhrWorkRegistry
         lock (_gate)
         {
             if (!_runs.TryGetValue(runId, out var self))
+                return [];
+            if (AnyOtherRunLoadingOn(runId, self.EhrKey))
                 return [];
 
             return TakeDue(self.EhrKey, PathsHeldByOthersCore(runId));
@@ -829,7 +864,7 @@ internal sealed class SharedEhrWorkRegistry
         lock (_gate)
         {
             var work = WorkFor(runId);
-            IReadOnlyList<string> safe = cleaningPaths
+            IReadOnlyList<string> safe = cleaningPaths && !AnyOtherRunLoadingOn(runId, work.EhrKey)
                 ? ParallelRunSafety.PathsSafeToExpunge(createdPaths, PathsHeldByOthersCore(runId))
                 : [];
             work.PathsBeingCleaned.Clear();
@@ -915,6 +950,45 @@ internal sealed class SharedEhrWorkRegistry
         return false;
     }
 
+    private bool AnyPathsBeingCleanedByAnother(Guid runId, string ehrKey)
+    {
+        foreach (var (id, work) in _runs)
+        {
+            if (id == runId || !string.Equals(work.EhrKey, ehrKey, StringComparison.Ordinal))
+                continue;
+            if (work.PathsBeingCleaned.Count > 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool AnyOtherRunLoadingOn(Guid runId, string ehrKey)
+    {
+        foreach (var (id, work) in _runs)
+        {
+            if (id == runId || !string.Equals(work.EhrKey, ehrKey, StringComparison.Ordinal))
+                continue;
+            if (work.ActiveImportLoads > 0)
+                return true;
+        }
+
+        return false;
+    }
+
+    private bool AnyRunLoadingOn(string ehrKey)
+    {
+        foreach (var work in _runs.Values)
+        {
+            if (!string.Equals(work.EhrKey, ehrKey, StringComparison.Ordinal))
+                continue;
+            if (work.ActiveImportLoads > 0)
+                return true;
+        }
+
+        return false;
+    }
+
     private bool FacilityIsBeingCleanedByAnother(Guid runId, string ehrKey, string facilityId)
     {
         foreach (var (id, work) in _runs)
@@ -944,8 +1018,20 @@ internal sealed class SharedEhrWorkRegistry
         public string EhrKey { get; set; } = string.Empty;
         public string FacilityId { get; set; } = string.Empty;
         public string FacilityBeingCleaned { get; set; } = string.Empty;
+        public int ActiveImportLoads { get; set; }
         public HashSet<string> Paths { get; } = new(StringComparer.Ordinal);
         public HashSet<string> PathsBeingCleaned { get; } = new(StringComparer.Ordinal);
+    }
+
+    private sealed class ImportLoadReservation(SharedEhrWorkRegistry owner, Guid runId) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                owner.ReleaseImportLoad(runId);
+        }
     }
 
     private sealed record DeferredDelete(string EhrKey, string Original, string Canonical);
