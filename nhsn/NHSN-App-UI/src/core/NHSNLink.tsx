@@ -9,6 +9,7 @@ import type {UserInfoResponse} from './api/contracts';
 import {ConfigurationScreen} from './ConfigurationScreen';
 import {NHSNLoadingIndicator} from './fields';
 import {Home} from './Home';
+import {FacilityInfoScreen} from './onboarding/steps/facility-info/FacilityInfoScreen';
 import {setAppLocale} from './localization/i18n';
 import {WelcomeStep} from './onboarding/steps/welcome/WelcomeStep';
 import {ROUTE_ID, ROUTING_MODE, SESSION_BLOCK, type RoutingMode} from './routing/constants';
@@ -133,6 +134,8 @@ function RouteOutlet({user}: {user: UserInfoResponse}) {
       return <ConfigurationScreen />;
     case ROUTE_ID.DASHBOARD:
       return <Placeholder route={route} links={DASHBOARD_LINKS} />;
+    case ROUTE_ID.FACILITY:
+      return <FacilityInfoScreen user={user} />;
     default:
       return <Placeholder route={route} links={[{id: ROUTE_ID.DASHBOARD}]} />;
   }

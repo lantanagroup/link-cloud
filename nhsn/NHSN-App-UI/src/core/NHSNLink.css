@@ -3162,3 +3162,385 @@ a.nhsn-link__report-results-link {
     padding-right: var(--s-4);
   }
 }
+/* ------------------------------------------------------- Facility Details (onboarding task 1), after the design's task page */
+.nhsn-link__facility {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 24px 32px 0;
+  /* .nhsn-link is 100vh and hidden, so the screen scrolls itself. */
+  overflow-y: auto;
+}
+
+/* The design's footer stays at the bottom of the view while the form scrolls. */
+.nhsn-link__facility .nhsn-link__step-actions {
+  justify-content: flex-start;
+  gap: 8px 16px;
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 0 -32px;
+  padding: 12px 32px;
+  background: var(--nhsn-surface, #ffffff);
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.nhsn-link__facility-main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.nhsn-link__facility h1,
+.nhsn-link__facility h2,
+.nhsn-link__facility p {
+  margin: 0;
+}
+
+.nhsn-link__facility-muted {
+  color: #5c5f73;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.nhsn-link__facility-step {
+  font: 600 13px/18px var(--nhsn-font, inherit);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nhsn-primary, #4f5472);
+}
+
+.nhsn-link__facility-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nhsn-link__facility-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.nhsn-link__facility-title h1 {
+  font: 700 30px/38px var(--nhsn-font, inherit);
+}
+
+.nhsn-link__facility-chip {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #e3f4e8;
+  color: #1b6b3a;
+  font: 600 14px/21px var(--nhsn-font, inherit);
+}
+
+.nhsn-link__facility-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  font-size: 14px;
+}
+
+.nhsn-link__facility-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border: 1px solid var(--nhsn-border-soft, #e3e4ec);
+  border-radius: 999px;
+  background: var(--nhsn-surface, #ffffff);
+  font: 600 13px/18px var(--nhsn-font, inherit);
+  color: #5c5f73;
+}
+
+.nhsn-link__facility-disclosure {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--nhsn-primary, #4f5472);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nhsn-link__facility-disclosure::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-left: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg) translateY(-2px);
+}
+
+.nhsn-link__facility-disclosure[aria-expanded='true']::after {
+  transform: rotate(-135deg) translateY(-1px);
+}
+
+.nhsn-link__facility-meta-body {
+  flex-basis: 100%;
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--nhsn-ehr-option, #ececf6);
+  border-radius: 0 8px 8px 0;
+  background: var(--nhsn-surface, #ffffff);
+}
+
+.nhsn-link__facility-meta-body b {
+  margin-right: 4px;
+}
+
+.nhsn-link__facility-section {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  padding: 28px;
+  border: 1px solid var(--nhsn-border-soft, #e3e4ec);
+  border-radius: 16px;
+  background: var(--nhsn-surface, #ffffff);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+.nhsn-link__facility-section > header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nhsn-link__facility-section h2 {
+  font: 600 20px/28px var(--nhsn-font, inherit);
+}
+
+.nhsn-link__facility-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #f3f5f8;
+}
+
+.nhsn-link__facility-card-icon {
+  flex: none;
+  margin-top: 3px;
+  color: #4b535c;
+}
+
+.nhsn-link__facility-card-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.nhsn-link__facility-plan-wrap {
+  overflow-x: auto;
+  border: 1px solid #dce0e5;
+  border-radius: 8px;
+}
+
+.nhsn-link__facility-plan {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.nhsn-link__facility-plan th {
+  padding: 10px 12px;
+  background: #f3f5f8;
+  color: #4b535c;
+  font: 600 13px/18px var(--nhsn-font, inherit);
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.nhsn-link__facility-plan td {
+  padding: 8px 12px;
+  border-top: 1px solid #dce0e5;
+  text-align: left;
+  vertical-align: top;
+}
+
+.nhsn-link__facility-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.nhsn-link__facility-approved {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #b7dfc4;
+  border-radius: 10px;
+  background: #eef8f1;
+}
+
+.nhsn-link__facility-approved-icon {
+  flex: none;
+  margin-top: 2px;
+  color: #137636;
+}
+
+.nhsn-link__facility-approved-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.nhsn-link__facility-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #137636;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 21px;
+}
+
+.nhsn-link__facility-grow {
+  flex: 1;
+}
+
+/* The design's buttons: 48px, 2px border, icon then label. */
+.nhsn-link__facility-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  font: 600 16px/24px var(--nhsn-font, inherit);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nhsn-link__facility-btn svg {
+  flex: none;
+}
+
+.nhsn-link__facility-btn--sm {
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.nhsn-link__facility-btn--primary {
+  background: #105eab;
+  color: #ffffff;
+}
+
+.nhsn-link__facility-btn--primary:hover:not(:disabled) {
+  background: #0b4a87;
+}
+
+.nhsn-link__facility-btn--secondary {
+  background: #ffffff;
+  border-color: #1b2026;
+  color: #1b2026;
+}
+
+.nhsn-link__facility-btn--secondary:hover:not(:disabled) {
+  background: #edf3fa;
+}
+
+.nhsn-link__facility-btn--withdraw {
+  margin-left: auto;
+  flex: none;
+  background: #ffffff;
+  border: 1.5px solid #4b535c;
+  color: #1b2026;
+}
+
+.nhsn-link__facility-btn--withdraw:hover:not(:disabled) {
+  background: #edf3fa;
+  border-color: #1b2026;
+}
+
+.nhsn-link__facility-btn--tertiary {
+  padding: 0 10px;
+  background: transparent;
+  color: #105eab;
+}
+
+.nhsn-link__facility-btn--tertiary:hover:not(:disabled) {
+  background: #edf3fa;
+}
+
+.nhsn-link__facility-btn:disabled {
+  background: #dce0e5;
+  border-color: transparent;
+  color: #4b535c;
+  cursor: not-allowed;
+}
+
+.nhsn-link__facility-btn:focus-visible {
+  outline: 3px solid #1a4db3;
+  outline-offset: 2px;
+}
+
+@media (max-width: 960px) {
+  .nhsn-link__facility {
+    padding: 16px 16px 0;
+  }
+
+  .nhsn-link__facility .nhsn-link__step-actions {
+    margin: 0 -16px;
+    padding: 12px 16px;
+  }
+}
+
+/* The info icon beside the plan subtitle: an icon, not a button; its tooltip shows on hover and focus. */
+.nhsn-link .nhsn-link__facility-info {
+  position: relative;
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 4px;
+  color: #5c5f73;
+  cursor: help;
+}
+
+.nhsn-link .nhsn-link__facility-info:hover,
+.nhsn-link .nhsn-link__facility-info:focus-visible {
+  color: var(--nhsn-primary, #4f5472);
+}
+
+.nhsn-link .nhsn-link__facility-info:focus-visible {
+  outline: 2px solid var(--nhsn-primary, #4f5472);
+  outline-offset: 2px;
+  border-radius: 50%;
+}
+
+.nhsn-link .nhsn-link__facility-info-tip {
+  display: none;
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 6px);
+  left: -10px;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 48px));
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #282a3c;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  text-align: left;
+  white-space: normal;
+  box-shadow: 0 6px 20px rgba(16, 24, 40, 0.22);
+  pointer-events: none;
+}
+
+.nhsn-link .nhsn-link__facility-info:hover .nhsn-link__facility-info-tip,
+.nhsn-link .nhsn-link__facility-info:focus-visible .nhsn-link__facility-info-tip {
+  display: block;
+}
