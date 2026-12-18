@@ -128,8 +128,8 @@ public class ReportBatchTests
         harness.Batches.FailRunningReplaces = 1;
         harness.Runs.CancelReturnsFalse = true;
 
-        var act = () => harness.Dispatcher.StartBatchAsync("local", Ids(harness, 1), 1, CancellationToken.None);
-        await act.Should().ThrowAsync<IOException>();
+        // The batch is saved, so the failed save after the start is not reported as a failed start.
+        await harness.Dispatcher.StartBatchAsync("local", Ids(harness, 1), 1, CancellationToken.None);
 
         var stored = (await harness.Batches.ListActiveAsync()).Single();
         var item = stored.Items.Single();
@@ -510,8 +510,8 @@ public class ReportBatchTests
         harness.Batches.FailRunningReplaces = 1;
         var scenario = harness.AddScenario("one");
 
-        var act = () => harness.Dispatcher.StartBatchAsync("local", [scenario.Id], null, CancellationToken.None);
-        await act.Should().ThrowAsync<IOException>();
+        // The batch is saved, so the failed save after the start is not reported as a failed start.
+        await harness.Dispatcher.StartBatchAsync("local", [scenario.Id], null, CancellationToken.None);
 
         harness.Runs.Started.Should().ContainSingle();
         harness.Runs.Cancelled.Should().ContainSingle();
@@ -826,7 +826,7 @@ public class ReportBatchTests
     public async Task Cancel_on_the_tracking_page_stops_an_open_batch()
     {
         var harness = Harness();
-        var started = await harness.Dispatcher.StartBatchAsync("local", Ids(harness, 2), 1, CancellationToken.None);
+        await harness.Dispatcher.StartBatchAsync("local", Ids(harness, 2), 1, CancellationToken.None);
         var controller = Tracking(harness.Batches, harness.Dispatcher);
 
         var cancelled = await controller.Cancel(started.BatchId, CancellationToken.None);

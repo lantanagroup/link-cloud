@@ -46,7 +46,17 @@ public sealed class EhrSystemCatalog
     {
         ArgumentNullException.ThrowIfNull(configuration);
         ArgumentNullException.ThrowIfNull(automation);
-        Systems = Parse(configuration, automation.CurrentValue);
+        try
+        {
+            Systems = Parse(configuration, automation.CurrentValue);
+        }
+        catch (Exception)
+        {
+            // Invalid named EHR settings make the engine not ready. Callers that
+            // still resolve the catalog, such as the launch page and the EHR
+            // readiness API, then see no systems instead of a failure.
+            Systems = [];
+        }
     }
 
     public IReadOnlyList<NamedEhrSystem> Systems { get; }

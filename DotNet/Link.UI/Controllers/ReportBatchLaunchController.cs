@@ -121,6 +121,10 @@ public sealed class ReportBatchLaunchController(IServiceProvider services) : Con
             }));
         }
 
+        // No systems means the named EHR settings were rejected and the engine is not ready.
+        if (systems.Count == 0)
+            return [];
+
         var defaultName = catalog.Default.Name;
         var rows = new List<ReportBatchLaunchEhr>(systems.Count);
         for (var index = 0; index < systems.Count; index++)

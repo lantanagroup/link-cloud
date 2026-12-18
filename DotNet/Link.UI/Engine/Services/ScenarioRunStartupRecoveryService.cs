@@ -9,7 +9,8 @@ namespace Automation.UI.Services;
 public sealed class ScenarioRunStartupRecoveryService(
     ISnapshotStore snapshotStore,
     IAutomationRunManager runManager,
-    ILogger<ScenarioRunStartupRecoveryService> logger) : IHostedService
+    ILogger<ScenarioRunStartupRecoveryService> logger,
+    IServiceProvider services) : IHostedService
 {
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -26,6 +27,30 @@ public sealed class ScenarioRunStartupRecoveryService(
                     .Select(r => r.RunId))
                 .Distinct()
                 .ToList();
+
+            // A batch whose owner lease has not expired may still be running in the
+            // process that owns it. Leave its runs alone; batch recovery handles them
+            // after the lease expires.
+            var deferral = services.GetService<IScenarioStartupRecoveryDeferral>();
+            if (deferral is not null)
+            {
+                try
+                {
+                    var deferred = await deferral.RunIdsToDeferAsync(cancellationToken);
+                    var before = candidateRunIds.Count;
+                    candidateRunIds.RemoveAll(deferred.Contains);
+                    if (candidateRunIds.Count < before)
+                    {
+                        logger.LogWarning(
+                            "Startup recovery left {Count} scenario run(s) alone because their report batch owner lease has not expired.",
+                            before - candidateRunIds.Count);
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogWarning(ex, "Startup recovery could not read report batch leases. Recovering every active run.");
+                }
+            }
 
             if (candidateRunIds.Count == 0)
                 return;

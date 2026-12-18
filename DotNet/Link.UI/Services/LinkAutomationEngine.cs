@@ -91,6 +91,14 @@ public static class LinkAutomationEngine
             return NotReady(LinkAutomationEngineStatus.LokiMissingMessage);
         }
 
+        // Named EHR entries are validated before the storage probe, so a bad entry is
+        // reported even when storage is unreachable. A bad entry would otherwise throw
+        // when the catalog or AutomationConfig is first resolved. Report it as not ready
+        // instead, like the other automation configuration failures.
+        var ehrProblem = NamedEhrConfigurationProblem(configuration);
+        if (ehrProblem is not null)
+            return NotReady(ehrProblem);
+
         connectionString = NormalizeLocalConnectionString(connectionString);
         MongoClientSettings probeSettings;
         try
@@ -124,14 +132,6 @@ public static class LinkAutomationEngine
         }
 
         services.Configure<AutomationConfig>(configuration.GetSection("Automation"));
-        // Named EHR entries are validated when the catalog or AutomationConfig is
-        // first resolved. A bad entry would otherwise throw from a hosted service
-        // and stop the host. Report it as not ready instead, like the other
-        // automation configuration failures, and leave the shell available.
-        var ehrProblem = NamedEhrConfigurationProblem(configuration);
-        if (ehrProblem is not null)
-            return NotReady(ehrProblem);
-
         services.Configure<FacilityIdFormatSettings>(configuration.GetSection(FacilityIdFormatSettings.SectionName));
         services.PostConfigure<AutomationConfig>(cfg =>
         {
@@ -182,6 +182,7 @@ public static class LinkAutomationEngine
         services.AddHostedService<OrganizationResourceMapTemplateSeedService>();
         services.AddHostedService<FacilityTemplateSeedService>();
         services.AddHostedService<GenerationCatalogSeedService>();
+        services.AddSingleton<IScenarioStartupRecoveryDeferral, ReportBatchStartupRecoveryDeferral>();
         services.AddHostedService<ScenarioRunStartupRecoveryService>();
         services.AddHostedService<PatientBundleExternalizationMigrationService>();
 

@@ -128,8 +128,17 @@ public sealed class ReportBatchDispatcher : IHostedService
             await _batches.InsertAsync(batch, cancellationToken);
             // The batch is saved. A disconnected caller must not cancel this start
             // or leave an attempt the next pass marks failed. Host shutdown still stops it.
-            var peers = await ActivePeersAsync([batch], _stop.Token);
-            await DispatchActiveAsync(peers, _stop.Token, [batch.BatchId]);
+            try
+            {
+                // The batch is saved. If dispatching it now fails, return it anyway so the
+                // caller does not retry and create a duplicate. The dispatch loop picks it up.
+                var peers = await ActivePeersAsync([batch], _stop.Token);
+                await DispatchActiveAsync(peers, _stop.Token, [batch.BatchId]);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Report batch {BatchId} was saved, but dispatching it now failed.", batch.BatchId);
+            }
             _logger.LogInformation(
                 "Started report batch {BatchId} on {EhrSystem} with {RunCount} runs at cap {Cap}.",
                 batch.BatchId,
@@ -253,6 +262,16 @@ public sealed class ReportBatchDispatcher : IHostedService
 
                 item.Status = ReportBatchItemStatus.Cancelled;
                 item.Error = CancelledBeforeStart;
+            }
+
+            if (LeaseHeldByOther(batch))
+            {
+                // Another process still owns this batch. Record the cancellation without
+                // taking its lease, and leave cancelling its runs to that owner or to
+                // recovery after the lease expires.
+                Rollup(batch, _clock.GetUtcNow());
+                await _batches.ReplaceAsync(batch, cancellationToken);
+                return batch;
             }
 
             await SaveAsync(batch, cancellationToken);
@@ -571,7 +590,12 @@ public sealed class ReportBatchDispatcher : IHostedService
             try
             {
                 if (LeaseHeldByOther(batch))
+                {
+                    // Leave the foreign lease alone. Saving it below would take ownership
+                    // before the lease expires and skip restart interruption.
+                    savedFingerprints.Remove(batch.BatchId);
                     continue;
+                }
 
                 if (ForeignOwnerExpired(batch))
                     await InterruptInFlightAsync(batch, cancellationToken);
