@@ -40,20 +40,25 @@ public class FhirConformanceCheckExecutor implements CheckExecutor {
 
     @Override
     public List<RawFinding> execute(RubricCheck check, ExecutionContext context) {
-        ValidationOptions options = new ValidationOptions();
+        List<String> profiles = new ArrayList<>();
         if (check.getParametersJson() != null) {
             try {
                 JsonNode params = objectMapper.readTree(check.getParametersJson());
-                JsonNode profiles = params.path("profiles");
-                if (profiles.isArray()) {
-                    profiles.forEach(p -> options.addProfile(p.asText()));
+                JsonNode profileNodes = params.path("profiles");
+                if (profileNodes.isArray()) {
+                    profileNodes.forEach(p -> profiles.add(p.asText()));
                 }
             } catch (IOException e) {
                 log.warn("Failed to parse FHIR_CONFORMANCE parameters for check {}: {}", check.getCheckLocalId(), e.getMessage());
             }
         }
 
-        ValidationResult result = fhirValidator.validateWithResult(context.getResource(), options);
+        // HAPI validates the whole bundle, and its output depends only on the bundle and the profile list.
+        // Checks of one evaluation that name the same profiles share one validation instead of each running
+        // their own; checks naming different profiles still validate separately.
+        ValidationResult result = context.memoize(
+                List.copyOf(profiles),
+                () -> validate(context, profiles));
         List<SingleValidationMessage> messages = result.getMessages();
         log.debug("HAPI validation (rubric engine) returned {} messages for check {}", messages.size(), check.getCheckLocalId());
 
@@ -99,6 +104,12 @@ public class FhirConformanceCheckExecutor implements CheckExecutor {
                     .build());
         }
         return findings;
+    }
+
+    private ValidationResult validate(ExecutionContext context, List<String> profiles) {
+        ValidationOptions options = new ValidationOptions();
+        profiles.forEach(options::addProfile);
+        return fhirValidator.validateWithResult(context.getResource(), options);
     }
 
     /**

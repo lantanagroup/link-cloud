@@ -158,6 +158,14 @@ public class ValidationService {
      * locally-known codes so it does not depend on the remote terminology server.
      */
     public void warmUp() throws IOException {
+        Bundle bundle = sampleBundle();
+        ValidationResult result = getValidator().validateWithResult(bundle);
+        logger.info("Validator warm-up validated {} entries, {} messages",
+                bundle.getEntry().size(), result.getMessages().size());
+    }
+
+    /** The synthetic bundle both engines are warmed with; core resources only, nothing persisted. */
+    static Bundle sampleBundle() {
         Bundle bundle = new Bundle();
         bundle.setType(Bundle.BundleType.COLLECTION);
         // Several entries so the concurrent bundle validation executor spins up its threads too.
@@ -175,9 +183,7 @@ public class ValidationService {
             observation.setSubject(new Reference("urn:uuid:warmup-patient-" + i));
             bundle.addEntry().setFullUrl("urn:uuid:warmup-observation-" + i).setResource(observation);
         }
-        ValidationResult result = getValidator().validateWithResult(bundle);
-        logger.info("Validator warm-up validated {} entries, {} messages",
-                bundle.getEntry().size(), result.getMessages().size());
+        return bundle;
     }
 
     public List<Result> validate(IBaseResource resource) {
