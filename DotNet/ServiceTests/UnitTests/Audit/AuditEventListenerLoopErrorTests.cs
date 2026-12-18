@@ -29,7 +29,7 @@ public class AuditEventListenerLoopErrorTests
         new();
 
     [Fact]
-    public async Task ExecuteAsync_RecordCannotBeConsumed_DeadLettersItForTheKeyFacilityAndCommitsItsOwnOffset()
+    public async Task ExecuteAsync_RecordCannotBeConsumed_DeadLettersItForTheKeyFacilityAndCommitsPastIt()
     {
         using var consumer = new ScriptedConsumer<string, AuditEventMessage>();
         var undeserializable = ScriptedConsumer<string, AuditEventMessage>
@@ -40,7 +40,7 @@ public class AuditEventListenerLoopErrorTests
 
         _deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
         consumer.Mock.Verify(mock => mock.Commit(It.Is<IEnumerable<TopicPartitionOffset>>(
-                                                     offsets => offsets.Single().Offset.Value == 6)),
+                                                     offsets => offsets.Single().Offset.Value == 7)),
                              Times.Once);
         consumer.Mock.Verify(mock => mock.Consume(It.IsAny<CancellationToken>()), Times.Exactly(2));
     }

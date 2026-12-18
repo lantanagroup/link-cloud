@@ -87,7 +87,7 @@ namespace LantanaGroup.Link.Submission.Listeners
         }
 
         /// <summary>
-        /// Sends a record that could not be consumed to the error topic and commits its offset; the base class handles
+        /// Sends a record that could not be consumed to the error topic and commits past it; the base class handles
         /// anything else.
         /// </summary>
         protected override Task HandleLoopErrorAsync(IConsumer<SubmitPayloadKey, SubmitPayloadValue> consumer,
@@ -99,21 +99,12 @@ namespace LantanaGroup.Link.Submission.Listeners
                 return base.HandleLoopErrorAsync(consumer, exception, cancellationToken);
             }
 
-            ConsumeResult<byte[], byte[]>? result = consumeException.ConsumerRecord;
-            if (result != null)
+            if (consumeException.ConsumerRecord != null)
             {
                 _deadLetterExceptionHandler.HandleConsumeException(consumeException, null!);
             }
 
-            TopicPartitionOffset? offset = result?.TopicPartitionOffset;
-            if (offset == null)
-            {
-                consumer.SafeCommit(_logger);
-            }
-            else
-            {
-                consumer.SafeCommit([offset], _logger);
-            }
+            consumer.SafeCommitPastUnreadable(consumeException, _logger);
 
             return Task.CompletedTask;
         }
