@@ -297,6 +297,23 @@ a.rubric-list__row-main {
 
 .new-rubric-panel__back { margin-right: auto; }
 
+// ---- new rubric panel: copy existing ----
+.new-rubric-panel__field--copy { margin-top: 20px; }
+// as the V2 editor's Overview inputs: one border, and a soft ring on focus instead of the panel's outline
+.new-rubric-panel .new-rubric-panel__input {
+  display: block; width: 100%; box-sizing: border-box; height: 38px; padding: 0 11px;
+  border: 1px solid $line-strong; border-radius: 9px; background-color: $panel; color: $ink;
+  font-family: $font; font-size: 15px;
+  &:focus, &:focus-visible { outline: none; border-color: $primary; box-shadow: 0 0 0 3px $primary-soft; }
+  &:disabled { background-color: $tint; border-color: $line; cursor: not-allowed; }
+  &::placeholder { color: $ink-mute; }
+}
+.new-rubric-panel select.new-rubric-panel__input {
+  padding-right: 32px; appearance: none; cursor: pointer;
+  background: $panel url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b6e85' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
+}
+.new-rubric-panel__hint { margin-top: 4px; font-size: 12.5px; color: $ink-mute; }
+
 // ---- new rubric panel: import file ----
 .new-rubric-panel__definition {
   display: block; width: 100%; box-sizing: border-box; min-height: 280px; padding: 12px; resize: vertical;

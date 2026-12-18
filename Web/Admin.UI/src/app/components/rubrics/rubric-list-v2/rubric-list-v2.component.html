@@ -237,6 +237,5 @@
 </div>
 
 @if (newRubricOpen) {
-  <app-new-rubric-panel [rubrics]="rows" (closed)="newRubricOpen = false"
-    (copy)="newRubricOpen = false; duplicate($event, latest($event))"></app-new-rubric-panel>
+  <app-new-rubric-panel [rubrics]="rows" (closed)="newRubricOpen = false"></app-new-rubric-panel>
 }

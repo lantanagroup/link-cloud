@@ -34,7 +34,7 @@ export class HttpRubricEditorApi implements RubricEditorApi {
     return this.rubrics.exportDefinition(rubricId, semver, format);
   }
 
-  saveDraft(definition: IRubricDefinition, expectedChecksum: string | null): Observable<IRubricVersionSummary> {
-    return this.rubrics.saveDraft(definition, expectedChecksum ? { expectedChecksum } : {});
+  saveDraft(definition: IRubricDefinition, expectedChecksum: string | null, mustNotExist = false): Observable<IRubricVersionSummary> {
+    return this.rubrics.saveDraft(definition, { ...(expectedChecksum ? { expectedChecksum } : {}), mustNotExist });
   }
 }

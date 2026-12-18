@@ -68,6 +68,9 @@ export class RubricEditorStore {
   private readonly savingState = signal(false);
   /** A save is in flight: Save draft and Publish wait for it. */
   readonly saving = this.savingState.asReadonly();
+  private readonly isNewState = signal(false);
+  /** A rubric version not saved yet (opened by loadNew): its first save creates it. */
+  readonly isNew = this.isNewState.asReadonly();
   private readonly loads = signal(0);
   /** Goes up on every load, so the cards can drop what they hold open when a version is (re)loaded. */
   readonly loadId = this.loads.asReadonly();
@@ -125,7 +128,7 @@ export class RubricEditorStore {
     return draft && !this.readOnly() ? numericProblems(draft.scoringPolicy) : [];
   });
   /** The heading follows the title as it is typed; with no title it is the rubric id, as in the mockup. */
-  readonly heading = computed(() => this.draft()?.title?.trim() || this.version()?.rubricId || '');
+  readonly heading = computed(() => this.draft()?.title?.trim() || this.draft()?.id || this.version()?.rubricId || '');
   /** In run order: the draft keeps its checks in the order they run, and saving numbers them by position. */
   readonly checks = computed(() => this.draft()?.checks ?? []);
 
@@ -146,7 +149,8 @@ export class RubricEditorStore {
   readonly versionCount = computed(() => this.rubric()?.versions?.length ?? 0);
   readonly menuSections = computed(() => {
     const status = this.status();
-    return status ? editorMenuSections({ status, versionCount: this.versionCount() }) : [];
+    // export, history and compare need a saved version
+    return status && !this.isNew() ? editorMenuSections({ status, versionCount: this.versionCount() }) : [];
   });
 
   constructor() {
@@ -159,6 +163,7 @@ export class RubricEditorStore {
   /** Loads a version, its rubric and the service settings together. A newer call cancels an older one. */
   load(rubricId: string, semver: string): void {
     this.last = { rubricId, semver };
+    this.isNewState.set(false);
     this.request?.unsubscribe();
     this.saveRequest?.unsubscribe();
     this.savingState.set(false);
@@ -185,6 +190,27 @@ export class RubricEditorStore {
     });
   }
 
+  /**
+   * Opens a definition that is not saved yet (a blank one, a copy or an import) as an unsaved draft. Its id and
+   * version can be changed until the first save, which creates it.
+   */
+  loadNew(definition: IRubricDefinition): void {
+    this.last = null;
+    this.isNewState.set(true);
+    this.request?.unsubscribe();
+    this.saveRequest?.unsubscribe();
+    this.savingState.set(false);
+    this.serverCheck.set(null);
+    const version = { rubricId: definition.id, semver: definition.semver, status: 'DRAFT', definition } as IRubricVersionDetail;
+    this.draftState.set(toDraft(definition));
+    // nothing saved: the draft counts as unsaved changes from the start
+    this.savedKey.set(null);
+    this.state.set({ rubric: null, version, settings: null, loading: true, error: null });
+    this.loads.update(n => n + 1);
+    this.request = this.api.getSettings().pipe(catchError(() => of(null))).subscribe(settings =>
+      this.state.update(s => ({ ...s, settings, loading: false })));
+  }
+
   /** Replaces the working copy with an edited one. Ignored for a published or retired version. */
   setDraft(draft: IRubricDefinition): void {
     if (!this.readOnly()) {
@@ -207,7 +233,8 @@ export class RubricEditorStore {
     const sentKey = definitionKey(draft);
     this.savingState.set(true);
     return new Promise(resolve => {
-      this.saveRequest = this.api.saveDraft(sent, force ? null : version.checksum).subscribe({
+      const isNew = this.isNew();
+      this.saveRequest = this.api.saveDraft(sent, force || isNew ? null : version.checksum, isNew).subscribe({
         next: summary => {
           this.savingState.set(false);
           this.state.update(s => s.version ? { ...s, version: withSaved(s.version, summary, sent) } : s);

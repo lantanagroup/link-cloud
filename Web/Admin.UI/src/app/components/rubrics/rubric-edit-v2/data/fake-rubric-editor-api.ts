@@ -144,8 +144,17 @@ export class FakeRubricEditorApi implements RubricEditorApi {
     return this.answer(format === 'json' ? json : `# fake export: JSON shown, the service returns YAML\n${json}`);
   }
 
-  saveDraft(definition: IRubricDefinition, expectedChecksum: string | null): Observable<IRubricVersionSummary> {
+  saveDraft(definition: IRubricDefinition, expectedChecksum: string | null, mustNotExist = false): Observable<IRubricVersionSummary> {
     const found = this.versions.find(v => v.rubricId === definition.id && v.semver === definition.semver);
+    if (mustNotExist) {
+      if (found) {
+        return throwError(() => new RubricApiError(`Version ${definition.semver} of rubric ${definition.id} already exists.`, 412));
+      }
+      const created: IRubricVersionDetail = { rubricId: definition.id, semver: definition.semver, status: 'DRAFT',
+        checksum: `${definition.id}@${definition.semver}`, definition: structuredClone(definition) } as IRubricVersionDetail;
+      this.versions.push(created);
+      return this.answer(summary(structuredClone(created)));
+    }
     if (!found) {
       return this.notFound(`Version ${definition.semver} of rubric ${definition.id} was not found.`);
     }

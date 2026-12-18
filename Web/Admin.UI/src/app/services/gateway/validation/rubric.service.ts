@@ -5,6 +5,7 @@ import { catchError, map, Observable, of, shareReplay, throwError } from 'rxjs';
 import { AppConfigService } from '../../app-config.service';
 import {
   IRubricApiResponse,
+  IRubricCopySource,
   IRubricDefinition,
   IRubricDetail,
   IRubricLifecycleEvent,
@@ -96,6 +97,17 @@ export class RubricService {
       map(response => RubricService.required(response)),
       catchError(RubricService.toApiError)
     );
+  }
+
+  /** Rubrics to copy from whose id or title contains `search`, each with its versions. */
+  searchCopySources(search: string): Observable<IRubricCopySource[]> {
+    // shortcut: static data until the search API exists; replace with a GET carrying `search`
+    const sources: IRubricCopySource[] = [
+      { rubricId: 'ach-monthly-medicationrequest-comprehensive', title: 'ACH Monthly MedicationRequest — Comprehensive', versions: ['1.1.0', '1.2.0'] },
+      { rubricId: 'test-test', title: 'Test rubric', versions: ['1.0.0'] }
+    ];
+    const term = search.trim().toLowerCase();
+    return of(sources.filter(source => `${source.rubricId} ${source.title ?? ''}`.toLowerCase().includes(term)));
   }
 
   /** One version, with its full definition. */

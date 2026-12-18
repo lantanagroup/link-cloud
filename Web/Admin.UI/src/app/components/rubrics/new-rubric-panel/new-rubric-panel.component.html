@@ -1,13 +1,52 @@
 <app-side-panel heading="New rubric" subheading="Starts as a draft. Nothing is live until you publish it." (closed)="closed.emit()">
   <div class="new-rubric-panel">
-    @if (!importOpen) {
+    @if (copyOpen) {
+      <ol class="new-rubric-panel__steps" aria-label="Steps to a new rubric">
+        <li class="new-rubric-panel__step--now" aria-current="step"><span class="new-rubric-panel__step-number">1</span>Choose rubric</li>
+        <li><span class="new-rubric-panel__step-number">2</span>Editor</li>
+      </ol>
+      <div class="new-rubric-panel__field new-rubric-panel__field--copy">
+        <label for="new-rubric-copy-search">Search rubrics</label>
+        <input id="new-rubric-copy-search" class="new-rubric-panel__input" type="search" autocomplete="off" [(ngModel)]="copySearch"
+          (ngModelChange)="searchSources($event)" placeholder="Search by id or title" aria-describedby="new-rubric-copy-search-hint">
+        <div class="new-rubric-panel__hint" id="new-rubric-copy-search-hint" aria-live="polite">
+          @if (copySearch.trim().length < minSearchLength) { Type at least {{ minSearchLength }} characters. }
+          @else if (searchingSources) { Searching… }
+          @else { {{ copySources.length }} {{ copySources.length === 1 ? 'rubric' : 'rubrics' }} found. }
+        </div>
+      </div>
+      <div class="new-rubric-panel__field">
+        <label for="new-rubric-copy-source">Rubric to copy</label>
+        <select id="new-rubric-copy-source" class="new-rubric-panel__input" [disabled]="!copySources.length"
+          [ngModel]="copySource" (ngModelChange)="chooseSource($event)">
+          <option [ngValue]="null">Choose a rubric</option>
+          @for (source of copySources; track source.rubricId) {
+            <option [ngValue]="source">{{ source.title ? source.title + ' (' + source.rubricId + ')' : source.rubricId }}</option>
+          }
+        </select>
+      </div>
+      <div class="new-rubric-panel__field">
+        <label for="new-rubric-copy-version">Version</label>
+        <select id="new-rubric-copy-version" class="new-rubric-panel__input" [disabled]="!copySource" [(ngModel)]="copyVersion">
+          <option value="">Choose a version</option>
+          @for (version of copySource?.versions ?? []; track version) { <option [value]="version">v{{ version }}</option> }
+        </select>
+      </div>
+      <div class="new-rubric-panel__field">
+        <label for="new-rubric-copy-name">New rubric name</label>
+        <input id="new-rubric-copy-name" class="new-rubric-panel__input" type="text" autocomplete="off" [(ngModel)]="copyName"
+          (ngModelChange)="copyError = null" placeholder="e.g. ACH Monthly MedicationRequest — Lite">
+        @if (copyName.trim()) { <div class="new-rubric-panel__hint">Id: {{ rubricIdFrom(copyName) || '—' }}</div> }
+      </div>
+      @if (copyError) { <div class="new-rubric-panel__error" role="alert">{{ copyError }}</div> }
+    } @else if (!importOpen) {
       <p class="new-rubric-panel__question">How do you want to start?</p>
       <div class="new-rubric-panel__options">
         <button type="button" class="new-rubric-panel__option" (click)="startNew()">
           <span class="new-rubric-panel__option-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></span>
           <span><b>Start new</b><small>Build it from scratch: name it, pick what it scores, add checks.</small><span class="new-rubric-panel__path">Opens the full editor</span></span>
         </button>
-        <button type="button" class="new-rubric-panel__option" [disabled]="!rubrics().length" (click)="copyExisting()">
+        <button type="button" class="new-rubric-panel__option" [disabled]="!rubrics().length" (click)="copyOpen = true">
           <span class="new-rubric-panel__option-icon"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.8"/></svg></span>
           <span><b>Copy existing</b><small>{{ rubrics().length ? 'Reuse the dimensions, scoring and checks of a rubric you already have, then adjust.' : 'No rubrics to copy yet.' }}</small><span class="new-rubric-panel__path">Opens the full editor</span></span>
         </button>
@@ -43,7 +82,13 @@
   </div>
 
   <ng-container ngProjectAs="[sidePanelFooter]">
-    @if (!importOpen) {
+    @if (copyOpen) {
+      <button type="button" class="rubric-v2-button rubric-v2-button--small new-rubric-panel__back" (click)="copyOpen = false">&larr; Back</button>
+      <button type="button" class="rubric-v2-button rubric-v2-button--primary new-rubric-panel__go"
+        [disabled]="copying || !copySource || !copyVersion || !copyName.trim()" (click)="copyDefinition()">
+        {{ copying ? 'Opening…' : 'Copy and open editor' }}
+      </button>
+    } @else if (!importOpen) {
       <button type="button" class="rubric-v2-button rubric-v2-button--small" (click)="closed.emit()">Cancel</button>
     } @else {
       <button type="button" class="rubric-v2-button rubric-v2-button--small new-rubric-panel__back" (click)="importOpen = false">&larr; Back</button>

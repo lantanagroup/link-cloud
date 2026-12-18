@@ -86,6 +86,13 @@ export interface IRubricSummary {
   updatedAt?: string;
 }
 
+/** A rubric that can be copied, with the versions to copy from. */
+export interface IRubricCopySource {
+  rubricId: string;
+  title?: string;
+  versions: string[];
+}
+
 export interface IRubricDetail extends IRubricSummary {
   /** The version validation uses: the newest published one. Absent when none is published. */
   latestPublishedSemver?: string;

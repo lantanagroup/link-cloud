@@ -234,7 +234,7 @@ describe('RubricEditPageComponent', () => {
       saveButton().click();
       fixture.detectChanges();
       expect(saveButton().disabled).withContext('busy').toBeTrue();
-      expect(api.saveDraft).toHaveBeenCalledWith(jasmine.objectContaining({ title: 'Patient basics' }), jasmine.stringContaining('mock-'));
+      expect(api.saveDraft).toHaveBeenCalledWith(jasmine.objectContaining({ title: 'Patient basics' }), jasmine.stringContaining('mock-'), false);
 
       tick(300);
       fixture.detectChanges();
@@ -266,7 +266,7 @@ describe('RubricEditPageComponent', () => {
       dialogButton('Save mine anyway').click();
       tick(300);
       fixture.detectChanges();
-      expect(api.saveDraft).toHaveBeenCalledWith(jasmine.anything(), null);
+      expect(api.saveDraft).toHaveBeenCalledWith(jasmine.anything(), null, false);
       toasted('Draft v1.2.0 saved');
       expect(saveButton().disabled).toBeTrue();
       tick(500);
