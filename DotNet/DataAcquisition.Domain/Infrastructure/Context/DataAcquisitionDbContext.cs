@@ -283,7 +283,7 @@ public class DataAcquisitionDbContext : DbContext
                     nameof(DataAcquisitionLog.QueryPhase)
                 );
 
-            // Covers GetTailingMessages Phase-1 query (filters !TailSent, checks Status, groups by facility/tracking/correlation/phase).
+            // Covers tail queries that filter on !TailSent and terminal Status, such as the TailMessageRecoveryJob safety-net query.
             entity.HasIndex(e => new { e.TailSent, e.Status })
                 .HasDatabaseName("IX_DataAcquisitionLogs_TailSent_Status")
                 .IncludeProperties(
