@@ -21,6 +21,7 @@ import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundExceptio
 import com.lantanagroup.link.validation.models.RubricDetailDto;
 import com.lantanagroup.link.validation.models.RubricLifecycleEventDto;
 import com.lantanagroup.link.validation.models.RubricSearchRequest;
+import com.lantanagroup.link.validation.models.RubricSearchPageDto;
 import com.lantanagroup.link.validation.models.RubricSearchResultDto;
 import com.lantanagroup.link.validation.models.RubricSettingsDto;
 import com.lantanagroup.link.validation.models.RubricSummaryDto;
@@ -167,14 +168,16 @@ public class RubricController {
             + "matching any of their values, search keeps the versions whose rubric's id, title or owner, or whose "
             + "own title or owner, contains the text. All filters apply to the same version; a rubric is returned "
             + "with only the versions kept. Sortable by rubricId, rubricTitle and updatedAt (the newest update among "
-            + "the versions kept); default updatedAt,desc")
+            + "the versions kept); default updatedAt,desc. The response also carries statusCounts: the number of "
+            + "versions in each status across all rubrics, ignoring every filter")
     @PostMapping(value = "/$search", consumes = MediaType.APPLICATION_JSON_VALUE)
-    public ResponseEntity<ApiResponse<PagedData<RubricSearchResultDto>>> searchRubrics(
+    public ResponseEntity<ApiResponse<RubricSearchPageDto>> searchRubrics(
             @RequestBody(required = false) String rawBody) {
         RubricSearchResult found = registry.search(parseSearchRequest(rawBody));
         PagedData<RubricSearchResultDto> page = PagedData.from(found.rubrics(), r -> RubricSearchResultDto.from(r,
                 found.versions().getOrDefault(r.getRubricId(), List.of()), objectMapper));
-        return ResponseEntity.ok(ApiResponse.ok("Rubrics fetched successfully", page));
+        return ResponseEntity.ok(ApiResponse.ok("Rubrics fetched successfully",
+                RubricSearchPageDto.of(page, found.statusCounts())));
     }
 
     // An empty body is a search for everything. The body is read with the strict mapper, so an unknown field is a 400

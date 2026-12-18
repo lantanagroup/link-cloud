@@ -148,7 +148,15 @@ class RubricControllerManagementTest {
     }
 
     private RubricSearchResult found() {
-        return new RubricSearchResult(onePage(), Map.of());
+        return new RubricSearchResult(onePage(), Map.of(), statusCounts(0, 0, 0));
+    }
+
+    private static Map<RubricVersionStatus, Long> statusCounts(long draft, long published, long retired) {
+        Map<RubricVersionStatus, Long> counts = new java.util.EnumMap<>(RubricVersionStatus.class);
+        counts.put(RubricVersionStatus.DRAFT, draft);
+        counts.put(RubricVersionStatus.PUBLISHED, published);
+        counts.put(RubricVersionStatus.RETIRED, retired);
+        return counts;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -286,6 +294,33 @@ class RubricControllerManagementTest {
         // request to the registry, shape the response, and turn a refusal into a 400.
 
         @Test
+        @DisplayName("the page carries statusCounts: one number per status, by name, next to the paging fields")
+        void carriesTheStatusCounts() throws Exception {
+            when(registry.search(any())).thenReturn(
+                    new RubricSearchResult(onePage(), Map.of(), statusCounts(12, 40, 3)));
+
+            search("{}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.statusCounts.DRAFT").value(12))
+                    .andExpect(jsonPath("$.data.statusCounts.PUBLISHED").value(40))
+                    .andExpect(jsonPath("$.data.statusCounts.RETIRED").value(3))
+                    .andExpect(jsonPath("$.data.statusCounts.length()").value(3))
+                    .andExpect(jsonPath("$.data.totalElements").value(1))
+                    .andExpect(jsonPath("$.data.content.length()").value(1));
+        }
+
+        @Test
+        @DisplayName("a status with no versions is still there, as 0")
+        void aStatusWithNoVersionsIsZero() throws Exception {
+            when(registry.search(any())).thenReturn(found());
+
+            search("{}")
+                    .andExpect(jsonPath("$.data.statusCounts.DRAFT").value(0))
+                    .andExpect(jsonPath("$.data.statusCounts.PUBLISHED").value(0))
+                    .andExpect(jsonPath("$.data.statusCounts.RETIRED").value(0));
+        }
+
+        @Test
         @DisplayName("an empty body, or {}, is the empty request: everything, with the defaults left to the registry")
         void emptyBodyIsTheEmptyRequest() throws Exception {
             when(registry.search(any())).thenReturn(found());
@@ -326,7 +361,8 @@ class RubricControllerManagementTest {
             retired.setPublishedAt(older);
             retired.setUpdatedAt(older);
             when(registry.search(any())).thenReturn(
-                    new RubricSearchResult(onePage(), Map.of("piqi.core", List.of(draft, retired))));
+                    new RubricSearchResult(onePage(), Map.of("piqi.core", List.of(draft, retired)),
+                            statusCounts(1, 0, 1)));
 
             search("{}")
                     .andExpect(status().isOk())
