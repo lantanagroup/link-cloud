@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { firstValueFrom } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -18,6 +19,8 @@ import { ChecksCardComponent } from './checks-card/checks-card.component';
 import { RUBRIC_EDITOR_API } from './data/rubric-editor-api';
 import { EditorHeaderComponent } from './editor-header/editor-header.component';
 import { IssuesCardComponent } from './issues-card/issues-card.component';
+import { openLeaveDialog } from './leave-dialog/leave-dialog.component';
+import type { LeaveConfirmable } from './leave.guard';
 import { OverviewCardComponent } from './overview-card/overview-card.component';
 import { openSaveConflict } from './save-conflict-dialog/save-conflict-dialog.component';
 import { SideRailComponent } from './side-rail/side-rail.component';
@@ -36,10 +39,12 @@ import { isNumericScoring } from './state/scoring';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, EditorHeaderComponent, IssuesCardComponent, OverviewCardComponent, ChecksCardComponent, SideRailComponent],
   providers: [RubricEditorStore],
+  // the browser's own "Leave site?" prompt, for closing the tab, refreshing or typing another address
+  host: { '(window:beforeunload)': 'onBeforeUnload($event)' },
   templateUrl: './rubric-edit-page.component.html',
   styleUrl: './rubric-edit-page.component.scss'
 })
-export class RubricEditPageComponent {
+export class RubricEditPageComponent implements LeaveConfirmable {
   protected readonly store = inject(RubricEditorStore);
   private readonly api = inject(RUBRIC_EDITOR_API);
   private readonly router = inject(Router);
@@ -57,6 +62,10 @@ export class RubricEditPageComponent {
 
   protected readonly headingIsId = computed(() => !this.store.draft()?.title?.trim());
   private readonly issuesOpen = signal(false);
+  /** Check forms with edits not yet saved into the draft; the Checks card is there only once a draft has loaded. */
+  private readonly unsavedChecks = computed(() => this.checksCard()?.unsavedChecks() ?? 0);
+  /** Work that leaving the page would lose. */
+  protected readonly hasUnsavedWork = computed(() => this.store.dirty() || this.unsavedChecks() > 0);
   /** The issues card is shown once asked for, and goes away by itself when nothing is left to fix. */
   protected readonly showIssues = computed(() => this.issuesOpen() && !this.store.readOnly() && this.store.issues().length > 0);
 
@@ -104,16 +113,17 @@ export class RubricEditPageComponent {
   /**
    * Save draft. What the service would refuse is caught here first and pointed at, rather than sent; a numeric
    * scoring type is not sent at all, as the service has none yet (it would answer 400).
+   * Answers whether the draft ended up saved, for leaving the page after Save changes.
    */
-  async saveDraft(force = false): Promise<void> {
+  async saveDraft(force = false): Promise<boolean> {
     const draft = this.store.draft();
     if (!draft || this.store.saving()) {
-      return;
+      return false;
     }
     if (isNumericScoring(draft.scoringPolicy.type)) {
       showToast(this.snackBar, this.saveText.numericNotSaved, 6000);
       this.scrollTo('overview');
-      return;
+      return false;
     }
     const issues = this.store.issues().length;
     const problems = issues + this.store.numericProblems().length;
@@ -124,23 +134,22 @@ export class RubricEditPageComponent {
       } else {
         this.scrollTo('overview');
       }
-      return;
+      return false;
     }
-    this.onSaved(await this.store.save(force));
+    return this.onSaved(await this.store.save(force));
   }
 
-  private onSaved(outcome: SaveOutcome): void {
+  private onSaved(outcome: SaveOutcome): Promise<boolean> | boolean {
     switch (outcome.kind) {
       case 'saved':
         showToast(this.snackBar, this.saveText.saved(outcome.semver));
-        return;
+        return true;
       case 'conflict':
-        this.resolveConflict();
-        return;
+        return this.resolveConflict();
       case 'locked':
         showToast(this.snackBar, this.saveText.locked, 6000);
         this.store.reload();
-        return;
+        return false;
       case 'invalid':
         // the store has placed the service's errors on the fields; the issues card lists them
         if (outcome.errors.length) {
@@ -149,24 +158,54 @@ export class RubricEditPageComponent {
         } else {
           showToast(this.snackBar, this.saveText.failed(outcome.message), 6000);
         }
-        return;
+        return false;
       case 'failed':
         showToast(this.snackBar, this.saveText.failed(outcome.message), 6000);
+        return false;
     }
   }
 
-  /** Someone saved the draft after it was opened: reload theirs, replace it with ours, or leave both as they are. */
-  private resolveConflict(): void {
+  /**
+   * Someone saved the draft after it was opened: reload theirs, replace it with ours, or leave both as they are.
+   * Answers whether ours ended up saved.
+   */
+  private async resolveConflict(): Promise<boolean> {
     const version = this.store.version()!;
     const name = this.store.draft()?.title?.trim() || version.rubricId;
-    openSaveConflict(this.dialog, { name, semver: version.semver }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe(choice => {
-      if (choice === 'overwrite') {
-        void this.saveDraft(true);
-      } else if (choice === 'reload') {
-        this.store.reload();
-        showToast(this.snackBar, this.saveText.reloaded);
-      }
-    });
+    const choice = await firstValueFrom(openSaveConflict(this.dialog, { name, semver: version.semver }));
+    if (choice === 'overwrite') {
+      return this.saveDraft(true);
+    }
+    if (choice === 'reload') {
+      this.store.reload();
+      showToast(this.snackBar, this.saveText.reloaded);
+    }
+    return false;
+  }
+
+  /**
+   * Asked by the route guard before leaving. With unsaved work: Save changes leaves once the draft is saved (a
+   * conflict or a refusal keeps the user here, with the reason shown), Discard changes leaves, closing stays.
+   */
+  async canLeave(): Promise<boolean> {
+    if (!this.hasUnsavedWork()) {
+      return true;
+    }
+    const canSave = this.store.dirty() && !this.store.saving();
+    const choice = await firstValueFrom(openLeaveDialog(this.dialog, { canSave, unsavedChecks: this.unsavedChecks() }));
+    if (choice === 'discard') {
+      return true;
+    }
+    return choice === 'save' && this.saveDraft();
+  }
+
+  /** With unsaved work, the browser asks before the tab is closed or reloaded (it words the prompt itself). */
+  onBeforeUnload(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedWork()) {
+      event.preventDefault();
+      // older Chromium and Safari still need returnValue set to show the prompt
+      event.returnValue = '';
+    }
   }
 
   /** Shows the issues card and moves focus to it, so a keyboard or screen-reader user lands on the list. */

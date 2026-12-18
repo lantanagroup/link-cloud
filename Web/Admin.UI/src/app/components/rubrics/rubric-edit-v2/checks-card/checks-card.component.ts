@@ -72,6 +72,19 @@ export class ChecksCardComponent {
     const count = this.checks().length;
     return [...this.editors()].filter(([key]) => typeof key === 'string').map(([key, entry], n) => ({ key: key as string, entry, index: count + n }));
   });
+  /**
+   * Check forms holding edits that are not in the draft yet: new checks not saved, and saved checks changed
+   * but not saved again. Leaving the page would lose them, so the page asks first.
+   */
+  readonly unsavedChecks = computed(() => {
+    let count = 0;
+    for (const [key, entry] of this.editors()) {
+      if (typeof key === 'string' || checkChanged(entry.draft, key)) {
+        count++;
+      }
+    }
+    return count;
+  });
   protected readonly anyOpen = computed(() => [...this.editors().values()].some(entry => entry.open));
   protected readonly selectedCount = computed(() => this.checks().reduce((n, check) => n + (this.selected().has(check) ? 1 : 0), 0));
   protected readonly allSelected = computed(() => this.checks().length > 0 && this.selectedCount() === this.checks().length);

@@ -65,6 +65,17 @@ export const RUBRIC_V2_TEXT = {
       }
     }
   },
+  leave: {
+    title: 'You have unsaved changes',
+    saveOrDiscard: 'Save your changes to this draft, or discard them.',
+    finishChecks: 'Save or cancel the checks you\'re editing, or discard the changes.',
+    openChecks: (n: number) => n === 1
+      ? 'A check you\'re editing has changes that aren\'t in the draft yet. They\'ll be lost if you leave.'
+      : `${n} checks you're editing have changes that aren't in the draft yet. They'll be lost if you leave.`,
+    keepEditing: 'Keep editing',
+    discard: 'Discard changes',
+    save: 'Save changes'
+  },
   save: {
     saved: (semver: string) => `Draft v${semver} saved`,
     fixFirst: (n: number) => `Fix ${n === 1 ? 'the problem' : `the ${n} problems`} shown before saving`,

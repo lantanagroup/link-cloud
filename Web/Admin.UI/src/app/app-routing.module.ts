@@ -4,6 +4,7 @@ import {NgModule} from '@angular/core';
 import {AuthGuard} from './services/security/auth.guard'; // adjust the path
 import {DmrpGuard} from './services/security/dmrp.guard';
 import {confirmLeavingRubricEditor} from './components/rubrics/rubric-editor/rubric-editor-leave.guard';
+import { confirmLeavingRubricEditV2 } from './components/rubrics/rubric-edit-v2/leave.guard';
 
 
 const routes: Routes = [
@@ -37,7 +38,7 @@ const routes: Routes = [
   { path: 'validation-config/validation-categories/:id/edit', loadComponent: () => import('./components/validation-config/validation-categories/edit-validation-category/edit-validation-category.component').then(mod => mod.EditValidationCategoryComponent), canActivate: [AuthGuard]  },
   { path: 'rubrics', loadComponent: () => import('./components/rubrics/rubric-list/rubric-list.component').then(mod => mod.RubricListComponent), canActivate: [AuthGuard] },
   { path: 'rubrics-v2', loadComponent: () => import('./components/rubrics/rubric-list-v2/rubric-list-v2.component').then(mod => mod.RubricListV2Component), canActivate: [AuthGuard] },
-  { path: 'rubrics-v2/:rubricId/versions/:semver', loadComponent: () => import('./components/rubrics/rubric-edit-v2/rubric-edit-page.component').then(mod => mod.RubricEditPageComponent), canActivate: [AuthGuard] },
+  { path: 'rubrics-v2/:rubricId/versions/:semver', loadComponent: () => import('./components/rubrics/rubric-edit-v2/rubric-edit-page.component').then(mod => mod.RubricEditPageComponent), canActivate: [AuthGuard], canDeactivate: [confirmLeavingRubricEditV2] },
   { path: 'rubrics/-/import', loadComponent: () => import('./components/rubrics/rubric-import/rubric-import.component').then(mod => mod.RubricImportComponent), canActivate: [AuthGuard] },
   { path: 'rubrics/-/new', loadComponent: () => import('./components/rubrics/rubric-editor/rubric-editor.component').then(mod => mod.RubricEditorComponent), canActivate: [AuthGuard], canDeactivate: [confirmLeavingRubricEditor] },
   { path: 'rubrics/:rubricId', loadComponent: () => import('./components/rubrics/rubric-detail/rubric-detail.component').then(mod => mod.RubricDetailComponent), canActivate: [AuthGuard] },

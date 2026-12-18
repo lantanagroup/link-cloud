@@ -98,6 +98,20 @@ describe('ChecksCardComponent', () => {
     expect(emitted.length).toBe(0);
   });
 
+  it('counts the open forms whose edits are not in the draft yet', () => {
+    create();
+    open(0);
+    expect(fixture.componentInstance.unsavedChecks()).withContext('opened, not edited').toBe(0);
+    typeInto('#ck0-id', 'renamed');
+    open(1);
+    typeInto('#ck1-id', 'changed');
+    expect(fixture.componentInstance.unsavedChecks()).toBe(2);
+
+    button('Save check').click(); // the first form's Save check
+    fixture.detectChanges();
+    expect(fixture.componentInstance.unsavedChecks()).toBe(1);
+  });
+
   it('will not save a copy with a duplicate id, and says why', () => {
     create();
     open(0);

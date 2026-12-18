@@ -288,4 +288,113 @@ describe('RubricEditPageComponent', () => {
       tick(500);
     }));
   });
+  describe('leaving the page', () => {
+    let api: FakeRubricEditorApi;
+    const page = () => fixture.nativeElement as HTMLElement;
+    const leaveDialog = () => document.querySelector('rb-leave-dialog') as HTMLElement | null;
+    const clickIn = (selector: string, label: string) => (Array.from(document.querySelectorAll(`${selector} button`))
+      .find(b => b.textContent?.trim() === label) as HTMLButtonElement).click();
+
+    function editTitle(value: string): void {
+      const title = page().querySelector('#ov-title') as HTMLInputElement;
+      title.value = value;
+      title.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    }
+    /** Starts canLeave() and records its answer once it settles. */
+    function tryToLeave(): { answer?: boolean } {
+      const result: { answer?: boolean } = {};
+      void Promise.resolve(fixture.componentInstance.canLeave()).then(answer => result.answer = answer);
+      tick();
+      fixture.detectChanges();
+      return result;
+    }
+
+    beforeEach(fakeAsync(() => {
+      create();
+      open('piqi.patient', '1.2.0');
+      api = TestBed.inject(FakeRubricEditorApi);
+    }));
+    afterEach(() => TestBed.inject(MatDialog).closeAll());
+
+    it('lets you go without asking when nothing changed', fakeAsync(() => {
+      expect(tryToLeave().answer).toBeTrue();
+      expect(leaveDialog()).toBeNull();
+    }));
+
+    it('asks first, and Discard changes leaves without saving', fakeAsync(() => {
+      spyOn(api, 'saveDraft').and.callThrough();
+      editTitle('Patient basics');
+      const result = tryToLeave();
+      expect(leaveDialog()?.textContent).toContain('You have unsaved changes');
+      expect(result.answer).toBeUndefined();
+
+      clickIn('rb-leave-dialog', 'Discard changes');
+      tick(500);
+      expect(result.answer).toBeTrue();
+      expect(api.saveDraft).not.toHaveBeenCalled();
+    }));
+
+    it('stays when the dialog is closed', fakeAsync(() => {
+      editTitle('Patient basics');
+      const result = tryToLeave();
+      TestBed.inject(MatDialog).closeAll();
+      tick(500);
+      expect(result.answer).toBeFalse();
+    }));
+
+    it('Save changes saves the draft, then leaves', fakeAsync(() => {
+      spyOn(api, 'saveDraft').and.callThrough();
+      editTitle('Patient basics');
+      const result = tryToLeave();
+      clickIn('rb-leave-dialog', 'Save changes');
+      tick(300);
+      expect(api.saveDraft).toHaveBeenCalledWith(jasmine.objectContaining({ title: 'Patient basics' }), jasmine.any(String));
+      expect(result.answer).toBeTrue();
+      tick(500);
+    }));
+
+    it('stays when the save hits a conflict and it is cancelled', fakeAsync(() => {
+      api.changeBehindTheScenes('piqi.patient', '1.2.0');
+      editTitle('Patient basics');
+      const result = tryToLeave();
+      clickIn('rb-leave-dialog', 'Save changes');
+      tick(300);
+      fixture.detectChanges();
+      expect(document.querySelector('rb-save-conflict-dialog')).not.toBeNull();
+
+      clickIn('rb-save-conflict-dialog', 'Cancel');
+      tick(500);
+      expect(result.answer).toBeFalse();
+    }));
+
+    it('offers Keep editing when only an open check form has edits', fakeAsync(() => {
+      (page().querySelector('rb-checks-card .ck .tog') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      const id = page().querySelector('#ck0-id') as HTMLInputElement;
+      id.value = 'renamed';
+      id.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(saveButton().disabled).withContext('the draft itself has not changed').toBeTrue();
+
+      const result = tryToLeave();
+      expect(leaveDialog()?.textContent).toContain('A check you\'re editing has changes');
+      clickIn('rb-leave-dialog', 'Keep editing');
+      tick(500);
+      expect(result.answer).toBeFalse();
+    }));
+
+    it('has the browser warn before closing the tab only while there is unsaved work', fakeAsync(() => {
+      // called directly: a real beforeunload on window would make Karma report a page reload
+      const unload = () => ({ preventDefault: jasmine.createSpy('preventDefault'), returnValue: undefined as unknown }) as unknown as BeforeUnloadEvent;
+      const clean = unload();
+      fixture.componentInstance.onBeforeUnload(clean);
+      expect(clean.preventDefault).not.toHaveBeenCalled();
+
+      editTitle('Patient basics');
+      const dirty = unload();
+      fixture.componentInstance.onBeforeUnload(dirty);
+      expect(dirty.preventDefault).toHaveBeenCalled();
+    }));
+  });
 });
