@@ -189,6 +189,8 @@ test.describe('one run', () => {
     const [report, measureEval] = [0, 1].map(index => second.getByTestId('retention-service').nth(index));
     await expect(report).not.toContainText('still running');
     await expect(measureEval.locator('td').nth(1)).toHaveText(/Failed\s*still running/);
+    // It replied for one report, so the column is about finishing and not about the latest reply.
+    await expect(second.getByRole('columnheader').last()).toHaveText('Finished');
     await expect(measureEval.locator('td').last()).toHaveText('Waiting');
   });
 
