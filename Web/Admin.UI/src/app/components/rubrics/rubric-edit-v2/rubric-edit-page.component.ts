@@ -59,7 +59,6 @@ export class RubricEditPageComponent {
   private readonly issuesOpen = signal(false);
   /** The issues card is shown once asked for, and goes away by itself when nothing is left to fix. */
   protected readonly showIssues = computed(() => this.issuesOpen() && !this.store.readOnly() && this.store.issues().length > 0);
-  private readonly issuesText = RUBRIC_V2_TEXT.issues;
 
   constructor() {
     // the mockup's Figtree and Montserrat, as on the list page (opening the editor straight from a link skips the list)
@@ -168,22 +167,6 @@ export class RubricEditPageComponent {
         showToast(this.snackBar, this.saveText.reloaded);
       }
     });
-  }
-
-  /** Check for problems: the service's rules, without saving. */
-  async validate(): Promise<void> {
-    if (this.store.validating()) {
-      return;
-    }
-    const outcome = await this.store.validate();
-    if (outcome.kind === 'valid') {
-      this.issuesOpen.set(false);
-      showToast(this.snackBar, this.issuesText.noneFound);
-    } else if (outcome.kind === 'invalid') {
-      this.openIssues();
-    } else {
-      showToast(this.snackBar, this.issuesText.checkFailed(outcome.message), 6000);
-    }
   }
 
   /** Shows the issues card and moves focus to it, so a keyboard or screen-reader user lands on the list. */

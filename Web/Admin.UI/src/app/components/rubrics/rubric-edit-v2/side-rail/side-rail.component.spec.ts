@@ -51,25 +51,12 @@ describe('SideRailComponent', () => {
     expect(el().querySelector('.dry-run .btn')).toBeNull();
   });
 
-  it('asks to show the issues card from the issues item, and to check with the service', () => {
+  it('asks to show the issues card from the issues item', () => {
     create({ status: 'DRAFT', readiness: draftReadiness, issueCount: 1 });
-    let shown = 0, checks = 0;
+    let shown = 0;
     fixture.componentInstance.showIssues.subscribe(() => shown++);
-    fixture.componentInstance.validateDraft.subscribe(() => checks++);
     const items = el().querySelectorAll('.item');
     (items[items.length - 1] as HTMLButtonElement).click();
-    (el().querySelector('.validate button') as HTMLButtonElement).click();
     expect(shown).toBe(1);
-    expect(checks).toBe(1);
-  });
-
-  it('disables Check for problems while a check is in flight, and offers none on a locked version', () => {
-    create({ status: 'DRAFT', readiness: draftReadiness, validating: true });
-    const button = el().querySelector('.validate button') as HTMLButtonElement;
-    expect(button.disabled).toBeTrue();
-    expect(button.textContent?.trim()).toBe('Checking…');
-    fixture.componentRef.setInput('status', 'PUBLISHED');
-    fixture.detectChanges();
-    expect(el().querySelector('.validate')).toBeNull();
   });
 });

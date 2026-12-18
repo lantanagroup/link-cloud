@@ -3,8 +3,9 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, throwError } from 'rxjs';
 
+import { RubricApiError } from '../../../services/gateway/validation/rubric.service';
 import { FakeRubricEditorApi } from './data/fake-rubric-editor-api';
 import { RUBRIC_EDITOR_API } from './data/rubric-editor-api';
 import { RubricHistoryDialogComponent } from '../rubric-history-dialog/rubric-history-dialog.component';
@@ -142,31 +143,24 @@ describe('RubricEditPageComponent', () => {
     }));
   }));
 
-  describe('Check for problems and the issues card', () => {
-    let snackBar: MatSnackBar;
+  describe('the issues card', () => {
     let api: FakeRubricEditorApi;
     const page = () => fixture.nativeElement as HTMLElement;
-    const checkButton = () => page().querySelector('rb-side-rail .validate button') as HTMLButtonElement;
 
     beforeEach(fakeAsync(() => {
       create();
       open('piqi.patient', '1.2.0');
-      snackBar = TestBed.inject(MatSnackBar);
       api = TestBed.inject(FakeRubricEditorApi);
-      spyOn(snackBar, 'open').and.callThrough();
     }));
 
-    it('says so when the service finds nothing', fakeAsync(() => {
-      checkButton().click();
-      tick(300);
+    it('lists what the service refused a save for, and Go to opens the check it is about', fakeAsync(() => {
+      spyOn(api, 'saveDraft').and.returnValue(throwError(() =>
+        new RubricApiError('Invalid rubric', 400, ['checks[gender-valueset].parameters.valueSet: value set is not known'])));
+      const owner = page().querySelector('#ov-owner') as HTMLInputElement;
+      owner.value = 'Someone';
+      owner.dispatchEvent(new Event('input'));
       fixture.detectChanges();
-      expect(snackBar.open).toHaveBeenCalledWith('No issues found', undefined, jasmine.any(Object));
-      expect(page().querySelector('rb-issues-card')).toBeNull();
-    }));
-
-    it('lists what the service found, and Go to opens the check it is about', fakeAsync(() => {
-      spyOn(api, 'validate').and.returnValue(of({ valid: false, errors: ['checks[gender-valueset].parameters.valueSet: value set is not known'] }));
-      checkButton().click();
+      saveButton().click();
       tick();
       fixture.detectChanges();
       const card = page().querySelector('rb-issues-card')!;
@@ -177,11 +171,26 @@ describe('RubricEditPageComponent', () => {
       (card.querySelector('.item button') as HTMLButtonElement).click();
       fixture.detectChanges();
       tick();
-      expect(page().querySelector('[data-check-index="2"] rb-check-editor')).not.toBeNull();
+      const form = page().querySelector('[data-check-index="2"] rb-check-editor');
+      expect(form?.textContent?.split('value set is not known').length).withContext('shown once, under its field').toBe(2);
+    }));
+
+    it('shows the service\'s finding in a check form that was already open', fakeAsync(() => {
+      spyOn(api, 'saveDraft').and.returnValue(throwError(() =>
+        new RubricApiError('Invalid rubric', 400, ['checks[gender-valueset].parameters.valueSet: value set is not known'])));
+      (page().querySelector('[data-check-index="2"] .tog') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      const owner = page().querySelector('#ov-owner') as HTMLInputElement;
+      owner.value = 'Someone';
+      owner.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      saveButton().click();
+      tick();
+      fixture.detectChanges();
       expect(page().querySelector('[data-check-index="2"] rb-check-editor')?.textContent).toContain('value set is not known');
     }));
 
-    it('opens the issues card when Save draft is stopped by problems, and Hide closes it', fakeAsync(() => {
+    it('opens when Save draft is stopped by problems, and Hide closes it', fakeAsync(() => {
       const store = (fixture.componentInstance as unknown as { store: { draft(): object; setDraft(d: object): void } }).store;
       store.setDraft({ ...store.draft(), dimensions: [] });
       fixture.detectChanges();

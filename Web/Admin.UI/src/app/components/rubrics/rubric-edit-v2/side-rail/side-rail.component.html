@@ -30,13 +30,6 @@
       <span><b>{{ text.issuesItem(issueCount()) }}</b><small>{{ text.todo }}</small></span>
     </button>
   }
-  @if (!locked()) {
-    <div class="validate">
-      <button type="button" class="btn-link" [disabled]="validating()" [title]="text.validateHint" (click)="validateDraft.emit()">
-        {{ validating() ? text.validating : text.validate }}
-      </button>
-    </div>
-  }
 </section>
 
 <section id="rv2-dry-run" class="card dry-run" aria-labelledby="dry-run-heading">

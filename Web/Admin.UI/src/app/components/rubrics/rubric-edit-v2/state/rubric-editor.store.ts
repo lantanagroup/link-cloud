@@ -33,12 +33,6 @@ export type SaveOutcome =
   | { kind: 'locked' }
   | { kind: 'failed'; message: string };
 
-/** How a check with the service ended. */
-export type ValidateOutcome =
-  | { kind: 'valid' }
-  | { kind: 'invalid'; count: number }
-  | { kind: 'failed'; message: string };
-
 /**
  * The state of one rubric version open in the V2 editor: what was loaded, its checksum, whether a request is
  * in flight, and the working copy (`draft`) the form edits. Provided by the editor page, so each visit gets
@@ -78,12 +72,8 @@ export class RubricEditorStore {
   /** Goes up on every load, so the cards can drop what they hold open when a version is (re)loaded. */
   readonly loadId = this.loads.asReadonly();
   private saveRequest?: Subscription;
-  private validateRequest?: Subscription;
-  private readonly validatingState = signal(false);
-  /** A check with the service ($validate) is in flight. */
-  readonly validating = this.validatingState.asReadonly();
   /**
-   * What the service last found wrong, with the key of the draft it looked at. Shown only while the draft
+   * What the service found wrong when it refused the last save, with the key of the draft that was sent. Shown only while the draft
    * still has that key: after any edit it may no longer hold, and the client rules take over until the next check.
    */
   private readonly serverCheck = signal<{ key: string; issues: RubricIssue[] } | null>(null);
@@ -112,7 +102,7 @@ export class RubricEditorStore {
     const numeric = isNumericScoring(draft.scoringPolicy.type);
     return findIssues(draft, this.settings()).filter(issue => !(numeric && issue.field === 'scoringPolicy.rollup'));
   });
-  /** The service's own findings for the draft as it is now; empty once the draft has changed since. */
+  /** The service's findings from a refused save, while the draft is still as it was sent; empty after any edit. */
   readonly serverIssues = computed(() => {
     const check = this.serverCheck();
     return check && check.key === this.draftKey() ? check.issues : NO_ISSUES;
@@ -163,7 +153,6 @@ export class RubricEditorStore {
     inject(DestroyRef).onDestroy(() => {
       this.request?.unsubscribe();
       this.saveRequest?.unsubscribe();
-      this.validateRequest?.unsubscribe();
     });
   }
 
@@ -172,9 +161,7 @@ export class RubricEditorStore {
     this.last = { rubricId, semver };
     this.request?.unsubscribe();
     this.saveRequest?.unsubscribe();
-    this.validateRequest?.unsubscribe();
     this.savingState.set(false);
-    this.validatingState.set(false);
     this.serverCheck.set(null);
     this.state.update(s => ({ ...s, loading: true, error: null }));
     this.request = forkJoin({
@@ -235,36 +222,6 @@ export class RubricEditorStore {
             this.serverCheck.set({ key: sentKey, issues: outcome.errors.map(text => placeServerError(text, sent)) });
           }
           resolve(outcome);
-        }
-      });
-    });
-  }
-
-  /**
-   * Checks the working copy with the service's rules, without saving it. What it finds is shown on the fields
-   * for as long as the draft stays as it was checked; an answer for a draft that has since changed is kept
-   * against the draft it was about, so it is never shown on another.
-   */
-  validate(): Promise<ValidateOutcome> {
-    const draft = this.draft();
-    const key = this.draftKey();
-    if (!draft || key === null || this.readOnly()) {
-      return Promise.resolve({ kind: 'failed', message: 'There is nothing to check.' });
-    }
-    const sent = cleanDefinition(draft);
-    this.validateRequest?.unsubscribe();
-    this.validatingState.set(true);
-    return new Promise(resolve => {
-      this.validateRequest = this.api.validate(sent).subscribe({
-        next: result => {
-          this.validatingState.set(false);
-          const issues = result.valid ? NO_ISSUES : result.errors.map(text => placeServerError(text, sent));
-          this.serverCheck.set({ key, issues });
-          resolve(issues.length ? { kind: 'invalid', count: issues.length } : { kind: 'valid' });
-        },
-        error: (error: unknown) => {
-          this.validatingState.set(false);
-          resolve({ kind: 'failed', message: error instanceof Error ? error.message : String(error) });
         }
       });
     });

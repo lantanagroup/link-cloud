@@ -36,7 +36,7 @@
 
 @if (open()) {
   <rb-check-editor [check]="entry()!.draft" [index]="index()" [dimensions]="dimensions()" [numeric]="numeric()" [settings]="settings()"
-                   [readOnly]="readOnly()" [problems]="formProblems()" [showProblems]="entry()!.tried" [changed]="changed()" [uid]="uid()"
+                   [readOnly]="readOnly()" [problems]="formProblems()" [showProblems]="entry()!.tried || serverIssues().length > 0" [changed]="changed()" [uid]="uid()"
                    (checkChange)="edit.emit($event)" (saveCheck)="saveCheck.emit()" (discard)="discard.emit()"
                    (addDimension)="addDimension.emit($event)" />
 } @else if (issues().length) {

@@ -50,9 +50,7 @@
         [checkCount]="store.checks().length"
         [dirty]="store.dirty()"
         [dryRunCompletedAt]="version.dryRunCompletedAt"
-        [validating]="store.validating()"
         (showIssues)="openIssues()"
-        (validateDraft)="validate()"
         (go)="scrollTo($event)" />
     </div>
   } @else if (store.error(); as error) {

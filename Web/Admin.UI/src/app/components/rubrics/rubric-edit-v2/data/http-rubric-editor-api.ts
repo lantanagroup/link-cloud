@@ -7,7 +7,6 @@ import {
   IRubricSettings,
   IRubricVersionDetail,
   IRubricVersionSummary,
-  IRubricValidationResult,
   RubricDefinitionFormat
 } from '../../../../interfaces/validation/rubric.interface';
 import { RubricService } from '../../../../services/gateway/validation/rubric.service';
@@ -37,9 +36,5 @@ export class HttpRubricEditorApi implements RubricEditorApi {
 
   saveDraft(definition: IRubricDefinition, expectedChecksum: string | null): Observable<IRubricVersionSummary> {
     return this.rubrics.saveDraft(definition, expectedChecksum ? { expectedChecksum } : {});
-  }
-
-  validate(definition: IRubricDefinition): Observable<IRubricValidationResult> {
-    return this.rubrics.validate(definition);
   }
 }

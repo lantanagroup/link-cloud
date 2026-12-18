@@ -49,8 +49,6 @@ export const RUBRIC_V2_TEXT = {
     hide: 'Hide',
     goTo: 'Go to',
     goToLabel: (where: string) => `Go to ${where}`,
-    noneFound: 'No issues found',
-    checkFailed: (reason: string) => `Could not check with the service: ${reason}`,
     where: {
       check: (n: number, id: string) => id ? `Check #${n} · ${id}` : `Check #${n}`,
       tags: 'Tags',
@@ -162,9 +160,6 @@ export const RUBRIC_V2_TEXT = {
     dimensionsItem: 'At least one dimension selected',
     checksItem: 'At least one check turned on',
     issuesItem: (n: number) => `${n} validation issue${n === 1 ? '' : 's'} to fix`,
-    validate: 'Check for problems',
-    validating: 'Checking…',
-    validateHint: 'Checks this draft with the Validation service\'s rules, without saving it.',
     dryRunDone: 'Dry run completed on this definition',
     dryRunStale: 'Dry run is out of date — the definition changed',
     dryRunTodo: "Run a dry run (it doesn't have to pass)",
