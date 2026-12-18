@@ -26,7 +26,8 @@ internal sealed class LivePatientProvisioner(
     IGeneratedPatientTemplateCache? generatedTemplateCache = null,
     PatientProfile? shapeTemplate = null,
     IReadOnlyList<string>? measureBundleJsons = null,
-    RunSnapshotOrchestrator? snapshotWrites = null) : ILivePatientProvisioner
+    RunSnapshotOrchestrator? snapshotWrites = null,
+    Action<ImportedPatientInput>? scopeImportedPatient = null) : ILivePatientProvisioner
 {
     public async Task<LiveProvisionedPatient> GenerateQualifyingPatientAsync(CancellationToken cancellationToken)
     {
@@ -71,6 +72,7 @@ internal sealed class LivePatientProvisioner(
     {
         cancellationToken.ThrowIfCancellationRequested();
         var imported = BuildBundleImport(content, fileName);
+        scopeImportedPatient?.Invoke(imported);
         var (patientId, effectiveProfile) = await FhirGenerationPipeline.ImportAndAppendPatientAsync(
             output,
             fhirDataLoader,
@@ -97,6 +99,14 @@ internal sealed class LivePatientProvisioner(
             AutoDetect = true
         };
 
+        // Claim Patient/{id} before $everything, then claim the resources that load discovers.
+        // A cleanup reservation taken during the fetch can no longer expunge the patient.
+        await ClaimBeforeAndAfterLoadAsync(
+            imported,
+            scopeImportedPatient,
+            ct => ImportedPatientLoader.LoadAllAsync(fhirDataLoader, [imported], output, ct),
+            cancellationToken);
+
         var (id, effectiveProfile) = await FhirGenerationPipeline.ImportAndAppendPatientAsync(
             output,
             fhirDataLoader,
@@ -109,6 +119,18 @@ internal sealed class LivePatientProvisioner(
 
         await PersistManifestAsync(cancellationToken);
         return ToProvisioned(id, effectiveProfile);
+    }
+
+    internal static async Task ClaimBeforeAndAfterLoadAsync(
+        ImportedPatientInput imported,
+        Action<ImportedPatientInput>? scopeImportedPatient,
+        Func<CancellationToken, Task> load,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        scopeImportedPatient?.Invoke(imported);
+        await load(cancellationToken);
+        scopeImportedPatient?.Invoke(imported);
     }
 
     private LiveProvisionedPatient ToProvisioned(string patientId, PatientProfile profile)
