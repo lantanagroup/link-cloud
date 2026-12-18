@@ -1,4 +1,5 @@
 using Confluent.Kafka;
+using LantanaGroup.Link.Shared.Application.Models.Kafka;
 
 namespace LantanaGroup.Link.Shared.Application.Listeners;
 
@@ -17,6 +18,7 @@ internal sealed class StatusTrackingConsumer<TKey, TValue> : IConsumer<TKey, TVa
         _inner = inner ?? throw new ArgumentNullException(nameof(inner));
         _status = status ?? throw new ArgumentNullException(nameof(status));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
+        KafkaAssignmentRegistry.RegisterWrapper(this, _inner);
     }
 
     public Handle Handle => _inner.Handle;
@@ -123,16 +125,23 @@ internal sealed class StatusTrackingConsumer<TKey, TValue> : IConsumer<TKey, TVa
 
     public List<TopicPartitionOffset> Commit()
     {
-        return _inner.Commit();
+        var committed = _inner.Commit();
+        if (committed is not null)
+        {
+            KafkaAssignmentRegistry.Remember(this, committed.Where(item => !item.Offset.IsSpecial));
+        }
+        return committed;
     }
 
     public void Commit(IEnumerable<TopicPartitionOffset> offsets)
     {
+        KafkaAssignmentRegistry.Remember(this, offsets);
         _inner.Commit(offsets);
     }
 
     public void Commit(ConsumeResult<TKey, TValue> result)
     {
+        KafkaAssignmentRegistry.RememberResult(this, result);
         _inner.Commit(result);
     }
 

@@ -9,6 +9,7 @@ using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
+using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Models.Retention;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -432,7 +433,8 @@ public sealed class RetentionCheckRequestedListenerTests : IDisposable
             .Setup(f => f.CreateConsumer(It.IsAny<ConsumerConfig>(), null, null))
             .Callback((ConsumerConfig config,
                        IDeserializer<string>? _,
-                       IDeserializer<RetentionCheckRequestedValue>? _) => _consumerConfig = config)
+                       IDeserializer<RetentionCheckRequestedValue>? _,
+                       KafkaAssignmentTracker? _) => _consumerConfig = config)
             .Returns(_consumer.Mock.Object);
 
         var services = new ServiceCollection().AddSingleton(_scrubber.Object).BuildServiceProvider();

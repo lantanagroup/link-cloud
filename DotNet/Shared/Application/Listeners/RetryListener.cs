@@ -1,5 +1,6 @@
 ﻿using Confluent.Kafka;
 using Confluent.Kafka.Extensions.Diagnostics;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Error;
 using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
@@ -150,7 +151,7 @@ namespace LantanaGroup.Link.Shared.Application.Listeners
                             finally
                             {
                                 if (commitResult && !consumeCancellationToken.IsCancellationRequested)
-                                    consumer.Commit(consumeResult);
+                                    consumer.SafeCommit(consumeResult, _logger);
                             }
 
                         }, cancellationToken);

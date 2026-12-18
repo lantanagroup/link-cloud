@@ -129,7 +129,7 @@ namespace LantanaGroup.Link.Submission.Listeners
             if (result == null)
             {
                 _logger.LogWarning("Consume result is null");
-                _consumer.Commit();
+                _consumer.SafeCommit(_logger);
                 return;
             }
             Message<SubmitPayloadKey, SubmitPayloadValue>? message = result.Message;
@@ -141,14 +141,14 @@ namespace LantanaGroup.Link.Submission.Listeners
             if (key == null)
             {
                 _logger.LogWarning("Message key is null");
-                _consumer.Commit(result);
+                _consumer.SafeCommit(result, _logger);
                 return;
             }
             
             if (value == null)
             {
                 _logger.LogWarning("Message value is null");
-                _consumer.Commit(result);
+                _consumer.SafeCommit(result, _logger);
                 return;
             }
             
@@ -303,7 +303,7 @@ namespace LantanaGroup.Link.Submission.Listeners
             finally
             {
                 if (!cancellationToken.IsCancellationRequested)
-                    _consumer.Commit(result);
+                    _consumer.SafeCommit(result, _logger);
             }
         }
 
