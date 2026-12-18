@@ -176,14 +176,14 @@ namespace LantanaGroup.Link.QueryDispatch.Presentation.Services
             }
         }
 
-        public static async Task DeleteJob(string facilityId, IScheduler scheduler)
+        public static async Task DeleteJob(string facilityId, IScheduler scheduler, CancellationToken cancellationToken = default)
         {
             string group = nameof(KafkaTopic.PatientEvent);
             JobKey jobKey = new JobKey(facilityId, group);
 
-            if (await scheduler.CheckExists(jobKey))
+            if (await scheduler.CheckExists(jobKey, cancellationToken))
             {
-                await scheduler.DeleteJob(jobKey);
+                await scheduler.DeleteJob(jobKey, cancellationToken);
             }
         }
 

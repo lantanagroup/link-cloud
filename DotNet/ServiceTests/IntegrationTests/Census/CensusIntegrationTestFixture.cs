@@ -1,5 +1,7 @@
 ﻿using Census.Controllers;
 using Census.Domain.Entities;
+using Confluent.Kafka;
+using IntegrationTests.Tenant;
 using LantanaGroup.Link.Census.Application.Interfaces;
 using LantanaGroup.Link.Census.Application.Repositories;
 using LantanaGroup.Link.Census.Application.Repositories.Scheduling;
@@ -10,6 +12,7 @@ using LantanaGroup.Link.Census.Domain.Entities.POI;
 using LantanaGroup.Link.Census.Domain.Managers;
 using LantanaGroup.Link.Census.Domain.Queries;
 using LantanaGroup.Link.Shared.Application.Extensions;
+using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using LantanaGroup.Link.Shared.Application.Services;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
@@ -70,10 +73,28 @@ public sealed class CensusIntegrationTestFixture : IDisposable
             assemblyVersion
         );
 
-        builder.Services.AddDbContext<CensusContext>(options =>
+        // Recording producer, so a test can assert on the event a real request would emit. Registered
+        // before AddLinkAuditing, whose own producer registration is a TryAdd and so leaves this one
+        // in place. Shared with Tenant's fixture rather than copied: there is one recorder.
+        builder.Services.AddSingleton<TenantIntegrationTestFixture.RecordingAuditProducer>();
+        builder.Services.AddSingleton<IProducer<string, AuditEventMessage>>(sp =>
+            sp.GetRequiredService<TenantIntegrationTestFixture.RecordingAuditProducer>());
+
+        // LEGLINK-1342: Census's configuration and patient-event endpoints are marked [Auditable], and
+        // this fixture is their host here, so it registers the mechanism as Program.cs does.
+        builder.Services.AddLinkAuditing<CensusContext>();
+
+        // The audit metrics counter is built on IMeterFactory.
+        builder.Services.AddMetrics();
+
+        builder.Services.AddDbContext<CensusContext>((sp, options) =>
         {
             options.UseInMemoryDatabase(dbName);
             options.ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning));
+
+            // EF calls only the interceptors handed to the options, so an Update event carries the
+            // properties that changed only because of this line - as in Census's own Program.cs.
+            options.AddLinkAuditInterceptor(sp);
         });
 
         // Core services

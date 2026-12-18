@@ -73,6 +73,10 @@ builder.Services.AddLinkBearerServiceAuthentication(options =>
 var configureSqlRetry = builder.Configuration.CreateLinkSqlServerRetryConfiguration();
 builder.AddSQLServerEF<QueryDispatchDbContext>(true, configureSqlRetry);
 
+//Add REST endpoint auditing. The shared database helper above attaches the property-change
+//interceptor itself, so this one line is the whole registration. See dev-docs/auditing-an-endpoint.md.
+builder.Services.AddLinkAuditing<QueryDispatchDbContext>();
+
 IConfigurationSection consumerSettingsSection = builder.Configuration.GetRequiredSection(nameof(ConsumerSettings));
 builder.Services.Configure<ConsumerSettings>(consumerSettingsSection);
 var consumerSettings = consumerSettingsSection.Get<ConsumerSettings>();
