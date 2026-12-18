@@ -161,6 +161,7 @@ public class RubricDefinitionValidator {
         }
 
         scoringPolicyValidator.validate(payload.getScoringPolicy(), errors);
+        scoringPolicyValidator.validateWeights(payload.getScoringPolicy(), payload.getChecks(), errors);
         applicableContextValidator.validate(payload.getApplicableContext(), errors);
 
         if (!errors.isEmpty()) {

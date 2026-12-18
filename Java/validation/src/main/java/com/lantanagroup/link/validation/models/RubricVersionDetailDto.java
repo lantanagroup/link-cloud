@@ -91,6 +91,7 @@ public class RubricVersionDetailDto {
                 .severityOverride(check.getSeverityOverride())
                 .ordinal(check.getOrdinal())
                 .enabled(check.isEnabled())
+                .weight(check.getWeight() != null ? java.math.BigDecimal.valueOf(check.getWeight()) : null)
                 .build();
     }
 }

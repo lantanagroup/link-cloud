@@ -40,6 +40,9 @@ import java.util.stream.Collectors;
 @Slf4j
 public class RubricExecutionService {
 
+    // finding code recorded when an executor throws
+    static final String CHECK_EXECUTION_ERROR = "check-execution-error";
+
     private final RubricVersionResolver versionResolver;
     private final RubricVersionRepository rubricVersionRepository;
     private final CheckExecutorRegistry executorRegistry;
@@ -177,10 +180,15 @@ public class RubricExecutionService {
         List<CheckExecutionResult> checkResults = new ArrayList<>(slices.size());
         for (CheckSlice slice : slices) {
             RubricCheck c = checkByLocalId.get(slice.checkLocalId());
+            List<EvaluatedFinding> checkFindings = slice.findingsIn(evaluated);
             checkResults.add(CheckExecutionResult.builder()
                     .checkLocalId(slice.checkLocalId())
                     .dimension(c != null ? c.getDimension() : null)
-                    .status(scoreAggregator.collapseCheckStatus(slice.findingsIn(evaluated)))
+                    .status(scoreAggregator.collapseCheckStatus(checkFindings))
+                    // weight and executionError are only used by numeric scoring
+                    .weight(c != null && c.getWeight() != null ? c.getWeight() : 1)
+                    .executionError(checkFindings.stream()
+                            .anyMatch(f -> CHECK_EXECUTION_ERROR.equals(f.raw().getCode())))
                     .build());
         }
 
@@ -251,7 +259,7 @@ public class RubricExecutionService {
                     .checkLocalId(c.getCheckLocalId())
                     .dimension(c.getDimension())
                     .severity(Severity.ERROR)
-                    .code("check-execution-error")
+                    .code(CHECK_EXECUTION_ERROR)
                     .message("Check execution failed")
                     .location(resource.fhirType())
                     .build());
