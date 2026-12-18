@@ -159,7 +159,8 @@ export const UPLOAD_RESULT_TONE: Record<UploadResult, AlertTone> = {
 
 export const HELP_LANGUAGES = ['en', 'es'];
 
-export const HELP_TAB_VIEWS = ['faq', 'hsloc', 'encounter', 'worksheets'] as const;
+/** The Help drawer's tabs, in order; each is also its label's key under `help.tabs`. */
+export const HELP_TABS = ['faqs', 'hsloc', 'worksheets'] as const;
 
 export const HELP_STEP_TASKS: Record<number, TaskKey[]> = {
   1: ['facility', 'server'],
@@ -286,14 +287,6 @@ export const CONNECTION_OUTCOME = {
 } as const;
 
 export const I18N_NS_ONBOARDING = 'onboarding';
-
-export const HELP_TOPIC = {
-  FAQ: 'faq',
-  HSLOC: 'hsloc',
-  ENCOUNTER: 'encounter',
-  WORKSHEETS: 'worksheets',
-  EXPERTS: 'experts'
-} as const;
 
 export const TASK_KEY = {
   FACILITY: 'facility',

@@ -149,6 +149,11 @@
   background-color: var(--nhsn-scrollbar-thumb-hover);
 }
 
+/* The Kendo theme sets a font family on these elements directly, which beats inheritance; follow the container so a screen can set its own. */
+.nhsn-link :is(p, ul, ol, li, td, dd, dt) {
+  font-family: inherit;
+}
+
 .nhsn-link h1 {
   font-size: 22px;
   margin: 0 0 6px;

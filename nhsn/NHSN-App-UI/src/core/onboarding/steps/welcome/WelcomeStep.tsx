@@ -2,31 +2,28 @@ import {useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {LuCircleHelp} from 'react-icons/lu';
 import {Button, Dialog, Drawer, Link, SupportTag} from '../../../fields';
-import {DrawerLinkIcon} from '../../../shared/icons';
 import {ROUTE_ID} from '../../../routing/constants';
 import {useRouter} from '../../../routing/RouterProvider';
 import {
   DIALOG_PLACEMENT,
+  HELP_TABS,
   WELCOME_EXPECT_TOPICS,
   WELCOME_EXPERT_KINDS,
   WELCOME_TEAM_TOPICS
 } from '../../../shared/appConstants';
+import type {HelpTab} from '../../../shared/types';
 import './WelcomeStep.css';
 
 const HELP_FAQ_COUNT = 5;
-const LEARN_MORE_ICON_SIZE = 24;
 const EXPERT_ICON_SIZE = 16;
-const FAQS_TAB = 'faqs';
-const HSLOC_TAB = 'hsloc';
-const WORKSHEETS_TAB = 'worksheets';
 
 type TeamTopic = (typeof WELCOME_TEAM_TOPICS)[number];
 
 /** Each Learn more chip opens the help drawer on the tab that covers its topic. */
-const TOPIC_TAB: Record<TeamTopic, typeof FAQS_TAB | typeof WORKSHEETS_TAB> = {
-  worksheets: WORKSHEETS_TAB,
-  experts: FAQS_TAB,
-  faq: FAQS_TAB
+const TOPIC_TAB: Record<TeamTopic, HelpTab> = {
+  worksheets: 'worksheets',
+  experts: 'faqs',
+  faq: 'faqs'
 };
 
 /** The flow's landing screen, on `/welcome`. */
@@ -35,15 +32,14 @@ export function WelcomeStep() {
   const {navigate} = useRouter();
   const headingId = useId();
   const [helpOpen, setHelpOpen] = useState(false);
-  const [helpTab, setHelpTab] = useState<string>(FAQS_TAB);
+  const [helpTab, setHelpTab] = useState<HelpTab>('faqs');
 
-  const openHelp = (tab: string) => {
+  const openHelp = (tab: HelpTab) => {
     setHelpTab(tab);
     setHelpOpen(true);
   };
 
-  const tabs = [t('help.tabs.faqs'), t('help.tabs.hsloc'), t('help.tabs.worksheets')];
-  const tabKeys = [FAQS_TAB, HSLOC_TAB, WORKSHEETS_TAB];
+  const tabs = HELP_TABS.map(tab => t(`help.tabs.${tab}`));
   const faqs = Array.from({length: HELP_FAQ_COUNT}, (_, index) => ({
     q: t(`help.faqs.${index + 1}.q`),
     a: t(`help.faqs.${index + 1}.a`)
@@ -61,7 +57,7 @@ export function WelcomeStep() {
             iconLeft={LuCircleHelp}
             iconRight={null}
             label={t('help.label')}
-            onClick={() => openHelp(FAQS_TAB)}
+            onClick={() => openHelp('faqs')}
           />
         </div>
 
@@ -98,8 +94,6 @@ export function WelcomeStep() {
                   )}
                   <div className="nhsn-link__welcome-more">
                     <Link
-                      icon={DrawerLinkIcon}
-                      iconSize={LEARN_MORE_ICON_SIZE}
                       prefix={t('welcome.learnMore')}
                       label={link}
                       ariaLabel={t('welcome.learnMoreAbout', {topic: link})}
@@ -115,7 +109,6 @@ export function WelcomeStep() {
         <div className="nhsn-link__welcome-cta">
           <Button
             label={t('welcome.getStarted')}
-            minWidth={305}
             onClick={() => void navigate({to: {id: ROUTE_ID.DASHBOARD}})}
           />
         </div>
@@ -132,10 +125,10 @@ export function WelcomeStep() {
           height="100%"
           ariaLabel={t('help.region')}
           tabs={tabs}
-          activeTab={tabs[tabKeys.indexOf(helpTab)] ?? tabs[0]}
-          onTabChange={tab => setHelpTab(tabKeys[tabs.indexOf(tab)] ?? FAQS_TAB)}
+          activeTab={tabs[HELP_TABS.indexOf(helpTab)]}
+          onTabChange={tab => setHelpTab(HELP_TABS[tabs.indexOf(tab)] ?? 'faqs')}
           faqs={faqs}>
-          {helpTab !== FAQS_TAB && <p>{t('help.comingSoon')}</p>}
+          {helpTab !== 'faqs' && <p>{t('help.comingSoon')}</p>}
         </Drawer>
       </Dialog>
     </div>

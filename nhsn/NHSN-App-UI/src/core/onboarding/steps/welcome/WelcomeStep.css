@@ -1,8 +1,11 @@
 /* Welcome screen. Container queries, not media queries: the component sits in a host page of unknown width. */
 
+/* The scroll container: .nhsn-link is one window tall and clips, so a screen scrolls itself. */
 .nhsn-link__welcome {
   box-sizing: border-box;
-  min-height: 100%;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: var(--nhsn-surface);
   font-family: var(--nhsn-font);
   color: var(--nhsn-ink);
@@ -113,6 +116,12 @@
   line-height: 21px;
 }
 
+/* A flex row, as in the prototype (.land-ex li): a block row would add baseline space under the tag, ~2.5px each. */
+.nhsn-link__welcome-experts li {
+  display: flex;
+  align-items: center;
+}
+
 .nhsn-link__welcome-more {
   margin-top: auto;
   padding-top: calc(14px + var(--welcome-x) * 0.08);
@@ -123,6 +132,13 @@
   justify-content: center;
   margin-top: calc(var(--s-4) + var(--welcome-x) * 0.28);
   padding: var(--s-3) 0 var(--s-5);
+}
+
+/* As in the prototype: 305px wide, narrower only when the screen is. */
+.nhsn-link__welcome-cta .nhsn-link__ds-button {
+  box-sizing: border-box;
+  width: 305px;
+  max-width: 100%;
 }
 
 @media (max-height: 783px) and (min-width: 901px) {
@@ -165,14 +181,105 @@
     padding-top: calc(var(--s-2) + var(--welcome-x) * 0.08);
   }
 
+  .nhsn-link__welcome-more .nhsn-link__ds-link-wrap {
+    gap: 2px;
+  }
+
   .nhsn-link__welcome-cta {
     margin-top: calc(var(--s-2) + var(--welcome-x) * 0.28);
     padding: var(--s-2) 0 var(--s-3);
   }
 }
 
-@container (max-width: 900px) {
+/* Short windows (prototype `.land` at max-height 700px, or 783px when also narrow): tighter gaps, a wider first
+   column, and each "Learn more:" label beside a smaller chip instead of above it. */
+@media (max-height: 700px) and (min-width: 901px), (max-height: 783px) and (min-width: 901px) and (max-width: 1100px) {
+  .nhsn-link__welcome {
+    --welcome-y: clamp(0px, calc(100vh - 532px), 150px);
+  }
+
+  .nhsn-link__welcome-expect,
+  .nhsn-link__welcome-team {
+    grid-template-columns: 1.25fr 1fr 1fr;
+  }
+
   .nhsn-link__welcome-main {
+    padding-top: calc(10px + var(--welcome-y) * 0.12);
+  }
+
+  .nhsn-link__welcome-title-row {
+    margin-bottom: calc(var(--s-2) + var(--welcome-y) * 0.12);
+  }
+
+  .nhsn-link__welcome-main > section + section {
+    margin-top: calc(14px + var(--welcome-y) * 0.22);
+  }
+
+  .nhsn-link__welcome-main :is(h2, h3) {
+    margin-bottom: calc(var(--welcome-y) * 0.03);
+  }
+
+  .nhsn-link__welcome-expect {
+    margin-top: calc(2px + var(--welcome-y) * 0.05);
+  }
+
+  .nhsn-link__welcome-team {
+    margin-top: calc(var(--s-2) + var(--welcome-y) * 0.12);
+  }
+
+  .nhsn-link__welcome-experts {
+    margin-top: calc(var(--s-1) + var(--welcome-y) * 0.04);
+    gap: 0;
+  }
+
+  .nhsn-link__welcome-more {
+    padding-top: calc(6px + var(--welcome-y) * 0.1);
+  }
+
+  .nhsn-link__welcome-more .nhsn-link__ds-link-wrap {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .nhsn-link__welcome-more .nhsn-link__ds-link-prefix {
+    white-space: nowrap;
+  }
+
+  .nhsn-link__welcome .nhsn-link__welcome-more .nhsn-link__ds-learn-more {
+    min-height: 36px;
+    padding: 0 var(--s-3);
+  }
+
+  .nhsn-link__welcome-cta {
+    margin-top: calc(var(--s-1) + var(--welcome-y) * 0.12);
+  }
+}
+
+@media (max-height: 783px) and (min-width: 901px) and (max-width: 1100px) {
+  .nhsn-link__welcome {
+    --welcome-y: clamp(0px, calc(100vh - 600px), 130px);
+  }
+
+  .nhsn-link__welcome-expect,
+  .nhsn-link__welcome-team {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--s-6);
+  }
+}
+
+/* Too narrow for the label and chip on one line. */
+@media (max-height: 783px) and (min-width: 901px) and (max-width: 1010px) {
+  .nhsn-link__welcome-more .nhsn-link__ds-link-wrap {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@container (max-width: 900px) {
+  /* No spare-height spacing in one column, as in the prototype (--x: 0px). */
+  .nhsn-link__welcome-main {
+    --welcome-x: 0px;
     padding-left: var(--s-4);
     padding-right: var(--s-4);
   }
@@ -185,5 +292,12 @@
   .nhsn-link__welcome-expect > section:last-child {
     grid-column: auto;
     max-width: none;
+  }
+
+  /* As in the prototype, Get Started stays in view while the page scrolls. */
+  .nhsn-link__welcome-cta {
+    position: sticky;
+    bottom: 0;
+    background: var(--nhsn-surface);
   }
 }
