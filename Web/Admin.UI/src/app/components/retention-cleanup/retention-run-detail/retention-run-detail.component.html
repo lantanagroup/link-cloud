@@ -105,7 +105,12 @@
             <tbody class="table-body no-hover-bg">
               @for (service of cleanup.services; track service.serviceName) {
                 <tr data-testid="retention-service">
-                  <td class="table-cell">{{ service.serviceName }}</td>
+                  <td class="table-cell">
+                    {{ service.serviceName }}
+                    @if (service.scope === 'Cutoff') {
+                      <div class="scope-note">replies once per cleanup</div>
+                    }
+                  </td>
                   <td class="table-cell">
                     <app-retention-run-status [status]="service.status" [isActive]="service.pendingCount > 0">
                     </app-retention-run-status>

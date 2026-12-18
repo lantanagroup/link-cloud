@@ -228,6 +228,9 @@ System in the menu. The code is in `Web/Admin.UI/src/app/components/retention-cl
 - A row is a run. The detail groups the services by cleanup when the run has more than one.
 - A run without a `completedDateTime` shows "In progress" while `isActive` is true, and "Not completed" after
   that. A `Partial` or `Failed` run that is still active also says "still running" next to its status.
+- A service with the `Cutoff` scope replies once for the whole cleanup, so its counts are not report counts.
+  The table says so under its name.
+- Only a single-report run has no window. It shows "Not applicable".
 - A cleanup that asked no service shows its `failureReason` in place of the services.
 - The screen does not poll. Refresh asks for the same page again.
 - The API's `IsLinkAdmin` policy decides who can read the history. The Admin UI sends a 403 to
