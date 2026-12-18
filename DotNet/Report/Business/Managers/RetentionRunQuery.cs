@@ -148,6 +148,7 @@ public class RetentionRunQuery : IRetentionRunQuery
     private async Task<ILookup<Guid, CleanupRow>> LoadCleanupsAsync(List<Guid> runIds,
                                                                     CancellationToken cancellationToken)
     {
+        // One query, so that a reply saved meanwhile cannot leave a cleanup's status and its results disagreeing.
         var cleanups = await _context.RetentionCleanup
             .AsNoTracking()
             .Where(c => runIds.Contains(c.RunId))
@@ -160,17 +161,15 @@ public class RetentionRunQuery : IRetentionRunQuery
                 Window = c.Reports
                     .OrderBy(r => r.Id)
                     .Select(r => new { r.RetentionWindowUnit, r.RetentionWindowCount })
-                    .FirstOrDefault()
+                    .FirstOrDefault(),
+                HasPending = c.Participants
+                    .Any(p => p.Results.Any(r => r.Status == RetentionCleanupResultStatus.Pending)),
+                HasCompleted = c.Participants
+                    .Any(p => p.Results.Any(r => r.Status == RetentionCleanupResultStatus.Completed)),
+                HasFailed = c.Participants
+                    .Any(p => p.Results.Any(r => r.Status == RetentionCleanupResultStatus.Failed))
             })
             .ToListAsync(cancellationToken);
-
-        var statuses = (await _context.RetentionCleanupResult
-                .AsNoTracking()
-                .Where(r => runIds.Contains(r.RetentionCleanupParticipant.RetentionCleanup.RunId))
-                .Select(r => new { r.RetentionCleanupParticipant.RetentionCleanupId, r.Status })
-                .Distinct()
-                .ToListAsync(cancellationToken))
-            .ToLookup(r => r.RetentionCleanupId, r => r.Status);
 
         return cleanups
             .Select(c => new CleanupRow(c.Cleanup.Id,
@@ -184,7 +183,7 @@ public class RetentionRunQuery : IRetentionRunQuery
                                         c.Cleanup.CompletedDateTime,
                                         c.ReportCount,
                                         FormatWindow(c.Window?.RetentionWindowUnit, c.Window?.RetentionWindowCount),
-                                        statuses[c.Cleanup.Id].ToList()))
+                                        StatusesPresent(c.HasPending, c.HasCompleted, c.HasFailed)))
             .ToLookup(c => c.RunId);
     }
 
@@ -232,7 +231,7 @@ public class RetentionRunQuery : IRetentionRunQuery
                           ServiceName = p.ServiceName,
                           Scope = p.Scope,
                           Status = RetentionCleanupRules.CalculateStatus(
-                              StatusesPresent(p.Pending, p.Completed, p.Failed)),
+                              StatusesPresent(p.Pending > 0, p.Completed > 0, p.Failed > 0)),
                           PendingCount = p.Pending,
                           CompletedCount = p.Completed,
                           FailedCount = p.Failed,
@@ -268,21 +267,21 @@ public class RetentionRunQuery : IRetentionRunQuery
         };
     }
 
-    private static List<RetentionCleanupResultStatus> StatusesPresent(int pending, int completed, int failed)
+    private static List<RetentionCleanupResultStatus> StatusesPresent(bool pending, bool completed, bool failed)
     {
         var statuses = new List<RetentionCleanupResultStatus>();
 
-        if (pending > 0)
+        if (pending)
         {
             statuses.Add(RetentionCleanupResultStatus.Pending);
         }
 
-        if (completed > 0)
+        if (completed)
         {
             statuses.Add(RetentionCleanupResultStatus.Completed);
         }
 
-        if (failed > 0)
+        if (failed)
         {
             statuses.Add(RetentionCleanupResultStatus.Failed);
         }

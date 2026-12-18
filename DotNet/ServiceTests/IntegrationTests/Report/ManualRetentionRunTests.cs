@@ -1,3 +1,4 @@
+using System.Data.Common;
 using LantanaGroup.Link.Report.Application.Interfaces;
 using LantanaGroup.Link.Report.Application.Options;
 using LantanaGroup.Link.Report.Data;
@@ -11,6 +12,7 @@ using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Retention;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -221,6 +223,34 @@ public class ManualRetentionRunTests
         Assert.Equal(RetentionCleanupStatus.Completed, run.Status);
         Assert.False(run.IsActive);
         Assert.Equal(now.AddMinutes(2), run.CompletedDateTime);
+    }
+
+    [Fact]
+    public async Task FindAsync_LastReplyArrivesBetweenItsQueries_DescribesOneMoment()
+    {
+        await SettleEarlierTestsAsync();
+        var now = Now(1646);
+        await SeedReportsAsync(1, now.AddDays(-2));
+        var publisher = new RecordingPublisher();
+        var result = await RequestAsync(now, publisher);
+        var request = Assert.Single(publisher.Published);
+        await ApplyAsync(request, "Report", now.AddMinutes(1), RetentionResultStatus.Completed);
+        var lastReply = new BeforeSecondQuery(
+            () => ApplyAsync(request, "MeasureEval", now.AddMinutes(2), RetentionResultStatus.Completed));
+        using var scope = _scopeFactory.CreateScope();
+        await using var context = new ReportDbContext(new DbContextOptionsBuilder<ReportDbContext>()
+            .UseSqlServer(Context(scope).Database.GetConnectionString())
+            .AddInterceptors(lastReply)
+            .Options);
+
+        var run = await new RetentionRunQuery(context).FindAsync(result.Run!.RunId);
+
+        Assert.True(lastReply.HasRun);
+        Assert.NotNull(run);
+        Assert.Equal(RetentionCleanupStatus.InProgress, Assert.Single(run.Cleanups).Status);
+        Assert.Equal(RetentionCleanupStatus.InProgress, run.Status);
+        Assert.True(run.IsActive);
+        Assert.Null(run.CompletedDateTime);
     }
 
     [Fact]
@@ -454,6 +484,37 @@ public class ManualRetentionRunTests
         await Context(scope).ReportSchedule
             .Where(r => ids.Contains(r.Id))
             .ExecuteDeleteAsync();
+    }
+
+    /// <summary>
+    /// Runs an action just before a context's second query.
+    /// </summary>
+    private sealed class BeforeSecondQuery : DbCommandInterceptor
+    {
+        private readonly Func<Task> _action;
+        private int _queries;
+
+        public BeforeSecondQuery(Func<Task> action)
+        {
+            _action = action;
+        }
+
+        public bool HasRun { get; private set; }
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command,
+            CommandEventData eventData,
+            InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (++_queries == 2)
+            {
+                await _action();
+                HasRun = true;
+            }
+
+            return result;
+        }
     }
 
     private sealed class RecordingPublisher : IRetentionCheckRequestedPublisher

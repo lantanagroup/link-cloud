@@ -170,10 +170,10 @@ services to delete anything. It differs from a scheduled run in these ways:
 | At least one cleanup was requested | `201`, with the run's address in `Location`, its cutoff and its counts. |
 | No report was eligible | `200` with zero counts and a null `runId`. Nothing is recorded. |
 | The window is invalid | `400`. |
-| Another run is in progress | `409`, with `activeRunId` and `activeRunStartedDateTime`. |
+| Another run is in progress | `409`. `activeRunId` and `activeRunStartedDateTime` name it, and are left out when it has not recorded a cleanup yet. |
 | The retention settings are invalid | `500` with the errors. Nothing is recorded. |
 | `Retention:Participants` is invalid | `500` with the errors. The run is in the history as `Failed`. |
-| Publishing fails | `500`. What is left behind is the same as for a scheduled run. |
+| Publishing fails | `500`. What is left behind is the same as for a scheduled run. See *One run at a time* for what it blocks. |
 
 ### One run at a time
 
@@ -182,6 +182,11 @@ does not decide this: it becomes `Failed` or `Partial` at the first failure, whi
 So one service that never replies blocks every later manual run. That is deliberate, because it makes
 someone look at the stuck cleanup. It also means that every service in `Retention:Participants` must answer
 `RetentionCheckRequested`; a listed service that has no consumer blocks manual runs for good.
+
+A cleanup that was recorded but never published counts too, whether a scheduled or a manual run left it. No
+service has its request, so nobody will reply, and every manual run is refused until re-sending is built or
+someone repairs the cleanup by hand. It is not undone automatically, because Kafka can report a failure for a
+message it did deliver.
 
 `RetentionRunLock` makes the check and the run exclusive across Report instances. It is a SQL Server
 application lock, held for the whole run by a transaction on a connection of its own. A second request waits

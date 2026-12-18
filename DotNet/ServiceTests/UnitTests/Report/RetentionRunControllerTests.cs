@@ -238,6 +238,28 @@ public class RetentionRunControllerTests
     }
 
     [Fact]
+    public async Task GetById_KnownRun_ReturnsIt()
+    {
+        var run = new RetentionRunDetailModel
+        {
+            RunId = Guid.NewGuid(),
+            InitiatedBy = RetentionInitiatedBy.Manual,
+            InitiatedByUserName = "Pat Admin",
+            CutoffDateTime = DateTimeOffset.UnixEpoch,
+            Status = RetentionCleanupStatus.InProgress,
+            IsActive = true,
+            StartedDateTime = DateTimeOffset.UnixEpoch,
+            ReportCount = 1,
+            Cleanups = []
+        };
+        _query.Setup(q => q.FindAsync(run.RunId, It.IsAny<CancellationToken>())).ReturnsAsync(run);
+
+        var result = await CreateController().GetById(run.RunId.ToString(), CancellationToken.None);
+
+        Assert.Same(run, Assert.IsType<OkObjectResult>(result.Result).Value);
+    }
+
+    [Fact]
     public async Task GetById_UnknownRun_ReturnsNotFound()
     {
         var result = await CreateController().GetById(Guid.NewGuid().ToString(), CancellationToken.None);
