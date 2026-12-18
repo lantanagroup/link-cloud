@@ -121,4 +121,51 @@ public class LinkAutomationStartRulesTests
         rejectedStatus.Message.Should().Be(AutomationRunReader.SettingsRejectedMessage);
         rejected.Any(descriptor => descriptor.ServiceType == typeof(IAutomationRunManager)).Should().BeFalse();
     }
+
+    [Fact]
+    public void Engine_is_not_ready_when_named_EHR_systems_are_invalid()
+    {
+        static Dictionary<string, string?> Base() => new()
+        {
+            ["MongoDB:ConnectionString"] = "mongodb://localhost:27017",
+            ["MongoDB:DatabaseName"] = "botw-automation",
+            ["InternalBlobStorage:ConnectionString"] = "UseDevelopmentStorage=true",
+            ["InternalBlobStorage:BlobContainerName"] = "link-automation-ui",
+            ["KafkaConnection:BootstrapServers:0"] = "localhost:9094",
+            ["Loki:Url"] = "http://localhost:3100",
+            ["Loki:App"] = "link-cloud",
+            ["PipelineAbort:AllowInMemory"] = "true"
+        };
+
+        var duplicateDefaults = Base();
+        duplicateDefaults["Automation:EhrSystems:0:Name"] = "local";
+        duplicateDefaults["Automation:EhrSystems:0:FhirServerBase"] = "http://localhost:8080/fhir";
+        duplicateDefaults["Automation:EhrSystems:0:IsDefault"] = "true";
+        duplicateDefaults["Automation:EhrSystems:1:Name"] = "clinic";
+        duplicateDefaults["Automation:EhrSystems:1:FhirServerBase"] = "http://localhost:8081/fhir";
+        duplicateDefaults["Automation:EhrSystems:1:IsDefault"] = "true";
+
+        var services = new ServiceCollection();
+        var status = LinkAutomationEngine.Add(
+            services,
+            new ConfigurationBuilder().AddInMemoryCollection(duplicateDefaults).Build());
+
+        status.Ready.Should().BeFalse();
+        status.Message.Should().Contain("default");
+        services.Any(descriptor => descriptor.ServiceType == typeof(IAutomationRunManager)).Should().BeFalse();
+        services.Any(descriptor => descriptor.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)).Should().BeFalse();
+
+        var valid = Base();
+        valid["Automation:EhrSystems:0:Name"] = "local";
+        valid["Automation:EhrSystems:0:FhirServerBase"] = "http://localhost:8080/fhir";
+        valid["Automation:EhrSystems:0:IsDefault"] = "true";
+        valid["Automation:EhrSystems:1:Name"] = "clinic";
+        valid["Automation:EhrSystems:1:FhirServerBase"] = "http://localhost:8081/fhir";
+
+        var okServices = new ServiceCollection();
+        var okStatus = LinkAutomationEngine.Add(
+            okServices,
+            new ConfigurationBuilder().AddInMemoryCollection(valid).Build());
+        okStatus.Message.Should().NotContain("named EHR");
+    }
 }
