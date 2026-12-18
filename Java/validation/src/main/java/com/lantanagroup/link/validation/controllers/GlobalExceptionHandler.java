@@ -11,6 +11,7 @@ import com.lantanagroup.link.validation.exceptions.RubricInUseException;
 import com.lantanagroup.link.validation.exceptions.RubricLifecycleException;
 import com.lantanagroup.link.validation.exceptions.RubricNotFoundException;
 import com.lantanagroup.link.validation.exceptions.RubricPreconditionFailedException;
+import com.lantanagroup.link.validation.exceptions.RubricSampleUnavailableException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionConflictException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import org.slf4j.Logger;
@@ -54,6 +55,12 @@ public class GlobalExceptionHandler extends ApiExceptionHandler {
     public ResponseEntity<Object> handleConflict(RuntimeException ex) {
         logger.warn("Rubric lifecycle conflict: {}", LogUtils.sanitize(ex.getMessage()));
         return ApiProblems.response(HttpStatus.CONFLICT, ex.getMessage(), null);
+    }
+
+    @ExceptionHandler(RubricSampleUnavailableException.class)
+    public ResponseEntity<Object> handleSampleUnavailable(RubricSampleUnavailableException ex) {
+        logger.warn("The rubric sample was asked for and is not available: {}", LogUtils.sanitize(ex.getMessage()));
+        return ApiProblems.response(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), null);
     }
 
     @ExceptionHandler(RubricPreconditionFailedException.class)
