@@ -51,12 +51,21 @@ export const failedRun: IRetentionRun = {
   ...completedRun,
   runId: '55555555-5555-4555-8555-555555555555',
   status: 'Failed',
-  window: null,
   completedDateTime: null
 };
 
+/** A cleanup of one chosen report, the only kind of run without a window. */
+export const singleReportRun: IRetentionRun = {
+  ...completedRun,
+  runId: '99999999-9999-4999-8999-999999999999',
+  initiatedBy: 'SingleReport',
+  initiatedByUserName: 'Test Admin',
+  window: null,
+  reportCount: 1
+};
+
 export const retentionRuns: IRetentionRun[] =
-  [inProgressRun, completedRun, activePartialRun, partialRun, failedRun];
+  [inProgressRun, completedRun, activePartialRun, partialRun, failedRun, singleReportRun];
 
 export function pagedRetentionRuns(records = retentionRuns, totalCount = records.length): IPagedRetentionRuns {
   return {
@@ -111,34 +120,49 @@ export const partialRunDetail: IRetentionRunDetail = {
   }]
 };
 
-/** The detail of `activePartialRun`: two cleanups, where MeasureEval still works on the second one. */
+/**
+ * The detail of `activePartialRun`: the first cleanup is over and failed. In the second one, MeasureEval failed
+ * one report and still works on the other.
+ */
 export const severalCleanupsDetail: IRetentionRunDetail = {
   ...activePartialRun,
   cleanups: [
     {
       ...partialRunDetail.cleanups[0],
+      status: 'Failed',
+      reportCount: 1,
       services: [retentionService({
         serviceName: 'Audit',
         scope: 'Cutoff',
         status: 'Failed',
         completedCount: 0,
         failedCount: 1,
+        recordsAffected: 0,
         failures: [{ reportScheduleId: null, facilityId: null, errorMessage: null }]
       })]
     },
     {
       ...partialRunDetail.cleanups[0],
       retentionCleanupId: '88888888-8888-4888-8888-888888888888',
-      status: 'InProgress',
-      reportCount: 1,
-      services: [retentionService({
-        serviceName: 'MeasureEval',
-        status: 'InProgress',
-        pendingCount: 1,
-        completedCount: 0,
-        recordsAffected: 0,
-        completedDateTime: null
-      })]
+      status: 'Partial',
+      reportCount: 2,
+      services: [
+        retentionService({ completedCount: 2 }),
+        retentionService({
+          serviceName: 'MeasureEval',
+          status: 'Failed',
+          pendingCount: 1,
+          completedCount: 0,
+          failedCount: 1,
+          recordsAffected: 0,
+          completedDateTime: null,
+          failures: [{
+            reportScheduleId: FAILED_REPORT,
+            facilityId: FAILED_FACILITY,
+            errorMessage: 'The evaluation results could not be deleted.'
+          }]
+        })
+      ]
     }
   ]
 };

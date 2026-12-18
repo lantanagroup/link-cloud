@@ -11,7 +11,8 @@ import {
   partialRun,
   partialRunDetail,
   retentionRuns,
-  severalCleanupsDetail
+  severalCleanupsDetail,
+  singleReportRun
 } from '../fixtures/retention-runs';
 
 const RUNS = '/api/retention-runs';
@@ -81,8 +82,18 @@ test.describe('history', () => {
     await expect(partial.locator('.retention-run-status-partial fa-icon')).toBeVisible();
     await expect(partial).not.toContainText('still running');
 
-    await expect(failed.locator('td').nth(2)).toHaveText('Not recorded');
     await expect(failed.locator('.retention-run-status-failed fa-icon')).toBeVisible();
+  });
+
+  test('says that no window applies to a run for one report', async ({ page, api }) => {
+    api.mock(`GET ${RUNS}`, pagedRetentionRuns([singleReportRun]));
+    const retention = new RetentionCleanupPage(page);
+    await retention.goto();
+
+    const cells = retention.rows.first().locator('td');
+
+    await expect(cells.nth(2)).toHaveText('Not applicable');
+    await expect(cells.nth(3)).toContainText('Single report by Test Admin');
   });
 
   test('asks for the next page, and Refresh asks for the same page again', async ({ page, api }) => {
@@ -167,11 +178,27 @@ test.describe('one run', () => {
 
     await expect(retention.summary).toContainText('still running');
     await expect(retention.cleanups).toHaveCount(2);
-    await expect(retention.cleanups.nth(0)).toContainText('Cleanup 1 of 2');
-    await expect(retention.cleanups.nth(0)).toContainText('Whole cleanup: No error message was recorded.');
-    await expect(retention.cleanups.nth(1)).toContainText('Cleanup 2 of 2');
-    await expect(retention.cleanups.nth(1)).toContainText('MeasureEval');
-    await expect(retention.cleanups.nth(1)).toContainText('Waiting');
+    const [first, second] = [retention.cleanups.nth(0), retention.cleanups.nth(1)];
+
+    await expect(first.locator('.cleanup-heading')).toHaveText(/Cleanup 1 of 2\s*Failed\s*Reports: 1/);
+    await expect(first).not.toContainText('still running');
+    await expect(first).toContainText('Whole cleanup: No error message was recorded.');
+
+    await expect(second.locator('.cleanup-heading'))
+      .toHaveText(/Cleanup 2 of 2\s*Partly failed\s*still running\s*Reports: 2/);
+    const [report, measureEval] = [0, 1].map(index => second.getByTestId('retention-service').nth(index));
+    await expect(report).not.toContainText('still running');
+    await expect(measureEval.locator('td').nth(1)).toHaveText(/Failed\s*still running/);
+    await expect(measureEval.locator('td').last()).toHaveText('Waiting');
+  });
+
+  test('marks a service that replies once for the whole cleanup', async ({ page, api }) => {
+    api.mock(`GET ${RUNS}/${severalCleanupsDetail.runId}`, severalCleanupsDetail);
+    const retention = new RetentionCleanupPage(page);
+    await retention.gotoRun(severalCleanupsDetail.runId);
+
+    await expect(retention.services.filter({ hasText: 'replies once per cleanup' })).toHaveCount(1);
+    await expect(retention.services.filter({ hasText: 'Audit' })).toContainText('replies once per cleanup');
   });
 
   test('shows the reason when no service was asked', async ({ page, api }) => {
