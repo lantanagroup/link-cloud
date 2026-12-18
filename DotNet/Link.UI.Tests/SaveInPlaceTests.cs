@@ -176,7 +176,7 @@ public class SaveInPlaceTests
         var plan = File.ReadAllText(RepoFile("DotNet/Link.UI/Views/Shared/_FhirQueryEditor.cshtml"));
         plan.Should().Contain("id=\"queryPlanCount\"");
         plan.Should().Contain("data-plan-type=");
-        plan.Should().NotContain("id=\"queryPlanType\"");
+        plan.Should().Contain("id=\"queryPlanType\"");
         plan.Should().NotContain("asp-route-planType=\"@planType\"");
 
         var facility = File.ReadAllText(RepoFile("DotNet/Link.UI/Views/Tenants/Facility.cshtml"));

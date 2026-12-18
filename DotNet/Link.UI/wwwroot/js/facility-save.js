@@ -392,7 +392,8 @@
 
     function withPlanType(url) {
         var select = document.getElementById("queryPlanType");
-        if (select && select.value) url.searchParams.set("planType", select.value);
+        // A link that names its own plan type (Edit on a saved plan) keeps it.
+        if (select && select.value && !url.searchParams.has("planType")) url.searchParams.set("planType", select.value);
         return url;
     }
 
@@ -586,6 +587,13 @@
             var form = editor.querySelector("form[data-facility-action='SaveQueryPlan']");
             if (form && form.getAttribute("data-plan-armed") !== "1") {
                 form.setAttribute("data-plan-armed", "1");
+                ["input", "change"].forEach(function (name) {
+                    form.addEventListener(name, function () { form.setAttribute("data-plan-edited", "1"); });
+                });
+                form.addEventListener("click", function (event) {
+                    var button = event.target && event.target.closest ? event.target.closest("button") : null;
+                    if (button && button.type !== "submit") form.setAttribute("data-plan-edited", "1");
+                });
                 form.setAttribute("data-facility-force", "true");
                 form.setAttribute("data-facility-dirty", "true");
                 refreshFlag();
@@ -811,7 +819,12 @@
                     else select.setAttribute("data-current", next);
                 });
             };
-            if (sectionDirty(item)) {
+            // A new plan is armed for saving as soon as it opens. Until something in it
+            // is edited, switching its type loses nothing, so only ask after a real edit.
+            var armed = item.querySelector("#queryPlanEditor[data-plan-edit='add'] form[data-plan-armed='1']");
+            var armedUntouched = !!armed && armed.getAttribute("data-plan-edited") !== "1"
+                && item.querySelectorAll("[data-facility-dirty='true'], [data-facility-force='true']").length === 1;
+            if (sectionDirty(item) && !armedUntouched) {
                 select.value = previous;
                 if (!window.luHoldConfirm) return;
                 window.luHoldConfirm.ask(select, "Switch query plan", "This query plan has unsaved changes. Switch type without saving?", ["Edits in this query plan are lost."], function () {
