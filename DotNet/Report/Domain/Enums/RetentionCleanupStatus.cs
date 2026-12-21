@@ -1,9 +1,12 @@
+using System.Text.Json.Serialization;
+
 namespace LantanaGroup.Link.Report.Domain.Enums;
 
 /// <summary>
 /// The overall status of one retention cleanup, recalculated from its participant results on every reply.
 /// Stored by Report and never sent on Kafka.
 /// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum RetentionCleanupStatus
 {
     /// <summary>

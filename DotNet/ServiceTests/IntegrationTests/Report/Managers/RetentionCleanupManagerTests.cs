@@ -58,10 +58,10 @@ public class RetentionCleanupManagerTests
         Assert.Equal(2, cleanup.Reports.Count);
         Assert.All(cleanup.Reports, r => Assert.Equal(RetentionWindowUnit.Months, r.RetentionWindowUnit));
 
-        Assert.Equal(["DataAcquisition", "MeasureEval", "Report", "Validation"],
+        Assert.Equal(["MeasureEval", "Report", "Validation"],
                      cleanup.Participants.Select(p => p.ServiceName).Order());
         var results = cleanup.Participants.SelectMany(p => p.Results).ToList();
-        Assert.Equal(8, results.Count);
+        Assert.Equal(6, results.Count);
         Assert.All(results, r =>
         {
             Assert.Equal(RetentionCleanupResultStatus.Pending, r.Status);
@@ -212,8 +212,8 @@ public class RetentionCleanupManagerTests
         using (var scope = _scopeFactory.CreateScope())
         {
             var manager = CreateManager(scope, DefaultParticipants());
-            Assert.Equal(4, await manager.RecordSentAsync(cleanupId, firstSend));
-            Assert.Equal(4, await manager.RecordSentAsync(cleanupId, secondSend));
+            Assert.Equal(3, await manager.RecordSentAsync(cleanupId, firstSend));
+            Assert.Equal(3, await manager.RecordSentAsync(cleanupId, secondSend));
         }
 
         var results = (await LoadCleanupAsync(cleanupId)).Participants.SelectMany(p => p.Results).ToList();
@@ -235,12 +235,12 @@ public class RetentionCleanupManagerTests
         using (var scope = _scopeFactory.CreateScope())
         {
             var manager = CreateManager(scope, DefaultParticipants());
-            Assert.Equal(4, await manager.RecordSentAsync(cleanupId, sentDateTime));
+            Assert.Equal(3, await manager.RecordSentAsync(cleanupId, sentDateTime));
             Assert.Equal(0, await manager.RecordSentAsync(cleanupId, sentDateTime));
         }
 
         var results = (await LoadCleanupAsync(cleanupId)).Participants.SelectMany(p => p.Results).ToList();
-        Assert.Equal(4, results.Count);
+        Assert.Equal(3, results.Count);
         Assert.All(results, r =>
         {
             Assert.Equal(1, r.SendCount);
@@ -317,7 +317,7 @@ public class RetentionCleanupManagerTests
         var cleanupId = (await CreateAsync(ScheduledRequest(first, second), DefaultParticipants()))
             .RetentionCleanupId!.Value;
 
-        foreach (var service in new[] { "Report", "MeasureEval", "Validation", "DataAcquisition" })
+        foreach (var service in new[] { "Report", "MeasureEval", "Validation" })
         {
             Assert.Equal(RetentionCompletionOutcome.Applied,
                          await ApplyAsync(cleanupId, ReportCompletion(cleanupId, service, Completed(first, 4),
@@ -562,7 +562,7 @@ public class RetentionCleanupManagerTests
             .RetentionCleanupId!.Value;
         var replies = reports.Select(id => Completed(id, 1)).ToArray();
 
-        await Task.WhenAll(new[] { "Report", "MeasureEval", "Validation", "DataAcquisition" }
+        await Task.WhenAll(new[] { "Report", "MeasureEval", "Validation" }
             .Select(service => ApplyAsync(cleanupId, ReportCompletion(cleanupId, service, replies))));
 
         Assert.Equal(RetentionCleanupStatus.Completed, (await LoadCleanupAsync(cleanupId)).Status);

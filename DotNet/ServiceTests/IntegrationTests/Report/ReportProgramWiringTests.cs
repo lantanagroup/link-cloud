@@ -78,6 +78,18 @@ public class ReportProgramWiringTests
     }
 
     [Fact]
+    public void Program_Registers_WhatTheRetentionControllersNeed()
+    {
+        var services = CaptureReportServices();
+
+        Assert.Contains(services, d => d.ServiceType == typeof(IManualRetentionRun));
+        Assert.Contains(services, d => d.ServiceType == typeof(IRetentionRunQuery));
+        Assert.Contains(services, d => d.ServiceType == typeof(IRetentionRunLock));
+        Assert.Contains(services, d => d.ServiceType == typeof(IRetentionCleanupRequester));
+        Assert.Contains(services, d => d.ServiceType == typeof(RetentionCheckSettings));
+    }
+
+    [Fact]
     public void Program_Registers_RollupHostedServiceBeforeRetryScheduleService()
     {
         var hostedServices = CaptureReportServices()

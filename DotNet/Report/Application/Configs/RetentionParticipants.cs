@@ -30,15 +30,15 @@ public sealed class RetentionParticipants
     }
 
     /// <summary>
-    /// The list used when <c>Retention:Participants</c> is not set: Report, MeasureEval, Validation and
-    /// DataAcquisition, all report-scoped.
+    /// The list used when <c>Retention:Participants</c> is not set: Report, MeasureEval and Validation,
+    /// all report-scoped. DataAcquisition is left out because it does not answer the request yet, and a listed
+    /// service that never answers keeps every cleanup open.
     /// </summary>
     public static IReadOnlyList<RetentionParticipant> Default { get; } =
     [
         new(ReportConstants.RetentionParticipantServiceName, RetentionParticipantScope.Report),
         new("MeasureEval", RetentionParticipantScope.Report),
-        new("Validation", RetentionParticipantScope.Report),
-        new("DataAcquisition", RetentionParticipantScope.Report)
+        new("Validation", RetentionParticipantScope.Report)
     ];
 
     /// <summary>
