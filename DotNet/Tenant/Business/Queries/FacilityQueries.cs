@@ -212,6 +212,7 @@ namespace LantanaGroup.Link.Tenant.Business.Queries
                 {
                     FacilityId = facility.FacilityId,
                     IsTest = facility.IsTest,
+                    IsDeleted = facility.IsDeleted,
                     NhsnOrgId = facility.NhsnOrgId,
                     FacilityName = facility.FacilityName
                 })
