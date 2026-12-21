@@ -12,6 +12,7 @@ import com.lantanagroup.link.validation.exceptions.RubricVersionConflictExceptio
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
+import com.lantanagroup.link.validation.services.RubricCheckTestService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
 import org.junit.jupiter.api.DisplayName;
@@ -21,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -36,6 +38,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -63,6 +66,9 @@ class RubricControllerTest {
 
     @MockBean
     private RubricSampleService samples;
+
+    @MockBean
+    private RubricCheckTestService checkTests;
 
     private static final String BASE = "/api/validation/rubrics";
 
@@ -158,6 +164,24 @@ class RubricControllerTest {
                     .andExpect(header().string("Location", containsString("/piqi.core/versions/1.0.0")))
                     .andExpect(jsonPath("$.data.status").value("DRAFT"))
                     .andExpect(jsonPath("$.data.semver").value("1.0.0"));
+        }
+
+        @Test
+        @DisplayName("save chosen as a database deadlock victim (a save and a publish of one draft at once) -> 409 "
+                + "asking to retry, not 500, and the SQL is not shown")
+        void register_deadlockVictim() throws Exception {
+            when(registry.registerVersion(any(), any(), any())).thenThrow(new CannotAcquireLockException(
+                    "update rubric_version set checksum=? where rubric_version_id=?", new RuntimeException("deadlocked")));
+
+            mockMvc.perform(post(BASE + "/piqi.core/versions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(validPayload("piqi.core", "1.0.0")))
+                    .andExpect(status().isConflict())
+                    .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .andExpect(jsonPath("$.status").value(409))
+                    .andExpect(jsonPath("$.detail").value(GlobalExceptionHandler.RUBRIC_CONCURRENT_CHANGE))
+                    .andExpect(jsonPath("$.traceId").isNotEmpty())
+                    .andExpect(content().string(not(containsString("rubric_version"))));
         }
 
         @Test
@@ -530,6 +554,19 @@ class RubricControllerTest {
                     .thenThrow(new RubricLifecycleException("piqi.core", "1.0.0",
                             RubricVersionStatus.PUBLISHED, "publish"));
             expectStatus(post(BASE + "/piqi.core/versions/1.0.0/$publish"), 409);
+        }
+
+        @Test
+        @DisplayName("publish chosen as a database deadlock victim -> 409 asking to retry, not 500")
+        void publish_deadlockVictim() throws Exception {
+            when(registry.publish(any(), any(), any())).thenThrow(new CannotAcquireLockException(
+                    "update rubric_version set status=? where rubric_version_id=?", new RuntimeException("deadlocked")));
+
+            mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$publish"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.status").value(409))
+                    .andExpect(jsonPath("$.detail").value(GlobalExceptionHandler.RUBRIC_CONCURRENT_CHANGE))
+                    .andExpect(content().string(not(containsString("rubric_version"))));
         }
 
         @Test

@@ -10,6 +10,8 @@ import {
   IRubricSearchRequest,
   IRubricSearchResult,
   IRubricSearchVersion,
+  IRubricListColumnSetting,
+  IRubricSettings,
   RubricDimension,
   RubricVersionStatus
 } from '../../../interfaces/validation/rubric.interface';
@@ -21,10 +23,10 @@ import { KpiCardComponent } from '../../core/kpi-card/kpi-card.component';
 import { SearchPopoverComponent } from '../../core/search-popover/search-popover.component';
 import { NewRubricPanelComponent } from '../new-rubric-panel/new-rubric-panel.component';
 import { openRubricHistory } from '../rubric-history-dialog/rubric-history-dialog.component';
-import { dimensionLabel, statusLabel } from '../rubric-display';
+import { statusLabel } from '../rubric-display';
+import { dimensionName } from '../rubric-v2-shared/settings-labels';
 import { openInEditor } from '../rubric-editor/rubric-editor-state';
 
-export const DIMENSIONS: RubricDimension[] = ['CONFORMANCE', 'TERMINOLOGY', 'COMPLETENESS', 'PLAUSIBILITY', 'CURRENCY'];
 export const STATUSES: RubricVersionStatus[] = ['DRAFT', 'PUBLISHED', 'RETIRED'];
 /** How long typing in the search waits before asking the API. */
 const SEARCH_DELAY_MS = 300;
@@ -43,23 +45,23 @@ export function rubricKpis(counts: IRubricSearchPage['statusCounts']): { label: 
 /** What a row's ⋯ menu can do. */
 export type RowAction = 'newVersion' | 'duplicate' | 'history' | 'compare';
 
-export type ListColumnKey = 'dimensions' | 'updated' | 'status' | 'owner' | 'created';
+/** A column the service lists in its settings (rubricListColumns), with the width in px it is comfortable at. */
+export type ListColumn = PickerColumn & IRubricListColumnSetting & { width: number };
 
-/** The columns that can be shown, each with the width in px it is comfortable at. */
-export const LIST_COLUMNS: (PickerColumn & { key: ListColumnKey; width: number })[] = [
-  { key: 'dimensions', label: 'Dimensions', width: 260 },
-  { key: 'updated', label: 'Updated on', width: 150 },
-  { key: 'status', label: 'Status', width: 170 },
-  { key: 'owner', label: 'Owner', width: 210 },
-  { key: 'created', label: 'Created on', width: 150 }
-];
-export const DEFAULT_LIST_COLUMNS: ListColumnKey[] = ['dimensions', 'updated', 'status'];
-const RUBRIC_COLUMN_WIDTH = 380;
-const ACTIONS_COLUMN_WIDTH = 160;
+/** Layout only: the service says which columns exist, not how wide they are. Unlisted columns get the default. */
+const COLUMN_WIDTHS: Record<string, number> = { dimensions: 260, status: 170, rubricOwner: 160 };
+const DEFAULT_COLUMN_WIDTH = 150;
+const RUBRIC_COLUMN_WIDTH = 320;
+const ACTIONS_COLUMN_WIDTH = 190;
 
-/** The search sorts on the rubric's id, title and last update only. */
-type SortKey = 'title' | 'updated';
-const SORT_FIELDS: Record<SortKey, string> = { title: 'rubricTitle', updated: 'updatedAt' };
+/** The columns the user may show or hide, in the service's order. */
+export function listColumns(settings: IRubricSettings | null | undefined): ListColumn[] {
+  return (settings?.rubricListColumns ?? []).filter(column => column.isOptional)
+    .map(column => ({ ...column, key: column.name, width: COLUMN_WIDTHS[column.name] ?? DEFAULT_COLUMN_WIDTH }));
+}
+
+/** A sortable column's name, which is also its sort field. */
+type SortKey = string;
 
 /** The search for one page: every filter, the paging and the sort go to the API. */
 export function searchRequest(page: number, size: number, search: string, statuses: RubricVersionStatus[],
@@ -70,7 +72,7 @@ export function searchRequest(page: number, size: number, search: string, status
     search: search.trim() || undefined,
     status: statuses.length ? statuses : undefined,
     dimension: dimensions.length ? dimensions : undefined,
-    sort: sort ? `${SORT_FIELDS[sort.key]},${sort.dir}` : undefined
+    sort: sort ? `${sort.key},${sort.dir}` : undefined
   };
 }
 
@@ -107,12 +109,13 @@ export function loadFonts(doc: Document, href = RUBRIC_V2_FONTS): void {
 })
 export class RubricListV2Component implements OnInit, OnDestroy {
   readonly pageSizes = [10, 25, 50];
-  readonly dimensionLabel = dimensionLabel;
-  readonly dimensionOptions: FilterOption[] = DIMENSIONS.map(value => ({ value, label: dimensionLabel(value) }));
+  /** The service's settings, fetched once for every rubric page (RubricService caches them). */
+  settings: IRubricSettings | null = null;
+  listColumns: ListColumn[] = [];
+  defaultColumns: string[] = [];
+  dimensionOptions: FilterOption[] = [];
   readonly statusOptions: FilterOption[] = STATUSES.map(value => ({ value, label: statusLabel(value) }));
   readonly statusText = statusText;
-  readonly listColumns = LIST_COLUMNS;
-  readonly defaultColumns = DEFAULT_LIST_COLUMNS;
 
   kpis = rubricKpis({});
   /** The rubrics of the current page, each with only the versions matching every filter. */
@@ -127,7 +130,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   statusFilter: RubricVersionStatus[] = [];
   dimensionFilter: RubricDimension[] = [];
   /** Keys of the optional columns shown, in order; kept only while the page is open. */
-  shownColumns: string[] = [...DEFAULT_LIST_COLUMNS];
+  shownColumns: string[] = [];
   newRubricOpen = false;
   /** Null is the default order: most recently updated first. */
   sort: { key: SortKey; dir: 'asc' | 'desc' } | null = null;
@@ -141,6 +144,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   duplicating: string | null = null;
 
   private request?: Subscription;
+  private settingsRequest?: Subscription;
   private searchTimer?: ReturnType<typeof setTimeout>;
   /** Each row's ⋯ menu, built once for what it depends on, so change detection does not rebuild every menu. */
   private readonly rowMenus = new Map<string, MenuSection<RowAction>[]>();
@@ -151,10 +155,20 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.settingsRequest = this.rubricService.getSettings().subscribe(settings => {
+      this.settings = settings;
+      this.listColumns = listColumns(settings);
+      // The service gives no default visibility, so every column it lists starts shown.
+      this.defaultColumns = this.listColumns.map(column => column.key);
+      this.shownColumns = [...this.defaultColumns];
+      this.dimensionOptions = (settings?.dimensionDetails ?? []).map(d => ({ value: d.code, label: d.label }));
+      this.changeDetector.markForCheck();
+    });
     this.load();
   }
 
   ngOnDestroy(): void {
+    this.settingsRequest?.unsubscribe();
     this.request?.unsubscribe();
     clearTimeout(this.searchTimer);
   }
@@ -187,8 +201,22 @@ export class RubricListV2Component implements OnInit, OnDestroy {
       });
   }
 
-  get columns(): typeof LIST_COLUMNS {
-    return this.shownColumns.map(key => LIST_COLUMNS.find(column => column.key === key)!).filter(Boolean);
+  get columns(): ListColumn[] {
+    return this.shownColumns.map(key => this.listColumns.find(column => column.key === key)!).filter(Boolean);
+  }
+
+  /** An always-shown column's label (the rubric, its actions) as the service names it. */
+  fixedLabel(name: string, fallback: string): string {
+    return this.settings?.rubricListColumns?.find(column => column.name === name)?.label ?? fallback;
+  }
+
+  dimensionLabel(dimension: RubricDimension): string {
+    return dimensionName(dimension, this.settings);
+  }
+
+  /** A column the template has no cell of its own for shows the row's field as it comes. */
+  fieldValue(row: object | undefined, name: string): unknown {
+    return (row as Record<string, unknown> | undefined)?.[name];
   }
 
   /** Each column's share of the table, so the table keeps the widths it would have at its minimum. */
@@ -317,7 +345,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
         this.openHistory(rubric, isRubricRow ? undefined : version.semver);
         break;
       case 'compare':
-        void this.router.navigate(['/rubrics', rubric.rubricId, 'compare'], { queryParams: { to: version.semver } });
+        void this.router.navigate(['/rubrics-v2', rubric.rubricId, 'compare'], { queryParams: { to: version.semver } });
         break;
     }
   }

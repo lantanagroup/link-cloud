@@ -19,6 +19,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -29,8 +30,11 @@ import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.HandlerMapping;
 
 import java.util.List;
 
@@ -39,6 +43,8 @@ import java.util.List;
 public class GlobalExceptionHandler extends ApiExceptionHandler {
     private static final Logger logger = LoggerFactory.getLogger(GlobalExceptionHandler.class);
     private static final String MISSING_BODY_MARKER = "Required request body is missing";
+    static final String RUBRIC_CONCURRENT_CHANGE =
+            "The rubric was changed by another request at the same time; read it again and retry";
 
     @ExceptionHandler({RubricNotFoundException.class, RubricVersionNotFoundException.class})
     public ResponseEntity<Object> handleNotFound(RuntimeException ex) {
@@ -55,6 +61,23 @@ public class GlobalExceptionHandler extends ApiExceptionHandler {
     public ResponseEntity<Object> handleConflict(RuntimeException ex) {
         logger.warn("Rubric lifecycle conflict: {}", LogUtils.sanitize(ex.getMessage()));
         return ApiProblems.response(HttpStatus.CONFLICT, ex.getMessage(), null);
+    }
+
+    /**
+     * A rubric write that the database stopped because another request held the same rows, as when a draft is saved
+     * and published at the same moment and the database picks the save as the deadlock victim. The losing
+     * transaction is rolled back, so nothing was changed: it is a conflict the caller can retry, not a server
+     * failure. Only the rubric APIs answer it this way; anywhere else it stays a 500.
+     */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    public ResponseEntity<Object> handleLockConflict(PessimisticLockingFailureException ex, WebRequest request) {
+        if (!(request.getAttribute(HandlerMapping.BEST_MATCHING_HANDLER_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST)
+                instanceof HandlerMethod handler && RubricController.class.isAssignableFrom(handler.getBeanType()))) {
+            return handleUnexpected(ex, request);
+        }
+        logger.warn("Rubric write lost a database lock conflict to another request: {}",
+                LogUtils.sanitize(ex.getMostSpecificCause().getMessage()));
+        return ApiProblems.response(HttpStatus.CONFLICT, RUBRIC_CONCURRENT_CHANGE, null);
     }
 
     @ExceptionHandler(RubricSampleUnavailableException.class)

@@ -36,6 +36,8 @@ export interface RubricComparison {
   removed: IRubricCheck[];
   /** Checks both have that differ, in the newer side's order. */
   changed: RubricCheckChange[];
+  /** Checks both have exactly alike, in the newer side's order. */
+  unchanged: IRubricCheck[];
   /** How many checks both have exactly alike. */
   unchangedCount: number;
   /** True when the checks both sides have run in a different order. */
@@ -80,7 +82,8 @@ function compareCheck(before: IRubricCheck, after: IRubricCheck): RubricChange[]
     ...change('Type', checkTypeLabel(before.type), checkTypeLabel(after.type)),
     ...change('Dimension', dimensionLabel(before.dimension), dimensionLabel(after.dimension)),
     ...change('Severity', severityLabel(before.severityOverride), severityLabel(after.severityOverride)),
-    ...change('Enabled', isCheckEnabled(before) ? 'Yes' : 'No', isCheckEnabled(after) ? 'Yes' : 'No')
+    ...change('Enabled', isCheckEnabled(before) ? 'Yes' : 'No', isCheckEnabled(after) ? 'Yes' : 'No'),
+    ...change('Weight', String(before.weight ?? ''), String(after.weight ?? ''))
   ];
 
   const beforeSettings = new Map(checkSettings(before).map(setting => [setting.key, setting.value]));
@@ -102,6 +105,10 @@ export function compareDefinitions(before: IRubricDefinition, after: IRubricDefi
     ...change('Owner', before.owner ?? '', after.owner ?? ''),
     ...change('Dimensions', list(before.dimensions?.map(dimensionLabel)), list(after.dimensions?.map(dimensionLabel))),
     ...change('Scoring', scoringLabel(before.scoringPolicy), scoringLabel(after.scoringPolicy)),
+    // numeric scoring only; empty on the other types
+    ...change('Acceptable at or above', String(before.scoringPolicy?.thresholds?.acceptable ?? ''), String(after.scoringPolicy?.thresholds?.acceptable ?? '')),
+    ...change('With warnings at or above', String(before.scoringPolicy?.thresholds?.acceptableWithWarnings ?? ''), String(after.scoringPolicy?.thresholds?.acceptableWithWarnings ?? '')),
+    ...change('Warning credit', String(before.scoringPolicy?.warningCredit ?? ''), String(after.scoringPolicy?.warningCredit ?? '')),
     ...change('Resource types', list(before.applicableContext?.fhirResources), list(after.applicableContext?.fhirResources)),
     ...change('Workflow tags', list(before.applicableContext?.workflowTags), list(after.applicableContext?.workflowTags))
   ];
@@ -113,7 +120,7 @@ export function compareDefinitions(before: IRubricDefinition, after: IRubricDefi
 
   const added: IRubricCheck[] = [];
   const changed: RubricCheckChange[] = [];
-  let unchangedCount = 0;
+  const unchanged: IRubricCheck[] = [];
   for (const check of afterChecks) {
     const earlier = beforeById.get(check.id);
     if (!earlier) {
@@ -124,7 +131,7 @@ export function compareDefinitions(before: IRubricDefinition, after: IRubricDefi
     if (changes.length > 0) {
       changed.push({ id: check.id, changes });
     } else {
-      unchangedCount++;
+      unchanged.push(check);
     }
   }
   const removed = beforeChecks.filter(check => !afterIds.has(check.id));
@@ -139,7 +146,8 @@ export function compareDefinitions(before: IRubricDefinition, after: IRubricDefi
     added,
     removed,
     changed,
-    unchangedCount,
+    unchanged,
+    unchangedCount: unchanged.length,
     reordered,
     identical: settings.length === 0 && added.length === 0 && removed.length === 0 && changed.length === 0 && !reordered
   };

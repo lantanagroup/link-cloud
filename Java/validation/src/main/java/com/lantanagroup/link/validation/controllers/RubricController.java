@@ -19,6 +19,8 @@ import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionExcept
 import com.lantanagroup.link.validation.exceptions.InvalidRubricRequestException;
 import com.lantanagroup.link.validation.exceptions.PayloadParseException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
+import com.lantanagroup.link.validation.models.CheckTestRequestDto;
+import com.lantanagroup.link.validation.models.CheckTestResultDto;
 import com.lantanagroup.link.validation.models.RubricDetailDto;
 import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
 import com.lantanagroup.link.validation.models.RubricLifecycleEventDto;
@@ -36,6 +38,8 @@ import com.lantanagroup.link.validation.records.PagedData;
 import com.lantanagroup.link.validation.records.RubricSavePrecondition;
 import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.records.RubricSearchResult;
+import com.lantanagroup.link.validation.services.RubricCheckTestService;
+import com.lantanagroup.link.validation.services.RubricDefinitionValidator;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
@@ -91,10 +95,13 @@ public class RubricController {
     // What the list can be sorted by. A sort on anything else is refused rather than passed to the query.
     private static final Set<String> SORTABLE = Set.of("rubricId", "title", "owner", "createdAt", "updatedAt");
     private static final String INVALID_SEARCH = "Invalid rubric search request";
+    // the message RubricDefinitionValidator.validateChecks gives, so every refusal of a test request reads alike
+    private static final String INVALID_CHECKS = RubricDefinitionValidator.INVALID_CHECKS;
 
     private final RubricRegistryService registry;
     private final RubricSettingsService settings;
     private final RubricSampleService samples;
+    private final RubricCheckTestService checkTests;
     private final ObjectMapper objectMapper;
     private final Validator validator;
     // Strict copies used only for request parsing: unknown payload keys are treated as typos,
@@ -108,12 +115,14 @@ public class RubricController {
     public RubricController(RubricRegistryService registry,
                             RubricSettingsService settings,
                             RubricSampleService samples,
+                            RubricCheckTestService checkTests,
                             ObjectMapper objectMapper,
                             Validator validator,
                             @Value("${link.rubric.max-payload-bytes:262144}") int maxPayloadBytes) {
         this.registry = registry;
         this.settings = settings;
         this.samples = samples;
+        this.checkTests = checkTests;
         this.objectMapper = objectMapper;
         this.validator = validator;
         this.maxPayloadBytes = maxPayloadBytes;
@@ -262,7 +271,7 @@ public class RubricController {
 
     @Operation(summary = "The sample input rubric checks are tried against: a patient FHIR Bundle, returned as stored. "
             + "Loaded when the service starts, from link.rubric.sample-path when that is set, otherwise from the bundled "
-            + "sample")
+            + "sample that link.rubric.sample-default names")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "304", description = "If-None-Match holds the ETag of the sample as it is now, so the caller's copy is current"),
@@ -282,6 +291,31 @@ public class RubricController {
         // a large bundle would hold several copies of it and could change how its numbers are written
         return ResponseEntity.ok().eTag(etag)
                 .body(ApiResponse.ok("Samples fetched successfully", new RawValue(sample.json())));
+    }
+
+    @Operation(summary = "Try checks against the sample ($samples) without a rubric and return each check's result. "
+            + "The checks follow the rules of a rubric's checks and run exactly as in a rubric evaluation, category "
+            + "override included. Nothing is saved and nothing counts as a dry run. Disabled checks are not run")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "The body is not "
+                    + "valid JSON or is too large, there are no checks or more than maxChecks, or a check breaks a rule "
+                    + "(errors lists each one). Nothing is run"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "500", description = "The sample is "
+                    + "not available or is not FHIR that can be parsed, or another server failure")
+    })
+    @PostMapping(value = "/$test-checks", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<ApiResponse<CheckTestResultDto>> testChecks(
+            @RequestBody String rawBody,
+            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId) {
+        requireWithinPayloadLimit(rawBody);
+        CheckTestRequestDto request = parseStrictly(rawBody, false, CheckTestRequestDto.class, "request", INVALID_CHECKS);
+        // a body of just null reads as no request: it has no checks, which the checks' own rules refuse
+        if (request != null) {
+            validateBean(request, INVALID_CHECKS);
+        }
+        return ResponseEntity.ok(ApiResponse.ok("Checks tested",
+                checkTests.test(request != null ? request.getChecks() : null, correlationId)));
     }
 
     // True when the If-None-Match header names the current ETag: any of the tags it lists, as a strong or weak tag or
@@ -412,10 +446,7 @@ public class RubricController {
     public ResponseEntity<ApiResponse<RubricValidationResultDto>> validateDefinition(
             @RequestBody String rawBody,
             @RequestHeader(value = HttpHeaders.CONTENT_TYPE, required = false) String contentType) {
-        if (utf8ByteLength(rawBody) > maxPayloadBytes) {
-            throw new PayloadParseException(
-                    "Rubric payload exceeds maximum size of " + maxPayloadBytes + " bytes", null);
-        }
+        requireWithinPayloadLimit(rawBody);
 
         RubricVersionPayloadDto payload;
         try {
@@ -475,12 +506,7 @@ public class RubricController {
             @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch,
             Principal principal) {
-        // Secondary safeguard behind RubricPayloadLimitConfig for chunked requests
-        // without a Content-Length header.
-        if (utf8ByteLength(rawBody) > maxPayloadBytes) {
-            throw new PayloadParseException(
-                    "Rubric payload exceeds maximum size of " + maxPayloadBytes + " bytes", null);
-        }
+        requireWithinPayloadLimit(rawBody);
         RubricVersionPayloadDto payload = parsePayload(rawBody, isYaml(contentType));
         validatePayload(payload);
         if (!rubricId.equals(payload.getId())) {
@@ -519,6 +545,14 @@ public class RubricController {
         return new RubricSavePrecondition(expected, mustNotExist);
     }
 
+    // Secondary safeguard behind RubricPayloadLimitConfig for chunked requests without a Content-Length header.
+    private void requireWithinPayloadLimit(String rawBody) {
+        if (utf8ByteLength(rawBody) > maxPayloadBytes) {
+            throw new PayloadParseException(
+                    "Rubric payload exceeds maximum size of " + maxPayloadBytes + " bytes", null);
+        }
+    }
+
     // counts UTF-8 bytes without materializing a full byte-array copy of the body
     private static long utf8ByteLength(String s) {
         long bytes = 0;
@@ -541,17 +575,27 @@ public class RubricController {
     }
 
     private RubricVersionPayloadDto parsePayload(String rawBody, boolean isYaml) {
+        return parseStrictly(rawBody, isYaml, RubricVersionPayloadDto.class, "rubric payload", "Invalid rubric definition");
+    }
+
+    /**
+     * Reads a request body strictly: a key that is not part of the contract is a 400 listing it, a body that is not
+     * well-formed a 400 saying so.
+     *
+     * @param what    what the body is, for the message when it is not well-formed
+     * @param invalid the message when it has an unknown key
+     */
+    private <T> T parseStrictly(String rawBody, boolean isYaml, Class<T> type, String what, String invalid) {
         try {
             return isYaml
-                    ? strictYamlMapper.readValue(rawBody, RubricVersionPayloadDto.class)
-                    : strictJsonMapper.readValue(rawBody, RubricVersionPayloadDto.class);
+                    ? strictYamlMapper.readValue(rawBody, type)
+                    : strictJsonMapper.readValue(rawBody, type);
         } catch (UnrecognizedPropertyException e) {
-            // The document is well-formed, but the key is not part of the contract, so return a 400 with an errors list.
-            throw new InvalidRubricDefinitionException("Invalid rubric definition",
+            throw new InvalidRubricDefinitionException(invalid,
                     List.of(pathOf(e) + ": unknown property '" + e.getPropertyName() + "'"));
         } catch (JacksonException e) {
             throw new PayloadParseException(
-                    "Malformed " + (isYaml ? "YAML" : "JSON") + " rubric payload: " + e.getOriginalMessage(), e);
+                    "Malformed " + (isYaml ? "YAML" : "JSON") + " " + what + ": " + e.getOriginalMessage(), e);
         }
     }
 
@@ -571,13 +615,17 @@ public class RubricController {
 
     // Manual binding (raw String body) bypasses @Valid, so run bean validation explicitly.
     private void validatePayload(RubricVersionPayloadDto payload) {
-        var violations = validator.validate(payload);
+        validateBean(payload, "Invalid rubric definition");
+    }
+
+    private void validateBean(Object body, String invalid) {
+        var violations = validator.validate(body);
         if (!violations.isEmpty()) {
             List<String> errors = violations.stream()
                     .map(v -> v.getPropertyPath() + ": " + v.getMessage())
                     .sorted()
                     .toList();
-            throw new InvalidRubricDefinitionException("Invalid rubric definition", errors);
+            throw new InvalidRubricDefinitionException(invalid, errors);
         }
     }
 

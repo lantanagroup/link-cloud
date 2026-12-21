@@ -56,6 +56,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Service
@@ -64,8 +65,8 @@ public class RubricRegistryService {
 
     private static final Logger logger = LoggerFactory.getLogger(RubricRegistryService.class);
 
-    private static final java.util.regex.Pattern RUBRIC_ID = java.util.regex.Pattern.compile(RubricVersionPayloadDto.ID_PATTERN);
-    private static final java.util.regex.Pattern SEMVER = java.util.regex.Pattern.compile(RubricVersionPayloadDto.SEMVER_PATTERN);
+    private static final Pattern RUBRIC_ID = Pattern.compile(RubricVersionPayloadDto.ID_PATTERN);
+    private static final Pattern SEMVER = Pattern.compile(RubricVersionPayloadDto.SEMVER_PATTERN);
 
     private final RubricRepository rubricRepository;
     private final RubricVersionRepository rubricVersionRepository;
@@ -191,17 +192,7 @@ public class RubricRegistryService {
 
         List<RubricCheck> checks = new ArrayList<>();
         for (CheckDto c : payload.getChecks()) {
-            checks.add(RubricCheck.builder()
-                    .rubricVersionId(version.getRubricVersionId())
-                    .checkLocalId(c.getId())
-                    .type(c.getType())
-                    .dimension(c.getDimension())
-                    .parametersJson(writeJson(c.getParameters()))
-                    .severityOverride(c.getSeverityOverride())
-                    .ordinal(c.getOrdinal())
-                    .enabled(c.isEnabled())
-                    .weight(c.getWeight() != null ? c.getWeight().intValueExact() : null)
-                    .build());
+            checks.add(c.toCheck(version.getRubricVersionId(), writeJson(c.getParameters())));
         }
         rubricCheckRepository.saveAll(checks);
         // a draft re-register replaces the definition and checks in place, so drop any

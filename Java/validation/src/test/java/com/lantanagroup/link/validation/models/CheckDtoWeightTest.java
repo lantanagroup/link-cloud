@@ -45,6 +45,18 @@ class CheckDtoWeightTest {
     }
 
     @Test
+    @DisplayName("a check converted for saving keeps its weight; none stays none")
+    void toCheck_keepsWeight() {
+        CheckDto weighted = CheckDto.builder().id("a").type(CheckType.FHIRPATH).dimension(PiqiDimension.CONFORMANCE)
+                .severityOverride(Severity.ERROR).weight(new BigDecimal("7")).build();
+        CheckDto unweighted = CheckDto.builder().id("b").type(CheckType.FHIRPATH).dimension(PiqiDimension.CONFORMANCE)
+                .severityOverride(Severity.ERROR).build();
+
+        assertThat(weighted.toCheck(1L, null).getWeight()).isEqualTo(7);
+        assertThat(unweighted.toCheck(1L, null).getWeight()).isNull();
+    }
+
+    @Test
     @DisplayName("the strict YAML mapper reads weight, keeping a fractional one for the validator to reject")
     void yaml_readsWeight() throws Exception {
         YAMLMapper yaml = new YAMLMapper();
@@ -67,7 +79,7 @@ class CheckDtoWeightTest {
 
         RubricCheck unweighted = RubricCheck.builder().checkId(2L).rubricVersionId(1L).checkLocalId("b")
                 .type(CheckType.FHIRPATH).dimension(PiqiDimension.CONFORMANCE).enabled(true).build();
-        RubricVersionDetailDto detail = RubricVersionDetailDto.from(version, List.of(stored, unweighted), JSON);
+        RubricVersionDetailDto detail = RubricVersionDetailDto.from(version, null, List.of(stored, unweighted), JSON);
         assertThat(detail.getChecks().get(0).getWeight()).isEqualTo(new BigDecimal(7));
         assertThat(detail.getChecks().get(1).getWeight()).isNull();
     }

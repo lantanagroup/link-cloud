@@ -119,8 +119,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
         this.copyToClipboard();
         return;
       case 'compare':
-        // the V2 compare page comes later; the current one is used until then
-        void this.router.navigate(['/rubrics', version.rubricId, 'compare']);
+        void this.router.navigate(['/rubrics-v2', version.rubricId, 'compare'], { queryParams: { to: version.semver } });
         return;
       case 'history':
         // the list page's "History of changes" popup, starting on this version

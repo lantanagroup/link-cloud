@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /**
@@ -247,8 +248,7 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
 
         problem(mvc.perform(post(BASE + "/" + CURRENCY_ONLY + "/versions").contentType(MediaType.APPLICATION_JSON)
                 .content(json(synthetic(CURRENCY_ONLY, "1.0.0", "Changed", "cur-owner", "CURRENCY")))).andReturn(), 409);
-        problem(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                .delete(BASE + "/" + CURRENCY_ONLY + "/versions/1.0.0")).andReturn(), 409);
+        problem(mvc.perform(delete(BASE + "/" + CURRENCY_ONLY + "/versions/1.0.0")).andReturn(), 409);
         problem(mvc.perform(post(BASE + "/" + CURRENCY_ONLY + "/versions/1.0.0/$publish")).andReturn(), 409);
         assertThat(getVersionOk(CURRENCY_ONLY, "1.0.0").get("title").asText()).isEqualTo("Currency Only");
     }
