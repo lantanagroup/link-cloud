@@ -76,7 +76,7 @@
               <svg class="gauge" viewBox="0 0 160 160" role="img" [attr.aria-label]="g.value === undefined ? resultLabel(interpretation()) : (g.value | number: '1.1-1') + ' ' + text.outOf100">
                 <circle cx="80" cy="80" r="62" fill="none" stroke="#eceef5" stroke-width="14" />
                 @if (g.value) {
-                  <circle cx="80" cy="80" r="62" fill="none" [attr.class]="'arc st-' + interpretation()" stroke-width="14" stroke-linecap="round"
+                  <circle cx="80" cy="80" r="62" fill="none" [attr.class]="'arc st-' + interpretation()" stroke-width="14" stroke-linecap="butt"
                           [attr.stroke-dasharray]="g.dash" transform="rotate(-90 80 80)" />
                 }
                 <line [attr.x1]="g.acceptable.x1" [attr.y1]="g.acceptable.y1" [attr.x2]="g.acceptable.x2" [attr.y2]="g.acceptable.y2" class="tick ok" />
