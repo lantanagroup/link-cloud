@@ -1,8 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, forwardRef, input, output } from '@angular/core';
 
 import { IRubricCheck, IRubricCheckParameters, RubricCheckType } from '../../../../interfaces/validation/rubric.interface';
-import { SelectOption } from '../../../core/pill-select/pill-select.component';
-import { SelectComponent } from '../../../core/select/select.component';
+import { SelectComponent, SelectOption } from '../../../core/select/select.component';
 import { checkKind, RubricCheckKind, RubricIssue } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { defaultParameters } from '../state/checks';
@@ -25,6 +24,8 @@ export class CheckParametersComponent {
   readonly type = input.required<RubricCheckType>();
   readonly parameters = input<IRubricCheckParameters | undefined>();
   readonly readOnly = input(false);
+  /** The service can run custom checks (a plug-in is loaded), so their settings can be changed. */
+  readonly customEditable = input(false);
   /** Every problem with the check; this level shows the ones under `fieldPrefix`. */
   readonly issues = input<RubricIssue[]>([]);
   /** Where this level's fields sit in the check: '' at the top, `parameters.checks[0].` for a condition. */
@@ -43,16 +44,21 @@ export class CheckParametersComponent {
   readonly parametersChange = output<IRubricCheckParameters>();
 
   protected readonly text = RUBRIC_V2_TEXT.checks;
-  protected readonly matchOptions: SelectOption<'ANY' | 'ALL'>[] = [
-    { value: 'ANY', label: this.text.matchAny },
-    { value: 'ALL', label: this.text.matchAll }
-  ];
+  /** The ways conditions may combine, from the service's settings (`matchModes`). */
+  readonly matchModes = input<string[]>(['ANY', 'ALL']);
+  protected readonly matchOptions = computed<SelectOption<string>[]>(() => this.matchModes().map(mode => ({
+    value: mode,
+    label: mode === 'ANY' ? this.text.matchAny : mode === 'ALL' ? this.text.matchAll : mode
+  })));
+  /** A check that names no mode is combined with ANY by the service. */
+  protected readonly matchMode = computed(() => this.params().matchMode || 'ANY');
   protected readonly params = computed(() => this.parameters() ?? {});
   /** A condition whose type is not listed still shows it: the field falls back to the value. */
   protected readonly kind = computed(() => checkKind({ type: this.type(), parameters: this.parameters() }));
   protected readonly conditions = computed(() => this.params().checks ?? []);
   protected readonly profiles = computed(() => this.params().profiles ?? []);
   protected readonly canNest = computed(() => this.depth() < this.maxDepth());
+  protected readonly customLocked = computed(() => this.readOnly() || !this.customEditable());
 
   protected issuesOf(name: string): RubricIssue[] {
     return this.issuesAt(`${this.fieldPrefix()}parameters.${name}`);
@@ -73,6 +79,11 @@ export class CheckParametersComponent {
 
   protected set(name: keyof IRubricCheckParameters, value: unknown): void {
     this.parametersChange.emit({ ...this.params(), [name]: value });
+  }
+
+  /** A cleared number field drops the setting; the browser hands over '' for anything that is not a number. */
+  protected setNumber(name: 'min' | 'max', raw: string): void {
+    this.set(name, raw.trim() === '' ? undefined : Number(raw));
   }
 
   protected setMode(combine: boolean): void {
@@ -119,7 +130,7 @@ const FIELDS_BY_KIND: Record<RubricCheckKind, readonly string[]> = {
   expression: ['expression', 'code'],
   conformance: ['profiles'],
   terminology: ['valueSetWhitelistRegex'],
-  custom: [],
+  custom: ['customCheckId', 'path', 'min', 'max', 'code'],
   valueset: ['path', 'valueSet', 'system'],
   combined: ['code', 'checks']
 };

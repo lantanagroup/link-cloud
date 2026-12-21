@@ -116,15 +116,43 @@ export const RUBRIC_V2_TEXT = {
     saveMineHint: 'to replace their version with yours.',
     cancel: 'Cancel'
   },
+  /** The confirmation shared by Publish, Retire and Delete. */
+  lifecycle: {
+    cancel: 'Cancel',
+    typeToConfirm: (id: string) => `Type ${id} to confirm`,
+    unsavedLost: 'Your unsaved changes to this draft will be lost.'
+  },
   publish: {
     title: (semver: string) => `Publish v${semver}?`,
     locks: 'Once published this version is locked: it can be retired, but never edited again.',
-    cancel: 'Cancel',
     confirm: 'Publish',
     published: (semver: string) => `v${semver} published`,
     finishChecks: 'Save or cancel the checks you\'re editing before publishing.',
     refused: (reason: string) => `The service did not publish this version: ${reason}`,
     failed: (reason: string) => `Publishing failed: ${reason}`
+  },
+  retire: {
+    title: (semver: string) => `Retire v${semver}?`,
+    draft: 'The draft is kept for the record but can no longer be edited or published. This can\'t be undone.',
+    published: 'It stops being used for new validation runs and is kept for the record. This can\'t be undone.',
+    confirm: 'Retire',
+    retired: (semver: string) => `v${semver} retired`,
+    refused: (reason: string) => `The service did not retire this version: ${reason}`,
+    failed: (reason: string) => `Retiring failed: ${reason}`
+  },
+  delete: {
+    title: (semver: string) => `Delete draft v${semver}?`,
+    removed: (name: string) =>
+      `${name} · The draft is permanently removed. Its entry in the history of changes is kept. This can't be undone.`,
+    // the service removes a rubric with its last version, history included (the mockup's "history is kept" is not so)
+    onlyVersion: (name: string) =>
+      `${name} · This is the only version, so the whole rubric is deleted, with its history of changes. This can't be undone.`,
+    confirm: 'Delete',
+    deleted: (semver: string) => `v${semver} deleted`,
+    rubricDeleted: (id: string) => `${id} deleted`,
+    changed: 'Someone saved this draft after you opened it, so it wasn\'t deleted. Showing their version.',
+    refused: (reason: string) => `The service did not delete this draft: ${reason}`,
+    failed: (reason: string) => `Deleting failed: ${reason}`
   },
   overview: {
     title: 'Overview',
@@ -351,7 +379,14 @@ export const RUBRIC_V2_TEXT = {
     duplicated: 'Duplicated. Give the copy its own check id if you change it.',
     movedTo: (id: string, position: number) => `Moved ${id} to #${position}`,
     dimensionAdded: (name: string) => `Added ${name} to this rubric's dimensions`,
-    cannotEdit: 'This check cannot be edited here; it is kept exactly as it is.',
+    cannotEdit: 'Custom checks are turned off on the service, so this one cannot be changed here. It is kept exactly as it is.',
+    plugin: 'Plug-in id',
+    pluginHint: 'The id of a custom check plug-in loaded on the service, like numeric-range or future-date.',
+    customPath: 'Field to check (path)',
+    customPathHint: 'A FHIRPath to the value the plug-in checks.',
+    min: 'Minimum',
+    max: 'Maximum',
+    rangeHint: 'Only for plug-ins that check a range, like numeric-range.',
     // parameters, by type
     optional: '(optional)',
     profiles: 'Required profiles',

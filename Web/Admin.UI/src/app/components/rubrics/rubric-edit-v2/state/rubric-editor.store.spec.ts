@@ -106,6 +106,24 @@ describe('RubricEditorStore', () => {
     expect(store.issues().some(issue => issue.field === 'dimensions')).toBeTrue();
   }));
 
+  it('leaves the dry run out of the checklist when the service does not require one', fakeAsync(() => {
+    const real = api.getSettings.bind(api);
+    spyOn(api, 'getSettings').and.callFake(() => real().pipe(map(settings => settings && { ...settings, dryRunRequiredForPublish: false })));
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    expect(store.dryRunRequired()).toBeFalse();
+    expect(store.readiness().map(item => item.key)).toEqual(['dimensions', 'checks']);
+    expect(store.canPublish()).toBeTrue();
+  }));
+
+  it('still asks for a dry run when the settings cannot be read', fakeAsync(() => {
+    spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    expect(store.dryRunRequired()).toBeTrue();
+    expect(store.readiness().map(item => item.key)).toContain('dryRun');
+  }));
+
   it('counts a dry run only while the definition is unchanged', fakeAsync(() => {
     const real = api.getVersion.bind(api);
     spyOn(api, 'getVersion').and.callFake((id: string, semver: string) =>
@@ -307,7 +325,7 @@ describe('RubricEditorStore', () => {
       void store.publish().then(o => outcome = o);
       expect(store.busy()).toBeTrue();
       tick(300);
-      expect(outcome).toEqual({ kind: 'published', semver: '1.2.0' });
+      expect(outcome).toEqual({ kind: 'done', semver: '1.2.0' });
       expect(store.busy()).toBeFalse();
 
       expect(store.status()).toBe('PUBLISHED');
@@ -322,7 +340,11 @@ describe('RubricEditorStore', () => {
 
     it('keeps a higher-numbered default when a lower version is published', fakeAsync(() => {
       const real = api.getRubric.bind(api);
-      spyOn(api, 'getRubric').and.callFake((id: string) => real(id).pipe(map(rubric => ({ ...rubric, latestPublishedSemver: '2.0.0' }))));
+      // a published 2.0.0 beside the others: the default, having the highest number
+      spyOn(api, 'getRubric').and.callFake((id: string) => real(id).pipe(map(rubric => ({
+        ...rubric, latestPublishedSemver: '2.0.0',
+        versions: [...rubric.versions ?? [], { ...rubric.versions![0], semver: '2.0.0', status: 'PUBLISHED' as const }]
+      }))));
       api.completeDryRun('piqi.patient', '1.2.0');
       store.load('piqi.patient', '1.2.0');
       tick(300);
@@ -371,6 +393,107 @@ describe('RubricEditorStore', () => {
       expect(outcome).toEqual({ kind: 'failed', message: 'The Validation service could not be reached.' });
       expect(getVersion).not.toHaveBeenCalled();
       expect(store.status()).toBe('DRAFT');
+    }));
+  });
+  describe('retire', () => {
+    it('retires a published version from the answer alone, and no default is left', fakeAsync(() => {
+      store.load('piqi.patient', '1.1.0');
+      tick(300);
+      const getVersion = spyOn(api, 'getVersion').and.callThrough();
+      let outcome: unknown;
+      void store.retire().then(o => outcome = o);
+      expect(store.busy()).toBeTrue();
+      tick(300);
+      expect(outcome).toEqual({ kind: 'done', semver: '1.1.0' });
+      expect(store.status()).toBe('RETIRED');
+      expect(store.version()?.retiredFrom).toBe('PUBLISHED');
+      expect(store.version()?.retiredBy).toBe('tester');
+      expect(store.rubric()?.latestPublishedSemver).toBeUndefined();
+      expect(getVersion).not.toHaveBeenCalled();
+    }));
+
+    it('retires a draft and drops its unsaved edits, so the locked page shows what was saved', fakeAsync(() => {
+      store.load('piqi.patient', '1.2.0');
+      tick(300);
+      const loads = store.loadId();
+      store.setDraft({ ...store.draft()!, title: 'Not saved' });
+      expect(store.dirty()).toBeTrue();
+
+      void store.retire();
+      tick(300);
+      expect(store.status()).toBe('RETIRED');
+      expect(store.version()?.retiredFrom).toBe('DRAFT');
+      expect(store.readOnly()).toBeTrue();
+      expect(store.draft()?.title).toBe('Patient demographics');
+      expect(store.dirty()).toBeFalse();
+      expect(store.loadId()).withContext('open check forms are dropped').toBe(loads + 1);
+    }));
+
+    it('reports the service\'s refusal and loads the version again', fakeAsync(() => {
+      store.load('piqi.patient', '1.1.0');
+      tick(300);
+      spyOn(api, 'retire').and.returnValue(throwError(() =>
+        new RubricApiError('It is the only published version of the rubric the pipeline validates against.', 409)));
+      const getVersion = spyOn(api, 'getVersion').and.callThrough();
+      let outcome: unknown;
+      void store.retire().then(o => outcome = o);
+      tick();
+      expect(outcome).toEqual({ kind: 'refused', message: 'It is the only published version of the rubric the pipeline validates against.' });
+      expect(getVersion).toHaveBeenCalled();
+      tick(300);
+      expect(store.status()).toBe('PUBLISHED');
+    }));
+
+    it('sends nothing for a version already retired', fakeAsync(() => {
+      spyOn(api, 'retire').and.callThrough();
+      store.load('piqi.patient', '1.0.0');
+      tick(300);
+      void store.retire();
+      tick();
+      expect(api.retire).not.toHaveBeenCalled();
+    }));
+  });
+
+  describe('deleteDraft', () => {
+    it('deletes the draft as it was read, and names the rubric\'s newest remaining version to open', fakeAsync(() => {
+      store.load('piqi.patient', '1.2.0');
+      tick(300);
+      spyOn(api, 'deleteDraft').and.callThrough();
+      let outcome: unknown;
+      void store.deleteDraft().then(o => outcome = o);
+      tick(300);
+      expect(api.deleteDraft).toHaveBeenCalledWith('piqi.patient', '1.2.0', store.checksum());
+      expect(outcome).toEqual({ kind: 'done', semver: '1.2.0', next: '1.1.0' });
+    }));
+
+    it('names no version to open when it was the rubric\'s only one', fakeAsync(() => {
+      store.load('piqi.labs', '0.1.0');
+      tick(300);
+      let outcome: unknown;
+      void store.deleteDraft().then(o => outcome = o);
+      tick(300);
+      expect(outcome).toEqual({ kind: 'done', semver: '0.1.0', next: null });
+    }));
+
+    it('keeps a draft someone saved again since it was read, and loads theirs', fakeAsync(() => {
+      store.load('piqi.patient', '1.2.0');
+      tick(300);
+      api.changeBehindTheScenes('piqi.patient', '1.2.0');
+      let outcome: unknown;
+      void store.deleteDraft().then(o => outcome = o);
+      tick(300);
+      expect(outcome).toEqual({ kind: 'changed' });
+      tick(300);
+      expect(store.checksum()).toContain('~other');
+    }));
+
+    it('sends nothing for a published version', fakeAsync(() => {
+      spyOn(api, 'deleteDraft').and.callThrough();
+      store.load('piqi.patient', '1.1.0');
+      tick(300);
+      void store.deleteDraft();
+      tick();
+      expect(api.deleteDraft).not.toHaveBeenCalled();
     }));
   });
 });

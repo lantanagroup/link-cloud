@@ -76,7 +76,7 @@ describe('RubricCheckEditorComponent', () => {
       open(draft, 0, { id: '', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', enabled: true, parameters: {} }, true);
 
       expect(component.errors('id')).toEqual([]);
-      expect(text()).not.toContain('Enter an id for the check.');
+      expect(text()).not.toContain('Check id is required');
     });
 
     it('stop the first Apply and are shown; Apply anyway keeps the check as it is', () => {
@@ -86,8 +86,8 @@ describe('RubricCheckEditorComponent', () => {
       fixture.detectChanges();
 
       expect(applied).toEqual([]);
-      expect(text()).toContain('Enter an id for the check.');
-      expect(text()).toContain('Enter a FHIRPath expression.');
+      expect(text()).toContain('Check id is required');
+      expect(text()).toContain('A FHIRPath expression is required');
       expect(text()).toContain('This check has 2 problems.');
 
       component.apply(true);
@@ -98,7 +98,7 @@ describe('RubricCheckEditorComponent', () => {
       const broken = check({ parameters: {} });
       open(definition([broken]), 0, broken);
 
-      expect(text()).toContain('Enter a FHIRPath expression.');
+      expect(text()).toContain('A FHIRPath expression is required');
     });
 
     it('include an id that another check of the draft already has', () => {
@@ -109,7 +109,7 @@ describe('RubricCheckEditorComponent', () => {
       component.onChanged();
       component.apply();
 
-      expect(component.errors('id').map(issue => issue.message)).toEqual(['Another check already has the id "taken".']);
+      expect(component.errors('id').map(issue => issue.message)).toEqual(['Check id must be different. "taken" is already used by check #1']);
       expect(applied).toEqual([]);
     });
 

@@ -1,5 +1,5 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { catchError, forkJoin, of, Subscription } from 'rxjs';
+import { catchError, forkJoin, Observable, of, Subscription } from 'rxjs';
 
 import {
   IRubricDefinition,
@@ -12,6 +12,7 @@ import { RubricApiError } from '../../../../services/gateway/validation/rubric.s
 import { compareVersions, findIssues, placeServerError, RubricIssue } from '../../rubric-draft';
 import { editorMenuSections } from '../../rubric-v2-shared/rubric-v2-actions';
 import { RUBRIC_EDITOR_API } from '../data/rubric-editor-api';
+import { issueOptions } from './checks';
 import { definitionKey, isNumericScoring, numericProblems, toDraft, toSaved } from './scoring';
 
 /** One line of the "Before you can publish" checklist. */
@@ -34,13 +35,16 @@ export type SaveOutcome =
   | { kind: 'failed'; message: string };
 
 /**
- * How a publish ended. After `published` the page shows the version as the service answered, without asking again;
- * after `refused` it is loaded again, since what stopped it is only known to the service.
+ * How a publish, retire or delete ended. After `done` the page shows the version as the service answered, without
+ * asking again; after `refused` and `changed` it is loaded again, since what stopped it is only known to the service.
  */
-export type PublishOutcome =
-  | { kind: 'published'; semver: string }
-  /** HTTP 409: the service would not publish it (not a draft, no dry run, or saved again meanwhile). */
+export type LifecycleOutcome =
+  /** For a delete, `next` is the version to open now: the rubric's newest remaining one, null when none is left. */
+  | { kind: 'done'; semver: string; next?: string | null }
+  /** HTTP 409: not allowed in its current status (published or retired meanwhile, no dry run, the pipeline's last version). */
   | { kind: 'refused'; message: string }
+  /** HTTP 412: the draft was saved again by someone after it was read (delete only). */
+  | { kind: 'changed' }
   | { kind: 'failed'; message: string };
 
 /**
@@ -85,12 +89,12 @@ export class RubricEditorStore {
   /** Goes up on every load, so the cards can drop what they hold open when a version is (re)loaded. */
   readonly loadId = this.loads.asReadonly();
   private saveRequest?: Subscription;
-  private publishRequest?: Subscription;
-  private readonly publishingState = signal(false);
-  /** A publish is in flight. */
-  readonly publishing = this.publishingState.asReadonly();
-  /** A save or a publish is in flight: the header's buttons wait for it. */
-  readonly busy = computed(() => this.saving() || this.publishing());
+  private lifecycleRequest?: Subscription;
+  private readonly actingState = signal(false);
+  /** A publish, retire or delete is in flight. */
+  readonly acting = this.actingState.asReadonly();
+  /** A save or a lifecycle action is in flight: the header's buttons wait for it. */
+  readonly busy = computed(() => this.saving() || this.acting());
   /**
    * What the service found wrong when it refused the last save, with the key of the draft that was sent. Shown only while the draft
    * still has that key: after any edit it may no longer hold, and the client rules take over until the next check.
@@ -119,7 +123,7 @@ export class RubricEditorStore {
     }
     // the V1 check asks a roll-up of any type it does not know; a numeric type has none
     const numeric = isNumericScoring(draft.scoringPolicy.type);
-    return findIssues(draft, this.settings()).filter(issue => !(numeric && issue.field === 'scoringPolicy.rollup'));
+    return findIssues(draft, this.settings(), issueOptions(this.settings())).filter(issue => !(numeric && issue.field === 'scoringPolicy.rollup'));
   });
   /** The service's findings from a refused save, while the draft is still as it was sent; empty after any edit. */
   readonly serverIssues = computed(() => {
@@ -148,16 +152,25 @@ export class RubricEditorStore {
   /** In run order: the draft keeps its checks in the order they run, and saving numbers them by position. */
   readonly checks = computed(() => this.draft()?.checks ?? []);
 
+  /**
+   * Whether publishing needs a dry run first. The service decides (`dryRunRequiredForPublish`); when its settings
+   * could not be read the mockup's rule stands, so a dry run is still asked for.
+   */
+  readonly dryRunRequired = computed(() => this.settings()?.dryRunRequiredForPublish ?? true);
+
   /** The checklist in the side rail. A published or retired version already went through every step. */
   readonly readiness = computed<ReadinessItem[]>(() => {
     const draft = this.draft();
     const locked = this.readOnly();
     const dryRunDone = !!this.version()?.dryRunCompletedAt && !this.dirty();
-    return [
+    const items: ReadinessItem[] = [
       { key: 'dimensions', ok: locked || (draft?.dimensions.length ?? 0) > 0, target: 'overview' },
-      { key: 'checks', ok: locked || this.checks().some(check => check.enabled !== false), target: 'checks' },
-      { key: 'dryRun', ok: locked || dryRunDone, target: 'dryRun' }
+      { key: 'checks', ok: locked || this.checks().some(check => check.enabled !== false), target: 'checks' }
     ];
+    if (this.dryRunRequired()) {
+      items.push({ key: 'dryRun', ok: locked || dryRunDone, target: 'dryRun' });
+    }
+    return items;
   });
   /** Every step done and nothing to fix: Publish can be offered. */
   readonly canPublish = computed(() =>
@@ -173,7 +186,7 @@ export class RubricEditorStore {
     inject(DestroyRef).onDestroy(() => {
       this.request?.unsubscribe();
       this.saveRequest?.unsubscribe();
-      this.publishRequest?.unsubscribe();
+      this.lifecycleRequest?.unsubscribe();
     });
   }
 
@@ -183,9 +196,9 @@ export class RubricEditorStore {
     this.isNewState.set(false);
     this.request?.unsubscribe();
     this.saveRequest?.unsubscribe();
-    this.publishRequest?.unsubscribe();
+    this.lifecycleRequest?.unsubscribe();
     this.savingState.set(false);
-    this.publishingState.set(false);
+    this.actingState.set(false);
     this.serverCheck.set(null);
     this.state.update(s => ({ ...s, loading: true, error: null }));
     this.request = forkJoin({
@@ -218,9 +231,9 @@ export class RubricEditorStore {
     this.isNewState.set(true);
     this.request?.unsubscribe();
     this.saveRequest?.unsubscribe();
-    this.publishRequest?.unsubscribe();
+    this.lifecycleRequest?.unsubscribe();
     this.savingState.set(false);
-    this.publishingState.set(false);
+    this.actingState.set(false);
     this.serverCheck.set(null);
     const version = { rubricId: definition.id, semver: definition.semver, status: 'DRAFT', definition } as IRubricVersionDetail;
     this.draftState.set(toDraft(definition));
@@ -277,36 +290,83 @@ export class RubricEditorStore {
 
   /**
    * Publishes the saved draft. Only offered when the checklist is clear (`canPublish`), which needs a saved draft
-   * with no unsaved changes. The service has the last word, so a refusal is expected and reported, not thrown.
-   * Publishing changes no definition, so a success is shown from the service's answer alone; a refusal loads the
-   * version again.
+   * with no unsaved changes. Publishing changes no definition, so a success is shown from the service's answer alone.
    */
-  publish(): Promise<PublishOutcome> {
+  publish(): Promise<LifecycleOutcome> {
     const version = this.version();
     if (!version || this.isNew() || !this.canPublish() || this.busy()) {
       return Promise.resolve({ kind: 'failed', message: 'This version is not ready to publish.' });
     }
+    return this.act(version, this.api.publish(version.rubricId, version.semver), summary => this.applyLifecycle(summary));
+  }
+
+  /**
+   * Retires a draft (abandoned, kept for the record) or a published version. The working copy goes back to the saved
+   * definition, which is what the retired version holds: unsaved edits are dropped, as the confirmation said.
+   */
+  retire(): Promise<LifecycleOutcome> {
+    const version = this.version();
+    if (!version || this.isNew() || version.status === 'RETIRED' || this.busy()) {
+      return Promise.resolve({ kind: 'failed', message: 'This version cannot be retired.' });
+    }
+    return this.act(version, this.api.retire(version.rubricId, version.semver), summary => {
+      this.applyLifecycle(summary);
+      const saved = this.version()?.definition;
+      const draft = saved ? toDraft(saved) : null;
+      this.draftState.set(draft);
+      this.savedKey.set(draft ? definitionKey(draft) : null);
+      // drops check forms held open, as a load does
+      this.loads.update(n => n + 1);
+    });
+  }
+
+  /**
+   * Deletes the draft, only if it is still the one read (its checksum). The outcome names the version to open next:
+   * the rubric's newest remaining one, or none when this was its only version and the rubric went with it.
+   */
+  deleteDraft(): Promise<LifecycleOutcome> {
+    const version = this.version();
+    if (!version || this.isNew() || version.status !== 'DRAFT' || this.busy()) {
+      return Promise.resolve({ kind: 'failed', message: 'Only a saved draft can be deleted.' });
+    }
+    const others = (this.rubric()?.versions ?? []).map(row => row.semver).filter(semver => semver !== version.semver);
+    const next = others.length ? others.reduce((a, b) => compareVersions(a, b) >= 0 ? a : b) : null;
+    return this.act(version, this.api.deleteDraft(version.rubricId, version.semver, version.checksum), () => undefined, next);
+  }
+
+  /** Runs a lifecycle request, one at a time. A refusal is expected and reported, not thrown. */
+  private act<T>(version: IRubricVersionDetail, request: Observable<T>, onDone: (answer: T) => void,
+                 next?: string | null): Promise<LifecycleOutcome> {
     const { rubricId, semver } = version;
-    this.publishingState.set(true);
+    this.actingState.set(true);
     return new Promise(resolve => {
-      this.publishRequest = this.api.publish(rubricId, semver).subscribe({
-        next: summary => {
-          this.publishingState.set(false);
-          this.state.update(s => ({ ...s, version: s.version && withPublished(s.version, summary), rubric: s.rubric && rubricWithPublished(s.rubric, summary) }));
-          resolve({ kind: 'published', semver: summary.semver ?? semver });
+      this.lifecycleRequest = request.subscribe({
+        next: answer => {
+          this.actingState.set(false);
+          onDone(answer);
+          resolve(next === undefined ? { kind: 'done', semver } : { kind: 'done', semver, next });
         },
         error: (error: unknown) => {
-          this.publishingState.set(false);
-          if (error instanceof RubricApiError && error.conflict) {
-            // what stopped it (published elsewhere, dry run cleared by a save) is on the server: show that
+          this.actingState.set(false);
+          if (error instanceof RubricApiError && (error.conflict || error.preconditionFailed)) {
+            // what stopped it (a status change, a save by someone else) is on the server: show the version as it is now
             this.load(rubricId, semver);
-            resolve({ kind: 'refused', message: error.message });
+            resolve(error.preconditionFailed ? { kind: 'changed' } : { kind: 'refused', message: error.message });
           } else {
             resolve({ kind: 'failed', message: error instanceof Error ? error.message : String(error) });
           }
         }
       });
     });
+  }
+
+  /** The service's answer to a publish or retire, applied to what the page holds. */
+  private applyLifecycle(summary: IRubricVersionSummary): void {
+    this.state.update(s => ({
+      ...s,
+      version: s.version && withLifecycle(s.version, summary),
+      rubric: s.rubric && rubricWithVersion(s.rubric, summary)
+    }));
   }
 
   /** Loads the last requested version again, for Try again. */
@@ -337,27 +397,30 @@ function withSaved(version: IRubricVersionDetail, saved: IRubricVersionSummary, 
   };
 }
 
-/** The version once published: its status and stamps as the service answered; the definition is unchanged. */
-function withPublished(version: IRubricVersionDetail, published: IRubricVersionSummary): IRubricVersionDetail {
+/** The version after a publish or retire: its status and stamps as the service answered; the definition is unchanged. */
+function withLifecycle(version: IRubricVersionDetail, answer: IRubricVersionSummary): IRubricVersionDetail {
   return {
     ...version,
-    status: published.status,
-    checksum: published.checksum ?? version.checksum,
-    publishedAt: published.publishedAt,
-    publishedBy: published.publishedBy,
-    updatedAt: published.updatedAt ?? version.updatedAt,
-    updatedBy: published.updatedBy ?? version.updatedBy
+    status: answer.status,
+    checksum: answer.checksum ?? version.checksum,
+    publishedAt: answer.publishedAt,
+    publishedBy: answer.publishedBy,
+    retiredAt: answer.retiredAt,
+    retiredBy: answer.retiredBy,
+    retiredFrom: answer.retiredFrom,
+    updatedAt: answer.updatedAt ?? version.updatedAt,
+    updatedBy: answer.updatedBy ?? version.updatedBy
   };
 }
 
 /**
- * The rubric once a version is published: that version's row updated, and the default version worked out as the
- * service does it (the published version with the highest number), so it stays right without asking again.
+ * The rubric after one of its versions changed status: that row updated, and the default version worked out again as
+ * the service does it (the published version with the highest number), so it stays right without asking again.
  */
-function rubricWithPublished(rubric: IRubricDetail, published: IRubricVersionSummary): IRubricDetail {
-  const versions = (rubric.versions ?? []).map(row => row.semver === published.semver ? { ...row, ...published } : row);
-  const current = rubric.latestPublishedSemver;
-  const latestPublishedSemver = current && compareVersions(current, published.semver) > 0 ? current : published.semver;
+function rubricWithVersion(rubric: IRubricDetail, answer: IRubricVersionSummary): IRubricDetail {
+  const versions = (rubric.versions ?? []).map(row => row.semver === answer.semver ? { ...row, ...answer } : row);
+  const published = versions.filter(row => row.status === 'PUBLISHED').map(row => row.semver);
+  const latestPublishedSemver = published.length ? published.reduce((a, b) => compareVersions(a, b) >= 0 ? a : b) : undefined;
   return { ...rubric, versions, latestPublishedSemver };
 }
 

@@ -9,7 +9,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { RubricDefinitionFormat } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError } from '../../../services/gateway/validation/rubric.service';
 import { compareVersions, newDefinition, nextVersion, RubricIssue } from '../rubric-draft';
-import { planAction } from '../rubric-lifecycle';
+import { deletingRemovesRubric, planAction } from '../rubric-lifecycle';
 import { takeEditorDefinition, takeEditorNotice } from '../rubric-editor/rubric-editor-state';
 import { showToast } from '../../core/toast/toast';
 import { openRubricHistory } from '../rubric-history-dialog/rubric-history-dialog.component';
@@ -21,14 +21,14 @@ import { RUBRIC_EDITOR_API } from './data/rubric-editor-api';
 import { EditorHeaderComponent } from './editor-header/editor-header.component';
 import { IssuesCardComponent } from './issues-card/issues-card.component';
 import { openLeaveDialog } from './leave-dialog/leave-dialog.component';
+import { LifecycleDialogData, openLifecycleDialog } from './lifecycle-dialog/lifecycle-dialog.component';
 import type { LeaveConfirmable } from './leave.guard';
 import { openNewVersion } from './new-version-dialog/new-version-dialog.component';
 import { OverviewCardComponent } from './overview-card/overview-card.component';
-import { openPublishDialog } from './publish-dialog/publish-dialog.component';
 import { openRubricExists } from './rubric-exists-dialog/rubric-exists-dialog.component';
 import { openSaveConflict } from './save-conflict-dialog/save-conflict-dialog.component';
 import { SideRailComponent } from './side-rail/side-rail.component';
-import { ReadinessItem, RubricEditorStore, SaveOutcome } from './state/rubric-editor.store';
+import { LifecycleOutcome, ReadinessItem, RubricEditorStore, SaveOutcome } from './state/rubric-editor.store';
 
 /**
  * The V2 rubric editor, for every status: 
@@ -63,6 +63,8 @@ export class RubricEditPageComponent implements LeaveConfirmable {
   private readonly messages = RUBRIC_V2_TEXT.messages;
   private readonly saveText = RUBRIC_V2_TEXT.save;
   private readonly publishText = RUBRIC_V2_TEXT.publish;
+  private readonly retireText = RUBRIC_V2_TEXT.retire;
+  private readonly deleteText = RUBRIC_V2_TEXT.delete;
 
   protected readonly headingIsId = computed(() => !this.store.draft()?.title?.trim());
   private readonly issuesOpen = signal(false);
@@ -75,15 +77,18 @@ export class RubricEditPageComponent implements LeaveConfirmable {
   /** A new rubric's id and version as last checked with the service, so leaving the same pair again asks nothing. */
   private checkedIds: string | null = null;
   private idCheck?: Subscription;
-  /** The user chose to go to a version just created: the work here was given up knowingly, so leaving asks nothing. */
-  private leavingForNewVersion = false;
+  /**
+   * The page is leaving for a reason the user chose (a version just created, or this draft deleted): any work here was
+   * given up knowingly, so leaving asks nothing.
+   */
+  private leaveWithoutAsking = false;
 
   constructor() {
     // the mockup's Figtree and Montserrat, as on the list page (opening the editor straight from a link skips the list)
     loadFonts(this.document);
     inject(ActivatedRoute).paramMap.pipe(takeUntilDestroyed()).subscribe(params => {
       // the route reuses this page for another version (e.g. after + New version)
-      this.leavingForNewVersion = false;
+      this.leaveWithoutAsking = false;
       this.checkedIds = null;
       this.idCheck?.unsubscribe();
       const rubricId = params.get('rubricId');
@@ -120,6 +125,12 @@ export class RubricEditPageComponent implements LeaveConfirmable {
       case 'history':
         // the list page's "History of changes" popup, starting on this version
         openRubricHistory(this.dialog, this.store.rubric() ?? { rubricId: version.rubricId }, version.semver);
+        return;
+      case 'retire':
+        void this.retire();
+        return;
+      case 'delete':
+        void this.deleteDraft();
         return;
       default:
         this.notYet();
@@ -238,20 +249,103 @@ export class RubricEditPageComponent implements LeaveConfirmable {
       showToast(this.snackBar, plan.blocked, 6000);
       return;
     }
-    const confirmed = await firstValueFrom(openPublishDialog(this.dialog, { semver: version.semver, warnings: plan.warnings }));
-    if (!confirmed) {
+    if (!await this.confirmLifecycle({
+      title: this.publishText.title(version.semver), message: this.publishText.locks, warnings: plan.warnings, confirm: this.publishText.confirm
+    })) {
       return;
     }
-    const outcome = await this.store.publish();
+    this.report(await this.store.publish(), this.publishText.published, this.publishText.refused, this.publishText.failed);
+  }
+
+  /**
+   * Retire, from the More menu: a draft is abandoned but kept for the record, a published version stops being used.
+   * The page stays on the version, now locked (as in the mockup). Unsaved edits are dropped, and the confirmation says so.
+   */
+  async retire(): Promise<void> {
+    const version = this.store.version();
+    if (!version || this.store.isNew() || version.status === 'RETIRED' || this.store.busy()) {
+      return;
+    }
+    const plan = planAction('retire', version.rubricId, version, this.store.rubric(), this.store.settings());
+    if (plan.blocked) {
+      showToast(this.snackBar, plan.blocked, 6000);
+      return;
+    }
+    if (!await this.confirmLifecycle({
+      title: this.retireText.title(version.semver),
+      message: version.status === 'DRAFT' ? this.retireText.draft : this.retireText.published,
+      warnings: this.hasUnsavedWork() ? [...plan.warnings, RUBRIC_V2_TEXT.lifecycle.unsavedLost] : plan.warnings,
+      confirm: this.retireText.confirm,
+      typeToConfirm: plan.typeToConfirm
+    })) {
+      return;
+    }
+    this.report(await this.store.retire(), this.retireText.retired, this.retireText.refused, this.retireText.failed);
+  }
+
+  /**
+   * Delete, from the More menu (drafts only). Afterwards the rubric's newest remaining version opens, as in the mockup;
+   * when this was its only version the rubric is gone with it, and the list opens.
+   */
+  async deleteDraft(): Promise<void> {
+    const version = this.store.version();
+    if (!version || this.store.isNew() || version.status !== 'DRAFT' || this.store.busy()) {
+      return;
+    }
+    const rubric = this.store.rubric();
+    const name = this.store.definition()?.title?.trim() || version.rubricId;
+    if (!await this.confirmLifecycle({
+      title: this.deleteText.title(version.semver),
+      message: deletingRemovesRubric(rubric) ? this.deleteText.onlyVersion(name) : this.deleteText.removed(name),
+      warnings: this.hasUnsavedWork() ? [RUBRIC_V2_TEXT.lifecycle.unsavedLost] : [],
+      confirm: this.deleteText.confirm
+    })) {
+      return;
+    }
+    const outcome = await this.store.deleteDraft();
     switch (outcome.kind) {
-      case 'published':
-        showToast(this.snackBar, this.publishText.published(outcome.semver));
+      case 'done':
+        // the address of a deleted draft leads nowhere: it is replaced, so Back doesn't return to it
+        this.leaveWithoutAsking = true;
+        if (outcome.next) {
+          showToast(this.snackBar, this.deleteText.deleted(outcome.semver));
+          void this.router.navigate(['/rubrics-v2', version.rubricId, 'versions', outcome.next], { replaceUrl: true });
+        } else {
+          showToast(this.snackBar, this.deleteText.rubricDeleted(version.rubricId));
+          void this.router.navigate(['/rubrics-v2'], { replaceUrl: true });
+        }
+        return;
+      case 'changed':
+        showToast(this.snackBar, this.deleteText.changed, 8000);
         return;
       case 'refused':
-        showToast(this.snackBar, this.publishText.refused(outcome.message), 8000);
+        showToast(this.snackBar, this.deleteText.refused(outcome.message), 8000);
         return;
       case 'failed':
-        showToast(this.snackBar, this.publishText.failed(outcome.message), 6000);
+        showToast(this.snackBar, this.deleteText.failed(outcome.message), 6000);
+        return;
+    }
+  }
+
+  private confirmLifecycle(data: LifecycleDialogData): Promise<boolean> {
+    return firstValueFrom(openLifecycleDialog(this.dialog, data));
+  }
+
+  /** The toast for how a publish or retire ended; the store has already shown the version as it now is. */
+  private report(outcome: LifecycleOutcome, done: (semver: string) => string, refused: (reason: string) => string,
+                 failed: (reason: string) => string): void {
+    switch (outcome.kind) {
+      case 'done':
+        showToast(this.snackBar, done(outcome.semver));
+        return;
+      case 'refused':
+        showToast(this.snackBar, refused(outcome.message), 8000);
+        return;
+      case 'failed':
+        showToast(this.snackBar, failed(outcome.message), 6000);
+        return;
+      case 'changed':
+        // answered only to a delete, which sends the draft's checksum; publish and retire send none
         return;
     }
   }
@@ -261,7 +355,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
    * conflict or a refusal keeps the user here, with the reason shown), Discard changes leaves, closing stays.
    */
   async canLeave(): Promise<boolean> {
-    if (this.leavingForNewVersion || !this.hasUnsavedWork()) {
+    if (this.leaveWithoutAsking || !this.hasUnsavedWork()) {
       return true;
     }
     const canSave = this.store.dirty() && !this.store.saving();
@@ -357,7 +451,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
       return;
     }
     showToast(this.snackBar, RUBRIC_V2_TEXT.newVersion.created(created));
-    this.leavingForNewVersion = true;
+    this.leaveWithoutAsking = true;
     void this.router.navigate(['/rubrics-v2', data.rubricId, 'versions', created]);
   }
 
@@ -407,7 +501,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
     }
   }
 
-  /** Import, Retire and Delete come in a later step. */
+  /** Import and Duplicate come in a later step. */
   notYet(): void {
     this.snackBar.open(this.messages.notBuiltYet, this.messages.ok, { duration: 4000 });
   }

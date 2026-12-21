@@ -60,8 +60,8 @@
     </div>
   </div>
 
-  <rb-check-parameters [type]="check().type" [parameters]="check().parameters" [readOnly]="readOnly()" [issues]="shown()"
-                       [maxDepth]="maxDepth()" [maxConditions]="maxConditions()" [maxProfiles]="maxProfiles()" [ownerId]="check().id"
+  <rb-check-parameters [type]="check().type" [parameters]="check().parameters" [readOnly]="readOnly()" [customEditable]="customEditable()" [issues]="shown()"
+                       [maxDepth]="maxDepth()" [maxConditions]="maxConditions()" [maxProfiles]="maxProfiles()" [matchModes]="matchModes()" [ownerId]="check().id"
                        [typeOptions]="conditionTypeOptions()" [uid]="uid()" (parametersChange)="setParameters($event)" />
 
   @if (unplaced().length) {

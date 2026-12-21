@@ -532,7 +532,7 @@ describe('RubricEditPageComponent', () => {
     let snackBar: MatSnackBar;
     const publishButton = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
       .find(b => b.textContent?.trim() === 'Publish version') as HTMLButtonElement;
-    const popup = () => document.querySelector('rb-publish-dialog') as HTMLElement | null;
+    const popup = () => document.querySelector('rb-lifecycle-dialog') as HTMLElement | null;
     const toasted = (message: string) => expect(snackBar.open).toHaveBeenCalledWith(message, undefined, jasmine.any(Object));
     function clickPublish(): void {
       publishButton().click();
@@ -597,6 +597,109 @@ describe('RubricEditPageComponent', () => {
       clickPublish();
       expect(popup()).toBeNull();
       toasted('Save or cancel the checks you\'re editing before publishing.');
+    }));
+  });
+  describe('Retire and Delete', () => {
+    let api: FakeRubricEditorApi;
+    let snackBar: MatSnackBar;
+    let navigate: jasmine.Spy;
+    const popup = () => document.querySelector('rb-lifecycle-dialog') as HTMLElement | null;
+    const toasted = (message: string) => expect(snackBar.open).toHaveBeenCalledWith(message, undefined, jasmine.any(Object));
+    function choose(action: 'retire' | 'delete'): void {
+      fixture.componentInstance.onAction(action);
+      tick();
+      fixture.detectChanges();
+    }
+    function confirm(): void {
+      (popup()!.querySelector('.confirm') as HTMLButtonElement).click();
+      tick(1000);
+      fixture.detectChanges();
+    }
+
+    beforeEach(fakeAsync(() => {
+      create();
+      api = TestBed.inject(FakeRubricEditorApi);
+      snackBar = TestBed.inject(MatSnackBar);
+      spyOn(snackBar, 'open').and.callThrough();
+      navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    }));
+    afterEach(() => TestBed.inject(MatDialog).closeAll());
+
+    it('Retire asks first, then shows the published version retired, on the same page', fakeAsync(() => {
+      open('piqi.patient', '1.1.0');
+      choose('retire');
+      expect(popup()?.textContent).toContain('Retire v1.1.0?');
+      expect(popup()?.textContent).toContain('It stops being used for new validation runs and is kept for the record. This can\'t be undone.');
+
+      confirm();
+      toasted('v1.1.0 retired');
+      expect(text()).toContain('Retired · was published');
+      expect(navigate).not.toHaveBeenCalled();
+    }));
+
+    it('Retire on a draft says it is kept for the record, and warns about unsaved edits', fakeAsync(() => {
+      open('piqi.patient', '1.2.0');
+      const title = (fixture.nativeElement as HTMLElement).querySelector('#ov-title') as HTMLInputElement;
+      title.value = 'Not saved';
+      title.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      choose('retire');
+      expect(popup()?.textContent).toContain('The draft is kept for the record but can no longer be edited or published.');
+      expect(popup()?.textContent).toContain('Your unsaved changes to this draft will be lost.');
+      confirm();
+      expect(text()).toContain('Retired · was draft');
+      let answer: boolean | undefined;
+      void Promise.resolve(fixture.componentInstance.canLeave()).then(a => answer = a);
+      tick();
+      expect(answer).withContext('the dropped edits ask nothing on leaving').toBeTrue();
+      expect(document.querySelector('rb-leave-dialog')).toBeNull();
+    }));
+
+    it('Cancel retires and deletes nothing', fakeAsync(() => {
+      spyOn(api, 'retire').and.callThrough();
+      spyOn(api, 'deleteDraft').and.callThrough();
+      open('piqi.patient', '1.2.0');
+      for (const action of ['retire', 'delete'] as const) {
+        choose(action);
+        (popup()!.querySelector('.cancel') as HTMLButtonElement).click();
+        tick(500);
+      }
+      expect(api.retire).not.toHaveBeenCalled();
+      expect(api.deleteDraft).not.toHaveBeenCalled();
+    }));
+
+    it('Delete asks first, then opens the rubric\'s newest remaining version without asking to leave', fakeAsync(() => {
+      open('piqi.patient', '1.2.0');
+      choose('delete');
+      expect(popup()?.textContent).toContain('Delete draft v1.2.0?');
+      expect(popup()?.textContent).toContain('Patient demographics · The draft is permanently removed. Its entry in the history of changes is kept.');
+
+      confirm();
+      toasted('v1.2.0 deleted');
+      expect(navigate).toHaveBeenCalledWith(['/rubrics-v2', 'piqi.patient', 'versions', '1.1.0'], { replaceUrl: true });
+      let answer: boolean | undefined;
+      void Promise.resolve(fixture.componentInstance.canLeave()).then(a => answer = a);
+      tick();
+      expect(answer).toBeTrue();
+    }));
+
+    it('Delete of a rubric\'s only version says the rubric goes with it, then opens the list', fakeAsync(() => {
+      open('piqi.labs', '0.1.0');
+      choose('delete');
+      expect(popup()?.textContent).toContain('This is the only version, so the whole rubric is deleted, with its history of changes.');
+      confirm();
+      toasted('piqi.labs deleted');
+      expect(navigate).toHaveBeenCalledWith(['/rubrics-v2'], { replaceUrl: true });
+    }));
+
+    it('Delete keeps a draft someone saved again, and says so', fakeAsync(() => {
+      open('piqi.patient', '1.2.0');
+      api.changeBehindTheScenes('piqi.patient', '1.2.0');
+      choose('delete');
+      confirm();
+      toasted('Someone saved this draft after you opened it, so it wasn\'t deleted. Showing their version.');
+      expect(navigate).not.toHaveBeenCalled();
     }));
   });
 });

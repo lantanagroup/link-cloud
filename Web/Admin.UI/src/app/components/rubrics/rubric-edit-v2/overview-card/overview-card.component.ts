@@ -7,7 +7,7 @@ import {
   RubricDimension
 } from '../../../../interfaces/validation/rubric.interface';
 import { MultiSelectComponent } from '../../../core/multi-select/multi-select.component';
-import { PillSelectComponent, SelectOption } from '../../../core/pill-select/pill-select.component';
+import { SelectComponent, SelectOption } from '../../../core/select/select.component';
 import { rollupLabel, scoringTypeLabel } from '../../rubric-display';
 import { DEFAULT_DIMENSIONS, issuesFor, RubricIssue } from '../../rubric-draft';
 import { dimensionDescription, dimensionName } from '../../rubric-v2-shared/settings-labels';
@@ -31,7 +31,7 @@ type ContextList = 'fhirResources' | 'workflowTags';
 @Component({
   selector: 'rb-overview-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MultiSelectComponent, PillSelectComponent, NumericScoringComponent],
+  imports: [MultiSelectComponent, SelectComponent, NumericScoringComponent],
   templateUrl: './overview-card.component.html',
   styleUrls: ['../editor-cards.scss', './overview-card.component.scss']
 })

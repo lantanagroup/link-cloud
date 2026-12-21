@@ -37,8 +37,9 @@ export function editorMenuSections({ status, versionCount, isNew = false }: Rubr
   const history = when(!isNew, item('history'), ...when(versionCount > 1, item('compare')));
   const files = [...when(status === 'DRAFT', item('import')), item('export-yaml'), item('export-json'), item('copy')];
   const end = when(!isNew,
+    // the service retires a draft or a published version, and deletes only a draft
     ...when(status !== 'RETIRED', item('retire', true)),
-    ...when(status !== 'PUBLISHED', item('delete', true)));
+    ...when(status === 'DRAFT', item('delete', true)));
   return [history, files, end].filter(section => section.length > 0);
 }
 

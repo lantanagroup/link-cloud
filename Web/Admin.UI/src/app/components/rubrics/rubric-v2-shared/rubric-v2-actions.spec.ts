@@ -19,8 +19,9 @@ describe('editorMenuSections', () => {
     ]);
   });
 
-  it('lets a retired version be deleted but not retired again', () => {
-    expect(actions(editorMenuSections({ status: 'RETIRED', versionCount: 2 }))[2]).toEqual(['delete']);
+  it('offers a retired version neither Retire nor Delete: the service keeps it for the record', () => {
+    expect(editorMenuSections({ status: 'RETIRED', versionCount: 2 }).length).toBe(2);
+    expect(actions(editorMenuSections({ status: 'RETIRED', versionCount: 2 })).flat()).not.toContain('delete');
   });
 
   it('offers Compare only when there is another version to compare with', () => {

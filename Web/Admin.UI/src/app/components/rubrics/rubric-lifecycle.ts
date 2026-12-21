@@ -12,7 +12,11 @@ import { pipelineUse } from './rubric-display';
 
 export type RubricAction = 'publish' | 'retire' | 'delete';
 
-/** What a version in the status can have done to it. A draft is deleted, not retired; only a draft is published. */
+/**
+ * What the V1 page offers for a version in the status: a draft is published or deleted, a published version retired.
+ * The service also lets a draft be retired (abandoned but kept for the record); the V2 editor offers that, and
+ * planAction allows it.
+ */
 export function actionsFor(status: RubricVersionStatus | null | undefined): RubricAction[] {
   switch (status) {
     case 'DRAFT':
@@ -124,10 +128,13 @@ export function planAction(
     }
 
     case 'retire': {
+      if (version.status === 'DRAFT') {
+        // abandoned without ever being published: validation never used it, so nothing else changes
+        plan.consequences.push('The draft is kept for the record but can no longer be edited or published.');
+        return plan;
+      }
       if (version.status !== 'PUBLISHED') {
-        plan.blocked = version.status === 'DRAFT'
-          ? 'A draft is deleted, not retired.'
-          : 'This version is already retired.';
+        plan.blocked = 'This version is already retired.';
         return plan;
       }
       const next = activeAfterRetiring(rubric, version.semver);

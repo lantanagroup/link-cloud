@@ -107,11 +107,11 @@
       <span class="fact-label" id="scored-label">{{ text.scoredBy }}:</span>
       <div>
         <div class="scoring">
-          <app-pill-select [options]="scoringOptions()" [value]="policy().type" [ariaLabel]="text.scoredBy" [disabled]="readOnly()"
+          <app-select appearance="pill" [options]="scoringOptions()" [value]="policy().type" [ariaLabel]="text.scoredBy" [disabled]="readOnly()"
                            (valueChange)="setScoringType($event)" />
           @if (showRollup()) {
             <span class="join">{{ text.combinedUsing }}</span>
-            <app-pill-select [options]="rollupOptions()" [value]="policy().rollup" [ariaLabel]="text.combinedUsing" [disabled]="readOnly()"
+            <app-select appearance="pill" [options]="rollupOptions()" [value]="policy().rollup" [ariaLabel]="text.combinedUsing" [disabled]="readOnly()"
                              (valueChange)="setRollup($event)" />
           }
         </div>

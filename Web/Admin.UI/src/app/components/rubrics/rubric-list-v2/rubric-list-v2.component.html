@@ -71,24 +71,8 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/></svg>View
         }
       </a>
-      <app-action-menu [label]="'More actions for ' + (rubric.rubricTitle || rubric.rubricId) + ' v' + version.semver">
-        @if (version.status === 'PUBLISHED') {
-          <a role="menuitem" class="action-menu__item action-menu__item--primary" [routerLink]="['/rubrics', rubric.rubricId, 'versions', 'new']">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="1.8"/><path d="M12 8.5v7M8.5 12h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>New version
-          </a>
-        }
-        <button type="button" role="menuitem" class="action-menu__item" [disabled]="duplicating !== null" (click)="duplicate(rubric, version)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.8"/></svg>Duplicate v{{ version.semver }}
-        </button>
-        <button type="button" role="menuitem" class="action-menu__item" (click)="openHistory(rubric, isRubricRow ? undefined : version.semver)">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.5-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3 4v4h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7.5V12l3 2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>View history
-        </button>
-        @if ((rubric.versions?.length ?? 0) > 1) {
-          <a role="menuitem" class="action-menu__item" [routerLink]="['/rubrics', rubric.rubricId, 'compare']" [queryParams]="{ to: version.semver }">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 4v16M16 4v16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M4 8l4-4 4 4M12 16l4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Compare versions
-          </a>
-        }
-      </app-action-menu>
+      <app-actions-menu compact [label]="'More actions for ' + (rubric.rubricTitle || rubric.rubricId) + ' v' + version.semver"
+        [sections]="rowMenu(rubric, version)" (action)="rowAction($event, rubric, version, isRubricRow)" />
     </span>
   }
 </ng-template>

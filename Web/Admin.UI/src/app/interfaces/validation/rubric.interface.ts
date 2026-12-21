@@ -172,6 +172,11 @@ export interface IRubricCheckParameters {
   // VALUESET, combined
   matchMode?: 'ANY' | 'ALL';
   checks?: IRubricCheck[];
+  // CUSTOM: the plug-in to run, by id; path, min and max are read by plug-ins that need them
+  customCheckId?: string;
+  className?: string;
+  min?: number;
+  max?: number;
   // shared
   failureMessage?: string;
   code?: string;

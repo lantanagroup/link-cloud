@@ -83,13 +83,19 @@ export function checkKind(check: Pick<IRubricCheck, 'type' | 'parameters'>): Rub
   }
 }
 
+/** The service has a custom check plug-in loaded, so it lists CUSTOM as supported and a form may edit one. */
+export function customChecksSupported(settings: IRubricSettings | null | undefined): boolean {
+  return !!settings?.checkTypes?.some(type => type.type === 'CUSTOM' && type.supported);
+}
+
 /**
  * Why the form cannot edit a check, or null when it can. A check it cannot edit is shown read-only and
  * sent back exactly as it came, so opening and saving a rubric never loses what the form does not cover.
+ * Custom checks are editable only by a form that has fields for them, and only while the service can run one.
  */
-export function readOnlyReason(check: IRubricCheck): string | null {
+export function readOnlyReason(check: IRubricCheck, customEditable = false): string | null {
   const kind = checkKind(check);
-  if (kind === 'custom') {
+  if (kind === 'custom' && !customEditable) {
     return 'Custom checks cannot be edited here.';
   }
   if (kind === 'combined') {
@@ -97,7 +103,7 @@ export function readOnlyReason(check: IRubricCheck): string | null {
     if (children.some(child => checkKind(child) === 'combined')) {
       return 'This check combines checks that are themselves combined. Checks nested this deep cannot be edited here.';
     }
-    if (children.some(child => checkKind(child) === 'custom')) {
+    if (!customEditable && children.some(child => checkKind(child) === 'custom')) {
       return 'This check combines a custom check, which cannot be edited here.';
     }
   }
@@ -272,8 +278,25 @@ function cleanCheck(check: IRubricCheck, ordinal: number): IRubricCheck {
     severityOverride: check.severityOverride,
     ordinal,
     enabled: check.enabled !== false,
-    parameters: readOnlyReason(check) ? check.parameters ?? {} : cleanParameters(check)
+    parameters: checkKind(check) === 'custom'
+      ? cleanCustomParameters(check.parameters ?? {})
+      : readOnlyReason(check) ? check.parameters ?? {} : cleanParameters(check)
   };
+  return cleaned;
+}
+
+/**
+ * A custom check's settings belong to its plug-in, so every key is kept: text is trimmed and fields left empty
+ * are dropped, as the form leaves them. A stored check has none of either, so saving does not change it.
+ */
+function cleanCustomParameters(source: IRubricCheckParameters): IRubricCheckParameters {
+  const cleaned: IRubricCheckParameters = {};
+  Object.entries(source).forEach(([key, value]) => {
+    const kept = typeof value === 'string' ? value.trim() : value;
+    if (kept !== '' && kept !== null && kept !== undefined && !(typeof kept === 'number' && Number.isNaN(kept))) {
+      cleaned[key] = kept;
+    }
+  });
   return cleaned;
 }
 
@@ -327,7 +350,7 @@ function cleanParameters(check: Pick<IRubricCheck, 'type' | 'parameters'>): IRub
       text('valueSetWhitelistRegex');
       break;
     default:
-      return source;
+      return cleanCustomParameters(source);
   }
   return cleaned;
 }
@@ -422,75 +445,206 @@ export function issuesForCheck(issues: RubricIssue[], checkIndex: number): Rubri
 }
 
 /**
+ * The words of the problems found while typing, as the V8 mockup puts them: short, said on the field, and
+ * specific about what to change ("Can't start or end with a dot or hyphen" rather than the whole rule).
+ * Kept together so the wording stays consistent; the service's own problems keep the service's words.
+ */
+export const RUBRIC_ISSUE_TEXT = {
+  idRequired: 'Rubric id is required',
+  idLength: (min: number, max: number) => `Must be ${min} to ${max} characters`,
+  idCharacters: 'Only lowercase letters, numbers, dots and hyphens',
+  idEnds: "Can't start or end with a dot or hyphen",
+  idDoubleSeparator: 'Use one dot or hyphen between words',
+  idPattern: 'Use lowercase letters and numbers, separated by . or -',
+  semverRequired: 'Version is required',
+  semverPattern: 'Use three numbers with dots, like 1.0.0',
+  semverReserved: '0.0.0 is reserved',
+  tooLong: (max: number) => `Must be ${max} characters or fewer`,
+  dimensionsRequired: 'Select at least one dimension this checklist scores',
+  scoringRequired: 'Pick how this rubric is scored',
+  rollupRequired: 'Pick how results are combined',
+  notAResource: (value: string) => `"${value}" isn't a FHIR R4 resource type`,
+  tooManyResources: (max: number) => `At most ${max} resource types`,
+  tooManyTags: (max: number) => `At most ${max} tags`,
+  alreadyAdded: (value: string) => `"${value}" is already added`,
+  tagTooLong: (value: string, max: number) => `"${value.slice(0, 20)}…" is longer than ${max} characters`,
+  checksRequired: 'Add at least one check',
+  tooManyChecks: (max: number) => `At most ${max} checks per version`,
+  noneTurnedOn: 'Turn on at least one check',
+  checkIdTaken: (id: string, position: number) => `Check id must be different. "${id}" is already used by check #${position}`,
+  checkIdRequired: 'Check id is required',
+  checkIdTooLong: (max: number) => `Check id must be ${max} characters or fewer`,
+  severityRequired: 'Pick a severity',
+  dimensionRequired: 'Pick a dimension',
+  dimensionPinned: (type: string, dimension: string) => `${type} checks always score ${dimension}`,
+  dimensionNotScored: (dimension: string) => `${dimension} isn't one of this checklist's dimensions`,
+  settingNotAllowed: (name: string) => `Setting "${name}" isn't allowed for this check type`,
+  codeTooLong: (max: number) => `Code must be ${max} characters or fewer`,
+  expressionRequired: 'A FHIRPath expression is required',
+  expressionUnbalanced: 'Expression has unbalanced brackets or quotes',
+  pathRequired: 'Field to check (path) is required',
+  valueSetRequired: 'Value set URL is required',
+  valueSetUrl: 'Value set must be a full URL (optional |version)',
+  systemUrl: 'Code system must be a full URL (optional |version)',
+  conditionsRequired: 'Add at least one condition to combine',
+  tooManyConditions: (max: number) => `At most ${max} conditions per group`,
+  tooDeep: (max: number) => `Groups can be nested at most ${max} levels deep`,
+  matchMode: (modes: string[]) => `Match mode must be ${modes.join(' or ')}`,
+  condition: (position: number, id: string) => `Condition ${position}${id ? ` (${id})` : ''}`,
+  conditionIdRequired: 'id is required',
+  conditionIdTooLong: 'id is too long',
+  conditionIdTaken: 'id is already used in this group',
+  tooManyProfiles: (max: number) => `At most ${max} profiles`,
+  profilesUnique: 'Profiles must be unique',
+  profileUrl: (url: string) => `Profile "${url}" must be a full URL (optional |version)`,
+  patternTooLong: (max: number) => `Pattern must be ${max} characters or fewer`,
+  patternInvalid: "Value-set pattern isn't a valid regular expression",
+
+  // Custom checks
+  pluginRequired: 'Plug-in id is required',
+  pluginTooLong: (max: number) => `Plug-in id must be ${max} characters or fewer`,
+  notANumber: 'Must be a number',
+  rangeReversed: "Maximum can't be less than minimum"
+};
+
+const MIN_ID = 3;
+const DEFAULT_MATCH_MODES = ['ANY', 'ALL'];
+const DEFAULT_MAX_DEPTH = 5;
+
+/** What is wrong with an id that does not fit the pattern, as specifically as can be said. */
+function idProblem(id: string): string {
+  const text = RUBRIC_ISSUE_TEXT;
+  if (/[^a-z0-9.-]/.test(id)) {
+    return text.idCharacters;
+  }
+  if (/^[.-]|[.-]$/.test(id)) {
+    return text.idEnds;
+  }
+  if (/[.-]{2}/.test(id)) {
+    return text.idDoubleSeparator;
+  }
+  return text.idPattern;
+}
+
+/** Brackets and quotes that are not closed: the one FHIRPath mistake that can be seen without parsing it. */
+export function unbalancedExpression(expression: string): boolean {
+  const closing: Record<string, string> = { '(': ')', '[': ']', '{': '}' };
+  const open: string[] = [];
+  let quote: string | null = null;
+  for (let i = 0; i < expression.length; i++) {
+    const ch = expression[i];
+    if (quote) {
+      if (ch === '\\') {
+        i++; // an escaped character, such as \' inside a string
+      } else if (ch === quote) {
+        quote = null;
+      }
+    } else if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch;
+    } else if (closing[ch]) {
+      open.push(closing[ch]);
+    } else if (ch === ')' || ch === ']' || ch === '}') {
+      if (open.pop() !== ch) {
+        return true;
+      }
+    }
+  }
+  return quote !== null || open.length > 0;
+}
+
+/** A check type or dimension in the service's words, or in plain case when its settings are missing. */
+function typeName(type: string, settings: IRubricSettings | null | undefined): string {
+  return settings?.checkTypes?.find(candidate => candidate.type === type)?.label || plainCase(type);
+}
+
+function dimensionLabel(dimension: string, settings: IRubricSettings | null | undefined): string {
+  return settings?.dimensionDetails?.find(candidate => candidate.code === dimension)?.label || plainCase(dimension);
+}
+
+function plainCase(code: string): string {
+  const words = code.replace(/_/g, ' ').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/**
  * What the service would refuse about a definition, as far as that can be told without asking it. It
  * cannot tell whether a FHIRPath expression parses, for one; Validate asks the service for the rest.
  */
-export function findIssues(definition: IRubricDefinition, settings?: IRubricSettings | null): RubricIssue[] {
+/** How a form calls findIssues. `customChecks`: the form can edit custom checks, so their problems are its to show. */
+export interface IssueOptions {
+  customChecks?: boolean;
+}
+
+export function findIssues(definition: IRubricDefinition, settings?: IRubricSettings | null, options: IssueOptions = {}): RubricIssue[] {
   const issues: RubricIssue[] = [];
   const limits = { ...DEFAULT_LIMITS, ...(settings ?? {}) };
+  const text = RUBRIC_ISSUE_TEXT;
+  const minId = settings?.idMinLength || MIN_ID;
+  const maxId = settings?.idMaxLength || MAX_ID;
 
   const id = definition.id.trim();
   if (!id) {
-    issues.push(issue('id', 'Enter an id for the rubric.', 'id'));
-  } else if (id.length < 3 || id.length > MAX_ID) {
-    issues.push(issue('id', `The id must be 3 to ${MAX_ID} characters.`, 'id'));
+    issues.push(issue('id', text.idRequired, 'id'));
+  } else if (id.length < minId || id.length > maxId) {
+    issues.push(issue('id', text.idLength(minId, maxId), 'id'));
   } else if (!RUBRIC_ID_PATTERN.test(id)) {
-    issues.push(issue('id',
-      'Use lower-case letters and digits, in parts separated by a dot or a hyphen, such as piqi.core or bundle-checks-v1.', 'id'));
+    issues.push(issue('id', idProblem(id), 'id'));
   }
 
   const semver = definition.semver.trim();
   if (!semver) {
-    issues.push(issue('semver', 'Enter a version.', 'semver'));
+    issues.push(issue('semver', text.semverRequired, 'semver'));
   } else if (!SEMVER_PATTERN.test(semver) || semver.length > MAX_SEMVER) {
-    issues.push(issue('semver', 'The version must be three numbers separated by dots, such as 1.2.0.', 'semver'));
+    issues.push(issue('semver', text.semverPattern, 'semver'));
   } else if (compareVersions(semver, '0.0.0') === 0) {
-    issues.push(issue('semver', '0.0.0 cannot be used as a version.', 'semver'));
+    issues.push(issue('semver', text.semverReserved, 'semver'));
   }
 
-  if ((definition.title?.trim().length ?? 0) > MAX_TITLE) {
-    issues.push(issue('title', `The title can be at most ${MAX_TITLE} characters.`, 'title'));
+  const maxTitle = settings?.titleMaxLength || MAX_TITLE;
+  const maxOwner = settings?.ownerMaxLength || MAX_OWNER;
+  if ((definition.title?.trim().length ?? 0) > maxTitle) {
+    issues.push(issue('title', text.tooLong(maxTitle), 'title'));
   }
-  if ((definition.owner?.trim().length ?? 0) > MAX_OWNER) {
-    issues.push(issue('owner', `The owner can be at most ${MAX_OWNER} characters.`, 'owner'));
+  if ((definition.owner?.trim().length ?? 0) > maxOwner) {
+    issues.push(issue('owner', text.tooLong(maxOwner), 'owner'));
   }
 
   if (definition.dimensions.length === 0) {
-    issues.push(issue('dimensions', 'Choose at least one dimension.', 'dimensions'));
+    issues.push(issue('dimensions', text.dimensionsRequired, 'dimensions'));
   }
 
   if (!definition.scoringPolicy?.type) {
-    issues.push(issue('scoringPolicy.type', 'Choose how the rubric is scored.', 'scoringPolicy.type'));
+    issues.push(issue('scoringPolicy.type', text.scoringRequired, 'scoringPolicy.type'));
   } else if (rollupRequired(definition.scoringPolicy.type, settings) && !definition.scoringPolicy.rollup) {
-    issues.push(issue('scoringPolicy.rollup', 'Choose a roll-up.', 'scoringPolicy.rollup'));
+    issues.push(issue('scoringPolicy.rollup', text.rollupRequired, 'scoringPolicy.rollup'));
   }
 
   findListIssues(issues, 'applicableContext.fhirResources', definition.applicableContext?.fhirResources,
-    limits.maxApplicableContextEntries, 'resource type',
-    value => settings?.fhirResourceTypes?.length && !settings.fhirResourceTypes.includes(value)
-      ? `"${value}" is not a FHIR R4 resource type.` : null);
+    limits.maxApplicableContextEntries, text.tooManyResources,
+    value => settings?.fhirResourceTypes?.length && !settings.fhirResourceTypes.includes(value) ? text.notAResource(value) : null);
   findListIssues(issues, 'applicableContext.workflowTags', definition.applicableContext?.workflowTags,
-    limits.maxApplicableContextEntries, 'workflow tag',
-    value => value.length > MAX_WORKFLOW_TAG ? `A workflow tag can be at most ${MAX_WORKFLOW_TAG} characters.` : null);
+    limits.maxApplicableContextEntries, text.tooManyTags,
+    value => value.length > MAX_WORKFLOW_TAG ? text.tagTooLong(value, MAX_WORKFLOW_TAG) : null);
 
   if (definition.checks.length === 0) {
-    issues.push(issue('checks', 'Add at least one check.', 'checks'));
+    issues.push(issue('checks', text.checksRequired, 'checks'));
   } else {
     if (definition.checks.length > limits.maxChecks) {
-      issues.push(issue('checks', `A rubric can have at most ${limits.maxChecks} checks; this one has ${definition.checks.length}.`, 'checks'));
+      issues.push(issue('checks', text.tooManyChecks(limits.maxChecks), 'checks'));
     }
     if (definition.checks.every(check => check.enabled === false)) {
-      issues.push(issue('checks', 'At least one check must be enabled.', 'checks'));
+      issues.push(issue('checks', text.noneTurnedOn, 'checks'));
     }
   }
 
   const seenIds = new Map<string, number>();
   definition.checks.forEach((check, index) => {
-    findCheckIssues(issues, check, index, definition, settings, limits);
+    findCheckIssues(issues, check, index, definition, settings, limits, !!options.customChecks);
     const checkId = check.id.trim();
     if (checkId) {
-      if (seenIds.has(checkId)) {
-        issues.push(issue(`checks[${checkId}]`, `Another check already has the id "${checkId}".`, 'id', index));
+      const first = seenIds.get(checkId);
+      if (first !== undefined) {
+        issues.push(issue(`checks[${checkId}]`, text.checkIdTaken(checkId, first + 1), 'id', index));
       } else {
         seenIds.set(checkId, index);
       }
@@ -501,16 +655,16 @@ export function findIssues(definition: IRubricDefinition, settings?: IRubricSett
 }
 
 function findListIssues(
-  issues: RubricIssue[], path: string, values: string[] | undefined, max: number, noun: string,
+  issues: RubricIssue[], path: string, values: string[] | undefined, max: number, tooMany: (max: number) => string,
   each: (value: string) => string | null | undefined | false | 0 | ''): void {
   const list = trimmedList(values);
   if (list.length > max) {
-    issues.push(issue(path, `At most ${max} ${noun}s can be listed.`, path));
+    issues.push(issue(path, tooMany(max), path));
   }
   const seen = new Set<string>();
   for (const value of list) {
     if (seen.has(value)) {
-      issues.push(issue(path, `"${value}" is listed more than once.`, path));
+      issues.push(issue(path, RUBRIC_ISSUE_TEXT.alreadyAdded(value), path));
     }
     seen.add(value);
     const problem = each(value);
@@ -520,42 +674,46 @@ function findListIssues(
   }
 }
 
+type IssueLimits = typeof DEFAULT_LIMITS & { maxCombinatorDepth?: number };
+
 function findCheckIssues(
   issues: RubricIssue[], check: IRubricCheck, index: number, definition: IRubricDefinition,
-  settings: IRubricSettings | null | undefined, limits: typeof DEFAULT_LIMITS): void {
+  settings: IRubricSettings | null | undefined, limits: IssueLimits, customEditable: boolean): void {
   // A check the form cannot edit is the service's to judge: it cannot be put right here.
-  if (readOnlyReason(check)) {
+  if (readOnlyReason(check, customEditable)) {
     return;
   }
+  const text = RUBRIC_ISSUE_TEXT;
   const label = check.id.trim() || `#${index + 1}`;
   const at = (suffix: string) => `checks[${label}]${suffix}`;
   const add = (field: string, message: string) => issues.push(issue(at(field ? `.${field}` : ''), message, field, index));
 
   if (!check.id.trim()) {
-    add('id', 'Enter an id for the check.');
+    add('id', text.checkIdRequired);
   } else if (check.id.trim().length > MAX_ID) {
-    add('id', `The id can be at most ${MAX_ID} characters.`);
+    add('id', text.checkIdTooLong(MAX_ID));
   }
   if (!check.severityOverride) {
-    add('severityOverride', 'Choose a severity.');
+    add('severityOverride', text.severityRequired);
   }
   if (!check.dimension) {
-    add('dimension', 'Choose a dimension.');
+    add('dimension', text.dimensionRequired);
   } else {
     const required = requiredDimension(check.type, settings);
     if (required && check.dimension !== required) {
-      add('dimension', `A check of this type must use the ${required.toLowerCase()} dimension.`);
+      add('dimension', text.dimensionPinned(typeName(check.type, settings), dimensionLabel(required, settings)));
     } else if (!definition.dimensions.includes(check.dimension)) {
-      add('dimension', `The rubric does not include the ${check.dimension.toLowerCase()} dimension. Add it on the Details tab, or choose another.`);
+      add('dimension', text.dimensionNotScored(dimensionLabel(check.dimension, settings)));
     }
   }
 
-  findParameterIssues(check, limits, add, '');
+  findParameterIssues(check, settings, limits, add, '', 1);
 }
 
 function findParameterIssues(
-  check: Pick<IRubricCheck, 'type' | 'parameters'>, limits: typeof DEFAULT_LIMITS,
-  add: (field: string, message: string) => void, prefix: string): void {
+  check: Pick<IRubricCheck, 'type' | 'parameters'>, settings: IRubricSettings | null | undefined, limits: IssueLimits,
+  add: (field: string, message: string) => void, prefix: string, depth: number): void {
+  const issueText = RUBRIC_ISSUE_TEXT;
   const parameters = check.parameters ?? {};
   const field = (name: string) => `${prefix}parameters.${name}`;
   const text = (name: keyof IRubricCheckParameters) => {
@@ -564,53 +722,75 @@ function findParameterIssues(
   };
   const code = () => {
     if (text('code').length > MAX_CODE) {
-      add(field('code'), `The code can be at most ${MAX_CODE} characters.`);
+      add(field('code'), issueText.codeTooLong(MAX_CODE));
     }
   };
+
+  // only settings the service names for this type; empty ones are dropped on save, so they do not count
+  const allowed = settings?.checkTypes?.find(candidate => candidate.type === check.type)?.parameters;
+  if (allowed?.length) {
+    Object.entries(parameters)
+      .filter(([name, value]) => !allowed.includes(name) && value !== '' && value !== null && value !== undefined
+        && !(Array.isArray(value) && value.length === 0))
+      .forEach(([name]) => add(prefix ? `${prefix}type` : '', issueText.settingNotAllowed(name)));
+  }
 
   switch (checkKind(check)) {
     case 'expression':
       if (!text('expression')) {
-        add(field('expression'), 'Enter a FHIRPath expression.');
+        add(field('expression'), issueText.expressionRequired);
+      } else if (unbalancedExpression(text('expression'))) {
+        add(field('expression'), issueText.expressionUnbalanced);
       }
       code();
       break;
 
     case 'valueset':
       if (!text('path')) {
-        add(field('path'), 'Enter the path to the coded element.');
+        add(field('path'), issueText.pathRequired);
       }
       if (!text('valueSet')) {
-        add(field('valueSet'), 'Enter the value set.');
+        add(field('valueSet'), issueText.valueSetRequired);
       } else if (!CANONICAL_PATTERN.test(text('valueSet'))) {
-        add(field('valueSet'), 'The value set must be a full URL, optionally followed by |version.');
+        add(field('valueSet'), issueText.valueSetUrl);
       }
       if (text('system') && !CANONICAL_PATTERN.test(text('system'))) {
-        add(field('system'), 'The code system must be a full URL, optionally followed by |version.');
+        add(field('system'), issueText.systemUrl);
       }
       break;
 
     case 'combined': {
       const children = parameters.checks ?? [];
+      const maxDepth = limits.maxCombinatorDepth || DEFAULT_MAX_DEPTH;
       if (children.length === 0) {
-        add(field('checks'), 'Add at least one check to combine.');
+        add(field('checks'), issueText.conditionsRequired);
       } else if (children.length > limits.maxCombinatorChecks) {
-        add(field('checks'), `At most ${limits.maxCombinatorChecks} checks can be combined.`);
+        add(field('checks'), issueText.tooManyConditions(limits.maxCombinatorChecks));
+      }
+      if (depth > maxDepth) {
+        add(field('checks'), issueText.tooDeep(maxDepth));
+      }
+      const modes = settings?.matchModes?.length ? settings.matchModes : DEFAULT_MATCH_MODES;
+      if (text('matchMode') && !modes.includes(text('matchMode'))) {
+        add(field('matchMode'), issueText.matchMode(modes));
       }
       code();
       const seen = new Set<string>();
       children.forEach((child, childIndex) => {
         const childPrefix = `${prefix}parameters.checks[${childIndex}].`;
         const childId = child.id.trim();
+        // the mockup names the condition, so the problem is clear in the issues card as well as on the field
+        const named = `${issueText.condition(childIndex + 1, childId)}: `;
+        const addToChild = (childField: string, message: string) => add(childField, named + message);
         if (!childId) {
-          add(`${childPrefix}id`, 'Enter an id for this check.');
+          add(`${childPrefix}id`, named + issueText.conditionIdRequired);
         } else if (childId.length > MAX_ID) {
-          add(`${childPrefix}id`, `The id can be at most ${MAX_ID} characters.`);
+          add(`${childPrefix}id`, named + issueText.conditionIdTooLong);
         } else if (seen.has(childId)) {
-          add(`${childPrefix}id`, `Another check in this group already has the id "${childId}".`);
+          add(`${childPrefix}id`, named + issueText.conditionIdTaken);
         }
         seen.add(childId);
-        findParameterIssues(child, limits, add, childPrefix);
+        findParameterIssues(child, settings, limits, addToChild, childPrefix, depth + 1);
       });
       break;
     }
@@ -618,31 +798,57 @@ function findParameterIssues(
     case 'conformance': {
       const profiles = trimmedList(parameters.profiles);
       if (profiles.length > limits.maxProfiles) {
-        add(field('profiles'), `At most ${limits.maxProfiles} profiles can be listed.`);
+        add(field('profiles'), issueText.tooManyProfiles(limits.maxProfiles));
       }
-      const seen = new Set<string>();
-      for (const profile of profiles) {
-        if (!CANONICAL_PATTERN.test(profile)) {
-          add(field('profiles'), `"${profile}" is not a full URL.`);
-        } else if (seen.has(profile)) {
-          add(field('profiles'), `"${profile}" is listed more than once.`);
-        }
-        seen.add(profile);
+      if (new Set(profiles).size !== profiles.length) {
+        add(field('profiles'), issueText.profilesUnique);
       }
+      profiles.filter(profile => !CANONICAL_PATTERN.test(profile))
+        .forEach(profile => add(field('profiles'), issueText.profileUrl(profile)));
       break;
     }
 
     case 'terminology': {
       const pattern = text('valueSetWhitelistRegex');
       if (pattern.length > MAX_REGEX) {
-        add(field('valueSetWhitelistRegex'), `The pattern can be at most ${MAX_REGEX} characters.`);
+        add(field('valueSetWhitelistRegex'), issueText.patternTooLong(MAX_REGEX));
       } else if (pattern) {
         try {
           new RegExp(pattern);
         } catch {
-          add(field('valueSetWhitelistRegex'), 'This is not a valid regular expression.');
+          add(field('valueSetWhitelistRegex'), issueText.patternInvalid);
         }
       }
+      break;
+    }
+
+    case 'custom': {
+      // the service runs a plug-in by its id only (a class name is never loaded), so the id is what it needs
+      if (!text('customCheckId')) {
+        add(field('customCheckId'), issueText.pluginRequired);
+      } else if (text('customCheckId').length > MAX_CODE) {
+        add(field('customCheckId'), issueText.pluginTooLong(MAX_CODE));
+      }
+      const bound = (name: 'min' | 'max') => {
+        const value = parameters[name];
+        if (value === undefined || value === null || (value as unknown) === '') {
+          return null;
+        }
+        if (typeof value !== 'number' || !Number.isFinite(value)) {
+          add(field(name), issueText.notANumber);
+          return null;
+        }
+        return value;
+      };
+      const min = bound('min');
+      const max = bound('max');
+      if (min !== null && max !== null && min > max) {
+        add(field('max'), issueText.rangeReversed);
+      }
+      if (text('path') && unbalancedExpression(text('path'))) {
+        add(field('path'), issueText.expressionUnbalanced);
+      }
+      code();
       break;
     }
   }

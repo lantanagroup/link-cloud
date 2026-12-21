@@ -14,7 +14,7 @@ import {
   RubricVersionStatus
 } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
-import { ActionMenuComponent } from '../../core/action-menu/action-menu.component';
+import { ActionsMenuComponent, MenuSection } from '../../core/actions-menu/actions-menu.component';
 import { ColumnPickerComponent, PickerColumn } from '../../core/column-picker/column-picker.component';
 import { FilterMenuComponent, FilterOption } from '../../core/filter-menu/filter-menu.component';
 import { KpiCardComponent } from '../../core/kpi-card/kpi-card.component';
@@ -39,6 +39,9 @@ export function rubricKpis(counts: IRubricSearchPage['statusCounts']): { label: 
     { label: 'Retired', value: retired, accent: '#c9ccd8' }
   ];
 }
+
+/** What a row's ⋯ menu can do. */
+export type RowAction = 'newVersion' | 'duplicate' | 'history' | 'compare';
 
 export type ListColumnKey = 'dimensions' | 'updated' | 'status' | 'owner' | 'created';
 
@@ -94,7 +97,7 @@ export function loadFonts(doc: Document, href = RUBRIC_V2_FONTS): void {
 @Component({
   selector: 'app-rubric-list-v2',
   imports: [
-    ActionMenuComponent, ColumnPickerComponent, DatePipe, FilterMenuComponent, FormsModule, KpiCardComponent,
+    ActionsMenuComponent, ColumnPickerComponent, DatePipe, FilterMenuComponent, FormsModule, KpiCardComponent,
     NewRubricPanelComponent, NgTemplateOutlet, RouterLink, SearchPopoverComponent
   ],
   templateUrl: './rubric-list-v2.component.html',
@@ -139,6 +142,8 @@ export class RubricListV2Component implements OnInit, OnDestroy {
 
   private request?: Subscription;
   private searchTimer?: ReturnType<typeof setTimeout>;
+  /** Each row's ⋯ menu, built once for what it depends on, so change detection does not rebuild every menu. */
+  private readonly rowMenus = new Map<string, MenuSection<RowAction>[]>();
 
   constructor(private rubricService: RubricService, private router: Router, private changeDetector: ChangeDetectorRef,
               private dialog: MatDialog) {
@@ -164,6 +169,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
       .subscribe({
         next: page => {
           this.rows = page.content;
+          this.rowMenus.clear();
           this.kpis = rubricKpis(page.statusCounts ?? {});
           this.total = page.totalElements;
           this.pages = Math.max(1, page.totalPages);
@@ -280,6 +286,40 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   reload(): void {
     this.page = 1;
     this.load();
+  }
+
+  /** A row's ⋯ menu: New version on a published version, then Duplicate, View history and, with two versions or more, Compare. */
+  rowMenu(rubric: IRubricSearchResult, version: IRubricSearchVersion): MenuSection<RowAction>[] {
+    const canCompare = (rubric.versions?.length ?? 0) > 1;
+    const key = `${rubric.rubricId}@${version.semver}|${version.status}|${canCompare}|${this.duplicating !== null}`;
+    let menu = this.rowMenus.get(key);
+    if (!menu) {
+      menu = [[
+        ...(version.status === 'PUBLISHED' ? [{ action: 'newVersion' as const, label: 'New version', icon: 'add' as const, primary: true }] : []),
+        { action: 'duplicate', label: `Duplicate v${version.semver}`, icon: 'copy', disabled: this.duplicating !== null },
+        { action: 'history', label: 'View history', icon: 'history' },
+        ...(canCompare ? [{ action: 'compare' as const, label: 'Compare versions', icon: 'compare' as const }] : [])
+      ]];
+      this.rowMenus.set(key, menu);
+    }
+    return menu;
+  }
+
+  rowAction(action: RowAction, rubric: IRubricSearchResult, version: IRubricSearchVersion, isRubricRow: boolean): void {
+    switch (action) {
+      case 'newVersion':
+        void this.router.navigate(['/rubrics', rubric.rubricId, 'versions', 'new']);
+        break;
+      case 'duplicate':
+        this.duplicate(rubric, version);
+        break;
+      case 'history':
+        this.openHistory(rubric, isRubricRow ? undefined : version.semver);
+        break;
+      case 'compare':
+        void this.router.navigate(['/rubrics', rubric.rubricId, 'compare'], { queryParams: { to: version.semver } });
+        break;
+    }
   }
 
   /** The rubric's history in a popup; on a version row, filtered to that version. */

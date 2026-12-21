@@ -1,5 +1,5 @@
 import { IRubricSettings, RubricCheckType, RubricDimension } from '../../../interfaces/validation/rubric.interface';
-import { SelectOption } from '../../core/pill-select/pill-select.component';
+import { SelectOption } from '../../core/select/select.component';
 import { checkTypeLabel, dimensionLabel } from '../rubric-display';
 
 // The names of check types and dimensions as the Validation service gives them in its settings

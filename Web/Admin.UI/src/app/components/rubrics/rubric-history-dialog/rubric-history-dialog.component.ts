@@ -10,7 +10,7 @@ import {
   RubricLifecycleAction
 } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
-import { DropdownComponent, DropdownOption } from '../../core/dropdown/dropdown.component';
+import { SelectComponent, SelectOption } from '../../core/select/select.component';
 import { actionLabel, statusLabel } from '../rubric-display';
 
 export interface RubricHistoryDialogData {
@@ -42,7 +42,7 @@ export function historyActionLabel(action: RubricLifecycleAction): string {
 /** The "History of changes" popup: a rubric's lifecycle events, newest first, by version and kind of change. */
 @Component({
   selector: 'app-rubric-history-dialog',
-  imports: [DatePipe, DropdownComponent, MatDialogClose],
+  imports: [DatePipe, MatDialogClose, SelectComponent],
   templateUrl: './rubric-history-dialog.component.html',
   // Styled by styles/rubric-list.scss, loaded once for the application.
   encapsulation: ViewEncapsulation.None
@@ -57,8 +57,8 @@ export class RubricHistoryDialogComponent implements OnInit, OnDestroy {
   semver: string;
   action = '';
   /** The filters' choices, set once the history has loaded. */
-  versionOptions: DropdownOption[] = [{ value: '', label: 'All versions' }];
-  actionOptions: DropdownOption[] = [{ value: '', label: 'All changes' }];
+  versionOptions: SelectOption[] = [{ value: '', label: 'All versions' }];
+  actionOptions: SelectOption[] = [{ value: '', label: 'All changes' }];
   /** The checksum just copied, to say so. */
   copied: string | null = null;
 

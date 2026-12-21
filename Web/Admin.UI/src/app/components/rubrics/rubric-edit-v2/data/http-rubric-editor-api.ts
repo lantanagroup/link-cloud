@@ -46,4 +46,12 @@ export class HttpRubricEditorApi implements RubricEditorApi {
   publish(rubricId: string, semver: string): Observable<IRubricVersionSummary> {
     return this.rubrics.publish(rubricId, semver);
   }
+
+  retire(rubricId: string, semver: string): Observable<IRubricVersionSummary> {
+    return this.rubrics.retire(rubricId, semver);
+  }
+
+  deleteDraft(rubricId: string, semver: string, expectedChecksum: string | null): Observable<void> {
+    return this.rubrics.deleteDraft(rubricId, semver, expectedChecksum ?? undefined);
+  }
 }

@@ -41,7 +41,7 @@
   </div>
   <p class="note">{{ text.dryRunNote }}</p>
   @if (dryRunCompletedAt(); as at) {
-    <p class="last">{{ text.lastRun }}: <b>{{ at | date: 'medium' }}</b></p>
+    <p class="last">{{ text.lastRun }}: <b><app-date-time [at]="at" /></b></p>
   }
   <button type="button" class="btn primary" [disabled]="!canRun()" [attr.aria-describedby]="canRun() ? null : 'dry-run-why'"
           (click)="dryRun.emit()">{{ dryRunCompletedAt() ? text.dryRunAgain : text.dryRun }}</button>

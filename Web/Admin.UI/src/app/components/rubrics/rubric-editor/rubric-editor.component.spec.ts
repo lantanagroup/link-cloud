@@ -321,7 +321,7 @@ describe('RubricEditorComponent', () => {
 
       expect(rubricService.validate).not.toHaveBeenCalled();
       expect(component.selectedTab).toBe(1);
-      expect(text()).toContain('Add at least one check.');
+      expect(text()).toContain('Add at least one check');
     });
 
     it('asks the service when the form finds nothing, and says so when it finds nothing either', () => {

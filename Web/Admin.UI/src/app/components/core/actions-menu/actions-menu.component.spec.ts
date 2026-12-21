@@ -59,6 +59,21 @@ describe('ActionsMenuComponent', () => {
     expect(fixture.componentInstance.picked).toBe('copy');
   });
 
+  it('draws an item\'s icon, marks the main one, and lists a disabled one that cannot be chosen', () => {
+    fixture.componentInstance.sections.set([[
+      { action: 'open', label: 'Open', icon: 'add', primary: true },
+      { action: 'copy', label: 'Copy', icon: 'copy', disabled: true }
+    ]]);
+    fixture.detectChanges();
+    open();
+    const [openItem, copyItem] = Array.from(panel()!.querySelectorAll<HTMLButtonElement>('[mat-menu-item]'));
+    expect(openItem.querySelector('svg.menu-icon')).not.toBeNull();
+    expect(openItem.classList).toContain('primary');
+    expect(copyItem.disabled).toBeTrue();
+    copyItem.click();
+    expect(fixture.componentInstance.picked).toBeUndefined();
+  });
+
   it('disables the button when there is nothing to offer', () => {
     fixture.componentInstance.sections.set([[], []]);
     fixture.detectChanges();

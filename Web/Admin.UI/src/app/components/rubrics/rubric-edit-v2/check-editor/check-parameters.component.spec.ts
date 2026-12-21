@@ -60,6 +60,28 @@ describe('CheckParametersComponent', () => {
     expect(button('Combine conditions').disabled).toBeTrue();
   });
 
+  it('edits a custom check while the service can run one: plug-in, path and range', () => {
+    create('CUSTOM', { customCheckId: '', path: '' }, { customEditable: true });
+    expect(el().querySelector('.note')).toBeNull();
+    const plugin = el().querySelector('#p-plugin') as HTMLInputElement;
+    plugin.value = 'numeric-range';
+    plugin.dispatchEvent(new Event('input'));
+    const min = el().querySelector('#p-min') as HTMLInputElement;
+    min.value = '40';
+    min.dispatchEvent(new Event('input'));
+    expect(last()).toEqual({ customCheckId: 'numeric-range', path: '', min: 40 });
+    min.value = '';
+    min.dispatchEvent(new Event('input'));
+    expect(last().min).toBeUndefined();
+  });
+
+  it('shows a custom check read-only while custom checks are turned off on the service', () => {
+    create('CUSTOM', { customCheckId: 'numeric-range', min: 1 });
+    expect(el().querySelector('.note')?.textContent).toContain('turned off');
+    expect((el().querySelector('#p-plugin') as HTMLInputElement).disabled).toBeTrue();
+    expect((el().querySelector('#p-plugin') as HTMLInputElement).value).toBe('numeric-range');
+  });
+
   it('shows the problems of its own fields only', () => {
     create('FHIRPATH', { expression: '' }, {
       issues: [

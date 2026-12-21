@@ -62,7 +62,55 @@
   }
 
   @case ('custom') {
-    <p class="note">{{ text.cannotEdit }}</p>
+    @if (!customEditable()) { <p class="note">{{ text.cannotEdit }}</p> }
+    <div class="grid">
+      <div class="field">
+        <label [for]="uid() + '-plugin'">{{ text.plugin }} <span class="req" aria-hidden="true">*</span></label>
+        <input class="control" type="text" [id]="uid() + '-plugin'" placeholder="numeric-range" maxlength="128"
+               [value]="params().customCheckId ?? ''" [disabled]="customLocked()" [attr.aria-invalid]="issuesOf('customCheckId').length > 0"
+               (input)="set('customCheckId', $any($event.target).value)">
+        <div class="hint">{{ text.pluginHint }}</div>
+        @for (issue of issuesOf('customCheckId'); track issue.message) { <p class="err">{{ issue.message }}</p> }
+      </div>
+      <div class="field">
+        <label [for]="uid() + '-cpath'">{{ text.customPath }} <span class="opt">{{ text.optional }}</span></label>
+        <input class="control" type="text" [id]="uid() + '-cpath'" placeholder="Observation.value.ofType(Quantity)"
+               [value]="params().path ?? ''" [disabled]="customLocked()" [attr.aria-invalid]="issuesOf('path').length > 0"
+               (input)="set('path', $any($event.target).value)">
+        <div class="hint">{{ text.customPathHint }}</div>
+        @for (issue of issuesOf('path'); track issue.message) { <p class="err">{{ issue.message }}</p> }
+      </div>
+    </div>
+    <div class="grid">
+      <div class="field">
+        <label [for]="uid() + '-min'">{{ text.min }} <span class="opt">{{ text.optional }}</span></label>
+        <input class="control" type="number" [id]="uid() + '-min'" [value]="params().min ?? ''" [disabled]="customLocked()"
+               [attr.aria-invalid]="issuesOf('min').length > 0" (input)="setNumber('min', $any($event.target).value)">
+        @for (issue of issuesOf('min'); track issue.message) { <p class="err">{{ issue.message }}</p> }
+      </div>
+      <div class="field">
+        <label [for]="uid() + '-max'">{{ text.max }} <span class="opt">{{ text.optional }}</span></label>
+        <input class="control" type="number" [id]="uid() + '-max'" [value]="params().max ?? ''" [disabled]="customLocked()"
+               [attr.aria-invalid]="issuesOf('max').length > 0" (input)="setNumber('max', $any($event.target).value)">
+        @for (issue of issuesOf('max'); track issue.message) { <p class="err">{{ issue.message }}</p> }
+      </div>
+    </div>
+    <div class="hint">{{ text.rangeHint }}</div>
+    <div class="grid">
+      <div class="field">
+        <label [for]="uid() + '-cmessage'">{{ text.failureMessage }} <span class="opt">{{ text.optional }}</span></label>
+        <input class="control" type="text" [id]="uid() + '-cmessage'" [value]="params().failureMessage ?? ''" [disabled]="customLocked()"
+               (input)="set('failureMessage', $any($event.target).value)">
+        <div class="hint">{{ text.failureMessageHint }}</div>
+      </div>
+      <div class="field">
+        <label [for]="uid() + '-ccode'">{{ text.code }} <span class="opt">{{ text.optional }}</span></label>
+        <input class="control" type="text" [id]="uid() + '-ccode'" maxlength="128" [value]="params().code ?? ''" [disabled]="customLocked()"
+               [attr.aria-invalid]="issuesOf('code').length > 0" (input)="set('code', $any($event.target).value)">
+        <div class="hint">{{ text.codeHint }}</div>
+        @for (issue of issuesOf('code'); track issue.message) { <p class="err">{{ issue.message }}</p> }
+      </div>
+    </div>
   }
 
   @default {
@@ -100,7 +148,7 @@
       <div class="grid">
         <div class="field">
           <label [for]="uid() + '-match'">{{ text.matchMode }}</label>
-          <app-select [inputId]="uid() + '-match'" [options]="matchOptions" [value]="params().matchMode === 'ALL' ? 'ALL' : 'ANY'"
+          <app-select [inputId]="uid() + '-match'" [options]="matchOptions()" [value]="matchMode()"
                       [disabled]="readOnly()" (valueChange)="set('matchMode', $event)" />
         </div>
         <div class="field">
@@ -140,9 +188,9 @@
                               [disabled]="readOnly()" (valueChange)="setConditionType(k, $event)" />
                 </div>
               </div>
-              <rb-check-parameters [type]="condition.type" [parameters]="condition.parameters" [readOnly]="readOnly()" [issues]="issues()"
+              <rb-check-parameters [type]="condition.type" [parameters]="condition.parameters" [readOnly]="readOnly()" [customEditable]="customEditable()" [issues]="issues()"
                                    [fieldPrefix]="childPrefix(k)" [depth]="depth() + 1" [maxDepth]="maxDepth()" [maxConditions]="maxConditions()"
-                                   [maxProfiles]="maxProfiles()" [ownerId]="(ownerId() || 'rule') + '.' + (condition.id || 'id')"
+                                   [maxProfiles]="maxProfiles()" [matchModes]="matchModes()" [ownerId]="(ownerId() || 'rule') + '.' + (condition.id || 'id')"
                                    [typeOptions]="typeOptions()" [uid]="uid() + '-c' + k"
                                    (parametersChange)="updateCondition(k, { parameters: $event })" />
             </div>
