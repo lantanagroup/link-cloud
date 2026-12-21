@@ -2840,7 +2840,7 @@ a.nhsn-link__report-results-link {
 /* The Help panel: full height at the right edge. */
 .nhsn-link__ds-dialog-panel--side {
   inset: 0 0 0 auto;
-  width: min(560px, 100vw);
+  width: min(580px, 100vw);
   height: 100vh;
   height: 100dvh;
   max-height: none;
@@ -2863,6 +2863,12 @@ a.nhsn-link__report-results-link {
 .nhsn-link .nhsn-link__ds-dialog-title {
   margin: 0;
   font: 700 20px/28px var(--nhsn-font);
+}
+
+/* The side panel's title is larger than a centred dialog's. */
+.nhsn-link .nhsn-link__ds-dialog-panel--side .nhsn-link__ds-dialog-title {
+  font-size: 22px;
+  line-height: 30px;
 }
 
 /* Focus is moved to the title on open; a ring there would read as a stray box. */
@@ -3160,5 +3166,238 @@ a.nhsn-link__report-results-link {
   .nhsn-link__ds-drawer-footer {
     padding-left: var(--s-4);
     padding-right: var(--s-4);
+  }
+}
+
+/* ======== Alert ========
+   Component: core/fields/Alert.tsx
+   Classes:   .nhsn-link__ds-alert*, .nhsn-link__ds-core-message
+   Source:    phase-2 prototype alert styles
+   */
+
+.nhsn-link__ds-core-message {
+  width: 100%;
+}
+
+.nhsn-link .nhsn-link__ds-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid currentColor;
+  border-radius: var(--r-md);
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link .nhsn-link__ds-alert--success {
+  border-color: var(--nhsn-success);
+  background: var(--nhsn-success-bg);
+}
+
+.nhsn-link .nhsn-link__ds-alert--warning,
+.nhsn-link .nhsn-link__ds-alert--pause {
+  border-color: var(--nhsn-warning);
+  background: var(--nhsn-warning-bg);
+}
+
+.nhsn-link .nhsn-link__ds-alert--danger {
+  border-color: var(--nhsn-danger);
+  background: var(--nhsn-danger-bg);
+}
+
+.nhsn-link .nhsn-link__ds-alert--info {
+  border-color: var(--nhsn-primary);
+  background: var(--nhsn-chip);
+}
+
+.nhsn-link__ds-alert-icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.nhsn-link__ds-alert--success .nhsn-link__ds-alert-icon {
+  color: var(--nhsn-success);
+}
+
+.nhsn-link__ds-alert--warning .nhsn-link__ds-alert-icon,
+.nhsn-link__ds-alert--pause .nhsn-link__ds-alert-icon {
+  color: var(--nhsn-warning);
+}
+
+.nhsn-link__ds-alert--danger .nhsn-link__ds-alert-icon {
+  color: var(--nhsn-danger);
+}
+
+.nhsn-link__ds-alert-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.nhsn-link__ds-alert-title {
+  font-weight: 700;
+}
+
+.nhsn-link__ds-alert-body {
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.nhsn-link__ds-alert-items {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.nhsn-link__ds-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.nhsn-link__ds-alert-dismiss {
+  flex: none;
+  padding: 4px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.nhsn-link__ds-alert-dismiss:focus-visible {
+  outline: var(--nhsn-focus-ring-width) solid var(--nhsn-focus-ring-color);
+}
+
+/* ======== Button status ========
+   Component: core/fields/Button.tsx
+   Classes:   .nhsn-link__ds-button-wrap*, hint under a blocked button, loading spinner, task status ring
+   Source:    phase-2 prototype
+   */
+
+.nhsn-link__ds-button-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.nhsn-link__ds-button-wrap--center {
+  align-items: center;
+}
+
+.nhsn-link__ds-button-wrap--full {
+  display: flex;
+  width: 100%;
+}
+
+.nhsn-link__ds-button-hint {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--nhsn-muted);
+}
+
+.nhsn-link .nhsn-link__ds-button--full {
+  width: 100%;
+}
+
+.nhsn-link .nhsn-link__ds-button--blocked {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.nhsn-link .nhsn-link__ds-button--loading {
+  cursor: progress;
+}
+
+.nhsn-link__ds-spin {
+  animation: nhsn-link-spin 0.9s linear infinite;
+}
+
+@keyframes nhsn-link-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.nhsn-link__ds-status-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nhsn-link__ds-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-style: solid;
+  border-radius: 50%;
+  border-color: currentColor;
+  background: var(--nhsn-surface);
+}
+
+.nhsn-link__ds-status-label {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.nhsn-link__ds-status-label--sm {
+  font-size: 13px;
+}
+
+.nhsn-link__ds-status-dots {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.nhsn-link__ds-status-dot {
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.nhsn-link__ds-status--na {
+  color: var(--nhsn-lock);
+  background: var(--nhsn-lock-bg);
+}
+
+.nhsn-link__ds-status--ready {
+  color: var(--nhsn-primary);
+}
+
+.nhsn-link__ds-status--progress {
+  color: var(--nhsn-primary);
+}
+
+.nhsn-link__ds-status--complete,
+.nhsn-link__ds-status--success {
+  color: var(--nhsn-on-primary);
+  border-color: var(--nhsn-success);
+  background: var(--nhsn-success);
+}
+
+.nhsn-link__ds-status--attention {
+  color: var(--nhsn-warning);
+  border-color: transparent;
+  background: none;
+}
+
+.nhsn-link__ds-status--failed {
+  color: var(--nhsn-on-primary);
+  border-color: var(--nhsn-danger);
+  background: var(--nhsn-danger);
+}
+
+.nhsn-link__ds-status--loading {
+  color: var(--nhsn-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nhsn-link__ds-spin {
+    animation: none;
   }
 }

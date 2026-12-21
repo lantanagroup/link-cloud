@@ -11,6 +11,15 @@
   --nhsn-chip: #f0f0f7;
   --nhsn-ehr-option: #ececf6;
   --nhsn-border-soft: #e3e4ec;
+  --nhsn-border-2: #c3c4d2;
+  --nhsn-success: #137636;
+  --nhsn-success-bg: #dcf5e5;
+  --nhsn-warning: #7a4a00;
+  --nhsn-warning-bg: #fff0cf;
+  --nhsn-danger: #a12020;
+  --nhsn-danger-bg: #fbe7e6;
+  --nhsn-lock: #4b535c;
+  --nhsn-lock-bg: #e4e7eb;
   --nhsn-scrim: rgba(40, 42, 60, 0.45);
   --nhsn-shadow-modal: 0 24px 60px rgba(20, 22, 40, 0.25);
   --nhsn-shadow-drawer: -12px 0 32px rgba(30, 32, 50, 0.12);

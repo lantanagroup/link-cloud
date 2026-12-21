@@ -64,14 +64,6 @@
   margin: -3px -10px -3px 0;
 }
 
-/* The help drawer fills the Help dialog's body edge to edge, under the dialog's own header. */
-.nhsn-link__ds-dialog-body > .nhsn-link__ds-drawer--inline {
-  flex: 1 1 auto;
-  margin: -20px -24px -24px;
-  width: auto;
-  min-height: 0;
-}
-
 .nhsn-link__welcome-main > section + section {
   margin-top: calc(var(--welcome-section-gap) + var(--welcome-x) * 0.26);
 }

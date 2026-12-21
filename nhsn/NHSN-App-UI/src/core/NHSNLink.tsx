@@ -9,6 +9,7 @@ import type {UserInfoResponse} from './api/contracts';
 import {ConfigurationScreen} from './ConfigurationScreen';
 import {NHSNLoadingIndicator} from './fields';
 import {Home} from './Home';
+import {HelpProvider} from './help';
 import {setAppLocale} from './localization/i18n';
 import {WelcomeStep} from './onboarding/steps/welcome/WelcomeStep';
 import {ROUTE_ID, ROUTING_MODE, SESSION_BLOCK, type RoutingMode} from './routing/constants';
@@ -81,7 +82,9 @@ export function NHSNLink({
         onRouteChange={onRouteChange}
         onDirtyChange={onDirtyChange}
         handleRef={handleRef}>
-        <RouteOutlet user={userInfo.data} />
+        <HelpProvider>
+          <RouteOutlet user={userInfo.data} />
+        </HelpProvider>
       </RouterProvider>
     </div>
   );

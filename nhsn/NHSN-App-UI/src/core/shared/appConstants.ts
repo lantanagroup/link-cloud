@@ -3,13 +3,13 @@ import {
   LuCircleCheck,
   LuCirclePause,
   LuCircleX,
-  LuFileSpreadsheet,
+  LuFileText,
   LuInfo,
+  LuList,
   LuLoaderCircle,
   LuRefreshCw,
-  LuSave,
   LuTriangleAlert,
-  LuUsers
+  LuUser
 } from 'react-icons/lu';
 import type {IconType} from 'react-icons';
 import type {BadgeTone} from '../fields/Badge';
@@ -26,13 +26,13 @@ import type {NotificationVariant} from '../notifications/NotificationProvider';
 import type {UploadResult} from '../fields/UploadCard';
 
 export const GUIDANCE: ReadonlyArray<{key: string; icon: IconType}> = [
-  {key: 'saved', icon: LuSave},
+  {key: 'saved', icon: LuFileText},
   {key: 'revisit', icon: LuRefreshCw},
-  {key: 'experts', icon: LuUsers},
-  {key: 'worksheets', icon: LuFileSpreadsheet}
+  {key: 'experts', icon: LuUser},
+  {key: 'worksheets', icon: LuList}
 ];
 
-export const FAQ_IDS: readonly number[] = [1, 2, 3, 4, 5];
+export const FAQ_IDS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 export const HSLOC_REFERENCE = [
   {code: '1060-3', name: 'Medical Ward', label: 'IN:ACUTE:WARD:M'},
@@ -160,7 +160,7 @@ export const UPLOAD_RESULT_TONE: Record<UploadResult, AlertTone> = {
 export const HELP_LANGUAGES = ['en', 'es'];
 
 /** The Help drawer's tabs, in order; each is also its label's key under `help.tabs`. */
-export const HELP_TABS = ['faqs', 'hsloc', 'worksheets'] as const;
+export const HELP_TABS = ['faqs', 'worksheets', 'experts'] as const;
 
 export const HELP_STEP_TASKS: Record<number, TaskKey[]> = {
   1: ['facility', 'server'],

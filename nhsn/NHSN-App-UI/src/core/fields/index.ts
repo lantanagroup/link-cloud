@@ -27,4 +27,5 @@ export * from './TimelineNode';
 export * from './Toast';
 export * from './UploadCard';
 export * from './YesNo';
+export {SupportIcon} from './SupportIcon';
 export type {SupportKind} from './SupportIcon';
