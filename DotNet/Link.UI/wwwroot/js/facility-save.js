@@ -390,10 +390,13 @@
         wireHeaderDelete(form, submit);
     }
 
-    function withPlanType(url) {
+    function withPlanType(url, swapId) {
         var select = document.getElementById("queryPlanType");
-        // A link that names its own plan type (Edit on a saved plan) keeps it.
-        if (select && select.value && !url.searchParams.has("planType")) url.searchParams.set("planType", select.value);
+        // Inside the query plan section, a link that names its own plan type (Edit on a
+        // saved plan) keeps it. Other sections, such as the reporting organization choices,
+        // carry the plan type from when the page loaded, which can be stale after the new-plan
+        // type changes, so they follow the current selection instead.
+        if (select && select.value && (swapId !== "queryPlanItem" || !url.searchParams.has("planType"))) url.searchParams.set("planType", select.value);
         return url;
     }
 
@@ -807,14 +810,22 @@
         select.setAttribute("data-wired", "1");
         select.setAttribute("data-current", select.value);
         select.addEventListener("change", function () {
+            // Ignore another change while the section for the previous choice is still loading,
+            // so two overlapping swaps cannot leave the URL and the editor on different types.
+            if (select.getAttribute("data-swapping") === "1") {
+                select.value = select.getAttribute("data-current");
+                return;
+            }
             var item = select.closest(".accordion-item");
             if (!item || !item.id) return;
             var next = select.value;
             var previous = select.getAttribute("data-current");
             var go = function () {
+                select.setAttribute("data-swapping", "1");
                 var url = new URL(window.location.href);
                 url.searchParams.set("planType", next);
                 swapItem(url.toString(), item.id).then(function (ok) {
+                    select.removeAttribute("data-swapping");
                     if (!ok && select.isConnected) select.value = previous;
                     else select.setAttribute("data-current", next);
                 });
@@ -822,8 +833,9 @@
             // A new plan is armed for saving as soon as it opens. Until something in it
             // is edited, switching its type loses nothing, so only ask after a real edit.
             var armed = item.querySelector("#queryPlanEditor[data-plan-edit='add'] form[data-plan-armed='1']");
+            var dirtyElements = item.querySelectorAll("[data-facility-dirty='true'], [data-facility-force='true']");
             var armedUntouched = !!armed && armed.getAttribute("data-plan-edited") !== "1"
-                && item.querySelectorAll("[data-facility-dirty='true'], [data-facility-force='true']").length === 1;
+                && dirtyElements.length === 1 && dirtyElements[0] === armed;
             if (sectionDirty(item) && !armedUntouched) {
                 select.value = previous;
                 if (!window.luHoldConfirm) return;
@@ -1078,7 +1090,7 @@
                     new FormData(form).forEach(function (value, key) {
                         if (value) url.searchParams.set(key, value);
                     });
-                    swapItem(withPlanType(url).toString(), swapId);
+                    swapItem(withPlanType(url, swapId).toString(), swapId);
                 };
                 if (sectionDirty(swapTarget)) {
                     if (!window.luHoldConfirm) return;
@@ -1121,7 +1133,7 @@
         var url;
         try { url = new URL(link.href, window.location.href); }
         catch (e) { return; }
-        var go = function () { swapItem(withPlanType(url).toString(), swapId); };
+        var go = function () { swapItem(withPlanType(url, swapId).toString(), swapId); };
         if (sectionDirty(swapTarget)) {
             if (!window.luHoldConfirm) return;
             window.luHoldConfirm.ask(link, "Discard unsaved changes", "This section has unsaved changes. Continue and discard them?", ["Edits in this section are lost."], go);

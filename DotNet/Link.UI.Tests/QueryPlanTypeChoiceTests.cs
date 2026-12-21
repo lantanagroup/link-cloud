@@ -91,8 +91,32 @@ public class QueryPlanTypeChoiceTests
     }
 
     [Fact]
-    public void Section_swaps_keep_a_plan_type_that_the_link_already_names()
+    public void Query_plan_swaps_keep_a_plan_type_that_the_link_already_names()
     {
-        Script().Should().Contain("if (select && select.value && !url.searchParams.has(\"planType\")) url.searchParams.set(\"planType\", select.value);");
+        Script().Should().Contain("if (select && select.value && (swapId !== \"queryPlanItem\" || !url.searchParams.has(\"planType\"))) url.searchParams.set(\"planType\", select.value);");
+    }
+
+    [Fact]
+    public void Swaps_in_other_sections_follow_the_current_new_plan_type()
+    {
+        // Reporting organization choices carry the plan type from the original page load.
+        Editor().Should().Contain("data-facility-swap=\"reportingOrgItem\"");
+        Script().Should().Contain("swapId !== \"queryPlanItem\"");
+        Script().Should().NotContain("withPlanType(url)");
+    }
+
+    [Fact]
+    public void Untouched_exception_only_applies_when_the_armed_new_plan_is_the_only_pending_change()
+    {
+        Script().Should().Contain("dirtyElements.length === 1 && dirtyElements[0] === armed;");
+    }
+
+    [Fact]
+    public void A_second_type_change_is_ignored_while_the_previous_swap_is_loading()
+    {
+        var js = Script();
+        js.Should().Contain("if (select.getAttribute(\"data-swapping\") === \"1\")");
+        js.Should().Contain("select.setAttribute(\"data-swapping\", \"1\")");
+        js.Should().Contain("select.removeAttribute(\"data-swapping\")");
     }
 }
