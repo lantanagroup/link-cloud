@@ -162,7 +162,9 @@ $shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
 }
 .rubric-list__chevron { transition: transform .22s cubic-bezier(.2, 0, 0, 1); }
 .rubric-list__expand-spacer { width: 26px; flex: none; }
-.rubric-list__title { font-weight: 500; font-size: 16px; }
+// One line, cut with an ellipsis; the full title is in the tooltip.
+.rubric-list__title-wrap { min-width: 0; }
+.rubric-list__title { font-weight: 500; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rubric-list__meta { margin-top: 2px; }
 .rubric-list__semver {
   display: inline-block; padding: 0 8px; border-radius: 999px; border: 1px solid $tint-line; background: $tint;
@@ -175,7 +177,7 @@ $shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
 .rubric-list__tag { margin-left: 8px; font-size: 12.5px; font-weight: 600; color: $ink-mute; }
 .rubric-list__tag--live { color: #3f7a12; }
 
-.rubric-list__dimensions { position: relative; display: flex; flex-wrap: wrap; gap: 5px; }
+.rubric-list__dimensions { position: relative; display: flex; gap: 5px; }
 .rubric-list__dimension {
   padding: 3px 9px; border: none; border-radius: 6px; background: $primary-soft; color: $primary-dark;
   font-size: 12.5px; font-weight: 500; white-space: nowrap;
@@ -202,7 +204,7 @@ $shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
 .rubric-list__row-actions { display: inline-flex; align-items: center; gap: 8px; }
 // Named with the element too, so the link keeps these colours against the application's own link rules.
 a.rubric-list__row-main {
-  height: 36px; min-width: 88px; padding: 0 13px 0 11px; border: 1px solid $line; border-radius: 9px; background: #fff;
+  box-sizing: border-box; height: 36px; min-width: 88px; padding: 0 13px 0 11px; border: 1px solid $line; border-radius: 9px; background: #fff;
   color: $primary-dark; font-size: 14px; font-weight: 700; white-space: nowrap; text-decoration: none;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   &:hover { border-color: $primary; background: #eef3f9; color: $primary; }

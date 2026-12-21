@@ -43,17 +43,20 @@
       @case ('dimensions') {
         <td><ng-container *ngTemplateOutlet="dimensionsCell; context: { key: isRubricRow ? rubric.rubricId : rubric.rubricId + '@' + version?.semver, dimensions: version?.dimensions }"></ng-container></td>
       }
-      @case ('updated') {
+      @case ('updatedAt') {
         <td class="rubric-list__date">{{ (isRubricRow ? rubric.updatedAt : version?.updatedAt) | date: 'd MMM y' }}</td>
       }
       @case ('status') {
         <td>@if (version) { <span class="rubric-list__status" [class]="'rubric-list__status--' + version.status.toLowerCase()">{{ statusText(version) }}</span> }</td>
       }
-      @case ('owner') {
+      @case ('rubricOwner') {
         <td>@if (isRubricRow && rubric.rubricOwner) { {{ rubric.rubricOwner }} } @else if (isRubricRow) { <span class="rubric-list__none">—</span> }</td>
       }
-      @case ('created') {
+      @case ('createdAt') {
         <td class="rubric-list__date">@if (isRubricRow && rubric.createdAt) { {{ rubric.createdAt | date: 'd MMM y' }} } @else if (isRubricRow) { <span class="rubric-list__none">—</span> }</td>
+      }
+      @default {
+        <td>{{ fieldValue(isRubricRow ? rubric : version, column.name) }}</td>
       }
     }
   }
@@ -104,7 +107,7 @@
       <div class="rubric-list__actions">
         <app-search-popover [(query)]="search" (queryChange)="searchChanged()" [matchCount]="total" noun="rubric"
           label="Search rubrics" placeholder="Search by id, title or owner"></app-search-popover>
-        <app-column-picker [columns]="listColumns" [fixed]="['Rubric', 'Actions']" [defaults]="defaultColumns"
+        <app-column-picker [columns]="listColumns" [fixed]="[fixedLabel('rubricTitle', 'Rubric'), fixedLabel('actions', 'Actions')]" [defaults]="defaultColumns"
           [(shown)]="shownColumns"></app-column-picker>
         <button type="button" class="rubric-v2-button rubric-v2-button--primary rubric-list__new" (click)="newRubricOpen = true">+ New rubric</button>
       </div>
@@ -127,23 +130,24 @@
           </colgroup>
           <thead>
             <tr>
-              <ng-container *ngTemplateOutlet="sortHeader; context: { key: 'title', label: 'Rubric' }"></ng-container>
+              <ng-container *ngTemplateOutlet="sortHeader; context: { key: 'rubricTitle', label: fixedLabel('rubricTitle', 'Rubric') }"></ng-container>
               @for (column of columns; track column.key) {
                 @switch (column.key) {
                   @case ('dimensions') {
-                    <th><app-filter-menu label="Dimensions" heading="Show rubrics that score" [options]="dimensionOptions"
+                    <th><app-filter-menu [label]="column.label" heading="Show rubrics that score" [options]="dimensionOptions"
                       [selected]="dimensionFilter" (selectedChange)="setDimensionFilter($any($event))"></app-filter-menu></th>
                   }
                   @case ('status') {
-                    <th><app-filter-menu label="Status" heading="Show rubrics with" [options]="statusOptions"
+                    <th><app-filter-menu [label]="column.label" heading="Show rubrics with" [options]="statusOptions"
                       [selected]="statusFilter" (selectedChange)="setStatusFilter($any($event))"></app-filter-menu></th>
                   }
-                  @case ('updated') { <ng-container *ngTemplateOutlet="sortHeader; context: { key: 'updated', label: column.label }"></ng-container> }
-                  @case ('owner') { <th>{{ column.label }}</th> }
-                  @case ('created') { <th>{{ column.label }}</th> }
+                  @default {
+                    @if (column.isSortable) { <ng-container *ngTemplateOutlet="sortHeader; context: { key: column.name, label: column.label }"></ng-container> }
+                    @else { <th>{{ column.label }}</th> }
+                  }
                 }
               }
-              <th>Actions</th>
+              <th>{{ fixedLabel('actions', 'Actions') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -173,8 +177,8 @@
                     } @else {
                       <span class="rubric-list__expand-spacer"></span>
                     }
-                    <div>
-                      <div class="rubric-list__title">{{ rubric.rubricTitle || rubric.rubricId }}</div>
+                    <div class="rubric-list__title-wrap">
+                      <div class="rubric-list__title" [title]="rubric.rubricTitle || rubric.rubricId">{{ rubric.rubricTitle || rubric.rubricId }}</div>
                       <div class="rubric-list__meta">
                         @if (latestVersion) { <span class="rubric-list__semver">v{{ latestVersion.semver }}</span> }
                         @if (versionCount > 1) {
