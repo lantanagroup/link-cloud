@@ -20,7 +20,7 @@ namespace LantanaGroup.Link.Report.Controllers;
 /// <summary>
 /// Starts retention runs and reads the cleanup history. See dev-docs/retention-check.md.
 /// </summary>
-[Route("api/retention-runs")]
+[Route("api/report/retention-runs")]
 [Authorize(Policy = PolicyNames.IsLinkAdmin)]
 [ApiController]
 public class RetentionRunController : ControllerBase
@@ -85,7 +85,7 @@ public class RetentionRunController : ControllerBase
         switch (result.Status)
         {
             case ManualRetentionRunStatus.Started:
-                return Created($"/api/retention-runs/{result.Run!.RunId}", ToModel(result.Run, result.Outcome!));
+                return Created($"/api/report/retention-runs/{result.Run!.RunId}", ToModel(result.Run, result.Outcome!));
             case ManualRetentionRunStatus.NothingEligible:
                 return Ok(ToModel(result.Run!, result.Outcome!) with { RunId = null });
             case ManualRetentionRunStatus.Refused:

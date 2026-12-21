@@ -9,7 +9,7 @@ namespace LantanaGroup.Link.Report.Controllers;
 /// <summary>
 /// Reads the retention settings a person needs before requesting a run.
 /// </summary>
-[Route("api/retention-settings")]
+[Route("api/report/retention-settings")]
 [Authorize(Policy = PolicyNames.IsLinkAdmin)]
 [ApiController]
 public class RetentionSettingsController : ControllerBase

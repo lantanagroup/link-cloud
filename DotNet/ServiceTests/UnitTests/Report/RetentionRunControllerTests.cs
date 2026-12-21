@@ -66,7 +66,7 @@ public class RetentionRunControllerTests
                                                      CancellationToken.None);
 
         var created = Assert.IsType<CreatedResult>(result);
-        Assert.Equal($"/api/retention-runs/{Run.RunId}", created.Location);
+        Assert.Equal($"/api/report/retention-runs/{Run.RunId}", created.Location);
         var model = Assert.IsType<RetentionRunStartedModel>(created.Value);
         Assert.Equal(Run.RunId, model.RunId);
         Assert.Equal("P3M", model.Window);

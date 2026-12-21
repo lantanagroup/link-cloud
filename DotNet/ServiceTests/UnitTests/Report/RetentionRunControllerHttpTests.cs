@@ -54,10 +54,10 @@ public class RetentionRunControllerHttpTests
         });
         using var host = await StartAsync();
 
-        using var response = await host.GetTestClient().PostAsync("/api/retention-runs", null);
+        using var response = await host.GetTestClient().PostAsync("/api/report/retention-runs", null);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        Assert.Equal($"/api/retention-runs/{Run.RunId}", response.Headers.Location!.OriginalString);
+        Assert.Equal($"/api/report/retention-runs/{Run.RunId}", response.Headers.Location!.OriginalString);
         _manualRun.Verify(m => m.RequestAsync(null, "Unknown", "Unknown", It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -74,7 +74,7 @@ public class RetentionRunControllerHttpTests
         var client = host.GetTestClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "token");
 
-        using var response = await client.PostAsync("/api/retention-runs", null);
+        using var response = await client.PostAsync("/api/report/retention-runs", null);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
@@ -84,7 +84,7 @@ public class RetentionRunControllerHttpTests
     {
         using var host = await StartAsync(anonymousAccess: false);
 
-        using var response = await host.GetTestClient().PostAsync("/api/retention-runs", null);
+        using var response = await host.GetTestClient().PostAsync("/api/report/retention-runs", null);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         _manualRun.VerifyNoOtherCalls();
@@ -175,7 +175,7 @@ public class RetentionRunControllerHttpTests
             .ReturnsAsync(page);
         using var host = await StartAsync();
 
-        using var response = await host.GetTestClient().GetAsync("/api/retention-runs?pageSize=5&pageNumber=2");
+        using var response = await host.GetTestClient().GetAsync("/api/report/retention-runs?pageSize=5&pageNumber=2");
         using var body = await ReadAsync(response);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -191,7 +191,7 @@ public class RetentionRunControllerHttpTests
     {
         using var host = await StartAsync();
 
-        using var response = await host.GetTestClient().GetAsync("/api/retention-settings");
+        using var response = await host.GetTestClient().GetAsync("/api/report/retention-settings");
         using var body = await ReadAsync(response);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -200,7 +200,7 @@ public class RetentionRunControllerHttpTests
 
     private static Task<HttpResponseMessage> PostAsync(IHost host, string json)
     {
-        return host.GetTestClient().PostAsync("/api/retention-runs",
+        return host.GetTestClient().PostAsync("/api/report/retention-runs",
                                               new StringContent(json, Encoding.UTF8, "application/json"));
     }
 

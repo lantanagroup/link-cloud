@@ -152,7 +152,7 @@ not built yet. When they are, they must use `CreateAsync` too.
 
 ## Manual runs
 
-`POST /api/retention-runs` starts a run for an administrator. `ManualRetentionRun` carries it out inside the
+`POST /api/report/retention-runs` starts a run for an administrator. `ManualRetentionRun` carries it out inside the
 request. Each batch is one query, one transaction and one Kafka message, so the request does not wait for the
 services to delete anything. It differs from a scheduled run in these ways:
 
@@ -209,9 +209,9 @@ blocks every later manual run.
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/retention-runs` | A page of runs, newest first, scheduled ones included. |
-| `GET /api/retention-runs/{runId}` | One run, its cleanups, and each service's counts and failures. |
-| `GET /api/retention-settings` | The configured window and the longest one allowed. |
+| `GET /api/report/retention-runs` | A page of runs, newest first, scheduled ones included. |
+| `GET /api/report/retention-runs/{runId}` | One run, its cleanups, and each service's counts and failures. |
+| `GET /api/report/retention-settings` | The configured window and the longest one allowed. |
 
 A run is not stored on its own. `RetentionRunQuery` builds it from the cleanups that share a run id:
 
@@ -224,8 +224,7 @@ A run is not stored on its own. `RetentionRunQuery` builds it from the cleanups 
 - Windows are returned in months or days, as they are stored, so `P1Y` comes back as `P12M`.
 - The user's name is returned, but not the user id.
 
-The Admin UI reaches these endpoints through the `route_retentionRuns` and `route_retentionSettings` routes in
-the Admin BFF.
+The Admin UI reaches these endpoints through the Admin BFF's `api/report` route.
 
 ## Publishing
 
