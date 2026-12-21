@@ -1,6 +1,6 @@
 # Code style and comments
 
-Detail file of the `nhsn-ui-codegen` skill. Read it when you format code or write comments. The Non-negotiables (N1 to N11) in `SKILL.md` always apply. Section names mentioned below may live in other files in this folder; the Reading map in `SKILL.md` says where.
+UI standard. Applies to writing and reviewing code in `nhsn/NHSN-App-UI`. The Non-negotiables in `non-negotiables.md` always apply. See `README.md` for where each rule lives.
 
 ---
 
@@ -23,7 +23,7 @@ Keep comments lean and meaningful. Good names and small functions do most of the
 Write a comment only when it adds something the code cannot say:
 
 * **Why** a non-obvious choice was made (a workaround, a browser or screen-reader quirk, an embed or host constraint, a backend behaviour).
-* A constraint or invariant a future editor could break (for example "must match `OnboardingTaskGraph` in the BFF").
+* A constraint or invariant a future editor could break (for example "must match the BFF handler for this task").
 * A short doc comment on an exported function, hook or prop when its contract is not clear from the signature.
 
 Style:
@@ -36,7 +36,7 @@ Do NOT write:
 
 * Comments that repeat the code (`// set loading to true`, `// loop over rows`).
 * Section banners, decorative separators or large header blocks on a file or function.
-* Commented-out code. Delete it; git keeps the history. (`flow.ts` and `layout.tsx` keep commented-out steps and components on purpose for now; do not add to them.)
+* Commented-out code. Delete it; git keeps the history.
 * `TODO` or `FIXME` without a reason and an owner or ticket, and not at all for work you could do now.
 * Comments that talk about the conversation, the task or how the code was produced ("added as requested", "new implementation", "fixed bug").
 * Long explanations of the design in code. Put those in the PR description or project docs.

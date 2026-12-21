@@ -1,6 +1,6 @@
 # Accessibility
 
-Detail file of the `nhsn-ui-codegen` skill. Read it when you add or change anything interactive, labels, focus or announcements. The Non-negotiables (N1 to N11) in `SKILL.md` always apply. Section names mentioned below may live in other files in this folder; the Reading map in `SKILL.md` says where.
+UI standard. Applies to writing and reviewing code in `nhsn/NHSN-App-UI`. The Non-negotiables in `non-negotiables.md` always apply. See `README.md` for where each rule lives.
 
 ---
 
@@ -11,7 +11,7 @@ Target WCAG 2.1 AA. Accessibility is part of "done", not a follow-up. The users 
 ## Structure and Semantics
 
 * Use the shared component first: `Button` for actions, `DataTable` for tabular data, the field components in `core/fields/` (which render the `label`, hint and error) for inputs. They already render the right native element. Where no shared component exists, use the native one: `a` for navigation, `ol` / `ul` for lists, a real `button` for an action that is not a styled `Button`. Add ARIA only when no native element fits.
-* One `h1` per view and no skipped heading levels. Step titles come through `useStepChrome` unless the page renders its own `h1` (`useStepChrome(null)`); do not add a second `h1`.
+* One `h1` per view and no skipped heading levels. The screen renders its own `h1`; do not add a second one.
 * Do not use `div` or `span` with `onClick` as a control. If it acts, it is a `button`.
 * Mark the current item with `aria-current` (`RouteLink` and `SubNav` use `"page"`).
 * Group related controls with `fieldset` / `legend` or `role="group"` with a label (radio groups, repeated mapping rows).
@@ -32,7 +32,7 @@ Target WCAG 2.1 AA. Accessibility is part of "done", not a follow-up. The users 
 * Every interactive element is reachable and operable with the keyboard, in a logical tab order that matches the visual order. Do not use positive `tabindex`.
 * Keep focus visible. Never write `outline: none` without an equal replacement.
 * Custom widgets (tabs, menus, comboboxes, chip selects) follow the WAI-ARIA Authoring Practices keyboard model: arrow keys within the widget, Tab to leave, Escape to close.
-* After navigating between steps, move focus into the new content (`StepHost` focuses the step panel; `RouterProvider` announces the new page title). When content appears or disappears because of a user action, put focus somewhere sensible, never on `body`.
+* After navigating between steps, move focus into the new content (`RouterProvider` announces the new page title). When content appears or disappears because of a user action, put focus somewhere sensible, never on `body`.
 * Modals: focus moves in on open, Tab and Shift+Tab are trapped, Escape closes, focus returns to the trigger on close, and the dialog is named by its title (`aria-labelledby`). Use the shared `Modal`; do not build another dialog.
 * Do not trap keyboard focus anywhere else.
 
