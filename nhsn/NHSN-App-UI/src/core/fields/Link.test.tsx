@@ -11,11 +11,6 @@ describe('Link', () => {
     expect(link.getAttribute('aria-haspopup')).toBe(ARIA_HAS_POPUP.DIALOG);
   });
 
-  it('takes a fuller name when one is given', () => {
-    render(<Link label="Identify your experts" ariaLabel="Learn more: Identify your experts" onClick={vi.fn()} />);
-    expect(screen.getByRole('button', {name: 'Learn more: Identify your experts'})).toBeTruthy();
-  });
-
   it('opens the topic on a press and from the keyboard', async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();

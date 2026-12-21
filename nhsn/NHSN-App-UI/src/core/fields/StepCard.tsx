@@ -1,127 +1,105 @@
 import {useId} from 'react';
-import {LuRefreshCw} from 'react-icons/lu';
-import {Badge} from './Badge';
+import {Chip} from './Chip';
+import {Icon} from './Icon';
 import {Button} from './Button';
-import type {TaskStatus} from './taskStatus';
-import {SupportIcon} from './SupportIcon';
-import type {SupportKind} from './SupportIcon';
+import {describedBy} from './fieldProps';
+import type {TaskStatus} from '../shared/appConstants';
+import {BUTTON_KIND, CHIP_TONE, TASK_STATUS, FIELD_ID_SUFFIX, ICON_NAME, ID_SEPARATOR, STEP_CARD_ICON_SIZE} from '../shared/appConstants';
 
 export interface StepCardTask {
-  /** Already translated. Also the list key, so it must be unique within the card. */
+  /** Stable, from the data; also the list key. */
+  id: string;
+  /** Already translated. */
   label: string;
   status: TaskStatus;
-  support?: SupportKind[];
-  /** Already translated. Shown verbatim under a Not Available task. */
-  requires?: string;
-  /** Already translated. Shown verbatim with a refresh icon, for example "Re-check needed — Facility changed". */
-  recheck?: string;
+  /** Already translated, for example "Not started"; read out, as the mark shows it on screen. */
+  statusLabel: string;
+  /** Already translated line under the name, for example "Facility and time zone". */
+  description?: string;
 }
 
-export type StepCardProps = {
-  step: number;
-  /** Builds the visible step heading, for example `n => \`STEP ${n}\``. */
-  stepLabel: (step: number) => string;
+export interface StepCardProps {
+  /** Already translated, for example "STEP 1". */
+  stepLabel: string;
   /** Already translated. */
   title: string;
   /** Already translated. */
-  note?: string;
-  /** Draws the connector line between task icons. */
+  description?: string;
+  /** Already translated, for example "2 of 2 complete". */
+  countLabel: string;
+  /** Shows the count in green. */
+  complete?: boolean;
+  /** The step the user should work on next: outlined in the primary colour. */
+  current?: boolean;
+  /** Not open yet: greyed, with its tasks not clickable, and `countLabel` shown with a lock. */
+  locked?: boolean;
+  /** Already translated, for example "Opens when Step 1 is complete". */
+  lockedReason?: string;
+  /** Draws the line between task marks, for tasks done in order. */
   ordered?: boolean;
   tasks: StepCardTask[];
-  /** Already translated status names; each task's icon and link are announced with its own. */
-  statusLabels: Record<TaskStatus, string>;
-  /** Already translated, for example "Needs EHR Mapping Analyst". Names each support icon. */
-  supportLabels: Record<SupportKind, string>;
-  onTaskClick?: (task: StepCardTask, index: number) => void;
-} & (
-  | {locked?: false; lockLabel?: string}
-  | {
-      locked: true;
-      /** Already translated, for example "Complete previous step first". */
-      lockLabel: string;
-    }
-);
+  onTaskSelect: (taskId: string) => void;
+}
 
+/** The dashboard's step card: the step's tasks, each with its state, as links into the task. */
 export function StepCard({
-  step,
   stepLabel,
   title,
-  note,
-  ordered = true,
-  locked,
-  lockLabel,
+  description,
+  countLabel,
+  complete = false,
+  current = false,
+  locked = false,
+  lockedReason,
+  ordered = false,
   tasks,
-  statusLabels,
-  supportLabels,
-  onTaskClick
+  onTaskSelect
 }: StepCardProps) {
-  const id = useId();
-  const headingId = `${id}-title`;
+  const headingId = useId();
+  const stateClass = current ? ' nhsn-link__ds-step-card--current' : locked ? ' nhsn-link__ds-step-card--locked' : '';
 
   return (
-    <article className="nhsn-link__ds-step-card" aria-labelledby={headingId}>
-      <div className="nhsn-link__ds-step-card-head">
-        <div className="nhsn-link__ds-step-card-step">{stepLabel(step)}</div>
-        {locked && lockLabel && <Badge tone="lock" label={lockLabel} />}
+    <article className={`nhsn-link__ds-step-card${stateClass}`} aria-labelledby={headingId}>
+      <div className="nhsn-link__ds-step-card-top">
+        <span className="nhsn-link__ds-step-card-step">{stepLabel}</span>
+        <Chip label={countLabel} tone={complete ? CHIP_TONE.SUCCESS : CHIP_TONE.NEUTRAL} icon={locked ? ICON_NAME.LOCK : undefined} />
       </div>
-      <h3 id={headingId} className="nhsn-link__ds-step-card-title">
+      <h2 id={headingId} className="nhsn-link__ds-step-card-title">
         {title}
-      </h3>
-      {note && <p className="nhsn-link__ds-step-card-note">{note}</p>}
-      <ol className="nhsn-link__ds-step-card-tasks">
-        {tasks.map((task, index) => {
-          const na = task.status === 'na';
-          const next = tasks[index + 1];
-          const lineClass =
-            !ordered || !next
-              ? 'nhsn-link__ds-step-card-line--none'
-              : na || next.status === 'na'
-                ? 'nhsn-link__ds-step-card-line--na'
-                : 'nhsn-link__ds-step-card-line--ink';
-          const requiresId = `${id}-${index}-requires`;
-          const recheckId = `${id}-${index}-recheck`;
-          const showRequires = na && Boolean(task.requires);
-
+      </h2>
+      {description && <p className="nhsn-link__ds-step-card-description">{description}</p>}
+      {locked && lockedReason && (
+        <p className="nhsn-link__ds-step-card-why">
+          <Icon name={ICON_NAME.LOCK} size={STEP_CARD_ICON_SIZE} />
+          {lockedReason}
+        </p>
+      )}
+      <ol className={ordered ? 'nhsn-link__ds-step-card-tasks nhsn-link__ds-step-card-tasks--ordered' : 'nhsn-link__ds-step-card-tasks'}>
+        {tasks.map(task => {
+          const unavailable = locked || task.status === TASK_STATUS.LOCKED;
+          const statusId = `${headingId}${ID_SEPARATOR}${task.id}`;
+          const detailId = `${statusId}${FIELD_ID_SUFFIX.DETAIL}`;
           return (
-            <li key={task.label} className="nhsn-link__ds-step-card-task">
-              <div className="nhsn-link__ds-step-card-rail">
-                <Button kind="status" status={task.status} size={26} showLabel={false} label={statusLabels[task.status]} />
-                <span className={`nhsn-link__ds-step-card-line ${lineClass}`} />
-              </div>
-              <div className="nhsn-link__ds-step-card-body">
-                <div className="nhsn-link__ds-step-card-row">
-                  <button
-                    type="button"
-                    className={`nhsn-link__ds-step-card-link${na ? ' nhsn-link__ds-step-card-link--na' : ''}`}
-                    aria-disabled={na || undefined}
-                    aria-describedby={
-                      [showRequires && requiresId, task.recheck && recheckId].filter(Boolean).join(' ') || undefined
-                    }
-                    onClick={() => onTaskClick?.(task, index)}>
-                    {task.label}{' '}
-                    <span className="nhsn-link__visually-hidden">{statusLabels[task.status]}</span>
-                  </button>
-                  {task.support?.map(kind => (
-                    <span
-                      key={kind}
-                      className={`nhsn-link__ds-step-card-support${na ? ' nhsn-link__ds-step-card-support--na' : ''}`}
-                      title={supportLabels[kind]}>
-                      <SupportIcon kind={kind} size={14} label={supportLabels[kind]} />
-                    </span>
-                  ))}
-                </div>
-                {showRequires && (
-                  <span id={requiresId} className="nhsn-link__ds-step-card-requires">
-                    {task.requires}
+            <li key={task.id} className="nhsn-link__ds-step-card-task">
+              <Icon status={task.status} />
+              <span className="nhsn-link__ds-step-card-text">
+                <Button
+                  kind={BUTTON_KIND.TASK}
+                  className="nhsn-link__ds-step-card-link"
+                  label={task.label}
+                  unavailable={unavailable}
+                  ariaDescribedBy={describedBy(statusId, task.description && detailId)}
+                  onClick={() => onTaskSelect(task.id)}
+                />
+                <span id={statusId} className="nhsn-link__visually-hidden">
+                  {task.statusLabel}
+                </span>
+                {task.description && (
+                  <span id={detailId} className="nhsn-link__ds-step-card-detail">
+                    {task.description}
                   </span>
                 )}
-                {task.recheck && (
-                  <span id={recheckId} className="nhsn-link__ds-step-card-recheck">
-                    <LuRefreshCw size={12} aria-hidden="true" focusable="false" />
-                    {task.recheck}
-                  </span>
-                )}
-              </div>
+              </span>
             </li>
           );
         })}

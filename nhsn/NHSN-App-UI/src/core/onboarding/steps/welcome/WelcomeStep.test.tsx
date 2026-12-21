@@ -38,11 +38,10 @@ describe('WelcomeStep', () => {
     expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.DASHBOARD}});
   });
 
-  it('opens the help drawer from Help and from a Learn more chip, and closes it with Close or Escape', async () => {
+  it('opens the help dialog from Help and from a Learn more link, and closes it with Close or Escape', async () => {
     const user = userEvent.setup();
     render(<WelcomeStep />);
-    const drawer = () => document.querySelector('.nhsn-link__ds-drawer');
-    const isOpen = () => drawer() !== null;
+    const isOpen = () => screen.queryByRole('dialog') !== null;
 
     expect(isOpen()).toBe(false);
     await user.click(screen.getByRole('button', {name: 'Help'}));
@@ -55,11 +54,7 @@ describe('WelcomeStep', () => {
     await user.keyboard('{Escape}');
     expect(isOpen()).toBe(false);
 
-    await user.click(screen.getByRole('button', {name: 'Learn more: Collecting information'}));
-    expect(isOpen()).toBe(true);
-    expect(screen.getByRole('tab', {name: 'Worksheets and Instructions', selected: true})).toBeTruthy();
-
     await user.click(screen.getByRole('button', {name: 'Learn more: Identify your experts'}));
-    expect(screen.getByRole('tab', {name: 'FAQs', selected: true})).toBeTruthy();
+    expect(isOpen()).toBe(true);
   });
 });

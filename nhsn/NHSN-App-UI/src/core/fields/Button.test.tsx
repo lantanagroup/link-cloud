@@ -3,12 +3,11 @@ import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
 import {Button} from './Button';
-import {ICON_NAME} from './fieldConstants';
-import {ARIA_HAS_POPUP, BUTTON_SIZE, BUTTON_VARIANT} from '../shared/appConstants';
+import {BUTTON_KIND, NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT, ICON_NAME} from '../shared/appConstants';
 
 describe('Button', () => {
   it('is named by its label alone, with its icons hidden', () => {
-    render(<Button label="Get Started" iconLeft={ICON_NAME.HELP} onClick={vi.fn()} />);
+    render(<Button label="Get Started" iconLeft={ICON_NAME.INFO} onClick={vi.fn()} />);
     expect(screen.getByRole('button', {name: 'Get Started'})).toBeTruthy();
   });
 
@@ -23,13 +22,6 @@ describe('Button', () => {
     expect(onClick).toHaveBeenCalledTimes(3);
   });
 
-  it('says when it opens a dialog', () => {
-    render(
-      <Button label="Help" variant={BUTTON_VARIANT.TERTIARY} size={BUTTON_SIZE.SM} iconLeft={ICON_NAME.HELP} iconRight={null} ariaHasPopup={ARIA_HAS_POPUP.DIALOG} onClick={vi.fn()} />
-    );
-    expect(screen.getByRole('button', {name: 'Help'}).getAttribute('aria-haspopup')).toBe(ARIA_HAS_POPUP.DIALOG);
-  });
-
   it('cannot submit a form it sits in', async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn((event: FormEvent) => event.preventDefault());
@@ -40,5 +32,40 @@ describe('Button', () => {
     );
     await user.click(screen.getByRole('button', {name: 'Get Started'}));
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('an icon button is named by its label and passes on its state', async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    render(<Button kind={BUTTON_KIND.ICON} icon={ICON_NAME.CLOSE} label="Dismiss" ariaExpanded={false} onClick={onClick} />);
+    const button = screen.getByRole('button', {name: 'Dismiss'});
+    expect(button.textContent).toBe('');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    await user.click(button);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('a task button selects when available and is focusable but inert when locked', async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    const {rerender} = render(<Button kind={BUTTON_KIND.TASK} className="x" label="Facility" current unavailable={false} onClick={onClick} />);
+    const button = screen.getByRole('button', {name: 'Facility'});
+    await user.click(button);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(button.getAttribute('aria-current')).toBe('page');
+
+    rerender(<Button kind={BUTTON_KIND.TASK} className="x" label="Facility" unavailable onClick={onClick} />);
+    await user.click(screen.getByRole('button', {name: 'Facility'}));
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', {name: 'Facility'}).getAttribute('aria-disabled')).toBe('true');
+    expect(screen.getByRole('button', {name: 'Facility'}).hasAttribute('disabled')).toBe(false);
+  });
+
+  it('does not run onClick while disabled', async () => {
+    const user = userEvent.setup();
+    const onClick = vi.fn();
+    render(<Button kind={BUTTON_KIND.ICON} icon={ICON_NAME.PLUS} label="Increase" disabled onClick={onClick} />);
+    await user.click(screen.getByRole('button', {name: 'Increase'}));
+    expect(onClick).not.toHaveBeenCalled();
   });
 });

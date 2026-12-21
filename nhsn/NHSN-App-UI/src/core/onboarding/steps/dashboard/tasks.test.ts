@@ -36,17 +36,17 @@ describe('isTaskAvailable', () => {
 
 describe('taskStatus', () => {
   it('reports complete before checking availability', () => {
-    expect(taskStatus('server', progress(['server']))).toBe('complete');
+    expect(taskStatus('server', progress(['server']))).toBe('done');
   });
 
   it('reports na, ready and in progress', () => {
-    expect(taskStatus('server', progress())).toBe('na');
-    expect(taskStatus('facility', progress())).toBe('ready');
+    expect(taskStatus('server', progress())).toBe('locked');
+    expect(taskStatus('facility', progress())).toBe('none');
     expect(taskStatus('facility', progress([], ['facility']))).toBe('progress');
   });
 
   it('keeps a started task na while it is not available', () => {
-    expect(taskStatus('server', progress([], ['server']))).toBe('na');
+    expect(taskStatus('server', progress([], ['server']))).toBe('locked');
   });
 
   it('reports a started task the BFF flags as needing attention', () => {
@@ -54,17 +54,17 @@ describe('taskStatus', () => {
   });
 
   it('keeps a flagged task na while it is not available', () => {
-    expect(taskStatus('server', progress([], [], true, ['server']))).toBe('na');
+    expect(taskStatus('server', progress([], [], true, ['server']))).toBe('locked');
   });
 });
 
 describe('isOpenStatus', () => {
   it('opens ready, in-progress and needs-attention tasks only', () => {
-    expect(isOpenStatus('ready')).toBe(true);
+    expect(isOpenStatus('none')).toBe(true);
     expect(isOpenStatus('progress')).toBe(true);
     expect(isOpenStatus('attention')).toBe(true);
-    expect(isOpenStatus('na')).toBe(false);
-    expect(isOpenStatus('complete')).toBe(false);
+    expect(isOpenStatus('locked')).toBe(false);
+    expect(isOpenStatus('done')).toBe(false);
     expect(isOpenStatus(undefined)).toBe(false);
   });
 });

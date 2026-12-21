@@ -1,124 +1,162 @@
-import {useMemo, useState} from 'react';
+import {useMemo} from 'react';
 import type {ReactNode} from 'react';
-import {DataGrid2} from '@nhsn/nhsn-react-core';
-import {Grid, GridColumn} from '@progress/kendo-react-grid';
-import type {GridCustomCellProps} from '@progress/kendo-react-grid';
-import {LocalizationProvider, loadMessages} from '@progress/kendo-react-intl';
+import {Grid, GridColumn, GridNoRecords} from '@progress/kendo-react-grid';
+import type {GridCustomCellProps, GridCustomRowProps} from '@progress/kendo-react-grid';
+import {Button} from './Button';
+import {
+  BUTTON_KIND,
+  DATA_TABLE_INVALID_KEY,
+  DATA_TABLE_ROW_KEY,
+  ICON_NAME,
+  PAGER_ICON_SIZE,
+  PAGER_SPAN
+} from '../shared/appConstants';
 
-export interface DataTableColumn {
-  key: string;
-  label: string;
-  sortable?: boolean;
-  width?: string;
-}
-
-export type DataTableRow = Record<string, ReactNode>;
-
-export interface DataTablePagerLabels {
-  rowsPerPage: string;
-  info: string;
-  first: string;
+export interface PagerLabels {
+  /** Names the pager's navigation, for example "Patient list pages". */
+  ariaLabel: string;
+  /** Builds "Showing 1–10 of 48". */
+  range: (from: number, to: number, total: number) => string;
+  /** Builds a page button's name, for example "Page 3". */
+  page: (page: number) => string;
   previous: string;
   next: string;
-  last: string;
 }
 
-export interface DataTableServerPaging {
+export interface PagerProps {
+  /** 1-based. */
   page: number;
   pageSize: number;
   totalCount: number;
-  onChange: (page: number, pageSize: number) => void;
+  onPageChange: (page: number) => void;
+  labels: PagerLabels;
+}
+
+/** The pages either side of the current one, within the page count. */
+export function visiblePages(page: number, pageCount: number): number[] {
+  const first = Math.max(1, Math.min(page - PAGER_SPAN, pageCount - 2 * PAGER_SPAN));
+  const last = Math.min(pageCount, first + 2 * PAGER_SPAN);
+  return Array.from({length: last - first + 1}, (_, index) => first + index);
+}
+
+/** The design's light pager: the count on the left, numbered pages on the right. */
+export function Pager({page, pageSize, totalCount, onPageChange, labels}: PagerProps) {
+  const pageCount = Math.max(1, Math.ceil(totalCount / pageSize));
+  const from = totalCount === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(totalCount, page * pageSize);
+
+  return (
+    <nav className="nhsn-link__ds-pager" aria-label={labels.ariaLabel}>
+      <span className="nhsn-link__ds-pager-info">{labels.range(from, to, totalCount)}</span>
+      <span className="nhsn-link__ds-pager-pages">
+        <Button
+          kind={BUTTON_KIND.ICON}
+          icon={ICON_NAME.ARROW_LEFT}
+          iconSize={PAGER_ICON_SIZE}
+          label={labels.previous}
+          disabled={page <= 1}
+          onClick={() => onPageChange(page - 1)}
+        />
+        {visiblePages(page, pageCount).map(item => (
+          <button
+            key={item}
+            type="button"
+            className={item === page ? 'nhsn-link__ds-pager-button nhsn-link__ds-pager-button--current' : 'nhsn-link__ds-pager-button'}
+            aria-label={labels.page(item)}
+            aria-current={item === page ? 'page' : undefined}
+            onClick={() => onPageChange(item)}>
+            {item}
+          </button>
+        ))}
+        <Button
+          kind={BUTTON_KIND.ICON}
+          icon={ICON_NAME.ARROW_RIGHT}
+          iconSize={PAGER_ICON_SIZE}
+          label={labels.next}
+          disabled={page >= pageCount}
+          onClick={() => onPageChange(page + 1)}
+        />
+      </span>
+    </nav>
+  );
+}
+
+export interface DataTableColumn {
+  /** The row field the column shows. */
+  key: string;
+  /** Already translated. */
+  label: string;
+  /** For example `"120px"` or `"25%"`; columns without one share the rest. */
+  width?: string;
+}
+
+/** Cells may hold text or a control, such as a hidden-label TextField in an editable grid. */
+export type DataTableRow = Record<string, ReactNode>;
+
+export interface DataTablePaging {
+  /** 1-based. */
+  page: number;
+  pageSize: number;
+  /** All rows across pages; `rows` holds only the current page. */
+  totalCount: number;
+  onPageChange: (page: number) => void;
+  labels: PagerLabels;
 }
 
 export interface DataTableProps {
   columns: DataTableColumn[];
   rows: DataTableRow[];
-  ariaLabel: string;
-  getRowKey?: (row: DataTableRow, index: number) => string | number;
-  pageSizes?: number[];
-  pagerLabels?: DataTablePagerLabels;
-  serverPaging?: DataTableServerPaging;
+  /** A stable key from the row's data, not its position. */
+  getRowKey: (row: DataTableRow) => string;
+  /** Marks a row of an editable grid that has an error. */
+  isRowInvalid?: (row: DataTableRow) => boolean;
+  /** Already translated, shown when `rows` is empty. */
+  emptyLabel: string;
+  paging?: DataTablePaging;
 }
 
-const ROW_KEY = '__nhsnRowKey';
-const PAGER_LANGUAGE = 'nhsn-data-table';
+function MarkedRow({trProps, dataItem, children}: GridCustomRowProps) {
+  const invalid = Boolean(dataItem[DATA_TABLE_INVALID_KEY]);
+  return (
+    <tr {...trProps} className={invalid ? `${trProps?.className ?? ''} nhsn-link__ds-table-row--invalid` : trProps?.className}>
+      {children}
+    </tr>
+  );
+}
 
 function NodeCell({tdProps, dataItem, field}: GridCustomCellProps) {
   return <td {...tdProps}>{field ? (dataItem[field] as ReactNode) : null}</td>;
 }
 
-export function DataTable({columns, rows, ariaLabel, getRowKey, pageSizes, pagerLabels, serverPaging}: DataTableProps) {
-  const [selectedState, setSelectedState] = useState({});
+/**
+ * The design's read-only and editable tables, on the Kendo Grid. Paging is the design's
+ * pager under the grid, not Kendo's, so its text comes from the caller.
+ */
+export function DataTable({columns, rows, getRowKey, isRowInvalid, emptyLabel, paging}: DataTableProps) {
   const keyedRows = useMemo(
-    () => rows.map((row, index) => ({...row, [ROW_KEY]: getRowKey ? getRowKey(row, index) : index})),
-    [rows, getRowKey]
+    () => rows.map(row => ({...row, [DATA_TABLE_ROW_KEY]: getRowKey(row), [DATA_TABLE_INVALID_KEY]: isRowInvalid?.(row) ?? false})),
+    [rows, getRowKey, isRowInvalid]
   );
-  const paged = Boolean(pageSizes?.length && pagerLabels);
-  useMemo(() => {
-    if (pagerLabels) {
-      loadMessages(
-        {
-          grid: {
-            pagerItemsPerPage: pagerLabels.rowsPerPage,
-            pagerInfo: pagerLabels.info,
-            pagerFirstPage: pagerLabels.first,
-            pagerPreviousPage: pagerLabels.previous,
-            pagerNextPage: pagerLabels.next,
-            pagerLastPage: pagerLabels.last
-          }
-        },
-        PAGER_LANGUAGE
-      );
-    }
-  }, [pagerLabels]);
-  const serverGrid = serverPaging && (
-    <div className="datagrid2__container">
-      <Grid
-        className="k-grid"
-        data={keyedRows}
-        dataItemKey={ROW_KEY}
-        total={serverPaging.totalCount}
-        skip={(serverPaging.page - 1) * serverPaging.pageSize}
-        take={serverPaging.pageSize}
-        scrollable="scrollable"
-        pageable={{type: 'numeric', pageSizes, info: true, previousNext: true, buttonCount: 5}}
-        onPageChange={event => serverPaging.onChange(Math.floor(event.page.skip / event.page.take) + 1, event.page.take)}>
-        {columns.map(column => (
-          <GridColumn key={column.key} field={column.key} title={column.label} width={column.width} sortable={false} cells={{data: NodeCell}} />
-        ))}
-      </Grid>
-    </div>
-  );
-  const grid = serverGrid || (
-    <DataGrid2
-      local
-      rows={keyedRows}
-      orgId=""
-      dataItemKey={ROW_KEY}
-      filterable={false}
-      selectedState={selectedState}
-      setSelectedState={setSelectedState}
-      pagerSettings={
-        paged ? {type: 'numeric', pageSizes, info: true, previousNext: true, buttonCount: 5} : undefined
-      }>
-      {columns.map(column => (
-        <GridColumn
-          key={column.key}
-          field={column.key}
-          title={column.label}
-          width={column.width}
-          sortable={Boolean(column.sortable)}
-          cells={{data: NodeCell}}
-        />
-      ))}
-    </DataGrid2>
-  );
+
   return (
-    <div
-      className={paged ? 'nhsn-link__ds-table nhsn-link__ds-core-table nhsn-link__ds-core-table--paged' : 'nhsn-link__ds-table nhsn-link__ds-core-table'}
-      role="region"
-      aria-label={ariaLabel}>
-      {paged ? <LocalizationProvider language={PAGER_LANGUAGE}>{grid}</LocalizationProvider> : grid}
+    <div className="nhsn-link__ds-table">
+      <section className="nhsn-link__ds-table-scroll">
+        <Grid data={keyedRows} dataItemKey={DATA_TABLE_ROW_KEY} rows={{data: MarkedRow}} scrollable="none">
+          <GridNoRecords>{emptyLabel}</GridNoRecords>
+          {columns.map(column => (
+            <GridColumn key={column.key} field={column.key} title={column.label} width={column.width} cells={{data: NodeCell}} />
+          ))}
+        </Grid>
+      </section>
+      {paging && paging.totalCount > paging.pageSize && (
+        <Pager
+          page={paging.page}
+          pageSize={paging.pageSize}
+          totalCount={paging.totalCount}
+          onPageChange={paging.onPageChange}
+          labels={paging.labels}
+        />
+      )}
     </div>
   );
 }
