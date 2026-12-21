@@ -96,7 +96,7 @@ public interface IReportServiceClient
 
     /// <summary>
     /// Starts a retention run, which permanently deletes the clinical data of every report past the window:
-    /// <c>POST /api/retention-runs</c>.
+    /// <c>POST /api/report/retention-runs</c>.
     /// </summary>
     /// <param name="window">One ISO-8601 value such as P3M or P90D. Null uses the configured window.</param>
     /// <param name="cancellationToken">Cancels the request.</param>
@@ -109,7 +109,7 @@ public interface IReportServiceClient
         CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Gets a page of retention runs, newest first: <c>GET /api/retention-runs</c>.
+    /// Gets a page of retention runs, newest first: <c>GET /api/report/retention-runs</c>.
     /// </summary>
     Task<LinkApiResponse<PagedConfigModel<RetentionRunApiModel>>> GetRetentionRunsAsync(
         int pageSize = 10,
@@ -118,7 +118,7 @@ public interface IReportServiceClient
 
     /// <summary>
     /// Gets one retention run with its cleanups and what each service answered:
-    /// <c>GET /api/retention-runs/{runId}</c>.
+    /// <c>GET /api/report/retention-runs/{runId}</c>.
     /// </summary>
     Task<LinkApiResponse<RetentionRunDetailApiModel>> GetRetentionRunAsync(
         Guid runId,
@@ -126,7 +126,7 @@ public interface IReportServiceClient
 
     /// <summary>
     /// Gets the configured retention window and the limits on a requested one:
-    /// <c>GET /api/retention-settings</c>.
+    /// <c>GET /api/report/retention-settings</c>.
     /// </summary>
     Task<LinkApiResponse<RetentionSettingsApiModel>> GetRetentionSettingsAsync(
         CancellationToken cancellationToken = default);

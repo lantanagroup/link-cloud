@@ -36,7 +36,7 @@ describe('RetentionRunService', () => {
   it('asks for the page and page size it is given', () => {
     service.search(2, 25).subscribe();
 
-    const request = http.expectOne(r => r.url === `${BASE}/retention-runs`);
+    const request = http.expectOne(r => r.url === `${BASE}/report/retention-runs`);
     expect(request.request.method).toBe('GET');
     expect(request.request.params.get('pageNumber')).toBe('2');
     expect(request.request.params.get('pageSize')).toBe('25');
@@ -46,14 +46,14 @@ describe('RetentionRunService', () => {
   it('encodes the run id in the path', () => {
     service.getRun('a/b').subscribe();
 
-    http.expectOne(`${BASE}/retention-runs/a%2Fb`).flush({});
+    http.expectOne(`${BASE}/report/retention-runs/a%2Fb`).flush({});
   });
 
   it('leaves the error to the screen, without a toast', () => {
     let failed = false;
     service.getRun('run-1').subscribe({ error: () => (failed = true) });
 
-    http.expectOne(`${BASE}/retention-runs/run-1`).flush({}, { status: 500, statusText: 'Server Error' });
+    http.expectOne(`${BASE}/report/retention-runs/run-1`).flush({}, { status: 500, statusText: 'Server Error' });
 
     expect(failed).toBeTrue();
     expect(errorHandler.handleError.calls.mostRecent().args[1]).toBeFalse();

@@ -126,9 +126,9 @@ published before this listener was first deployed are answered too, for as long 
 Start a cleanup with a manual run; see [Manual runs](retention-check.md#manual-runs).
 
 - **A normal cleanup:** submit a report. Move its `CompletedDate` back two days in `link-report`. Send
-  `{"window": "P1D"}` to `POST /api/retention-runs`. This cleans up every report in the database that is more than
-  a day old. After the run, the report's folder is gone from the internal container, the external container is unchanged, and
-  Report's row in `RetentionCleanupResult` is `Completed`.
+  `{"window": "P1D"}` to `POST /api/report/retention-runs`. This cleans up every report in the database that is
+  more than a day old. After the run, the report's folder is gone from the internal container, the external
+  container is unchanged, and Report's row in `RetentionCleanupResult` is `Completed`.
 - **The same request twice:** copy the `RetentionCheckRequested` message in Kafka UI and produce it again.
   Report replies a second time, with 0 for every report.
 - **One report failing:** change one report's `PayloadRootUri` to name another container. That report is

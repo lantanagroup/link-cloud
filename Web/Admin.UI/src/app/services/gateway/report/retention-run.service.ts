@@ -17,7 +17,7 @@ export class RetentionRunService {
   }
 
   private get runsPath(): string {
-    return `${this.appConfigService.config?.baseApiUrl}/retention-runs`;
+    return `${this.appConfigService.config?.baseApiUrl}/report/retention-runs`;
   }
 
   /** One page of runs, newest first. The first page is 1. */

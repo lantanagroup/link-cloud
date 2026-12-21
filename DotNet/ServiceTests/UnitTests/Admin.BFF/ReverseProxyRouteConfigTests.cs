@@ -69,15 +69,13 @@ public class ReverseProxyRouteConfigTests
     }
 
     [Theory]
-    [InlineData("appsettings.json", "route_retentionRuns", "api/retention-runs")]
-    [InlineData("appsettings.json", "route_retentionSettings", "api/retention-settings")]
-    [InlineData("appsettings.Development.json", "route_retentionRuns", "api/retention-runs")]
-    [InlineData("appsettings.Development.json", "route_retentionSettings", "api/retention-settings")]
-    public void Routes_RetentionRoute_ForwardsToReportForSignedInUsers(string file, string name, string prefix)
+    [MemberData(nameof(SettingsFiles))]
+    public void Routes_ReportRoute_ForwardsToReportForSignedInUsers(string file)
     {
-        var route = LoadRoutes(file).GetSection(name);
+        // The retention endpoints have no route of their own; they rely on this one.
+        var route = LoadRoutes(file).GetSection("route8");
 
-        route["Match:Path"].Should().Be($"{prefix}/{{**catch-all}}");
+        route["Match:Path"].Should().Be("api/report/{**catch-all}");
         route["ClusterId"].Should().Be("ReportService");
         route["AuthorizationPolicy"].Should().Be("AuthenticatedUser");
     }

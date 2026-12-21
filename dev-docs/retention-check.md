@@ -152,7 +152,7 @@ not built yet. When they are, they must use `CreateAsync` too.
 
 ## Manual runs
 
-`POST /api/retention-runs` starts a run for an administrator. `ManualRetentionRun` carries it out inside the
+`POST /api/report/retention-runs` starts a run for an administrator. `ManualRetentionRun` carries it out inside the
 request. Each batch is one query, one transaction and one Kafka message, so the request does not wait for the
 services to delete anything. It differs from a scheduled run in these ways:
 
@@ -177,11 +177,16 @@ services to delete anything. It differs from a scheduled run in these ways:
 
 ### One run at a time
 
-A manual run is refused while any `Scheduled` or `Manual` cleanup has a `Pending` result. The cleanup's status
-does not decide this: it becomes `Failed` or `Partial` at the first failure, while other services still work.
-So one service that never replies blocks every later manual run. That is deliberate, because it makes
-someone look at the stuck cleanup. It also means that every service in `Retention:Participants` must answer
-`RetentionCheckRequested`; a listed service that has no consumer blocks manual runs for good.
+A manual run is refused while any `Scheduled` or `Manual` cleanup has a `Pending` result from a service in
+`Retention:Participants`. The cleanup's status does not decide this: it becomes `Failed` or `Partial` at the
+first failure, while other services still work. So one service that never replies blocks every later manual
+run. That is deliberate, because it makes someone look at the stuck cleanup. It also means that every service
+in `Retention:Participants` must answer `RetentionCheckRequested`; a listed service that has no consumer
+blocks manual runs for good.
+
+A cleanup keeps the participants it was created with. Results from a service that has since left the list do not
+block a run, because nothing expects that service to answer. If the service is added back, they block again until
+it answers those cleanups or someone closes them. While the list itself is invalid, every pending result counts.
 
 A cleanup that was recorded but never published counts too, whether a scheduled or a manual run left it. No
 service has its request, so nobody will reply, and every manual run is refused until re-sending is built or
@@ -204,21 +209,23 @@ blocks every later manual run.
 
 | Endpoint | Returns |
 |---|---|
-| `GET /api/retention-runs` | A page of runs, newest first, scheduled ones included. |
-| `GET /api/retention-runs/{runId}` | One run, its cleanups, and each service's counts and failures. |
-| `GET /api/retention-settings` | The configured window and the longest one allowed. |
+| `GET /api/report/retention-runs` | A page of runs, newest first, scheduled ones included. |
+| `GET /api/report/retention-runs/{runId}` | One run, its cleanups, and each service's counts and failures. |
+| `GET /api/report/retention-settings` | The configured window and the longest one allowed. |
 
 A run is not stored on its own. `RetentionRunQuery` builds it from the cleanups that share a run id:
 
 - `status` applies `RetentionCleanupRules.CalculateStatus` to all of the run's results. A cleanup with no
   results was recorded `Failed` without a request, and counts as a failure.
-- `isActive` is true while a result is `Pending`. A run can be `Partial` and active at the same time.
+- `isActive` is true while a result from a service in `Retention:Participants` is `Pending`, the same rule that
+  refuses a manual run. A run can be `Partial` and active at the same time. It can also be `InProgress` and not
+  active, when the only services left to reply are no longer in the list. Each cleanup and each service in the
+  detail has its own `isActive`, by the same rule.
 - `completedDateTime` is set only when every cleanup completed.
 - Windows are returned in months or days, as they are stored, so `P1Y` comes back as `P12M`.
 - The user's name is returned, but not the user id.
 
-The Admin UI reaches these endpoints through the `route_retentionRuns` and `route_retentionSettings` routes in
-the Admin BFF.
+The Admin UI reaches these endpoints through the Admin BFF's `api/report` route.
 
 ### The Retention Cleanup screen
 

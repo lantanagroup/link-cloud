@@ -38,7 +38,8 @@ public class RetentionRunApiModel
     public RetentionCleanupStatus Status { get; set; }
 
     /// <summary>
-    /// Whether a service has still to reply. A new manual run is refused until this is false for every run.
+    /// Whether a service that Report still expects to answer has yet to reply. A new manual run is refused until this
+    /// is false for every run. False with an InProgress status means a service left the configuration unanswered.
     /// </summary>
     public bool IsActive { get; set; }
 

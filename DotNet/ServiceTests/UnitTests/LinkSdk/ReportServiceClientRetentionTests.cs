@@ -31,7 +31,7 @@ public class ReportServiceClientRetentionTests
 
         var request = http.SingleRequest();
         Assert.Equal("POST", request.Method);
-        Assert.Equal("/api/retention-runs", request.Path);
+        Assert.Equal("/api/report/retention-runs", request.Path);
         Assert.Equal(window, JsonDocument.Parse(request.Body).RootElement.GetProperty("window").GetString());
         Assert.Equal(201, result.StatusCode);
         Assert.Equal(runId, result.Body!.RunId);
@@ -62,7 +62,7 @@ public class ReportServiceClientRetentionTests
 
         var request = http.SingleRequest();
         Assert.Equal("GET", request.Method);
-        Assert.Equal("/api/retention-runs", request.Path);
+        Assert.Equal("/api/report/retention-runs", request.Path);
         Assert.Equal("?pageSize=20&pageNumber=2", request.Query);
         Assert.Equal(21, result.Body!.Metadata.TotalCount);
         Assert.Equal(RetentionCleanupStatus.Partial, Assert.Single(result.Body.Records).Status);
@@ -79,7 +79,7 @@ public class ReportServiceClientRetentionTests
 
         var request = http.SingleRequest();
         Assert.Equal("GET", request.Method);
-        Assert.Equal($"/api/retention-runs/{runId}", request.Path);
+        Assert.Equal($"/api/report/retention-runs/{runId}", request.Path);
         Assert.Equal(3, Assert.Single(result.Body!.Cleanups).ReportCount);
     }
 
@@ -93,7 +93,7 @@ public class ReportServiceClientRetentionTests
 
         var request = http.SingleRequest();
         Assert.Equal("GET", request.Method);
-        Assert.Equal("/api/retention-settings", request.Path);
+        Assert.Equal("/api/report/retention-settings", request.Path);
         Assert.Equal("P3M", result.Body!.Window);
         Assert.Equal(36, result.Body.MaxMonths);
         Assert.Equal(1095, result.Body.MaxDays);

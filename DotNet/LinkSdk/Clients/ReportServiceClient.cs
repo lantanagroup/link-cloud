@@ -216,14 +216,14 @@ public class ReportServiceClient : LinkApiClientBase, IReportServiceClient
     public Task<LinkApiResponse<RetentionRunStartedApiModel>> StartRetentionRunAsync(
         string? window = null,
         CancellationToken cancellationToken = default) =>
-        SendAsync<RetentionRunStartedApiModel>(() => Request("/retention-runs")
+        SendAsync<RetentionRunStartedApiModel>(() => Request("/report/retention-runs")
             .PostJsonAsync(new { window }, cancellationToken: cancellationToken));
 
     public Task<LinkApiResponse<PagedConfigModel<RetentionRunApiModel>>> GetRetentionRunsAsync(
         int pageSize = 10,
         int pageNumber = 1,
         CancellationToken cancellationToken = default) =>
-        SendAsync<PagedConfigModel<RetentionRunApiModel>>(() => Request("/retention-runs")
+        SendAsync<PagedConfigModel<RetentionRunApiModel>>(() => Request("/report/retention-runs")
             .SetQueryParam("pageSize", pageSize)
             .SetQueryParam("pageNumber", pageNumber)
             .GetAsync(cancellationToken: cancellationToken));
@@ -231,11 +231,11 @@ public class ReportServiceClient : LinkApiClientBase, IReportServiceClient
     public Task<LinkApiResponse<RetentionRunDetailApiModel>> GetRetentionRunAsync(
         Guid runId,
         CancellationToken cancellationToken = default) =>
-        SendAsync<RetentionRunDetailApiModel>(() => Request($"/retention-runs/{runId}")
+        SendAsync<RetentionRunDetailApiModel>(() => Request($"/report/retention-runs/{runId}")
             .GetAsync(cancellationToken: cancellationToken));
 
     public Task<LinkApiResponse<RetentionSettingsApiModel>> GetRetentionSettingsAsync(
         CancellationToken cancellationToken = default) =>
-        SendAsync<RetentionSettingsApiModel>(() => Request("/retention-settings")
+        SendAsync<RetentionSettingsApiModel>(() => Request("/report/retention-settings")
             .GetAsync(cancellationToken: cancellationToken));
 }

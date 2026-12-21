@@ -5,6 +5,7 @@ using LantanaGroup.Link.Report.Domain.Enums;
 using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Report.Domain.Models;
 using LantanaGroup.Link.Report.Models;
+using LantanaGroup.Link.Shared.Application.Filters;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Models.Retention;
 using LantanaGroup.Link.Shared.Application.Services.Security;
@@ -19,7 +20,7 @@ namespace LantanaGroup.Link.Report.Controllers;
 /// <summary>
 /// Starts retention runs and reads the cleanup history. See dev-docs/retention-check.md.
 /// </summary>
-[Route("api/retention-runs")]
+[Route("api/report/retention-runs")]
 [Authorize(Policy = PolicyNames.IsLinkAdmin)]
 [ApiController]
 public class RetentionRunController : ControllerBase
@@ -62,6 +63,7 @@ public class RetentionRunController : ControllerBase
     /// </response>
     /// <response code="500">The retention configuration is invalid, or the run could not be started.</response>
     [HttpPost]
+    [ValidateAntiForgeryOrBearerToken]
     [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(RetentionRunStartedModel))]
     [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(RetentionRunStartedModel))]
     [ProducesResponseType(StatusCodes.Status400BadRequest, Type = typeof(ProblemDetails))]
@@ -83,7 +85,7 @@ public class RetentionRunController : ControllerBase
         switch (result.Status)
         {
             case ManualRetentionRunStatus.Started:
-                return Created($"/api/retention-runs/{result.Run!.RunId}", ToModel(result.Run, result.Outcome!));
+                return Created($"/api/report/retention-runs/{result.Run!.RunId}", ToModel(result.Run, result.Outcome!));
             case ManualRetentionRunStatus.NothingEligible:
                 return Ok(ToModel(result.Run!, result.Outcome!) with { RunId = null });
             case ManualRetentionRunStatus.Refused:
