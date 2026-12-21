@@ -143,6 +143,10 @@ public class RubricExecutionService {
                     .checkLocalId(run.check().getCheckLocalId())
                     .dimension(run.check().getDimension())
                     .status(run.status())
+                    // weight and executionError are only used by numeric scoring
+                    .weight(run.check().getWeight() != null ? run.check().getWeight() : 1)
+                    .executionError(run.findings().stream()
+                            .anyMatch(f -> CHECK_EXECUTION_ERROR.equals(f.raw().getCode())))
                     .build());
             checkDurations.put(run.check().getCheckLocalId(), run.durationMs());
         }

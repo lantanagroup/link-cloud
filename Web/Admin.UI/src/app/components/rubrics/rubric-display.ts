@@ -85,6 +85,8 @@ export const checkTypeLabel = (type?: RubricCheckType | null): string => label(C
 export const severityLabel = (severity?: RubricSeverity | null): string => label(SEVERITY_LABELS, severity);
 export const resultLabel = (result?: RubricResultStatus | null): string => label(RESULT_LABELS, result);
 export const actionLabel = (action?: RubricLifecycleAction | null): string => label(ACTION_LABELS, action);
+export const scoringTypeLabel = (type?: string | null): string => label(SCORING_LABELS, type);
+export const rollupLabel = (rollup?: string | null): string => label(ROLLUP_LABELS, rollup);
 
 /** "Dimension scorecard, worst of", or just the policy when it has no roll-up. */
 export function scoringLabel(policy?: IRubricScoringPolicy | null): string {

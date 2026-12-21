@@ -1,0 +1,324 @@
+import { DOCUMENT, DatePipe, NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, ViewEncapsulation, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatDialog } from '@angular/material/dialog';
+import { Router, RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
+
+import {
+  IRubricSearchPage,
+  IRubricSearchRequest,
+  IRubricSearchResult,
+  IRubricSearchVersion,
+  RubricDimension,
+  RubricVersionStatus
+} from '../../../interfaces/validation/rubric.interface';
+import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
+import { ActionMenuComponent } from '../../core/action-menu/action-menu.component';
+import { ColumnPickerComponent, PickerColumn } from '../../core/column-picker/column-picker.component';
+import { FilterMenuComponent, FilterOption } from '../../core/filter-menu/filter-menu.component';
+import { KpiCardComponent } from '../../core/kpi-card/kpi-card.component';
+import { SearchPopoverComponent } from '../../core/search-popover/search-popover.component';
+import { NewRubricPanelComponent } from '../new-rubric-panel/new-rubric-panel.component';
+import { openRubricHistory } from '../rubric-history-dialog/rubric-history-dialog.component';
+import { dimensionLabel, statusLabel } from '../rubric-display';
+import { openInEditor } from '../rubric-editor/rubric-editor-state';
+
+export const DIMENSIONS: RubricDimension[] = ['CONFORMANCE', 'TERMINOLOGY', 'COMPLETENESS', 'PLAUSIBILITY', 'CURRENCY'];
+export const STATUSES: RubricVersionStatus[] = ['DRAFT', 'PUBLISHED', 'RETIRED'];
+/** How long typing in the search waits before asking the API. */
+const SEARCH_DELAY_MS = 300;
+
+/** The KPI cards, from the search's version counts, which ignore every filter. */
+export function rubricKpis(counts: IRubricSearchPage['statusCounts']): { label: string; value: number; accent: string }[] {
+  const draft = counts.DRAFT ?? 0, published = counts.PUBLISHED ?? 0, retired = counts.RETIRED ?? 0;
+  return [
+    { label: 'All versions', value: draft + published + retired, accent: '#8fb0d6' },
+    { label: 'Draft', value: draft, accent: '#f4a37c' },
+    { label: 'Published', value: published, accent: '#9cc56b' },
+    { label: 'Retired', value: retired, accent: '#c9ccd8' }
+  ];
+}
+
+export type ListColumnKey = 'dimensions' | 'updated' | 'status' | 'owner' | 'created';
+
+/** The columns that can be shown, each with the width in px it is comfortable at. */
+export const LIST_COLUMNS: (PickerColumn & { key: ListColumnKey; width: number })[] = [
+  { key: 'dimensions', label: 'Dimensions', width: 260 },
+  { key: 'updated', label: 'Updated on', width: 150 },
+  { key: 'status', label: 'Status', width: 170 },
+  { key: 'owner', label: 'Owner', width: 210 },
+  { key: 'created', label: 'Created on', width: 150 }
+];
+export const DEFAULT_LIST_COLUMNS: ListColumnKey[] = ['dimensions', 'updated', 'status'];
+const RUBRIC_COLUMN_WIDTH = 380;
+const ACTIONS_COLUMN_WIDTH = 160;
+
+/** The search sorts on the rubric's id, title and last update only. */
+type SortKey = 'title' | 'updated';
+const SORT_FIELDS: Record<SortKey, string> = { title: 'rubricTitle', updated: 'updatedAt' };
+
+/** The search for one page: every filter, the paging and the sort go to the API. */
+export function searchRequest(page: number, size: number, search: string, statuses: RubricVersionStatus[],
+                              dimensions: RubricDimension[], sort: { key: SortKey; dir: 'asc' | 'desc' } | null): IRubricSearchRequest {
+  return {
+    page: page - 1,
+    size,
+    search: search.trim() || undefined,
+    status: statuses.length ? statuses : undefined,
+    dimension: dimensions.length ? dimensions : undefined,
+    sort: sort ? `${SORT_FIELDS[sort.key]},${sort.dir}` : undefined
+  };
+}
+
+/** "Retired · was draft" when it was retired without ever being published. */
+export function statusText(version: IRubricSearchVersion): string {
+  return version.status === 'RETIRED' ? `Retired · was ${version.retiredFrom === 'PUBLISHED' ? 'published' : 'draft'}` : statusLabel(version.status);
+}
+
+/** The mockup's fonts. Loaded by this page, not index.html, so no other page of the application changes. */
+export const RUBRIC_V2_FONTS = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Montserrat:wght@600;700&display=swap';
+
+/** Adds the stylesheet link once, however often the page is opened. */
+export function loadFonts(doc: Document, href = RUBRIC_V2_FONTS): void {
+  if (!doc.head.querySelector(`link[href="${href}"]`)) {
+    doc.head.appendChild(Object.assign(doc.createElement('link'), { rel: 'stylesheet', href }));
+  }
+}
+
+/**
+ * The rubric list from the V2 mockup: KPI cards, search, column filters and choice, sorting, expandable
+ * versions and paging. The API pages, searches and sorts; opening, creating and duplicating reuse the
+ * existing rubric screens.
+ */
+@Component({
+  selector: 'app-rubric-list-v2',
+  imports: [
+    ActionMenuComponent, ColumnPickerComponent, DatePipe, FilterMenuComponent, FormsModule, KpiCardComponent,
+    NewRubricPanelComponent, NgTemplateOutlet, RouterLink, SearchPopoverComponent
+  ],
+  templateUrl: './rubric-list-v2.component.html',
+  // Styled by styles/rubric-list.scss, loaded once for the application, so it is not held to the build's
+  // limit on one component's stylesheet.
+  encapsulation: ViewEncapsulation.None
+})
+export class RubricListV2Component implements OnInit, OnDestroy {
+  readonly pageSizes = [10, 25, 50];
+  readonly dimensionLabel = dimensionLabel;
+  readonly dimensionOptions: FilterOption[] = DIMENSIONS.map(value => ({ value, label: dimensionLabel(value) }));
+  readonly statusOptions: FilterOption[] = STATUSES.map(value => ({ value, label: statusLabel(value) }));
+  readonly statusText = statusText;
+  readonly listColumns = LIST_COLUMNS;
+  readonly defaultColumns = DEFAULT_LIST_COLUMNS;
+
+  kpis = rubricKpis({});
+  /** The rubrics of the current page, each with only the versions matching every filter. */
+  rows: IRubricSearchResult[] = [];
+  /** Rubrics matching the search and filters across every page, as the API counts them. */
+  total = 0;
+  pages = 1;
+  loading = true;
+  error: string | null = null;
+
+  search = '';
+  statusFilter: RubricVersionStatus[] = [];
+  dimensionFilter: RubricDimension[] = [];
+  /** Keys of the optional columns shown, in order; kept only while the page is open. */
+  shownColumns: string[] = [...DEFAULT_LIST_COLUMNS];
+  newRubricOpen = false;
+  /** Null is the default order: most recently updated first. */
+  sort: { key: SortKey; dir: 'asc' | 'desc' } | null = null;
+  page = 1;
+  pageSize = 10;
+
+  /** Which "+N" dimension popover is open: rubricId, or rubricId@semver for a version row. */
+  dimensionPopover: string | null = null;
+  /** Rows the user expanded or collapsed by hand; the rest follow the status filter. */
+  expanded: Record<string, boolean> = {};
+  duplicating: string | null = null;
+
+  private request?: Subscription;
+  private searchTimer?: ReturnType<typeof setTimeout>;
+
+  constructor(private rubricService: RubricService, private router: Router, private changeDetector: ChangeDetectorRef,
+              private dialog: MatDialog) {
+    loadFonts(inject(DOCUMENT));
+  }
+
+  ngOnInit(): void {
+    this.load();
+  }
+
+  ngOnDestroy(): void {
+    this.request?.unsubscribe();
+    clearTimeout(this.searchTimer);
+  }
+
+  /** Asks the API for the current page; a newer request replaces one still running. */
+  load(): void {
+    this.request?.unsubscribe();
+    this.loading = true;
+    this.error = null;
+    this.request = this.rubricService.searchRubrics(
+      searchRequest(this.page, this.pageSize, this.search, this.statusFilter, this.dimensionFilter, this.sort))
+      .subscribe({
+        next: page => {
+          this.rows = page.content;
+          this.kpis = rubricKpis(page.statusCounts ?? {});
+          this.total = page.totalElements;
+          this.pages = Math.max(1, page.totalPages);
+          this.loading = false;
+          this.changeDetector.markForCheck();
+        },
+        error: (error: RubricApiError) => {
+          this.rows = [];
+          this.total = 0;
+          this.pages = 1;
+          this.error = error.message;
+          this.loading = false;
+          this.changeDetector.markForCheck();
+        }
+      });
+  }
+
+  get columns(): typeof LIST_COLUMNS {
+    return this.shownColumns.map(key => LIST_COLUMNS.find(column => column.key === key)!).filter(Boolean);
+  }
+
+  /** Each column's share of the table, so the table keeps the widths it would have at its minimum. */
+  get columnWidths(): { rubric: number; actions: number; columns: number[]; total: number } {
+    const columns = this.columns.map(column => column.width);
+    const total = RUBRIC_COLUMN_WIDTH + ACTIONS_COLUMN_WIDTH + columns.reduce((sum, width) => sum + width, 0);
+    const share = (width: number) => width / total * 100;
+    return { rubric: share(RUBRIC_COLUMN_WIDTH), actions: share(ACTIONS_COLUMN_WIDTH), columns: columns.map(share), total };
+  }
+
+  get pageNumbers(): number[] {
+    return Array.from({ length: this.pages }, (_, i) => i + 1);
+  }
+
+  get rangeText(): string {
+    if (!this.total) {
+      return '0 rubrics';
+    }
+    const from = (this.page - 1) * this.pageSize + 1;
+    return `${from}–${Math.min(this.page * this.pageSize, this.total)} of ${this.total} rubric${this.total === 1 ? '' : 's'}`;
+  }
+
+  latest(rubric: IRubricSearchResult): IRubricSearchVersion | undefined {
+    return rubric.versions?.[0];
+  }
+
+  /** The version the row's main action opens: the draft when there is one, otherwise the newest. */
+  primary(rubric: IRubricSearchResult): IRubricSearchVersion | undefined {
+    return rubric.versions?.find(version => version.status === 'DRAFT') ?? this.latest(rubric);
+  }
+
+  isOpen(rubric: IRubricSearchResult): boolean {
+    return rubric.rubricId in this.expanded
+      ? this.expanded[rubric.rubricId]
+      : this.statusFilter.length > 0 && (rubric.versions?.length ?? 0) > 1;
+  }
+
+  toggle(rubric: IRubricSearchResult): void {
+    this.expanded[rubric.rubricId] = !this.isOpen(rubric);
+  }
+
+  /** Every status opens the V2 editor: a draft editable, a published or retired version locked. */
+  versionLink(rubric: IRubricSearchResult, version: IRubricSearchVersion): string[] {
+    return ['/rubrics-v2', rubric.rubricId, 'versions', version.semver];
+  }
+
+  setDimensionFilter(list: RubricDimension[]): void {
+    this.dimensionFilter = list;
+    this.reload();
+  }
+
+  setStatusFilter(list: RubricVersionStatus[]): void {
+    this.statusFilter = list;
+    this.reload();
+  }
+
+  /** Waits for typing to pause before asking the API. */
+  searchChanged(): void {
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.reload(), SEARCH_DELAY_MS);
+  }
+
+  clearAll(): void {
+    this.search = '';
+    this.statusFilter = [];
+    this.dimensionFilter = [];
+    this.reload();
+  }
+
+  clearSearch(): void {
+    this.search = '';
+    this.reload();
+  }
+
+  /** 1st click ascending, 2nd descending, 3rd back to the default order. */
+  sortBy(key: SortKey): void {
+    const s = this.sort;
+    this.sort = !s || s.key !== key ? { key, dir: 'asc' } : s.dir === 'asc' ? { key, dir: 'desc' } : null;
+    this.reload();
+  }
+
+  sortState(key: SortKey): 'ascending' | 'descending' | null {
+    return this.sort?.key === key ? (this.sort.dir === 'asc' ? 'ascending' : 'descending') : null;
+  }
+
+  goTo(page: number): void {
+    const target = Math.min(Math.max(page, 1), this.pages);
+    if (target !== this.page) {
+      this.page = target;
+      this.load();
+    }
+  }
+
+  /** Back to the first page, and asks again. */
+  reload(): void {
+    this.page = 1;
+    this.load();
+  }
+
+  /** The rubric's history in a popup; on a version row, filtered to that version. */
+  openHistory(rubric: IRubricSearchResult, semver?: string): void {
+    openRubricHistory(this.dialog, rubric, semver);
+  }
+
+  @HostListener('document:keydown.escape')
+  closeDimensionPopover(): void {
+    this.dimensionPopover = null;
+  }
+
+  /** Opens the copy in the new-rubric editor, unsaved, under a free id. */
+  duplicate(rubric: IRubricSearchResult, version: IRubricSearchVersion | undefined): void {
+    if (!version || this.duplicating) {
+      return;
+    }
+    const { rubricId } = rubric, { semver } = version;
+    this.duplicating = `${rubricId}@${semver}`;
+    this.rubricService.getVersion(rubricId, semver).subscribe({
+      next: detail => {
+        this.duplicating = null;
+        if (!detail.definition) {
+          this.error = 'This version\'s definition could not be read.';
+          return;
+        }
+        // shortcut: only the loaded page's ids are checked; a taken id is refused when the draft is saved
+        let id = `${rubricId}-copy`;
+        for (let n = 2; this.rows.some(other => other.rubricId === id); n++) {
+          id = `${rubricId}-copy-${n}`;
+        }
+        void openInEditor(this.router, { ...detail.definition, id, semver: '1.0.0' },
+          `Copy of ${rubricId} v${semver}. Check the id, then save.`, rubricId);
+      },
+      error: (error: RubricApiError) => {
+        this.duplicating = null;
+        this.error = error.message;
+        this.changeDetector.markForCheck();
+      }
+    });
+  }
+}

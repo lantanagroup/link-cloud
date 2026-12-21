@@ -9,6 +9,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 
 @Getter
@@ -21,5 +23,8 @@ public class ScoreCardDto {
     private RubricResultStatus interpretation;
     private Map<PiqiDimension, RubricResultStatus> byDimension;
     private Map<String, RubricResultStatus> byCheck;
-    private Double value;
+    // numeric scoring only (0-100, 2 decimals), omitted when there is no score
+    private BigDecimal value;
+    // numeric scoring only, sorted by points lost
+    private List<ScoreBreakdownEntryDto> breakdown;
 }

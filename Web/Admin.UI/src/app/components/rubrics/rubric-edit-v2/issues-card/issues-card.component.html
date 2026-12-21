@@ -1,0 +1,19 @@
+<section class="card issues" aria-labelledby="issues-heading" tabindex="-1">
+  <div class="card-eyebrow">
+    <span class="card-icon" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4a1 1 0 0 1 1-1h12l-2 4 2 4H5"/></svg>
+    </span>
+    <h2 id="issues-heading" class="eyebrow">{{ text.title(rows().length) }}</h2>
+    <span class="spacer"></span>
+    <button type="button" class="btn ghost" (click)="hide.emit()">{{ text.hide }}</button>
+  </div>
+  <ul class="list">
+    @for (row of rows(); track $index) {
+      <li class="item">
+        <span class="where">{{ row.where }}</span>
+        <span class="msg">{{ row.issue.message }}</span>
+        <button type="button" class="btn" [attr.aria-label]="text.goToLabel(row.where)" (click)="goTo.emit(row.issue)">{{ text.goTo }}</button>
+      </li>
+    }
+  </ul>
+</section>

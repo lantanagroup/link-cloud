@@ -17,4 +17,12 @@ public class CheckExecutionResult {
     private String checkLocalId;
     private PiqiDimension dimension;
     private RubricResultStatus status;
+
+    // only used by numeric scoring
+    @Builder.Default
+    private int weight = 1;
+
+    // true when the executor threw (check-execution-error finding). numeric scoring leaves these checks out,
+    // status is not changed
+    private boolean executionError;
 }

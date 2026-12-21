@@ -1,0 +1,13 @@
+<div class="side-panel__scrim" (click)="closed.emit()"></div>
+<aside class="side-panel" role="dialog" aria-modal="true" [attr.aria-labelledby]="headingId"
+  cdkTrapFocus [cdkTrapFocusAutoCapture]="true">
+  <header class="side-panel__head">
+    <div>
+      <h2 class="side-panel__heading" [id]="headingId">{{ heading() }}</h2>
+      @if (subheading()) { <p class="side-panel__subheading">{{ subheading() }}</p> }
+    </div>
+    <button type="button" class="side-panel__close" (click)="closed.emit()" aria-label="Close">&times;</button>
+  </header>
+  <div class="side-panel__body"><ng-content></ng-content></div>
+  <footer class="side-panel__foot"><ng-content select="[sidePanelFooter]"></ng-content></footer>
+</aside>

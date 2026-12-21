@@ -73,10 +73,22 @@ public class RubricCheckTestService {
     }
 
     /**
-     * Runs the enabled checks against the sample.
+     * The check as the executors take it, without its weight. Weight is used only for the numeric score, which a
+     * test of checks does not have, so it is cleared here rather than read; that keeps a weight a saved
+     * rubric would refuse (2.5, say) from failing a test. Saving, the dry run and real validation still read and
+     * check it.
+     */
+    private RubricCheck toUnscoredCheck(CheckDto check) {
+        // the request's own copy of the check, read nowhere after this
+        check.setWeight(null);
+        return check.toCheck(null, writeJson(check.getParameters()));
+    }
+
+    /**
+     * Runs the enabled checks against the sample. A check's {@code weight} is ignored: it only feeds the numeric
+     * score, and checks tested on their own are not scored.
      *
-     * @throws InvalidRubricDefinitionException when a check breaks a rule;
-     *                                                                                      nothing is run then
+     * @throws InvalidRubricDefinitionException when a check breaks a rule; nothing is run then
      * @throws IllegalStateException when the sample is not available or is not FHIR, which is a server problem
      */
     public CheckTestResultDto test(List<CheckDto> checks, String correlationId) {
@@ -85,7 +97,7 @@ public class RubricCheckTestService {
 
         List<RubricCheck> enabled = checks.stream()
                 .filter(CheckDto::isEnabled)
-                .map(c -> c.toCheck(null, writeJson(c.getParameters())))
+                .map(this::toUnscoredCheck)
                 .toList();
 
         List<CheckResult> results = new ArrayList<>(enabled.size());

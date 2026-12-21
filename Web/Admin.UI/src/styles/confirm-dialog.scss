@@ -1,0 +1,14 @@
+// The panel and backdrop of the core confirm dialog (components/core/confirm-dialog), as in the V2 mockup's
+// .modal and .overlay. Dialogs are drawn in an overlay at the end of <body>, so they are styled here, once,
+// through Material's supported overrides. Loaded once from styles.scss; don't @use it from components.
+@use '@angular/material' as mat;
+
+.app-confirm-dialog-panel {
+  @include mat.dialog-overrides((
+    container-shape: 14px,
+    container-color: #fff,
+    container-elevation-shadow: (0 8px 24px rgba(40, 42, 60, .12))
+  ));
+}
+
+.app-confirm-dialog-backdrop { background: rgba(40, 42, 60, .5); }

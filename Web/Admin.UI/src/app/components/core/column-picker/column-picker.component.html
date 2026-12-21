@@ -1,0 +1,41 @@
+<button type="button" class="column-picker__toggle" aria-haspopup="dialog" [attr.aria-expanded]="open()"
+  (click)="toggleOpen()" aria-label="Customize columns" title="Customize columns">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.5" y="4" width="17" height="16" rx="2" stroke="currentColor" stroke-width="1.8"/><path d="M9.5 4v16M14.5 4v16" stroke="currentColor" stroke-width="1.8"/></svg>
+</button>
+@if (open()) {
+  <div class="column-picker__backdrop" (click)="open.set(false)"></div>
+  <div class="column-picker__menu" role="dialog" aria-label="Customize columns" (keydown.escape)="open.set(false)">
+    <div class="column-picker__heading">Show and order columns</div>
+    @for (label of fixed(); track label) {
+      <label class="column-picker__option column-picker__option--fixed"><input type="checkbox" checked disabled><span>{{ label }}</span></label>
+    }
+    <div cdkDropList (cdkDropListDropped)="drop($event)">
+      @for (row of rows(); track row.key) {
+        <div class="column-picker__row" [class.column-picker__row--off]="!row.on" cdkDrag cdkDragLockAxis="y" [cdkDragDisabled]="!row.on"
+          [title]="row.on ? 'Drag to reorder' : ''">
+          <span class="column-picker__grip" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg></span>
+          <label class="column-picker__option">
+            <input type="checkbox" [checked]="row.on" (change)="setShown(row.key, $any($event.target).checked)"><span>{{ row.label }}</span>
+          </label>
+          <span class="column-picker__move">
+            <button type="button" [disabled]="!row.on || row.index === 0" (click)="move(row.key, -1)"
+              [attr.aria-label]="'Move ' + row.label + ' left'" title="Move left">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <button type="button" [disabled]="!row.on || row.index === draft().length - 1" (click)="move(row.key, 1)"
+              [attr.aria-label]="'Move ' + row.label + ' right'" title="Move right">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 5v14M19 12l-7 7-7-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+          </span>
+        </div>
+      }
+    </div>
+    <div class="column-picker__footer">
+      <button type="button" class="column-picker__link" [disabled]="isDefault()" (click)="reset()">Reset to default</button>
+      <span class="column-picker__actions">
+        <button type="button" class="column-picker__button column-picker__button--ghost" (click)="open.set(false)">Cancel</button>
+        <button type="button" class="column-picker__button column-picker__button--primary" (click)="apply()">{{ changed() ? 'Apply' : 'Done' }}</button>
+      </span>
+    </div>
+  </div>
+}

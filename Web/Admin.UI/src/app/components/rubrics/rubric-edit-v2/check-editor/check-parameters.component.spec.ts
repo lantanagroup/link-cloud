@@ -1,0 +1,73 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+
+import { IRubricCheckParameters, RubricCheckType } from '../../../../interfaces/validation/rubric.interface';
+import { CheckParametersComponent } from './check-parameters.component';
+
+describe('CheckParametersComponent', () => {
+  let fixture: ComponentFixture<CheckParametersComponent>;
+  let changes: IRubricCheckParameters[];
+  const el = () => fixture.nativeElement as HTMLElement;
+  const last = () => changes[changes.length - 1];
+  const button = (text: string) => (Array.from(el().querySelectorAll('button')) as HTMLButtonElement[]).find(b => b.textContent?.trim() === text)!;
+
+  function create(type: RubricCheckType, parameters: IRubricCheckParameters, inputs: Record<string, unknown> = {}): void {
+    TestBed.configureTestingModule({ imports: [CheckParametersComponent] });
+    fixture = TestBed.createComponent(CheckParametersComponent);
+    fixture.componentRef.setInput('type', type);
+    fixture.componentRef.setInput('parameters', parameters);
+    fixture.componentRef.setInput('uid', 'p');
+    fixture.componentRef.setInput('typeOptions', [{ value: 'FHIRPATH', label: 'FHIRPath' }, { value: 'VALUESET', label: 'Value set' }]);
+    Object.entries(inputs).forEach(([name, value]) => fixture.componentRef.setInput(name, value));
+    changes = [];
+    fixture.componentInstance.parametersChange.subscribe(value => {
+      changes.push(value);
+      fixture.componentRef.setInput('parameters', value);
+    });
+    fixture.detectChanges();
+  }
+
+  it('adds and removes required profiles', () => {
+    create('FHIR_CONFORMANCE', { profiles: [] });
+    const box = el().querySelector('#p-profile') as HTMLInputElement;
+    box.value = 'http://example.org/StructureDefinition/x';
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+    expect(last().profiles).toEqual(['http://example.org/StructureDefinition/x']);
+    (el().querySelector('.tag button') as HTMLButtonElement).click();
+    expect(last().profiles).toEqual([]);
+  });
+
+  it('switches a value set to combined conditions and adds one', () => {
+    create('VALUESET', { path: '', valueSet: '', system: '' });
+    expect(el().querySelector('#p-path')).not.toBeNull();
+    button('Combine conditions').click();
+    fixture.detectChanges();
+    expect(last()).toEqual({ matchMode: 'ANY', checks: [], failureMessage: '', code: '' });
+
+    button('+ Add condition').click();
+    fixture.detectChanges();
+    expect(last().checks?.length).toBe(1);
+    expect(el().querySelector('#p-c0-expression')).not.toBeNull();
+
+    const expression = el().querySelector('#p-c0-expression') as HTMLTextAreaElement;
+    expression.value = 'Patient.active';
+    expression.dispatchEvent(new Event('input'));
+    expect(last().checks?.[0].parameters?.expression).toBe('Patient.active');
+  });
+
+  it('does not offer to combine past the deepest level', () => {
+    create('VALUESET', { path: '' }, { depth: 3, maxDepth: 3 });
+    expect(button('Combine conditions').disabled).toBeTrue();
+  });
+
+  it('shows the problems of its own fields only', () => {
+    create('FHIRPATH', { expression: '' }, {
+      issues: [
+        { path: 'x', message: 'Enter a FHIRPath expression.', field: 'parameters.expression', checkIndex: 0 },
+        { path: 'y', message: 'Not mine', field: 'parameters.checks[0].parameters.expression', checkIndex: 0 }
+      ]
+    });
+    expect(el().textContent).toContain('Enter a FHIRPath expression.');
+    expect(el().textContent).not.toContain('Not mine');
+  });
+});

@@ -1,0 +1,401 @@
+// The V2 rubric list (rubrics-v2) and its "New rubric" panel, from the "Rubric Governance" V2 mockup.
+//
+// Loaded once for the whole application, like styles/rubrics.scss, and not as the components' own
+// stylesheets: those are held to the build's per-component size limit, which the list's table alone passed.
+// Every class is prefixed with its block (rubric-list, new-rubric-panel, rubric-v2-) because it is global.
+// The KPI cards, search, column picker and side panel are core components and carry their own styles.
+
+// Figtree and Montserrat are loaded by the rubric v2 page (loadFonts); Arial has no 600 weight, so every label rendered bold.
+$font: Figtree, -apple-system, "Segoe UI", sans-serif;
+$heading-font: Montserrat, sans-serif;
+$bg: #ececf4;
+$panel: #fff;
+$ink: #0d0d12;
+$ink-soft: #2a2c3a;
+$ink-mute: #6b6e85;
+$line: #e3e4ec;
+$line-strong: #c9cad6;
+$tint: #f0f0f7;
+$tint-line: #c3c4d2;
+$primary: #0b5394;
+$primary-dark: #064173;
+$primary-soft: #e6eef7;
+$error: #b8566a;
+$shadow-md: 0 1px 2px rgba(40, 42, 60, .05), 0 6px 18px rgba(40, 42, 60, .05);
+$shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
+
+// ---- shared by the list and the panel ----
+.rubric-v2-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid $line-strong;
+  border-radius: 10px;
+  background: $panel;
+  color: $ink;
+  font-family: $font;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+
+  transition: background .15s, border-color .15s, transform .1s;
+
+  &:hover:not(:disabled) { background: #eef3f9; }
+  &:active:not(:disabled) { transform: scale(.97); }
+  &:disabled { opacity: .45; cursor: not-allowed; }
+  &:focus-visible { outline: 2px solid $primary; outline-offset: 2px; }
+}
+
+.rubric-v2-button--primary {
+  background: $primary;
+  border-color: $primary;
+  color: #fff;
+  &:hover:not(:disabled) { background: $primary-dark; border-color: $primary-dark; }
+}
+// "+ New rubric" is the one primary button that starts dark, as in the mockup.
+.rubric-v2-button--primary.rubric-list__new {
+  background: $primary-dark;
+  border-color: $primary-dark;
+  &:hover:not(:disabled) { background: $primary; border-color: $primary; }
+}
+.rubric-v2-button--small { height: auto; padding: 7px 12px; border-radius: 8px; font-size: 13.5px; }
+
+.rubric-v2-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: $primary;
+  font-family: $font;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  &:hover:not(:disabled) { text-decoration: underline; }
+  &:disabled { opacity: .4; cursor: default; }
+}
+
+// ---- list ----
+.rubric-list {
+  min-height: 100%;
+  padding: 16px 0 40px;
+  background: $bg;
+  color: $ink;
+  font-family: $font;
+  font-size: 16px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+
+  button { font-family: inherit; cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :where(button, a):focus-visible { outline: 2px solid $primary; outline-offset: 2px; }
+}
+
+.rubric-list__container { max-width: 1480px; margin: 0 auto; padding: 0 32px; }
+
+.rubric-list__head { display: flex; align-items: stretch; gap: 12px; margin-bottom: 14px; }
+.rubric-list__kpis { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.rubric-list__actions { flex: none; display: flex; align-items: center; gap: 8px; }
+
+.rubric-list__card { background: $panel; border: 1px solid $line; border-radius: 14px; box-shadow: $shadow-md; }
+.rubric-list__alert { padding: 16px 20px; margin-bottom: 14px; border-left: 4px solid #e3204f; p { margin: 0 0 10px; } }
+
+.rubric-list__table-card { border-radius: 16px; }
+.rubric-list__scroll { overflow-x: auto; border-radius: 16px 16px 0 0; }
+
+.rubric-list__table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+
+  th {
+    text-align: left;
+    font-size: 14px;
+    font-weight: 600;
+    color: $ink-soft;
+    padding: 10px 16px;
+    background: $tint;
+    border-bottom: 1px solid $line;
+  }
+
+  td { padding: 12px 16px; border-top: 1px solid $line; vertical-align: middle; font-size: 15px; background: $panel; overflow-wrap: anywhere; }
+  tbody tr:first-child td { border-top: none; }
+  tbody tr:hover td { background: #f6f6fa; }
+  .rubric-list__row--open td { background: $tint; }
+
+  .rubric-list__version-row td { background: $tint; border-top: 1px solid $tint-line; padding-top: 10px; padding-bottom: 10px; font-size: 14px; }
+  .rubric-list__version-row:hover td { background: #ececf6; }
+  .rubric-list__version-row td:first-child { padding-left: 88px; }
+
+  .rubric-list__empty-row td { text-align: center; padding: 36px 16px; color: $ink-mute; }
+  .rubric-list__empty-row:hover td { background: $panel; }
+}
+
+.rubric-list__header-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: none;
+  background: none;
+  padding: 3px 6px;
+  margin: -3px -6px;
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+  &:hover, &[aria-expanded="true"] { background: $primary-soft; color: $ink; }
+}
+.rubric-list__header-button--on { color: $ink; }
+.rubric-list__header-icon { display: inline-flex; opacity: .6; }
+.rubric-list__header-button--on .rubric-list__header-icon { opacity: 1; color: $primary; }
+
+.rubric-list__backdrop { position: fixed; inset: 0; z-index: 40; }
+
+.rubric-list__menu-heading { font-size: 13.5px; font-weight: 600; color: $ink-mute; padding: 6px 10px; }
+
+.rubric-list__rubric-cell { display: flex; gap: 10px; align-items: flex-start; }
+.rubric-list__expand {
+  width: 26px; height: 26px; flex: none; margin-top: 1px; padding: 0; border-radius: 8px; border: 1px solid $tint-line;
+  background: $panel; color: $primary; display: flex; align-items: center; justify-content: center;
+  &:hover { border-color: $primary; background: $tint; }
+  &[aria-expanded="true"] .rubric-list__chevron { transform: rotate(180deg); }
+}
+.rubric-list__chevron { transition: transform .22s cubic-bezier(.2, 0, 0, 1); }
+.rubric-list__expand-spacer { width: 26px; flex: none; }
+.rubric-list__title { font-weight: 500; font-size: 16px; }
+.rubric-list__meta { margin-top: 2px; }
+.rubric-list__semver {
+  display: inline-block; padding: 0 8px; border-radius: 999px; border: 1px solid $tint-line; background: $tint;
+  font-size: 12px; font-weight: 600; line-height: 1.5; color: $primary-dark;
+}
+.rubric-list__versions-toggle {
+  margin-left: 8px; padding: 0; border: none; background: none; color: $primary; font-size: 13.5px; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.rubric-list__tag { margin-left: 8px; font-size: 12.5px; font-weight: 600; color: $ink-mute; }
+.rubric-list__tag--live { color: #3f7a12; }
+
+.rubric-list__dimensions { position: relative; display: flex; flex-wrap: wrap; gap: 5px; }
+.rubric-list__dimension {
+  padding: 3px 9px; border: none; border-radius: 6px; background: $primary-soft; color: $primary-dark;
+  font-size: 12.5px; font-weight: 500; white-space: nowrap;
+}
+.rubric-list__dimension--more { background: $tint; color: $ink-mute; }
+.rubric-list__dimension-popover {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 45; min-width: 220px; padding: 10px; display: flex;
+  flex-direction: column; gap: 6px; background: $panel; border: 1px solid $line; border-radius: 8px; box-shadow: $shadow-md;
+  .rubric-list__menu-heading { padding: 0; }
+}
+.rubric-list__dimension-list { display: flex; flex-wrap: wrap; gap: 5px; }
+
+.rubric-list__date { font-size: 14px; color: $ink-mute; white-space: nowrap; }
+.rubric-list__none { color: $ink-mute; }
+
+.rubric-list__status {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 6px; font-size: 13.5px; font-weight: 500; white-space: nowrap;
+  &::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; }
+}
+.rubric-list__status--draft { background: #fff1ea; color: #b4521c; }
+.rubric-list__status--published { background: #eef5e4; color: #3f7a12; }
+.rubric-list__status--retired { background: $bg; color: $ink-mute; }
+
+.rubric-list__row-actions { display: inline-flex; align-items: center; gap: 8px; }
+// Named with the element too, so the link keeps these colours against the application's own link rules.
+a.rubric-list__row-main {
+  height: 36px; min-width: 88px; padding: 0 13px 0 11px; border: 1px solid $line; border-radius: 9px; background: #fff;
+  color: $primary-dark; font-size: 14px; font-weight: 700; white-space: nowrap; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  &:hover { border-color: $primary; background: #eef3f9; color: $primary; }
+}
+
+.rubric-list__pager {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 16px;
+  border-top: 1px solid $line; font-size: 15px; color: $ink-mute;
+}
+.rubric-list__search-chip {
+  display: inline-flex; align-items: center; gap: 2px; margin-left: 8px; padding: 2px 4px 2px 10px; border-radius: 999px;
+  background: $primary-soft; color: $primary-dark; font-size: 14px; font-weight: 600;
+  button {
+    width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%; background: none; color: inherit;
+    display: inline-flex; align-items: center; justify-content: center;
+    &:hover { background: rgba(6, 65, 115, .12); }
+  }
+}
+.rubric-list__pager-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.rubric-list__page-size {
+  display: inline-flex; align-items: center; gap: 8px; margin-right: 10px;
+  font-weight: 400;
+  select {
+    height: 32px; padding: 0 28px 0 10px; border: 1px solid $line-strong; border-radius: 8px; appearance: none; cursor: pointer;
+    background: $panel url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b6e85' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center;
+    font-family: $font; font-size: 15px; font-weight: 600; color: $ink;
+    &:hover { border-color: $primary; }
+  }
+}
+.rubric-list__page-button {
+  min-width: 32px; height: 32px; padding: 0 8px; border: 1px solid transparent; border-radius: 8px; background: none; color: $ink;
+  font-size: 15px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center;
+  &:hover:not(:disabled) { background: $tint; }
+  &:disabled { opacity: .35; }
+}
+.rubric-list__page-button--current { border-color: $primary; color: $primary-dark; background: $primary-soft; }
+
+@media (max-width: 1100px) {
+  .rubric-list__head { flex-direction: column; }
+  .rubric-list__actions { justify-content: flex-end; }
+}
+
+@media (max-width: 700px) {
+  .rubric-list__kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+// ---- new rubric panel ----
+.new-rubric-panel {
+  font-size: 15px;
+  color: $ink;
+
+  button { font-family: $font; cursor: pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid $primary; outline-offset: 2px; }
+}
+
+.new-rubric-panel__question { margin: 0 0 18px; font-size: 15px; font-weight: 700; }
+.new-rubric-panel__go { height: auto; padding: 9px 18px; font-size: 15px; }
+.new-rubric-panel__options { display: grid; gap: 12px; }
+.new-rubric-panel__option {
+  display: flex; align-items: flex-start; gap: 14px; width: 100%; padding: 16px; text-align: left;
+  border: 1.5px solid $line-strong; border-radius: 12px; background: $panel; color: $ink;
+
+  &:hover:not(:disabled) { border-color: $primary; background: $primary-soft; }
+  &:disabled { opacity: .55; cursor: not-allowed; }
+  b { display: block; font-size: 16px; }
+  small { display: block; margin-top: 2px; font-size: 14px; color: $ink-mute; }
+}
+.new-rubric-panel__option-icon {
+  width: 36px; height: 36px; flex: none; border-radius: 10px; background: $primary-soft; color: $primary-dark;
+  display: flex; align-items: center; justify-content: center;
+}
+.new-rubric-panel__path { display: block; margin-top: 8px; font-size: 12.5px; color: $primary-dark; }
+
+.new-rubric-panel__steps {
+  display: flex; align-items: center; margin: 0; padding: 0; list-style: none;
+  li { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; color: $ink-mute; white-space: nowrap; }
+  li:not(:last-child) { flex: 1; }
+  li:not(:last-child)::after { content: ""; flex: 1; height: 2px; margin: 0 10px; border-radius: 2px; background: $line-strong; }
+}
+.new-rubric-panel__step-number {
+  width: 22px; height: 22px; flex: none; border-radius: 50%; border: 1.5px solid $line-strong; background: $panel;
+  display: flex; align-items: center; justify-content: center; font-size: 12.5px; font-weight: 600;
+}
+.new-rubric-panel__steps .new-rubric-panel__step--now { color: $ink; }
+.new-rubric-panel__step--now .new-rubric-panel__step-number { background: $primary; border-color: $primary; color: #fff; }
+
+.new-rubric-panel__field {
+  margin-bottom: 14px;
+  label { display: block; margin-bottom: 5px; font-size: 13.5px; font-weight: 600; color: $ink-soft; }
+}
+.new-rubric-panel__error { margin-top: 3px; font-size: 12.5px; font-weight: 600; color: $error; }
+
+.new-rubric-panel__back { margin-right: auto; }
+
+// ---- new rubric panel: copy existing ----
+.new-rubric-panel__field--copy { margin-top: 20px; }
+// as the V2 editor's Overview inputs: one border, and a soft ring on focus instead of the panel's outline
+.new-rubric-panel .new-rubric-panel__input {
+  display: block; width: 100%; box-sizing: border-box; height: 38px; padding: 0 11px;
+  border: 1px solid $line-strong; border-radius: 9px; background-color: $panel; color: $ink;
+  font-family: $font; font-size: 15px;
+  &:focus, &:focus-visible { outline: none; border-color: $primary; box-shadow: 0 0 0 3px $primary-soft; }
+  &:disabled { background-color: $tint; border-color: $line; cursor: not-allowed; }
+  &::placeholder { color: $ink-mute; }
+}
+.new-rubric-panel select.new-rubric-panel__input {
+  padding-right: 32px; appearance: none; cursor: pointer;
+  background: $panel url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b6e85' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
+}
+.new-rubric-panel__hint { margin-top: 4px; font-size: 12.5px; color: $ink-mute; }
+
+// ---- new rubric panel: import file ----
+.new-rubric-panel__definition {
+  display: block; width: 100%; box-sizing: border-box; min-height: 280px; padding: 12px; resize: vertical;
+  border: 1px solid $line-strong; border-radius: 8px; background: $panel; color: $ink;
+  font-family: $font; font-size: 14px; line-height: 1.55;
+  &:focus { outline: none; border-color: $primary; }
+  &[aria-invalid="true"] { border-color: $error; }
+}
+.new-rubric-panel__definition--drop { border: 1px dashed $primary; background: $tint; }
+.new-rubric-panel__field--import { margin-top: 20px; }
+.new-rubric-panel__import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.new-rubric-panel .new-rubric-panel__upload {
+  height: auto; min-height: 36px; padding: 0 14px; border-radius: 8px; border-color: $primary; background: $panel;
+  color: $primary; font-size: 15px;
+  &:hover { background: #eef3f9; }
+}
+// Hidden but still reachable from its label, which is the button people see.
+.new-rubric-panel__file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.new-rubric-panel__file:focus-visible + .new-rubric-panel__upload { outline: 2px solid $primary; outline-offset: 2px; }
+.new-rubric-panel__or { font-size: 14px; color: $ink-mute; }
+.new-rubric-panel__sample {
+  padding: 0; border: none; background: none; color: $primary; font-family: $font; font-size: 15px; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px;
+  &:hover { color: $primary-dark; }
+}
+.new-rubric-panel__clear {
+  margin-left: auto; padding: 4px 2px; border: none; background: none; color: $ink-mute; font-family: $font; font-size: 15px; cursor: pointer;
+  &:hover { color: $error; }
+}
+
+// ---- history of changes popup (MatDialog) ----
+.cdk-overlay-pane.rubric-history-panel .mat-mdc-dialog-surface { border-radius: 14px; background: $panel; box-shadow: $shadow-lg; }
+.rubric-history-backdrop { background: rgba(40, 42, 60, .5); }
+.rubric-history { padding: 1.6rem 1.7rem; font-family: $font; font-size: 16px; line-height: 1.5; color: $ink; }
+.rubric-history__header {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; margin-bottom: 16px;
+}
+.rubric-history .rubric-history__title {
+  margin: 0; padding: 0; font-family: $heading-font; font-size: 17px; font-weight: 600; letter-spacing: -.01em; color: $ink;
+}
+.rubric-history__filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-left: auto; }
+.rubric-history__filters .rubric-v2-link { white-space: nowrap; }
+.rubric-history__filter { width: 190px; }
+.rubric-history__scroll { max-height: min(60vh, 580px); margin: 0; padding: 0; border: 1px solid $line; border-radius: 12px; overflow: auto; }
+.rubric-history__table {
+  width: 100%; min-width: 860px; border-collapse: separate; border-spacing: 0; table-layout: fixed;
+  th {
+    position: sticky; top: 0; z-index: 1; padding: 10px 14px; text-align: left; font-size: 11.5px; font-weight: 800;
+    letter-spacing: .06em; text-transform: uppercase; color: $primary-dark; background: $primary-soft; border-bottom: 1px solid $line-strong;
+  }
+  td { padding: 8px 14px; border-top: 1px solid $line; vertical-align: middle; font-size: 14px; color: $ink-soft; overflow-wrap: anywhere; }
+  tbody tr:first-child td { border-top: none; }
+  tbody tr:hover td { background: #f6f8fb; }
+}
+.rubric-history__who { color: $ink; }
+.rubric-history__day { margin-right: 6px; font-weight: 600; color: $ink; }
+.rubric-history__time { color: $ink-mute; }
+.rubric-history__what { display: flex; align-items: center; gap: 8px; white-space: nowrap; b { font-weight: 700; color: $ink; } }
+.rubric-history .rubric-history__status { padding: 1px 8px; font-size: 11.5px; }
+.rubric-history__status--deleted { background: #f1f1f4; color: #6b6f80; }
+.rubric-history__icon {
+  width: 24px; height: 24px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+}
+.rubric-history__icon--registered { color: #7262b5; background: #f1eefa; }
+.rubric-history__icon--published { color: #4c8a17; background: #eaf4e1; }
+.rubric-history__icon--retired { color: #6b6f80; background: #f0f1f4; }
+.rubric-history__icon--deleted { color: #b8566a; background: #fbf1f3; }
+.rubric-history__version { margin-right: 8px; font-weight: 700; color: $ink; }
+.rubric-history__checksum {
+  display: inline-flex; align-items: center; gap: 2px;
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; color: $ink-soft; }
+}
+.rubric-history__copy {
+  width: 24px; height: 24px; padding: 0; border: none; border-radius: 6px; background: none; color: $ink-mute;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: .55;
+  &:hover { background: $tint; color: $ink; }
+  &:focus-visible { opacity: 1; outline: 2px solid $primary; outline-offset: 1px; }
+}
+.rubric-history__table tbody tr:hover .rubric-history__copy { opacity: 1; }
+.rubric-history__empty { margin: 0; padding: 16px; color: $ink-mute; font-size: 15px; }
+.rubric-history__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rubric-list__chevron { transition: none; }
+}

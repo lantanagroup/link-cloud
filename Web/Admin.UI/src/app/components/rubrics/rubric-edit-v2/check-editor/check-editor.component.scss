@@ -1,0 +1,5 @@
+@use '../../rubric-v2-shared/tokens' as t;
+
+.editor { padding: 18px 20px 20px; background: t.$panel; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.problems { margin-top: 6px; }

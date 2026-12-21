@@ -5,13 +5,17 @@ import { catchError, map, Observable, of, shareReplay, throwError } from 'rxjs';
 import { AppConfigService } from '../../app-config.service';
 import {
   IRubricApiResponse,
+  IRubricCopySource,
   IRubricDefinition,
   IRubricDetail,
+  IRubricIdSemverCheck,
   IRubricLifecycleEvent,
   IRubricListQuery,
   IRubricPage,
   IRubricRunResult,
   IRubricSavePrecondition,
+  IRubricSearchPage,
+  IRubricSearchRequest,
   IRubricSettings,
   IRubricSummary,
   IRubricValidationResult,
@@ -90,6 +94,14 @@ export class RubricService {
     );
   }
 
+  /** One page of rubrics, each with the versions matching every filter, and the version count of each status. */
+  searchRubrics(request: IRubricSearchRequest): Observable<IRubricSearchPage> {
+    return this.http.post<IRubricApiResponse<IRubricSearchPage>>(`${this.baseUrl}/$search`, request).pipe(
+      map(response => RubricService.required(response)),
+      catchError(RubricService.toApiError)
+    );
+  }
+
   /** A rubric with all its versions, newest first. */
   getRubric(rubricId: string): Observable<IRubricDetail> {
     return this.http.get<IRubricApiResponse<IRubricDetail>>(`${this.baseUrl}/${encodeURIComponent(rubricId)}`).pipe(
@@ -98,10 +110,30 @@ export class RubricService {
     );
   }
 
+  /** Rubrics to copy from whose id or title contains `search`, each with its versions. */
+  searchCopySources(search: string): Observable<IRubricCopySource[]> {
+    // shortcut: static data until the search API exists; replace with a GET carrying `search`
+    const sources: IRubricCopySource[] = [
+      { rubricId: 'ach-monthly-medicationrequest-comprehensive', title: 'ACH Monthly MedicationRequest — Comprehensive', versions: ['1.1.0', '1.2.0'] },
+      { rubricId: 'test-test', title: 'Test rubric', versions: ['1.0.0'] }
+    ];
+    const term = search.trim().toLowerCase();
+    return of(sources.filter(source => `${source.rubricId} ${source.title ?? ''}`.toLowerCase().includes(term)));
+  }
+
   /** One version, with its full definition. */
   getVersion(rubricId: string, semver: string): Observable<IRubricVersionDetail> {
     return this.http.get<IRubricApiResponse<IRubricVersionDetail>>(
       `${this.baseUrl}/${encodeURIComponent(rubricId)}/versions/${encodeURIComponent(semver)}`).pipe(
+      map(response => RubricService.required(response)),
+      catchError(RubricService.toApiError)
+    );
+  }
+
+  /** Whether an id and a version being typed are well formed and free, and the next free version. Creates nothing. */
+  checkIdAndSemver(rubricId: string, semver: string): Observable<IRubricIdSemverCheck> {
+    return this.http.get<IRubricApiResponse<IRubricIdSemverCheck>>(
+      `${this.baseUrl}/${encodeURIComponent(rubricId)}/versions/${encodeURIComponent(semver)}/$validate-id-semver`).pipe(
       map(response => RubricService.required(response)),
       catchError(RubricService.toApiError)
     );

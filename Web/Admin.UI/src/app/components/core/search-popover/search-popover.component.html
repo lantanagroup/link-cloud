@@ -1,0 +1,25 @@
+<button #toggle type="button" class="search-popover__toggle" [class.search-popover__toggle--active]="query()"
+  aria-haspopup="dialog" [attr.aria-expanded]="open()" (click)="open() ? close() : open.set(true)"
+  [attr.aria-label]="query() ? label() + ', now showing matches for ' + query() : label()"
+  [title]="query() ? 'Search: ' + query() : label()">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+  @if (query()) { <i class="search-popover__dot" aria-hidden="true"></i> }
+</button>
+@if (open()) {
+  <div class="search-popover__backdrop" (click)="close()"></div>
+  <div class="search-popover__panel" role="dialog" [attr.aria-label]="label()">
+    <div class="search-popover__field">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20l-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input #field type="text" [value]="query()" (input)="query.set($any($event.target).value)"
+        (keydown.enter)="close()" (keydown.escape)="close()" [placeholder]="placeholder()" [attr.aria-label]="label()" autocomplete="off">
+      @if (query()) {
+        <button type="button" class="search-popover__clear" (click)="clear()" aria-label="Clear search">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </button>
+      }
+    </div>
+    <div class="search-popover__meta" aria-live="polite">
+      <span>{{ query() ? matchText() : 'Type to filter the table' }}</span><span>Enter or Esc to close</span>
+    </div>
+  </div>
+}

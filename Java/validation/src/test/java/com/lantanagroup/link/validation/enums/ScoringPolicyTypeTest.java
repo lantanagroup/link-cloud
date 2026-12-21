@@ -30,6 +30,7 @@ class ScoringPolicyTypeTest {
     @DisplayName("allowedValues lists exactly the documented slugs")
     void allowedValues() {
         assertThat(ScoringPolicyType.allowedValues())
-                .containsExactly("piqi-dimension-scorecard", "piqi-check-scorecard", "piqi-pass-fail");
+                .containsExactly("piqi-dimension-scorecard", "piqi-check-scorecard", "piqi-pass-fail",
+                        "piqi-numeric-check-scorecard", "piqi-numeric-dimension-scorecard");
     }
 }

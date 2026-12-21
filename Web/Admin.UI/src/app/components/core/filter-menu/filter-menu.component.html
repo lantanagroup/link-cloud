@@ -1,0 +1,24 @@
+<button type="button" class="filter-menu__toggle" [class.filter-menu__toggle--on]="selected().length" aria-haspopup="dialog"
+  [attr.aria-expanded]="open()" (click)="toggleOpen()" [title]="selected().length ? 'Filter on' : 'Filter'">
+  {{ label() }}
+  <svg class="filter-menu__icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5Z" [attr.fill]="selected().length ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
+</button>
+@if (open()) {
+  <div class="filter-menu__backdrop" (click)="open.set(false)"></div>
+  <div class="filter-menu__menu" role="dialog" [attr.aria-label]="'Filter by ' + label().toLowerCase()">
+    <div class="filter-menu__heading">{{ heading() }}</div>
+    @for (option of options(); track option.value) {
+      <label class="filter-menu__option">
+        <input type="checkbox" [checked]="draft().includes(option.value)" (change)="setChecked(option.value, $any($event.target).checked)">
+        <span>{{ option.label }}</span>
+      </label>
+    }
+    <div class="filter-menu__footer">
+      <span class="filter-menu__links">
+        <button type="button" class="filter-menu__link" [disabled]="draft().length === options().length" (click)="selectAll()">Select all</button>
+        <button type="button" class="filter-menu__link" [disabled]="!draft().length" (click)="draft.set([])">Clear all</button>
+      </span>
+      <button type="button" class="filter-menu__done" (click)="apply()">Done</button>
+    </div>
+  </div>
+}

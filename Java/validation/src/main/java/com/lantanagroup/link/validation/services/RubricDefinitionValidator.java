@@ -117,6 +117,7 @@ public class RubricDefinitionValidator {
         validateEachCheck(payload.getChecks(), payload.getDimensions(), new HashMap<>(), errors);
 
         scoringPolicyValidator.validate(payload.getScoringPolicy(), errors);
+        scoringPolicyValidator.validateWeights(payload.getScoringPolicy(), payload.getChecks(), errors);
         applicableContextValidator.validate(payload.getApplicableContext(), errors);
 
         if (!errors.isEmpty()) {

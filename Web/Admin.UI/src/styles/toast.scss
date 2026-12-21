@@ -1,0 +1,22 @@
+@use '@angular/material' as mat;
+
+// Loaded once, from styles.scss only. Do not @use this file from a component stylesheet: its rules would be
+// copied into that component's styles.
+
+// A toast (components/core/toast, showToast): the V2 mockup's dark note at the bottom of the screen.
+// Global because the snack bar is drawn in an overlay at the end of <body>.
+.app-toast {
+  @include mat.snack-bar-overrides((
+    container-color: #0d0d12,
+    container-shape: 8px,
+    supporting-text-color: #fff,
+    supporting-text-font: (Figtree, -apple-system, "Segoe UI", sans-serif),
+    supporting-text-size: 15px,
+    supporting-text-weight: 400,
+    supporting-text-line-height: 1.5,
+  ));
+
+  &.mat-mdc-snack-bar-container { margin-bottom: 24px; }
+  .mat-mdc-snackbar-surface { min-width: 0; padding: 0; box-shadow: 0 8px 24px rgba(40, 42, 60, .12); }
+  .mdc-snackbar__label { padding: 10px 16px; }
+}

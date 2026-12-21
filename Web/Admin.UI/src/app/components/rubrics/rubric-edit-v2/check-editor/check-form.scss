@@ -1,0 +1,82 @@
+// The form look shared by the check editor and its parameter fields (V8 mockup: .field, .form-grid,
+// .switch, .tabs, .taginput, .tree). Each of the two components points styleUrls here.
+@use '../../rubric-v2-shared/tokens' as t;
+
+:host { display: block; font-family: t.$font; color: t.$ink; }
+
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+.grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
+@media (max-width: 760px) { .grid, .grid.three { grid-template-columns: minmax(0, 1fr); } }
+
+.field { margin-bottom: 14px; min-width: 0; }
+.field > label, .field > .label { display: block; font-size: 13.5px; font-weight: 600; color: t.$ink-soft; margin-bottom: 5px; }
+.opt { font-weight: 400; color: t.$ink-mute; }
+.req { color: t.$danger-ink; font-weight: 400; }
+.hint { font-size: 12.5px; color: t.$ink-mute; margin-top: 3px; }
+.err { font-size: 13.5px; font-weight: 600; color: t.$danger-ink; margin: 6px 0 0; }
+
+.control {
+  box-sizing: border-box; width: 100%; height: 36px; padding: 8px 10px; border: 1px solid t.$line-strong; border-radius: t.$radius-sm;
+  background: t.$panel; color: t.$ink; font: 15px t.$font;
+  &:focus { outline: none; border-color: t.$primary; }
+  &:disabled { background: t.$tint; border-color: t.$line; color: t.$ink; opacity: 1; }
+  &[aria-invalid="true"] { border-color: t.$danger-ink; }
+  &::placeholder { color: t.$ink-mute; }
+}
+textarea.control { height: auto; min-height: 60px; resize: vertical; line-height: 1.4; }
+
+.switch-row { display: flex; align-items: center; gap: 10px; min-height: 38px; font-size: 15px; font-weight: 600; color: t.$ink-soft; }
+.switch {
+  position: relative; width: 38px; height: 22px; flex: none; padding: 0; border: none; border-radius: 999px; background: t.$line-strong; cursor: pointer;
+  &::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: t.$shadow-sm; transition: left .15s; }
+  &.on { background: #5c9c1e; }
+  &.on::after { left: 19px; }
+  &:disabled { opacity: .5; cursor: not-allowed; }
+  &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
+}
+
+.tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin-bottom: 14px; border-radius: 999px; background: t.$tint; }
+.tabs button {
+  border: none; background: none; padding: 7px 14px; border-radius: 999px; font: 700 14px t.$font; color: t.$ink-mute; cursor: pointer;
+  &.on { background: t.$panel; color: t.$primary-dark; box-shadow: t.$shadow-sm; }
+  &:disabled { cursor: default; }
+  &:disabled:not(.on) { opacity: .5; }
+  &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
+}
+
+.taginput {
+  display: flex; flex-wrap: wrap; gap: 6px; padding: 7px; border: 1px solid t.$line-strong; border-radius: t.$radius-sm; background: t.$panel;
+  &.disabled { background: t.$tint; border-color: t.$line; }
+  input { flex: 1; min-width: 200px; border: none; outline: none; background: none; padding: 3px; font: 15px t.$font; color: t.$ink; }
+}
+.tag {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 10px; border-radius: 999px; background: t.$primary-soft;
+  color: t.$primary-dark; font: 600 13.5px t.$font; overflow-wrap: anywhere;
+  button { border: none; background: none; color: inherit; padding: 0; font-size: 15px; line-height: 1; cursor: pointer; }
+}
+
+.tree { margin: 10px 0 0 16px; padding-left: 14px; border-left: 2px solid t.$line; }
+.node { padding: 10px; margin-bottom: 8px; border: 1px solid t.$line; border-radius: t.$radius-sm; background: t.$panel; }
+.node-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13.5px; font-weight: 700; color: t.$ink-soft; }
+.finding-id { font-weight: 500; color: t.$ink-mute; }
+.note { margin: 4px 0 8px; font-size: 14px; color: t.$ink-mute; }
+
+// Buttons of the check form (mockup: .btn.sm, .btn.primary, .btn.ghost, .btn-test, .ck-close). Disabled
+// buttons keep their colours, faded, as in the mockup.
+.btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid t.$line-strong; border-radius: t.$radius-sm;
+  background: t.$panel; color: t.$ink; font: 600 13.5px t.$font; cursor: pointer; transition: background-color .12s, border-color .12s, color .12s;
+  &:hover:not(:disabled) { border-color: t.$ink-soft; }
+  &.primary { background: t.$primary; border-color: t.$primary; color: #fff; }
+  &.primary:hover:not(:disabled) { background: t.$primary-dark; border-color: t.$primary-dark; }
+  &.ghost { border-color: transparent; background: transparent; color: t.$ink-mute; }
+  &.ghost:hover:not(:disabled) { border-color: transparent; background: t.$tint; color: t.$danger-ink; }
+  &.close { color: t.$primary; }
+  &.close:hover:not(:disabled) { color: t.$primary-dark; }
+  &.test { border-color: t.$primary; color: t.$primary; }
+  &.test:hover:not(:disabled) { background: t.$tint; }
+  &.test:disabled { border-color: t.$line-strong; color: #a8aabb; }
+  &:disabled { opacity: .45; cursor: not-allowed; }
+  &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
+}
+.link { border: none; background: none; padding: 0; color: t.$primary; font: 600 13.5px t.$font; cursor: pointer; text-decoration: underline; }

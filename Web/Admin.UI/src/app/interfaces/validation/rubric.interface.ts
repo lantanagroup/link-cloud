@@ -31,6 +31,13 @@ export interface IRubricScoringPolicy {
   type: string;
   /** A slug such as `worst-of`. Absent for `piqi-pass-fail`. */
   rollup?: string;
+  /**
+   * Numeric scoring only (`piqi-numeric-*`): the lowest 0-100 score for each outcome. Absent means the service's
+   * defaults, 90 and 70.
+   */
+  thresholds?: { acceptable: number; acceptableWithWarnings: number };
+  /** Numeric scoring only: the share of a check's weight earned with warnings, 0 to 1, at most 2 decimals. Absent means 0.5. */
+  warningCredit?: number | null;
 }
 
 export interface IRubricApplicableContext {
@@ -53,6 +60,16 @@ export interface IRubricVersionSummary {
   publishedBy?: string;
   retiredAt?: string;
   retiredBy?: string;
+  /** When and by whom the definition last changed; a save that changes nothing leaves them. */
+  updatedAt?: string;
+  updatedBy?: string;
+  /** The version's own title and owner, from its definition; rubricTitle and rubricOwner are the rubric's. */
+  title?: string;
+  owner?: string;
+  rubricTitle?: string;
+  rubricOwner?: string;
+  /** For a retired version: whether it was a draft or published when it was retired. */
+  retiredFrom?: RubricVersionStatus;
   dryRunCompletedAt?: string;
   dryRunStatus?: RubricResultStatus;
   /** How many checks the version has. Present where versions are listed. */
@@ -69,8 +86,59 @@ export interface IRubricSummary {
   updatedAt?: string;
 }
 
+/** The body of POST /rubrics/$search. Every field is optional; status and dimension match any of their values. */
+export interface IRubricSearchRequest {
+  status?: RubricVersionStatus[];
+  dimension?: RubricDimension[];
+  /** Text in the id, title or owner of the rubric or its version. */
+  search?: string;
+  /** Zero-based. */
+  page?: number;
+  size?: number;
+  /** `field,dir`, the field one of rubricId, rubricTitle, updatedAt; default updatedAt,desc. */
+  sort?: string;
+}
+
+/** A version in a search result: only the versions matching every filter are listed. */
+export interface IRubricSearchVersion {
+  rubricVersionId: number;
+  semver: string;
+  status: RubricVersionStatus;
+  title?: string;
+  owner?: string;
+  dimensions?: RubricDimension[];
+  updatedAt?: string;
+  /** For a retired version, the status it was retired from. */
+  retiredFrom?: RubricVersionStatus;
+}
+
+export interface IRubricSearchResult {
+  rubricId: string;
+  rubricTitle?: string;
+  rubricOwner?: string;
+  versions: IRubricSearchVersion[];
+  createdAt?: string;
+  /** The newest update among the versions listed. */
+  updatedAt?: string;
+}
+
+export interface IRubricSearchPage extends IRubricPage<IRubricSearchResult> {
+  /** Versions in each status across every rubric, whatever the filters. */
+  statusCounts: Partial<Record<RubricVersionStatus, number>>;
+}
+
+/** A rubric that can be copied, with the versions to copy from. */
+export interface IRubricCopySource {
+  rubricId: string;
+  title?: string;
+  versions: string[];
+}
+
 export interface IRubricDetail extends IRubricSummary {
-  /** The version validation uses: the newest published one. Absent when none is published. */
+  /**
+   * The default version: the published one with the highest version number, used by runs that don't name a version.
+   * Runs that name another published version still use that one. Absent when none is published.
+   */
   latestPublishedSemver?: string;
 }
 
@@ -83,6 +151,8 @@ export interface IRubricCheck {
   ordinal?: number;
   /** Absent means enabled. */
   enabled?: boolean;
+  /** Numeric scoring only, top-level checks: the check's share of the score, a whole number 1 to 100. Absent means 1. */
+  weight?: number;
   parameters?: IRubricCheckParameters;
 }
 
@@ -133,6 +203,16 @@ export interface IRubricVersionDetail {
   publishedBy?: string;
   retiredAt?: string;
   retiredBy?: string;
+  /** When and by whom the definition last changed; a save that changes nothing leaves them. */
+  updatedAt?: string;
+  updatedBy?: string;
+  /** The version's own title and owner, from its definition; rubricTitle and rubricOwner are the rubric's. */
+  title?: string;
+  owner?: string;
+  rubricTitle?: string;
+  rubricOwner?: string;
+  /** For a retired version: whether it was a draft or published when it was retired. */
+  retiredFrom?: RubricVersionStatus;
   dryRunCompletedAt?: string;
   dryRunStatus?: RubricResultStatus;
 }
@@ -155,6 +235,28 @@ export interface IRubricCheckTypeSetting {
   parameters: string[];
   /** False for a type the engine defines but cannot run yet. */
   supported: boolean;
+  /** The name a person sees for the type, e.g. "Value set". */
+  label?: string;
+  /** One sentence on what a check of the type does. */
+  description?: string;
+}
+
+/** A dimension as the settings describe it. */
+export interface IRubricDimensionSetting {
+  code: RubricDimension;
+  label: string;
+  description?: string;
+}
+
+/** A column of the rubric list, in display order. */
+export interface IRubricListColumnSetting {
+  /** The field the column shows, as the list response names it; for a sortable column also its sort field. */
+  name: string;
+  label: string;
+  isFilterable: boolean;
+  isSortable: boolean;
+  /** True when the user may hide it. */
+  isOptional: boolean;
 }
 
 export interface IRubricScoringPolicySetting {
@@ -178,11 +280,19 @@ export interface IRubricSettings {
   maxApplicableContextEntries: number;
   checkTypes: IRubricCheckTypeSetting[];
   dimensions: RubricDimension[];
+  /** The dimensions with their names and descriptions. */
+  dimensionDetails?: IRubricDimensionSetting[];
   severities: RubricSeverity[];
   scoringPolicies: IRubricScoringPolicySetting[];
   rollups: string[];
   matchModes: string[];
   fhirResourceTypes: string[];
+  /** The limits on a rubric's id, title and owner. */
+  idMinLength?: number;
+  idMaxLength?: number;
+  titleMaxLength?: number;
+  ownerMaxLength?: number;
+  rubricListColumns?: IRubricListColumnSetting[];
 }
 
 export type RubricDefinitionFormat = 'json' | 'yaml';
@@ -214,6 +324,16 @@ export interface IRubricSavePrecondition {
   mustNotExist?: boolean;
 }
 
+/** `$validate-id-semver`: an id and a version being typed for a new rubric or version, checked without creating anything. */
+export interface IRubricIdSemverCheck {
+  /** `valid`: the form a save accepts. `exists`: a rubric with this id is registered. */
+  id: { value: string; valid: boolean; exists: boolean };
+  /** `exists`: this rubric already has this version (false when the rubric does not exist), with its status. */
+  semver: { value: string; valid: boolean; exists: boolean; existingStatus?: RubricVersionStatus };
+  /** The next free version: 1.0.0 for a new rubric, a patch step above its newest version otherwise. */
+  suggestedSemver: string;
+}
+
 /** One thing a run of a rubric found in the sample. */
 export interface IRubricFinding {
   checkId: string;
@@ -231,6 +351,15 @@ export interface IRubricFinding {
   overriddenSeverity?: RubricSeverity;
 }
 
+/** A row of a numeric score: `earned` is absent for an inconclusive row, which is not counted. */
+export interface IRubricScoreBreakdown {
+  checkId?: string;
+  dimension?: RubricDimension;
+  weight?: number;
+  status: RubricResultStatus;
+  earned?: number;
+}
+
 /** What running a version against a sample found. A dry run saves none of it but the outcome. */
 export interface IRubricRunResult {
   rubricId: string;
@@ -242,6 +371,10 @@ export interface IRubricRunResult {
     byDimension?: Partial<Record<RubricDimension, RubricResultStatus>>;
     /** The outcome of each check, under the check scorecard. */
     byCheck?: Record<string, RubricResultStatus>;
+    /** Numeric scoring only: the 0-100 score, absent when nothing could be scored. */
+    value?: number;
+    /** Numeric scoring only: one row per check or per dimension, the biggest loss first. */
+    breakdown?: IRubricScoreBreakdown[];
   };
   summary?: {
     errorCount: number;

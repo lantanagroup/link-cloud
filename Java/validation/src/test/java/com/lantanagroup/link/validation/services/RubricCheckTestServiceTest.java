@@ -43,6 +43,7 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.io.ByteArrayResource;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -278,6 +279,21 @@ class RubricCheckTestServiceTest {
             assertThat(result.checkCounts()).isEqualTo(new CheckTestResultDto.CheckCounts(4, 1, 1, 0, 1, 1));
         }
 
+        @ParameterizedTest(name = "[{index}] a weight of {0} is ignored: the check runs as it does without one")
+        @ValueSource(strings = {"7", "7.0", "2.5", "0", "-3", "500", "1E+12"})
+        void weightIsIgnored(String weight) {
+            CheckDto weighted = fhirPath("gender", "Patient.gender.exists()");
+            weighted.setWeight(new BigDecimal(weight));
+            CheckDto failing = check("temp", CheckType.PLAUSIBILITY, PiqiDimension.PLAUSIBILITY, Severity.ERROR,
+                    "{\"expression\":\"Observation.value.ofType(Quantity).value < 43\"}");
+            failing.setWeight(new BigDecimal(weight));
+
+            CheckTestResultDto result = test(weighted, failing);
+
+            assertThat(result.results()).extracting(CheckResult::outcome)
+                    .containsExactly(CheckTestOutcome.PASS, CheckTestOutcome.FAIL);
+        }
+
         @Test
         @DisplayName("two checks that differ only in id are both run: a rubric refuses that, a test does not")
         void sameDefinitionTwice() {
@@ -461,6 +477,20 @@ class RubricCheckTestServiceTest {
             assertThat(result.children()).extracting(ChildResult::outcome)
                     .containsExactly(CheckTestOutcome.SKIPPED, CheckTestOutcome.FAIL);
             assertThat(result.children().get(0).note()).contains("could not be resolved");
+        }
+
+        @Test
+        @DisplayName("a weight on the combinator or on a child is ignored")
+        void weightIgnored() {
+            CheckDto combinator = combinator("ALL",
+                    PASSES_B.replace("{\"id\":\"b\"", "{\"id\":\"b\",\"weight\":2.5") + "," + FAILS_A);
+            combinator.setWeight(new BigDecimal("2.5"));
+
+            CheckResult result = only(test(combinator));
+
+            assertThat(result.outcome()).isEqualTo(CheckTestOutcome.FAIL);
+            assertThat(result.children()).extracting(ChildResult::outcome)
+                    .containsExactly(CheckTestOutcome.PASS, CheckTestOutcome.FAIL);
         }
 
         @Test

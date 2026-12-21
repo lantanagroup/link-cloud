@@ -11,6 +11,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
+import java.math.BigDecimal;
+
 
 @Getter
 @Setter
@@ -22,6 +24,12 @@ public class ScoringPolicyDto {
 
     private ScoringPolicyType type;
     private RollupStrategy rollup;
+
+    // numeric scoring only. null when the rubric doesn't set them, NumericScoreAggregator applies the
+    // defaults (90 / 70 / 0.5)
+    private BigDecimal acceptableThreshold;
+    private BigDecimal acceptableWithWarningsThreshold;
+    private BigDecimal warningCredit;
 
     /**
      * Parses a persisted scoring policy, preserving absent fields as null so that
@@ -39,12 +47,22 @@ public class ScoringPolicyDto {
                     .orElse(null);
             RollupStrategy rollup = RollupStrategy.fromValue(node.path("rollup").asText(null))
                     .orElse(null);
-            return ScoringPolicyDto.builder().type(type).rollup(rollup).build();
+            return ScoringPolicyDto.builder()
+                    .type(type)
+                    .rollup(rollup)
+                    .acceptableThreshold(decimal(node.path("thresholds").get("acceptable")))
+                    .acceptableWithWarningsThreshold(decimal(node.path("thresholds").get("acceptableWithWarnings")))
+                    .warningCredit(decimal(node.get("warningCredit")))
+                    .build();
         } catch (Exception e) {
             log.warn("Failed to parse scoring policy '{}'; falling back to default: {}",
                     scoringPolicyJson, e.getMessage());
             return ScoringPolicyDto.builder().build();
         }
+    }
+
+    private static BigDecimal decimal(JsonNode node) {
+        return node != null && node.isNumber() ? node.decimalValue() : null;
     }
 
     public static ScoringPolicyDto defaultPolicy() {

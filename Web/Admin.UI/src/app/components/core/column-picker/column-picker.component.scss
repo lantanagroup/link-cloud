@@ -1,0 +1,137 @@
+:host { position: relative; display: inline-flex; font-family: Figtree, -apple-system, "Segoe UI", sans-serif; }
+
+button { font-family: inherit; cursor: pointer; }
+button:disabled { cursor: default; }
+button:focus-visible { outline: 2px solid #0b5394; outline-offset: 2px; }
+
+.column-picker__toggle {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border: 1px solid #c9cad6;
+  background: #fff;
+  color: #2a2c3a;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  &:hover, &[aria-expanded="true"] { background: #eef3f9; color: #064173; }
+}
+
+.column-picker__backdrop { position: fixed; inset: 0; z-index: 44; }
+
+.column-picker__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 45;
+  width: 290px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #e3e4ec;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(40, 42, 60, .12);
+  color: #0d0d12;
+}
+
+.column-picker__heading { padding: 6px 10px; font-size: 13.5px; font-weight: 600; color: #6b6e85; }
+
+.column-picker__row { display: flex; align-items: center; gap: 4px; }
+
+.column-picker__option {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 15px;
+  cursor: pointer;
+  &:hover { background: #f0f0f7; }
+  input { width: 16px; height: 16px; margin: 0; accent-color: #0b5394; }
+}
+
+.column-picker__option--fixed { color: #6b6e85; cursor: default; &:hover { background: none; } }
+.column-picker__row--off .column-picker__option { color: #6b6e85; }
+
+.column-picker__move {
+  display: inline-flex;
+  gap: 2px;
+  flex: none;
+  button {
+    width: 30px;
+    height: 30px;
+    border: none;
+    background: none;
+    border-radius: 6px;
+    color: #2a2c3a;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    &:hover:not(:disabled) { background: #f0f0f7; }
+    &:disabled { color: #c9cad6; }
+  }
+}
+
+.column-picker__footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 6px -6px -6px;
+  padding: 8px 10px;
+  border-top: 1px solid #e3e4ec;
+}
+
+.column-picker__actions { display: inline-flex; gap: 8px; }
+
+.column-picker__link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #0b5394;
+  font-size: 14px;
+  font-weight: 600;
+  &:hover:not(:disabled) { text-decoration: underline; }
+  &:disabled { opacity: .4; }
+}
+
+.column-picker__button {
+  padding: 7px 12px;
+  border: 1px solid #c9cad6;
+  border-radius: 8px;
+  background: #fff;
+  color: #0d0d12;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.column-picker__button--primary {
+  background: #0b5394;
+  border-color: #0b5394;
+  color: #fff;
+  &:hover { background: #064173; border-color: #064173; }
+}
+
+// Dragging a shown column reorders it; the arrows do the same from the keyboard.
+.column-picker__row.cdk-drag:not(.cdk-drag-disabled) { cursor: grab; }
+.column-picker__grip { display: inline-flex; flex: none; margin-left: 2px; color: #a8aabb; }
+.column-picker__row:not(.column-picker__row--off):hover .column-picker__grip { color: #2a2c3a; }
+.column-picker__row--off .column-picker__grip { visibility: hidden; }
+.column-picker__option--fixed { padding-left: 30px; }
+.cdk-drag-placeholder { opacity: .45; }
+.column-picker__row.cdk-drag-preview {
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(40, 42, 60, .12);
+  font-family: Figtree, -apple-system, "Segoe UI", sans-serif;
+  color: #0d0d12;
+}
+.cdk-drop-list-dragging .column-picker__row:not(.cdk-drag-placeholder) { transition: transform .2s cubic-bezier(0, 0, .2, 1); }
+
+.column-picker__button--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: #6b6e85;
+  &:hover { background: #f0f0f7; color: #b8566a; }
+}

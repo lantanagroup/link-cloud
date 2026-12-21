@@ -1,0 +1,39 @@
+// The card look shared by the editor's cards (Overview, Checks). Each card component points styleUrl here,
+// so the rules are written once and compiled once per card.
+@use '../rubric-v2-shared/tokens' as t;
+
+:host { display: block; font-family: t.$font; color: t.$ink; }
+
+.card { background: t.$panel; border: 1px solid t.$line; border-radius: t.$radius-lg; padding: 18px 20px; margin-bottom: 18px; box-shadow: t.$shadow-md; }
+.card-eyebrow { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.card-icon { width: 28px; height: 28px; border-radius: 8px; background: t.$primary-soft; color: t.$primary-dark; display: flex; align-items: center; justify-content: center; flex: none; }
+.eyebrow { margin: 0; font-family: t.$heading-font; font-size: 16px; font-weight: 600; }
+.spacer { flex: 1; }
+
+.details {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 14px; margin: 4px 0 14px; padding-bottom: 14px; border-bottom: 1px solid t.$line;
+  dt { font-size: 13.5px; color: t.$ink-mute; margin-bottom: 4px; }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  @media (max-width: 900px) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+}
+
+.field { display: grid; grid-template-columns: 140px minmax(0, 1fr); align-items: start; gap: 12px; padding: 8px 0; }
+.label { font-size: 14px; font-weight: 600; color: t.$ink-soft; padding-top: 3px; }
+.muted { color: t.$ink-mute; }
+.mono { font-family: ui-monospace, Consolas, monospace; font-size: 14.5px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.chip {
+  font-size: 13px; font-weight: 500; padding: 3px 10px; border-radius: 6px; background: t.$primary-soft; color: t.$primary-dark; white-space: nowrap;
+  &.off { background: transparent; color: t.$ink-mute; outline: 1px dashed t.$line-strong; outline-offset: -1px; }
+  &.sev-error { background: #fbeef1; color: #a3324d; }
+  &.sev-warning { background: t.$warning-soft; color: t.$warning-ink; }
+}
+
+.btn-quiet {
+  height: 32px; padding: 0 12px; font: 600 14px t.$font; border-radius: 8px; border: 1px solid t.$line-strong; background: t.$panel; color: t.$ink-soft; cursor: pointer;
+  &:hover { border-color: t.$primary; color: t.$primary; }
+  &:focus-visible { outline: 2px solid t.$primary; outline-offset: 2px; }
+}
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

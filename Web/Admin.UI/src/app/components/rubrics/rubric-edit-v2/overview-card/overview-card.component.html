@@ -1,0 +1,128 @@
+<section class="card" aria-labelledby="overview-heading">
+  <div class="card-eyebrow">
+    <span class="card-icon" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>
+    </span>
+    <h2 id="overview-heading" class="eyebrow">{{ text.title }}</h2>
+  </div>
+
+  <div class="details">
+    <div class="detail">
+      <label for="ov-id">{{ text.rubricId }}</label>
+      <input id="ov-id" class="input mono" [value]="definition().id" [disabled]="!newRubric()"
+             [class.invalid]="issuesOf('id').length" (input)="setText('id', $any($event.target).value)" (blur)="idsLeft.emit()">
+      @for (issue of issuesOf('id'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
+    </div>
+    <div class="detail">
+      <label for="ov-version">{{ text.version }}</label>
+      <input id="ov-version" class="input mono" [value]="definition().semver" [disabled]="!newRubric()"
+             [class.invalid]="issuesOf('semver').length" (input)="setText('semver', $any($event.target).value)" (blur)="idsLeft.emit()">
+      @for (issue of issuesOf('semver'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
+    </div>
+    <div class="detail">
+      <label for="ov-title">{{ text.titleField }} @if (!readOnly()) {<span class="optional">{{ text.optional }}</span>}</label>
+      <input id="ov-title" class="input" [attr.maxlength]="titleMax()" [value]="definition().title ?? ''" [placeholder]="readOnly() ? '' : text.titlePlaceholder"
+             [disabled]="readOnly()" [class.invalid]="issuesOf('title').length" (input)="setText('title', $any($event.target).value)">
+      @for (issue of issuesOf('title'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
+    </div>
+    <div class="detail">
+      <label for="ov-owner">{{ text.owner }} @if (!readOnly()) {<span class="optional">{{ text.optional }}</span>}</label>
+      <input id="ov-owner" class="input" [attr.maxlength]="ownerMax()" [value]="definition().owner ?? ''" [placeholder]="readOnly() ? '' : text.ownerPlaceholder"
+             [disabled]="readOnly()" [class.invalid]="issuesOf('owner').length" (input)="setText('owner', $any($event.target).value)">
+      @for (issue of issuesOf('owner'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
+    </div>
+  </div>
+
+  <div class="facts">
+    <div class="fact">
+      <span class="fact-label" id="dims-label">{{ text.dimensions }} <span class="req" aria-hidden="true">*</span><span class="visually-hidden">{{ text.required }}</span>:</span>
+      <div>
+        @if (readOnly()) {
+          @if (selectedDimensions().length) {
+            <ul class="tags" aria-labelledby="dims-label">
+              @for (id of selectedDimensions(); track id) { <li class="tag" [title]="dimensionHint(id)">{{ dimensionLabel(id) }}</li> }
+            </ul>
+          } @else {
+            <span class="muted">{{ text.noDimensions }}</span>
+          }
+        } @else {
+          <div class="tags" role="group" aria-labelledby="dims-label">
+            @for (d of dimensions(); track d.id) {
+              @if (d.on) {
+                <button type="button" class="tag tag-button" aria-pressed="true" [title]="dimensionHint(d.id)" [attr.aria-label]="text.remove(dimensionLabel(d.id))"
+                        (click)="toggleDimension(d.id)">{{ dimensionLabel(d.id) }} <span class="x" aria-hidden="true">&times;</span></button>
+              } @else {
+                <button type="button" class="tag-off" aria-pressed="false" [title]="dimensionHint(d.id)" [attr.aria-label]="text.addDimension(dimensionLabel(d.id))"
+                        (click)="toggleDimension(d.id)">{{ dimensionLabel(d.id) }}</button>
+              }
+            }
+          </div>
+        }
+        @for (issue of issuesOf('dimensions'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
+      </div>
+    </div>
+
+    <div class="fact">
+      <span class="fact-label" id="applies-label">{{ text.appliesTo }}:</span>
+      <div>
+        <div class="tags">
+          @if (!readOnly()) {
+            <app-multi-select [options]="resourceOptions()" [selected]="resources()"
+                              [label]="resources().length ? text.editResources : text.addResource" [dialogLabel]="text.chooseResources"
+                              [searchPlaceholder]="text.searchResources" [noMatches]="text.noResources"
+                              (selectedChange)="setResources($event)" />
+          }
+          @for (resource of resources(); track resource) {
+            <span class="tag">{{ resource }}@if (!readOnly()) {<button type="button" class="tag-x" [attr.aria-label]="text.remove(resource)"
+                    (click)="removeFrom('fhirResources', resource)">&times;</button>}</span>
+          } @empty {
+            <span class="muted">{{ text.anyResource }}</span>
+          }
+        </div>
+        @for (issue of issuesOf('applicableContext.fhirResources'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
+      </div>
+    </div>
+
+    <div class="fact">
+      <span class="fact-label" id="tags-label">{{ text.tagged }}:</span>
+      <div>
+        <div class="tags">
+          @if (!readOnly()) {
+            <input #tagBox class="tag-input" type="text" [placeholder]="text.addTag" aria-labelledby="tags-label" [attr.maxlength]="maxTag + 1"
+                   [attr.aria-invalid]="!!tagError()" (keydown.enter)="$event.preventDefault(); addTag(tagBox)" (input)="tagError.set(null)">
+          }
+          @for (tag of tags(); track tag) {
+            <span class="tag">{{ tag }}@if (!readOnly()) {<button type="button" class="tag-x" [attr.aria-label]="text.remove(tag)"
+                    (click)="removeFrom('workflowTags', tag)">&times;</button>}</span>
+          } @empty {
+            <span class="muted">{{ text.noTags }}</span>
+          }
+        </div>
+        @if (tagError(); as error) { <p class="issue" role="alert">{{ error }}</p> }
+        @for (issue of issuesOf('applicableContext.workflowTags'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
+      </div>
+    </div>
+
+    <div class="fact">
+      <span class="fact-label" id="scored-label">{{ text.scoredBy }}:</span>
+      <div>
+        <div class="scoring">
+          <app-pill-select [options]="scoringOptions()" [value]="policy().type" [ariaLabel]="text.scoredBy" [disabled]="readOnly()"
+                           (valueChange)="setScoringType($event)" />
+          @if (showRollup()) {
+            <span class="join">{{ text.combinedUsing }}</span>
+            <app-pill-select [options]="rollupOptions()" [value]="policy().rollup" [ariaLabel]="text.combinedUsing" [disabled]="readOnly()"
+                             (valueChange)="setRollup($event)" />
+          }
+        </div>
+        @for (issue of issuesOf('scoringPolicy.type'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
+        @for (issue of issuesOf('scoringPolicy.rollup'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
+      </div>
+    </div>
+
+  </div>
+
+  @if (numeric()) {
+    <rb-numeric-scoring [policy]="policy()" [problems]="numericProblems()" [disabled]="readOnly()" (policyChange)="setPolicy($event)" />
+  }
+</section>

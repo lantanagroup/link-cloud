@@ -10,12 +10,13 @@ import {
   IRubricDefinition,
   IRubricSavePrecondition,
   IRubricSettings,
+  IRubricSummary,
   RubricCheckType,
   RubricDimension
 } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
 import { RubricCheckEditorComponent } from '../rubric-check-editor/rubric-check-editor.component';
-import { EDITOR_NOTICE_STATE, takeEditorDefinition, takeEditorNotice } from './rubric-editor-state';
+import { EDITOR_NOTICE_STATE, takeEditorCopyFrom, takeEditorDefinition, takeEditorNotice } from './rubric-editor-state';
 import { checkSummary, checkTypeLabel, dimensionLabel, severityLabel } from '../rubric-display';
 import {
   bumpVersion,
@@ -143,6 +144,10 @@ export class RubricEditorComponent implements OnInit, OnDestroy {
   pasteText = '';
   pasteErrors: string[] = [];
 
+  /** The rubric a new draft was copied from, and the rubrics it can be copied from instead. */
+  copyFrom: string | null = null;
+  copySources: IRubricSummary[] = [];
+
   /** The draft as it was last loaded or saved, to tell whether there is anything unsaved. */
   private saved: IRubricDefinition = newDefinition();
   /** The checksum of the saved draft, sent back with the next save. */
@@ -194,6 +199,10 @@ export class RubricEditorComponent implements OnInit, OnDestroy {
         this.settings = loaded.settings;
         this.open(loaded.start);
         this.notice = takeEditorNotice();
+        this.copyFrom = this.mode === 'new-rubric' ? takeEditorCopyFrom() : null;
+        if (this.copyFrom) {
+          this.loadCopySources();
+        }
       }
       this.loading = false;
       this.changeDetector.markForCheck();
@@ -374,6 +383,43 @@ export class RubricEditorComponent implements OnInit, OnDestroy {
       return `Check ${this.definition.checks[issue.checkIndex]?.id || issue.checkIndex + 1}`;
     }
     return issue.path || 'Rubric';
+  }
+
+  // shortcut: one request for up to 2000 rubrics to fill the Copy from list; make it a search-as-you-type picker if rubrics pass that
+  private loadCopySources(): void {
+    this.rubricService.listRubrics({ page: 0, size: 2000, sortBy: 'updatedAt', sortDirection: 'desc' }).subscribe({
+      next: page => {
+        this.copySources = page.content;
+        this.changeDetector.markForCheck();
+      },
+      error: () => this.copySources = []
+    });
+  }
+
+  /** Copies another rubric's latest version in: its dimensions, applicable context, scoring and checks. The id, version, title and owner stay. */
+  copyFromChanged(rubricId: string): void {
+    const latest = this.copySources.find(rubric => rubric.rubricId === rubricId)?.versions?.[0];
+    if (!latest) {
+      return;
+    }
+    this.copyFrom = rubricId;
+    this.rubricService.getVersion(rubricId, latest.semver).subscribe({
+      next: version => {
+        if (!version.definition) {
+          this.failure = 'That version\'s definition could not be read.';
+          this.changeDetector.markForCheck();
+          return;
+        }
+        const { dimensions, applicableContext, scoringPolicy, checks } = normalizeDefinition(version.definition);
+        this.definition = { ...this.definition, dimensions, applicableContext, scoringPolicy, checks };
+        this.editing = null;
+        this.onChanged();
+      },
+      error: (error: RubricApiError) => {
+        this.failure = error.message;
+        this.changeDetector.markForCheck();
+      }
+    });
   }
 
   /** Any change to the draft: what the service said about the old draft no longer applies. */

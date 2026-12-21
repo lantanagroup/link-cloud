@@ -1,0 +1,52 @@
+@use '@angular/material' as mat;
+
+// Loaded once, from styles.scss only. Do not @use this file from a component stylesheet: its rules would be
+// copied into that component's styles (that is what happens with core.scss, which many components use).
+
+// The "⋯" More actions menu (components/core/actions-menu, app-actions-menu). Global because
+// mat-menu draws its panel in an overlay at the end of <body>, which component styles cannot reach.
+//
+// Colours, type, hover, focus, spacing and the divider go through mat.menu-overrides, Material's supported
+// way to restyle a menu. Only what Material has no setting for (the panel border and padding, the item
+// height and corners) is plain CSS, on the panel class we own: the mat-mdc-* classes are not public API.
+.app-actions-menu-panel {
+  @include mat.menu-overrides((
+    container-color: #fff,
+    container-shape: 12px,
+    container-elevation-shadow: (0 1px 2px rgba(40, 42, 60, .05), 0 6px 18px rgba(40, 42, 60, .05)),
+    item-label-text-font: (Figtree, -apple-system, "Segoe UI", sans-serif),
+    item-label-text-size: 15px,
+    item-label-text-weight: 600,
+    item-label-text-line-height: 1.4,
+    item-label-text-tracking: normal,
+    item-label-text-color: #0d0d12,
+    item-hover-state-layer-color: #f0f0f7,
+    item-focus-state-layer-color: #f0f0f7,
+    item-leading-spacing: 12px,
+    item-trailing-spacing: 12px,
+    divider-color: #e3e4ec,
+    divider-top-spacing: 5px,
+    divider-bottom-spacing: 5px,
+  ));
+
+  padding: 6px;
+  border: 1px solid #e3e4ec;
+
+  // 6px between the ⋯ button and the panel; Material flips the panel above when there is no room below.
+  &.mat-menu-below { margin-top: 6px; }
+  &.mat-menu-above { margin-bottom: 6px; }
+
+  // The width goes on the content: Material's own min-width on the panel is added later and would win.
+  .mat-mdc-menu-content { padding: 0; min-width: 196px; } // 210px panel - 2 x 6px padding - 2 x 1px border
+  .mat-mdc-menu-item { min-height: 0; padding-top: 9px; padding-bottom: 9px; border-radius: 8px; }
+  .mat-divider { margin-left: 4px; margin-right: 4px; }
+
+  // Retire and Delete: the muted red, with a faint red hover.
+  .danger {
+    @include mat.menu-overrides((
+      item-label-text-color: #b8566a,
+      item-hover-state-layer-color: #fbf1f3,
+      item-focus-state-layer-color: #fbf1f3,
+    ));
+  }
+}

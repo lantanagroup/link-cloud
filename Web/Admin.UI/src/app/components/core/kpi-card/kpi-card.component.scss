@@ -1,0 +1,28 @@
+:host {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 16px;
+  background: #fff;
+  border: 1px solid #e3e4ec;
+  border-top: 4px solid var(--kpi-card-accent);
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(40, 42, 60, .05);
+  font-family: Figtree, -apple-system, "Segoe UI", sans-serif;
+}
+
+.kpi-card__value {
+  font-family: Montserrat, sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #0d0d12;
+  font-variant-numeric: tabular-nums;
+}
+
+.kpi-card__label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #2a2c3a;
+}

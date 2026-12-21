@@ -1,0 +1,86 @@
+:host { position: relative; display: inline-block; }
+
+button { font-family: inherit; cursor: pointer; }
+button:disabled { cursor: default; }
+button:focus-visible { outline: 2px solid #0b5394; outline-offset: 2px; }
+
+.filter-menu__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: -3px -6px;
+  padding: 3px 6px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  &:hover, &[aria-expanded="true"] { background: #e6eef7; color: #0d0d12; }
+}
+.filter-menu__icon { opacity: .6; }
+.filter-menu__toggle--on { background: #e6eef7; color: #064173; .filter-menu__icon { opacity: 1; color: #0b5394; } }
+
+.filter-menu__backdrop { position: fixed; inset: 0; z-index: 40; }
+
+.filter-menu__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: -6px;
+  z-index: 41;
+  width: 250px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #e3e4ec;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(40, 42, 60, .12);
+  font-weight: 400;
+  color: #0d0d12;
+}
+
+.filter-menu__heading { padding: 6px 10px; font-size: 13.5px; font-weight: 600; color: #6b6e85; }
+
+.filter-menu__option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 15px;
+  cursor: pointer;
+  &:hover { background: #f0f0f7; }
+  input { width: 16px; height: 16px; margin: 0; accent-color: #0b5394; }
+}
+
+.filter-menu__footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 6px -6px -6px;
+  padding: 8px 10px;
+  border-top: 1px solid #e3e4ec;
+}
+
+.filter-menu__links { display: flex; gap: 18px; }
+
+.filter-menu__link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #0b5394;
+  font-size: 14px;
+  font-weight: 600;
+  &:hover:not(:disabled) { text-decoration: underline; }
+  &:disabled { opacity: .4; }
+}
+
+.filter-menu__done {
+  padding: 7px 12px;
+  border: 1px solid #0b5394;
+  border-radius: 8px;
+  background: #0b5394;
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  &:hover { background: #064173; border-color: #064173; }
+}
