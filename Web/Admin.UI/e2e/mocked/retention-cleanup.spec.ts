@@ -16,7 +16,7 @@ import {
   singleReportRun
 } from '../fixtures/retention-runs';
 
-const RUNS = '/api/retention-runs';
+const RUNS = '/api/report/retention-runs';
 
 /** Params of the most recent history request. */
 function lastQuery(api: ApiMock): URLSearchParams {
