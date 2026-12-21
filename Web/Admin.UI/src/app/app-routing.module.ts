@@ -39,6 +39,7 @@ const routes: Routes = [
   { path: 'rubrics', loadComponent: () => import('./components/rubrics/rubric-list/rubric-list.component').then(mod => mod.RubricListComponent), canActivate: [AuthGuard] },
   { path: 'rubrics-v2', loadComponent: () => import('./components/rubrics/rubric-list-v2/rubric-list-v2.component').then(mod => mod.RubricListV2Component), canActivate: [AuthGuard] },
   { path: 'rubrics-v2/-/new', loadComponent: () => import('./components/rubrics/rubric-edit-v2/rubric-edit-page.component').then(mod => mod.RubricEditPageComponent), canActivate: [AuthGuard], canDeactivate: [confirmLeavingRubricEditV2] },
+  { path: 'rubrics-v2/:rubricId/compare', loadComponent: () => import('./components/rubrics/rubric-compare-v2/rubric-compare-v2.component').then(mod => mod.RubricCompareV2Component), canActivate: [AuthGuard] },
   { path: 'rubrics-v2/:rubricId/versions/:semver/dry-run', loadComponent: () => import('./components/rubrics/rubric-dry-run-v2/rubric-dry-run-v2.component').then(mod => mod.RubricDryRunV2Component), canActivate: [AuthGuard] },
   { path: 'rubrics-v2/:rubricId/versions/:semver', loadComponent: () => import('./components/rubrics/rubric-edit-v2/rubric-edit-page.component').then(mod => mod.RubricEditPageComponent), canActivate: [AuthGuard], canDeactivate: [confirmLeavingRubricEditV2] },
   { path: 'rubrics/-/import', loadComponent: () => import('./components/rubrics/rubric-import/rubric-import.component').then(mod => mod.RubricImportComponent), canActivate: [AuthGuard] },

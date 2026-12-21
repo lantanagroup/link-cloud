@@ -1,0 +1,159 @@
+<ng-template #checkTable let-checks="checks" let-tone="tone">
+  <div class="table-wrap">
+    <table>
+      <colgroup><col style="width:27%"><col style="width:14%"><col style="width:14%"><col style="width:11%"><col style="width:34%"></colgroup>
+      <thead><tr><th>Check</th><th>Type</th><th>Dimension</th><th>Severity</th><th>What it tests</th></tr></thead>
+      <tbody>
+        @for (check of checks; track check.id) {
+          <tr>
+            <td><code class="id">{{ check.id }}</code>@if (check.enabled === false) { <span class="off">off</span> }</td>
+            <td>{{ checkTypeLabel(check.type) }}</td>
+            <td>{{ dimensionLabel(check.dimension) }}</td>
+            <td><span [class]="'sev sev-' + check.severityOverride">{{ severityLabel(check.severityOverride) }}</span></td>
+            <td>@if (checkSummary(check); as tests) { <code [class]="'code ' + tone">{{ tests }}</code> } @else { <span class="none">—</span> }</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</ng-template>
+
+<div class="rcv">
+  <header class="container head">
+    <p class="crumb"><a routerLink="/rubrics-v2">&larr; All rubrics</a></p>
+    <div class="head-row">
+      <h1>Compare versions</h1>
+      @if (rubric && versions.length >= 2) {
+        <div class="pick" role="group" aria-label="Versions to compare">
+          <label class="pick-f"><span>From</span>
+            <select [(ngModel)]="from" (ngModelChange)="choose()">
+              @for (version of versions; track version.semver) { <option [value]="version.semver">{{ optionLabel(version) }}</option> }
+            </select>
+          </label>
+          <button type="button" class="swap" (click)="swap()" title="Swap From and To" aria-label="Swap From and To">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 7h12l-3.5-3.5M17 17H5l3.5 3.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <label class="pick-f"><span>To</span>
+            <select [(ngModel)]="to" (ngModelChange)="choose()">
+              @for (version of versions; track version.semver) { <option [value]="version.semver">{{ optionLabel(version) }}</option> }
+            </select>
+          </label>
+        </div>
+      }
+    </div>
+    @if (from && to && !sameVersion) {
+      <p class="hint">{{ title }} · Showing what changed from <b>v{{ from }}</b> to <b>v{{ to }}</b></p>
+    }
+    @if (comparison; as c) {
+      <div class="pills" role="group" aria-label="Summary of differences">
+        <button type="button" class="pill c-set" [class.zero]="!c.settings.length" [disabled]="!c.settings.length" (click)="jump('cmp-settings')"
+                title="Title, owner, dimensions, scoring or where it applies differ"><b>{{ c.settings.length }}</b> {{ c.settings.length === 1 ? 'setting' : 'settings' }} changed</button>
+        <button type="button" class="pill c-add" [class.zero]="!c.added.length" [disabled]="!c.added.length" (click)="jump('cmp-added')"
+                [title]="'Checks only in v' + to"><b>{{ c.added.length }}</b> {{ c.added.length === 1 ? 'check' : 'checks' }} added</button>
+        <button type="button" class="pill c-del" [class.zero]="!c.removed.length" [disabled]="!c.removed.length" (click)="jump('cmp-removed')"
+                [title]="'Checks only in v' + from"><b>{{ c.removed.length }}</b> {{ c.removed.length === 1 ? 'check' : 'checks' }} removed</button>
+        <button type="button" class="pill c-chg" [class.zero]="!c.changed.length" [disabled]="!c.changed.length" (click)="jump('cmp-changed')"
+                title="Same check id, something in it differs"><b>{{ c.changed.length }}</b> {{ c.changed.length === 1 ? 'check' : 'checks' }} changed</button>
+        <span class="pill c-ord" [class.zero]="!c.reordered"
+              [title]="c.reordered ? 'The checks both versions share run in a different order' : 'Shared checks run in the same order'">{{ c.reordered ? 'Check order changed' : 'Same check order' }}</span>
+        <button type="button" class="pill c-same" [class.zero]="!c.unchangedCount" [disabled]="!c.unchangedCount" (click)="jump('cmp-same')"
+                title="Checks identical in both versions"><b>{{ c.unchangedCount }}</b> unchanged</button>
+      </div>
+    }
+  </header>
+
+  <div class="container page">
+    @if (loading) {
+      <div class="card empty"><span class="mute">Loading the versions…</span></div>
+    } @else if (notFound) {
+      <div class="card empty" role="alert"><b>The rubric or one of the versions does not exist.</b><a routerLink="/rubrics-v2">Back to all rubrics</a></div>
+    } @else if (error) {
+      <div class="card empty" role="alert"><b>The versions could not be loaded.</b><span class="mute">{{ error }}</span></div>
+    } @else if (rubric && versions.length < 2) {
+      <div class="card empty"><b>This rubric has only one version</b><span class="mute">There is nothing to compare it with.</span></div>
+    } @else if (sameVersion) {
+      <div class="card empty"><b>Same version on both sides</b><span class="mute">Pick a different version in From or To to see what changed.</span></div>
+    } @else if (before && after && !comparison) {
+      <div class="card empty" role="alert"><b>The definition of one of these versions could not be read.</b></div>
+    } @else if (comparison; as c) {
+      @if (c.identical) {
+        <div class="ok">
+          <span class="ok-ic" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M5 13l5 5L20 6" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <div><b>v{{ from }} and v{{ to }} are identical</b><span>Same settings and the same {{ c.unchangedCount }} {{ c.unchangedCount === 1 ? 'check' : 'checks' }}.</span></div>
+        </div>
+      }
+      @if (c.settings.length) {
+        <section id="cmp-settings" class="sec s-set">
+          <h3>Settings changed <span class="count">{{ c.settings.length }}</span></h3>
+          <div class="table-wrap">
+            <table>
+              <colgroup><col style="width:20%"><col style="width:40%"><col style="width:40%"></colgroup>
+              <thead><tr><th>Setting</th><th>v{{ from }}</th><th>v{{ to }}</th></tr></thead>
+              <tbody>
+                @for (s of displayChanges(c.settings, settingOrder); track s.label) {
+                  <tr>
+                    <td class="k">{{ s.label }}</td>
+                    @if (isList(s)) {
+                      <td>@for (t of listTokens(s.before, s.after); track t.value) { <span class="tok" [class.del]="t.only">{{ t.value }}</span> } @empty { <span class="none">none</span> }</td>
+                      <td>@for (t of listTokens(s.after, s.before); track t.value) { <span class="tok" [class.add]="t.only">{{ t.value }}</span> } @empty { <span class="none">none</span> }</td>
+                    } @else {
+                      <td>@if (s.before) { <span class="old">{{ s.before }}</span> } @else { <span class="none">none</span> }</td>
+                      <td>@if (s.after) { <span class="new">{{ s.after }}</span> } @else { <span class="none">none</span> }</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+      @if (c.added.length) {
+        <section id="cmp-added" class="sec s-add">
+          <h3>Checks added <span class="count">{{ c.added.length }}</span></h3>
+          <ng-container *ngTemplateOutlet="checkTable; context: { checks: c.added, tone: 'add' }" />
+        </section>
+      }
+      @if (c.removed.length) {
+        <section id="cmp-removed" class="sec s-del">
+          <h3>Checks removed <span class="count">{{ c.removed.length }}</span></h3>
+          <ng-container *ngTemplateOutlet="checkTable; context: { checks: c.removed, tone: 'del' }" />
+        </section>
+      }
+      @if (c.changed.length) {
+        <section id="cmp-changed" class="sec s-chg">
+          <h3>Checks changed <span class="count">{{ c.changed.length }}</span></h3>
+          <div class="table-wrap">
+            <table>
+              <colgroup><col style="width:27%"><col style="width:17%"><col style="width:28%"><col style="width:28%"></colgroup>
+              <thead><tr><th>Check</th><th>What changed</th><th>v{{ from }}</th><th>v{{ to }}</th></tr></thead>
+              <tbody>
+                @for (check of c.changed; track check.id) {
+                  @for (x of displayChanges(check.changes, checkOrder); track x.label; let first = $first) {
+                    <tr [class.cont]="!first">
+                      <td>@if (first) { <code class="id">{{ check.id }}</code> }</td>
+                      <td class="k">{{ x.label }}</td>
+                      <td>@if (x.before) { <span class="old">{{ x.before }}</span> } @else { <span class="none">—</span> }</td>
+                      <td>@if (x.after) { <span class="new">{{ x.after }}</span> } @else { <span class="none">—</span> }</td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
+      @if (c.unchangedCount) {
+        <section id="cmp-same" class="sec s-same">
+          <button type="button" class="collapse" [attr.aria-expanded]="showUnchanged" (click)="showUnchanged = !showUnchanged">
+            <span class="chev" [class.open]="showUnchanged" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <h3>Unchanged checks <span class="count">{{ c.unchangedCount }}</span></h3>
+            <span class="collapse-hint">{{ showUnchanged ? 'Hide' : 'Show' }}</span>
+          </button>
+          @if (showUnchanged) {
+            <ng-container *ngTemplateOutlet="checkTable; context: { checks: c.unchanged, tone: '' }" />
+          }
+        </section>
+      }
+    }
+  </div>
+</div>
