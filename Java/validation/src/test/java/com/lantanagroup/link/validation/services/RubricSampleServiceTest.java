@@ -17,19 +17,25 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * {@link RubricSampleService}: where the sample comes from, that it is served exactly as stored, and that anything
- * that cannot be used is reported and replaced by the bundled sample, and when nothing can be used the service has no
+ * {@link RubricSampleService}: where the sample comes from, that it is served exactly as stored, that any valid JSON
+ * is served without its content being checked, and that anything that cannot be used is reported and replaced by the bundled sample, and when nothing can be used the service has no
  * sample instead of a wrong one.
  */
 @ExtendWith(OutputCaptureExtension.class)
@@ -41,13 +47,22 @@ class RubricSampleServiceTest {
 
     private static final long MAX = RubricSampleService.DEFAULT_MAX_BYTES;
 
+    /** The bundled sample's name, as the service's own configuration gives it. */
+    static final String DEFAULT_SAMPLE = configuredDefaultSample();
+
+    private static String configuredDefaultSample() {
+        YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
+        yaml.setResources(new ClassPathResource("application.yml"));
+        return yaml.getObject().getProperty("link.rubric.sample-default");
+    }
+
     private final ObjectMapper mapper = new ObjectMapper();
 
     @TempDir
     Path dir;
 
     private RubricSampleService serviceFor(String path) {
-        return new RubricSampleService(mapper, path, MAX);
+        return new RubricSampleService(mapper, path, MAX, DEFAULT_SAMPLE);
     }
 
     private Path write(String name, String text) throws Exception {
@@ -74,7 +89,7 @@ class RubricSampleServiceTest {
     @Test
     @DisplayName("the bundled sample is served exactly as the file holds it, and its hash is the hash of that text")
     void bundledSampleIsServedAsStored() throws Exception {
-        String onDisk = new String(new ClassPathResource(RubricSampleService.DEFAULT_SAMPLE).getInputStream()
+        String onDisk = new String(new ClassPathResource(DEFAULT_SAMPLE).getInputStream()
                 .readAllBytes(), StandardCharsets.UTF_8);
 
         RubricSampleService.Sample sample = serviceFor("").get();
@@ -101,9 +116,9 @@ class RubricSampleServiceTest {
     @DisplayName("every reference inside the bundled sample points at a resource in it, except the kinds it never had")
     void bundledSampleHasNoDanglingReferences() {
         JsonNode root = readTree(serviceFor("").get().json());
-        java.util.Set<String> present = new java.util.HashSet<>();
+        Set<String> present = new HashSet<>();
         root.path("entry").forEach(e -> present.add(e.path("fullUrl").asText()));
-        java.util.Set<String> missingTypes = new java.util.TreeSet<>();
+        Set<String> missingTypes = new TreeSet<>();
         root.path("entry").forEach(e -> collectReferences(e.path("resource"), ref -> {
             if (!present.contains(ref)) {
                 missingTypes.add(ref.substring(0, ref.indexOf('/')));
@@ -115,7 +130,7 @@ class RubricSampleServiceTest {
         assertThat(missingTypes).isSubsetOf("Practitioner", "Location", "Organization", "Observation");
     }
 
-    private static void collectReferences(JsonNode node, java.util.function.Consumer<String> sink) {
+    private static void collectReferences(JsonNode node, Consumer<String> sink) {
         if (node.isObject()) {
             node.fields().forEachRemaining(f -> {
                 if ("reference".equals(f.getKey()) && f.getValue().isTextual()) {
@@ -226,26 +241,41 @@ class RubricSampleServiceTest {
         assertFallsBackToBundled(serviceFor(write("blank.json", "  \n ").toString()));
     }
 
-    @ParameterizedTest(name = "[{index}] not usable, so the bundled sample is used: {0}")
+    // the sample is written into every response as it is, so only one complete JSON value with nothing after it
+    // keeps those responses valid JSON
+    @ParameterizedTest(name = "[{index}] not one complete JSON value, so the bundled sample is used: {0}")
     @ValueSource(strings = {
             "not json at all",
             "{\"resourceType\":\"Bundle\"",
-            "[]",
-            "\"Bundle\"",
-            "null",
-            "42",
-            "{}",
-            "{\"type\":\"collection\"}",
-            "{\"resourceType\":\"Patient\",\"id\":\"p1\"}",
-            "{\"resourceType\":\"bundle\"}",
-            "{\"resourceType\":null}",
-            "{\"resourceType\":[\"Bundle\"]}",
+            "{\"resourceType\":\"Bundle\",}",
+            "{'resourceType':'Bundle'}",
             "{\"resourceType\":\"Bundle\"} {\"resourceType\":\"Bundle\"}",
             "{\"resourceType\":\"Bundle\"} trailing text",
-            "{\"resourceType\":\"Bundle\"}]"
+            "{\"resourceType\":\"Bundle\"}]",
+            "[1, 2"
     })
-    void notABundle(String text) throws Exception {
+    void notJson(String text) throws Exception {
         assertFallsBackToBundled(serviceFor(write("bad.json", text).toString()));
+    }
+
+    // what the JSON holds is not checked: a file that is valid JSON is served as it is, whatever it is
+    @ParameterizedTest(name = "[{index}] valid JSON, served as it is: {0}")
+    @ValueSource(strings = {
+            "{\"resourceType\":\"Patient\",\"id\":\"p1\"}",
+            "{\"resourceType\":\"bundle\"}",
+            "{\"type\":\"collection\"}",
+            "{}",
+            "[]",
+            "\"Bundle\"",
+            "42",
+            "null",
+            "  {\"resourceType\":\"Bundle\"}\n\n"
+    })
+    void anyJsonIsServed(String text) throws Exception {
+        RubricSampleService.Sample sample = serviceFor(write("any.json", text).toString()).get();
+
+        assertThat(sample.json()).isEqualTo(text);
+        assertThat(sample.sha256()).isEqualTo(Sha256.hex(text));
     }
 
     @Test
@@ -274,7 +304,7 @@ class RubricSampleServiceTest {
     // ------------------------------------------------------------------------------------ what is logged
 
     // the log lines this service wrote
-    private static java.util.List<String> sampleLog(CapturedOutput output) {
+    private static List<String> sampleLog(CapturedOutput output) {
         return output.getAll().lines().filter(l -> l.contains("RubricSampleService")).toList();
     }
 
@@ -300,10 +330,12 @@ class RubricSampleServiceTest {
     @Test
     @DisplayName("the text of a sample that cannot be used is not copied into the log")
     void neverLogsTheText(CapturedOutput output) throws Exception {
-        serviceFor(write("secret.json", "{\"resourceType\":\"Patient\",\"name\":\"Confidential Person\"}").toString());
+        // not valid JSON, at a word the parser would otherwise quote in its message
+        serviceFor(write("secret.json", "{\"name\": Confidential Person, \"ssn\": 999-01-2345}").toString());
 
-        assertThat(output.getAll()).doesNotContain("Confidential Person");
-        assertThat(sampleLog(output)).filteredOn(l -> l.contains("WARN")).hasSize(1);
+        assertThat(output.getAll()).doesNotContain("Confidential").doesNotContain("Person").doesNotContain("999-01");
+        assertThat(sampleLog(output)).filteredOn(l -> l.contains("WARN")).singleElement().satisfies(line ->
+                assertThat(line).contains("not valid JSON (line 1, column"));
     }
 
     // ------------------------------------------------------------------------------------ nothing usable at all
@@ -314,7 +346,7 @@ class RubricSampleServiceTest {
         assertUnavailable(new RubricSampleService(mapper, "", MAX,
                 new ByteArrayResource("not a bundle".getBytes(StandardCharsets.UTF_8))));
         assertUnavailable(new RubricSampleService(mapper, "", MAX,
-                new ByteArrayResource("{\"resourceType\":\"Patient\"}".getBytes(StandardCharsets.UTF_8))));
+                new ByteArrayResource("{\"resourceType\":\"Bundle\"".getBytes(StandardCharsets.UTF_8))));
         assertUnavailable(new RubricSampleService(mapper, "", MAX, new ClassPathResource("no-such-sample.json")));
     }
 
@@ -349,7 +381,7 @@ class RubricSampleServiceTest {
     @Test
     @DisplayName("the bundled sample is well within the default limit")
     void bundledSampleIsWithinTheLimit() throws Exception {
-        assertThat(new ClassPathResource(RubricSampleService.DEFAULT_SAMPLE).contentLength()).isLessThan(MAX);
+        assertThat(new ClassPathResource(DEFAULT_SAMPLE).contentLength()).isLessThan(MAX);
         assertThat(serviceFor("").get()).isNotNull();
     }
 
@@ -358,7 +390,7 @@ class RubricSampleServiceTest {
     void exactlyAtTheLimitIsSent() throws Exception {
         Path file = write("exact.json", BUNDLE);
 
-        assertThat(new RubricSampleService(mapper, file.toString(), BUNDLE_BYTES).get().json()).isEqualTo(BUNDLE);
+        assertThat(new RubricSampleService(mapper, file.toString(), BUNDLE_BYTES, DEFAULT_SAMPLE).get().json()).isEqualTo(BUNDLE);
     }
 
     @Test
@@ -366,7 +398,7 @@ class RubricSampleServiceTest {
     void configuredOverTheLimitIsRefused() throws Exception {
         Path file = write("big.json", BUNDLE);
 
-        assertTooLarge(new RubricSampleService(mapper, file.toString(), BUNDLE_BYTES - 1), BUNDLE_BYTES, BUNDLE_BYTES - 1);
+        assertTooLarge(new RubricSampleService(mapper, file.toString(), BUNDLE_BYTES - 1, DEFAULT_SAMPLE), BUNDLE_BYTES, BUNDLE_BYTES - 1);
     }
 
     @Test
@@ -376,7 +408,7 @@ class RubricSampleServiceTest {
 
         // one character fewer than the bytes, so a count of characters would have let it through
         assertThat(BUNDLE.length()).isEqualTo(BUNDLE_BYTES - 1);
-        assertTooLarge(new RubricSampleService(mapper, file.toString(), BUNDLE.length()), BUNDLE_BYTES, BUNDLE.length());
+        assertTooLarge(new RubricSampleService(mapper, file.toString(), BUNDLE.length(), DEFAULT_SAMPLE), BUNDLE_BYTES, BUNDLE.length());
     }
 
     @Test
@@ -389,7 +421,7 @@ class RubricSampleServiceTest {
         System.arraycopy(body, 0, both, bom.length, body.length);
         Path file = write("bom-big.json", both);
 
-        assertTooLarge(new RubricSampleService(mapper, file.toString(), BUNDLE_BYTES), both.length, BUNDLE_BYTES);
+        assertTooLarge(new RubricSampleService(mapper, file.toString(), BUNDLE_BYTES, DEFAULT_SAMPLE), both.length, BUNDLE_BYTES);
     }
 
     @Test
@@ -420,7 +452,7 @@ class RubricSampleServiceTest {
     void warnsWhenTooLarge(CapturedOutput output) throws Exception {
         Path file = write("big-log.json", BUNDLE);
 
-        new RubricSampleService(mapper, file.toString(), 10);
+        new RubricSampleService(mapper, file.toString(), 10, DEFAULT_SAMPLE);
 
         assertThat(sampleLog(output)).filteredOn(l -> l.contains("WARN")).singleElement().satisfies(line ->
                 assertThat(line).contains("big-log.json").contains(BUNDLE_BYTES + " bytes")
@@ -431,9 +463,33 @@ class RubricSampleServiceTest {
     @ParameterizedTest(name = "[{index}] a limit of {0} is refused when the service starts")
     @ValueSource(longs = {0, -1, Long.MIN_VALUE})
     void limitMustBePositive(long limit) {
-        assertThatThrownBy(() -> new RubricSampleService(mapper, "", limit))
+        assertThatThrownBy(() -> new RubricSampleService(mapper, "", limit, DEFAULT_SAMPLE))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("link.rubric.sample-max-bytes must be greater than 0, but is " + limit);
+    }
+
+    @Test
+    @DisplayName("the configuration names a bundled sample that is on the classpath")
+    void configuredDefaultSampleExists() {
+        assertThat(DEFAULT_SAMPLE).isNotBlank();
+        assertThat(new ClassPathResource(DEFAULT_SAMPLE).exists()).isTrue();
+    }
+
+    @Test
+    @DisplayName("the bundled sample is the file the configuration names, not a fixed one")
+    void defaultSampleComesFromConfiguration() {
+        RubricSampleService service = new RubricSampleService(mapper, "", MAX, "missing-default-sample.json");
+
+        assertUnavailable(service);
+    }
+
+    @ParameterizedTest(name = "[{index}] a bundled sample name of \"{0}\" is refused when the service starts")
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void defaultSampleMustBeNamed(String name) {
+        assertThatThrownBy(() -> new RubricSampleService(mapper, "", MAX, name))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("link.rubric.sample-default must name the bundled sample file");
     }
 
     private JsonNode readTree(String json) {

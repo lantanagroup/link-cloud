@@ -3,6 +3,7 @@ package com.lantanagroup.link.validation.models;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.JsonGenerator;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.lantanagroup.link.validation.entities.RubricCheck;
 import com.fasterxml.jackson.databind.JsonSerializer;
 import com.fasterxml.jackson.databind.SerializerProvider;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
@@ -70,5 +71,25 @@ public class CheckDto {
                 gen.writeNumber(value);
             }
         }
+    }
+
+    /**
+     * This check as the executors take it.
+     *
+     * @param rubricVersionId the version it is saved under, or null for a check that is only run and never saved
+     * @param parametersJson  {@link #getParameters()} written as JSON, or null when there are none
+     */
+    public RubricCheck toCheck(Long rubricVersionId, String parametersJson) {
+        return RubricCheck.builder()
+                .rubricVersionId(rubricVersionId)
+                .checkLocalId(id)
+                .type(type)
+                .dimension(dimension)
+                .parametersJson(parametersJson)
+                .severityOverride(severityOverride)
+                .ordinal(ordinal)
+                .enabled(enabled)
+                .weight(weight != null ? weight.intValueExact() : null)
+                .build();
     }
 }

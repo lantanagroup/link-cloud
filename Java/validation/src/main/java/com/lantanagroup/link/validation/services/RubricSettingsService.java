@@ -9,7 +9,6 @@ import com.lantanagroup.link.validation.enums.ScoringPolicyType;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.RubricSettingsDto;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
-import com.lantanagroup.link.validation.services.execution.executors.CustomCheckExecutor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -26,7 +25,6 @@ public class RubricSettingsService {
 
     private final RubricDefinitionValidator definitionValidator;
     private final ApplicableContextValidator applicableContextValidator;
-    private final CustomCheckExecutor customCheckExecutor;
     private final RubricDryRunConfig dryRunConfig;
     private final int maxPayloadBytes;
     private final String pipelineRubricId;
@@ -35,7 +33,6 @@ public class RubricSettingsService {
 
     public RubricSettingsService(RubricDefinitionValidator definitionValidator,
                                  ApplicableContextValidator applicableContextValidator,
-                                 CustomCheckExecutor customCheckExecutor,
                                  RubricDryRunConfig dryRunConfig,
                                  @Value("${link.rubric.max-payload-bytes:262144}") int maxPayloadBytes,
                                  @Value("${vaas.bridge.rubric-id:measure-report-submission-v1}") String pipelineRubricId,
@@ -43,7 +40,6 @@ public class RubricSettingsService {
                                  @Value("${vaas.bridge.shadow-enabled:false}") boolean pipelineShadowEnabled) {
         this.definitionValidator = definitionValidator;
         this.applicableContextValidator = applicableContextValidator;
-        this.customCheckExecutor = customCheckExecutor;
         this.dryRunConfig = dryRunConfig;
         this.maxPayloadBytes = maxPayloadBytes;
         this.pipelineRubricId = pipelineRubricId;
@@ -88,8 +84,9 @@ public class RubricSettingsService {
     }
 
     private RubricSettingsDto.CheckTypeSetting describe(CheckType type) {
-        // a CUSTOM check names a loaded plug-in; with none loaded there is nothing it could name
-        boolean supported = type != CheckType.CUSTOM || customCheckExecutor.hasPlugins();
+        // CUSTOM is not offered to clients for now. Only this flag says so: saving a rubric, the dry run and
+        // $test-checks still accept and run a CUSTOM check that names a loaded plug-in.
+        boolean supported = type != CheckType.CUSTOM;
         return new RubricSettingsDto.CheckTypeSetting(
                 type,
                 RubricDefinitionValidator.requiredDimension(type),

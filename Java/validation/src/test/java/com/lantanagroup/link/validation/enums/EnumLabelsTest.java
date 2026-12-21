@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.enums;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
@@ -29,7 +30,7 @@ class EnumLabelsTest {
     // the label and description are for the settings only: a rubric still names a type or a dimension by its constant
     @Test
     void anEnumIsStillWrittenAndReadByItsName() throws Exception {
-        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var mapper = new ObjectMapper();
 
         assertThat(mapper.writeValueAsString(CheckType.FHIR_CONFORMANCE)).isEqualTo("\"FHIR_CONFORMANCE\"");
         assertThat(mapper.readValue("\"CURRENCY\"", PiqiDimension.class)).isEqualTo(PiqiDimension.CURRENCY);

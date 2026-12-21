@@ -54,7 +54,7 @@ public class RubricSettingsDto {
      * @param type            the check type
      * @param dimension       the dimension a check of this type must use; null when it may use any the rubric declares
      * @param parameters      the parameter keys a check of this type accepts
-     * @param supported       false for a type the engine defines but cannot run yet
+     * @param supported       false for a type a client should not offer; for now that is CUSTOM
      * @param label           the name a person sees for the type
      * @param description     one sentence on what a check of the type does
      */

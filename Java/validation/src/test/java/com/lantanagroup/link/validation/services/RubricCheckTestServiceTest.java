@@ -1,0 +1,659 @@
+package com.lantanagroup.link.validation.services;
+
+import ca.uhn.fhir.context.FhirContext;
+import ca.uhn.fhir.context.support.IValidationSupport;
+import ca.uhn.fhir.fhirpath.IFhirPath;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lantanagroup.link.validation.configs.ValidationPolicyConfig;
+import com.lantanagroup.link.validation.entities.Category;
+import com.lantanagroup.link.validation.entities.CategorySeverity;
+import com.lantanagroup.link.validation.entities.Result;
+import com.lantanagroup.link.validation.enums.CheckTestOutcome;
+import com.lantanagroup.link.validation.enums.CheckType;
+import com.lantanagroup.link.validation.enums.PiqiDimension;
+import com.lantanagroup.link.validation.enums.Severity;
+import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionException;
+import com.lantanagroup.link.validation.exceptions.RubricSampleUnavailableException;
+import com.lantanagroup.link.validation.models.CheckDto;
+import com.lantanagroup.link.validation.models.CheckTestResultDto;
+import com.lantanagroup.link.validation.models.CheckTestResultDto.CheckResult;
+import com.lantanagroup.link.validation.models.CheckTestResultDto.ChildResult;
+import com.lantanagroup.link.validation.repositories.RubricVersionRepository;
+import com.lantanagroup.link.validation.services.categoryoverride.CategoryOverrideEngine;
+import com.lantanagroup.link.validation.services.categoryoverride.CategorySequenceProvider;
+import com.lantanagroup.link.validation.services.execution.BundleReferenceResolver;
+import com.lantanagroup.link.validation.services.execution.CheckExecutorRegistry;
+import com.lantanagroup.link.validation.services.execution.executors.CompletenessCheckExecutor;
+import com.lantanagroup.link.validation.services.execution.executors.CurrencyCheckExecutor;
+import com.lantanagroup.link.validation.services.execution.executors.CustomCheckExecutor;
+import com.lantanagroup.link.validation.services.execution.executors.FhirPathCheckExecutor;
+import com.lantanagroup.link.validation.services.execution.executors.PlausibilityCheckExecutor;
+import com.lantanagroup.link.validation.services.execution.executors.ValueSetCheckExecutor;
+import com.lantanagroup.link.validation.services.scoring.FindingStatusResolver;
+import com.lantanagroup.link.validation.services.scoring.ScoringPolicyResolver;
+import org.hl7.fhir.common.hapi.validation.support.ValidationSupportChain;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.core.io.ByteArrayResource;
+
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/**
+ * N3 through the real rule checks, the real run path every evaluation takes (executors, category override, scoring
+ * status) and the real FHIRPath and VALUESET executors, against a small sample. Only terminology answers, the category
+ * table and the CUSTOM plug-in are stubbed.
+ */
+@ExtendWith(OutputCaptureExtension.class)
+class RubricCheckTestServiceTest {
+
+    private static final FhirContext FHIR_CONTEXT = FhirContext.forR4();
+    private static final IFhirPath FHIR_PATH = FHIR_CONTEXT.newFhirPath();
+    private static final int MAX_CHECKS = 5;
+
+    // a patient with two given names, a normal and an implausible temperature, and a coded observation
+    static final String SAMPLE = """
+            {"resourceType":"Bundle","type":"collection","entry":[
+              {"resource":{"resourceType":"Patient","id":"p1","gender":"female","name":[{"given":["Ann","Bea"]}]}},
+              {"resource":{"resourceType":"Observation","id":"obs-1","status":"final",
+                "code":{"coding":[{"system":"http://loinc.org","code":"8310-5"}]},"valueQuantity":{"value":37}}},
+              {"resource":{"resourceType":"Observation","id":"obs-2","status":"final",
+                "code":{"coding":[{"system":"http://loinc.org","code":"8310-5"}]},"valueQuantity":{"value":45}}}
+            ]}""";
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ValidationSupportChain chain = mock(ValidationSupportChain.class);
+    private final CustomCheckExecutor custom = mock(CustomCheckExecutor.class);
+    private final CategorizationService categorizationService = mock(CategorizationService.class);
+    private final RubricVersionRepository versionRepository = mock(RubricVersionRepository.class);
+    private final RubricResultPersister persister = mock(RubricResultPersister.class);
+    private final RubricVersionResolver resolver = mock(RubricVersionResolver.class);
+    private final ValidationPolicyConfig policyConfig = new ValidationPolicyConfig();
+    private final RubricDefinitionValidator definitionValidator = new RubricDefinitionValidator(
+            custom, FHIR_PATH, new ScoringPolicyValidator(), new ApplicableContextValidator(FHIR_CONTEXT), MAX_CHECKS);
+    private final RubricExecutionService executionService;
+
+    {
+        when(custom.supports()).thenReturn(CheckType.CUSTOM);
+        AtomicReference<CheckExecutorRegistry> registryRef = new AtomicReference<>();
+        @SuppressWarnings("unchecked")
+        ObjectProvider<CheckExecutorRegistry> registryProvider = mock(ObjectProvider.class);
+        when(registryProvider.getObject()).thenAnswer(i -> registryRef.get());
+        FhirPathCheckExecutor fhirPath = new FhirPathCheckExecutor(FHIR_PATH, objectMapper);
+        registryRef.set(new CheckExecutorRegistry(List.of(fhirPath,
+                new CompletenessCheckExecutor(fhirPath), new PlausibilityCheckExecutor(fhirPath),
+                new CurrencyCheckExecutor(fhirPath),
+                new ValueSetCheckExecutor(FHIR_PATH, chain, objectMapper, registryProvider), custom)));
+        ScoreAggregator scoreAggregator = new ScoreAggregator(new FindingStatusResolver());
+        executionService = new RubricExecutionService(resolver, versionRepository, registryRef.get(),
+                new ResultEnvelopeAssembler(objectMapper, scoreAggregator,
+                        new ScoringPolicyResolver(policyConfig, objectMapper), policyConfig),
+                new CategoryOverrideEngine(categorizationService, new CategorySequenceProvider(objectMapper), policyConfig),
+                scoreAggregator, persister, FHIR_CONTEXT, objectMapper, Runnable::run,
+                new BundleReferenceResolver(), false);
+    }
+
+    private RubricCheckTestService service(String sample) {
+        RubricSampleService samples = new RubricSampleService(objectMapper, "", RubricSampleService.DEFAULT_MAX_BYTES,
+                new ByteArrayResource(sample.getBytes(StandardCharsets.UTF_8)));
+        return new RubricCheckTestService(definitionValidator, executionService, samples, FHIR_CONTEXT, objectMapper);
+    }
+
+    private CheckTestResultDto test(CheckDto... checks) {
+        return service(SAMPLE).test(List.of(checks), null);
+    }
+
+    private CheckDto check(String id, CheckType type, PiqiDimension dimension, Severity severity, String parameters) {
+        try {
+            return CheckDto.builder().id(id).type(type).dimension(dimension).severityOverride(severity)
+                    .parameters(parameters != null ? objectMapper.readTree(parameters) : null).build();
+        } catch (Exception e) {
+            throw new IllegalArgumentException(e);
+        }
+    }
+
+    private CheckDto fhirPath(String id, String expression) {
+        return check(id, CheckType.FHIRPATH, PiqiDimension.CONFORMANCE, Severity.ERROR,
+                "{\"expression\":\"" + expression + "\"}");
+    }
+
+    private static CheckResult only(CheckTestResultDto result) {
+        assertThat(result.results()).hasSize(1);
+        return result.results().get(0);
+    }
+
+    @Nested
+    @DisplayName("outcomes")
+    class Outcomes {
+
+        @Test
+        @DisplayName("a check that finds nothing passes, with no findings and the check's own fields echoed")
+        void pass() {
+            CheckResult result = only(test(fhirPath("gender", "Patient.gender.exists()")));
+
+            assertThat(result.checkId()).isEqualTo("gender");
+            assertThat(result.type()).isEqualTo(CheckType.FHIRPATH);
+            assertThat(result.dimension()).isEqualTo(PiqiDimension.CONFORMANCE);
+            assertThat(result.severity()).isEqualTo(Severity.ERROR);
+            assertThat(result.outcome()).isEqualTo(CheckTestOutcome.PASS);
+            assertThat(result.note()).isNull();
+            assertThat(result.durationMs()).isGreaterThanOrEqualTo(0);
+            assertThat(result.findings()).isEmpty();
+            assertThat(result.children()).isNull();
+        }
+
+        @Test
+        @DisplayName("an ERROR check that finds something fails, with a finding that says where and what")
+        void fail() {
+            CheckResult result = only(test(check("temp", CheckType.PLAUSIBILITY, PiqiDimension.PLAUSIBILITY,
+                    Severity.ERROR, "{\"expression\":\"Observation.value.ofType(Quantity).value < 43\","
+                            + "\"failureMessage\":\"Temperature is implausible\",\"code\":\"temp-range\"}")));
+
+            assertThat(result.outcome()).isEqualTo(CheckTestOutcome.FAIL);
+            assertThat(result.note()).isNull();
+            assertThat(result.findings()).singleElement().satisfies(f -> {
+                assertThat(f.severity()).isEqualTo(Severity.ERROR);
+                assertThat(f.code()).isEqualTo("temp-range");
+                assertThat(f.message()).isEqualTo("Temperature is implausible");
+                assertThat(f.location()).isEqualTo("Observation/obs-2");
+                assertThat(f.expression()).isEqualTo("Observation.value.ofType(Quantity).value < 43");
+            });
+        }
+
+        @Test
+        @DisplayName("a WARNING check that finds something passes, as scoring sees it, and its findings are still listed")
+        void warningPasses() {
+            CheckResult result = only(test(check("temp", CheckType.PLAUSIBILITY, PiqiDimension.PLAUSIBILITY,
+                    Severity.WARNING, "{\"expression\":\"Observation.value.ofType(Quantity).value < 43\"}")));
+
+            assertThat(result.outcome()).isEqualTo(CheckTestOutcome.PASS);
+            assertThat(result.severity()).isEqualTo(Severity.WARNING);
+            assertThat(result.findings()).singleElement()
+                    .satisfies(f -> assertThat(f.severity()).isEqualTo(Severity.WARNING));
+        }
+
+        @Test
+        @DisplayName("an INFORMATION check that finds something passes")
+        void informationPasses() {
+            CheckResult result = only(test(check("temp", CheckType.CURRENCY, PiqiDimension.CURRENCY,
+                    Severity.INFORMATION, "{\"expression\":\"Observation.value.ofType(Quantity).value < 43\"}")));
+
+            assertThat(result.outcome()).isEqualTo(CheckTestOutcome.PASS);
+            assertThat(result.findings()).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("an expression that throws on the sample's data is an ERROR, with the reason in the note")
+        void expressionThrows() {
+            CheckResult result = only(test(fhirPath("given", "Patient.name.given.single() = 'Ann'")));
+
+            assertThat(result.outcome()).isEqualTo(CheckTestOutcome.ERROR);
+            assertThat(result.note()).startsWith("FHIRPath evaluation error:");
+            assertThat(result.findings()).singleElement()
+                    .satisfies(f -> assertThat(f.code()).isEqualTo("fhirpath-evaluation-error"));
+        }
+
+        @Test
+        @DisplayName("a check that throws while running is an ERROR, and the checks after it still run")
+        void checkThrows() {
+            when(custom.canResolve("boom", null)).thenReturn(true);
+            when(custom.execute(any(), any())).thenThrow(new IllegalStateException("plug-in broke"));
+
+            CheckTestResultDto result = test(
+                    check("boom", CheckType.CUSTOM, PiqiDimension.PLAUSIBILITY, Severity.ERROR,
+                            "{\"customCheckId\":\"boom\"}"),
+                    fhirPath("gender", "Patient.gender.exists()"));
+
+            assertThat(result.results()).extracting(CheckResult::outcome)
+                    .containsExactly(CheckTestOutcome.ERROR, CheckTestOutcome.PASS);
+            assertThat(result.results().get(0).note()).isEqualTo("Check execution failed");
+            assertThat(result.results().get(0).findings()).singleElement()
+                    .satisfies(f -> assertThat(f.code()).isEqualTo(RubricExecutionService.CHECK_EXECUTION_ERROR));
+        }
+
+        @Test
+        @DisplayName("a check that could not be evaluated (a value set that cannot be resolved) is SKIPPED, with the reason")
+        void notEvaluatedIsSkipped() {
+            unresolvableValueSet();
+
+            CheckResult result = only(test(check("vs", CheckType.VALUESET, PiqiDimension.TERMINOLOGY,
+                    Severity.ERROR, "{\"path\":\"Observation.code\",\"valueSet\":\"http://x/vs\"}")));
+
+            assertThat(result.outcome()).isEqualTo(CheckTestOutcome.SKIPPED);
+            assertThat(result.note()).contains("could not be resolved");
+            assertThat(result.findings()).hasSize(2)
+                    .allSatisfy(f -> assertThat(f.code()).isEqualTo("binding-not-evaluated"));
+        }
+
+        @Test
+        @DisplayName("an expression whose resource type is not in the sample has nothing to look at, and passes, as in a rubric")
+        void nothingToLookAt() {
+            assertThat(only(test(fhirPath("cond", "Condition.code.exists()"))).outcome())
+                    .isEqualTo(CheckTestOutcome.PASS);
+        }
+    }
+
+    @Nested
+    @DisplayName("the request's checks")
+    class RequestChecks {
+
+        @Test
+        @DisplayName("results follow the request's order, not the ordinals, and disabled checks are left out but counted")
+        void orderAndCounts() {
+            CheckDto second = fhirPath("second", "Patient.gender.exists()");
+            second.setOrdinal(1);
+            CheckDto first = fhirPath("first", "Patient.birthDate.exists()");
+            first.setOrdinal(0);
+            CheckDto disabled = fhirPath("off", "Patient.gender.exists()");
+            disabled.setEnabled(false);
+            CheckDto erroring = fhirPath("given", "Patient.name.given.single() = 'Ann'");
+
+            CheckTestResultDto result = test(second, disabled, first, erroring);
+
+            assertThat(result.results()).extracting(CheckResult::checkId).containsExactly("second", "first", "given");
+            assertThat(result.results()).extracting(CheckResult::outcome)
+                    .containsExactly(CheckTestOutcome.PASS, CheckTestOutcome.FAIL, CheckTestOutcome.ERROR);
+            assertThat(result.checkCounts()).isEqualTo(new CheckTestResultDto.CheckCounts(4, 1, 1, 0, 1, 1));
+        }
+
+        @ParameterizedTest(name = "[{index}] a weight of {0} is ignored: the check runs as it does without one")
+        @ValueSource(strings = {"7", "7.0", "2.5", "0", "-3", "500", "1E+12"})
+        void weightIsIgnored(String weight) {
+            CheckDto weighted = fhirPath("gender", "Patient.gender.exists()");
+            weighted.setWeight(new BigDecimal(weight));
+            CheckDto failing = check("temp", CheckType.PLAUSIBILITY, PiqiDimension.PLAUSIBILITY, Severity.ERROR,
+                    "{\"expression\":\"Observation.value.ofType(Quantity).value < 43\"}");
+            failing.setWeight(new BigDecimal(weight));
+
+            CheckTestResultDto result = test(weighted, failing);
+
+            assertThat(result.results()).extracting(CheckResult::outcome)
+                    .containsExactly(CheckTestOutcome.PASS, CheckTestOutcome.FAIL);
+        }
+
+        @Test
+        @DisplayName("two checks that differ only in id are both run: a rubric refuses that, a test does not")
+        void sameDefinitionTwice() {
+            CheckTestResultDto result = test(fhirPath("a", "Patient.gender.exists()"),
+                    fhirPath("b", "Patient.gender.exists()"));
+
+            assertThat(result.results()).extracting(CheckResult::checkId).containsExactly("a", "b");
+        }
+
+        @Test
+        @DisplayName("when every check is disabled nothing runs, the sample is not needed, and all are counted as disabled")
+        void allDisabled() {
+            CheckDto a = fhirPath("a", "Patient.gender.exists()");
+            a.setEnabled(false);
+            CheckDto b = fhirPath("b", "Patient.gender.exists()");
+            b.setEnabled(false);
+
+            CheckTestResultDto result = service("not json").test(List.of(a, b), "corr-1");
+
+            assertThat(result.results()).isEmpty();
+            assertThat(result.checkCounts()).isEqualTo(new CheckTestResultDto.CheckCounts(2, 0, 0, 0, 0, 2));
+            assertThat(result.correlationId()).isEqualTo("corr-1");
+        }
+
+        @Test
+        @DisplayName("the correlation id is echoed back")
+        void correlationId() {
+            assertThat(service(SAMPLE).test(List.of(fhirPath("a", "Patient.gender.exists()")), "abc-123")
+                    .correlationId()).isEqualTo("abc-123");
+            assertThat(test(fhirPath("a", "Patient.gender.exists()")).correlationId()).isNull();
+        }
+
+        @Test
+        @DisplayName("nothing is saved and nothing is recorded as a dry run")
+        void nothingSaved() {
+            test(fhirPath("a", "Patient.gender.exists()"), fhirPath("b", "Patient.birthDate.exists()"));
+
+            verifyNoInteractions(versionRepository, persister, resolver);
+        }
+
+        @Test
+        @DisplayName("one INFO line sums the test up")
+        void logsASummary(CapturedOutput output) {
+            service(SAMPLE).test(List.of(fhirPath("a", "Patient.gender.exists()")), "corr-9");
+
+            assertThat(output.getOut()).contains("Tested 1 check(s) against the rubric sample (correlation id corr-9): "
+                    + "1 pass, 0 fail, 0 skipped, 0 error, 0 disabled");
+        }
+    }
+
+    @Nested
+    @DisplayName("category override")
+    class CategoryOverride {
+
+        @Test
+        @DisplayName("is applied as in a dry run: an error a category makes an acceptable warning passes, and its finding shows the warning")
+        void applied() {
+            policyConfig.getCategoryOverride().setEnabled(true);
+            Category category = new Category();
+            category.setId("cat-a");
+            category.setTitle("cat-a");
+            category.setSeverity(CategorySeverity.WARNING);
+            category.setAcceptable(true);
+            category.setGuidance("guidance");
+            doAnswer(invocation -> {
+                List<Result> results = invocation.getArgument(0);
+                results.forEach(r -> r.setCategories(List.of(category)));
+                return null;
+            }).when(categorizationService).categorize(anyList());
+
+            CheckResult result = only(test(check("temp", CheckType.PLAUSIBILITY, PiqiDimension.PLAUSIBILITY,
+                    Severity.ERROR, "{\"expression\":\"Observation.value.ofType(Quantity).value < 43\"}")));
+
+            assertThat(result.outcome()).isEqualTo(CheckTestOutcome.PASS);
+            assertThat(result.severity()).isEqualTo(Severity.ERROR);
+            assertThat(result.findings()).singleElement()
+                    .satisfies(f -> assertThat(f.severity()).isEqualTo(Severity.WARNING));
+        }
+
+        @Test
+        @DisplayName("when it is turned off, findings keep the check's severity")
+        void off() {
+            policyConfig.getCategoryOverride().setEnabled(false);
+
+            CheckResult result = only(test(check("temp", CheckType.PLAUSIBILITY, PiqiDimension.PLAUSIBILITY,
+                    Severity.ERROR, "{\"expression\":\"Observation.value.ofType(Quantity).value < 43\"}")));
+
+            assertThat(result.outcome()).isEqualTo(CheckTestOutcome.FAIL);
+            verify(categorizationService, never()).categorize(anyList());
+        }
+    }
+
+    @Nested
+    @DisplayName("VALUESET in combinator mode")
+    class Combinator {
+
+        private CheckDto combinator(String matchMode, String children) {
+            return check("dx", CheckType.VALUESET, PiqiDimension.TERMINOLOGY, Severity.ERROR,
+                    "{\"matchMode\":\"" + matchMode + "\",\"failureMessage\":\"No branch held\",\"checks\":[" + children + "]}");
+        }
+
+        private static final String FAILS_A = "{\"id\":\"a\",\"type\":\"FHIRPATH\",\"parameters\":{\"expression\":\"Patient.gender = 'male'\"}}";
+        private static final String PASSES_B = "{\"id\":\"b\",\"type\":\"FHIRPATH\",\"parameters\":{\"expression\":\"Patient.gender = 'female'\"}}";
+        private static final String FAILS_C = "{\"id\":\"c\",\"type\":\"COMPLETENESS\",\"parameters\":{\"expression\":\"Patient.birthDate.exists()\"}}";
+
+        @Test
+        @DisplayName("ANY: the parent's result is the executor's own, and every child is listed with its own result, "
+                + "including one after the branch that satisfied ANY")
+        void anyListsEveryChild() {
+            CheckResult result = only(test(combinator("ANY", FAILS_A + "," + PASSES_B + "," + FAILS_C)));
+
+            assertThat(result.outcome()).isEqualTo(CheckTestOutcome.PASS);
+            assertThat(result.findings()).isEmpty();
+            assertThat(result.children()).extracting(ChildResult::checkId).containsExactly("a", "b", "c");
+            assertThat(result.children()).extracting(ChildResult::type)
+                    .containsExactly(CheckType.FHIRPATH, CheckType.FHIRPATH, CheckType.COMPLETENESS);
+            assertThat(result.children()).extracting(ChildResult::outcome)
+                    .containsExactly(CheckTestOutcome.FAIL, CheckTestOutcome.PASS, CheckTestOutcome.FAIL);
+            assertThat(result.children().get(0).findings()).singleElement().satisfies(f -> {
+                assertThat(f.location()).isEqualTo("Patient/p1");
+                assertThat(f.severity()).isEqualTo(Severity.ERROR);
+            });
+            assertThat(result.children().get(1).findings()).isEmpty();
+            assertThat(result.children()).allSatisfy(c -> assertThat(c.children()).isNull());
+        }
+
+        @Test
+        @DisplayName("ALL: one failing child fails the parent with the combined finding, and each child shows its own")
+        void allFails() {
+            CheckResult result = only(test(combinator("ALL", PASSES_B + "," + FAILS_A)));
+
+            assertThat(result.outcome()).isEqualTo(CheckTestOutcome.FAIL);
+            assertThat(result.findings()).singleElement().satisfies(f -> {
+                assertThat(f.code()).isEqualTo("dx");
+                assertThat(f.message()).startsWith("No branch held");
+            });
+            assertThat(result.children()).extracting(ChildResult::outcome)
+                    .containsExactly(CheckTestOutcome.PASS, CheckTestOutcome.FAIL);
+        }
+
+        @Test
+        @DisplayName("children take the parent's severity unless they give their own, as the executor runs them")
+        void childSeverity() {
+            String warningChild = "{\"id\":\"w\",\"type\":\"FHIRPATH\",\"severityOverride\":\"WARNING\","
+                    + "\"parameters\":{\"expression\":\"Patient.gender = 'male'\"}}";
+
+            CheckResult result = only(test(combinator("ALL", FAILS_A + "," + warningChild)));
+
+            assertThat(result.children().get(0).findings().get(0).severity()).isEqualTo(Severity.ERROR);
+            assertThat(result.children().get(0).outcome()).isEqualTo(CheckTestOutcome.FAIL);
+            assertThat(result.children().get(1).findings().get(0).severity()).isEqualTo(Severity.WARNING);
+            assertThat(result.children().get(1).outcome()).isEqualTo(CheckTestOutcome.PASS);
+        }
+
+        @Test
+        @DisplayName("a child that is itself a combinator lists its own children")
+        void nested() {
+            String inner = "{\"id\":\"inner\",\"type\":\"VALUESET\",\"parameters\":{\"matchMode\":\"ALL\",\"checks\":["
+                    + PASSES_B + "," + FAILS_C + "]}}";
+
+            CheckResult result = only(test(combinator("ANY", FAILS_A + "," + inner)));
+
+            assertThat(result.children()).extracting(ChildResult::checkId).containsExactly("a", "inner");
+            ChildResult innerResult = result.children().get(1);
+            assertThat(innerResult.type()).isEqualTo(CheckType.VALUESET);
+            assertThat(innerResult.children()).extracting(ChildResult::checkId).containsExactly("b", "c");
+            assertThat(innerResult.children()).extracting(ChildResult::outcome)
+                    .containsExactly(CheckTestOutcome.PASS, CheckTestOutcome.FAIL);
+            assertThat(innerResult.children()).allSatisfy(c -> assertThat(c.children()).isNull());
+        }
+
+        @Test
+        @DisplayName("a child that cannot be evaluated is SKIPPED")
+        void childSkipped() {
+            unresolvableValueSet();
+            String vsChild = "{\"id\":\"vs\",\"type\":\"VALUESET\",\"parameters\":{\"path\":\"Observation.code\","
+                    + "\"valueSet\":\"http://x/vs\"}}";
+
+            CheckResult result = only(test(combinator("ANY", vsChild + "," + FAILS_A)));
+
+            assertThat(result.children()).extracting(ChildResult::outcome)
+                    .containsExactly(CheckTestOutcome.SKIPPED, CheckTestOutcome.FAIL);
+            assertThat(result.children().get(0).note()).contains("could not be resolved");
+        }
+
+        @Test
+        @DisplayName("a weight on the combinator or on a child is ignored")
+        void weightIgnored() {
+            CheckDto combinator = combinator("ALL",
+                    PASSES_B.replace("{\"id\":\"b\"", "{\"id\":\"b\",\"weight\":2.5") + "," + FAILS_A);
+            combinator.setWeight(new BigDecimal("2.5"));
+
+            CheckResult result = only(test(combinator));
+
+            assertThat(result.outcome()).isEqualTo(CheckTestOutcome.FAIL);
+            assertThat(result.children()).extracting(ChildResult::outcome)
+                    .containsExactly(CheckTestOutcome.PASS, CheckTestOutcome.FAIL);
+        }
+
+        @Test
+        @DisplayName("a VALUESET check in direct mode has no children")
+        void directModeHasNoChildren() {
+            IValidationSupport.CodeValidationResult ok = mock(IValidationSupport.CodeValidationResult.class);
+            when(ok.isOk()).thenReturn(true);
+            when(chain.validateCode(any(), any(), any(), any(), any(), eq("http://x/vs"))).thenReturn(ok);
+
+            CheckResult result = only(test(check("vs", CheckType.VALUESET, PiqiDimension.TERMINOLOGY,
+                    Severity.ERROR, "{\"path\":\"Observation.code\",\"valueSet\":\"http://x/vs\"}")));
+
+            assertThat(result.outcome()).isEqualTo(CheckTestOutcome.PASS);
+            assertThat(result.children()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("checks that break a rule are refused, and nothing is run")
+    class Refused {
+
+        private List<String> errorsFor(List<CheckDto> checks) {
+            // a sample that cannot be used: had anything been run, the test would fail on it instead
+            RubricCheckTestService service = service("not json");
+            Throwable thrown = catchThrowable(() -> service.test(checks, null));
+            assertThat(thrown).isInstanceOf(InvalidRubricDefinitionException.class).hasMessage("Invalid checks");
+            verify(custom, never()).execute(any(), any());
+            return ((InvalidRubricDefinitionException) thrown).getErrors();
+        }
+
+        @Test
+        @DisplayName("no checks, or none at all")
+        void noChecks() {
+            assertThat(errorsFor(List.of())).containsExactly("checks: at least one check is required");
+            assertThat(errorsFor(null)).containsExactly("checks: at least one check is required");
+        }
+
+        @Test
+        @DisplayName("more than maxChecks")
+        void tooMany() {
+            List<CheckDto> checks = new ArrayList<>();
+            for (int i = 0; i <= MAX_CHECKS; i++) {
+                checks.add(fhirPath("c" + i, "Patient.gender.exists()"));
+            }
+            assertThat(errorsFor(checks)).containsExactly("checks: at most 5 checks are allowed (got 6)");
+        }
+
+        @Test
+        @DisplayName("duplicate ids and duplicate ordinals")
+        void duplicates() {
+            CheckDto a = fhirPath("a", "Patient.gender.exists()");
+            a.setOrdinal(1);
+            CheckDto b = fhirPath("a", "Patient.birthDate.exists()");
+            b.setOrdinal(1);
+
+            assertThat(errorsFor(List.of(a, b)))
+                    .containsExactly("checks[a]: duplicate check id", "checks[a]: duplicate ordinal 1");
+        }
+
+        @Test
+        @DisplayName("an invalid FHIRPath, a missing expression, an unknown parameter and a dimension the type does not allow")
+        void brokenChecks() {
+            List<String> errors = errorsFor(List.of(
+                    fhirPath("bad-path", "Patient.("),
+                    check("no-expr", CheckType.COMPLETENESS, PiqiDimension.COMPLETENESS, Severity.ERROR, "{}"),
+                    check("typo", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE, Severity.ERROR,
+                            "{\"expresion\":\"Patient.gender.exists()\"}"),
+                    check("wrong-dim", CheckType.CURRENCY, PiqiDimension.PLAUSIBILITY, Severity.ERROR,
+                            "{\"expression\":\"Patient.gender.exists()\"}")));
+
+            assertThat(errors).anySatisfy(e -> assertThat(e).startsWith(
+                    "checks[bad-path].parameters.expression: invalid FHIRPath expression"));
+            assertThat(errors).contains(
+                    "checks[no-expr]: COMPLETENESS requires parameters.expression",
+                    "checks[typo].parameters: unknown property 'expresion'",
+                    "checks[typo]: FHIRPATH requires parameters.expression",
+                    "checks[wrong-dim]: type CURRENCY must use dimension CURRENCY, got PLAUSIBILITY");
+        }
+
+        @Test
+        @DisplayName("a combinator child that breaks a rule")
+        void brokenChild() {
+            assertThat(errorsFor(List.of(check("dx", CheckType.VALUESET, PiqiDimension.TERMINOLOGY, Severity.ERROR,
+                    "{\"checks\":[{\"id\":\"a\",\"type\":\"NOPE\"}]}"))))
+                    .containsExactly("checks[dx.checks[0]]: unknown type 'NOPE'");
+        }
+
+        @Test
+        @DisplayName("a CUSTOM check whose plug-in is not there")
+        void unknownPlugin() {
+            assertThat(errorsFor(List.of(check("x", CheckType.CUSTOM, PiqiDimension.PLAUSIBILITY, Severity.ERROR,
+                    "{\"customCheckId\":\"missing\"}"))))
+                    .containsExactly("checks[x]: no CustomCheck plug-in found for customCheckId 'missing'");
+        }
+
+        @Test
+        @DisplayName("a disabled check is held to the rules too")
+        void disabledStillChecked() {
+            CheckDto disabled = fhirPath("off", "Patient.(");
+            disabled.setEnabled(false);
+
+            assertThat(errorsFor(List.of(disabled))).singleElement()
+                    .satisfies(e -> assertThat(e).startsWith("checks[off].parameters.expression: invalid FHIRPath"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the sample")
+    class Sample {
+
+        @Test
+        @DisplayName("when it is not available, the test cannot run: a server problem")
+        void unavailable() {
+            RubricSampleService samples = mock(RubricSampleService.class);
+            when(samples.get()).thenThrow(new RubricSampleUnavailableException());
+            RubricCheckTestService service = new RubricCheckTestService(
+                    definitionValidator, executionService, samples, FHIR_CONTEXT, objectMapper);
+
+            assertThatThrownBy(() -> service.test(List.of(fhirPath("a", "Patient.gender.exists()")), null))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("The rubric sample is not available to test checks against: Sample is unavailable");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "{\"name\":\"Confidential Person\",\"ssn\":\"999-01-2345\"}",
+                "{\"resourceType\":\"NotAThing\",\"note\":\"Confidential Person\"}",
+                "[\"Confidential Person\"]"})
+        @DisplayName("when it is JSON but not FHIR, the test cannot run, and the error does not quote it")
+        void notFhir(String sample) {
+            assertThatThrownBy(() -> service(sample).test(List.of(fhirPath("a", "Patient.gender.exists()")), null))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessageStartingWith("The rubric sample is not FHIR that can be parsed (")
+                    .hasMessageNotContaining("Confidential")
+                    .hasNoCause();
+        }
+
+        @Test
+        @DisplayName("the bundled sample parses and checks run against it")
+        void bundledSample() {
+            RubricSampleService samples = new RubricSampleService(objectMapper, "", RubricSampleService.DEFAULT_MAX_BYTES,
+                    RubricSampleServiceTest.DEFAULT_SAMPLE);
+            RubricCheckTestService service = new RubricCheckTestService(
+                    definitionValidator, executionService, samples, FHIR_CONTEXT, objectMapper);
+
+            CheckTestResultDto result = service.test(List.of(
+                    fhirPath("patient", "Bundle.entry.resource.ofType(Patient).exists()"),
+                    fhirPath("encounter", "Encounter.status.exists()")), null);
+
+            assertThat(result.results()).extracting(CheckResult::outcome)
+                    .containsExactly(CheckTestOutcome.PASS, CheckTestOutcome.PASS);
+        }
+    }
+
+    // every code in the sample is checked against a value set that cannot be resolved
+    private void unresolvableValueSet() {
+        IValidationSupport.CodeValidationResult notFound = mock(IValidationSupport.CodeValidationResult.class);
+        when(notFound.isOk()).thenReturn(false);
+        when(notFound.getMessage()).thenReturn("Value set http://x/vs could not be resolved");
+        when(notFound.getCodeValidationIssues()).thenReturn(List.of(
+                new IValidationSupport.CodeValidationIssue("x", IValidationSupport.IssueSeverity.ERROR,
+                        IValidationSupport.CodeValidationIssueCode.NOT_FOUND,
+                        IValidationSupport.CodeValidationIssueCoding.NOT_FOUND)));
+        when(chain.validateCode(any(), any(), any(), any(), any(), eq("http://x/vs"))).thenReturn(notFound);
+    }
+}

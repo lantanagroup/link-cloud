@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -146,6 +147,20 @@ class ValidationControllerTest {
                             .content(body))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.message").value("Rubric validation completed"));
+        }
+
+        @Test
+        @DisplayName("a database deadlock outside the rubric APIs stays a redacted 500; only rubric APIs answer it with 409")
+        void evaluate_deadlockStays500() throws Exception {
+            when(rubricExecutionService.evaluate(eq("piqi.core"), isNull(), any(), eq(true), isNull()))
+                    .thenThrow(new CannotAcquireLockException("insert into rubric_result", new RuntimeException("deadlocked")));
+
+            mockMvc.perform(post(BASE + "/v2/rubrics/piqi.core/$rubric-validate")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"payload\": {\"resourceType\": \"Patient\"}}"))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.status").value(500))
+                    .andExpect(jsonPath("$.detail").value(ApiProblems.SERVER_ERROR_DETAIL));
         }
 
         @Test
