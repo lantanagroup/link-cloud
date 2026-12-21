@@ -295,6 +295,17 @@ class RubricCheckTestServiceTest {
         }
 
         @Test
+        @DisplayName("the caller's checks are not changed: the weight sent is still there after the test")
+        void requestIsNotChanged() {
+            CheckDto weighted = fhirPath("gender", "Patient.gender.exists()");
+            weighted.setWeight(new BigDecimal("2.5"));
+
+            test(weighted);
+
+            assertThat(weighted.getWeight()).isEqualByComparingTo("2.5");
+        }
+
+        @Test
         @DisplayName("two checks that differ only in id are both run: a rubric refuses that, a test does not")
         void sameDefinitionTwice() {
             CheckTestResultDto result = test(fhirPath("a", "Patient.gender.exists()"),
@@ -602,7 +613,7 @@ class RubricCheckTestServiceTest {
     class Sample {
 
         @Test
-        @DisplayName("when it is not available, the test cannot run: a server problem")
+        @DisplayName("when it is not available, the test cannot run: unavailable (503), as GET $samples answers")
         void unavailable() {
             RubricSampleService samples = mock(RubricSampleService.class);
             when(samples.get()).thenThrow(new RubricSampleUnavailableException());
@@ -610,8 +621,8 @@ class RubricCheckTestServiceTest {
                     definitionValidator, executionService, samples, FHIR_CONTEXT, objectMapper);
 
             assertThatThrownBy(() -> service.test(List.of(fhirPath("a", "Patient.gender.exists()")), null))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("The rubric sample is not available to test checks against: Sample is unavailable");
+                    .isInstanceOf(RubricSampleUnavailableException.class)
+                    .hasMessage("Sample is unavailable");
         }
 
         @ParameterizedTest

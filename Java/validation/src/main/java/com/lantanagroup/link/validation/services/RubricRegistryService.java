@@ -94,6 +94,23 @@ public class RubricRegistryService {
     @Transactional
     public RubricVersion registerVersion(RubricVersionPayloadDto payload, String actor,
                                          RubricSavePrecondition precondition) {
+        return register(payload, actor, precondition).version();
+    }
+
+    /**
+     * What a register did: the version as saved, and whether it was created ({@code true}) or an existing
+     * draft was replaced in place ({@code false}). The controller answers 201 for the one and 200 for the other.
+     */
+    public record RegisteredVersion(RubricVersion version, boolean created) {
+    }
+
+    /**
+     * {@link #registerVersion(RubricVersionPayloadDto, String, RubricSavePrecondition)}, also saying whether the
+     * version was created or a draft replaced.
+     */
+    @Transactional
+    public RegisteredVersion register(RubricVersionPayloadDto payload, String actor,
+                                      RubricSavePrecondition precondition) {
         definitionValidator.validate(payload);
         // "01.2.3" and "1.2.3" are the same version — normalize before it's ever looked up or stored
         payload.setSemver(Semver.normalize(payload.getSemver()));
@@ -202,7 +219,7 @@ public class RubricRegistryService {
         logger.info("{} rubric {} v{} with {} checks (status=DRAFT)",
                 existing.isPresent() ? "Re-registered (draft replaced)" : "Registered",
                 LogUtils.sanitize(rubric.getRubricId()), LogUtils.sanitize(payload.getSemver()), checks.size());
-        return version;
+        return new RegisteredVersion(version, existing.isEmpty());
     }
 
     @Transactional

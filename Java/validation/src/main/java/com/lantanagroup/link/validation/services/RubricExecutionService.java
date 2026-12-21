@@ -293,7 +293,8 @@ public class RubricExecutionService {
                     .severity(Severity.ERROR)
                     .code(CHECK_EXECUTION_ERROR)
                     .message("Check execution failed")
-                    .location(resource.fhirType())
+                    // a context can have no resource; the failure must still be reported, not become an NPE
+                    .location(resource != null ? resource.fhirType() : null)
                     .build());
         } finally {
             referenceResolver.clear();

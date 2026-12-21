@@ -151,6 +151,10 @@ class RubricControllerManagementTest {
                   expression: Patient.name.exists()
             """;
 
+    private static RubricRegistryService.RegisteredVersion created(RubricVersion version) {
+        return new RubricRegistryService.RegisteredVersion(version, true);
+    }
+
     private static RubricVersion version(long id, String rubricId, String semver, RubricVersionStatus status) {
         return RubricVersion.builder()
                 .rubricVersionId(id)
@@ -250,6 +254,21 @@ class RubricControllerManagementTest {
                     .andExpect(jsonPath("$.detail").value(containsString("Cannot sort by 'checksum'")));
 
             verify(registry, never()).searchRubrics(any(), any());
+        }
+
+        @Test
+        @DisplayName("search text longer than $search accepts -> 400, and no query is run; at the limit it is accepted")
+        void refusesOverlongSearch() throws Exception {
+            mockMvc.perform(get(BASE).param("search", "x".repeat(RubricSearchRequest.MAX_SEARCH_LENGTH + 1)))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value("search: size must be between 0 and "
+                            + RubricSearchRequest.MAX_SEARCH_LENGTH));
+            verify(registry, never()).searchRubrics(any(), any());
+
+            when(registry.searchRubrics(any(), any())).thenReturn(onePage());
+            when(registry.versionsByRubricId(any(), any())).thenReturn(Map.of());
+            mockMvc.perform(get(BASE).param("search", "x".repeat(RubricSearchRequest.MAX_SEARCH_LENGTH)))
+                    .andExpect(status().isOk());
         }
 
         @Test
@@ -842,7 +861,7 @@ class RubricControllerManagementTest {
                     .andExpect(jsonPath("$.data.definition.checks[0].parameters.expression").value("Patient.name.exists()"));
 
             verify(registry, never()).registerVersion(any(), any());
-            verify(registry, never()).registerVersion(any(), any(), any());
+            verify(registry, never()).register(any(), any(), any());
         }
 
         @Test
@@ -924,6 +943,29 @@ class RubricControllerManagementTest {
                     .andExpect(jsonPath("$.data.valid").value(false))
                     .andExpect(jsonPath("$.data.errors[0]").value(startsWith("Malformed JSON rubric payload")))
                     .andExpect(jsonPath("$.data.definition").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("a JSON body of just null -> 200, not valid, not 500")
+        void jsonNull() throws Exception {
+            mockMvc.perform(post(BASE + "/$validate").contentType(MediaType.APPLICATION_JSON).content("null"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.valid").value(false))
+                    .andExpect(jsonPath("$.data.errors[0]").value(startsWith("Malformed JSON rubric payload")))
+                    .andExpect(jsonPath("$.data.definition").doesNotExist());
+            verifyNoInteractions(registry);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"~", "null", "~\n"})
+        @DisplayName("a YAML body of just null -> 200, not valid, not 500")
+        void yamlNull(String body) throws Exception {
+            mockMvc.perform(post(BASE + "/$validate").contentType(YAML).content(body))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.valid").value(false))
+                    .andExpect(jsonPath("$.data.errors[0]").value(startsWith("Malformed YAML rubric payload")))
+                    .andExpect(jsonPath("$.data.definition").doesNotExist());
+            verifyNoInteractions(registry);
         }
 
         @Test
@@ -1036,8 +1078,8 @@ class RubricControllerManagementTest {
     class SavePreconditions {
 
         private RubricSavePrecondition savedWith(String ifMatch, String ifNoneMatch) throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version(1L, "piqi.core", "1.0.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version(1L, "piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
             var request = post(BASE + "/piqi.core/versions").contentType(MediaType.APPLICATION_JSON)
                     .content(validJson("piqi.core", "1.0.0"));
             if (ifMatch != null) request.header(HttpHeaders.IF_MATCH, ifMatch);
@@ -1045,7 +1087,7 @@ class RubricControllerManagementTest {
             mockMvc.perform(request).andExpect(status().isCreated());
 
             ArgumentCaptor<RubricSavePrecondition> precondition = ArgumentCaptor.forClass(RubricSavePrecondition.class);
-            verify(registry).registerVersion(any(), any(), precondition.capture());
+            verify(registry).register(any(), any(), precondition.capture());
             return precondition.getValue();
         }
 
@@ -1095,7 +1137,7 @@ class RubricControllerManagementTest {
         @Test
         @DisplayName("a precondition that does not hold -> 412 in the envelope")
         void preconditionFailed() throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
+            when(registry.register(any(), any(), any()))
                     .thenThrow(RubricPreconditionFailedException.changed("piqi.core", "1.0.0"));
 
             mockMvc.perform(post(BASE + "/piqi.core/versions").contentType(MediaType.APPLICATION_JSON)

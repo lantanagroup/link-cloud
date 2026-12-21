@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.services;
 
+import java.util.Locale;
 import ca.uhn.fhir.context.FhirContext;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -79,9 +80,9 @@ public class RubricCheckTestService {
      * check it.
      */
     private RubricCheck toUnscoredCheck(CheckDto check) {
-        // the request's own copy of the check, read nowhere after this
-        check.setWeight(null);
-        return check.toCheck(null, writeJson(check.getParameters()));
+        // a copy without the weight: the caller's check is left as it was sent
+        CheckDto unscored = check.toBuilder().weight(null).build();
+        return unscored.toCheck(null, writeJson(unscored.getParameters()));
     }
 
     /**
@@ -89,7 +90,8 @@ public class RubricCheckTestService {
      * score, and checks tested on their own are not scored.
      *
      * @throws InvalidRubricDefinitionException when a check breaks a rule; nothing is run then
-     * @throws IllegalStateException when the sample is not available or is not FHIR, which is a server problem
+     * @throws RubricSampleUnavailableException when the sample is not available
+     * @throws IllegalStateException when the sample is not FHIR, which is a server problem
      */
     public CheckTestResultDto test(List<CheckDto> checks, String correlationId) {
         definitionValidator.validateChecks(checks);
@@ -128,14 +130,10 @@ public class RubricCheckTestService {
     }
 
     // Parsed for each request, as a dry run parses its payload: the executors are handed their own copy to read.
+    // A sample that is not available propagates as RubricSampleUnavailableException, which is answered 503, as
+    // GET $samples answers for the same condition.
     private IBaseResource sample() {
-        String json;
-        try {
-            json = sampleService.get().json();
-        } catch (RubricSampleUnavailableException e) {
-            throw new IllegalStateException("The rubric sample is not available to test checks against: "
-                    + e.getMessage());
-        }
+        String json = sampleService.get().json();
         try {
             return fhirContext.newJsonParser().parseResource(json);
         } catch (RuntimeException e) {
@@ -193,7 +191,7 @@ public class RubricCheckTestService {
         JsonNode parameters = childNode.get("parameters");
         return RubricCheck.builder()
                 .checkLocalId(parent.getCheckLocalId() + (childId != null && !childId.isBlank() ? "." + childId : ""))
-                .type(CheckType.valueOf(childNode.path("type").asText().trim().toUpperCase()))
+                .type(CheckType.valueOf(childNode.path("type").asText().trim().toUpperCase(Locale.ROOT)))
                 .dimension(enumOr(childNode, "dimension", PiqiDimension.class, parent.getDimension()))
                 .severityOverride(enumOr(childNode, "severityOverride", Severity.class, parent.getSeverityOverride()))
                 .parametersJson(parameters != null ? writeJson(parameters) : null)
@@ -206,7 +204,7 @@ public class RubricCheckTestService {
             return fallback;
         }
         try {
-            return Enum.valueOf(type, node.get(field).asText().trim().toUpperCase());
+            return Enum.valueOf(type, node.get(field).asText().trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return fallback;
         }

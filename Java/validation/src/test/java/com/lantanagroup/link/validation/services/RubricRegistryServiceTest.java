@@ -1,6 +1,7 @@
 package com.lantanagroup.link.validation.services;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lantanagroup.link.validation.records.RubricSavePrecondition;
 import com.lantanagroup.link.validation.configs.PipelineRubricConfig;
 import com.lantanagroup.link.validation.configs.RubricDryRunConfig;
 import com.lantanagroup.link.validation.entities.Rubric;
@@ -128,6 +129,18 @@ class RubricRegistryServiceTest {
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8);
         return java.util.HexFormat.of().formatHex(
                 java.security.MessageDigest.getInstance("SHA-256").digest(json));
+    }
+
+    @Test
+    @DisplayName("register says whether it created the version or replaced a draft, so the API can answer 201 or 200")
+    void registerReportsCreatedOrReplaced() {
+        stubRubricUpsert();
+        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0")).thenReturn(Optional.empty());
+        when(versionRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
+        assertThat(service().register(payloadWithCheck("c1"), "qa", RubricSavePrecondition.NONE).created()).isTrue();
+
+        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0")).thenReturn(Optional.of(draftVersion()));
+        assertThat(service().register(payloadWithCheck("c2"), "qa", RubricSavePrecondition.NONE).created()).isFalse();
     }
 
     @Test

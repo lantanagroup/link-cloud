@@ -31,14 +31,23 @@ class StartupWarmupTest {
     private final FhirValidator rubricValidator = mock(FhirValidator.class);
     private final IFhirPath fhirPath = mock(IFhirPath.class);
 
-    private final MessageListenerContainer heldBack = container(false, false);
+    private final MessageListenerContainer heldBack =
+            container(false, false, "org.springframework.kafka.KafkaListenerEndpointContainer#0");
     private final MessageListenerContainer alreadyRunning = container(true, true);
+    // Built by the retry-topic configuration with auto-start off on purpose (KafkaConfig.validationRetryTopics).
+    private final MessageListenerContainer deadLetter =
+            container(false, false, "org.springframework.kafka.KafkaListenerEndpointContainer#0-Error");
     @SuppressWarnings("unchecked")
     private final ConcurrentMessageListenerContainer<String, ShadowCompareEvent> shadow =
             mock(ConcurrentMessageListenerContainer.class);
 
     private static MessageListenerContainer container(boolean autoStartup, boolean running) {
+        return container(autoStartup, running, null);
+    }
+
+    private static MessageListenerContainer container(boolean autoStartup, boolean running, String id) {
         MessageListenerContainer container = mock(MessageListenerContainer.class);
+        when(container.getListenerId()).thenReturn(id);
         when(container.isAutoStartup()).thenReturn(autoStartup);
         when(container.isRunning()).thenReturn(running);
         return container;
@@ -52,7 +61,7 @@ class StartupWarmupTest {
     }
 
     private StartupWarmup warmup(boolean bridge, boolean shadowEnabled, boolean parallel, ThreadPoolTaskExecutor pool) {
-        when(registry.getListenerContainers()).thenReturn(List.of(heldBack, alreadyRunning));
+        when(registry.getListenerContainers()).thenReturn(List.of(heldBack, alreadyRunning, deadLetter));
         when(shadow.isAutoStartup()).thenReturn(false);
         when(shadow.isRunning()).thenReturn(false);
         when(shadowProvider.getIfAvailable()).thenReturn(shadow);
@@ -74,6 +83,26 @@ class StartupWarmupTest {
         order.verify(heldBack).start();
         verify(shadow).start();
         verify(alreadyRunning, never()).start();
+    }
+
+    @Test
+    void leavesTheDeadLetterContainerStopped() {
+        warmup().warmThenStartListeners();
+
+        verify(heldBack).start();
+        verify(deadLetter, never()).start();
+    }
+
+    @Test
+    void recognisesDeadLetterContainersByTheirIdSuffix() {
+        MessageListenerContainer retry =
+                container(false, false, "org.springframework.kafka.KafkaListenerEndpointContainer#0-Retry");
+        MessageListenerContainer unnamed = container(false, false);
+
+        org.junit.jupiter.api.Assertions.assertTrue(StartupWarmup.isDeadLetterContainer(deadLetter));
+        org.junit.jupiter.api.Assertions.assertFalse(StartupWarmup.isDeadLetterContainer(retry));
+        org.junit.jupiter.api.Assertions.assertFalse(StartupWarmup.isDeadLetterContainer(heldBack));
+        org.junit.jupiter.api.Assertions.assertFalse(StartupWarmup.isDeadLetterContainer(unnamed));
     }
 
     @Test

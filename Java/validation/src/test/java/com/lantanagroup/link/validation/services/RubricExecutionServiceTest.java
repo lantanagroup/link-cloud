@@ -176,6 +176,23 @@ class RubricExecutionServiceTest {
     }
 
     @Test
+    @DisplayName("a check that throws in a context with no resource is still a check-execution-error finding, not an NPE")
+    void executorFailureWithoutResource() {
+        RubricCheck c = check(true);
+        CheckExecutor executor = mock(CheckExecutor.class);
+        when(executor.execute(any(), any())).thenThrow(new RuntimeException("boom"));
+        when(registry.get(CheckType.FHIRPATH)).thenReturn(executor);
+
+        var runs = service.runChecks(List.of(c), service.newContext(null, "corr"));
+
+        assertThat(runs).hasSize(1);
+        assertThat(runs.get(0).findings()).singleElement().satisfies(f -> {
+            assertThat(f.raw().getCode()).isEqualTo("check-execution-error");
+            assertThat(f.raw().getLocation()).isNull();
+        });
+    }
+
+    @Test
     @DisplayName("the originating check_id is stamped onto findings the executor returns (real FK, not the local id)")
     void stampsRealCheckIdOntoFindings() throws Exception {
         RubricCheck c = check(true);

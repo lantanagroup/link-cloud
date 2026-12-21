@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.services.execution.executors;
 
+import java.util.Locale;
 import ca.uhn.fhir.validation.FhirValidator;
 import ca.uhn.fhir.validation.SingleValidationMessage;
 import ca.uhn.fhir.validation.ValidationOptions;
@@ -137,7 +138,7 @@ public class FhirConformanceCheckExecutor implements CheckExecutor {
 
     private static boolean isTerminologyMessage(SingleValidationMessage msg) {
         String messageId = msg.getMessageId();
-        return messageId != null && messageId.toLowerCase().contains("terminology");
+        return messageId != null && messageId.toLowerCase(Locale.ROOT).contains("terminology");
     }
 
     /**
