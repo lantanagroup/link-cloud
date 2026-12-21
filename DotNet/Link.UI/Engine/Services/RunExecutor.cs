@@ -92,6 +92,7 @@ internal sealed class RunExecutor
     private readonly string _operationOutcomeExpectationSource;
     private readonly ILogger _logger;
     private readonly ILivePatientEventInjector _liveInjector;
+    private readonly SharedEhrWorkRegistry _sharedEhrWork = new();
     private readonly IReadOnlyList<(string Name, string Url)> _monitoredServiceHealthUrls;
     private readonly TimeSpan _serviceHealthInterval;
     private readonly TimeSpan _serviceOutageThreshold;
@@ -257,6 +258,100 @@ internal sealed class RunExecutor
         var removedFhir = false;
         var removedService = false;
         var serviceKeptUnowned = false;
+        var provisioningScope = new LiveProvisioningScope();
+        LiveProvisioningDrainResult? successDrain = null;
+        var runScopeReleased = 0;
+
+        void NoteLiveProvisioningDeferred(string notice)
+        {
+            _logger.LogWarning(
+                "{Notice} Run {RunId}.",
+                notice,
+                state.RunId);
+            output.WriteLine(notice);
+        }
+
+        // The run token is often already cancelled by the time the scope is released.
+        // Deferred expunge still has to finish; the caller's token must not abandon it.
+        async Task ExpungeDeferredPathsAsync(IReadOnlyList<string> paths, CancellationToken expungeToken)
+        {
+            if (paths.Count == 0)
+                return;
+
+            var loader = state.FhirDataLoader;
+            if (loader is null)
+            {
+                output.WriteLine(
+                    $"WARNING: {paths.Count} FHIR resource(s) still need expunge, and this run has no FHIR loader.");
+                return;
+            }
+
+            try
+            {
+                var purge = await loader.DeleteResourcesWithExpungeAsync(paths, expungeToken);
+                if (purge.Failed > 0)
+                {
+                    output.WriteLine(
+                        $"WARNING: {purge.Failed} deferred FHIR expunge(s) failed. {string.Join("; ", purge.Failures)}");
+                }
+                else
+                {
+                    output.WriteLine($"Expunged {purge.Succeeded} FHIR resource(s) another run had left behind.");
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Deferred FHIR expunge failed for run {RunId}.", state.RunId);
+                output.WriteLine("WARNING: Deferred FHIR expunge failed: " + ex.Message);
+            }
+        }
+
+        // Release, mock-organization cleanup, session close, and disposal of the
+        // run provider. Inline on a finished drain. After a timeout, the last
+        // provisioning call runs this once it has left the run-scoped services.
+        async Task ReleaseOwnedRunScopeAsync()
+        {
+            if (Interlocked.Exchange(ref runScopeReleased, 1) != 0)
+                return;
+
+            var deferred = _sharedEhrWork.Release(state.RunId);
+            await ExpungeDeferredPathsAsync(deferred, CancellationToken.None);
+
+            var organizationId = AllocatedOrganizationId(state);
+            if (cleanupMockDmrpEntries &&
+                mockDmrpClientForCleanup != null &&
+                !string.IsNullOrWhiteSpace(organizationId))
+            {
+                try
+                {
+                    await DeleteMockDmrpEntriesAsync(
+                        mockDmrpClientForCleanup,
+                        organizationId,
+                        CancellationToken.None);
+
+                    output.WriteLine(
+                        $"MockDmrpApi enrollment cleanup complete for NHSN Organization ID " +
+                        $"'{organizationId}'.");
+                }
+                catch (Exception ex)
+                {
+                    // Cleanup failure should not replace the actual run failure/result.
+                    _logger.LogWarning(
+                        ex,
+                        "Failed to clean up MockDmrpApi entries for NHSN Organization ID {NhsnOrganizationId}",
+                        organizationId.SanitizeForLog());
+
+                    output.WriteLine(
+                        $"WARNING: MockDmrpApi cleanup failed for " +
+                        $"'{organizationId}': {ex.Message}");
+                }
+            }
+
+            if (state.Options.IsLiveSimulation)
+                _liveInjector.CloseSession(state.RunId);
+
+            runServices?.Dispose();
+        }
 
         state.Status = AutomationRunStatus.Running;
         state.StartedAt = DateTimeOffset.UtcNow;
@@ -268,6 +363,11 @@ internal sealed class RunExecutor
 
         try
         {
+            _sharedEhrWork.Begin(
+                state.RunId,
+                EhrEndpointIdentity.From(ConfigFor(state.Options.EhrSystemName)),
+                AllocatedOrganizationId(state));
+
             var scenarioConfig = ScenarioConfigBuilder.Build(state.Scenario, state.Options);
 
             // Fail early when a required dependency is already unavailable.
@@ -302,11 +402,13 @@ internal sealed class RunExecutor
                     scenarioConfig.MaxPollingDurationMinutes = Math.Max(scenarioConfig.MaxPollingDurationMinutes, closeMinutes + 30);
             }
 
-            var services = runServices = BuildRunServiceProvider(output);
+            var services = runServices = BuildRunServiceProvider(output, ConfigFor(state.Options.EhrSystemName));
 
             var lokiScraper = services.GetRequiredService<LokiScraper>();
             var fhirDataLoader = services.GetRequiredService<FhirDataLoader>();
             state.FhirDataLoader = fhirDataLoader;
+            if (!string.IsNullOrWhiteSpace(state.Options.EhrSystemName))
+                output.WriteLine($"EHR system: {state.Options.EhrSystemName}");
             fhirDataLoader.UseOperationContext(new FhirOperationContext
             {
                 RunId = state.RunId.ToString("D"),
@@ -451,6 +553,25 @@ internal sealed class RunExecutor
             importedPatients.AddRange(await _importedBundleResolver.ResolveAsync(
                 state.Options.ImportedPatientBundles,
                 state.RunCancellation.Token));
+            if (importedPatients.Count > 0)
+            {
+                var runTag = ImportedResourceRunScope.RunTag(state.RunId);
+                var scopedBundle = false;
+                foreach (var imported in importedPatients)
+                {
+                    if (imported.Source == ImportedPatientSource.Bundle && !string.IsNullOrWhiteSpace(imported.BundleJson))
+                        scopedBundle = true;
+                    _sharedEhrWork.Claim(
+                        state.RunId,
+                        ImportedResourceRunScope.Isolate(imported, runTag, fhirDataLoader.FhirServerBase.AbsoluteUri));
+                }
+
+                if (scopedBundle)
+                {
+                    output.WriteLine(
+                        $"Imported FHIR ids for this run use tag '{runTag}' so they stay separate from another run on the same EHR.");
+                }
+            }
 
             if (profiles.Count == 0 && importedPatients.Count == 0)
             {
@@ -480,6 +601,9 @@ internal sealed class RunExecutor
             {
                 output.WriteLine($"Pre-loading {importedPatients.Count} imported patient(s) (report period [{scenarioConfig.StartDate} ? {scenarioConfig.EndDate}])...");
                 await ImportedPatientLoader.LoadAllAsync(fhirDataLoader, importedPatients, output, state.RunCancellation.Token);
+                _sharedEhrWork.Claim(
+                    state.RunId,
+                    importedPatients.SelectMany(ImportedResourceRunScope.ResourcePaths));
 
                 var (impStart, impEnd) = ImportedPatientLoader.ComputeEncounterDateRange(importedPatients);
                 if (impStart.HasValue || impEnd.HasValue)
@@ -952,6 +1076,7 @@ internal sealed class RunExecutor
                         measureIds,
                         scenarioConfig,
                         patientIds,
+                        ParallelRunSafety.PatientIdsAfterIsolate(importedPatients),
                         profilesAlignedToPatientIds ?? generationManifest?.Profiles ?? state.Options.PatientProfiles,
                         generationManifest,
                         fhirDataLoader,
@@ -1688,42 +1813,157 @@ internal sealed class RunExecutor
             removedService = RunCleanupGate.ShouldDeleteServiceData(
                 scenarioConfig.CleanupServiceData, succeeded: true, ownsFacility);
             serviceKeptUnowned = scenarioConfig.CleanupServiceData && !ownsFacility;
-            cleanupAttempted = true;
-            if (removedFhir || removedService)
-            {
-                await RunCleanupHelper.CleanupAfterRunAsync(
-                    new TestScenarioConfig
-                    {
-                        CleanupServiceData = removedService,
-                        CleanupFhirData = removedFhir
-                    },
-                    services.GetRequiredService<IFacilityServiceClient>(),
-                    services.GetRequiredService<INormalizationServiceClient>(),
-                    services.GetRequiredService<IDataAcquisitionServiceClient>(),
-                    services.GetRequiredService<IQueryDispatchServiceClient>(),
-                    services.GetRequiredService<IReportServiceClient>(),
-                    fhirDataLoader,
-                    output,
-                    facilityId,
-                    reportId,
-                    runSucceeded: true,
-                    services.GetRequiredService<ICensusServiceClient>(),
-                    cancellationToken);
-            }
-
-            var retentionNotice = RunCleanupGate.SuccessNotice(removedFhir, removedService, serviceKeptUnowned);
+            successDrain = await DrainLiveProvisioningAsync(state.RunId, state.RunCancellation.Token);
             lock (state.Sync)
             {
                 if (state.CancelRequested || state.Status == AutomationRunStatus.Cancelled)
                     throw new OperationCanceledException("Run was cancelled.");
-                state.Status = AutomationRunStatus.Succeeded;
-                state.FinishedAt = DateTimeOffset.UtcNow;
-                state.RetentionNotice = retentionNotice;
             }
-            await callbacks.BroadcastStatus();
-            output.WriteLine("Run completed successfully.");
-            if (!string.IsNullOrWhiteSpace(retentionNotice))
-                output.WriteLine(retentionNotice);
+
+            if (successDrain == LiveProvisioningDrainResult.TimedOut)
+            {
+                lock (state.Sync)
+                {
+                    if (state.CancelRequested || state.Status == AutomationRunStatus.Cancelled)
+                        throw new OperationCanceledException("Run was cancelled.");
+                    state.Status = AutomationRunStatus.Succeeded;
+                    state.FinishedAt = DateTimeOffset.UtcNow;
+                    // Do not claim the expunge already happened. The notice is replaced
+                    // when the deferred cleanup actually finishes.
+                    state.RetentionNotice = LiveProvisioningDrain.DeferredNotice;
+                }
+
+                await callbacks.BroadcastStatus();
+                output.WriteLine("Run completed successfully.");
+            }
+
+            await provisioningScope.AfterSuccessDrainAsync(
+                successDrain.Value,
+                MarkSucceededAfterCleanupAsync,
+                DeferredSuccessCleanupAsync,
+                work => DeferRunScopeAsync(state.RunId, work),
+                () => NoteLiveProvisioningDeferred(LiveProvisioningDrain.DeferredNotice));
+
+            async Task MarkSucceededAfterCleanupAsync()
+            {
+                var retentionNotice = await RemoveSucceededRunDataAsync();
+                lock (state.Sync)
+                {
+                    if (state.CancelRequested || state.Status == AutomationRunStatus.Cancelled)
+                        throw new OperationCanceledException("Run was cancelled.");
+                    state.Status = AutomationRunStatus.Succeeded;
+                    state.FinishedAt = DateTimeOffset.UtcNow;
+                    state.RetentionNotice = retentionNotice;
+                }
+
+                await callbacks.BroadcastStatus();
+                output.WriteLine("Run completed successfully.");
+                if (!string.IsNullOrWhiteSpace(retentionNotice))
+                    output.WriteLine(retentionNotice);
+            }
+
+            async Task DeferredSuccessCleanupAsync()
+            {
+                try
+                {
+                    var retentionNotice = await RemoveSucceededRunDataAsync();
+                    lock (state.Sync)
+                        state.RetentionNotice = retentionNotice;
+                    if (!string.IsNullOrWhiteSpace(retentionNotice))
+                        output.WriteLine(retentionNotice);
+                    await callbacks.BroadcastStatus();
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Deferred cleanup failed for run {RunId}.", state.RunId);
+                    output.WriteLine(
+                        "WARNING: Cleanup did not finish after live provisioning stopped: " + ex.Message);
+                    lock (state.Sync)
+                        state.RetentionNotice = "Cleanup did not finish after live provisioning stopped.";
+                    try
+                    {
+                        await callbacks.BroadcastStatus();
+                    }
+                    catch (Exception broadcastEx)
+                    {
+                        _logger.LogWarning(
+                            broadcastEx,
+                            "Could not publish the deferred cleanup failure for run {RunId}.",
+                            state.RunId);
+                    }
+                }
+                finally
+                {
+                    await ReleaseOwnedRunScopeAsync();
+                }
+            }
+
+            async Task<string?> RemoveSucceededRunDataAsync()
+            {
+                var mappingsKeptForOtherRun = false;
+                var reservation = _sharedEhrWork.ReserveCleanup(
+                    state.RunId,
+                    removedFhir ? fhirDataLoader.CreatedResourcePaths : [],
+                    facilityId,
+                    cleaningPaths: removedFhir,
+                    cleaningFacility: removedService);
+                if (removedFhir)
+                {
+                    var safe = new HashSet<string>(reservation.SafePaths, StringComparer.Ordinal);
+                    var created = fhirDataLoader.CreatedResourcePaths.ToArray();
+                    var heldBack = created.Where(path => !safe.Contains(path)).ToArray();
+                    if (heldBack.Length > 0)
+                        _sharedEhrWork.DeferExpunge(state.RunId, heldBack);
+                    var forgotten = fhirDataLoader.ForgetCreatedResources(heldBack);
+                    if (forgotten > 0)
+                    {
+                        output.WriteLine(
+                            $"Kept {forgotten} FHIR resource(s) that another run on this EHR is still using.");
+                    }
+
+                    var due = _sharedEhrWork.TakeDeferredExpunge(state.RunId);
+                    await ExpungeDeferredPathsAsync(due, CancellationToken.None);
+                }
+
+                if (removedService && reservation.FacilityHeldByAnotherRun)
+                {
+                    removedService = false;
+                    mappingsKeptForOtherRun = true;
+                    output.WriteLine("Kept service data and mappings because another run is still using this facility.");
+                }
+
+                cleanupAttempted = true;
+                if (removedFhir || removedService)
+                {
+                    await RunCleanupHelper.CleanupAfterRunAsync(
+                        new TestScenarioConfig
+                        {
+                            CleanupServiceData = removedService,
+                            CleanupFhirData = removedFhir
+                        },
+                        services.GetRequiredService<IFacilityServiceClient>(),
+                        services.GetRequiredService<INormalizationServiceClient>(),
+                        services.GetRequiredService<IDataAcquisitionServiceClient>(),
+                        services.GetRequiredService<IQueryDispatchServiceClient>(),
+                        services.GetRequiredService<IReportServiceClient>(),
+                        fhirDataLoader,
+                        output,
+                        facilityId,
+                        reportId,
+                        runSucceeded: true,
+                        services.GetRequiredService<ICensusServiceClient>(),
+                        cancellationToken);
+                }
+
+                var retentionNotice = RunCleanupGate.SuccessNotice(removedFhir, removedService, serviceKeptUnowned);
+                if (mappingsKeptForOtherRun)
+                {
+                    const string kept = "Service data and mappings were kept because another run is still using this facility.";
+                    retentionNotice = string.IsNullOrWhiteSpace(retentionNotice) ? kept : retentionNotice + " " + kept;
+                }
+
+                return retentionNotice;
+            }
         }
         catch (OperationCanceledException) when (state.CancelRequested || state.Status == AutomationRunStatus.Cancelled)
         {
@@ -1749,23 +1989,38 @@ internal sealed class RunExecutor
         {
             var operationFailures = OperationFailedException.Collect(ex);
             bool cancelledAfterFault;
+            var handedOff = provisioningScope.IsClosed;
             lock (state.Sync)
             {
                 cancelledAfterFault = state.CancelRequested || state.Status == AutomationRunStatus.Cancelled;
-                if (!cancelledAfterFault)
+                if (!cancelledAfterFault && !handedOff)
                 {
                     state.Status = AutomationRunStatus.Failed;
                     state.Error = operationFailures.Count > 0
                         ? operationFailures[0].OneLineSummary
                         : ex.Message;
                     state.FinishedAt = DateTimeOffset.UtcNow;
+                    // The timeout path sets this before the handoff. A throw before
+                    // the scope closes must not claim cleanup will still run.
+                    if (state.RetentionNotice == LiveProvisioningDrain.DeferredNotice)
+                        state.RetentionNotice = null;
                 }
 
-                if (!cleanupAttempted)
+                if (!cleanupAttempted && !handedOff)
                 {
                     state.RetentionNotice ??= RunCleanupGate.DataKeptNotice(
                         state.Options.CleanupFhirData, state.Options.CleanupServiceData);
                 }
+            }
+
+            if (handedOff && !cancelledAfterFault)
+            {
+                // Status is already Succeeded. The in-flight call owns cleanup and release.
+                _logger.LogWarning(
+                    ex,
+                    "Run {RunId} already handed cleanup to the in-flight provisioning call.",
+                    state.RunId);
+                return;
             }
 
             if (cancelledAfterFault)
@@ -1792,43 +2047,47 @@ internal sealed class RunExecutor
         }
         finally
         {
-            var organizationId = AllocatedOrganizationId(state);
-            if (cleanupMockDmrpEntries &&
-                mockDmrpClientForCleanup != null &&
-                !string.IsNullOrWhiteSpace(organizationId))
-            {
-                try
+            await provisioningScope.FinishAsync(
+                () => DrainLiveProvisioningAsync(state.RunId, state.RunCancellation.Token),
+                ReleaseOwnedRunScopeAsync,
+                async () =>
                 {
-                    await DeleteMockDmrpEntriesAsync(
-                        mockDmrpClientForCleanup,
-                        organizationId,
-                        CancellationToken.None);
-
-                    output.WriteLine(
-                        $"MockDmrpApi enrollment cleanup complete for NHSN Organization ID " +
-                        $"'{organizationId}'.");
-                }
-                catch (Exception ex)
-                {
-                    // Cleanup failure should not replace the actual run failure/result.
-                    _logger.LogWarning(
-                        ex,
-                        "Failed to clean up MockDmrpApi entries for NHSN Organization ID {NhsnOrganizationId}",
-                        organizationId.SanitizeForLog());
-
-                    output.WriteLine(
-                        $"WARNING: MockDmrpApi cleanup failed for " +
-                        $"'{organizationId}': {ex.Message}");
-                }
-            }
-
-            if (state.Options.IsLiveSimulation)
-                _liveInjector.CloseSession(state.RunId);
-
-            runServices?.Dispose();
+                    try
+                    {
+                        await ReleaseOwnedRunScopeAsync();
+                    }
+                    catch (Exception ex)
+                    {
+                        // The provisioning call is unwinding. A release failure stays here.
+                        _logger.LogWarning(ex, "Deferred release failed for run {RunId}.", state.RunId);
+                    }
+                },
+                work => DeferRunScopeAsync(state.RunId, work),
+                () => NoteLiveProvisioningDeferred(LiveProvisioningDrain.DeferredReleaseNotice));
         }
     }
 
+    private async Task<LiveProvisioningDrainResult> DrainLiveProvisioningAsync(Guid runId, CancellationToken cancellationToken)
+    {
+        // A test double may return a null task. Nothing is in flight in that case.
+        var pending = _liveInjector.DrainProvisioningAsync(runId, cancellationToken);
+        if (pending == null)
+            return LiveProvisioningDrainResult.Completed;
+        return await pending;
+    }
+
+    private async Task DeferRunScopeAsync(Guid runId, Func<Task> work)
+    {
+        // The callback runs on the provisioning request. Keep this run's scope
+        // so cleanup uses the system token for the initiator, not that request's cookie.
+        var scoped = BackgroundServiceCallScope.Preserve(work);
+        // A test double may return a null task. Run the work here so it is not dropped.
+        var pending = _liveInjector.DeferUntilProvisioningStopsAsync(runId, scoped);
+        if (pending == null)
+            await scoped();
+        else
+            await pending;
+    }
 
     private async Task ValidateRequiredServicesAsync(
         IAutomationOutput output,
@@ -2513,6 +2772,7 @@ internal sealed class RunExecutor
         IReadOnlyList<string> measureIds,
         TestScenarioConfig scenarioConfig,
         IReadOnlyList<string> patientIds,
+        IReadOnlyList<string> isolatedImportedPatientIds,
         IReadOnlyList<PatientProfile>? profiles,
         GenerationManifest? generationManifest,
         FhirDataLoader fhirDataLoader,
@@ -2544,17 +2804,10 @@ internal sealed class RunExecutor
             state.LiveWindowEndUtc = windowEnd;
         }
 
-        var importedIds = state.Options.ImportedPatientIds
-            .Concat(state.Options.ImportedPatientBundles)
-            .Select(p => p.PatientId)
-            .Where(id => !string.IsNullOrWhiteSpace(id))
-            .Select(id => id!.Trim())
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
         var expectedFromManifest = generationManifest?.ExpectedSubmittedPatientIds()
             .ToHashSet(StringComparer.Ordinal);
-        var seeds = LivePatientPoolBuilder.Build(patientIds, profiles, importedIds, expectedFromManifest);
+        var seeds = LivePatientPoolBuilder.Build(
+            patientIds, profiles, isolatedImportedPatientIds, expectedFromManifest);
         var censusPublisher = new LiveCensusPublisher(reportHelper, facilityId, reportTrackingId, output);
         var liveShape = (profiles ?? []).FirstOrDefault(p => p.IsExpectedToBeSubmitted(state.Options.SelectedMeasures))
             ?? (profiles ?? []).FirstOrDefault();
@@ -2575,7 +2828,15 @@ internal sealed class RunExecutor
                 _generatedTemplateCache,
                 liveShape,
                 state.Options.MeasureBundleJsons,
-                _orchestrator);
+                _orchestrator,
+                imported =>
+                {
+                    var paths = ImportedResourceRunScope.Isolate(
+                        imported,
+                        ImportedResourceRunScope.RunTag(state.RunId),
+                        fhirDataLoader.FhirServerBase.AbsoluteUri);
+                    _sharedEhrWork.Claim(state.RunId, paths);
+                });
         _liveInjector.OpenSession(
             state.RunId,
             windowStart,
@@ -2583,7 +2844,8 @@ internal sealed class RunExecutor
             generatedPatientIds: patientIds,
             censusPublisher: censusPublisher,
             poolSeeds: seeds,
-            patientProvisioner: patientProvisioner);
+            patientProvisioner: patientProvisioner,
+            runCancellation: state.RunCancellation.Token);
 
         output.WriteLine(
             $"Live pool: {seeds.Count} patient(s), {seeds.Count(s => s.Origin == LivePatientOrigin.Import)} imported, {seeds.Count(s => s.ExpectedInReport == true)} expected in report.");
@@ -2837,11 +3099,17 @@ internal sealed class RunExecutor
         };
     }
 
-    private ServiceProvider BuildRunServiceProvider(IAutomationOutput output)
+    private AutomationConfig ConfigFor(string? ehrSystemName)
+    {
+        var catalog = _hostServices.GetService<EhrSystemCatalog>();
+        return catalog is null ? _automationConfig : catalog.Overlay(_automationConfig, ehrSystemName);
+    }
+
+    private ServiceProvider BuildRunServiceProvider(IAutomationOutput output, AutomationConfig runConfig)
     {
         var services = new ServiceCollection();
 
-        services.AddSingleton(_automationConfig);
+        services.AddSingleton(runConfig);
         services.AddSingleton(output);
 
         // Forward host-level configuration into the per-run container
