@@ -17,6 +17,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -103,7 +104,7 @@ class RubricControllerSecurityTest {
             when(checkTests.test(any(), any())).thenReturn(new CheckTestResultDto(null, List.of(),
                     new CheckTestResultDto.CheckCounts(1, 0, 0, 0, 0, 1)));
             mockMvc.perform(post(BASE + "/$test-checks")
-                            .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(TEST_CHECKS))
+                            .contentType(MediaType.APPLICATION_JSON).content(TEST_CHECKS))
                     .andExpect(status().isOk());
         }
 
@@ -120,12 +121,12 @@ class RubricControllerSecurityTest {
             mockMvc.perform(get(BASE + "/$settings")).andExpect(status().isForbidden());
             mockMvc.perform(get(BASE + "/$samples")).andExpect(status().isForbidden());
             mockMvc.perform(post(BASE + "/$search")
-                            .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content("{}"))
+                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
                     .andExpect(status().isForbidden());
             mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0")).andExpect(status().isForbidden());
             mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0/$validate-id-semver")).andExpect(status().isForbidden());
             mockMvc.perform(post(BASE + "/$test-checks")
-                            .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(TEST_CHECKS))
+                            .contentType(MediaType.APPLICATION_JSON).content(TEST_CHECKS))
                     .andExpect(status().isForbidden());
             mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$publish")).andExpect(status().isForbidden());
             mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$retire")).andExpect(status().isForbidden());

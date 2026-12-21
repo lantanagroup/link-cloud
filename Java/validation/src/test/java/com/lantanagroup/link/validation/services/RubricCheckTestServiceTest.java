@@ -13,6 +13,7 @@ import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionException;
+import com.lantanagroup.link.validation.exceptions.RubricSampleUnavailableException;
 import com.lantanagroup.link.validation.models.CheckDto;
 import com.lantanagroup.link.validation.models.CheckTestResultDto;
 import com.lantanagroup.link.validation.models.CheckTestResultDto.CheckResult;
@@ -49,6 +50,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
@@ -483,7 +485,7 @@ class RubricCheckTestServiceTest {
         private List<String> errorsFor(List<CheckDto> checks) {
             // a sample that cannot be used: had anything been run, the test would fail on it instead
             RubricCheckTestService service = service("not json");
-            Throwable thrown = org.assertj.core.api.Assertions.catchThrowable(() -> service.test(checks, null));
+            Throwable thrown = catchThrowable(() -> service.test(checks, null));
             assertThat(thrown).isInstanceOf(InvalidRubricDefinitionException.class).hasMessage("Invalid checks");
             verify(custom, never()).execute(any(), any());
             return ((InvalidRubricDefinitionException) thrown).getErrors();
@@ -573,7 +575,7 @@ class RubricCheckTestServiceTest {
         @DisplayName("when it is not available, the test cannot run: a server problem")
         void unavailable() {
             RubricSampleService samples = mock(RubricSampleService.class);
-            when(samples.get()).thenThrow(new com.lantanagroup.link.validation.exceptions.RubricSampleUnavailableException());
+            when(samples.get()).thenThrow(new RubricSampleUnavailableException());
             RubricCheckTestService service = new RubricCheckTestService(
                     definitionValidator, executionService, samples, FHIR_CONTEXT, objectMapper);
 
@@ -599,7 +601,8 @@ class RubricCheckTestServiceTest {
         @Test
         @DisplayName("the bundled sample parses and checks run against it")
         void bundledSample() {
-            RubricSampleService samples = new RubricSampleService(objectMapper, "", RubricSampleService.DEFAULT_MAX_BYTES);
+            RubricSampleService samples = new RubricSampleService(objectMapper, "", RubricSampleService.DEFAULT_MAX_BYTES,
+                    RubricSampleServiceTest.DEFAULT_SAMPLE);
             RubricCheckTestService service = new RubricCheckTestService(
                     definitionValidator, executionService, samples, FHIR_CONTEXT, objectMapper);
 

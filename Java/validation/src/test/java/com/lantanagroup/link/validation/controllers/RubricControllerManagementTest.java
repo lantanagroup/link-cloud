@@ -3,6 +3,7 @@ package com.lantanagroup.link.validation.controllers;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
+import com.lantanagroup.link.shared.http.ApiProblems;
 import com.lantanagroup.link.validation.entities.Rubric;
 import com.lantanagroup.link.validation.entities.RubricVersion;
 import com.lantanagroup.link.validation.enums.RubricVersionStatus;
@@ -50,7 +51,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -69,6 +72,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -173,7 +177,7 @@ class RubricControllerManagementTest {
     }
 
     private static Map<RubricVersionStatus, Long> statusCounts(long draft, long published, long retired) {
-        Map<RubricVersionStatus, Long> counts = new java.util.EnumMap<>(RubricVersionStatus.class);
+        Map<RubricVersionStatus, Long> counts = new EnumMap<>(RubricVersionStatus.class);
         counts.put(RubricVersionStatus.DRAFT, draft);
         counts.put(RubricVersionStatus.PUBLISHED, published);
         counts.put(RubricVersionStatus.RETIRED, retired);
@@ -569,7 +573,7 @@ class RubricControllerManagementTest {
         void writtenAsStored() throws Exception {
             sampleIs(BUNDLE);
 
-            String body = read(null).getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+            String body = read(null).getResponse().getContentAsString(StandardCharsets.UTF_8);
 
             assertThat(body).contains("\"data\":" + BUNDLE);
         }
@@ -582,8 +586,8 @@ class RubricControllerManagementTest {
 
             MvcResult result = read(null);
 
-            assertThat(result.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8)).contains(pretty);
-            assertThat(new com.fasterxml.jackson.databind.ObjectMapper()
+            assertThat(result.getResponse().getContentAsString(StandardCharsets.UTF_8)).contains(pretty);
+            assertThat(new ObjectMapper()
                     .readTree(result.getResponse().getContentAsString()).path("data").path("total").asInt(-1)).isZero();
         }
 
@@ -602,7 +606,7 @@ class RubricControllerManagementTest {
 
             read(null);
 
-            org.mockito.Mockito.verifyNoInteractions(registry);
+            verifyNoInteractions(registry);
         }
 
         @Test
@@ -683,8 +687,7 @@ class RubricControllerManagementTest {
             sampleIs(BUNDLE);
 
             mockMvc.perform(post(BASE + "/$samples")).andExpect(status().is4xxClientError());
-            mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-                    .delete(BASE + "/$samples")).andExpect(status().is4xxClientError());
+            mockMvc.perform(delete(BASE + "/$samples")).andExpect(status().is4xxClientError());
         }
     }
 
@@ -1403,7 +1406,7 @@ class RubricControllerManagementTest {
             mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).content(ONE_CHECK))
                     .andExpect(status().isInternalServerError())
                     .andExpect(jsonPath("$.status").value(500))
-                    .andExpect(jsonPath("$.detail").value(com.lantanagroup.link.shared.http.ApiProblems.SERVER_ERROR_DETAIL));
+                    .andExpect(jsonPath("$.detail").value(ApiProblems.SERVER_ERROR_DETAIL));
         }
 
         @Test

@@ -177,6 +177,9 @@ link:
     # the service. Read once, when the service starts. Empty: use the bundled sample. A file that cannot be used is
     # reported in the log and the bundled sample is used instead.
     sample-path: ''
+    # The bundled sample: a file on the service's classpath (src/main/resources), served when sample-path is empty or
+    # cannot be used. Required: the service does not start without it.
+    sample-default: sample-bundle.json
     # The largest sample, in bytes, the sample endpoint sends: 10 MB. A larger one, configured or bundled, is refused
     # with a 503 that gives its size and the limit. It is checked when the service starts, before the file is read.
     sample-max-bytes: 10485760

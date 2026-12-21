@@ -1,6 +1,7 @@
 package com.lantanagroup.link.validation.services;
 
 import ca.uhn.fhir.context.FhirContext;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lantanagroup.link.validation.configs.RubricDryRunConfig;
 import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
@@ -154,7 +155,7 @@ class RubricSettingsServiceTest {
     @Test
     @DisplayName("the response, as JSON, has the fields the contract lists and no others")
     void jsonShape() throws Exception {
-        var json = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(settings());
+        var json = new ObjectMapper().valueToTree(settings());
 
         assertThat(json.fieldNames()).toIterable().containsExactlyInAnyOrder("dryRunRequiredForPublish",
                 "pipelineRubricId", "pipelineEnabled", "pipelineShadowEnabled", "maxChecks", "maxPayloadBytes",

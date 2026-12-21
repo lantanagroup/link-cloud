@@ -11,6 +11,7 @@ import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.enums.Severity;
+import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionException;
 import com.lantanagroup.link.validation.exceptions.RubricSampleUnavailableException;
 import com.lantanagroup.link.validation.models.CheckDto;
 import com.lantanagroup.link.validation.models.CheckTestResultDto;
@@ -74,7 +75,7 @@ public class RubricCheckTestService {
     /**
      * Runs the enabled checks against the sample.
      *
-     * @throws com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionException when a check breaks a rule;
+     * @throws InvalidRubricDefinitionException when a check breaks a rule;
      *                                                                                      nothing is run then
      * @throws IllegalStateException when the sample is not available or is not FHIR, which is a server problem
      */

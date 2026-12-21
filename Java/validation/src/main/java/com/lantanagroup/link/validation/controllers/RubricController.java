@@ -271,7 +271,7 @@ public class RubricController {
 
     @Operation(summary = "The sample input rubric checks are tried against: a patient FHIR Bundle, returned as stored. "
             + "Loaded when the service starts, from link.rubric.sample-path when that is set, otherwise from the bundled "
-            + "sample")
+            + "sample that link.rubric.sample-default names")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "304", description = "If-None-Match holds the ETag of the sample as it is now, so the caller's copy is current"),

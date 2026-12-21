@@ -30,7 +30,8 @@ import java.nio.file.Path;
  * The sample input rubric checks are tried against: a patient FHIR Bundle, kept as the JSON text it was written as.
  *
  * <p>It is read once, when the service starts, from the file {@code link.rubric.sample-path} names or, when that is
- * not set, from the bundled {@value #DEFAULT_SAMPLE}. To change the sample, replace the file and restart. A file that
+ * not set, from the bundled sample: the file on the classpath that {@code link.rubric.sample-default} names, which has
+ * no default and must be set. To change the sample, replace the file and restart. A file that
  * is set but cannot be used is not left unanswered: the bundled sample is used instead, and a warning in the log says
  * which file failed and why, so the misconfiguration is not lost.
  *
@@ -47,9 +48,6 @@ import java.nio.file.Path;
  */
 @Service
 public class RubricSampleService {
-
-    /** The sample shipped inside the service, used when no path is set. */
-    public static final String DEFAULT_SAMPLE = "sample-bundle.json";
 
     /** The largest sample sent when {@code link.rubric.sample-max-bytes} is not set: 10 MB. */
     public static final long DEFAULT_MAX_BYTES = 10L * 1024 * 1024;
@@ -99,8 +97,18 @@ public class RubricSampleService {
     @Autowired
     public RubricSampleService(ObjectMapper objectMapper,
                                @Value("${link.rubric.sample-path:}") String samplePath,
-                               @Value("${link.rubric.sample-max-bytes:" + DEFAULT_MAX_BYTES + "}") long maxBytes) {
-        this(objectMapper, samplePath, maxBytes, new ClassPathResource(DEFAULT_SAMPLE));
+                               @Value("${link.rubric.sample-max-bytes:" + DEFAULT_MAX_BYTES + "}") long maxBytes,
+                               @Value("${link.rubric.sample-default}") String defaultSample) {
+        this(objectMapper, samplePath, maxBytes, bundled(defaultSample));
+    }
+
+    /** The bundled sample: the file on the classpath that {@code link.rubric.sample-default} names. */
+    private static Resource bundled(String defaultSample) {
+        if (defaultSample == null || defaultSample.isBlank()) {
+            // with no name there is no sample to fall back on; that is a mistake in the setting, not a choice
+            throw new IllegalArgumentException("link.rubric.sample-default must name the bundled sample file");
+        }
+        return new ClassPathResource(defaultSample.strip());
     }
 
     // the bundled sample as a parameter so a test can make it unusable, which the real one never is
