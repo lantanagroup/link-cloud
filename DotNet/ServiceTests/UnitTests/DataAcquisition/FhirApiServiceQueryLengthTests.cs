@@ -281,6 +281,72 @@ public class FhirApiServiceQueryLengthTests
         Assert.Equal(["Medication/med-1", "Medication/med-2"], log.ResourceAcquiredIds);
     }
 
+    [Fact]
+    public async Task ExecuteSearch_ReferenceGetSplitForLength_AddsANoteToUseSearchPost()
+    {
+        var log = CreateLog();
+
+        await CreateService(new LengthLimitedFhirServer())
+            .ExecuteSearch(log,
+                           ReferenceQuery(EpicLikeIds(100), FhirQueryType.Search),
+                           QueryConfiguration(),
+                           ResourceType.Medication);
+
+        var note = Assert.Single(log.Notes!, n => n.Contains("Use SearchPost"));
+        Assert.Contains("Medication GET search", note);
+    }
+
+    [Fact]
+    public async Task ExecuteSearch_ParameterGetSplitForLength_AddsANoteToUseSearchPost()
+    {
+        var encounters = EpicLikeIds(80)
+            .Select(id => $"Encounter/{id}")
+            .ToList();
+        var log = CreateLog();
+
+        await CreateService(new LengthLimitedFhirServer())
+            .ExecuteSearch(log,
+                           EncounterQuery(encounters, FhirQueryType.Search),
+                           QueryConfiguration(),
+                           ResourceType.Observation);
+
+        Assert.Single(log.Notes!, n => n.Contains("Use SearchPost"));
+    }
+
+    [Fact]
+    public async Task ExecuteSearch_SearchPostWithLongIds_AddsNoSearchPostNote()
+    {
+        var log = CreateLog();
+
+        await CreateService(new LengthLimitedFhirServer())
+            .ExecuteSearch(log,
+                           ReferenceQuery(EpicLikeIds(100), FhirQueryType.SearchPost),
+                           QueryConfiguration(),
+                           ResourceType.Medication);
+
+        Assert.DoesNotContain(log.Notes!, n => n.Contains("Use SearchPost"));
+    }
+
+    [Fact]
+    public async Task ExecuteSearch_GetSplitOnlyByCount_AddsNoSearchPostNote()
+    {
+        var ids = Enumerable
+            .Range(1, 150)
+            .Select(i => $"m{i}")
+            .ToList();
+        var server = new LengthLimitedFhirServer();
+        var log = CreateLog();
+
+        await CreateService(server)
+            .ExecuteSearch(log,
+                           ReferenceQuery(ids, FhirQueryType.Search),
+                           QueryConfiguration(),
+                           ResourceType.Medication);
+
+        Assert.Equal(2, server.Requests.Count);
+        Assert.DoesNotContain(log.Notes!, n => n.Contains("Use SearchPost"));
+    }
+
     private static List<string> EpicLikeIds(int count) => Enumerable
         .Range(1, count)
         .Select(i => $"e{i:D4}".PadRight(45, 'A'))

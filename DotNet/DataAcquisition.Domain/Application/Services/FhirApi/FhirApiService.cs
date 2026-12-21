@@ -226,6 +226,10 @@ public class FhirApiService : IFhirApiService
                 ? int.MaxValue
                 : queryLengthLimit - "_id=".Length;
             var idBatches = FhirSearchLimits.ChunkByEncodedLength(resourceIdsToAcquire, batchSize, maxIdsLength);
+            WarnWhenSplitForLength(log,
+                                   resourceType,
+                                   idBatches.Count,
+                                   resourceIdsToAcquire.Chunk(batchSize).Count());
             foreach (var batchIds in idBatches)
             {
                 var searchParams = BuildSearchParams([$"_id={string.Join(',', batchIds)}"]);
@@ -241,6 +245,9 @@ public class FhirApiService : IFhirApiService
                 fhirQuery.QueryParameters,
                 FhirSearchLimits.MaxIdsPerParameter,
                 queryLengthLimit == int.MaxValue ? 0 : queryLengthLimit);
+            var countOnlyBatches = FhirSearchLimits.SplitOversizedIdParameters(fhirQuery.QueryParameters,
+                                                                               FhirSearchLimits.MaxIdsPerParameter);
+            WarnWhenSplitForLength(log, resourceType, parameterBatches.Count, countOnlyBatches.Count);
             foreach (var batch in parameterBatches)
             {
                 var searchParams = BuildSearchParams(batch);
@@ -431,6 +438,37 @@ public class FhirApiService : IFhirApiService
         // At least 1, because the splitter reads a limit below 1 as no limit.
         var pageSize = fhirQuery.Paged is > 0 ? fhirQuery.Paged.Value : _searchPageSize;
         return Math.Max(1, _maxQueryStringLength - $"&_count={pageSize}".Length);
+    }
+
+    /// <summary>
+    /// Adds a note to <paramref name="log"/> and logs a warning when the URL length limit made a GET search use more
+    /// requests than its count limit alone. The query works, but it belongs on SearchPost.
+    /// See dev-docs/data-acquisition-id-batching.md.
+    /// </summary>
+    private void WarnWhenSplitForLength(DataAcquisitionLogModel log,
+                                        ResourceType resourceType,
+                                        int requestCount,
+                                        int countOnlyRequestCount)
+    {
+        if (requestCount <= countOnlyRequestCount)
+        {
+            return;
+        }
+
+        addNoteToLog(log,
+                     $"[{DateTime.UtcNow}] The {resourceType} GET search was split into {requestCount} requests, " +
+                     $"because its ids did not fit in a query string of {_maxQueryStringLength} characters. " +
+                     "Use SearchPost for this query in the query plan.");
+        _logger.LogWarning(
+            "Log {LogId}: the {ResourceType} GET search was split into {RequestCount} requests to stay under the " +
+            "query string limit of {MaxQueryStringLength} characters. Use SearchPost for this query. " +
+            "facility={FacilityId} correlationId={CorrelationId}",
+            log.Id.SanitizeForLog(),
+            resourceType.SanitizeForLog(),
+            requestCount,
+            _maxQueryStringLength,
+            log.FacilityId.SanitizeForLog(),
+            log.CorrelationId.SanitizeForLog());
     }
 
     private async Task UpdateResourceMappingsAsync(

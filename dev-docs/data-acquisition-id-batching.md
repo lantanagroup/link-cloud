@@ -32,6 +32,8 @@ Many web servers in front of an EHR reject a query string longer than 2,048 char
 
 For a parameter query, `SplitOversizedIdParameters` first applies the count limit. If a batch is still too long, it splits the longest comma-separated parameter of that batch. It repeats this until every batch fits or nothing is left to split.
 
+When the length limit makes a GET search use more requests than the count limit alone, `FhirApiService` adds a note to the acquisition log and logs a warning. Both say to use `SearchPost` for the query. FHIR R4 and US Core require a server that supports search to accept POST searches, so the split is a safety net, not the normal path.
+
 Some parameters are never split, because the parts would not find the same resources as the whole. They are sent as they are, even when the query is too long:
 
 - A parameter that starts with `_`, except `_id`. For example, the values of `_sort` and `_elements` are not alternatives.
