@@ -32,6 +32,8 @@ export interface IRetentionRunDetail extends IRetentionRun {
 export interface IRetentionRunCleanup {
   retentionCleanupId: string;
   status: RetentionRunStatus;
+  /** Whether a service that is still expected to answer has yet to reply. */
+  isActive: boolean;
   /** Why the cleanup failed without asking any service. Null otherwise. */
   failureReason: string | null;
   initiatedDateTime: string;
@@ -47,6 +49,8 @@ export interface IRetentionRunService {
   /** Whether the service answers once for each report or once for the whole cleanup. */
   scope: 'Report' | 'Cutoff';
   status: RetentionRunStatus;
+  /** False with a pending result when the service is no longer expected to answer. */
+  isActive: boolean;
   pendingCount: number;
   completedCount: number;
   failedCount: number;

@@ -14,13 +14,13 @@ import { RetentionRunStatusDisplay, retentionRunStatusDisplay } from '../../../i
 })
 export class RetentionRunStatusComponent {
   @Input({ required: true }) status!: RetentionRunStatus;
-  /** Whether a service has still to reply. */
-  @Input() isActive = false;
+  /** The API's isActive: whether a service that is still expected to answer has yet to reply. */
+  @Input({ required: true }) isActive!: boolean;
 
   readonly faTriangleExclamation = faTriangleExclamation;
 
   get display(): RetentionRunStatusDisplay {
-    return retentionRunStatusDisplay(this.status);
+    return retentionRunStatusDisplay(this.status, this.isActive);
   }
 
   /** A status turns Partial or Failed at the first failure, so on its own it does not say the work is over. */

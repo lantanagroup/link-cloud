@@ -3,6 +3,7 @@ import { ApiMock } from '../support/api-mock';
 import { NavPage } from '../support/pages/nav.page';
 import { RetentionCleanupPage } from '../support/pages/retention-cleanup.page';
 import {
+  abandonedRunDetail,
   FAILED_FACILITY,
   FAILED_REPORT,
   failedRun,
@@ -192,6 +193,24 @@ test.describe('one run', () => {
     // It replied for one report, so the column is about finishing and not about the latest reply.
     await expect(second.getByRole('columnheader').last()).toHaveText('Finished');
     await expect(measureEval.locator('td').last()).toHaveText('Waiting');
+  });
+
+  test('does not show a run as working when its last service is no longer expected to reply', async ({ page, api }) => {
+    api.mock(`GET ${RUNS}`, pagedRetentionRuns([abandonedRunDetail]));
+    api.mock(`GET ${RUNS}/${abandonedRunDetail.runId}`, abandonedRunDetail);
+    const retention = new RetentionCleanupPage(page);
+    await retention.goto();
+    await expect(retention.rows.first()).toContainText('Not finished');
+    await expect(retention.rows.first()).not.toContainText('In progress');
+
+    await retention.gotoRun(abandonedRunDetail.runId);
+
+    await expect(retention.summary).toContainText('Not finished');
+    await expect(retention.services.nth(0)).toContainText('no longer expected to reply');
+    await expect(retention.services.nth(0).locator('td').nth(1)).toHaveText('Not finished');
+    await expect(retention.services.nth(0).locator('td').last()).toHaveText('Not finished');
+    await expect(retention.services.nth(1)).not.toContainText('no longer expected to reply');
+    await expect(retention.cleanups).not.toContainText('Waiting');
   });
 
   test('marks a service that replies once for the whole cleanup', async ({ page, api }) => {
