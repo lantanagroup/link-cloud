@@ -19,6 +19,10 @@ const STATUS_DISPLAY: Record<RetentionRunStatus, RetentionRunStatusDisplay> = {
   Failed: { label: 'Failed', class: 'retention-run-status-failed', isProblem: true }
 };
 
+/** An unfinished status when nobody is expected to reply any more, so the work never finishes. */
+const ABANDONED: RetentionRunStatusDisplay =
+  { label: 'Not finished', class: 'retention-run-status-notFinished', isProblem: false };
+
 const TRIGGER_LABELS: Record<RetentionInitiatedBy, string> = {
   Scheduled: 'Scheduled',
   Manual: 'Requested',
@@ -28,7 +32,11 @@ const TRIGGER_LABELS: Record<RetentionInitiatedBy, string> = {
 const WINDOW_UNITS: Record<string, string> = { Y: 'year', M: 'month', W: 'week', D: 'day' };
 
 /** How to show a status. An unrecognized value shows as itself, so a cell is never blank. */
-export function retentionRunStatusDisplay(status: RetentionRunStatus): RetentionRunStatusDisplay {
+export function retentionRunStatusDisplay(status: RetentionRunStatus, isActive: boolean): RetentionRunStatusDisplay {
+  if (status === 'InProgress' && !isActive) {
+    return ABANDONED;
+  }
+
   return STATUS_DISPLAY[status] ?? { label: status, class: 'retention-run-status-inProgress', isProblem: false };
 }
 

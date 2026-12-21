@@ -78,7 +78,7 @@
         @if (run.cleanups.length > 1) {
           <div class="cleanup-heading">
             <h3>Cleanup {{ $index + 1 }} of {{ run.cleanups.length }}</h3>
-            <app-retention-run-status [status]="cleanup.status" [isActive]="isCleanupActive(cleanup)">
+            <app-retention-run-status [status]="cleanup.status" [isActive]="cleanup.isActive">
             </app-retention-run-status>
             <span>Reports: {{ cleanup.reportCount }}</span>
           </div>
@@ -110,9 +110,12 @@
                     @if (service.scope === 'Cutoff') {
                       <div class="scope-note">replies once per cleanup</div>
                     }
+                    @if (service.pendingCount > 0 && !service.isActive) {
+                      <div class="scope-note">no longer expected to reply</div>
+                    }
                   </td>
                   <td class="table-cell">
-                    <app-retention-run-status [status]="service.status" [isActive]="service.pendingCount > 0">
+                    <app-retention-run-status [status]="service.status" [isActive]="service.isActive">
                     </app-retention-run-status>
                   </td>
                   <td class="table-cell">{{ service.completedCount }}</td>
@@ -123,7 +126,7 @@
                     @if (service.completedDateTime) {
                       {{ service.completedDateTime | date: 'medium' }}
                     } @else {
-                      Waiting
+                      {{ service.isActive ? 'Waiting' : 'Not finished' }}
                     }
                   </td>
                 </tr>

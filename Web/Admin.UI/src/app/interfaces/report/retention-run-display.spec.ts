@@ -26,7 +26,7 @@ describe('retention run display', () => {
 
   it('marks only the statuses with a failure as a problem', () => {
     const problems = (['InProgress', 'Completed', 'Partial', 'Failed'] as RetentionRunStatus[])
-      .filter(status => retentionRunStatusDisplay(status).isProblem);
+      .filter(status => retentionRunStatusDisplay(status, true).isProblem);
 
     expect(problems).toEqual(['Partial', 'Failed']);
   });
@@ -38,8 +38,14 @@ describe('retention run display', () => {
   });
 
   it('shows a value it does not know as it is', () => {
-    expect(retentionRunStatusDisplay('Paused' as RetentionRunStatus).label).toBe('Paused');
+    expect(retentionRunStatusDisplay('Paused' as RetentionRunStatus, true).label).toBe('Paused');
     expect(retentionTriggerLabel('Replay' as RetentionInitiatedBy)).toBe('Replay');
+  });
+
+  it('does not call unfinished work in progress when nobody is expected to reply', () => {
+    expect(retentionRunStatusDisplay('InProgress', true).label).toBe('In progress');
+    expect(retentionRunStatusDisplay('InProgress', false).label).toBe('Not finished');
+    expect(retentionRunStatusDisplay('Partial', false).label).toBe('Partly failed');
   });
 
   it('tells a run that still works from one that ended without completing', () => {

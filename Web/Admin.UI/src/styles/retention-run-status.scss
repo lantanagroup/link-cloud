@@ -18,6 +18,13 @@
   box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.2);
 }
 
+.retention-run-status-notFinished {
+  @extend %retention-run-status-badge;
+  background-color: #f3f4f6;
+  color: #374151;
+  box-shadow: 0 0 0 1px rgba(55, 65, 81, 0.3);
+}
+
 .retention-run-status-completed {
   @extend %retention-run-status-badge;
   background-color: #ecfdf5;
