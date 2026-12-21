@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks your changes against the non-negotiables (NB-rules) in the nhsn-bff-codegen skill.
+// Checks your changes against the non-negotiables (NB-rules) in nhsn/.claude/standards/bff/non-negotiables.md.
 // Report only: it prints a table and exits 1 when any rule has findings. A finding is either fixed
 // or listed in the report's Open Items with the reason. It uses git and Node only (no dependencies).
 //
