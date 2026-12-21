@@ -23,6 +23,12 @@ public sealed record RetentionRunServiceModel
     public required RetentionCleanupStatus Status { get; init; }
 
     /// <summary>
+    /// Whether Report still waits for this service. False with a pending result means that the service left
+    /// <c>Retention:Participants</c> before it answered.
+    /// </summary>
+    public required bool IsActive { get; init; }
+
+    /// <summary>
     /// Results the service has not sent yet.
     /// </summary>
     public required int PendingCount { get; init; }

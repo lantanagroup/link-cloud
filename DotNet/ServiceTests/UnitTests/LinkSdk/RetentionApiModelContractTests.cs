@@ -50,6 +50,7 @@ public class RetentionApiModelContractTests
                 {
                     RetentionCleanupId = Guid.NewGuid(),
                     Status = ServiceStatus.Failed,
+                    IsActive = true,
                     FailureReason = "No service was asked.",
                     InitiatedDateTime = Now,
                     CompletedDateTime = Now.AddMinutes(2),
@@ -61,6 +62,7 @@ public class RetentionApiModelContractTests
                             ServiceName = "Report",
                             Scope = ServiceScope.Cutoff,
                             Status = ServiceStatus.Completed,
+                            IsActive = true,
                             PendingCount = 4,
                             CompletedCount = 5,
                             FailedCount = 6,

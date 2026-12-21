@@ -18,6 +18,11 @@ public sealed record RetentionRunCleanupModel
     public required RetentionCleanupStatus Status { get; init; }
 
     /// <summary>
+    /// Whether a service that Report still expects to answer has yet to reply to this cleanup.
+    /// </summary>
+    public required bool IsActive { get; init; }
+
+    /// <summary>
     /// Why the cleanup failed without asking any service. Null otherwise.
     /// </summary>
     public string? FailureReason { get; init; }

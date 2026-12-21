@@ -21,6 +21,12 @@ public class RetentionRunServiceApiModel
     public RetentionCleanupStatus Status { get; set; }
 
     /// <summary>
+    /// Whether Report still waits for this service. False with a pending result means that the service left
+    /// <c>Retention:Participants</c> before it answered.
+    /// </summary>
+    public bool IsActive { get; set; }
+
+    /// <summary>
     /// Results the service has not sent yet.
     /// </summary>
     public int PendingCount { get; set; }

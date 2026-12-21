@@ -141,6 +141,7 @@ public class RetentionRunQuery : IRetentionRunQuery
                 {
                     RetentionCleanupId = c.Id,
                     Status = c.Status,
+                    IsActive = c.IsActive,
                     FailureReason = c.FailureReason,
                     InitiatedDateTime = c.InitiatedDateTime,
                     CompletedDateTime = c.CompletedDateTime,
@@ -202,6 +203,8 @@ public class RetentionRunQuery : IRetentionRunQuery
     private async Task<ILookup<Guid, RetentionRunServiceModel>> LoadServicesAsync(Guid runId,
                                                                                   CancellationToken cancellationToken)
     {
+        var (everyService, expectedServices) = ExpectedServices();
+
         var participants = await _context.RetentionCleanupParticipant
             .AsNoTracking()
             .Where(p => p.RetentionCleanup.RunId == runId)
@@ -212,6 +215,7 @@ public class RetentionRunQuery : IRetentionRunQuery
                 p.RetentionCleanupId,
                 p.ServiceName,
                 p.Scope,
+                IsExpected = everyService || expectedServices.Contains(p.ServiceName),
                 Pending = p.Results.Count(r => r.Status == RetentionCleanupResultStatus.Pending),
                 Completed = p.Results.Count(r => r.Status == RetentionCleanupResultStatus.Completed),
                 Failed = p.Results.Count(r => r.Status == RetentionCleanupResultStatus.Failed),
@@ -244,6 +248,7 @@ public class RetentionRunQuery : IRetentionRunQuery
                           Scope = p.Scope,
                           Status = RetentionCleanupRules.CalculateStatus(
                               StatusesPresent(p.Pending > 0, p.Completed > 0, p.Failed > 0)),
+                          IsActive = p.IsExpected && p.Pending > 0,
                           PendingCount = p.Pending,
                           CompletedCount = p.Completed,
                           FailedCount = p.Failed,

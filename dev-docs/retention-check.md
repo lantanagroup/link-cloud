@@ -219,7 +219,8 @@ A run is not stored on its own. `RetentionRunQuery` builds it from the cleanups 
   results was recorded `Failed` without a request, and counts as a failure.
 - `isActive` is true while a result from a service in `Retention:Participants` is `Pending`, the same rule that
   refuses a manual run. A run can be `Partial` and active at the same time. It can also be `InProgress` and not
-  active, when the only services left to reply are no longer in the list.
+  active, when the only services left to reply are no longer in the list. Each cleanup and each service in the
+  detail has its own `isActive`, by the same rule.
 - `completedDateTime` is set only when every cleanup completed.
 - Windows are returned in months or days, as they are stored, so `P1Y` comes back as `P12M`.
 - The user's name is returned, but not the user id.

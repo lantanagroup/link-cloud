@@ -16,6 +16,11 @@ public class RetentionRunCleanupApiModel
     public RetentionCleanupStatus Status { get; set; }
 
     /// <summary>
+    /// Whether a service that Report still expects to answer has yet to reply to this cleanup.
+    /// </summary>
+    public bool IsActive { get; set; }
+
+    /// <summary>
     /// Why the cleanup failed without asking any service. Null otherwise.
     /// </summary>
     public string? FailureReason { get; set; }

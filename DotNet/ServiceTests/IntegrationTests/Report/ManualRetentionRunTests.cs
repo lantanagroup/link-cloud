@@ -143,11 +143,19 @@ public class ManualRetentionRunTests
         Assert.Equal(ManualRetentionRunStatus.NothingEligible, removed.Status);
 
         // The history agrees with the refusals, and still shows that MeasureEval never answered.
-        Assert.True((await FindAsync(first.Run!.RunId))!.IsActive);
+        var configured = await FindAsync(first.Run!.RunId);
+        Assert.True(configured!.IsActive);
+        var activeCleanup = Assert.Single(configured.Cleanups);
+        Assert.True(activeCleanup.IsActive);
+        Assert.Equal(["MeasureEval"], activeCleanup.Services.Where(s => s.IsActive).Select(s => s.ServiceName));
+
         var run = await FindAsync(first.Run.RunId, withoutMeasureEval);
         Assert.False(run!.IsActive);
         Assert.Equal(RetentionCleanupStatus.InProgress, run.Status);
-        Assert.Equal(1, Assert.Single(run.Cleanups).Services.Single(s => s.ServiceName == "MeasureEval").PendingCount);
+        var cleanup = Assert.Single(run.Cleanups);
+        Assert.False(cleanup.IsActive);
+        Assert.DoesNotContain(cleanup.Services, s => s.IsActive);
+        Assert.Equal(1, cleanup.Services.Single(s => s.ServiceName == "MeasureEval").PendingCount);
     }
 
     [Fact]
