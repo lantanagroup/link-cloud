@@ -44,25 +44,9 @@ export interface LeaveDialogData {
       }
     </div>
   `,
-  // the confirm dialog's look (core/confirm-dialog), with the mockup's ghost Discard and icon buttons
-  styles: [`
-    :host { display: block; padding: 26px 27px; font-family: Figtree, -apple-system, "Segoe UI", sans-serif; color: #0d0d12; }
-    .title { margin: 0 0 4px; font-family: Montserrat, sans-serif; font-size: 17px; font-weight: 600; line-height: 1.5; }
-    .message { margin: 0 0 14px; font-size: 14px; line-height: 1.5; color: #6b6e85; }
-    .note { margin-top: -6px; color: #8a6500; }
-    .actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-    .btn {
-      display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid #c9cad6; border-radius: 8px;
-      background: #fff; color: #0d0d12; font: 600 13.5px Figtree, -apple-system, "Segoe UI", sans-serif; cursor: pointer;
-      transition: background-color .12s, border-color .12s, color .12s;
-      &:hover { border-color: #2a2c3a; }
-      &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
-    }
-    .ghost { border-color: transparent; background: transparent; color: #6b6e85; }
-    .ghost:hover { border-color: transparent; background: #f0f0f7; color: #b8566a; }
-    .primary { background: #0b5394; border-color: #0b5394; color: #fff; }
-    .primary:hover { background: #064173; border-color: #064173; }
-  `]
+  // the shared popup look (title, message, buttons, ghost Discard); only the open-checks note is this dialog's
+  styleUrl: '../editor-dialog.scss',
+  styles: [`.note { margin-top: -6px; color: #8a6500; }`]
 })
 export class LeaveDialogComponent {
   protected readonly data = inject<LeaveDialogData>(MAT_DIALOG_DATA);

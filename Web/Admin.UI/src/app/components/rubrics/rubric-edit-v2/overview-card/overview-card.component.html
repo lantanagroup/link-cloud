@@ -10,13 +10,13 @@
     <div class="detail">
       <label for="ov-id">{{ text.rubricId }}</label>
       <input id="ov-id" class="input mono" [value]="definition().id" [disabled]="!newRubric()"
-             [class.invalid]="issuesOf('id').length" (input)="setText('id', $any($event.target).value)">
+             [class.invalid]="issuesOf('id').length" (input)="setText('id', $any($event.target).value)" (blur)="idsLeft.emit()">
       @for (issue of issuesOf('id'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
     </div>
     <div class="detail">
       <label for="ov-version">{{ text.version }}</label>
       <input id="ov-version" class="input mono" [value]="definition().semver" [disabled]="!newRubric()"
-             [class.invalid]="issuesOf('semver').length" (input)="setText('semver', $any($event.target).value)">
+             [class.invalid]="issuesOf('semver').length" (input)="setText('semver', $any($event.target).value)" (blur)="idsLeft.emit()">
       @for (issue of issuesOf('semver'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
     </div>
     <div class="detail">

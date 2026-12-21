@@ -652,14 +652,18 @@ function findParameterIssues(
 // The service's own problems
 
 const DETAIL_FIELDS = ['id', 'semver', 'title', 'owner', 'dimensions'];
+/** The code some of the service's errors start with, such as `NUMERIC_FIELD_NOT_ALLOWED: `. */
+const ERROR_CODE = /^[A-Z][A-Z0-9_]+: /;
 
 /**
  * Places one of the service's errors on the form. The service words each as `<where>: <what>`, with a
  * check named by its id (`checks[c1]`), by its position when it has none (`checks[0]`), or, for a child
  * of a combined check, by `parent.child`. An error that names no place the form knows is kept whole,
- * for the summary.
+ * for the summary. Some start with a code (`NUMERIC_VALUE_INVALID: scoringPolicy.thresholds: ...`), which is
+ * dropped: the message says the same in words.
  */
-export function placeServerError(error: string, definition: IRubricDefinition): RubricIssue {
+export function placeServerError(serverError: string, definition: IRubricDefinition): RubricIssue {
+  const error = serverError.replace(ERROR_CODE, '');
   const separator = error.indexOf(': ');
   const path = separator > 0 ? error.slice(0, separator) : '';
   const message = separator > 0 ? error.slice(separator + 2) : error;

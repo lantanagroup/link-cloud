@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import {
   IRubricDefinition,
   IRubricDetail,
+  IRubricIdSemverCheck,
   IRubricSettings,
   IRubricVersionDetail,
   IRubricVersionSummary,
@@ -34,6 +35,14 @@ export interface RubricEditorApi {
    * With `mustNotExist` (the first save of a new rubric) it fails with 412 when the version already exists.
    */
   saveDraft(definition: IRubricDefinition, expectedChecksum: string | null, mustNotExist?: boolean): Observable<IRubricVersionSummary>;
+  /** Whether an id and a version being typed for a new rubric or version are well formed and free. Creates nothing. */
+  checkIdAndSemver(rubricId: string, semver: string): Observable<IRubricIdSemverCheck>;
+  /**
+   * Publishes a draft: from then on validation uses it, and it can't be changed. 409 when it is not a draft, when
+   * this environment requires a dry run and the draft's definition hasn't had one, or when the draft was saved again
+   * while it was being published.
+   */
+  publish(rubricId: string, semver: string): Observable<IRubricVersionSummary>;
 }
 
 /** The editor's API. Provided at the root as the real service; tests provide FakeRubricEditorApi instead. */

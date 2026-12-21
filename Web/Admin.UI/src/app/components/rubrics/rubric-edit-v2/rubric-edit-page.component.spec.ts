@@ -2,9 +2,10 @@ import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testin
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, throwError } from 'rxjs';
 
+import { IRubricDefinition } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError } from '../../../services/gateway/validation/rubric.service';
 import { FakeRubricEditorApi } from './data/fake-rubric-editor-api';
 import { RUBRIC_EDITOR_API } from './data/rubric-editor-api';
@@ -395,6 +396,207 @@ describe('RubricEditPageComponent', () => {
       const dirty = unload();
       fixture.componentInstance.onBeforeUnload(dirty);
       expect(dirty.preventDefault).toHaveBeenCalled();
+    }));
+  });
+  describe('a new rubric', () => {
+    let api: FakeRubricEditorApi;
+    let navigate: jasmine.Spy;
+    const page = () => fixture.nativeElement as HTMLElement;
+    const inDialog = (selector: string) => document.querySelector(selector) as HTMLElement | null;
+    const clickIn = (selector: string, label: string) => (Array.from(document.querySelectorAll(`${selector} button`))
+      .find(b => b.textContent?.trim() === label) as HTMLButtonElement).click();
+
+    function typeAndLeave(selector: string, value: string): void {
+      const box = page().querySelector(selector) as HTMLInputElement;
+      box.value = value;
+      box.dispatchEvent(new Event('input'));
+      box.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      tick(300);
+      fixture.detectChanges();
+    }
+
+    beforeEach(fakeAsync(() => {
+      params.next(convertToParamMap({})); // /rubrics-v2/-/new: a blank rubric, version 1.0.0
+      create();
+      tick(300);
+      fixture.detectChanges();
+      api = TestBed.inject(FakeRubricEditorApi);
+      navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    }));
+    afterEach(() => TestBed.inject(MatDialog).closeAll());
+
+    it('asks nothing when the id is free', fakeAsync(() => {
+      spyOn(api, 'checkIdAndSemver').and.callThrough();
+      typeAndLeave('#ov-id', 'brand.new');
+      expect(api.checkIdAndSemver).toHaveBeenCalledWith('brand.new', '1.0.0');
+      expect(inDialog('rb-rubric-exists-dialog')).toBeNull();
+
+      typeAndLeave('#ov-version', '1.0.0');
+      expect(api.checkIdAndSemver).withContext('the same pair is not checked twice').toHaveBeenCalledTimes(1);
+    }));
+
+    it('says when the id is already a rubric\'s, and Continue with a new rubric clears the id and version', fakeAsync(() => {
+      typeAndLeave('#ov-id', 'piqi.patient');
+      expect(inDialog('rb-rubric-exists-dialog')?.textContent).toContain('A rubric with the id piqi.patient is already registered');
+
+      clickIn('rb-rubric-exists-dialog', 'Continue with a new rubric');
+      tick(500);
+      fixture.detectChanges();
+      expect((page().querySelector('#ov-id') as HTMLInputElement).value).toBe('');
+      expect((page().querySelector('#ov-version') as HTMLInputElement).value).toBe('');
+    }));
+
+    it('Create new version copies the rubric\'s newest version and opens the new draft, without asking to leave', fakeAsync(() => {
+      spyOn(api, 'saveDraft').and.callThrough();
+      typeAndLeave('#ov-id', 'piqi.patient');
+      clickIn('rb-rubric-exists-dialog', 'Create new version');
+      tick(500);
+      fixture.detectChanges();
+      const popup = inDialog('rb-new-version-dialog')!;
+      expect(popup.textContent).toContain('Starts as a draft copy of v1.2.0');
+      expect((popup.querySelector('#nv-semver') as HTMLInputElement).value).toBe('1.2.1');
+
+      clickIn('rb-new-version-dialog', 'Create draft');
+      tick(1000);
+      expect(api.saveDraft).toHaveBeenCalledWith(jasmine.objectContaining({ id: 'piqi.patient', semver: '1.2.1', title: 'Patient demographics' }), null, true);
+      expect(navigate).toHaveBeenCalledWith(['/rubrics-v2', 'piqi.patient', 'versions', '1.2.1']);
+      expect((fixture.componentInstance as unknown as { hasUnsavedWork(): boolean }).hasUnsavedWork()).withContext('the blank rubric was edited').toBeTrue();
+      let answer: boolean | undefined;
+      void Promise.resolve(fixture.componentInstance.canLeave()).then(value => answer = value);
+      tick();
+      expect(answer).withContext('the work here was given up knowingly').toBeTrue();
+      expect(inDialog('rb-leave-dialog')).toBeNull();
+    }));
+
+    it('Save changes on the way out saves it and goes where the user clicked, not to the new rubric', fakeAsync(() => {
+      spyOn(api, 'saveDraft').and.callThrough();
+      typeAndLeave('#ov-id', 'brand.new');
+      const store = (fixture.componentInstance as unknown as { store: { draft(): IRubricDefinition; setDraft(d: IRubricDefinition): void } }).store;
+      store.setDraft({ ...store.draft(), checks: [{ id: 'c1', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', parameters: { expression: 'true' } }] });
+      fixture.detectChanges();
+
+      let answer: boolean | undefined;
+      void Promise.resolve(fixture.componentInstance.canLeave()).then(value => answer = value);
+      tick();
+      fixture.detectChanges();
+      clickIn('rb-leave-dialog', 'Save changes');
+      tick(1000);
+      expect(api.saveDraft).toHaveBeenCalledWith(jasmine.objectContaining({ id: 'brand.new' }), null, true);
+      expect(answer).toBeTrue();
+      expect(navigate).not.toHaveBeenCalled();
+    }));
+  });
+
+  describe('+ New version', () => {
+    it('offers a draft copy of the version shown, at the next free version', fakeAsync(() => {
+      create();
+      open('piqi.patient', '1.1.0');
+      const button = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
+        .find(b => b.textContent?.trim() === '+ New version') as HTMLButtonElement;
+      button.click();
+      tick();
+      fixture.detectChanges();
+      const popup = document.querySelector('rb-new-version-dialog')!;
+      expect(popup.textContent).toContain('Starts as a draft copy of v1.1.0');
+      expect((popup.querySelector('#nv-semver') as HTMLInputElement).value).toBe('1.2.1');
+      TestBed.inject(MatDialog).closeAll();
+      tick(500);
+    }));
+  });
+
+  describe('numeric scoring', () => {
+    it('is saved with its thresholds, warning credit and check weights', fakeAsync(() => {
+      create();
+      open('piqi.patient', '1.2.0');
+      const api = TestBed.inject(FakeRubricEditorApi);
+      spyOn(api, 'saveDraft').and.callThrough();
+      const store = (fixture.componentInstance as unknown as { store: { draft(): IRubricDefinition; setDraft(d: IRubricDefinition): void } }).store;
+      const draft = store.draft();
+      store.setDraft({
+        ...draft,
+        scoringPolicy: { type: 'piqi-numeric-check-scorecard', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 },
+        checks: draft.checks.map((check, index) => index === 0 ? { ...check, weight: 3 } : check)
+      });
+      fixture.detectChanges();
+      saveButton().click();
+      tick(300);
+      const sent = (api.saveDraft as jasmine.Spy).calls.mostRecent().args[0] as IRubricDefinition;
+      expect(sent.scoringPolicy).toEqual({ type: 'piqi-numeric-check-scorecard', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 });
+      expect(sent.checks[0].weight).toBe(3);
+      tick(500);
+    }));
+  });
+  describe('Publish version', () => {
+    let api: FakeRubricEditorApi;
+    let snackBar: MatSnackBar;
+    const publishButton = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
+      .find(b => b.textContent?.trim() === 'Publish version') as HTMLButtonElement;
+    const popup = () => document.querySelector('rb-publish-dialog') as HTMLElement | null;
+    const toasted = (message: string) => expect(snackBar.open).toHaveBeenCalledWith(message, undefined, jasmine.any(Object));
+    function clickPublish(): void {
+      publishButton().click();
+      tick();
+      fixture.detectChanges();
+    }
+
+    beforeEach(fakeAsync(() => {
+      create();
+      api = TestBed.inject(FakeRubricEditorApi);
+      snackBar = TestBed.inject(MatSnackBar);
+      spyOn(snackBar, 'open').and.callThrough();
+      api.completeDryRun('piqi.patient', '1.2.0');
+      open('piqi.patient', '1.2.0');
+    }));
+    afterEach(() => TestBed.inject(MatDialog).closeAll());
+
+    it('is offered only once the draft has had a dry run', fakeAsync(() => {
+      expect(publishButton().disabled).toBeFalse();
+      open('piqi.labs', '0.1.0');
+      expect(publishButton().disabled).toBeTrue();
+    }));
+
+    it('asks first, then publishes and shows the version locked', fakeAsync(() => {
+      clickPublish();
+      expect(popup()?.textContent).toContain('Publish v1.2.0?');
+
+      (popup()!.querySelector('.confirm') as HTMLButtonElement).click();
+      tick(1000);
+      fixture.detectChanges();
+      toasted('v1.2.0 published');
+      expect(text()).toContain('Published');
+      expect(buttons()).toContain('+ New version');
+      expect(buttons()).not.toContain('Publish version');
+    }));
+
+    it('publishes nothing when cancelled', fakeAsync(() => {
+      spyOn(api, 'publish').and.callThrough();
+      clickPublish();
+      (popup()!.querySelector('.cancel') as HTMLButtonElement).click();
+      tick(500);
+      expect(api.publish).not.toHaveBeenCalled();
+    }));
+
+    it('says why when the service refuses', fakeAsync(() => {
+      spyOn(api, 'publish').and.returnValue(throwError(() => new RubricApiError('The draft was saved again while it was being published.', 409)));
+      clickPublish();
+      (popup()!.querySelector('.confirm') as HTMLButtonElement).click();
+      tick(1000);
+      toasted('The service did not publish this version: The draft was saved again while it was being published.');
+    }));
+
+    it('asks to finish the checks being edited first, without opening the popup', fakeAsync(() => {
+      const page = fixture.nativeElement as HTMLElement;
+      (page.querySelector('rb-checks-card .ck .tog') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      const id = page.querySelector('#ck0-id') as HTMLInputElement;
+      id.value = 'renamed';
+      id.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      clickPublish();
+      expect(popup()).toBeNull();
+      toasted('Save or cancel the checks you\'re editing before publishing.');
     }));
   });
 });

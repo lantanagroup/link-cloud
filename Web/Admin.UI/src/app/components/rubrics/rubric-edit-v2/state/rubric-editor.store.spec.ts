@@ -294,4 +294,83 @@ describe('RubricEditorStore', () => {
       expect(store.serverIssues()).toEqual([]);
     }));
   });
+  describe('publish', () => {
+    it('publishes a ready draft, is busy meanwhile, and shows it published from the answer alone', fakeAsync(() => {
+      api.completeDryRun('piqi.patient', '1.2.0');
+      store.load('piqi.patient', '1.2.0');
+      tick(300);
+      expect(store.canPublish()).toBeTrue();
+      const getVersion = spyOn(api, 'getVersion').and.callThrough();
+      const getRubric = spyOn(api, 'getRubric').and.callThrough();
+
+      let outcome: unknown;
+      void store.publish().then(o => outcome = o);
+      expect(store.busy()).toBeTrue();
+      tick(300);
+      expect(outcome).toEqual({ kind: 'published', semver: '1.2.0' });
+      expect(store.busy()).toBeFalse();
+
+      expect(store.status()).toBe('PUBLISHED');
+      expect(store.readOnly()).toBeTrue();
+      expect(store.version()?.publishedBy).toBe('tester');
+      expect(store.rubric()?.latestPublishedSemver).toBe('1.2.0');
+      expect(store.rubric()?.versions?.find(v => v.semver === '1.2.0')?.status).toBe('PUBLISHED');
+      expect(store.dirty()).toBeFalse();
+      expect(getVersion).withContext('nothing asked again').not.toHaveBeenCalled();
+      expect(getRubric).not.toHaveBeenCalled();
+    }));
+
+    it('keeps a higher-numbered default when a lower version is published', fakeAsync(() => {
+      const real = api.getRubric.bind(api);
+      spyOn(api, 'getRubric').and.callFake((id: string) => real(id).pipe(map(rubric => ({ ...rubric, latestPublishedSemver: '2.0.0' }))));
+      api.completeDryRun('piqi.patient', '1.2.0');
+      store.load('piqi.patient', '1.2.0');
+      tick(300);
+      void store.publish();
+      tick(300);
+      expect(store.rubric()?.latestPublishedSemver).toBe('2.0.0');
+    }));
+
+    it('sends nothing for a draft that is not ready', fakeAsync(() => {
+      spyOn(api, 'publish').and.callThrough();
+      store.load('piqi.patient', '1.2.0');
+      tick(300);
+      let outcome: { kind: string } | undefined;
+      void store.publish().then(o => outcome = o);
+      tick();
+      expect(outcome?.kind).toBe('failed');
+      expect(api.publish).not.toHaveBeenCalled();
+    }));
+
+    it('reports the service\'s refusal and loads the version again as the service has it', fakeAsync(() => {
+      // the page last read a dry run, which a save elsewhere has cleared since: the service refuses
+      const real = api.getVersion.bind(api);
+      const getVersion = spyOn(api, 'getVersion').and.callFake((id: string, semver: string) =>
+        real(id, semver).pipe(map(version => ({ ...version, dryRunCompletedAt: '2026-12-15T10:00:00Z' }))));
+      store.load('piqi.patient', '1.2.0');
+      tick(300);
+
+      let outcome: unknown;
+      void store.publish().then(o => outcome = o);
+      tick(300);
+      expect(outcome).toEqual({ kind: 'refused', message: 'Version 1.2.0 needs a dry run before it can be published.' });
+      expect(getVersion).toHaveBeenCalledTimes(2);
+      tick(300);
+    }));
+
+    it('reports any other failure without loading again', fakeAsync(() => {
+      api.completeDryRun('piqi.patient', '1.2.0');
+      store.load('piqi.patient', '1.2.0');
+      tick(300);
+      spyOn(api, 'publish').and.returnValue(throwError(() => new RubricApiError('The Validation service could not be reached.', 0)));
+      const getVersion = spyOn(api, 'getVersion').and.callThrough();
+
+      let outcome: unknown;
+      void store.publish().then(o => outcome = o);
+      tick();
+      expect(outcome).toEqual({ kind: 'failed', message: 'The Validation service could not be reached.' });
+      expect(getVersion).not.toHaveBeenCalled();
+      expect(store.status()).toBe('DRAFT');
+    }));
+  });
 });

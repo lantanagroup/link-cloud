@@ -76,10 +76,32 @@ export const RUBRIC_V2_TEXT = {
     discard: 'Discard changes',
     save: 'Save changes'
   },
+  rubricExists: {
+    title: 'This rubric already exists',
+    message: (id: string) => `A rubric with the id ${id} is already registered, so a new rubric needs another id.`,
+    newVersionHint: 'Create new version starts a draft copy of its newest version. What you\'ve entered here is not kept.',
+    continue: 'Continue with a new rubric',
+    newVersion: 'Create new version'
+  },
+  newVersion: {
+    title: (name: string) => `New version of ${name}`,
+    from: (semver: string) => `Starts as a draft copy of v${semver}: dimensions, scoring and checks carry over.`,
+    label: 'Version number',
+    hint: 'Three numbers with dots, like 1.3.0. Must be new.',
+    required: 'Version is required',
+    invalid: 'Use three numbers with dots, like 1.0.0',
+    taken: (semver: string, status?: string) => `v${semver} already exists${status ? ` (${status.toLowerCase()})` : ''}`,
+    checkFailed: (reason: string) => `The version could not be checked: ${reason}`,
+    failed: (reason: string) => `The draft could not be created: ${reason}`,
+    noVersions: 'the rubric has no versions to copy',
+    noDefinition: (semver: string) => `v${semver} came back without its definition`,
+    created: (semver: string) => `Draft v${semver} created`,
+    cancel: 'Cancel',
+    create: 'Create draft'
+  },
   save: {
     saved: (semver: string) => `Draft v${semver} saved`,
     fixFirst: (n: number) => `Fix ${n === 1 ? 'the problem' : `the ${n} problems`} shown before saving`,
-    numericNotSaved: 'Numeric scoring can\'t be saved yet: the Validation service doesn\'t support it.',
     invalid: 'The service did not accept this draft. Its problems are listed above.',
     locked: 'This version was published or retired in the meantime, so your changes can\'t be saved. Showing it as it is now.',
     failed: (reason: string) => `Saving failed: ${reason}`,
@@ -93,6 +115,16 @@ export const RUBRIC_V2_TEXT = {
     saveMine: 'Save mine anyway',
     saveMineHint: 'to replace their version with yours.',
     cancel: 'Cancel'
+  },
+  publish: {
+    title: (semver: string) => `Publish v${semver}?`,
+    locks: 'Once published this version is locked: it can be retired, but never edited again.',
+    cancel: 'Cancel',
+    confirm: 'Publish',
+    published: (semver: string) => `v${semver} published`,
+    finishChecks: 'Save or cancel the checks you\'re editing before publishing.',
+    refused: (reason: string) => `The service did not publish this version: ${reason}`,
+    failed: (reason: string) => `Publishing failed: ${reason}`
   },
   overview: {
     title: 'Overview',
@@ -152,11 +184,10 @@ export const RUBRIC_V2_TEXT = {
     unacceptable: 'Unacceptable',
     inconclusive: 'Inconclusive',
     notCounted: 'not counted',
-    notSavedYet: 'Numeric scoring is a preview: the Validation service cannot save it yet.',
     acceptableRange: 'Acceptable must be a whole number from 0 to 100',
     withWarningsRange: 'With warnings must be a whole number from 0 to 100',
     withWarningsLower: 'With warnings must be lower than Acceptable',
-    creditRange: 'Warning credit must be from 0 to 1, with at most one decimal'
+    creditRange: 'Warning credit must be from 0 to 1, with at most two decimals'
   },
   rail: {
     progress: 'Progress',
@@ -288,7 +319,7 @@ export const RUBRIC_V2_TEXT = {
     removeCondition: 'Remove'
   },
   messages: {
-    notBuiltYet: 'Not built yet: saving and lifecycle actions come in a later step.',
+    notBuiltYet: 'Not built yet: this action comes in a later step.',
     copied: 'Definition copied as JSON.',
     copyBlocked: 'The browser did not allow copying.',
     exportFailed: (reason: string) => `Export failed: ${reason}`,

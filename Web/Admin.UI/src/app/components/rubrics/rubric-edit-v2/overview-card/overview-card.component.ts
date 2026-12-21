@@ -41,12 +41,12 @@ export class OverviewCardComponent {
   /** A rubric not saved yet: its id and version can still be set. */
   readonly newRubric = input(false);
   readonly settings = input<IRubricSettings | null>(null);
-  /** Offer the numeric scoring types (rubricsV2.numericScoring). */
-  readonly numericScoring = input(false);
   readonly issues = input<RubricIssue[]>([]);
   readonly numericProblems = input<string[]>([]);
   /** Named so a native `change` event bubbling from an input inside cannot be mistaken for it. */
   readonly definitionChange = output<IRubricDefinition>();
+  /** Focus left the id or the version field of a new rubric: the page checks the pair with the service. */
+  readonly idsLeft = output<void>();
 
   protected readonly text = RUBRIC_V2_TEXT.overview;
   /** The service's limits on the title and owner; the service refuses longer ones. */
@@ -86,7 +86,7 @@ export class OverviewCardComponent {
 
   protected readonly policy = computed(() => this.definition().scoringPolicy);
   protected readonly scoringOptions = computed<SelectOption[]>(() => {
-    const types = scoringTypes(this.settings(), this.numericScoring());
+    const types = scoringTypes(this.settings());
     const current = this.policy().type;
     return [...types, ...(current && !types.includes(current) ? [current] : [])].map(type => ({
       value: type,

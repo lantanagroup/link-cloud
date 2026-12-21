@@ -8,15 +8,15 @@
       [menuSections]="store.menuSections()"
       [dirty]="store.dirty()"
       [canPublish]="store.canPublish()"
-      [busy]="store.saving()"
+      [busy]="store.busy()"
       [editable]="!store.readOnly()"
       [title]="store.draft()?.title ?? ''"
       [rubricId]="store.draft()?.id ?? version.rubricId"
       (titleChange)="setTitle($event)"
       (action)="onAction($event)"
       (saveDraft)="saveDraft()"
-      (publish)="notYet()"
-      (newVersion)="notYet()" />
+      (publish)="publish()"
+      (newVersion)="newVersion()" />
 
     <div class="container page-grid">
       <div class="main">
@@ -30,10 +30,10 @@
             [readOnly]="store.readOnly()"
             [newRubric]="store.isNew()"
             [settings]="store.settings()"
-            [numericScoring]="flags.numericScoring"
             [issues]="store.issues()"
             [numericProblems]="store.numericProblems()"
-            (definitionChange)="store.setDraft($event)" />
+            (definitionChange)="store.setDraft($event)"
+            (idsLeft)="onIdsLeft()" />
           <rb-checks-card id="rv2-checks"
             [definition]="draft"
             [readOnly]="store.readOnly()"

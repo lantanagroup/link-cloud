@@ -18,12 +18,11 @@ describe('OverviewCardComponent', () => {
     checks: []
   };
 
-  function create(inputs: Partial<{ readOnly: boolean; numericScoring: boolean; definition: IRubricDefinition }> = {}): void {
+  function create(inputs: Partial<{ readOnly: boolean; definition: IRubricDefinition }> = {}): void {
     TestBed.configureTestingModule({ imports: [OverviewCardComponent], providers: [provideNoopAnimations()] });
     fixture = TestBed.createComponent(OverviewCardComponent);
     fixture.componentRef.setInput('definition', inputs.definition ?? definition);
     fixture.componentRef.setInput('readOnly', inputs.readOnly ?? false);
-    fixture.componentRef.setInput('numericScoring', inputs.numericScoring ?? false);
     emitted = [];
     fixture.componentInstance.definitionChange.subscribe(value => {
       emitted.push(value);
@@ -83,7 +82,6 @@ describe('OverviewCardComponent', () => {
 
   it('shows the numeric settings for a numeric policy', () => {
     create({
-      numericScoring: true,
       definition: { ...definition, scoringPolicy: { type: 'piqi-numeric-check-scorecard', thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 } }
     });
     expect(el().querySelector('rb-numeric-scoring')).not.toBeNull();

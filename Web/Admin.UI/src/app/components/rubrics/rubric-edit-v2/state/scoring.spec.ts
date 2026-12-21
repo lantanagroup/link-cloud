@@ -1,12 +1,14 @@
 import { IRubricDefinition } from '../../../../interfaces/validation/rubric.interface';
-import { definitionKey, hasRollup, isNumericScoring, numericProblems, scoringTypes, toDraft, withScoringType } from './scoring';
+import { definitionKey, hasRollup, isNumericScoring, numericProblems, scoringTypes, toDraft, toSaved, withScoringType } from './scoring';
 
 describe('scoring helpers', () => {
   const numeric = 'piqi-numeric-check-scorecard';
 
-  it('offers the numeric types only when the flag is on', () => {
-    expect(scoringTypes(null, false)).not.toContain(numeric);
-    expect(scoringTypes(null, true)).toContain(numeric);
+  it('offers the service\'s scoring types, or the known ones with numeric when its settings could not be read', () => {
+    const settings = { scoringPolicies: [{ type: 'piqi-pass-fail', rollupRequired: false }, { type: numeric, rollupRequired: false }] };
+    expect(scoringTypes(settings as never)).toEqual(['piqi-pass-fail', numeric]);
+    expect(scoringTypes(null)).toContain(numeric);
+    expect(scoringTypes(null)).toContain('piqi-dimension-scorecard');
     expect(isNumericScoring(numeric)).toBeTrue();
     expect(isNumericScoring('piqi-pass-fail')).toBeFalse();
   });
@@ -30,7 +32,9 @@ describe('scoring helpers', () => {
     expect(numericProblems({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 })).toEqual([]);
     expect(numericProblems({ type: numeric, thresholds: { acceptable: 60, acceptableWithWarnings: 70 }, warningCredit: 0.5 }))
       .toEqual(['With warnings must be lower than Acceptable']);
-    expect(numericProblems({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.25 }).length).toBe(1);
+    expect(numericProblems({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.25 })).withContext('2 decimals, as the service allows').toEqual([]);
+    expect(numericProblems({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.29 })).toEqual([]);
+    expect(numericProblems({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.255 }).length).toBe(1);
     expect(numericProblems({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: Number.NaN }).length).toBe(1);
     expect(numericProblems({ type: 'piqi-pass-fail' })).toEqual([]);
   });
@@ -44,5 +48,30 @@ describe('scoring helpers', () => {
     expect(draft.scoringPolicy.thresholds).toEqual({ acceptable: 90, acceptableWithWarnings: 70 });
     expect(definitionKey(draft)).toBe(definitionKey(toDraft(base)));
     expect(definitionKey({ ...draft, scoringPolicy: { ...draft.scoringPolicy, warningCredit: 0.6 } })).not.toBe(definitionKey(draft));
+  });
+
+  describe('what Save draft sends', () => {
+    const check = (id: string, weight?: number) => ({
+      id, type: 'FHIRPATH' as const, dimension: 'CONFORMANCE' as const, severityOverride: 'ERROR' as const,
+      parameters: { expression: 'true' }, ...(weight === undefined ? {} : { weight })
+    });
+
+    it('sends the thresholds, warning credit and check weights of a numeric rubric, with no roll-up', () => {
+      const sent = toSaved({
+        id: 'a.b', semver: '1.0.0', dimensions: ['CONFORMANCE'], checks: [check('c1', 5), check('c2')],
+        scoringPolicy: { type: numeric, rollup: 'worst-of', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 }
+      });
+      expect(sent.scoringPolicy).toEqual({ type: numeric, thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 });
+      expect(sent.checks.map(c => c.weight)).toEqual([5, undefined]);
+    });
+
+    it('leaves them out for the other types, which the service refuses them on', () => {
+      const sent = toSaved({
+        id: 'a.b', semver: '1.0.0', dimensions: ['CONFORMANCE'], checks: [check('c1', 5)],
+        scoringPolicy: { type: 'piqi-check-scorecard', rollup: 'worst-of', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 }
+      });
+      expect(sent.scoringPolicy).toEqual({ type: 'piqi-check-scorecard', rollup: 'worst-of' });
+      expect('weight' in sent.checks[0]).toBeFalse();
+    });
   });
 });

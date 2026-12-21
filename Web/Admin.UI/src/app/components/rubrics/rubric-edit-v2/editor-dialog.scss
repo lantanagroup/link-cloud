@@ -1,0 +1,32 @@
+// The look of the editor's small popups (leave, save conflict, rubric exists, new version): the confirm dialog's
+// (core/confirm-dialog), as in the mockup's modals. Each popup adds only its own extra rules next to it.
+// Opened with panelClass 'app-confirm-dialog-panel' and backdropClass 'app-confirm-dialog-backdrop'.
+:host { display: block; padding: 26px 27px; font-family: Figtree, -apple-system, "Segoe UI", sans-serif; color: #0d0d12; }
+.title { margin: 0 0 4px; font-family: Montserrat, sans-serif; font-size: 17px; font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.message { margin: 0 0 14px; font-size: 14px; line-height: 1.5; color: #6b6e85; overflow-wrap: anywhere; }
+.message b { font-weight: 700; color: #0d0d12; }
+.field { margin: 0 0 18px; }
+.field label { display: block; margin-bottom: 6px; font-size: 13.5px; font-weight: 600; }
+.req { color: #b8566a; }
+.input {
+  box-sizing: border-box; width: 100%; height: 36px; padding: 0 10px; border: 1px solid #c9cad6; border-radius: 8px;
+  font: 14px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #0d0d12; background: #fff;
+  &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 1px; }
+  &.invalid { border-color: #b8566a; }
+}
+.hint { margin: 6px 0 0; font-size: 12.5px; color: #6b6e85; }
+.error { margin: 6px 0 0; font-size: 13px; color: #b8566a; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.btn {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid #c9cad6; border-radius: 8px;
+  background: #fff; color: #0d0d12; font: 600 13.5px Figtree, -apple-system, "Segoe UI", sans-serif; cursor: pointer;
+  transition: background-color .12s, border-color .12s, color .12s;
+  &:hover:not(:disabled) { border-color: #2a2c3a; }
+  &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
+  &:disabled { opacity: .6; cursor: default; }
+}
+.primary { background: #0b5394; border-color: #0b5394; color: #fff; }
+.primary:hover:not(:disabled) { background: #064173; border-color: #064173; }
+// a quiet button for the choice that throws work away (the leave dialog's Discard changes)
+.ghost { border-color: transparent; background: transparent; color: #6b6e85; }
+.ghost:hover:not(:disabled) { border-color: transparent; background: #f0f0f7; color: #b8566a; }

@@ -428,6 +428,13 @@ describe('rubric draft', () => {
       expect(placeServerError('checks: at least one check must be enabled', draft).field).toBe('checks');
     });
 
+    it('drops the code some errors start with, and places the rest', () => {
+      expect(placeServerError('NUMERIC_VALUE_INVALID: scoringPolicy.warningCredit: must be a number from 0 to 1 with at most 2 decimals (got 2)', draft))
+        .toEqual({ path: 'scoringPolicy.warningCredit', message: 'must be a number from 0 to 1 with at most 2 decimals (got 2)', field: 'scoringPolicy.warningCredit' });
+      expect(placeServerError('NUMERIC_VALUE_INVALID: checks[first].weight: must be a whole number from 1 to 100 (got 0)', draft))
+        .toEqual(jasmine.objectContaining({ field: 'weight', checkIndex: 0 }));
+    });
+
     it('places an error about one entry of a list on the list', () => {
       expect(placeServerError('applicableContext.fhirResources[1]: \'Nope\' is not a valid FHIR R4 resource type', draft).field)
         .toBe('applicableContext.fhirResources');

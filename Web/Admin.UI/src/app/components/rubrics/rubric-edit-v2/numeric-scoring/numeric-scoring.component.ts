@@ -9,7 +9,6 @@ type ThresholdKey = 'acceptable' | 'acceptableWithWarnings';
 /**
  * The settings of a numeric scoring policy (V8 mockup): two thresholds as sliders, and the credit a
  * "with warnings" result earns. Emits the whole policy on every change; the parent keeps it.
- * Shown only behind the rubricsV2.numericScoring flag, because the Validation service cannot save it yet.
  */
 @Component({
   selector: 'rb-numeric-scoring',
@@ -31,7 +30,7 @@ type ThresholdKey = 'acceptable' | 'acceptableWithWarnings';
         <div class="row"><span class="pill ok">{{ text.acceptable }}</span><span class="value">1</span></div>
         <div class="row">
           <label class="pill warn" for="ns-credit">{{ text.withWarnings }}</label>
-          <input id="ns-credit" class="value" type="number" min="0" max="1" step="0.1" inputmode="decimal"
+          <input id="ns-credit" class="value" type="number" min="0" max="1" step="0.01" inputmode="decimal"
                  [value]="credit()" [disabled]="disabled()" (input)="setCredit($any($event.target).value)">
         </div>
         <div class="row"><span class="pill bad">{{ text.unacceptable }}</span><span class="value">0</span></div>
@@ -40,9 +39,6 @@ type ThresholdKey = 'acceptable' | 'acceptableWithWarnings';
     </div>
     @for (problem of problems(); track problem) {
       <p class="problem" role="alert">{{ problem }}</p>
-    }
-    @if (!disabled()) {
-      <p class="note">{{ text.notSavedYet }}</p>
     }
   `,
   styleUrl: './numeric-scoring.component.scss'

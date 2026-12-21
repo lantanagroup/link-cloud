@@ -32,11 +32,11 @@ export interface IRubricScoringPolicy {
   /** A slug such as `worst-of`. Absent for `piqi-pass-fail`. */
   rollup?: string;
   /**
-   * Numeric scoring only (`piqi-numeric-*`): the lowest 0-100 score for each outcome.
-   * NOT accepted by the Validation service yet; the V2 editor offers it behind the rubricsV2.numericScoring flag.
+   * Numeric scoring only (`piqi-numeric-*`): the lowest 0-100 score for each outcome. Absent means the service's
+   * defaults, 90 and 70.
    */
   thresholds?: { acceptable: number; acceptableWithWarnings: number };
-  /** Numeric scoring only: the share of a check's weight earned with warnings, 0 to 1. Not accepted by the service yet. */
+  /** Numeric scoring only: the share of a check's weight earned with warnings, 0 to 1, at most 2 decimals. Absent means 0.5. */
   warningCredit?: number | null;
 }
 
@@ -135,7 +135,10 @@ export interface IRubricCopySource {
 }
 
 export interface IRubricDetail extends IRubricSummary {
-  /** The version validation uses: the newest published one. Absent when none is published. */
+  /**
+   * The default version: the published one with the highest version number, used by runs that don't name a version.
+   * Runs that name another published version still use that one. Absent when none is published.
+   */
   latestPublishedSemver?: string;
 }
 
@@ -148,7 +151,7 @@ export interface IRubricCheck {
   ordinal?: number;
   /** Absent means enabled. */
   enabled?: boolean;
-  /** The check's share of a numeric score, 1 to 100. NOT accepted by the Validation service yet (V8 mockup). */
+  /** Numeric scoring only, top-level checks: the check's share of the score, a whole number 1 to 100. Absent means 1. */
   weight?: number;
   parameters?: IRubricCheckParameters;
 }
@@ -319,6 +322,16 @@ export interface IRubricSavePrecondition {
   expectedChecksum?: string;
   /** The version is being created. Refused when it already exists. */
   mustNotExist?: boolean;
+}
+
+/** `$validate-id-semver`: an id and a version being typed for a new rubric or version, checked without creating anything. */
+export interface IRubricIdSemverCheck {
+  /** `valid`: the form a save accepts. `exists`: a rubric with this id is registered. */
+  id: { value: string; valid: boolean; exists: boolean };
+  /** `exists`: this rubric already has this version (false when the rubric does not exist), with its status. */
+  semver: { value: string; valid: boolean; exists: boolean; existingStatus?: RubricVersionStatus };
+  /** The next free version: 1.0.0 for a new rubric, a patch step above its newest version otherwise. */
+  suggestedSemver: string;
 }
 
 /** One thing a run of a rubric found in the sample. */

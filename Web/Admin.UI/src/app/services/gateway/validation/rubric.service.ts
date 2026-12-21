@@ -8,6 +8,7 @@ import {
   IRubricCopySource,
   IRubricDefinition,
   IRubricDetail,
+  IRubricIdSemverCheck,
   IRubricLifecycleEvent,
   IRubricListQuery,
   IRubricPage,
@@ -124,6 +125,15 @@ export class RubricService {
   getVersion(rubricId: string, semver: string): Observable<IRubricVersionDetail> {
     return this.http.get<IRubricApiResponse<IRubricVersionDetail>>(
       `${this.baseUrl}/${encodeURIComponent(rubricId)}/versions/${encodeURIComponent(semver)}`).pipe(
+      map(response => RubricService.required(response)),
+      catchError(RubricService.toApiError)
+    );
+  }
+
+  /** Whether an id and a version being typed are well formed and free, and the next free version. Creates nothing. */
+  checkIdAndSemver(rubricId: string, semver: string): Observable<IRubricIdSemverCheck> {
+    return this.http.get<IRubricApiResponse<IRubricIdSemverCheck>>(
+      `${this.baseUrl}/${encodeURIComponent(rubricId)}/versions/${encodeURIComponent(semver)}/$validate-id-semver`).pipe(
       map(response => RubricService.required(response)),
       catchError(RubricService.toApiError)
     );

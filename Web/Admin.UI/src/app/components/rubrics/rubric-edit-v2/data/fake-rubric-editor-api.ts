@@ -5,6 +5,7 @@ import {
   IRubricCheck,
   IRubricDefinition,
   IRubricDetail,
+  IRubricIdSemverCheck,
   IRubricSettings,
   IRubricVersionDetail,
   IRubricVersionSummary,
@@ -12,7 +13,7 @@ import {
   RubricVersionStatus
 } from '../../../../interfaces/validation/rubric.interface';
 import { RubricApiError } from '../../../../services/gateway/validation/rubric.service';
-import { DEFAULT_ROLLUPS, DEFAULT_SCORING_POLICIES, DEFAULT_SEVERITIES } from '../../rubric-draft';
+import { DEFAULT_ROLLUPS, DEFAULT_SCORING_POLICIES, DEFAULT_SEVERITIES, nextVersion } from '../../rubric-draft';
 import type { RubricEditorApi } from './rubric-editor-api';
 
 /** How long the fake waits before answering, as a real request would. */
@@ -174,6 +175,47 @@ export class FakeRubricEditorApi implements RubricEditorApi {
       found.dryRunStatus = undefined;
     }
     return this.answer(summary(structuredClone(found)));
+  }
+
+  /** As the service: the same id and version rules, and a patch step above the rubric's newest version. */
+  checkIdAndSemver(rubricId: string, semver: string): Observable<IRubricIdSemverCheck> {
+    const versions = this.versions.filter(v => v.rubricId === rubricId);
+    const taken = versions.find(v => v.semver === semver);
+    return this.answer({
+      id: { value: rubricId, valid: /^[a-z0-9]+([.-][a-z0-9]+)*$/.test(rubricId) && rubricId.length >= 3 && rubricId.length <= 128, exists: versions.length > 0 },
+      semver: {
+        value: semver, valid: /^\d+\.\d+\.\d+$/.test(semver) && semver !== '0.0.0', exists: !!taken,
+        ...(taken ? { existingStatus: taken.status } : {})
+      },
+      suggestedSemver: nextVersion(versions.map(v => v.semver))
+    });
+  }
+
+  /** As the service: only a draft, and only after a dry run of its definition when settings require one. */
+  publish(rubricId: string, semver: string): Observable<IRubricVersionSummary> {
+    const found = this.versions.find(v => v.rubricId === rubricId && v.semver === semver);
+    if (!found) {
+      return this.notFound(`Version ${semver} of rubric ${rubricId} was not found.`);
+    }
+    if (found.status !== 'DRAFT') {
+      return throwError(() => new RubricApiError(`Version ${semver} is ${found.status} and cannot be published.`, 409));
+    }
+    if (SETTINGS.dryRunRequiredForPublish && !found.dryRunCompletedAt) {
+      return throwError(() => new RubricApiError(`Version ${semver} needs a dry run before it can be published.`, 409));
+    }
+    found.status = 'PUBLISHED';
+    found.publishedAt = new Date().toISOString();
+    found.publishedBy = 'tester';
+    return this.answer(summary(structuredClone(found)));
+  }
+
+  /** As if a dry run of the version's current definition had completed, so publishing can be tried. */
+  completeDryRun(rubricId: string, semver: string): void {
+    const found = this.versions.find(v => v.rubricId === rubricId && v.semver === semver);
+    if (found) {
+      found.dryRunCompletedAt = '2026-12-18T09:00:00Z';
+      found.dryRunStatus = 'ACCEPTABLE';
+    }
   }
 
   /** As if someone else saved the draft after it was read: the next save with the old checksum is refused. */

@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import {
   IRubricDefinition,
   IRubricDetail,
+  IRubricIdSemverCheck,
   IRubricSettings,
   IRubricVersionDetail,
   IRubricVersionSummary,
@@ -36,5 +37,13 @@ export class HttpRubricEditorApi implements RubricEditorApi {
 
   saveDraft(definition: IRubricDefinition, expectedChecksum: string | null, mustNotExist = false): Observable<IRubricVersionSummary> {
     return this.rubrics.saveDraft(definition, { ...(expectedChecksum ? { expectedChecksum } : {}), mustNotExist });
+  }
+
+  checkIdAndSemver(rubricId: string, semver: string): Observable<IRubricIdSemverCheck> {
+    return this.rubrics.checkIdAndSemver(rubricId, semver);
+  }
+
+  publish(rubricId: string, semver: string): Observable<IRubricVersionSummary> {
+    return this.rubrics.publish(rubricId, semver);
   }
 }
