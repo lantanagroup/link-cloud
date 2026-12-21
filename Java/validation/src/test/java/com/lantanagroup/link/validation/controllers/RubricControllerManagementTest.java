@@ -6,6 +6,14 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import com.lantanagroup.link.validation.entities.Rubric;
 import com.lantanagroup.link.validation.entities.RubricVersion;
 import com.lantanagroup.link.validation.enums.RubricVersionStatus;
+import com.lantanagroup.link.validation.enums.CheckTestOutcome;
+import com.lantanagroup.link.validation.enums.CheckType;
+import com.lantanagroup.link.validation.enums.PiqiDimension;
+import com.lantanagroup.link.validation.enums.Severity;
+import com.lantanagroup.link.validation.models.CheckDto;
+import com.lantanagroup.link.validation.models.CheckTestResultDto;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionException;
 import com.lantanagroup.link.validation.exceptions.InvalidRubricRequestException;
 import com.lantanagroup.link.validation.exceptions.RubricLifecycleException;
@@ -22,6 +30,7 @@ import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.records.RubricSearchResult;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricRegistryService.DefinitionPreview;
+import com.lantanagroup.link.validation.services.RubricCheckTestService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
 import org.junit.jupiter.api.DisplayName;
@@ -64,6 +73,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -92,6 +102,9 @@ class RubricControllerManagementTest {
 
     @MockBean
     private RubricSampleService samples;
+
+    @MockBean
+    private RubricCheckTestService checkTests;
 
     private static String validJson(String id, String semver) {
         return """
@@ -1212,6 +1225,207 @@ class RubricControllerManagementTest {
             mockMvc.perform(post(ROUTE, "piqi.core", "1.0.0")).andExpect(status().isMethodNotAllowed());
 
             verify(registry, never()).checkIdAndSemver(any(), any());
+        }
+    }
+    @Nested
+    @DisplayName("POST /$test-checks")
+    class TestChecks {
+
+        private static final String ROUTE = BASE + "/$test-checks";
+        private static final String ONE_CHECK = """
+                {"checks":[{"id":"temp","type":"PLAUSIBILITY","dimension":"PLAUSIBILITY","severityOverride":"ERROR",
+                  "ordinal":3,"parameters":{"expression":"Observation.value.ofType(Quantity).value < 43"}}]}""";
+
+        private CheckTestResultDto oneResult() {
+            CheckTestResultDto.Finding finding = new CheckTestResultDto.Finding(Severity.ERROR, "fhirpath-assertion-failed",
+                    "FHIRPath assertion failed", "Observation/obs-2", "Observation.value.ofType(Quantity).value < 43");
+            CheckTestResultDto.ChildResult child = new CheckTestResultDto.ChildResult("a", CheckType.FHIRPATH,
+                    CheckTestOutcome.SKIPPED, "could not be resolved", 0, List.of(), null);
+            return new CheckTestResultDto("corr-1", List.of(new CheckTestResultDto.CheckResult("temp",
+                    CheckType.PLAUSIBILITY, PiqiDimension.PLAUSIBILITY, Severity.ERROR, CheckTestOutcome.FAIL, null, 4,
+                    List.of(finding), List.of(child))),
+                    new CheckTestResultDto.CheckCounts(2, 0, 1, 0, 0, 1));
+        }
+
+        @Test
+        @DisplayName("200 in the envelope, with each check's result and the counts")
+        void envelope() throws Exception {
+            when(checkTests.test(any(), eq("corr-1"))).thenReturn(oneResult());
+
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).header("X-Correlation-Id", "corr-1")
+                            .content(ONE_CHECK))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value(200))
+                    .andExpect(jsonPath("$.message").value("Checks tested"))
+                    .andExpect(jsonPath("$.timestamp").exists())
+                    .andExpect(jsonPath("$.data.correlationId").value("corr-1"))
+                    .andExpect(jsonPath("$.data.results", hasSize(1)))
+                    .andExpect(jsonPath("$.data.results[0].checkId").value("temp"))
+                    .andExpect(jsonPath("$.data.results[0].type").value("PLAUSIBILITY"))
+                    .andExpect(jsonPath("$.data.results[0].dimension").value("PLAUSIBILITY"))
+                    .andExpect(jsonPath("$.data.results[0].severity").value("ERROR"))
+                    .andExpect(jsonPath("$.data.results[0].outcome").value("FAIL"))
+                    .andExpect(jsonPath("$.data.results[0].note").doesNotExist())
+                    .andExpect(jsonPath("$.data.results[0].durationMs").value(4))
+                    .andExpect(jsonPath("$.data.results[0].findings[0].severity").value("ERROR"))
+                    .andExpect(jsonPath("$.data.results[0].findings[0].code").value("fhirpath-assertion-failed"))
+                    .andExpect(jsonPath("$.data.results[0].findings[0].message").value("FHIRPath assertion failed"))
+                    .andExpect(jsonPath("$.data.results[0].findings[0].location").value("Observation/obs-2"))
+                    .andExpect(jsonPath("$.data.results[0].findings[0].expression")
+                            .value("Observation.value.ofType(Quantity).value < 43"))
+                    .andExpect(jsonPath("$.data.results[0].children[0].checkId").value("a"))
+                    .andExpect(jsonPath("$.data.results[0].children[0].outcome").value("SKIPPED"))
+                    .andExpect(jsonPath("$.data.results[0].children[0].note").value("could not be resolved"))
+                    .andExpect(jsonPath("$.data.results[0].children[0].findings", hasSize(0)))
+                    .andExpect(jsonPath("$.data.results[0].children[0].children").doesNotExist())
+                    .andExpect(jsonPath("$.data.results[0].children[0].dimension").doesNotExist())
+                    .andExpect(jsonPath("$.data.checkCounts.total").value(2))
+                    .andExpect(jsonPath("$.data.checkCounts.pass").value(0))
+                    .andExpect(jsonPath("$.data.checkCounts.fail").value(1))
+                    .andExpect(jsonPath("$.data.checkCounts.skipped").value(0))
+                    .andExpect(jsonPath("$.data.checkCounts.error").value(0))
+                    .andExpect(jsonPath("$.data.checkCounts.disabled").value(1))
+                    .andExpect(jsonPath("$.errors").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("the checks reach the service as sent, and enabled defaults to true")
+        @SuppressWarnings("unchecked")
+        void checksAsSent() throws Exception {
+            when(checkTests.test(any(), any())).thenReturn(oneResult());
+
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).content(ONE_CHECK))
+                    .andExpect(status().isOk());
+
+            ArgumentCaptor<List<CheckDto>> checks = ArgumentCaptor.forClass(List.class);
+            verify(checkTests).test(checks.capture(), isNull());
+            assertThat(checks.getValue()).singleElement().satisfies(c -> {
+                assertThat(c.getId()).isEqualTo("temp");
+                assertThat(c.getType()).isEqualTo(CheckType.PLAUSIBILITY);
+                assertThat(c.getDimension()).isEqualTo(PiqiDimension.PLAUSIBILITY);
+                assertThat(c.getSeverityOverride()).isEqualTo(Severity.ERROR);
+                assertThat(c.getOrdinal()).isEqualTo(3);
+                assertThat(c.isEnabled()).isTrue();
+                assertThat(c.getParameters().path("expression").asText())
+                        .isEqualTo("Observation.value.ofType(Quantity).value < 43");
+            });
+        }
+
+        @Test
+        @DisplayName("a key that is not part of the contract is a 400 naming it, at the top or in a check")
+        void unknownKeys() throws Exception {
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).content("{\"checks\":[],\"rubric\":\"x\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Invalid checks"))
+                    .andExpect(jsonPath("$.errors[0]").value("payload: unknown property 'rubric'"));
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"checks\":[{\"id\":\"a\",\"kind\":\"x\"}]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value("checks[0]: unknown property 'kind'"));
+
+            verify(checkTests, never()).test(any(), any());
+        }
+
+        @Test
+        @DisplayName("a body that is not JSON, or has a key twice, is a 400")
+        void notJson() throws Exception {
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).content("{\"checks\":[}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail", startsWith("Malformed JSON request: ")));
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).content("{\"checks\":[],\"checks\":[]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail", startsWith("Malformed JSON request: ")));
+
+            verify(checkTests, never()).test(any(), any());
+        }
+
+        @Test
+        @DisplayName("a check without its required fields, or with a bad id or ordinal, is a 400 listing each, and nothing runs")
+        void fieldRules() throws Exception {
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).content("""
+                            {"checks":[{"id":"","ordinal":-1},null]}"""))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Invalid checks"))
+                    .andExpect(jsonPath("$.errors", hasSize(6)))
+                    .andExpect(jsonPath("$.errors[0]").value("checks[0].dimension: must not be null"))
+                    .andExpect(jsonPath("$.errors[1]").value("checks[0].id: must not be blank"))
+                    .andExpect(jsonPath("$.errors[2]").value("checks[0].ordinal: must be greater than or equal to 0"))
+                    .andExpect(jsonPath("$.errors[3]").value("checks[0].severityOverride: must not be null"))
+                    .andExpect(jsonPath("$.errors[4]").value("checks[0].type: must not be null"))
+                    .andExpect(jsonPath("$.errors[5]", startsWith("checks[1]")));
+
+            verify(checkTests, never()).test(any(), any());
+        }
+
+        @Test
+        @DisplayName("an id longer than 128 characters is a 400")
+        void idTooLong() throws Exception {
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).content("{\"checks\":[{\"id\":\""
+                            + "x".repeat(129) + "\",\"type\":\"FHIRPATH\",\"dimension\":\"CONFORMANCE\","
+                            + "\"severityOverride\":\"ERROR\"}]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value("checks[0].id: size must be between 0 and 128"));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"{}", "null", "{\"checks\":null}"})
+        @DisplayName("a body without checks reaches the checks' rules, which refuse it")
+        void noChecks(String body) throws Exception {
+            when(checkTests.test(isNull(), any())).thenThrow(new InvalidRubricDefinitionException("Invalid checks",
+                    List.of("checks: at least one check is required")));
+
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value("checks: at least one check is required"));
+        }
+
+        @Test
+        @DisplayName("a check that breaks a rule is a 400 with every problem in errors")
+        void ruleBroken() throws Exception {
+            when(checkTests.test(any(), any())).thenThrow(new InvalidRubricDefinitionException("Invalid checks",
+                    List.of("checks[temp]: PLAUSIBILITY requires parameters.expression",
+                            "checks[temp].parameters: unknown property 'expresion'")));
+
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).content(ONE_CHECK))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.status").value(400))
+                    .andExpect(jsonPath("$.detail").value("Invalid checks"))
+                    .andExpect(jsonPath("$.errors", hasSize(2)))
+                    .andExpect(jsonPath("$.errors[1]").value("checks[temp].parameters: unknown property 'expresion'"));
+        }
+
+        @Test
+        @DisplayName("no sample to test against is a 500 that does not say more than a server failure")
+        void noSample() throws Exception {
+            when(checkTests.test(any(), any())).thenThrow(new IllegalStateException(
+                    "The rubric sample is not available to test checks against: Sample is unavailable"));
+
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).content(ONE_CHECK))
+                    .andExpect(status().isInternalServerError())
+                    .andExpect(jsonPath("$.status").value(500))
+                    .andExpect(jsonPath("$.detail").value(com.lantanagroup.link.shared.http.ApiProblems.SERVER_ERROR_DETAIL));
+        }
+
+        @Test
+        @DisplayName("a body over the payload limit is a 400, and nothing runs")
+        void tooLarge() throws Exception {
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"checks\":[],\"x\":\"" + "a".repeat(262144) + "\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Rubric payload exceeds maximum size of 262144 bytes"));
+
+            verify(checkTests, never()).test(any(), any());
+        }
+
+        @Test
+        @DisplayName("only JSON is taken, and it is not updated in place")
+        void jsonAndPostOnly() throws Exception {
+            mockMvc.perform(post(ROUTE).contentType("application/yaml").content("checks: []"))
+                    .andExpect(status().isUnsupportedMediaType());
+            mockMvc.perform(put(ROUTE).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().isMethodNotAllowed());
+
+            verify(checkTests, never()).test(any(), any());
         }
     }
 }

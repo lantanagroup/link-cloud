@@ -1,9 +1,11 @@
 package com.lantanagroup.link.validation.controllers;
 
 import com.lantanagroup.link.validation.configs.MethodSecurityConfig;
+import com.lantanagroup.link.validation.models.CheckTestResultDto;
 import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
 import com.lantanagroup.link.validation.models.RubricSettingsDto;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
+import com.lantanagroup.link.validation.services.RubricCheckTestService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
 import org.junit.jupiter.api.AfterEach;
@@ -47,6 +49,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class RubricControllerSecurityTest {
 
     private static final String BASE = "/api/validation/rubrics";
+    private static final String TEST_CHECKS = "{\"checks\":[{\"id\":\"a\",\"type\":\"FHIRPATH\",\"dimension\":"
+            + "\"CONFORMANCE\",\"severityOverride\":\"ERROR\",\"enabled\":false,"
+            + "\"parameters\":{\"expression\":\"Patient.exists()\"}}]}";
 
     private static void signInWith(String... authorities) {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
@@ -73,6 +78,9 @@ class RubricControllerSecurityTest {
         @MockBean
         private RubricSampleService samples;
 
+        @MockBean
+        private RubricCheckTestService checkTests;
+
         @AfterEach
         void signOut() {
             SecurityContextHolder.clearContext();
@@ -92,6 +100,11 @@ class RubricControllerSecurityTest {
                     new RubricIdSemverCheckDto.IdCheck("piqi.core", true, false),
                     new RubricIdSemverCheckDto.SemverCheck("1.0.0", true, false, null), "1.0.0"));
             mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0/$validate-id-semver")).andExpect(status().isOk());
+            when(checkTests.test(any(), any())).thenReturn(new CheckTestResultDto(null, List.of(),
+                    new CheckTestResultDto.CheckCounts(1, 0, 0, 0, 0, 1)));
+            mockMvc.perform(post(BASE + "/$test-checks")
+                            .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(TEST_CHECKS))
+                    .andExpect(status().isOk());
         }
 
         @Test
@@ -111,6 +124,9 @@ class RubricControllerSecurityTest {
                     .andExpect(status().isForbidden());
             mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0")).andExpect(status().isForbidden());
             mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0/$validate-id-semver")).andExpect(status().isForbidden());
+            mockMvc.perform(post(BASE + "/$test-checks")
+                            .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(TEST_CHECKS))
+                    .andExpect(status().isForbidden());
             mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$publish")).andExpect(status().isForbidden());
             mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$retire")).andExpect(status().isForbidden());
             mockMvc.perform(delete(BASE + "/piqi.core/versions/1.0.0")).andExpect(status().isForbidden());
@@ -120,6 +136,7 @@ class RubricControllerSecurityTest {
             verify(registry, never()).retire(any(), any(), any());
             verify(registry, never()).deleteDraft(any(), any(), any(), any());
             verify(registry, never()).checkIdAndSemver(any(), any());
+            verify(checkTests, never()).test(any(), any());
         }
 
         @Test
@@ -158,6 +175,9 @@ class RubricControllerSecurityTest {
 
         @MockBean
         private RubricSampleService samples;
+
+        @MockBean
+        private RubricCheckTestService checkTests;
 
         @Test
         @DisplayName("nobody is checked: local development and the compose stack have no caller to check")

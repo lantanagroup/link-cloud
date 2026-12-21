@@ -12,6 +12,7 @@ import com.lantanagroup.link.validation.exceptions.RubricVersionConflictExceptio
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
+import com.lantanagroup.link.validation.services.RubricCheckTestService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
 import org.junit.jupiter.api.DisplayName;
@@ -63,6 +64,9 @@ class RubricControllerTest {
 
     @MockBean
     private RubricSampleService samples;
+
+    @MockBean
+    private RubricCheckTestService checkTests;
 
     private static final String BASE = "/api/validation/rubrics";
 

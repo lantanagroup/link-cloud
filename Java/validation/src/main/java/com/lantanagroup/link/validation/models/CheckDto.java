@@ -2,6 +2,7 @@ package com.lantanagroup.link.validation.models;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.lantanagroup.link.validation.entities.RubricCheck;
 import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.Severity;
@@ -45,4 +46,23 @@ public class CheckDto {
 
     @Builder.Default
     private boolean enabled = true;
+
+    /**
+     * This check as the executors take it.
+     *
+     * @param rubricVersionId the version it is saved under, or null for a check that is only run and never saved
+     * @param parametersJson  {@link #getParameters()} written as JSON, or null when there are none
+     */
+    public RubricCheck toCheck(Long rubricVersionId, String parametersJson) {
+        return RubricCheck.builder()
+                .rubricVersionId(rubricVersionId)
+                .checkLocalId(id)
+                .type(type)
+                .dimension(dimension)
+                .parametersJson(parametersJson)
+                .severityOverride(severityOverride)
+                .ordinal(ordinal)
+                .enabled(enabled)
+                .build();
+    }
 }

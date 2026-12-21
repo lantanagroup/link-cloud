@@ -19,6 +19,7 @@ import com.lantanagroup.link.validation.services.execution.BundleReferenceResolv
 import com.lantanagroup.link.validation.services.execution.CheckExecutionResult;
 import com.lantanagroup.link.validation.services.execution.CheckExecutorRegistry;
 import com.lantanagroup.link.validation.services.execution.CheckOutcome;
+import com.lantanagroup.link.validation.services.execution.CheckRun;
 import com.lantanagroup.link.validation.services.execution.EvaluatedFinding;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.utils.DateTimeUtils;
@@ -39,6 +40,9 @@ import java.util.stream.Collectors;
 @Service
 @Slf4j
 public class RubricExecutionService {
+
+    /** The code of the finding a check gets when it throws while running. */
+    public static final String CHECK_EXECUTION_ERROR = "check-execution-error";
 
     private final RubricVersionResolver versionResolver;
     private final RubricVersionRepository rubricVersionRepository;
@@ -120,68 +124,27 @@ public class RubricExecutionService {
         List<RubricCheck> checks = resolved.checks();
         log.debug("Resolved rubric {} v{} ({})", version.getRubricId(), version.getSemver(), version.getRubricVersionId());
 
-        Map<String, Object> contextVars = new HashMap<>();
-        if (requestContext != null) contextVars.putAll(requestContext);
-
-        List<IBaseResource> bundleEntries = Collections.emptyList();
-        if (resource instanceof Bundle bundle) {
-            bundleEntries = bundle.getEntry().stream()
-                    .filter(e -> e.getResource() != null)
-                    .map(Bundle.BundleEntryComponent::getResource)
-                    .collect(Collectors.toList());
-            log.debug("Bundle payload — extracted {} entries", bundleEntries.size());
-        }
-
-        ExecutionContext ctx = ExecutionContext.builder()
-                .requestId(UUID.randomUUID())
-                .correlationId(correlationId)
-                .subject(subject)
-                .resource(resource)
-                .bundleEntries(bundleEntries)
-                .referenceIndex(BundleReferenceResolver.buildIndex(bundleEntries))
-                .rawPayload(rawPayload)
-                .contextVars(contextVars)
-                .requestedAt(requestedAt)
-                .build();
+        ExecutionContext ctx = newContext(subject, requestContext, resource, rawPayload, correlationId, requestedAt);
 
         List<RubricCheck> enabled = checks.stream()
                 .filter(RubricCheck::isEnabled)
                 .collect(Collectors.toList());
 
-        List<CheckOutcome> outcomes = parallel
-                ? runParallel(enabled, ctx, resource)
-                : runSequential(enabled, ctx, resource);
+        List<CheckRun> runs = runChecks(enabled, ctx);
 
-
-        List<RawFinding> allFindings = new ArrayList<>();
-        List<CheckSlice> slices = new ArrayList<>(outcomes.size());
+        // all findings in check order, each check's status (every check, pass or fail) so check-based scoring
+        // policies can score, and each check's duration
+        List<EvaluatedFinding> evaluated = new ArrayList<>();
+        List<CheckExecutionResult> checkResults = new ArrayList<>(runs.size());
         Map<String, Double> checkDurations = new LinkedHashMap<>();
-        for (CheckOutcome outcome : outcomes) {
-            int from = allFindings.size();
-            allFindings.addAll(outcome.findings());
-            slices.add(new CheckSlice(outcome.checkLocalId(), from, allFindings.size()));
-            checkDurations.put(outcome.checkLocalId(), outcome.durationMs());
-        }
-
-        Map<String, RubricCheck> checkByLocalId = enabled.stream()
-                .collect(Collectors.toMap(RubricCheck::getCheckLocalId, c -> c, (a, b) -> a, LinkedHashMap::new));
-
-        List<EvaluatedFinding> evaluated = categoryOverrideEngine.apply(allFindings);
-        if (evaluated.size() != allFindings.size()) {
-            throw new IllegalStateException(String.format(
-                    "Category override returned %d finding(s) for %d input(s); slices would be misaligned",
-                    evaluated.size(), allFindings.size()));
-        }
-
-        // per-check results (every check, pass or fail) so check-based scoring policies can score
-        List<CheckExecutionResult> checkResults = new ArrayList<>(slices.size());
-        for (CheckSlice slice : slices) {
-            RubricCheck c = checkByLocalId.get(slice.checkLocalId());
+        for (CheckRun run : runs) {
+            evaluated.addAll(run.findings());
             checkResults.add(CheckExecutionResult.builder()
-                    .checkLocalId(slice.checkLocalId())
-                    .dimension(c != null ? c.getDimension() : null)
-                    .status(scoreAggregator.collapseCheckStatus(slice.findingsIn(evaluated)))
+                    .checkLocalId(run.check().getCheckLocalId())
+                    .dimension(run.check().getDimension())
+                    .status(run.status())
                     .build());
+            checkDurations.put(run.check().getCheckLocalId(), run.durationMs());
         }
 
         OffsetDateTime completedAt = DateTimeUtils.now();
@@ -214,6 +177,79 @@ public class RubricExecutionService {
                     version.getRubricId(), version.getSemver(), out.resultEntity().getStatus());
         }
         return out.envelope();
+    }
+
+    /**
+     * The context checks run in, for a resource that is not part of a rubric evaluation: no subject and no request
+     * variables. A Bundle's entries are what most checks look at.
+     */
+    public ExecutionContext newContext(IBaseResource resource, String correlationId) {
+        return newContext(null, null, resource, null, correlationId, DateTimeUtils.now());
+    }
+
+    private ExecutionContext newContext(SubjectDto subject, Map<String, Object> requestContext, IBaseResource resource,
+                                        JsonNode rawPayload, String correlationId, OffsetDateTime requestedAt) {
+        Map<String, Object> contextVars = new HashMap<>();
+        if (requestContext != null) contextVars.putAll(requestContext);
+
+        List<IBaseResource> bundleEntries = Collections.emptyList();
+        if (resource instanceof Bundle bundle) {
+            bundleEntries = bundle.getEntry().stream()
+                    .filter(e -> e.getResource() != null)
+                    .map(Bundle.BundleEntryComponent::getResource)
+                    .collect(Collectors.toList());
+            log.debug("Bundle payload — extracted {} entries", bundleEntries.size());
+        }
+
+        return ExecutionContext.builder()
+                .requestId(UUID.randomUUID())
+                .correlationId(correlationId)
+                .subject(subject)
+                .resource(resource)
+                .bundleEntries(bundleEntries)
+                .referenceIndex(BundleReferenceResolver.buildIndex(bundleEntries))
+                .rawPayload(rawPayload)
+                .contextVars(contextVars)
+                .requestedAt(requestedAt)
+                .build();
+    }
+
+    /**
+     * Runs checks against the context's resource the way every evaluation does: each through its executor, one after
+     * another or in parallel ({@code vaas.checks.parallel}), a check that throws reported as a
+     * {@code check-execution-error} finding, then the category override over all the findings, then each check's
+     * status from its own findings. Nothing is saved. The caller decides which checks run: pass only enabled ones.
+     *
+     * @return one run per check, in the order given
+     */
+    public List<CheckRun> runChecks(List<RubricCheck> checks, ExecutionContext ctx) {
+        List<CheckOutcome> outcomes = parallel
+                ? runParallel(checks, ctx, ctx.getResource())
+                : runSequential(checks, ctx, ctx.getResource());
+
+        List<RawFinding> allFindings = new ArrayList<>();
+        List<CheckSlice> slices = new ArrayList<>(outcomes.size());
+        for (CheckOutcome outcome : outcomes) {
+            int from = allFindings.size();
+            allFindings.addAll(outcome.findings());
+            slices.add(new CheckSlice(from, allFindings.size()));
+        }
+
+        List<EvaluatedFinding> evaluated = categoryOverrideEngine.apply(allFindings);
+        if (evaluated.size() != allFindings.size()) {
+            throw new IllegalStateException(String.format(
+                    "Category override returned %d finding(s) for %d input(s); slices would be misaligned",
+                    evaluated.size(), allFindings.size()));
+        }
+
+        // outcomes are in the order of the checks, whether they ran one after another or in parallel
+        List<CheckRun> runs = new ArrayList<>(slices.size());
+        for (int i = 0; i < slices.size(); i++) {
+            List<EvaluatedFinding> findings = List.copyOf(slices.get(i).findingsIn(evaluated));
+            runs.add(new CheckRun(checks.get(i), findings, scoreAggregator.collapseCheckStatus(findings),
+                    outcomes.get(i).durationMs()));
+        }
+        return runs;
     }
 
     private List<CheckOutcome> runSequential(List<RubricCheck> checks, ExecutionContext ctx, IBaseResource resource) {
@@ -251,7 +287,7 @@ public class RubricExecutionService {
                     .checkLocalId(c.getCheckLocalId())
                     .dimension(c.getDimension())
                     .severity(Severity.ERROR)
-                    .code("check-execution-error")
+                    .code(CHECK_EXECUTION_ERROR)
                     .message("Check execution failed")
                     .location(resource.fhirType())
                     .build());
@@ -271,7 +307,7 @@ public class RubricExecutionService {
         }
     }
 
-    private record CheckSlice(String checkLocalId, int fromIndex, int toIndex) {
+    private record CheckSlice(int fromIndex, int toIndex) {
         List<EvaluatedFinding> findingsIn(List<EvaluatedFinding> evaluated) {
             return evaluated.subList(fromIndex, toIndex);
         }

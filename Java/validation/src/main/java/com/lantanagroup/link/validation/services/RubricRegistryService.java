@@ -191,16 +191,7 @@ public class RubricRegistryService {
 
         List<RubricCheck> checks = new ArrayList<>();
         for (CheckDto c : payload.getChecks()) {
-            checks.add(RubricCheck.builder()
-                    .rubricVersionId(version.getRubricVersionId())
-                    .checkLocalId(c.getId())
-                    .type(c.getType())
-                    .dimension(c.getDimension())
-                    .parametersJson(writeJson(c.getParameters()))
-                    .severityOverride(c.getSeverityOverride())
-                    .ordinal(c.getOrdinal())
-                    .enabled(c.isEnabled())
-                    .build());
+            checks.add(c.toCheck(version.getRubricVersionId(), writeJson(c.getParameters())));
         }
         rubricCheckRepository.saveAll(checks);
         // a draft re-register replaces the definition and checks in place, so drop any
