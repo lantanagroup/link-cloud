@@ -41,8 +41,8 @@ public record RetentionRunModel
     public required RetentionCleanupStatus Status { get; init; }
 
     /// <summary>
-    /// Whether a service has still to reply. A new manual run is refused until every scheduled and manual run
-    /// is finished.
+    /// Whether a service in <c>Retention:Participants</c> has still to reply. A new manual run is refused while any
+    /// scheduled or manual run is active.
     /// </summary>
     public required bool IsActive { get; init; }
 

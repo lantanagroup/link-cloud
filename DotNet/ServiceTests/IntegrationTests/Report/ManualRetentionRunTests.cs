@@ -121,6 +121,52 @@ public class ManualRetentionRunTests
     }
 
     [Fact]
+    public async Task RequestAsync_PendingServiceNoLongerConfigured_IsNotRefused()
+    {
+        await SettleEarlierTestsAsync();
+        var now = Now(1616);
+        await SeedReportsAsync(1, now.AddDays(-2));
+        var publisher = new RecordingPublisher();
+        var first = await RequestAsync(now, publisher);
+        await ApplyAsync(Assert.Single(publisher.Published),
+                         "Report",
+                         now.AddMinutes(1),
+                         RetentionResultStatus.Completed);
+        var withoutMeasureEval = Participants("Report", "Report");
+
+        var stillConfigured = await RequestAsync(now.AddMinutes(2), publisher);
+        var invalidList = await RequestAsync(now.AddMinutes(3), publisher, participants: Participants("Report", null));
+        var removed = await RequestAsync(now.AddMinutes(4), publisher, participants: withoutMeasureEval);
+
+        Assert.Equal(ManualRetentionRunStatus.Refused, stillConfigured.Status);
+        Assert.Equal(ManualRetentionRunStatus.Refused, invalidList.Status);
+        Assert.Equal(ManualRetentionRunStatus.NothingEligible, removed.Status);
+
+        // The history agrees with the refusals, and still shows that MeasureEval never answered.
+        Assert.True((await FindAsync(first.Run!.RunId))!.IsActive);
+        var run = await FindAsync(first.Run.RunId, withoutMeasureEval);
+        Assert.False(run!.IsActive);
+        Assert.Equal(RetentionCleanupStatus.InProgress, run.Status);
+        Assert.Equal(1, Assert.Single(run.Cleanups).Services.Single(s => s.ServiceName == "MeasureEval").PendingCount);
+    }
+
+    [Fact]
+    public async Task RequestAsync_OnePendingServiceStillConfigured_IsRefused()
+    {
+        await SettleEarlierTestsAsync();
+        var now = Now(1618);
+        await SeedReportsAsync(1, now.AddDays(-2));
+        await RequestAsync(now, new RecordingPublisher());
+
+        // Neither service has replied, and only one of them has left the configuration.
+        var result = await RequestAsync(now.AddMinutes(1),
+                                        new RecordingPublisher(),
+                                        participants: Participants("Report", "Report"));
+
+        Assert.Equal(ManualRetentionRunStatus.Refused, result.Status);
+    }
+
+    [Fact]
     public async Task RequestAsync_SeveralAtOnce_StartsOnlyOne()
     {
         await SettleEarlierTestsAsync();
@@ -243,7 +289,7 @@ public class ManualRetentionRunTests
             .AddInterceptors(lastReply)
             .Options);
 
-        var run = await new RetentionRunQuery(context).FindAsync(result.Run!.RunId);
+        var run = await new RetentionRunQuery(context, DefaultParticipants()).FindAsync(result.Run!.RunId);
 
         Assert.True(lastReply.HasRun);
         Assert.NotNull(run);
@@ -296,7 +342,7 @@ public class ManualRetentionRunTests
         }
 
         using var scope = _scopeFactory.CreateScope();
-        var query = new RetentionRunQuery(Context(scope));
+        var query = new RetentionRunQuery(Context(scope), DefaultParticipants());
         var listed = new List<RetentionRunModel>();
         var pageNumber = 1;
         while (true)
@@ -385,7 +431,7 @@ public class ManualRetentionRunTests
             NullLogger<RetentionCleanupRequester>.Instance);
         var run = new ManualRetentionRun(settings,
                                          new RetentionRunLock(_scopeFactory),
-                                         new RetentionRunQuery(context),
+                                         new RetentionRunQuery(context, participants ?? DefaultParticipants()),
                                          requester,
                                          Mock.Of<IHostApplicationLifetime>(),
                                          timeProvider,
@@ -397,11 +443,11 @@ public class ManualRetentionRunTests
                                       CancellationToken.None);
     }
 
-    private async Task<RetentionRunDetailModel?> FindAsync(Guid runId)
+    private async Task<RetentionRunDetailModel?> FindAsync(Guid runId, RetentionParticipants? participants = null)
     {
         using var scope = _scopeFactory.CreateScope();
 
-        return await new RetentionRunQuery(Context(scope)).FindAsync(runId);
+        return await new RetentionRunQuery(Context(scope), participants ?? DefaultParticipants()).FindAsync(runId);
     }
 
     // Replies to the request as a participant would, with the same status for every report.

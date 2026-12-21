@@ -15,8 +15,8 @@ namespace LantanaGroup.Link.Report.Domain.Managers;
 public interface IRetentionRunQuery
 {
     /// <summary>
-    /// The oldest scheduled or manual cleanup's run that still waits for a service to reply, or null when there
-    /// is none.
+    /// The oldest scheduled or manual cleanup's run that still waits for a configured participant to reply, or null
+    /// when there is none.
     /// </summary>
     Task<ActiveRetentionRun?> FindActiveAsync(CancellationToken cancellationToken = default);
 
@@ -39,25 +39,31 @@ public interface IRetentionRunQuery
 public class RetentionRunQuery : IRetentionRunQuery
 {
     private readonly ReportDbContext _context;
+    private readonly RetentionParticipants _participants;
 
     /// <summary>
     /// Creates the query.
     /// </summary>
-    public RetentionRunQuery(ReportDbContext context)
+    public RetentionRunQuery(ReportDbContext context, RetentionParticipants participants)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
+        _participants = participants ?? throw new ArgumentNullException(nameof(participants));
     }
 
     /// <inheritdoc />
     public async Task<ActiveRetentionRun?> FindActiveAsync(CancellationToken cancellationToken = default)
     {
+        var (everyService, expectedServices) = ExpectedServices();
+
         // A cleanup turns Partial or Failed at its first failure while other services still work, so the pending
         // results decide. Only Completed rules them out.
         return await _context.RetentionCleanup
             .AsNoTracking()
             .Where(c => c.InitiatedBy != RetentionInitiatedBy.SingleReport)
             .Where(c => c.Status != RetentionCleanupStatus.Completed)
-            .Where(c => c.Participants.Any(p => p.Results.Any(r => r.Status == RetentionCleanupResultStatus.Pending)))
+            .Where(c => c.Participants
+                .Where(p => everyService || expectedServices.Contains(p.ServiceName))
+                .Any(p => p.Results.Any(r => r.Status == RetentionCleanupResultStatus.Pending)))
             .OrderBy(c => c.InitiatedDateTime)
             .ThenBy(c => c.Id)
             .Select(c => new ActiveRetentionRun(c.RunId,
@@ -148,6 +154,8 @@ public class RetentionRunQuery : IRetentionRunQuery
     private async Task<ILookup<Guid, CleanupRow>> LoadCleanupsAsync(List<Guid> runIds,
                                                                     CancellationToken cancellationToken)
     {
+        var (everyService, expectedServices) = ExpectedServices();
+
         // One query, so that a reply saved meanwhile cannot leave a cleanup's status and its results disagreeing.
         var cleanups = await _context.RetentionCleanup
             .AsNoTracking()
@@ -167,7 +175,10 @@ public class RetentionRunQuery : IRetentionRunQuery
                 HasCompleted = c.Participants
                     .Any(p => p.Results.Any(r => r.Status == RetentionCleanupResultStatus.Completed)),
                 HasFailed = c.Participants
-                    .Any(p => p.Results.Any(r => r.Status == RetentionCleanupResultStatus.Failed))
+                    .Any(p => p.Results.Any(r => r.Status == RetentionCleanupResultStatus.Failed)),
+                IsActive = c.Participants
+                    .Where(p => everyService || expectedServices.Contains(p.ServiceName))
+                    .Any(p => p.Results.Any(r => r.Status == RetentionCleanupResultStatus.Pending))
             })
             .ToListAsync(cancellationToken);
 
@@ -183,7 +194,8 @@ public class RetentionRunQuery : IRetentionRunQuery
                                         c.Cleanup.CompletedDateTime,
                                         c.ReportCount,
                                         FormatWindow(c.Window?.RetentionWindowUnit, c.Window?.RetentionWindowCount),
-                                        StatusesPresent(c.HasPending, c.HasCompleted, c.HasFailed)))
+                                        StatusesPresent(c.HasPending, c.HasCompleted, c.HasFailed),
+                                        c.IsActive))
             .ToLookup(c => c.RunId);
     }
 
@@ -241,6 +253,17 @@ public class RetentionRunQuery : IRetentionRunQuery
                       });
     }
 
+    // A cleanup keeps the participants it was created with, so one that has left the configuration may never reply. An
+    // invalid list names nobody, and must not make every cleanup look finished.
+    private (bool EveryService, List<string> ExpectedServices) ExpectedServices()
+    {
+        var names = _participants.Participants
+            .Select(p => p.ServiceName)
+            .ToList();
+
+        return (!_participants.IsValid, names);
+    }
+
     private static RetentionRunModel BuildRun(Guid runId, List<CleanupRow> cleanups)
     {
         var first = cleanups[0];
@@ -258,7 +281,7 @@ public class RetentionRunQuery : IRetentionRunQuery
             Window = first.Window,
             CutoffDateTime = first.CutoffDateTime,
             Status = RetentionCleanupRules.CalculateStatus(statuses),
-            IsActive = statuses.Contains(RetentionCleanupResultStatus.Pending),
+            IsActive = cleanups.Any(c => c.IsActive),
             StartedDateTime = first.InitiatedDateTime,
             CompletedDateTime = cleanups.All(c => c.CompletedDateTime.HasValue)
                 ? cleanups.Max(c => c.CompletedDateTime)
@@ -310,5 +333,6 @@ public class RetentionRunQuery : IRetentionRunQuery
                                      DateTimeOffset? CompletedDateTime,
                                      int ReportCount,
                                      string? Window,
-                                     IReadOnlyList<RetentionCleanupResultStatus> ResultStatuses);
+                                     IReadOnlyList<RetentionCleanupResultStatus> ResultStatuses,
+                                     bool IsActive);
 }

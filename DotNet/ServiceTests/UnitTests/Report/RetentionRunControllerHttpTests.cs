@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using LantanaGroup.Link.Report.Application.Interfaces;
@@ -58,6 +59,35 @@ public class RetentionRunControllerHttpTests
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Equal($"/api/retention-runs/{Run.RunId}", response.Headers.Location!.OriginalString);
         _manualRun.Verify(m => m.RequestAsync(null, "Unknown", "Unknown", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Post_BearerToken_NeedsNoAntiforgeryToken()
+    {
+        SetupResult(new ManualRetentionRunResult
+        {
+            Status = ManualRetentionRunStatus.Started,
+            Run = Run,
+            Outcome = new RetentionRunOutcome(1, 2, 0)
+        });
+        using var host = await StartAsync(anonymousAccess: false);
+        var client = host.GetTestClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "token");
+
+        using var response = await client.PostAsync("/api/retention-runs", null);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Post_NoBearerOrAntiforgeryToken_IsRejected()
+    {
+        using var host = await StartAsync(anonymousAccess: false);
+
+        using var response = await host.GetTestClient().PostAsync("/api/retention-runs", null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        _manualRun.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -189,10 +219,15 @@ public class RetentionRunControllerHttpTests
             .ReturnsAsync(result);
     }
 
-    // The policy always succeeds, as Report configures it with anonymous access turned on.
-    private Task<IHost> StartAsync()
+    // The policy always succeeds, so that only the antiforgery check can reject a request.
+    private Task<IHost> StartAsync(bool anonymousAccess = true)
     {
         return new HostBuilder()
+            .ConfigureAppConfiguration(configuration => configuration
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Authentication:EnableAnonymousAccess"] = anonymousAccess.ToString()
+                }))
             .ConfigureWebHost(webHost => webHost
                 .UseTestServer()
                 .ConfigureServices(services =>
@@ -201,6 +236,7 @@ public class RetentionRunControllerHttpTests
                     services.AddSingleton(_query.Object);
                     services.AddSingleton(RetentionCheckSettings.FromConfiguration(
                         new ConfigurationBuilder().Build()));
+                    services.AddAntiforgery();
                     services.AddAuthorizationBuilder()
                         .AddPolicy(PolicyNames.IsLinkAdmin, policy => policy.RequireAssertion(_ => true));
                     services.AddControllers()

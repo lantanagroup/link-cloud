@@ -54,7 +54,8 @@ When the key is not set, the list is `Report`, `MeasureEval` and `Validation`, a
 DataAcquisition does not answer `RetentionCheckRequested` yet, so it is not in the default list: a listed
 service that never answers keeps every cleanup open and blocks every later manual run. Until it joins, a
 cleanup can be `Completed`, and its reports `Scrubbed`, while DataAcquisition's logs for those reports still
-exist. Add it to the default list in the same change that adds its consumer.
+exist. Add it to the default list in the same change that adds its consumer. Older cleanups that list it and are
+still waiting for it then block manual runs again, until it answers them or someone closes them.
 
 In App Configuration a custom list is one pair of rows per entry:
 
