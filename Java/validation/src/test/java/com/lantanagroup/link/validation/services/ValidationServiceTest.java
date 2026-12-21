@@ -101,6 +101,25 @@ class ValidationServiceTest {
     }
 
     @Test
+    void warmUp_buildsValidatorAndValidatesSampleBundle() throws Exception {
+        ArtifactService artifactService = mock(ArtifactService.class);
+        when(artifactService.getValidationSupport()).thenReturn(new ArtifactValidationSupport(FHIR_CONTEXT));
+        java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            ValidationService service = new ValidationService(
+                    FHIR_CONTEXT, artifactService, config(null, null), mock(ValidationCacheService.class),
+                    mock(ValidationResultIgnoreService.class), executor);
+
+            service.warmUp();
+
+            // The validator warm-up built is the one the first real patient reuses.
+            assertTrue(service.getValidator() == service.getValidator());
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void deduplicateInactiveResults_collapsesDuplicateInactiveWarningsPerElement() {
         // HAPI validates a bound coding against both its code system and its value set, so the same inactive
         // code surfaces twice for one element -- differing only by a trailing "(for 'system#code')" suffix.

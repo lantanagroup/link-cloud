@@ -13,6 +13,10 @@ import com.lantanagroup.link.validation.providers.ValidationCacheService;
 import org.hl7.fhir.common.hapi.validation.support.*;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.Enumerations;
+import org.hl7.fhir.r4.model.Observation;
+import org.hl7.fhir.r4.model.Patient;
+import org.hl7.fhir.r4.model.Reference;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
@@ -145,6 +149,41 @@ public class ValidationService {
         // The chain consults the remote support first and falls through to these only when it declines.
         validationSupportChain.addValidationSupport(new CommonCodeSystemsTerminologyService(fhirContext));
         validationSupportChain.addValidationSupport(new InMemoryTerminologyServerValidationSupport(fhirContext));
+    }
+
+    /**
+     * Builds the validator and pushes a small synthetic bundle through it, so HAPI's core definition loading,
+     * snapshot generation, class loading and JIT happen at startup instead of on the first real patient.
+     * Calls the validator directly: nothing is filtered, persisted or reported. Uses only core resources and
+     * locally-known codes so it does not depend on the remote terminology server.
+     */
+    public void warmUp() throws IOException {
+        Bundle bundle = sampleBundle();
+        ValidationResult result = getValidator().validateWithResult(bundle);
+        logger.info("Validator warm-up validated {} entries, {} messages",
+                bundle.getEntry().size(), result.getMessages().size());
+    }
+
+    /** The synthetic bundle both engines are warmed with; core resources only, nothing persisted. */
+    static Bundle sampleBundle() {
+        Bundle bundle = new Bundle();
+        bundle.setType(Bundle.BundleType.COLLECTION);
+        // Several entries so the concurrent bundle validation executor spins up its threads too.
+        for (int i = 0; i < 8; i++) {
+            Patient patient = new Patient();
+            patient.setId("warmup-patient-" + i);
+            patient.addName().setFamily("Warmup").addGiven("Validator");
+            patient.setGender(Enumerations.AdministrativeGender.UNKNOWN);
+            bundle.addEntry().setFullUrl("urn:uuid:warmup-patient-" + i).setResource(patient);
+
+            Observation observation = new Observation();
+            observation.setId("warmup-observation-" + i);
+            observation.setStatus(Observation.ObservationStatus.FINAL);
+            observation.getCode().setText("warmup");
+            observation.setSubject(new Reference("urn:uuid:warmup-patient-" + i));
+            bundle.addEntry().setFullUrl("urn:uuid:warmup-observation-" + i).setResource(observation);
+        }
+        return bundle;
     }
 
     public List<Result> validate(IBaseResource resource) {
