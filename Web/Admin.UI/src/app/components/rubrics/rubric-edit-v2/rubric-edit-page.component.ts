@@ -399,6 +399,14 @@ export class RubricEditPageComponent implements LeaveConfirmable {
     this.document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
+  /** The Dry run button of the side rail: the dry run page of the saved version. */
+  openDryRun(): void {
+    const version = this.store.version();
+    if (version) {
+      void this.router.navigate(['/rubrics-v2', version.rubricId, 'versions', version.semver, 'dry-run']);
+    }
+  }
+
   /** Import, Retire and Delete come in a later step. */
   notYet(): void {
     this.snackBar.open(this.messages.notBuiltYet, this.messages.ok, { duration: 4000 });

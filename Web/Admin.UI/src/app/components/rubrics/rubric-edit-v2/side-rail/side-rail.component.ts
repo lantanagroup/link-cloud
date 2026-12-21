@@ -8,7 +8,7 @@ import { ReadinessItem } from '../state/rubric-editor.store';
 /**
  * The editor's right-hand column (V8 mockup): the publishing checklist with its progress bar, and the dry
  * run card. Clicking a checklist item asks the page to scroll to the card it is about (`go`).
- * The dry run itself comes in a later step; the card shows when it last ran.
+ * The dry run card says when it last ran and opens the dry run page (`dryRun`); unsaved edits must be saved first.
  */
 @Component({
   selector: 'rb-side-rail',
@@ -25,6 +25,9 @@ export class SideRailComponent {
   readonly checkCount = input(0);
   readonly dirty = input(false);
   readonly dryRunCompletedAt = input<string | null | undefined>();
+  /** False while there are unsaved edits: a dry run runs the saved version. */
+  readonly canRun = input(true);
+  readonly dryRun = output<void>();
   readonly go = output<ReadinessItem['target']>();
   /** The issues item was clicked: show the issues card. */
   readonly showIssues = output<void>();

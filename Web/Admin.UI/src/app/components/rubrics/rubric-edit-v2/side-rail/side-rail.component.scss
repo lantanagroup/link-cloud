@@ -44,6 +44,8 @@
 .btn {
   width: 100%; height: 38px; border-radius: t.$radius; border: 1px solid t.$line-strong; background: t.$panel; color: t.$ink;
   font: 600 15px t.$font; cursor: pointer;
+  &.primary { background: t.$primary-dark; border-color: t.$primary-dark; color: #fff; &:hover:not(:disabled) { background: t.$primary; } }
+  &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
   &:disabled { background: t.$tint; border-color: t.$line; color: t.$ink-mute; cursor: not-allowed; }
 }
 .later { margin: 8px 0 0; font-size: 13px; color: t.$ink-mute; }

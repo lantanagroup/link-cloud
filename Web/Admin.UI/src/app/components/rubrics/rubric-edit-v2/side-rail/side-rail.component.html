@@ -43,8 +43,9 @@
   @if (dryRunCompletedAt(); as at) {
     <p class="last">{{ text.lastRun }}: <b>{{ at | date: 'medium' }}</b></p>
   }
-  @if (!locked()) {
-    <button type="button" class="btn" disabled [attr.aria-describedby]="'dry-run-later'">{{ dryRunCompletedAt() ? text.dryRunAgain : text.dryRun }}</button>
-    <p id="dry-run-later" class="later">{{ text.dryRunComing }}</p>
+  <button type="button" class="btn primary" [disabled]="!canRun()" [attr.aria-describedby]="canRun() ? null : 'dry-run-why'"
+          (click)="dryRun.emit()">{{ dryRunCompletedAt() ? text.dryRunAgain : text.dryRun }}</button>
+  @if (!canRun()) {
+    <p id="dry-run-why" class="later">{{ text.saveFirst }}</p>
   }
 </section>
