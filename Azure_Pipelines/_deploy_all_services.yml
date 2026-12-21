@@ -133,7 +133,7 @@ jobs:
 
       link-ui:
         serviceName: link-ui
-        repoName: link-ui
+        repoName: ui # shortRef as repo name is 'link-ui' 
 
       measure-eval:
         serviceName: measure
