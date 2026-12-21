@@ -23,7 +23,7 @@ import {
   scheduleStatusLabel
 } from '../../interfaces/report/schedule-status';
 import {
-  rerunBlockedReason,
+  rerunBlockedReason as retentionRerunBlockedReason,
   retentionStatusBadgeClass,
   retentionStatusLabel
 } from '../../interfaces/report/retention-status';
@@ -32,6 +32,20 @@ import { AggregationService } from '../../services/gateway/aggregation/aggregati
 import { ReportService } from '../../services/gateway/report/report.service';
 import { TenantService } from '../../services/gateway/tenant/tenant.service';
 import { LoadingService } from '../../services/loading.service';
+
+/** Why a report cannot be rerun once its facility is soft-deleted. Tenant answers such a rerun with a 404. */
+export const FACILITY_DELETED_RERUN_BLOCKED_REASON = 'This report cannot be rerun: its facility has been deleted.';
+
+/** Why a report cannot be rerun when Tenant has no such facility at all. Tenant answers that with a 404 too. */
+export const FACILITY_MISSING_RERUN_BLOCKED_REASON = 'This report cannot be rerun: its facility no longer exists.';
+
+/** What the grid knows about a facility that has reports on the page. */
+interface KnownFacility {
+  /** How the grid shows the facility. */
+  label: string;
+  /** Why the facility's reports cannot be rerun, or an empty string when nothing is known against it. */
+  rerunBlockedReason: string;
+}
 
 /**
  * The report schedule grid shared by the reports dashboard and the facility view.
@@ -88,7 +102,6 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
   readonly restoreBlockedReason = RESTORE_BLOCKED_REASON;
   readonly retentionLabel = retentionStatusLabel;
   readonly retentionBadgeClass = retentionStatusBadgeClass;
-  readonly rerunBlockedReason = rerunBlockedReason;
   readonly frequencyOptions = ['Monthly', 'Weekly', 'Daily', 'Adhoc'];
 
   currentSortBy = 'CreateDate';
@@ -111,17 +124,33 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
     return false;
   }
 
-  // Facility id -> how the grid shows it. Filled as pages load, so each facility is looked up once.
-  private readonly facilityLabels = new Map<string, string>();
+  // Facility id -> what the grid knows about it. Filled as pages load, so each facility is looked up once.
+  private readonly facilities = new Map<string, KnownFacility>();
 
   /** The facility as people know it: its NHSN Org ID and name when the org id is set, otherwise its id. */
   facilityLabel(facilityId: string): string {
-    return this.facilityLabels.get(facilityId) ?? facilityId;
+    return this.facilities.get(facilityId)?.label ?? facilityId;
+  }
+
+  /**
+   * Why the report cannot be rerun, or an empty string when it can.
+   *
+   * A rerun reads the report's clinical data and is sent to the report's facility, so it is refused once
+   * either is gone. The report's own deleted flag does not cover the facility: a report restored on its own
+   * is no longer deleted while its facility still is. Only what Tenant has answered counts against a
+   * facility, so a lookup that is still on its way, or that failed, leaves the rerun available.
+   */
+  rerunBlockedReason(report: Pick<IReportSchedule, 'facilityId' | 'retentionStatus'>): string {
+    return retentionRerunBlockedReason(report.retentionStatus)
+      || (this.facilities.get(report.facilityId)?.rerunBlockedReason ?? '');
   }
 
   /** Records a facility the page already has, so the grid can label it without asking Tenant. */
   protected rememberFacility(facility: IFacilityConfigModel): void {
-    this.facilityLabels.set(facility.facilityId, ReportScheduleGridBase.labelFor(facility));
+    this.facilities.set(facility.facilityId, {
+      label: ReportScheduleGridBase.labelFor(facility),
+      rerunBlockedReason: facility.isDeleted ? FACILITY_DELETED_RERUN_BLOCKED_REASON : ''
+    });
   }
 
   static labelFor(facility: IFacilityConfigModel): string {
@@ -133,24 +162,32 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
   }
 
   // Asks Tenant about each facility on the page it hasn't seen yet. The list search is used rather than a
-  // get by id because it includes deleted facilities and answers an unknown one with no content (204),
+  // get by id because it includes deleted facilities and answers an unknown one with an empty page,
   // not a 404 and its error toast.
   private labelUnknownFacilities(records: IReportSchedule[]): void {
     const unknown = [...new Set(records.map(r => r.facilityId))]
-      .filter(id => !!id && !this.facilityLabels.has(id));
+      .filter(id => !!id && !this.facilities.has(id));
 
     for (const facilityId of unknown) {
       // Claimed before the answer arrives, so a quick reload doesn't ask twice.
-      this.facilityLabels.set(facilityId, facilityId);
+      this.facilities.set(facilityId, { label: facilityId, rerunBlockedReason: '' });
 
       this.tenantService.listFacilities(facilityId, '', '', '', 'FacilityId', 0, 1, 0, true).subscribe({
         next: page => {
-          const facility = page?.records.find(f => f.facilityId === facilityId);
+          const found = page?.records ?? [];
+          const facility = found.find(f => f.facilityId === facilityId);
           if (facility) {
             this.rememberFacility(facility);
+          } else if (found.length === 0) {
+            // Tenant has no such facility, deleted or not. A page that holds some other record says nothing
+            // about this one, so it is left as claimed.
+            this.facilities.set(facilityId, {
+              label: facilityId,
+              rerunBlockedReason: FACILITY_MISSING_RERUN_BLOCKED_REASON
+            });
           }
         },
-        error: () => this.facilityLabels.delete(facilityId)
+        error: () => this.facilities.delete(facilityId)
       });
     }
   }
@@ -288,9 +325,10 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
     this.loadReportSchedules();
   }
 
-  // An explicit refresh also re-asks Tenant about each facility, so a changed NHSN Org ID shows up.
+  // An explicit refresh also re-asks Tenant about each facility, so a changed NHSN Org ID shows up, and so
+  // does a facility deleted or restored since.
   onRefresh(): void {
-    this.facilityLabels.clear();
+    this.facilities.clear();
     this.reseedFacilityLabels();
     this.loadReportSchedules();
   }
