@@ -36,8 +36,9 @@ public class ReportScheduleApiModel
     public DateTimeOffset? SoftDeletedDate { get; set; }
 
     /// <summary>
-    /// When the report became stuck, in UTC: the later of its reporting period end and its creation date, plus
-    /// Report:StuckReportThreshold. Null when the report is not stuck. Filled only by the schedule search.
+    /// When the report became stuck, in UTC: Report:StuckReportThreshold after its creation date for a New
+    /// (ad hoc) report, and after the later of its reporting period end and its creation date for any other.
+    /// Null when the report is not stuck. Filled only by the schedule search.
     /// </summary>
     public DateTimeOffset? StuckSince { get; set; }
 
@@ -58,6 +59,7 @@ public class ReportEntryApiModel
     public Guid Id { get; set; }
     public DateTime? CreateDate { get; set; }
     public DateTime? ModifyDate { get; set; }
+    public Guid ReportScheduleId { get; set; }
     public string FacilityId { get; set; } = string.Empty;
     public string PatientId { get; set; } = string.Empty;
     public ReportingStatus ReportingStatus { get; set; }
@@ -67,6 +69,7 @@ public class ReportEntryApiModel
     public bool? ValidationPassed { get; set; }
     public long? ValidationMessageCount { get; set; }
     public DateTime? ValidationResultUpdatedOn { get; set; }
+    public string? AggregateReportBlobName { get; set; }
     public List<EntryMeasureReportApiModel> MeasureReports { get; set; } = [];
 
     /// <summary>
@@ -281,6 +284,7 @@ public class EntryMeasureReportApiModel
     public string? MeasureReportId { get; set; }
     public string ReportType { get; set; } = string.Empty;
     public EntryMeasureReportStatus? Status { get; set; }
+    public string? MeasureReportFileName { get; set; }
     public Dictionary<string, int> ResourceCount { get; set; } = [];
 }
 

@@ -19,8 +19,8 @@ export class FacilityViewService {
     window.location.href = `${this.appConfigService.config?.baseApiUrl}/validation/facilities/${encodeURIComponent(facilityId)}/reports/${encodeURIComponent(reportId)}/results.csv`;
   }
 
-  downloadReport(facilityId: string, reportId: string) {
-    window.location.href = `${this.appConfigService.config?.baseApiUrl}/Submission/${facilityId}/${reportId}`;
+  getReportDownloadUrl(facilityId: string, reportId: string): string {
+    return `${this.appConfigService.config?.baseApiUrl}/Submission/${encodeURIComponent(facilityId)}/${encodeURIComponent(reportId)}`;
   }
 
   getReportSummaryList(facilityId: string, pageNumber: number, pageSize: number, showDeleted: boolean): Observable<IPagedReportSchedule> {

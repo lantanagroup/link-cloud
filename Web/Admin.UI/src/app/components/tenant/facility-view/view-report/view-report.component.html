@@ -16,27 +16,24 @@
   </nav>
   <mat-tab-nav-panel #tabPanel></mat-tab-nav-panel>
 
-  <div style="display: inline-block; float:right;">
-    <div class="link-button-group">
-      <button type="button" class="link-button secondary" aria-label="View Acquisition Log" [routerLink]="['/tenant/acquisition-log']" [queryParams]="{ reportId: reportId }">
-        <fa-icon [icon]="faFileInvoice"></fa-icon>
-        Acquisition Log
-      </button>
-      <!-- A disabled button leaves the tab order, so the wrapper takes focus and carries the reason when
-           the report's clinical data is pending deletion or has been removed. -->
-      <span *ngIf="reportSummary.submitted" style="display: inline-block;" data-testid="download-report-control"
-            [attr.tabindex]="downloadBlockedReason ? '0' : null"
-            [attr.aria-label]="downloadBlockedReason || null"
-            [matTooltip]="downloadBlockedReason">
-        <button type="button" class="link-button primary" [attr.aria-label]="downloadBlockedReason || 'Download Report'"
-                [disabled]="!!downloadBlockedReason" (click)="onDownload()">
-          <fa-icon [icon]="faFileArrowDown"></fa-icon>
-          Download
-        </button>
-      </span>
-    </div>
-
-    <button type="button" class="link-button light" style="margin-left: 1em;" aria-label="Navigate to previous page" (click)="navBack()">
+  <div style="display: flex; align-items: center; gap: 1em; float: right;">
+    <button type="button" class="link-button secondary" aria-label="View Acquisition Log" [routerLink]="['/tenant/acquisition-log']" [queryParams]="{ reportId: reportId }">
+      <fa-icon [icon]="faFileInvoice"></fa-icon>
+      Acquisition Log
+    </button>
+    <!-- A disabled link leaves the tab order, so the wrapper takes focus and carries the reason when
+         the report's clinical data is pending deletion or has been removed. -->
+    <span style="display: inline-block;" data-testid="download-report-control"
+          [attr.tabindex]="downloadBlockedReason ? '0' : null"
+          [attr.aria-label]="downloadBlockedReason || null"
+          [matTooltip]="downloadBlockedReason">
+      <a role="link" class="link-button primary download-report-button" aria-label="Download Report"
+              [attr.aria-disabled]="downloadBlockedReason ? true : null" [attr.href]="reportDownloadUrl">
+        <fa-icon [icon]="faFileArrowDown"></fa-icon>
+        Download
+      </a>
+    </span>
+    <button type="button" class="link-button light" aria-label="Navigate to previous page" (click)="navBack()">
       <fa-icon [icon]="faArrowLeft"></fa-icon>
       Back
     </button>

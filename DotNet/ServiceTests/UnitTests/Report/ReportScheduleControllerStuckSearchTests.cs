@@ -81,8 +81,31 @@ public class ReportScheduleControllerStuckSearchTests
         Assert.Null(page.Records.Single(r => r.Id == recent.Id).StuckSince);
     }
 
-    private static ReportScheduleModel Schedule(ScheduleStatus status, bool isDeleted = false, DateTime? created = null)
+    // LEGLINK-2045: a New report is ad hoc and does not wait for its reporting period to end, so its stuck
+    // date counts from its creation. A scheduled report with the same dates is still waiting for its period.
+    [Fact]
+    public async Task Search_PeriodStillOpen_ReturnsStuckSinceForTheNewReportOnly()
     {
+        var harness = new Harness("P7D");
+        var created = Now.UtcDateTime.AddDays(-10);
+        var openPeriodEnd = Now.AddDays(20);
+        var adHoc = Schedule(ScheduleStatus.New, created: created, periodEnd: openPeriodEnd);
+        var scheduled = Schedule(ScheduleStatus.Scheduled, created: created, periodEnd: openPeriodEnd);
+        harness.Returns(adHoc, scheduled);
+
+        var page = await harness.SearchAsync(stuck: false);
+
+        Assert.Equal(Now.AddDays(-3), page.Records.Single(r => r.Id == adHoc.Id).StuckSince);
+        Assert.Null(page.Records.Single(r => r.Id == scheduled.Id).StuckSince);
+    }
+
+    private static ReportScheduleModel Schedule(ScheduleStatus status,
+                                                bool isDeleted = false,
+                                                DateTime? created = null,
+                                                DateTimeOffset? periodEnd = null)
+    {
+        var reportEndDate = periodEnd ?? PeriodEnd;
+
         return new ReportScheduleModel
         {
             Id = Guid.NewGuid(),
@@ -90,8 +113,8 @@ public class ReportScheduleControllerStuckSearchTests
             Status = status,
             IsDeleted = isDeleted,
             CreateDate = created ?? Created,
-            ReportStartDate = PeriodEnd.AddMonths(-1),
-            ReportEndDate = PeriodEnd
+            ReportStartDate = reportEndDate.AddMonths(-1),
+            ReportEndDate = reportEndDate
         };
     }
 

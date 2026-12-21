@@ -260,7 +260,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                     "Skipping ResourcesAcquired for aborted facility FacilityId={FacilityId}, CorrelationId={CorrelationId}.",
                     facilityId.SanitizeForLog(),
                     correlationId.SanitizeForLog());
-                await _resourceCachePurger.PurgeAsync(result.Message.Value, "pipeline aborted", cancellationToken);
+                await PurgeAbortedCorrelationAsync(result.Message.Value, correlationId, cancellationToken);
                 return;
             }
 
@@ -278,7 +278,7 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                     "Skipping ResourcesAcquired; every scheduled report is aborted FacilityId={FacilityId}, CorrelationId={CorrelationId}.",
                     facilityId.SanitizeForLog(),
                     correlationId.SanitizeForLog());
-                await _resourceCachePurger.PurgeAsync(result.Message.Value, "pipeline aborted", cancellationToken);
+                await PurgeAbortedCorrelationAsync(result.Message.Value, correlationId, cancellationToken);
                 return;
             }
 
@@ -320,6 +320,23 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
                 List<DomainResource> resources = await resourceCache.GetAsync(cacheKey, cancellationToken);
                 if (resources.Count == 0)
                 {
+                    // A purge can empty a listed key while this message is still being read. That is an
+                    // aborted report, not a producer defect: failing it publishes a normalization error
+                    // and dead-letters a message that was stopped on purpose. This is checked before the
+                    // redelivery shortcut below. A supplemental restore can put the bare correlation key
+                    // back after that purge, and the shortcut would then return with the restored
+                    // resources still cached.
+                    if (abortRegistry != null && await AllScheduledReportsAbortedAsync(
+                            abortRegistry, result.Message.Key.FacilityId, result.Message.Value.ScheduledReports, cancellationToken))
+                    {
+                        _logger.LogInformation(
+                            "Report aborted while normalizing FacilityId={FacilityId}, CorrelationId={CorrelationId}. Removing its cached resources.",
+                            result.Message.Key.FacilityId.SanitizeForLog(),
+                            correlationId.SanitizeForLog());
+                        await PurgeAbortedCorrelationAsync(result.Message.Value, correlationId, cancellationToken);
+                        return;
+                    }
+
                     // Keys are released only after ResourcesNormalized is produced, and in listed order,
                     // so a redelivery after a full or partial release finds a leading run of empty keys.
                     // That is the only shape treated as already normalized: the first key empty, before
@@ -494,6 +511,23 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
         // durable storage already holds.
         await resourceCache.WaitForDurableAsync([correlationId], appendedReferences, cancellationToken);
 
+        // The abort check at the top only covers a report aborted before this message started. A report aborted while
+        // it was being normalized has its cache purged by Data Acquisition after the abort flag is written, so
+        // whatever this pass appended before that purge is removed with it. What this pass appended after the purge
+        // would come back, so check the flag once more now that every write is durable and delete the correlation's
+        // entries here. The flag is always written before the purge, so a write that lands after the purge is
+        // always followed by a check that sees it.
+        if (abortRegistry != null && await AllScheduledReportsAbortedAsync(
+                abortRegistry, result.Message.Key.FacilityId, result.Message.Value.ScheduledReports, cancellationToken))
+        {
+            _logger.LogInformation(
+                "Report aborted while normalizing FacilityId={FacilityId}, CorrelationId={CorrelationId}. Removing its cached resources.",
+                result.Message.Key.FacilityId.SanitizeForLog(),
+                correlationId.SanitizeForLog());
+            await PurgeAbortedCorrelationAsync(result.Message.Value, correlationId, cancellationToken);
+            return;
+        }
+
         stopwatch.Stop();
         // Await the status before downstream work or source-cache deletion. A failed success send
         // retries ResourcesAcquired with its original completion timestamp and source data intact.
@@ -522,6 +556,64 @@ public class ResourcesAcquiredListener : KafkaListenerService<ResourceKey, Resou
             cancellationToken);
 
         await TryReleaseAcquisitionKeysAsync(resourceCache, copiedKeys, correlationId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Deletes the cache keys the aborted message listed, and the bare correlation key.
+    /// </summary>
+    /// <remarks>
+    /// <see cref="ResourceCachePurger.PurgeAsync"/> deletes nothing when <c>CacheKeys</c> is empty, which a
+    /// supplemental message is allowed to be. Restoring the correlation entry can recreate
+    /// <c>{correlationId}</c> after Data Acquisition has purged it, so the bare key is included here.
+    /// </remarks>
+    private Task PurgeAbortedCorrelationAsync(
+        ResourcesAcquiredValue value,
+        string correlationId,
+        CancellationToken cancellationToken)
+    {
+        var keys = value.CacheKeys?.Where(key => !string.IsNullOrWhiteSpace(key)).ToList() ?? [];
+        if (!keys.Contains(correlationId, StringComparer.Ordinal))
+        {
+            keys.Add(correlationId);
+        }
+
+        return _resourceCachePurger.PurgeAsync(new ResourcesAcquiredValue
+        {
+            QueryType = value.QueryType,
+            ReportableEvent = value.ReportableEvent,
+            ScheduledReports = value.ScheduledReports,
+            CacheKeys = keys
+        }, "pipeline aborted", cancellationToken);
+    }
+
+    /// <summary>
+    /// True when the facility, or every report the message still serves, has been aborted.
+    /// </summary>
+    private static async Task<bool> AllScheduledReportsAbortedAsync(
+        IPipelineAbortRegistry abortRegistry,
+        string facilityId,
+        List<ScheduledReport>? scheduledReports,
+        CancellationToken cancellationToken)
+    {
+        if (await abortRegistry.IsAbortedAsync(facilityId, reportId: null, cancellationToken))
+        {
+            return true;
+        }
+
+        if (scheduledReports == null || scheduledReports.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var schedule in scheduledReports)
+        {
+            if (!await abortRegistry.IsAbortedAsync(facilityId, schedule.ReportTrackingId, cancellationToken))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>

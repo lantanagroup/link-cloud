@@ -16,15 +16,28 @@ A report is stuck when all three hold:
 - its status is not `Submitted` or `CompletedNotSubmitted` (`ScheduleStatusExtensions.TerminalStatuses`),
   so `New`, `Scheduled` and `EndOfPeriod` all count;
 - it is not soft-deleted, because a soft-deleted report has started its retention clock;
-- the threshold has passed since the **later** of its reporting period end and its creation date.
-  Creation matters for an ad hoc report requested for a period that has already ended.
+- the threshold has passed since the date the report was due to start finishing, which depends on
+  its status:
 
-The date it became stuck is that later date plus the threshold. A report exactly on the boundary is
-not stuck yet.
+  | Status | The threshold runs from |
+  | --- | --- |
+  | `New` | its creation date |
+  | `Scheduled`, `EndOfPeriod` | the **later** of its reporting period end and its creation date |
 
-The rule lives in `StuckReportRule` (`DotNet/Report/Domain`). The search applies it in SQL as
-"both dates are before now minus the threshold", which is the same test without date arithmetic in
-the database, and `StuckReportRule.StuckSince` works out the date for each record returned.
+The date it became stuck is that date plus the threshold. A report exactly on the boundary is not
+stuck yet.
+
+`New` is the status of an ad hoc report and of nothing else. `GenerateReportListener` creates it
+with the end-of-period flag already set, so it starts as soon as it is requested and does not wait
+for its reporting period to end. Counting from the period end would delay the warning by however
+much of the period is left ([LEGLINK-2045](https://lantana.atlassian.net/browse/LEGLINK-2045)). A
+scheduled report is created `Scheduled` and moves to `EndOfPeriod` when its end-of-period job runs;
+it cannot finish before its period ends, so its period end counts. It is never `New`.
+
+The rule lives in `StuckReportRule` (`DotNet/Report/Domain`). The search applies it in SQL without
+date arithmetic in the database: the creation date is before now minus the threshold, and the
+report either is `New` or has its reporting period end before that moment too.
+`StuckReportRule.StuckSince` works out the date for each record returned.
 
 ## The setting
 
@@ -39,14 +52,22 @@ default.
 
 ## The API
 
-No new endpoint. The existing report search gained one parameter and one field:
+No new endpoint. The existing report search gained one parameter, one field and one sort:
 
 | Where | Change |
 | --- | --- |
 | Report `GET api/schedules/search` | `stuck=true` returns stuck reports only. It combines with every other filter, and it leaves soft-deleted reports out even with `includeDeleted=true`. |
 | Same endpoint, every record | `stuckSince`: the date the report became stuck, or null. Returned whether or not `stuck` was asked for. |
+| Same endpoint | `sortBy=StuckSince` orders by that date, with the report id settling ties ([LEGLINK-1945](https://lantana.atlassian.net/browse/LEGLINK-1945)). The Admin BFF and the SDK pass `sortBy` through unchanged. |
 | Admin BFF `GET api/aggregate/reports/summaries` | Passes `stuck` through and returns `stuckSince`. |
 | LinkSdk `IReportServiceClient.SearchSchedulesAsync` | Optional `stuck` argument; the model it returns carries `StuckSince`. |
+
+The sort orders by the date the threshold runs from, which is the stuck date less the threshold: the
+threshold is the same for every report, so the order is the same and SQL does no date arithmetic.
+The creation date is cast to a `datetimeoffset` so that it is compared with the reporting period end
+as an instant. Without `stuck=true` the sort still applies, by the date each report would become
+stuck if it never finished, so finished and deleted reports, whose `stuckSince` is null, are mixed
+in by that date. The Admin UI only offers the sort while the stuck filter is on.
 
 The dashboard reads the count from the paging metadata: it asks for `stuck=true&pageSize=1` and
 uses `metadata.totalCount`.
@@ -59,7 +80,10 @@ uses `metadata.totalCount`.
   server error, the dashboard shows no warning and no error. A 401 or 403 is handled as on every
   other page: the user is sent to `/login` or `/unauthorized`.
 - **Reports** (`reports-dashboard`): a "Stuck only" filter, and a "Stuck Since" column while it is
-  on. The filter is kept in the address (`?stuck=true`), so the list can be linked to. While it is
+  on. The column sorts in both directions like the other date columns; ascending puts the reports
+  stuck the longest first. Turning the filter off removes the column, so a list sorted by it returns
+  to the default order, newest first. The filter is kept in the address (`?stuck=true`), so the list
+  can be linked to. While it is
   on, "Show deleted" is cleared and disabled, because a deleted report is never stuck. The existing
   row actions are how a stuck report is dealt with: Abort for `New` and `EndOfPeriod`, Clean up for
   `Scheduled`.
@@ -71,17 +95,21 @@ uses `metadata.totalCount`.
 | Setting formats, limits and fallback | `UnitTests/Report/StuckReportSettingsTests.cs` |
 | The rule and its boundary | `UnitTests/Report/StuckReportRuleTests.cs` |
 | Endpoint: cutoff from the clock and threshold, `stuckSince` | `UnitTests/Report/ReportScheduleControllerStuckSearchTests.cs` |
-| The SQL filter | `IntegrationTests/Report/Managers/ReportScheduledManagerStuckSearchTests.cs` |
+| The SQL filter and the Stuck Since sort | `IntegrationTests/Report/Managers/ReportScheduledManagerStuckSearchTests.cs` |
 | BFF pass-through | `UnitTests/Admin.BFF/Aggregation/GetReportSummariesStuckTests.cs` |
 | SDK search | `UnitTests/LinkSdk/ReportServiceClientSearchTests.cs` |
-| Dashboard warning, Reports filter | `Web/Admin.UI/e2e/mocked/dashboard.spec.ts`, `reports-dashboard.spec.ts`, and the two component specs |
+| Dashboard warning, Reports filter and sort | `Web/Admin.UI/e2e/mocked/dashboard.spec.ts`, `reports-dashboard.spec.ts`, and the two component specs |
 
-The SQL filter is tested on the SQL Server fixture, not the SQLite one the other report search
-tests use: it compares `ReportEndDate`, a `datetimeoffset`, in the database, which SQLite cannot
-translate.
+The SQL filter and the sort are tested on the SQL Server fixture, not the SQLite one the other
+report search tests use: they compare `ReportEndDate`, a `datetimeoffset`, in the database, which
+SQLite cannot translate.
 
 ## Trying it locally
 
-Set `Report__StuckReportThreshold=PT5M` on the Report service and restart it. Any unfinished report
-whose reporting period ended, and which was created, more than five minutes ago then counts as
-stuck.
+Set `Report__StuckReportThreshold=PT5M` on the Report service and restart it. An unfinished ad hoc
+report (`New`) then counts as stuck five minutes after it was created, whenever its reporting
+period ends. Any other unfinished report counts as stuck once its reporting period ended, and it
+was created, more than five minutes ago.
+
+In an environment that reads Azure App Configuration, change the value in the store instead: the
+store outranks an environment variable set on the service.

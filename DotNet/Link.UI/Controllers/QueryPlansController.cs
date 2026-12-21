@@ -100,10 +100,13 @@ public class QueryPlansController : AutomationTemplateController
         var source = await store.GetByIdAsync(request.Id, ct);
         if (source == null) return NotFound();
 
+        var templates = await store.GetAllAsync(ct);
+        var cloneName = CloneNameRules.NextCloneName(source.Name, templates.Select(t => t.Name));
+
         var clone = new QueryPlanTemplate
         {
             Id = Guid.NewGuid(),
-            Name = $"{source.Name} (Copy)",
+            Name = cloneName,
             Description = source.Description,
             IsSystem = false,
             IsDefault = false,

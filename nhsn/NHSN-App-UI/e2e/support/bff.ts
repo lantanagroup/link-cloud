@@ -11,8 +11,8 @@ import {expect, type Page, type APIRequestContext} from '@playwright/test';
  * line as out of date rather than as a reason not to write specs here.
  *
  * What is actually in the way is the credential, and it is a one-off cost rather than a
- * blocker: **BFF mode needs a signed-JWT profile** — issuer, `kid` and PKCS#8 private key
- * matching the BFF's `NhsnJwt` configuration. `docker-compose.yml` supplies those as
+ * blocker: **BFF mode needs a signed-JWT profile** — issuer and PKCS#8 private key matching
+ * the BFF's `NhsnJwt` configuration (it does not check `kid`). `docker-compose.yml` supplies those as
  * `NHSN_APP_UI_DEFAULT_JWT_*` to the shell's runtime server, which serves them at
  * `/shell-config.js`; the webpack dev server does not serve that file at all. So a BFF run
  * wants the composed shell (:8090), not `npm start`. `seedTestProfile()` below is the other

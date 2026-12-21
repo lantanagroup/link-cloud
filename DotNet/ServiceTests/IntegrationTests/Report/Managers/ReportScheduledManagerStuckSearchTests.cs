@@ -1,5 +1,6 @@
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
+using LantanaGroup.Link.Report.Domain;
 using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Utilities;
@@ -12,7 +13,8 @@ namespace IntegrationTests.Report.Managers;
 
 /// <summary>
 /// Covers the stuck-report filter of the report search (LEGLINK-1530) on real SQL Server: which statuses count,
-/// soft-deleted reports, and the strict cutoff on both dates.
+/// soft-deleted reports, the strict cutoff on both dates, and the New (ad hoc) report, which is held to its
+/// creation date alone (LEGLINK-2045).
 /// </summary>
 /// <remarks>
 /// These run on SQL Server and not on the SQLite fixture the other report search tests use, because the filter
@@ -30,7 +32,8 @@ public class ReportScheduledManagerStuckSearchTests
         _scopeFactory = fixture.ScopeFactory;
     }
 
-    // The cutoff the search is given: "now" minus the threshold. Both dates of a stuck report fall before it.
+    // The cutoff the search is given: "now" minus the threshold. The creation date of a stuck report falls
+    // before it, and so does its reporting period end unless the report is New.
     private static readonly DateTimeOffset StuckCutoff = new(2027, 4, 13, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
@@ -81,18 +84,24 @@ public class ReportScheduledManagerStuckSearchTests
     }
 
     /// <summary>
-    /// The threshold runs from the later of the two dates, so a report is stuck only when both are before the
-    /// cutoff, and a date exactly on the cutoff is not before it.
+    /// For a report that is not New the threshold runs from the later of the two dates, so it is stuck only
+    /// when both are before the cutoff, and a date exactly on the cutoff is not before it.
     /// </summary>
     [Theory]
-    [InlineData(-1, -1, true)]
-    [InlineData(0, -1, false)]
-    [InlineData(1, -1, false)]
-    [InlineData(-1, 0, false)]
-    [InlineData(-1, 1, false)]
-    public async Task SearchAsync_Stuck_NeedsBothDatesBeforeTheCutoff(int periodEndSeconds,
-                                                                      int createdSeconds,
-                                                                      bool expectedStuck)
+    [InlineData(ScheduleStatus.EndOfPeriod, -1, -1, true)]
+    [InlineData(ScheduleStatus.EndOfPeriod, 0, -1, false)]
+    [InlineData(ScheduleStatus.EndOfPeriod, 1, -1, false)]
+    [InlineData(ScheduleStatus.EndOfPeriod, -1, 0, false)]
+    [InlineData(ScheduleStatus.EndOfPeriod, -1, 1, false)]
+    [InlineData(ScheduleStatus.Scheduled, -1, -1, true)]
+    [InlineData(ScheduleStatus.Scheduled, 0, -1, false)]
+    [InlineData(ScheduleStatus.Scheduled, 1, -1, false)]
+    [InlineData(ScheduleStatus.Scheduled, -1, 0, false)]
+    [InlineData(ScheduleStatus.Scheduled, -1, 1, false)]
+    public async Task SearchAsync_Stuck_NotNew_NeedsBothDatesBeforeTheCutoff(ScheduleStatus status,
+                                                                             int periodEndSeconds,
+                                                                             int createdSeconds,
+                                                                             bool expectedStuck)
     {
         using var scope = _scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
@@ -100,7 +109,7 @@ public class ReportScheduledManagerStuckSearchTests
 
         var facilityId = Guid.NewGuid().ToString();
         var report = CreateDatedReport(facilityId,
-                                       ScheduleStatus.EndOfPeriod,
+                                       status,
                                        StuckCutoff.AddSeconds(periodEndSeconds),
                                        StuckCutoff.AddSeconds(createdSeconds));
         await SeedAsync(context, report);
@@ -108,6 +117,66 @@ public class ReportScheduledManagerStuckSearchTests
         var stuck = await SearchStuckAsync(sut, facilityId);
 
         Assert.Equal(expectedStuck, stuck.Contains(report.Id));
+    }
+
+    /// <summary>
+    /// LEGLINK-2045: a New report is ad hoc and does not wait for its reporting period to end, so only its
+    /// creation date is held to the cutoff. The period end may be on it, after it, or far in the future.
+    /// </summary>
+    [Theory]
+    [InlineData(-1, -1, true)]
+    [InlineData(0, -1, true)]
+    [InlineData(1, -1, true)]
+    [InlineData(2_592_000, -1, true)] // The period ends thirty days after the cutoff.
+    [InlineData(-1, 0, false)]
+    [InlineData(-1, 1, false)]
+    [InlineData(2_592_000, 0, false)]
+    [InlineData(2_592_000, 1, false)]
+    public async Task SearchAsync_Stuck_New_NeedsOnlyTheCreationDateBeforeTheCutoff(int periodEndSeconds,
+                                                                                    int createdSeconds,
+                                                                                    bool expectedStuck)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = CreateManager(context);
+
+        var facilityId = Guid.NewGuid().ToString();
+        var report = CreateDatedReport(facilityId,
+                                       ScheduleStatus.New,
+                                       StuckCutoff.AddSeconds(periodEndSeconds),
+                                       StuckCutoff.AddSeconds(createdSeconds));
+        await SeedAsync(context, report);
+
+        var stuck = await SearchStuckAsync(sut, facilityId);
+
+        Assert.Equal(expectedStuck, stuck.Contains(report.Id));
+    }
+
+    /// <summary>
+    /// LEGLINK-2045: an open reporting period lets a New report through but still holds back the others, and
+    /// it does not let through a New report that has finished or been deleted.
+    /// </summary>
+    [Fact]
+    public async Task SearchAsync_Stuck_WithThePeriodStillOpen_ReturnsOnlyTheUnfinishedNewReport()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = CreateManager(context);
+
+        var facilityId = Guid.NewGuid().ToString();
+        var created = StuckCutoff.AddDays(-1);
+        var openPeriodEnd = StuckCutoff.AddDays(30);
+        var adHoc = CreateDatedReport(facilityId, ScheduleStatus.New, openPeriodEnd, created);
+        var adHocDeleted = CreateDatedReport(facilityId, ScheduleStatus.New, openPeriodEnd, created, isDeleted: true);
+        var scheduled = CreateDatedReport(facilityId, ScheduleStatus.Scheduled, openPeriodEnd, created);
+        var endOfPeriod = CreateDatedReport(facilityId, ScheduleStatus.EndOfPeriod, openPeriodEnd, created);
+        var submitted = CreateDatedReport(facilityId, ScheduleStatus.Submitted, openPeriodEnd, created);
+        var bypassed = CreateDatedReport(facilityId, ScheduleStatus.CompletedNotSubmitted, openPeriodEnd, created);
+        await SeedAsync(context, adHoc, adHocDeleted, scheduled, endOfPeriod, submitted, bypassed);
+
+        var stuck = await SearchStuckAsync(sut, facilityId, includeDeleted: true);
+
+        Assert.Equal(adHoc.Id, Assert.Single(stuck));
     }
 
     /// <summary>
@@ -183,6 +252,104 @@ public class ReportScheduledManagerStuckSearchTests
 
         Assert.Single(page.Records);
         Assert.Equal(3, page.Metadata.TotalCount);
+    }
+
+    /// <summary>
+    /// LEGLINK-1945: sorting by Stuck Since orders the list by the date the column shows, which is the date
+    /// <see cref="StuckReportRule.StuckDate"/> gives, whatever mix of statuses and dates the reports have.
+    /// </summary>
+    [Theory]
+    [InlineData(SortOrder.Ascending)]
+    [InlineData(SortOrder.Descending)]
+    public async Task SearchAsync_Stuck_SortedByStuckSince_OrdersByTheDateEachReportBecameStuck(SortOrder sortOrder)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = CreateManager(context);
+
+        var facilityId = Guid.NewGuid().ToString();
+        var day = new DateTimeOffset(2027, 3, 1, 0, 0, 0, TimeSpan.Zero);
+        var reports = new[]
+        {
+            // New: the creation date counts, although the period ends later or has not ended at all.
+            CreateDatedReport(facilityId, ScheduleStatus.New, StuckCutoff.AddDays(30), day.AddDays(1)),
+            CreateDatedReport(facilityId, ScheduleStatus.New, day.AddDays(9), day.AddDays(3)),
+
+            // Not New: the later of the two dates counts, whichever it is.
+            CreateDatedReport(facilityId, ScheduleStatus.EndOfPeriod, day.AddDays(2), day.AddDays(8)),
+            CreateDatedReport(facilityId, ScheduleStatus.Scheduled, day.AddDays(6), day.AddDays(-20)),
+
+            // Period ends with an offset are ordered as the instants they are: 09:00 at UTC-5 is 14:00 UTC,
+            // after 13:00 at UTC+5, which is 08:00 UTC, although its clock time is earlier.
+            CreateDatedReport(facilityId, ScheduleStatus.EndOfPeriod,
+                new DateTimeOffset(2027, 3, 5, 9, 0, 0, TimeSpan.FromHours(-5)), day.AddDays(-20)),
+            CreateDatedReport(facilityId, ScheduleStatus.EndOfPeriod,
+                new DateTimeOffset(2027, 3, 5, 13, 0, 0, TimeSpan.FromHours(5)), day.AddDays(-20)),
+
+            // Created at 12:00 UTC with a period end of 10:00 at UTC-5, which is 15:00 UTC: the period end is
+            // the later of the two, although its clock time is earlier. The report after it sits between the
+            // two instants, so taking the creation date here would put this report on the wrong side of it.
+            CreateDatedReport(facilityId, ScheduleStatus.EndOfPeriod,
+                new DateTimeOffset(2027, 3, 12, 10, 0, 0, TimeSpan.FromHours(-5)),
+                new DateTimeOffset(2027, 3, 12, 12, 0, 0, TimeSpan.Zero)),
+            CreateDatedReport(facilityId, ScheduleStatus.EndOfPeriod,
+                new DateTimeOffset(2027, 3, 12, 13, 30, 0, TimeSpan.Zero), day.AddDays(-20))
+        };
+        await SeedAsync(context, reports);
+
+        var page = await sut.SearchAsync(facilityId, null, null, null, null, null, null,
+            includeDeleted: false, sortBy: "StuckSince", sortOrder: sortOrder, pageSize: 100, pageNumber: 1,
+            stuckBefore: StuckCutoff);
+
+        var threshold = TimeSpan.FromDays(7);
+        DateTimeOffset StuckDate(ReportSchedule r) =>
+            StuckReportRule.StuckDate(r.Status, r.CreateDate, r.ReportEndDate, threshold);
+        var expected = sortOrder == SortOrder.Descending
+            ? reports.OrderByDescending(StuckDate)
+            : reports.OrderBy(StuckDate);
+
+        Assert.Equal(reports.Length, reports.Select(StuckDate).Distinct().Count());
+        Assert.Equal(expected.Select(r => r.Id), page.Records.Select(r => r.Id));
+    }
+
+    /// <summary>
+    /// LEGLINK-1945: reports of one schedule share a reporting period end, so they tie on the stuck date. The
+    /// order among them is fixed, so paging through the list shows every report once, and the descending list
+    /// is the ascending one reversed.
+    /// </summary>
+    [Fact]
+    public async Task SearchAsync_Stuck_SortedByStuckSince_PagesThroughReportsStuckOnTheSameDate()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = CreateManager(context);
+
+        var facilityId = Guid.NewGuid().ToString();
+        var old = StuckCutoff.AddDays(-30);
+        var reports = Enumerable.Range(0, 5)
+            .Select(_ => CreateDatedReport(facilityId, ScheduleStatus.EndOfPeriod, old, old))
+            .ToArray();
+        await SeedAsync(context, reports);
+
+        async Task<List<Guid>> AllPagesAsync(SortOrder sortOrder)
+        {
+            var ids = new List<Guid>();
+            for (var pageNumber = 1; pageNumber <= 3; pageNumber++)
+            {
+                var page = await sut.SearchAsync(facilityId, null, null, null, null, null, null,
+                    includeDeleted: false, sortBy: "StuckSince", sortOrder: sortOrder, pageSize: 2,
+                    pageNumber: pageNumber, stuckBefore: StuckCutoff);
+                ids.AddRange(page.Records.Select(r => r.Id));
+            }
+
+            return ids;
+        }
+
+        var ascending = await AllPagesAsync(SortOrder.Ascending);
+        var descending = await AllPagesAsync(SortOrder.Descending);
+
+        Assert.Equal(reports.Select(r => r.Id).Order(), ascending.Order());
+        Assert.Equal(ascending.AsEnumerable().Reverse(), descending);
     }
 
     private static async Task<List<Guid>> SearchStuckAsync(ReportScheduledManager sut,

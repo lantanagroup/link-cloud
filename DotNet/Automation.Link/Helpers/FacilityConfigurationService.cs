@@ -62,6 +62,7 @@ public static partial class FacilityConfigurationService
             Id = existing.Id,
             FacilityId = existing.FacilityId,
             FacilityName = existing.FacilityName,
+            NhsnOrgId = existing.NhsnOrgId,
             TimeZone = string.IsNullOrWhiteSpace(existing.TimeZone) ? FacilityTimeZone : existing.TimeZone,
             Vendor = desired,
             VendorVersionId = vendorVersionId,
@@ -993,6 +994,8 @@ public static partial class FacilityConfigurationService
 
         if (existing.IsSuccessStatusCode && existing.Body != null)
         {
+            // Unset would be sent as null, which clears the facility's org id.
+            facility.NhsnOrgId = existing.Body.NhsnOrgId;
             var updated = await facilityClient.UpdateAsync(facilityId, facility, cancellationToken);
 
             if (!updated.IsSuccessStatusCode)
@@ -1039,10 +1042,21 @@ public static partial class FacilityConfigurationService
     string? vendorName = null,
     bool vendorExplicit = false)
     {
+        var existing = await facilityClient.GetAsync(facilityId, cancellationToken);
+
+        if (!existing.IsSuccessStatusCode || existing.Body == null)
+        {
+            throw new InvalidOperationException(
+                $"Failed to read facility '{facilityId}' before deriving its DMRP schedule. " +
+                $"HTTP {existing.StatusCode}: {existing.RawBody ?? "(no body)"}");
+        }
+
         var facility = new FacilityModel
         {
             FacilityId = facilityId,
             FacilityName = facilityId,
+            // Unset would be sent as null, which clears the facility's org id.
+            NhsnOrgId = existing.Body.NhsnOrgId,
             TimeZone = FacilityTimeZone,
             ScheduledReports = MonthlySchedule([]),
             IsTest = true

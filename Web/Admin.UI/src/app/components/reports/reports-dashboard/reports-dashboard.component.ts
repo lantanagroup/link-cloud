@@ -112,6 +112,7 @@ export class ReportsDashboardComponent extends ReportScheduleGridBase implements
       if (stuck !== this.stuckOnly) {
         this.stuckOnly = stuck;
         this.clearShowDeletedWhileStuck();
+        this.leaveStuckSinceSortWhenHidden();
         this.applyFilters();
       }
     });
@@ -121,6 +122,7 @@ export class ReportsDashboardComponent extends ReportScheduleGridBase implements
     this.facilityInputControl.setValue('', { emitEvent: false });
     this.selectedFacilityId = null;
     this.stuckOnly = false;
+    this.leaveStuckSinceSortWhenHidden();
     this.syncStuckQueryParam();
     super.clearFilters();
   }
@@ -140,6 +142,7 @@ export class ReportsDashboardComponent extends ReportScheduleGridBase implements
 
   onStuckOnlyChange(): void {
     this.clearShowDeletedWhileStuck();
+    this.leaveStuckSinceSortWhenHidden();
     this.syncStuckQueryParam();
     this.applyFilters();
   }
@@ -151,6 +154,14 @@ export class ReportsDashboardComponent extends ReportScheduleGridBase implements
     if (this.stuckOnly && this.showDeleted) {
       this.showDeleted = false;
       this.showDeletedSubject.next(false);
+    }
+  }
+
+  // The Stuck Since column goes away with the filter. A list left sorted by it would be ordered by a date
+  // nobody can see, so it returns to the default order. The caller reloads the list.
+  private leaveStuckSinceSortWhenHidden(): void {
+    if (!this.stuckOnly && this.currentSortBy === 'StuckSince') {
+      this.resetSort();
     }
   }
 

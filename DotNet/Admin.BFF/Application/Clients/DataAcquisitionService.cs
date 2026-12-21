@@ -100,6 +100,28 @@ namespace LantanaGroup.Link.LinkAdmin.BFF.Application.Clients
             return await _client.SendAsync(request, cancellationToken);
         }
 
+        /// <summary>
+        /// Asks Data Acquisition to remove the resource cache entries of a facility's soft-deleted logs. Removal cannot
+        /// be undone, so this is the last step of a facility delete, after nothing can roll it back.
+        /// </summary>
+        public async Task<HttpResponseMessage> PurgeResourceCacheAsync(ClaimsPrincipal user, string facilityId, CancellationToken cancellationToken)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, $"api/data-acquisition/acquisition-logs/facility/{Uri.EscapeDataString(facilityId)}/resource-cache/purge");
+            await SetAuthHeaderAsync(user, request, cancellationToken);
+            return await _client.SendAsync(request, cancellationToken);
+        }
+
+        /// <summary>
+        /// Asks Data Acquisition to remove the resource cache entries of a report's soft-deleted logs. Removal cannot
+        /// be undone, so this is the last step of a report delete.
+        /// </summary>
+        public async Task<HttpResponseMessage> PurgeResourceCacheByReportTrackingIdAsync(ClaimsPrincipal user, string reportTrackingId, CancellationToken cancellationToken)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, $"api/data-acquisition/acquisition-logs/report/{Uri.EscapeDataString(reportTrackingId)}/resource-cache/purge");
+            await SetAuthHeaderAsync(user, request, cancellationToken);
+            return await _client.SendAsync(request, cancellationToken);
+        }
+
         private async Task SetAuthHeaderAsync(ClaimsPrincipal user, HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (_authenticationSchemaConfig.Value.EnableAnonymousAccess) return;

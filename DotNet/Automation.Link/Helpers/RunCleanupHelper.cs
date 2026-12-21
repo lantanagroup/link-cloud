@@ -173,7 +173,7 @@ public static class RunCleanupHelper
         ICensusServiceClient censusClient,
         IReportServiceClient reportClient,
         IPipelineAbortRegistry? abortRegistry,
-        FhirDataLoader fhirDataLoader,
+        FhirDataLoader? fhirDataLoader,
         IAutomationOutput output,
         string? facilityId,
         string? reportId,

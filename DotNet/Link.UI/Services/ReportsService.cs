@@ -429,7 +429,10 @@ public sealed class ReportsService
             if (opened.Page.LoadError is not null || opened.Page.NotFound || opened.Schedule is null)
                 return Fail(opened.Page.LoadError ?? "That report was not found.");
 
-            if (!ReportsRules.CanDownload(opened.Schedule.IsDeleted == true, opened.Schedule.PayloadRootUri))
+            if (ReportsRules.ReportDownloadBlockedReason(opened.Schedule) is { } blockedReason)
+                return Fail(blockedReason);
+
+            if (string.IsNullOrWhiteSpace(opened.Schedule.PayloadRootUri))
                 return Fail("This report has no package to download.");
 
             if (_submission is null)
@@ -524,7 +527,7 @@ public sealed class ReportsService
         var page = Copy<MeasureReportPage>(opened.Page);
         page.PatientId = FacilityViewRules.Clean(patientId);
         page.ShowJson = showJson;
-        if (page.LoadError is not null || page.NotFound)
+        if (page.LoadError is not null || page.NotFound || opened.Schedule is null)
             return page;
 
         if (page.PatientId is null)
@@ -557,6 +560,12 @@ public sealed class ReportsService
 
             page.ReportingStatus = ReportsRules.ReportingLabel(entry.Body.ReportingStatus.ToString());
             page.SubmissionStatus = ReportsRules.SubmissionLabel(entry.Body.SubmissionStatus?.ToString());
+            page.EntryId = entry.Body.Id;
+            var retentionStatus = opened.Schedule.RetentionStatus;
+            page.MeasureInputBlockedReason = ReportsRules.ClinicalDataDownloadBlockedReason(retentionStatus)
+                ?? (_measure is null ? MeasureNotConfigured : null);
+            page.PatientBundleBlockedReason = ReportsRules.PatientBundleBlockedReason(retentionStatus, entry.Body.SubmissionStatus)
+                ?? (page.EntryId == Guid.Empty ? "Unavailable: the report entry ID is missing." : null);
             page.Measures = (entry.Body.MeasureReports ?? []).Select(measure => new MeasureReportLine
             {
                 Id = measure.MeasureReportId,
@@ -566,18 +575,16 @@ public sealed class ReportsService
                     ? "—"
                     : string.Join(", ", measure.ResourceCount.Select(pair => $"{pair.Key} {pair.Value}"))
             }).ToList();
-            page.CanDownloadJson = _measure is not null;
-
             if (!showJson)
                 return page;
 
-            if (_measure is null)
+            if (page.MeasureInputBlockedReason is { } blockedReason)
             {
-                page.JsonError = MeasureNotConfigured;
+                page.JsonError = blockedReason;
                 return page;
             }
 
-            var bundle = await _measure.GetPatientBundleAsync(page.FacilityId!, page.ReportId, page.PatientId, cancellationToken);
+            var bundle = await _measure!.GetPatientBundleAsync(page.FacilityId!, page.ReportId, page.PatientId, cancellationToken);
             if (bundle.StatusCode == StatusCodes.Status404NotFound)
             {
                 page.JsonError = "MeasureEval has no input bundle for this patient.";
@@ -616,10 +623,10 @@ public sealed class ReportsService
         if (page.LoadError is not null || page.NotFound)
             return (Fail(page.LoadError ?? "That patient is not on this report."), null, page.PatientId);
 
-        if (_measure is null)
-            return (Fail(MeasureNotConfigured), null, page.PatientId);
+        if (page.MeasureInputBlockedReason is { } blockedReason)
+            return (Fail(blockedReason), null, page.PatientId);
 
-        var bundle = await _measure.GetPatientBundleAsync(page.FacilityId!, page.ReportId, page.PatientId!, cancellationToken);
+        var bundle = await _measure!.GetPatientBundleAsync(page.FacilityId!, page.ReportId, page.PatientId!, cancellationToken);
         if (!bundle.IsSuccessStatusCode || string.IsNullOrWhiteSpace(bundle.Body))
             return (Fail(FacilityFormRules.ServiceMessage("MeasureEval", bundle.StatusCode, bundle.RawBody)), null, page.PatientId);
 

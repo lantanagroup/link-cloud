@@ -55,6 +55,25 @@ public class ResourceCachePurgerTests
     }
 
     [Fact]
+    public async Task PurgeAsync_WithOnlyTheCorrelationKey_DeletesTheBareKey()
+    {
+        var (purger, cache) = BuildPurger();
+
+        List<string>? deletedKeys = null;
+        cache
+            .Setup(item => item.DeleteAsync(It.IsAny<List<string>>(), It.IsAny<CancellationToken>()))
+            .Callback<List<string>, CancellationToken>((keys, _) => deletedKeys = keys)
+            .Returns(Task.CompletedTask);
+
+        var value = BuildValue();
+        value.CacheKeys = [CorrelationId];
+
+        await purger.PurgeAsync(value, "pipeline aborted");
+
+        Assert.Equal([CorrelationId], deletedKeys);
+    }
+
+    [Fact]
     public async Task PurgeAsync_WithNullCacheKeys_DoesNotDelete() => await AssertNoDelete(null);
 
     [Fact]

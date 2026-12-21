@@ -144,6 +144,24 @@ describe('ReportScheduleGridBase facility labels', () => {
     expect(stuckArgument(1)).toBeTrue();
   });
 
+  // LEGLINK-1945: the Stuck Since column sorts like the other date columns, and sorting keeps the filter.
+  it('sorts by Stuck Since in either direction without dropping the stuck filter', () => {
+    reports.searchReportSchedules.and.returnValue(page([]) as never);
+    grid.stuckOnly = true;
+    grid.paginationMetadata.pageNumber = 3;
+
+    grid.onSortChange({ active: 'stuckSince', direction: 'asc' });
+    grid.onSortChange({ active: 'stuckSince', direction: 'desc' });
+
+    // sortBy, sortOrder (0 = ascending, 1 = descending), 1-based page number, stuck
+    const sortArguments = (call: number) => {
+      const args = reports.searchReportSchedules.calls.argsFor(call);
+      return [args[8], args[9], args[11], args[14]];
+    };
+    expect(sortArguments(0)).toEqual(['StuckSince', 0, 1, true]);
+    expect(sortArguments(1)).toEqual(['StuckSince', 1, 1, true]);
+  });
+
   // The first search is still on its way when a filter changes and a second one starts.
   it('shows the latest search even when an earlier one answers after it', () => {
     const first = new Subject<unknown>();

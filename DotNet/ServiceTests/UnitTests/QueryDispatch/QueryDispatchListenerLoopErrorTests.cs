@@ -3,6 +3,7 @@ using Confluent.Kafka;
 using LantanaGroup.Link.QueryDispatch.Application.Interfaces;
 using LantanaGroup.Link.QueryDispatch.Application.Models;
 using LantanaGroup.Link.QueryDispatch.Listeners;
+using LantanaGroup.Link.Shared.Application.Error.Exceptions;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
@@ -60,8 +61,12 @@ public class QueryDispatchListenerLoopErrorTests
         Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Critical);
     }
 
+    /// <summary>
+    /// The listener used to raise an audit event of its own here, and a failure to produce it stopped the consumer.
+    /// LEGLINK-1338 removed that event, so an unexpected failure is dead-lettered and the consumer carries on.
+    /// </summary>
     [Fact]
-    public async Task PatientEvent_AuditEventCannotBeProduced_StopsWithoutCommittingTheRecord()
+    public async Task PatientEvent_UnexpectedFailure_DeadLettersTheRecordAndCommits()
     {
         using var consumer = new ScriptedConsumer<string, PatientEventValue>();
         consumer.ThenReturn(new ConsumeResult<string, PatientEventValue>
@@ -74,30 +79,27 @@ public class QueryDispatchListenerLoopErrorTests
                 Headers = new Headers()
             }
         });
-        var auditFailure = new ProduceException<string, AuditEventMessage>(
-            new Error(ErrorCode.Local_QueueFull, "queue full"),
-            new DeliveryResult<string, AuditEventMessage>());
-        var auditProducer = new Mock<IProducer<string, AuditEventMessage>>();
-        auditProducer
-            .Setup(producer => producer.Produce(It.IsAny<string>(),
-                                                It.IsAny<Message<string, AuditEventMessage>>(),
-                                                It.IsAny<Action<DeliveryReport<string, AuditEventMessage>>>()))
-            .Throws(auditFailure);
+        var deadLetter = new Mock<IDeadLetterExceptionHandler<PatientEventListener, string, PatientEventValue>>();
         var logger = new CapturingLogger<PatientEventListener>();
+
+        //nothing is registered in the mocked scope, so handling fails with an error the listener does not expect
         var listener = CreatePatientEventListener(
             consumer,
             logger,
             Mock.Of<IDeadLetterExceptionHandler<PatientEventListener, string, string>>(),
-            auditProducer.Object);
+            deadLetter.Object);
 
-        var thrown = await Assert.ThrowsAsync<ProduceException<string, AuditEventMessage>>(
-            () => consumer.RunAsync(listener));
+        await consumer.RunAsync(listener);
 
-        Assert.Same(auditFailure, thrown);
-        consumer.Mock.Verify(mock => mock.Commit(), Times.Never);
-        consumer.Mock.Verify(mock => mock.Commit(It.IsAny<ConsumeResult<string, PatientEventValue>>()), Times.Never);
-        consumer.Mock.Verify(mock => mock.Consume(It.IsAny<CancellationToken>()), Times.Once);
-        Assert.Single(logger.Entries, entry => entry.Level == LogLevel.Critical);
+        deadLetter.Verify(handler => handler.HandleException(
+                              It.IsAny<ConsumeResult<string, PatientEventValue>>(),
+                              It.IsAny<DeadLetterException>(),
+                              FacilityId),
+                          Times.Once);
+        consumer.Mock.Verify(mock => mock.Commit(), Times.Once);
+        Assert.Contains(logger.Entries, entry => entry.Level == LogLevel.Error
+                                                 && entry.Message.Contains("Failed to process Patient Event"));
+        Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Critical);
     }
 
     [Fact]
@@ -119,7 +121,6 @@ public class QueryDispatchListenerLoopErrorTests
             logger,
             Factory(consumer),
             Mock.Of<IQueryDispatchFactory>(),
-            Mock.Of<IProducer<string, AuditEventMessage>>(),
             deadLetter.Object,
             Mock.Of<IDeadLetterExceptionHandler<ReportScheduledEventListener, string, string>>(),
             Mock.Of<IServiceScopeFactory>());
@@ -137,17 +138,16 @@ public class QueryDispatchListenerLoopErrorTests
         ScriptedConsumer<string, PatientEventValue> consumer,
         ILogger<PatientEventListener> logger,
         IDeadLetterExceptionHandler<PatientEventListener, string, string> consumeHandler,
-        IProducer<string, AuditEventMessage>? auditProducer = null)
+        IDeadLetterExceptionHandler<PatientEventListener, string, PatientEventValue>? deadLetterHandler = null)
     {
         return new PatientEventListener(
             logger,
             Factory(consumer),
             Mock.Of<IQueryDispatchFactory>(),
-            Mock.Of<IDeadLetterExceptionHandler<PatientEventListener, string, PatientEventValue>>(),
+            deadLetterHandler ?? Mock.Of<IDeadLetterExceptionHandler<PatientEventListener, string, PatientEventValue>>(),
             consumeHandler,
             Mock.Of<ITransientExceptionHandler<PatientEventListener, string, PatientEventValue>>(),
-            Mock.Of<IServiceScopeFactory>(),
-            auditProducer ?? Mock.Of<IProducer<string, AuditEventMessage>>());
+            Mock.Of<IServiceScopeFactory>());
     }
 
     private static IKafkaConsumerFactory<string, TValue> Factory<TValue>(ScriptedConsumer<string, TValue> consumer)
