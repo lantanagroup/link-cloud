@@ -161,6 +161,9 @@ computes everything first: the reports with the window and cutoff that selected 
 It returns the cleanup id, the reports it took, the reports it skipped (missing, or no longer `None`) and the
 `RetentionCheckRequested` value to publish.
 
+Once the transaction has committed, a cleanup that will be requested gets its audit event; see
+[retention-audit.md](retention-audit.md).
+
 When `Retention:Participants` is invalid, it takes nothing. The cleanup is recorded `Failed` with the reason
 and the reports it would have covered, which stay at `None`, and there are no participants, no results and
 nothing to publish. When none of the requested reports is still `None`, no cleanup is recorded at all.
@@ -222,6 +225,9 @@ In one transaction, the manager:
 4. Recalculates `Status` (see *Status rules*), and sets `CompletedDateTime` the first time it is `Completed`.
 5. Moves each report from `PendingDeletion` to `Scrubbed` once every report-scoped participant has
    `Completed` it, whatever the rest of the cleanup is doing.
+
+After the transaction commits, every report whose outcome the completion settled or changed gets an audit
+event; see [retention-audit.md](retention-audit.md).
 
 A duplicate completion is applied like any other and changes nothing, so redelivery is harmless.
 `RecordsAffected` comes from the latest reply that changed the result, so a failure followed by a successful

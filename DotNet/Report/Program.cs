@@ -199,6 +199,11 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddSingleton<IRetentionRunLock, RetentionRunLock>();
     builder.Services.AddScoped<IManualRetentionRun, ManualRetentionRun>();
 
+    // The shared audit publisher, for the retention audit trail. Registered without a context: Report's
+    // REST endpoints are not on the shared mechanism yet, so nothing needs the property-change interceptor.
+    builder.Services.AddLinkAuditing();
+    builder.Services.AddScoped<IRetentionAuditTrail, RetentionAuditTrail>();
+
     // Report's own part in a retention cleanup, as one of its participants.
     builder.Services.AddSingleton(RetentionParticipantSettings.FromConfiguration(builder.Configuration));
     builder.Services.AddTransient<IReportRetentionScrubber, ReportRetentionScrubber>();
