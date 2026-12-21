@@ -45,6 +45,11 @@ interface KnownFacility {
   label: string;
   /** Why the facility's reports cannot be rerun, or an empty string when nothing is known against it. */
   rerunBlockedReason: string;
+  /**
+   * Whether Tenant has been asked about the facility since the grid was last refreshed. A facility that has
+   * only its label, kept from before a refresh, is still asked about.
+   */
+  asked: boolean;
 }
 
 /**
@@ -126,6 +131,9 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
 
   // Facility id -> what the grid knows about it. Filled as pages load, so each facility is looked up once.
   private readonly facilities = new Map<string, KnownFacility>();
+  // The facility lookups still on their way. A refresh cancels them, so an answer from before it cannot
+  // overwrite what Tenant says afterwards.
+  private facilityLookups = new Subscription();
 
   /** The facility as people know it: its NHSN Org ID and name when the org id is set, otherwise its id. */
   facilityLabel(facilityId: string): string {
@@ -145,11 +153,24 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
       || (this.facilities.get(report.facilityId)?.rerunBlockedReason ?? '');
   }
 
-  /** Records a facility the page already has, so the grid can label it without asking Tenant. */
+  /** Records a facility Tenant has just returned to the page, so the grid does not ask about it again. */
   protected rememberFacility(facility: IFacilityConfigModel): void {
     this.facilities.set(facility.facilityId, {
       label: ReportScheduleGridBase.labelFor(facility),
-      rerunBlockedReason: facility.isDeleted ? FACILITY_DELETED_RERUN_BLOCKED_REASON : ''
+      rerunBlockedReason: facility.isDeleted ? FACILITY_DELETED_RERUN_BLOCKED_REASON : '',
+      asked: true
+    });
+  }
+
+  /**
+   * Keeps the label of a facility the page loaded earlier, without trusting what it knew about the facility
+   * then. The grid still asks Tenant, because the facility may have been deleted or restored since.
+   */
+  protected rememberFacilityLabel(facility: IFacilityConfigModel): void {
+    this.facilities.set(facility.facilityId, {
+      label: ReportScheduleGridBase.labelFor(facility),
+      rerunBlockedReason: '',
+      asked: false
     });
   }
 
@@ -166,13 +187,15 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
   // not a 404 and its error toast.
   private labelUnknownFacilities(records: IReportSchedule[]): void {
     const unknown = [...new Set(records.map(r => r.facilityId))]
-      .filter(id => !!id && !this.facilities.has(id));
+      .filter(id => !!id && !this.facilities.get(id)?.asked);
 
     for (const facilityId of unknown) {
-      // Claimed before the answer arrives, so a quick reload doesn't ask twice.
-      this.facilities.set(facilityId, { label: facilityId, rerunBlockedReason: '' });
+      // Claimed before the answer arrives, so a quick reload doesn't ask twice. A label kept from before a
+      // refresh stays until Tenant answers.
+      const label = this.facilities.get(facilityId)?.label ?? facilityId;
+      this.facilities.set(facilityId, { label, rerunBlockedReason: '', asked: true });
 
-      this.tenantService.listFacilities(facilityId, '', '', '', 'FacilityId', 0, 1, 0, true).subscribe({
+      const lookup = this.tenantService.listFacilities(facilityId, '', '', '', 'FacilityId', 0, 1, 0, true).subscribe({
         next: page => {
           const found = page?.records ?? [];
           const facility = found.find(f => f.facilityId === facilityId);
@@ -183,12 +206,15 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
             // about this one, so it is left as claimed.
             this.facilities.set(facilityId, {
               label: facilityId,
-              rerunBlockedReason: FACILITY_MISSING_RERUN_BLOCKED_REASON
+              rerunBlockedReason: FACILITY_MISSING_RERUN_BLOCKED_REASON,
+              asked: true
             });
           }
         },
-        error: () => this.facilities.delete(facilityId)
+        // Not asked, as far as the next page load is concerned, so it tries again.
+        error: () => this.facilities.set(facilityId, { label, rerunBlockedReason: '', asked: false })
       });
+      this.facilityLookups.add(lookup);
     }
   }
 
@@ -197,6 +223,7 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
     this.subscription?.unsubscribe();
     // A search still on its way would otherwise fill a grid nobody can see.
     this.searchSubscription?.unsubscribe();
+    this.facilityLookups.unsubscribe();
     this.clearPendingRefresh();
   }
 
@@ -328,12 +355,18 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
   // An explicit refresh also re-asks Tenant about each facility, so a changed NHSN Org ID shows up, and so
   // does a facility deleted or restored since.
   onRefresh(): void {
+    this.facilityLookups.unsubscribe();
+    this.facilityLookups = new Subscription();
     this.facilities.clear();
     this.reseedFacilityLabels();
     this.loadReportSchedules();
   }
 
-  /** Re-records facilities the page already holds after the label cache is cleared. None by default. */
+  /**
+   * Keeps the labels of facilities the page already holds after the cache is cleared, with
+   * rememberFacilityLabel, so they do not fall back to the facility id while Tenant is asked again. None by
+   * default.
+   */
   protected reseedFacilityLabels(): void {
   }
 

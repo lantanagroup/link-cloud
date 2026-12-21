@@ -30,6 +30,15 @@ class TestGrid extends ReportScheduleGridBase {
   remember(facility: IFacilityConfigModel): void {
     this.rememberFacility(facility);
   }
+
+  /** A facility the page loaded when it opened, as the facility view holds its own. */
+  loadedEarlier: IFacilityConfigModel | undefined;
+
+  protected override reseedFacilityLabels(): void {
+    if (this.loadedEarlier) {
+      this.rememberFacilityLabel(this.loadedEarlier);
+    }
+  }
 }
 
 describe('ReportScheduleGridBase facility labels', () => {
@@ -167,6 +176,103 @@ describe('ReportScheduleGridBase facility labels', () => {
       grid.onRefresh();
 
       expect(grid.rerunBlockedReason(report)).toBe('');
+    });
+
+    // The facility was restored and the grid refreshed while the first lookup was still on its way.
+    it('ignores an answer that was still on its way when the grid was refreshed', () => {
+      const beforeRefresh = new Subject<unknown>();
+      reports.searchReportSchedules.and.returnValue(page([report]) as never);
+      tenant.listFacilities.and.returnValues(
+        beforeRefresh as never,
+        of({ records: [henryFord], metadata: {} }) as never);
+
+      grid.loadReportSchedules();
+      grid.onRefresh();
+
+      expect(beforeRefresh.observed).toBeFalse();
+      beforeRefresh.next({ records: [deleted], metadata: {} });
+
+      expect(grid.rerunBlockedReason(report)).toBe('');
+      expect(grid.facilityLabel('17150-hfhs')).toBe('17150 / Henry Ford Hospital');
+    });
+
+    it('ignores a failure that was still on its way when the grid was refreshed', () => {
+      const beforeRefresh = new Subject<unknown>();
+      reports.searchReportSchedules.and.returnValue(page([report]) as never);
+      tenant.listFacilities.and.returnValues(
+        beforeRefresh as never,
+        of({ records: [deleted], metadata: {} }) as never);
+
+      grid.loadReportSchedules();
+      grid.onRefresh();
+      beforeRefresh.error(new Error('down'));
+      grid.loadReportSchedules();
+
+      // What Tenant said after the refresh stands, and the facility is not asked about a third time.
+      expect(grid.rerunBlockedReason(report)).toBe(FACILITY_DELETED_RERUN_BLOCKED_REASON);
+      expect(tenant.listFacilities).toHaveBeenCalledTimes(2);
+    });
+
+    // The facility view holds the facility it loaded when it opened. Another tab may have deleted it since.
+    it('asks Tenant again on a refresh about a facility the page loaded earlier, keeping its label meanwhile', () => {
+      const afterRefresh = new Subject<unknown>();
+      reports.searchReportSchedules.and.returnValue(page([report]) as never);
+      tenant.listFacilities.and.returnValue(afterRefresh as never);
+      grid.remember(henryFord);
+      grid.loadedEarlier = henryFord;
+
+      grid.loadReportSchedules();
+      expect(tenant.listFacilities).not.toHaveBeenCalled();
+
+      grid.onRefresh();
+
+      expect(tenant.listFacilities).toHaveBeenCalledTimes(1);
+      expect(grid.facilityLabel('17150-hfhs')).toBe('17150 / Henry Ford Hospital');
+      expect(grid.rerunBlockedReason(report)).toBe('');
+
+      afterRefresh.next({ records: [deleted], metadata: {} });
+
+      expect(grid.rerunBlockedReason(report)).toBe(FACILITY_DELETED_RERUN_BLOCKED_REASON);
+    });
+
+    it('does not carry a deleted facility over a refresh from what the page loaded earlier', () => {
+      reports.searchReportSchedules.and.returnValue(page([report]) as never);
+      tenant.listFacilities.and.returnValue(of({ records: [henryFord], metadata: {} }) as never);
+      grid.remember(deleted);
+      grid.loadedEarlier = deleted;
+      expect(grid.rerunBlockedReason(report)).toBe(FACILITY_DELETED_RERUN_BLOCKED_REASON);
+
+      grid.onRefresh();
+
+      expect(grid.rerunBlockedReason(report)).toBe('');
+    });
+
+    it('keeps the label and the rerun when the lookup after a refresh fails, and asks again on the next load', () => {
+      reports.searchReportSchedules.and.returnValue(page([report]) as never);
+      tenant.listFacilities.and.returnValue(throwError(() => new Error('down')) as never);
+      grid.loadedEarlier = henryFord;
+
+      grid.onRefresh();
+
+      expect(grid.facilityLabel('17150-hfhs')).toBe('17150 / Henry Ford Hospital');
+      expect(grid.rerunBlockedReason(report)).toBe('');
+
+      grid.loadReportSchedules();
+
+      expect(tenant.listFacilities).toHaveBeenCalledTimes(2);
+    });
+
+    it('drops a lookup still on its way when the grid is destroyed', () => {
+      const pending = new Subject<unknown>();
+      reports.searchReportSchedules.and.returnValue(page([report]) as never);
+      tenant.listFacilities.and.returnValue(pending as never);
+
+      grid.loadReportSchedules();
+      expect(pending.observed).toBeTrue();
+
+      grid.ngOnDestroy();
+
+      expect(pending.observed).toBeFalse();
     });
   });
 
