@@ -1,5 +1,6 @@
 package com.lantanagroup.link.shared.kafka;
 
+import com.lantanagroup.link.shared.utils.LogUtils;
 import jakarta.annotation.PreDestroy;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
@@ -73,7 +74,7 @@ public abstract class AbstractAsyncConsumer<K, T> {
                 // the cost of a stalled partition until a restart or rebalance redelivers it — this log
                 // line is the operational signal for that condition.
                 logger.error("Failed to recover record from topic={} partition={} offset={}; leaving offset uncommitted for redelivery",
-                        record.topic(), record.partition(), record.offset(), unrecovered);
+                        LogUtils.sanitize(record.topic()), record.partition(), record.offset(), unrecovered);
             } finally {
                 MDC.remove(MDC_KEY);
             }
@@ -87,7 +88,7 @@ public abstract class AbstractAsyncConsumer<K, T> {
             // The record is already processed; only its offset is not committed, so it may be processed again
             // after a restart. See measureeval/docs/kafka-retry-architecture.txt, section 9.
             logger.error("The container rejected the acknowledgment for topic={} partition={} offset={}; the record was handled but its offset is not committed",
-                    record.topic(), record.partition(), record.offset(), rejected);
+                    LogUtils.sanitize(record.topic()), record.partition(), record.offset(), rejected);
             ConsumerAckMetrics metrics = ackMetrics;
             if (metrics != null) {
                 metrics.ackRejected(record.topic());
