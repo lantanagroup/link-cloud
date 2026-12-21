@@ -13,7 +13,6 @@ import com.lantanagroup.link.validation.models.RubricSettingsDto.DimensionSettin
 import com.lantanagroup.link.validation.models.RubricSettingsDto.ListColumnSetting;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
 import com.lantanagroup.link.validation.models.RubricSettingsDto.ScoringPolicySetting;
-import com.lantanagroup.link.validation.services.execution.executors.CustomCheckExecutor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -26,13 +25,12 @@ import static org.mockito.Mockito.when;
 class RubricSettingsServiceTest {
 
     private final RubricDefinitionValidator definitionValidator = mock(RubricDefinitionValidator.class);
-    private final CustomCheckExecutor customCheckExecutor = mock(CustomCheckExecutor.class);
     private final RubricDryRunConfig dryRunConfig = new RubricDryRunConfig();
 
     private RubricSettingsDto settings() {
         when(definitionValidator.getMaxChecks()).thenReturn(150);
         return new RubricSettingsService(definitionValidator, new ApplicableContextValidator(FhirContext.forR4Cached()),
-                customCheckExecutor, dryRunConfig, 4096, "bare-minimum-requirements", true, false).getSettings();
+                dryRunConfig, 4096, "bare-minimum-requirements", true, false).getSettings();
     }
 
     private static CheckTypeSetting type(RubricSettingsDto settings, CheckType type) {
@@ -175,15 +173,12 @@ class RubricSettingsServiceTest {
     }
 
     @Test
-    @DisplayName("CUSTOM is unsupported with no plug-in loaded, and supported with one; every other type is supported")
+    @DisplayName("CUSTOM is not offered; every other type is supported")
     void customSupport() {
-        when(customCheckExecutor.hasPlugins()).thenReturn(false);
-        RubricSettingsDto without = settings();
-        assertThat(type(without, CheckType.CUSTOM).supported()).isFalse();
-        assertThat(without.getCheckTypes()).filteredOn(t -> t.type() != CheckType.CUSTOM).allMatch(CheckTypeSetting::supported);
+        RubricSettingsDto settings = settings();
 
-        when(customCheckExecutor.hasPlugins()).thenReturn(true);
-        assertThat(type(settings(), CheckType.CUSTOM).supported()).isTrue();
+        assertThat(type(settings, CheckType.CUSTOM).supported()).isFalse();
+        assertThat(settings.getCheckTypes()).filteredOn(t -> t.type() != CheckType.CUSTOM).allMatch(CheckTypeSetting::supported);
     }
 
     @Test
