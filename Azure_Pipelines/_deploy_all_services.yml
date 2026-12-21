@@ -283,7 +283,7 @@ jobs:
         healthUrl: https://$(env)-data.nhsnlink.org/health
       link-ui:
         serviceName: link-ui
-        repoName: link-ui
+        repoName: ui # shortRef as repo name is 'link-ui' 
         containerName: link-ui
         healthUrl: https://$(env)-link-ui.nhsnlink.org/health
       measure-eval:
