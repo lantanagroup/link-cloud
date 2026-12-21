@@ -22,7 +22,7 @@ public class DeleteQueryDispatchConfigurationTests
              .Setup(command => command.Execute(QueryDispatchTestsConstants.facilityId))
              .ReturnsAsync(true);*/
 
-        _mocker.GetMock<IQueryDispatchConfigurationManager>().Setup(x => x.DeleteConfigEntity(It.IsAny<string>(), CancellationToken.None)).Returns(Task.FromResult(true));
+        _mocker.GetMock<IQueryDispatchConfigurationManager>().Setup(x => x.DeleteConfigEntity(It.IsAny<string>(), CancellationToken.None)).ReturnsAsync("deleted-configuration-id");
 
         var result = await _controller.DeleteQueryDispatchConfiguration(QueryDispatchTestsConstants.facilityId, CancellationToken.None);
         Assert.IsType<ActionResult<RequestResponse>>(result);

@@ -65,6 +65,22 @@ public class GetReportSummariesRetentionTests
         Assert.Equal(expected, ok.Value!.RetentionStatus);
     }
 
+    [Theory]
+    [InlineData("null", null)]
+    [InlineData("\"2027-04-01T00:00:00Z\"", "2027-04-01T00:00:00Z")]
+    public async Task Get_ReturnsScheduleSubmissionTimestamp(string timestamp, string? expected)
+    {
+        var report = CreateReportService(path => path.EndsWith("/schedules/" + ReportId, StringComparison.Ordinal)
+            ? $$"""{"id":"{{ReportId}}","facilityId":"facility-1","submitReportDateTime":{{timestamp}}}"""
+            : "0");
+
+        var result = await GetReportSummaries.Get(_loggerFactory, new DefaultHttpContext(), report, ReportId);
+
+        var ok = Assert.IsType<Ok<ScheduledReportListSummary>>(result);
+        Assert.Equal(expected is not null, ok.Value!.Submitted);
+        Assert.Equal(expected, ok.Value.SubmitReportDateTime?.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ"));
+    }
+
     private static string Schedule(string retentionStatus) =>
         "{\"id\":\"" + ReportId + "\",\"facilityId\":\"facility-1\",\"status\":\"Submitted\"," +
         "\"reportStartDate\":\"2027-03-01T00:00:00\",\"reportEndDate\":\"2027-03-31T23:59:59\"," +

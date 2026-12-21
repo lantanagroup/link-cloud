@@ -15,6 +15,10 @@ Default URL: `http://localhost:5280`
 
 Health: `GET /health`
 
+## Report batches
+
+One process owns an open report batch while its lease is unexpired (30 seconds, refreshed when the batch is saved). Startup recovery and the dispatch loop skip a batch whose owner lease is still in the future. A new process waits for that lease to expire before it cancels in-flight work. The saved concurrency cap is the most report runs in flight across open batches. A batch stores the cap it started with and will not run more than that. FHIR resource claims and cleanup reservations stay in this process. Do not run two Link.UI replicas that both execute runs. The lease does not share those claims.
+
 Link.UI selects the Azure App Configuration label `Link Automation UI`, the same label Automation.UI selects. The OpenTelemetry service name and the Loki `component` label stay `LinkUI`.
 
 Development profile sets `Authentication:EnableAnonymousAccess=true` so the shell is browsable without a proxy.

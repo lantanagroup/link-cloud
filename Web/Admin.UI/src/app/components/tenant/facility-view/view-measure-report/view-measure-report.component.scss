@@ -1,3 +1,7 @@
 @use '../facility-view.component.scss';
 @use '../../../../../styles/core.scss';
 @use '../../../../../styles/link-dialog.scss';
+
+.patient-bundle-download {
+  text-decoration: none;
+}

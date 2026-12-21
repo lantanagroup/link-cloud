@@ -1,6 +1,7 @@
 ﻿using System.Reflection;
 using Confluent.Kafka;
 using HealthChecks.UI.Client;
+using LantanaGroup.Link.Sdk.DependencyInjection;
 using LantanaGroup.Link.Shared.Application.Error.Handlers;
 using LantanaGroup.Link.Shared.Application.Error.Interfaces;
 using LantanaGroup.Link.Shared.Application.Extensions;
@@ -80,7 +81,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddBlobStorageSettings(builder.Configuration);
 
     // Add services to the container.
-    builder.Services.AddHttpClient();
+    builder.Services.AddLinkSdk();
 
     // Add Link Security
     bool allowAnonymousAccess = builder.Configuration.GetValue<bool>("Authentication:EnableAnonymousAccess");

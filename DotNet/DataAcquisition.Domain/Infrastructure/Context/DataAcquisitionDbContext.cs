@@ -22,7 +22,6 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ResourceType = Hl7.Fhir.Model.ResourceType;
 
-
 namespace LantanaGroup.Link.DataAcquisition.Domain.Infrastructure.Context;
 
 public class DataAcquisitionDbContext : DbContext
@@ -209,6 +208,11 @@ public class DataAcquisitionDbContext : DbContext
                     nameof(DataAcquisitionLog.Status),
                     nameof(DataAcquisitionLog.ReportTrackingId));
 
+            // Leads with CorrelationId so the resource cache purge can seek the logs of a page of correlations
+            // (is any still live, and which logs hold their resource types) without scanning other facilities' logs.
+            entity.HasIndex(e => new { e.CorrelationId, e.IsDeleted })
+                .HasDatabaseName("IX_DataAcquisitionLogs_CorrelationId_IsDeleted");
+
             entity.HasIndex(e => new { e.ExecutionDate, e.Id })
                 .IsDescending()
                 .HasDatabaseName("IX_DataAcquisitionLogs_Paging_Default")
@@ -279,7 +283,7 @@ public class DataAcquisitionDbContext : DbContext
                     nameof(DataAcquisitionLog.QueryPhase)
                 );
 
-            // Covers GetTailingMessages Phase-1 query (filters !TailSent, checks Status, groups by facility/tracking/correlation/phase).
+            // Covers tail queries that filter on !TailSent and terminal Status, such as the TailMessageRecoveryJob safety-net query.
             entity.HasIndex(e => new { e.TailSent, e.Status })
                 .HasDatabaseName("IX_DataAcquisitionLogs_TailSent_Status")
                 .IncludeProperties(
@@ -482,7 +486,6 @@ public class DataAcquisitionDbContext : DbContext
                     c => JsonSerializer.Deserialize<List<SftpAcquisitionTypeConfiguration>>(JsonSerializer.Serialize(c, jsonOptions), jsonOptions) ?? new List<SftpAcquisitionTypeConfiguration>()));
         });
 
-
         //-------------------OrganizationLocationCondition-------------------
         modelBuilder.Entity<OrganizationLocationCondition>(entity =>
         {
@@ -560,7 +563,6 @@ public class DataAcquisitionDbContext : DbContext
         // Prefix and schema can be passed as parameters
         // Adds Quartz.NET SqlServer schema to EntityFrameworkCore
         modelBuilder.AddQuartz(builder => builder.UseSqlServer());
-
 
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {

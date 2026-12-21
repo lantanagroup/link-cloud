@@ -1,15 +1,10 @@
-﻿using Confluent.Kafka;
-using KellermanSoftware.CompareNetObjects;
-using LantanaGroup.Link.QueryDispatch.Domain.Entities;
+﻿using LantanaGroup.Link.QueryDispatch.Domain.Entities;
 using LantanaGroup.Link.QueryDispatch.Presentation.Services;
 using LantanaGroup.Link.Shared.Application.Extensions;
-using LantanaGroup.Link.Shared.Application.Models;
-using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using LantanaGroup.Link.Shared.Domain.Repositories.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Quartz;
-using QueryDispatch.Application.Settings;
 using QueryDispatch.Domain.Context;
 
 namespace QueryDispatch.Domain.Managers
@@ -19,7 +14,16 @@ namespace QueryDispatch.Domain.Managers
     {
         public Task SaveConfigEntity(QueryDispatchConfigurationEntity config, List<DispatchSchedule> dispatchSchedules, CancellationToken cancellationToken);
         public Task AddConfigEntity(QueryDispatchConfigurationEntity config, CancellationToken cancellationToken);
-        public Task DeleteConfigEntity(string facilityId, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Deletes the facility's scheduled job and then its query dispatch configuration.
+        /// </summary>
+        /// <returns>
+        /// The id of the configuration this call deleted, or null when it deleted none: the facility
+        /// had no configuration, or another request removed it first. The endpoint's audit event
+        /// names the row by it.
+        /// </returns>
+        public Task<string?> DeleteConfigEntity(string facilityId, CancellationToken cancellationToken);
         public Task<QueryDispatchConfigurationEntity> GetConfigEntity(string facilityId, CancellationToken cancellationToken);
     }
 
@@ -29,64 +33,32 @@ namespace QueryDispatch.Domain.Managers
         private readonly IBaseEntityRepository<QueryDispatchConfigurationEntity> _repository;
         private readonly QueryDispatchDbContext _context;
         private readonly ILogger<QueryDispatchConfigurationManager> _logger;
-        private readonly IProducer<string, AuditEventMessage> _producer;
-        private readonly CompareLogic _compareLogic;
         private readonly ISchedulerFactory _schedulerFactory;
 
-        public QueryDispatchConfigurationManager(ILogger<QueryDispatchConfigurationManager> logger, IDatabase database, ISchedulerFactory schedulerFactory, IProducer<string, AuditEventMessage> producer, QueryDispatchDbContext context)
+        public QueryDispatchConfigurationManager(ILogger<QueryDispatchConfigurationManager> logger, IDatabase database, ISchedulerFactory schedulerFactory, QueryDispatchDbContext context)
         {
             _repository = database.QueryDispatchConfigurationRepo;
             _context = context;
             _logger = logger;
-            _compareLogic = new CompareLogic();
-            _compareLogic.Config.MaxDifferences = 25;
             _schedulerFactory = schedulerFactory ?? throw new ArgumentNullException(nameof(schedulerFactory));
-            _producer = producer ?? throw new ArgumentNullException(nameof(producer));
         }
 
         public async Task SaveConfigEntity(QueryDispatchConfigurationEntity config, List<DispatchSchedule> dispatchSchedules, CancellationToken cancellationToken)
         {
             try
             {
-                var propertyChanges = await _context.ExecuteInTransactionAsync(async token =>
+                //The row is loaded tracked and saved inside the transaction, which is what lets the
+                //shared audit mechanism report the schedule change. See dev-docs/auditing-an-endpoint.md.
+                await _context.ExecuteInTransactionAsync(async token =>
                 {
                     var current = await _context.QueryDispatchConfigurations.SingleAsync(item => item.Id == config.Id, token);
-                    var changes = _compareLogic.Compare(current.DispatchSchedules, dispatchSchedules).Differences
-                        .Select(difference => new PropertyChangeModel
-                    {
-                        PropertyName = difference.PropertyName,
-                        InitialPropertyValue = difference.Object1Value,
-                        NewPropertyValue = difference.Object2Value
-                    }).ToList();
 
                     current.DispatchSchedules = dispatchSchedules;
                     current.ModifyDate = DateTime.UtcNow;
                     await _context.SaveChangesAsync(token);
-                    return changes;
                 }, cancellationToken);
 
                 _logger.LogInformation("Updated query dispatch configuration for facility {FacilityId}", HtmlInputSanitizer.Sanitize(config.FacilityId));
-
-
-
-                var auditMessage = new AuditEventMessage
-                {
-                    FacilityId = config.FacilityId,
-                    ServiceName = QueryDispatchConstants.ServiceName,
-                    Action = AuditEventType.Update,
-                    EventDate = DateTime.UtcNow,
-                    PropertyChanges = propertyChanges,
-                    Resource = typeof(QueryDispatchConfigurationEntity).Name,
-                    Notes = $"Updated query dispatch configuration {config.Id} for facility {config.FacilityId}"
-                };
-
-                _producer.Produce(nameof(KafkaTopic.AuditableEventOccurred), new Message<string, AuditEventMessage>
-                {
-                    Value = auditMessage
-                });
-
-                _producer.Flush();
-
             }
             catch (Exception ex)
             {
@@ -104,26 +76,6 @@ namespace QueryDispatch.Domain.Managers
                 await _repository.AddAsync(config, cancellationToken);
 
                 _logger.LogInformation("Created query dispatch configuration for facility {FacilityId}", HtmlInputSanitizer.Sanitize(config.FacilityId));
-
-
-                var auditMessage = new AuditEventMessage
-                {
-                    FacilityId = config.FacilityId,
-                    ServiceName = QueryDispatchConstants.ServiceName,
-                    Action = AuditEventType.Create,
-                    EventDate = DateTime.UtcNow,
-                    Resource = typeof(QueryDispatchConfigurationEntity).Name,
-                    Notes = $"Created query dispatch configuration {config.Id} for facility {config.FacilityId}"
-                };
-
-                _producer.Produce(nameof(KafkaTopic.AuditableEventOccurred), new Message<string, AuditEventMessage>
-                {
-                    Value = auditMessage
-                });
-
-                _producer.Flush();
-
-
             }
             catch (Exception ex)
             {
@@ -132,7 +84,7 @@ namespace QueryDispatch.Domain.Managers
             }
         }
 
-        public async Task DeleteConfigEntity(string facilityId, CancellationToken cancellationToken)
+        public async Task<string?> DeleteConfigEntity(string facilityId, CancellationToken cancellationToken)
         {
             try
             {
@@ -141,38 +93,33 @@ namespace QueryDispatch.Domain.Managers
                     throw new ArgumentNullException(nameof(facilityId));
                 }
 
-                var config = await _repository.FirstOrDefaultAsync(x => x.FacilityId == facilityId);
+                var config = await _repository.FirstOrDefaultAsync(x => x.FacilityId == facilityId, cancellationToken);
 
                 if (config == null)
                 {
-                    return;
+                    return null;
                 }
-                await _repository.DeleteAsync(config.Id, cancellationToken);
+
+                //The job goes first because removing it can fail and Quartz cannot be rolled back. A
+                //failure here leaves the configuration in place for a retry, where failing after the
+                //row was deleted would leave a deletion nothing recorded.
+                //See dev-docs/auditing-known-limits.md.
+                await ScheduleService.DeleteJob(facilityId, await _schedulerFactory.GetScheduler(cancellationToken), cancellationToken);
+
+                try
+                {
+                    await _repository.DeleteAsync(config, cancellationToken);
+                }
+                catch (DbUpdateConcurrencyException)
+                {
+                    //another request removed the row after it was read here, so this call deleted nothing
+                    _logger.LogInformation("Query dispatch configuration for facility {FacilityId} was already deleted", HtmlInputSanitizer.Sanitize(facilityId));
+                    return null;
+                }
 
                 _logger.LogInformation("Deleted query dispatch configuration for facility {FacilityId}", HtmlInputSanitizer.Sanitize(facilityId));
 
-
-                var auditMessage = new AuditEventMessage
-                {
-                    FacilityId = facilityId,
-                    ServiceName = QueryDispatchConstants.ServiceName,
-                    Action = AuditEventType.Delete,
-                    EventDate = DateTime.UtcNow,
-                    Resource = typeof(QueryDispatchConfigurationEntity).Name,
-                    Notes = $"Deleted query dispatch configuration for facility {facilityId}"
-                };
-
-                _producer.Produce(nameof(KafkaTopic.AuditableEventOccurred), new Message<string, AuditEventMessage>
-                {
-                    Value = auditMessage
-                });
-
-                _producer.Flush();
-
-
-                await ScheduleService.DeleteJob(facilityId, await _schedulerFactory.GetScheduler());
-
-                return;
+                return config.Id;
             }
             catch (Exception ex)
             {
@@ -184,9 +131,8 @@ namespace QueryDispatch.Domain.Managers
 
         public async Task<QueryDispatchConfigurationEntity> GetConfigEntity(string facilityId, CancellationToken cancellationToken)
         {
-            return await _repository.FirstOrDefaultAsync(x => x.FacilityId == facilityId);
+            return await _repository.FirstOrDefaultAsync(x => x.FacilityId == facilityId, cancellationToken);
 
         }
     }
 }
-

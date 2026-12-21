@@ -448,7 +448,7 @@ public class ReportManifestProducerTests
         Assert.Equal(OperationOutcome.IssueType.Incomplete, issue.Code);
         Assert.Contains("patient-stalled", issue.Diagnostics);
         Assert.Contains(reporting.ToString(), issue.Diagnostics);
-        Assert.Contains(submission?.ToString() ?? "None", issue.Diagnostics);
+        Assert.Contains($"SubmissionStatus = {submission?.ToString() ?? "Pending"})", issue.Diagnostics);
     }
 
     /// <summary>

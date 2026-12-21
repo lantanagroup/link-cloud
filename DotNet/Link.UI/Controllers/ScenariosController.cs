@@ -715,10 +715,13 @@ public class ScenariosController : Controller
         var source = await scenarioStore.GetByIdAsync(request.Id, ct);
         if (source == null) return NotFound();
 
+        var scenarios = await scenarioStore.GetAllAsync(ct);
+        var cloneName = CloneNameRules.NextCloneName(source.Name, scenarios.Select(s => s.Name));
+
         var clone = new TestScenarioDefinition
         {
             Id = Guid.NewGuid(),
-            Name = $"{source.Name} (Copy)",
+            Name = cloneName,
             Description = source.Description,
             TestRailCaseId = source.TestRailCaseId,
             IsSystemScenario = false,
