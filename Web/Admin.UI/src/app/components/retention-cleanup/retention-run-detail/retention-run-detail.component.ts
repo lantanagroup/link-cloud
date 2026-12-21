@@ -7,7 +7,7 @@ import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import { faArrowLeft, faRotate } from '@fortawesome/free-solid-svg-icons';
 import { Subscription } from 'rxjs';
 
-import { IRetentionRunCleanup, IRetentionRunDetail } from '../../../interfaces/report/retention-run.interface';
+import { IRetentionRunDetail } from '../../../interfaces/report/retention-run.interface';
 import {
   missingCompletionLabel,
   retentionTriggerLabel,
@@ -82,9 +82,5 @@ export class RetentionRunDetailComponent implements OnInit, OnDestroy {
         this.changeDetector.markForCheck();
       }
     });
-  }
-
-  isCleanupActive(cleanup: IRetentionRunCleanup): boolean {
-    return cleanup.services.some(service => service.pendingCount > 0);
   }
 }

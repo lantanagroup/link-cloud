@@ -79,6 +79,7 @@ export function retentionService(overrides: Partial<IRetentionRunService> = {}):
     serviceName: 'Report',
     scope: 'Report',
     status: 'Completed',
+    isActive: false,
     pendingCount: 0,
     completedCount: 3,
     failedCount: 0,
@@ -98,6 +99,7 @@ export const partialRunDetail: IRetentionRunDetail = {
   cleanups: [{
     retentionCleanupId: '77777777-7777-4777-8777-777777777777',
     status: 'Partial',
+    isActive: false,
     failureReason: null,
     initiatedDateTime: partialRun.startedDateTime,
     completedDateTime: null,
@@ -145,12 +147,14 @@ export const severalCleanupsDetail: IRetentionRunDetail = {
       ...partialRunDetail.cleanups[0],
       retentionCleanupId: '88888888-8888-4888-8888-888888888888',
       status: 'Partial',
+      isActive: true,
       reportCount: 2,
       services: [
         retentionService({ completedCount: 2 }),
         retentionService({
           serviceName: 'MeasureEval',
           status: 'Failed',
+          isActive: true,
           pendingCount: 1,
           completedCount: 0,
           failedCount: 1,
@@ -175,5 +179,27 @@ export const failedRunDetail: IRetentionRunDetail = {
     status: 'Failed',
     failureReason: 'Retention:Participants:0 has no Scope.',
     services: []
+  }]
+};
+
+/** A run that waited for a service that has since left the configuration, so it never finishes. */
+export const abandonedRunDetail: IRetentionRunDetail = {
+  ...inProgressRun,
+  runId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  isActive: false,
+  cleanups: [{
+    ...partialRunDetail.cleanups[0],
+    status: 'InProgress',
+    services: [
+      retentionService({
+        serviceName: 'DataAcquisition',
+        status: 'InProgress',
+        pendingCount: 3,
+        completedCount: 0,
+        recordsAffected: 0,
+        completedDateTime: null
+      }),
+      retentionService()
+    ]
   }]
 };
