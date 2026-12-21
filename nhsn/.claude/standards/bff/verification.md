@@ -1,6 +1,6 @@
 # Verification
 
-Detail file of the `nhsn-bff-codegen` skill. Read it when you run the build and tests or prepare for review. The Non-negotiables (NB1 to NB15) in `SKILL.md` always apply. Section names mentioned below may live in other files in this folder; the Reading map in `SKILL.md` says where.
+BFF standard. Applies to writing and reviewing code in `nhsn/NHSN-App-BFF`. The Non-negotiables in `non-negotiables.md` always apply. See `README.md` for where each rule lives.
 
 ---
 
@@ -30,9 +30,9 @@ If you could not run a check, say so. Do not claim it passed.
 **Endpoints**
 - [ ] Route is plural, kebab-case and under `/api/nhsn-app-bff`, with no facility id.
 - [ ] The group has `WithTags` and `RequireAuthorization("AuthenticatedUser")`.
-- [ ] Each route has `WithName`, `Produces*`, `ProducesProblem(401)` and `WithOpenApi` with a summary.
+- [ ] Each route has `WithName`, `Produces*`, `ProducesProblem(401)` and `WithSummary` (and `WithDescription` where semantics could be misread).
 - [ ] Handlers inject only services plus `CancellationToken`, with no `try/catch`.
-- [ ] Status codes follow the table; lists return 200 with an empty list.
+- [ ] Status codes follow the table; lists return 200 with an empty list; list responses use `Paged<T>`; errors are ProblemDetails.
 - [ ] Registered as `AddTransient<IApi, …>()`.
 
 **Services, models and configuration**
@@ -54,7 +54,7 @@ If you could not run a check, say so. Do not claim it passed.
 - [ ] New failures have a typed exception and a handler registered before `LinkServiceExceptionHandler`; 502 for Link failures.
 - [ ] No downstream body or internal detail reaches the browser.
 - [ ] Logs are structured, include `FacilityId`, contain no PII or secrets, sanitize user strings, use `Debug` in loops, and log each failure once.
-- [ ] Identity is read only through `INhsnUserContext`; configuration changes check `IsFacilityAdmin` (until D2).
+- [ ] Identity is read only through `INhsnUserContext`; services that change facility configuration check `IsFacilityAdmin` and return 403.
 - [ ] Link calls use the system token; credentials are write-only.
 - [ ] String inputs are sanitized; uploads are checked before parsing; files come from allow-lists.
 - [ ] `CancellationToken` is forwarded everywhere; no `CancellationToken.None` while a token is in scope.

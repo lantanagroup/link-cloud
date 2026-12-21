@@ -1,6 +1,6 @@
 # Error handling and logging
 
-Detail file of the `nhsn-bff-codegen` skill. Read it when you add a failure mode, change a status code or write log calls. The Non-negotiables (NB1 to NB15) in `SKILL.md` always apply. Section names mentioned below may live in other files in this folder; the Reading map in `SKILL.md` says where.
+BFF standard. Applies to writing and reviewing code in `nhsn/NHSN-App-BFF`. The Non-negotiables in `non-negotiables.md` always apply. See `README.md` for where each rule lives.
 
 ---
 
@@ -18,11 +18,11 @@ matching handler: set status, log if needed, IProblemDetailsService.TryWriteAsyn
 anything unmatched → ProblemDetails 500 with traceId (Shared AddProblemDetailsService)
 ```
 
-Endpoints and services **don't catch exceptions to turn them into status codes.** The one exception is collecting per-section errors on the import path (see Onboarding Writes).
+Endpoints and services **don't catch exceptions to turn them into status codes.** The one exception is collecting per-section errors on the import path (see `services-models.md`, Onboarding Writes). Never swallow an exception: no empty `catch`, and no catch that only logs and continues where the caller needs to know.
 
 ## Adding a Failure Mode
 
-1. **Exception.** Add `public class <Meaning>Exception : Exception` to `Domain/Exceptions/`. Name it after what happened (`FacilityWriteLockTimeoutException`, `InvalidFhirConfigurationException`), and give it read-only properties for everything the handler needs (ids, limits, the downstream service). Build the message in the constructor.
+1. **Exception.** Add `public class <Meaning>Exception : Exception` to `Domain/Exceptions/`. Name it after what happened, and give it read-only properties for everything the handler needs (ids, limits, the downstream service). Build the message in the constructor.
    * Don't throw `InvalidOperationException`, `ArgumentException` or `Exception` for anything a client or a downstream service can cause. Those are for programmer errors and become 500s.
 2. **Handler.** Add `public sealed class <Meaning>ExceptionHandler : IExceptionHandler` to `Infrastructure/Errors/`:
    ```csharp
@@ -67,9 +67,9 @@ Endpoints and services **don't catch exceptions to turn them into status codes.*
 |---|---|---|
 | Client input fails a shape or range check | 400 | `Results.ValidationProblem` at the endpoint |
 | Not authenticated or token expired | 401 | Handled by JWT bearer events; may carry the renewal redirect headers |
-| Authenticated but not allowed | 403 | |
+| Authenticated but not allowed | 403 | For example a missing facility-admin role, through its typed exception and handler |
 | Single resource not found | 404 | The endpoint maps a `null` |
-| Another save for this facility is in progress | 409 | `FacilityWriteLockTimeoutException` |
+| Another save for this facility is in progress | 409 | Write-lock timeout, through its typed exception and handler |
 | A Link service failed | **502** | `LinkServiceException`. Never 500, so a Link outage doesn't look like a BFF bug. |
 | A dependency or local resource is unavailable | 503 | For example the document or localization directory |
 | Anything unexpected | 500 | Only as the fallback; never thrown on purpose |
@@ -80,6 +80,7 @@ Endpoints and services **don't catch exceptions to turn them into status codes.*
 * `Extensions` carry correlation data only, such as `downstreamService`, `downstreamStatusCode` and `downstreamTraceId`.
 * **Never** send downstream response bodies, request URLs, stack traces, connection strings, file paths or configuration values. Downstream bodies can contain configuration detail, so the handler logs them instead.
 * `ProblemDetails:IncludeExceptionDetails` stays `false` outside local development.
+* Errors are ProblemDetails. Never return `new { message }` or `ex.Message` to the client (NB13).
 
 ---
 

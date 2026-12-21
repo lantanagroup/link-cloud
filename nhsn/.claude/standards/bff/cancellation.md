@@ -1,6 +1,6 @@
 # Cancellation
 
-Detail file of the `nhsn-bff-codegen` skill. Read it when you write async code reachable from an endpoint. The Non-negotiables (NB1 to NB15) in `SKILL.md` always apply. Section names mentioned below may live in other files in this folder; the Reading map in `SKILL.md` says where.
+BFF standard. Applies to writing and reviewing code in `nhsn/NHSN-App-BFF`. The Non-negotiables in `non-negotiables.md` always apply. See `README.md` for where each rule lives.
 
 ---
 
@@ -10,3 +10,4 @@ Detail file of the `nhsn-bff-codegen` skill. Read it when you write async code r
 * Never pass `CancellationToken.None` or `default` while a token is in scope.
 * A timeout-only `CancellationTokenSource` must be linked to the caller's token with `CreateLinkedTokenSource`.
 * Long per-row loops call `ThrowIfCancellationRequested()` on each iteration when the inner call has no token overload.
+* Never block on a task (`.Result`, `.Wait()`, `GetAwaiter().GetResult()`) and never use `async void` on a request path (NB12).

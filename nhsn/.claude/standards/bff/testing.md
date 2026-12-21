@@ -1,18 +1,17 @@
 # Testing
 
-Detail file of the `nhsn-bff-codegen` skill. Read it when you write or change tests. The Non-negotiables (NB1 to NB15) in `SKILL.md` always apply. Section names mentioned below may live in other files in this folder; the Reading map in `SKILL.md` says where.
+BFF standard. Applies to writing and reviewing code in `nhsn/NHSN-App-BFF`. The Non-negotiables in `non-negotiables.md` always apply. See `README.md` for where each rule lives.
 
 ---
 
 # Testing
 
-Where tests go (D3): `DotNet/ServiceTests/UnitTests/NhsnAppBff/` and `DotNet/ServiceTests/IntegrationTests/NhsnAppBff/`. `ServiceTests.csproj` needs a `ProjectReference` to `..\..\nhsn\NHSN-App-BFF\NHSN-App-BFF.csproj`; check that it is there.
+## Where Tests Go
 
-Reference files:
-
-* `DotNet/ServiceTests/ServiceTests.csproj`: the packages already available (xUnit, Moq, Moq.AutoMock, FluentAssertions, Mvc.Testing, Testcontainers.MsSql, TimeProvider.Testing).
-* `DotNet/ServiceTests/UnitTests/Admin.BFF/Aggregation/RestoreFacilityTests.cs`: house style, `MockHttpMessageHandler`, `Options.Create`.
-* `DotNet/ServiceTests/IntegrationTests/Tenant/TenantIntegrationTestFixture.cs`: a Testcontainers fixture.
+* Unit tests: `DotNet/ServiceTests/UnitTests/NhsnAppBff/<Area>/`.
+* Integration tests: `DotNet/ServiceTests/IntegrationTests/NhsnAppBff/<Area>/`. The folder does not exist yet; create it when the first integration test is added.
+* `ServiceTests.csproj` already references the BFF project and carries xUnit, Moq, Moq.AutoMock, FluentAssertions, Mvc.Testing, Testcontainers.MsSql and TimeProvider.Testing. Do not add a test project under `nhsn/`.
+* For house style (`MockHttpMessageHandler`, `Options.Create`) and a Testcontainers fixture, find the nearest existing test of the same kind in `DotNet/ServiceTests` and copy its shape.
 
 ## Conventions
 
@@ -22,7 +21,8 @@ Reference files:
 * Use Arrange / Act / Assert, with one behavior per test.
 * Build options with `Options.Create(new XSettings { … })`, and use `NullLogger<T>.Instance` unless you assert on logging.
 * **Unit tests make no network calls**: no real HTTP, sockets or databases. Anything external is mocked.
-* `internal` types (gateways, mappers, `LinkResponseHandler`) need `[assembly: InternalsVisibleTo("ServiceTests")]` in the BFF. Check whether the attribute is already there and add it if not; don't make the types public.
+* Tests must verify behavior, not restate the implementation.
+* `internal` types (gateways, mappers, `LinkResponseHandler`) are reached through the `InternalsVisibleTo("ServiceTests")` entry already present in the BFF project. Don't make types public for testing.
 
 ## What to Mock at Each Layer
 
@@ -44,21 +44,22 @@ Reference files:
    * `OptionalFromRawBody`: 404, empty body, bad JSON (throws);
    * `ProblemDetail`: `detail`, `errors` wrapper, bare ModelState, non-object, invalid JSON.
 2. **Each mapper**: `ToDomain`, `ToPayload`, `ForCreate`, and that `Overlay` leaves fields Link owns untouched.
-3. **`NhsnUserContext`**: missing facility, missing FACADMIN, allowed, duplicate and differently-cased groups, fallback chains for email and name.
-4. **Each `IExceptionHandler`**: returns `false` for other exception types, and gives the right status and ProblemDetails for its own.
-5. **`FieldValidationRules`**: boundary values (min − 1, min, max, max + 1) and the regex cases.
-6. **`OnboardingWriteService.SaveAsync`**: a save for step N writes only step N's section, and the lock is committed only when the save succeeds.
-7. **Each new `if`/`switch` branch** has a test, and every bug fix gets a regression test.
+3. **Each gateway**: 2xx, 404, 4xx/5xx and empty-body responses, and that read-modify-write keeps fields Link owns.
+4. **`NhsnUserContext`**: missing facility, missing facility-admin role, allowed, duplicate and differently-cased groups, fallback chains for email and name.
+5. **Each `IExceptionHandler`**: returns `false` for other exception types, and gives the right status and ProblemDetails (no downstream body) for its own.
+6. **`FieldValidationRules`**: boundary values (min − 1, min, max, max + 1) and the regex cases.
+7. **Each service write**: a save for step N writes only step N's section, the call uses the token's facility, `CommitAsync` runs only when the save succeeds, and the read-back is returned.
+8. **Each new `if`/`switch` branch** has a test, and every bug fix gets a regression test.
 
 ## Endpoint Tests
 
-* Use `WebApplicationFactory<Program>`. Because `Program.cs` uses top-level statements, add `public partial class Program;` to the BFF if it isn't already there.
+* Use `WebApplicationFactory<Program>`. `Program.cs` uses top-level statements and does not declare `public partial class Program;`; add that declaration to the BFF when the first factory-based test is written.
 * Run in the `Development` environment, so `ValidateConfiguration` is skipped.
 * In `ConfigureTestServices`, replace the `I*Gateway` ports with fakes and replace `NhsnAppDbContext` with a Testcontainers SQL Server connection, or remove it for endpoints that don't use the database.
 * **Test JWTs:**
-  1. generate an ECDSA P-256 key and self-signed certificate in the fixture;
-  2. set `NhsnJwt:PublicCertificatePem` and `NhsnJwt:Issuer` through in-memory configuration;
-  3. sign ES256 tokens with the claim names from `NhsnJwtSettings` (`facility`, `groups`, `userId`, …).
+  1. generate an ECDSA P-256 key in the fixture;
+  2. set `NhsnJwt:PublicKeyPem` and `NhsnJwt:Issuer` through in-memory configuration;
+  3. sign ES256 tokens with the claim names from `NhsnJwtSettings`.
 
   Don't mock the authentication handler; use the real validation path.
 * **Assert on:**
@@ -72,12 +73,12 @@ Reference files:
 * Use `Testcontainers.MsSql` in a shared `IAsyncLifetime` fixture. **SQLite can't stand in for SQL Server**, because `sp_getapplock` exists only in SQL Server.
 * **Cover:**
   * migrations apply from empty with `Migrate()`, and the latest one rolls back to its predecessor;
-  * unique indexes (a duplicate `FacilityId` draft insert fails);
-  * `OnboardingDraftStore`: round-trips the document and migrates an older `SchemaVersion` on read;
-  * `SqlFacilityWriteLock`: a second acquire for the same facility times out with `FacilityWriteLockTimeoutException`, a different facility doesn't block, and a handle disposed without `CommitAsync` rolls back what was staged.
+  * unique indexes (a duplicate-facility insert fails);
+  * each store: round-trips the document and migrates an older `SchemaVersion` on read;
+  * the write lock: a second acquire for the same facility times out with `FacilityWriteLockTimeoutException`, a different facility doesn't block, and a handle disposed without `CommitAsync` rolls back what was staged.
 * Docker must be running. Mark these tests `IntegrationTests` so CI can filter them.
 
 ## Out of Scope
 
 * The `Tests/BackendE2ETests` suites, which test the full Link pipeline against a running compose stack.
-* UI tests (`nhsn/NHSN-App-UI-New`).
+* UI tests (`nhsn/NHSN-App-UI`).
