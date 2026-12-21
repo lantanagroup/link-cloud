@@ -1,0 +1,95 @@
+<h2 mat-dialog-title>Request Retention Cleanup</h2>
+
+<mat-dialog-content>
+  @if (loadError) {
+    <div role="alert">
+      <p><strong>The retention settings could not be loaded.</strong></p>
+      <p>{{ loadError }}</p>
+      <button type="button" mat-stroked-button (click)="loadSettings()">Try again</button>
+    </div>
+  } @else if (!settings) {
+    <p>Loading the retention settings.</p>
+  } @else if (!settings.window) {
+    <p role="alert">The configured retention window is not valid, so no cleanup can start. Correct it first.</p>
+  } @else {
+    <form id="retention-run-request" [formGroup]="form" (ngSubmit)="submit()">
+      <p>Clean up reports that finished longer ago than the retention window.</p>
+
+      <div class="window-fields">
+        <mat-form-field>
+          <mat-label>Retention window</mat-label>
+          <input matInput type="number" formControlName="count" [attr.min]="1" [attr.max]="maxCount" step="1">
+          <mat-hint>Configured: {{ windowLabel(settings.window) }}</mat-hint>
+          @if (form.controls.count.invalid) {
+            <mat-error>Enter a whole number from 1 to {{ maxCount }}.</mat-error>
+          }
+        </mat-form-field>
+
+        <mat-form-field>
+          <mat-label>Unit</mat-label>
+          <mat-select formControlName="unit">
+            <mat-option value="M">Months</mat-option>
+            <mat-option value="D">Days</mat-option>
+          </mat-select>
+        </mat-form-field>
+      </div>
+
+      @if (form.valid) {
+        <div class="retention-warning" data-testid="retention-request-warning">
+          <p>
+            <strong>This permanently deletes clinical data. It cannot be undone.</strong>
+          </p>
+          <p>
+            It applies to every report, at every facility, that finished more than {{ windowLabel(window) }} ago.
+          </p>
+          @if (isShorterThanConfigured) {
+            <p data-testid="retention-request-shorter">
+              <strong>
+                This window is shorter than the configured {{ windowLabel(settings.window) }}, so it deletes data
+                that the schedule still keeps.
+              </strong>
+            </p>
+          }
+        </div>
+      }
+    </form>
+  }
+
+  @if (nothingEligible) {
+    <p role="status">
+      No report that finished before {{ nothingEligible.cutoffDateTime | date: 'medium' }} is eligible. Nothing was
+      deleted.
+    </p>
+  }
+
+  @if (conflict) {
+    <div role="alert">
+      <p>
+        <strong>Another cleanup is still running, so this one was not started.</strong>
+      </p>
+      <p>
+        It started {{ conflict.activeRunStartedDateTime | date: 'medium' }}. Try again when every service has replied
+        to it.
+        <a [routerLink]="['/retention-cleanup', conflict.activeRunId]" mat-dialog-close>View the running cleanup</a>
+      </p>
+    </div>
+  }
+
+  @if (submitError) {
+    <div role="alert">
+      <p><strong>The cleanup could not be requested.</strong></p>
+      <p>{{ submitError }}</p>
+      @if (mayHaveStarted) {
+        <p>It may have started anyway. Look at the history before you try again.</p>
+      }
+    </div>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  <button type="button" mat-button mat-dialog-close [disabled]="submitting">Cancel</button>
+  <button type="submit" mat-flat-button class="confirm-button" form="retention-run-request"
+    [disabled]="submitting || !settings?.window || form.invalid">
+    {{ submitting ? 'Requesting...' : 'Delete Clinical Data' }}
+  </button>
+</mat-dialog-actions>

@@ -1,5 +1,6 @@
 import { RetentionInitiatedBy, RetentionRunStatus } from './retention-run.interface';
 import {
+  isShorterRetentionWindow,
   missingCompletionLabel,
   retentionRunStatusDisplay,
   retentionTriggerLabel,
@@ -51,5 +52,18 @@ describe('retention run display', () => {
   it('tells a run that still works from one that ended without completing', () => {
     expect(missingCompletionLabel(true)).toBe('In progress');
     expect(missingCompletionLabel(false)).toBe('Not completed');
+  });
+
+  it('compares windows, counting a month as 30 days', () => {
+    expect(isShorterRetentionWindow('P3D', 'P3M')).toBeTrue();
+    expect(isShorterRetentionWindow('P89D', 'P3M')).toBeTrue();
+    expect(isShorterRetentionWindow('P90D', 'P3M')).toBeFalse();
+    expect(isShorterRetentionWindow('P3M', 'P3M')).toBeFalse();
+    expect(isShorterRetentionWindow('P4M', 'P90D')).toBeFalse();
+  });
+
+  it('does not call a window shorter when either one cannot be read', () => {
+    expect(isShorterRetentionWindow('P1D', null)).toBeFalse();
+    expect(isShorterRetentionWindow('P1W', 'P3M')).toBeFalse();
   });
 });

@@ -65,6 +65,30 @@ export function retentionWindowLabel(window: string | null): string {
   return `${count} ${unit}${count === 1 ? '' : 's'}`;
 }
 
+/** The units a window can be requested in. The API also returns every window in one of them. */
+export type RetentionWindowUnit = 'M' | 'D';
+
+/** The parts of a window in months or days, or null for any other value. */
+export function parseRetentionWindow(window: string | null): { count: number; unit: RetentionWindowUnit } | null {
+  const match = /^P(\d+)([MD])$/.exec(window ?? '');
+
+  return match ? { count: Number(match[1]), unit: match[2] as RetentionWindowUnit } : null;
+}
+
+/**
+ * Whether a window is shorter than another. A month counts as 30 days, which is close enough to catch a mistake
+ * such as days instead of months.
+ */
+export function isShorterRetentionWindow(window: string | null, other: string | null): boolean {
+  const [days, otherDays] = [window, other].map(value => {
+    const parsed = parseRetentionWindow(value);
+
+    return parsed ? parsed.count * (parsed.unit === 'M' ? 30 : 1) : null;
+  });
+
+  return days !== null && otherDays !== null && days < otherDays;
+}
+
 /** What to show in place of a completion time that was not recorded. */
 export function missingCompletionLabel(isActive: boolean): string {
   return isActive ? 'In progress' : 'Not completed';
