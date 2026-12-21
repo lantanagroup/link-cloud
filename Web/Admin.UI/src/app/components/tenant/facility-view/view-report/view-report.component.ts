@@ -410,12 +410,21 @@ export class ViewReportComponent implements OnInit {
 
   onSortChange(sort: Sort): void {
     if (sort.direction) {
-      this.sortBy = sort.active;
+      // Map UI column names to API field names
+      const sortFieldMap: Record<string, string> = {
+        'id': 'PatientId',
+        'reportingStatus': 'ReportingStatus',
+        'submissionStatus': 'SubmissionStatus',
+        'submitReportDateTime': 'SubmitReportDateTime'
+      };
+
+      this.sortBy = sortFieldMap[sort.active] ?? null;
       this.sortOrder = sort.direction === 'asc' ? 'ascending' : 'descending';
     } else {
       this.sortBy = null;
       this.sortOrder = null;
     }
+    this.paginationMetadata.pageNumber = 0;
     this.loadReportEntries();
   }
 

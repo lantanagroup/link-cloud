@@ -3,6 +3,7 @@ using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Domain.Enums;
 using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Report.Models;
+using LantanaGroup.Link.Shared.Application.Enums;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
@@ -720,6 +721,89 @@ public class ReportEntryManagerTests
         Assert.Empty(result.Records);
     }
 
+    // The names are in camel case, which is how the Admin UI and the JSON models spell them.
+    [Theory]
+    [InlineData("patientId", SortOrder.Ascending, "a,b,c,d")]
+    [InlineData("patientId", SortOrder.Descending, "d,c,b,a")]
+    [InlineData("reportingStatus", SortOrder.Ascending, "c,b,d,a")]
+    [InlineData("reportingStatus", SortOrder.Descending, "a,d,b,c")]
+    [InlineData("submissionStatus", SortOrder.Ascending, "d,a,c,b")]
+    [InlineData("submissionStatus", SortOrder.Descending, "b,c,a,d")]
+    [InlineData("submitReportDateTime", SortOrder.Ascending, "b,a,d,c")]
+    [InlineData("submitReportDateTime", SortOrder.Descending, "c,d,a,b")]
+    [InlineData("createDate", SortOrder.Ascending, "c,a,d,b")]
+    [InlineData("createDate", SortOrder.Descending, "b,d,a,c")]
+    [InlineData(" PATIENTID ", SortOrder.Ascending, "a,b,c,d")]
+    public async Task SearchAsync_SortByColumn_OrdersByThatColumn(string sortBy, SortOrder sortOrder, string expected)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportEntryManager>();
+        var scheduleId = await SeedSortableEntriesAsync(context);
+
+        var patientIds = await SearchPatientIdsAsync(sut, scheduleId, sortBy, sortOrder, pageSize: 10, pageNumber: 1);
+
+        Assert.Equal(expected.Split(','), patientIds);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("notAColumn")]
+    public async Task SearchAsync_MissingOrUnknownSortColumn_OrdersNewestFirst(string? sortBy)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportEntryManager>();
+        var scheduleId = await SeedSortableEntriesAsync(context);
+
+        var patientIds = await SearchPatientIdsAsync(
+            sut, scheduleId, sortBy, SortOrder.Ascending, pageSize: 10, pageNumber: 1);
+
+        Assert.Equal(["b", "d", "a", "c"], patientIds);
+    }
+
+    [Theory]
+    [InlineData("reportingStatus", SortOrder.Ascending)]
+    [InlineData("reportingStatus", SortOrder.Descending)]
+    [InlineData(null, null)]
+    public async Task SearchAsync_EqualSortValues_PagesInIdOrder(string? sortBy, SortOrder? sortOrder)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportEntryManager>();
+
+        var scheduleId = Guid.NewGuid();
+        var facilityId = Guid.NewGuid().ToString();
+        var created = new DateTime(2026, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        var models = Enumerable.Range(0, 8)
+            .Select(i =>
+            {
+                var model = CreateEntryModel(facilityId, scheduleId, $"tie-{i}");
+                model.CreateDate = created;
+                return model;
+            })
+            .ToArray();
+        await SeedAsync(context, models);
+
+        // SQL Server orders GUIDs differently from .NET, so the expected order comes from the database.
+        var expected = await context.ReportEntry
+            .Where(x => x.ReportScheduleId == scheduleId)
+            .OrderBy(x => x.Id)
+            .Select(x => x.PatientId)
+            .ToListAsync();
+
+        var paged = new List<string>();
+        for (var page = 1; page <= 4; page++)
+        {
+            var patientIds = await SearchPatientIdsAsync(
+                sut, scheduleId, sortBy, sortOrder, pageSize: 2, pageNumber: page);
+            paged.AddRange(patientIds);
+        }
+
+        Assert.Equal(expected, paged);
+    }
+
     #endregion
 
     #region GetSummaryByReportScheduleIdAsync Tests
@@ -836,6 +920,65 @@ public class ReportEntryManagerTests
         await context.SaveChangesAsync();
     }
 
+    /// <summary>
+    /// Seeds four patients, a to d, whose order is different for each sortable column and direction.
+    /// </summary>
+    private static async Task<Guid> SeedSortableEntriesAsync(ReportDbContext context)
+    {
+        var scheduleId = Guid.NewGuid();
+        var facilityId = Guid.NewGuid().ToString();
+
+        ReportEntryModel Entry(string patientId,
+                               int createdDay,
+                               int submittedDay,
+                               ReportingStatus reportingStatus,
+                               SubmissionStatus submissionStatus)
+        {
+            var model = CreateEntryModel(facilityId, scheduleId, patientId);
+            model.CreateDate = new DateTime(2026, 6, createdDay, 0, 0, 0, DateTimeKind.Utc);
+            model.SubmitReportDateTime = new DateTime(2026, 7, submittedDay, 0, 0, 0, DateTimeKind.Utc);
+            model.ReportingStatus = reportingStatus;
+            model.SubmissionStatus = submissionStatus;
+            return model;
+        }
+
+        // Statuses are stored as text, so they sort by name.
+        await SeedAsync(
+            context,
+            Entry("a", 2, 2, ReportingStatus.PatientIdentified, SubmissionStatus.NotSubmitted),
+            Entry("b", 4, 1, ReportingStatus.NotReportable, SubmissionStatus.Submitting),
+            Entry("c", 1, 4, ReportingStatus.FailedValidation, SubmissionStatus.Submitted),
+            Entry("d", 3, 3, ReportingStatus.PassedValidation, SubmissionStatus.FailedSubmission));
+
+        return scheduleId;
+    }
+
+    private static async Task<List<string>> SearchPatientIdsAsync(IReportEntryManager sut,
+                                                                  Guid scheduleId,
+                                                                  string? sortBy,
+                                                                  SortOrder? sortOrder,
+                                                                  int pageSize,
+                                                                  int pageNumber)
+    {
+        var result = await sut.SearchAsync(
+            facilityId: null,
+            patientId: null,
+            reportScheduleId: scheduleId,
+            reportingStatuses: null,
+            submissionStatuses: null,
+            submissionStatusIsNull: false,
+            reportType: null,
+            sortBy: sortBy,
+            sortOrder: sortOrder,
+            pageSize: pageSize,
+            pageNumber: pageNumber,
+            cancellationToken: default);
+
+        return result.Records
+            .Select(r => r.PatientId)
+            .ToList();
+    }
+
     private static async Task SeedAsync(ReportDbContext context, params ReportEntryModel[] models)
     {
         await SeedAsync(context, false, models);
@@ -863,7 +1006,8 @@ public class ReportEntryManagerTests
                     PatientId = model.PatientId,
                     ReportingStatus = model.ReportingStatus,
                     SubmissionStatus = model.SubmissionStatus,
-                    CreateDate = DateTime.UtcNow,
+                    CreateDate = model.CreateDate == default ? DateTime.UtcNow : model.CreateDate,
+                    SubmitReportDateTime = model.SubmitReportDateTime,
                     MeasureReports = model.MeasureReports.Select(m => new EntryMeasureReport
                     {
                         ReportType = m.ReportType,

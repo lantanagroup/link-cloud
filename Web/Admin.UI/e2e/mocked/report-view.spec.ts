@@ -189,3 +189,35 @@ test('a patient bundle conflict displays the error in the main page', async ({ p
   await expect(page.getByText('Clinical data is pending deletion.')).toBeVisible();
   expect(api.unmatched).toEqual([]);
 });
+
+for (const [header, field] of [
+  ['Patient ID', 'PatientId'],
+  ['Reporting Status', 'ReportingStatus'],
+  ['Submission Status', 'SubmissionStatus'],
+  ['Submitted', 'SubmitReportDateTime'],
+]) {
+  test(`sorting by ${header} asks the API for ${field} and returns to the first page`, async ({ page, api }) => {
+    mockReportView(api, 'None', [patientEntry]);
+    api.mock('GET /api/entries/search', {
+      records: [patientEntry],
+      metadata: { pageSize: 10, pageNumber: 2, totalCount: 15, totalPages: 2 },
+    });
+    const lastQuery = (): URLSearchParams => {
+      const calls = api.callsTo('GET', '/api/entries/search');
+      expect(calls.length, 'expected at least one search request').toBeGreaterThan(0);
+      return new URL(calls[calls.length - 1].url).searchParams;
+    };
+    await page.goto(path);
+    const sortButton = page.getByRole('columnheader').getByRole('button', { name: header, exact: true });
+
+    await sortButton.click();
+    await expect.poll(() => lastQuery().get('sortOrder')).toBe('0');
+    expect(lastQuery().get('sortBy')).toBe(field);
+    expect(lastQuery().get('pageNumber'), 'sorting resets paging').toBe('1');
+
+    await sortButton.click();
+    await expect.poll(() => lastQuery().get('sortOrder')).toBe('1');
+    expect(lastQuery().get('sortBy')).toBe(field);
+    expect(api.unmatched).toEqual([]);
+  });
+}
