@@ -1,4 +1,5 @@
 using Automation.UI.Services;
+using Link.UI.Services.ReportBatches;
 using Automation.UI.Services.ApiHealth;
 using Automation.UI.Services.TestRail;
 using Automation.UI.Services.ApiHealth.Seeding;
@@ -46,6 +47,14 @@ public static class LinkAutomationEngine
 {
     public static LinkAutomationEngineStatus Add(IServiceCollection services, IConfiguration configuration)
     {
+        services.Configure<AutomationConfig>(configuration.GetSection("Automation"));
+        services.AddHttpClient(EhrSystemReadinessChecker.HttpClientName, client =>
+        {
+            client.Timeout = EhrSystemReadinessChecker.Timeout;
+        });
+        services.AddSingleton<EhrSystemCatalog>();
+        services.AddSingleton<EhrSystemReadinessChecker>();
+
         var status = Register(services, configuration);
         services.AddSingleton(status);
         return status;
@@ -81,6 +90,14 @@ public static class LinkAutomationEngine
         {
             return NotReady(LinkAutomationEngineStatus.LokiMissingMessage);
         }
+
+        // Named EHR entries are validated before the storage probe, so a bad entry is
+        // reported even when storage is unreachable. A bad entry would otherwise throw
+        // when the catalog or AutomationConfig is first resolved. Report it as not ready
+        // instead, like the other automation configuration failures.
+        var ehrProblem = NamedEhrConfigurationProblem(configuration);
+        if (ehrProblem is not null)
+            return NotReady(ehrProblem);
 
         connectionString = NormalizeLocalConnectionString(connectionString);
         MongoClientSettings probeSettings;
@@ -120,6 +137,7 @@ public static class LinkAutomationEngine
         {
             cfg.LokiBaseUrl = lokiUrl!.TrimEnd('/');
             cfg.LokiAppLabel = lokiApp!;
+            ApplyDefaultEhrSystem(configuration, cfg);
         });
         services.Configure<LeftoverRunCleanupOptions>(configuration.GetSection(LeftoverRunCleanupOptions.SectionName));
         services.Configure<ImportedBundleBlobStorageSettings>(configuration.GetSection(ImportedBundleBlobStorageSettings.Key));
@@ -164,6 +182,7 @@ public static class LinkAutomationEngine
         services.AddHostedService<OrganizationResourceMapTemplateSeedService>();
         services.AddHostedService<FacilityTemplateSeedService>();
         services.AddHostedService<GenerationCatalogSeedService>();
+        services.AddSingleton<IScenarioStartupRecoveryDeferral, ReportBatchStartupRecoveryDeferral>();
         services.AddHostedService<ScenarioRunStartupRecoveryService>();
         services.AddHostedService<PatientBundleExternalizationMigrationService>();
 
@@ -229,7 +248,34 @@ public static class LinkAutomationEngine
         services.AddSingleton<ITestRailPublisher, TestRailPublisher>();
         services.AddHostedService<TestRailStartupCheckService>();
 
+        // After scenario and API-health startup recovery, so in-flight runs are already
+        // cancelled or deleted before a batch decides it will not resume them.
+        services.AddSingleton<IReportBatchStore, MongoReportBatchStore>();
+        services.AddSingleton<IReportBatchSettingsStore, MongoReportBatchSettingsStore>();
+        services.AddSingleton<IReportBatchRunGateway, AutomationRunManagerBatchGateway>();
+        services.AddSingleton<IReportBatchEhrLookup, CatalogReportBatchEhrLookup>();
+        services.AddSingleton<ReportBatchDispatcher>();
+        services.AddHostedService(sp => sp.GetRequiredService<ReportBatchDispatcher>());
+
         return new LinkAutomationEngineStatus { Ready = true };
+    }
+
+    private static string? NamedEhrConfigurationProblem(IConfiguration configuration)
+    {
+        var entries = new List<EhrSystemEntry>();
+        try
+        {
+            configuration.GetSection(EhrSystemCatalog.SectionPath).Bind(entries);
+            if (entries.Count == 0)
+                return null;
+
+            _ = EhrSystemCatalog.SelectDefault(EhrSystemCatalog.Validate(entries));
+            return null;
+        }
+        catch (Exception ex)
+        {
+            return "The named EHR systems are not configured correctly. " + ex.Message;
+        }
     }
 
     private static LinkAutomationEngineStatus NotReady(string message) =>
@@ -263,5 +309,24 @@ public static class LinkAutomationEngine
             connectionString += $"{separator}directConnection=true";
 
         return connectionString;
+    }
+
+    /// <summary>
+    /// When named EHR systems are configured, host callers that still read
+    /// <see cref="AutomationConfig"/> use the default system's endpoint.
+    /// A per-run overlay replaces that for a run that names a different system.
+    /// </summary>
+    private static void ApplyDefaultEhrSystem(IConfiguration configuration, AutomationConfig config)
+    {
+        var entries = new List<EhrSystemEntry>();
+        configuration.GetSection(EhrSystemCatalog.SectionPath).Bind(entries);
+        if (entries.Count == 0)
+            return;
+
+        var selected = EhrSystemCatalog.SelectDefault(EhrSystemCatalog.Validate(entries));
+        config.FhirServerBase = selected.FhirServerBase;
+        config.FacilityFhirServerBase = selected.FacilityFhirServerBase;
+        config.FhirServerOAuth = selected.OAuth;
+        config.FhirServerBasicAuth = selected.BasicAuth;
     }
 }

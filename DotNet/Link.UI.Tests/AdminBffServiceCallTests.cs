@@ -146,6 +146,25 @@ public sealed class AdminBffServiceCallTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Deferred_work_keeps_the_run_scope_after_that_flow_ends()
+    {
+        var initiator = new AutomationRunInitiator("nick@example.com", "Nick");
+        Func<Task> deferred;
+        using (BackgroundServiceCallScope.Begin(initiator))
+        {
+            deferred = BackgroundServiceCallScope.Preserve(() =>
+            {
+                BackgroundServiceCallScope.Current.Should().Be(initiator);
+                return Task.CompletedTask;
+            });
+        }
+
+        BackgroundServiceCallScope.Current.Should().BeNull();
+        await deferred();
+        BackgroundServiceCallScope.Current.Should().BeNull();
+    }
+
+    [Fact]
     public async Task Hosted_work_without_a_request_or_scope_names_the_system()
     {
         using var sp = Services(httpContext: null);
