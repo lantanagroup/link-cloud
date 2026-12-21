@@ -2,7 +2,6 @@ package com.lantanagroup.link.validation.controllers;
 
 import java.util.Locale;
 import com.fasterxml.jackson.core.JacksonException;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -44,7 +43,6 @@ import com.lantanagroup.link.validation.services.RubricDefinitionValidator;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
-import com.lantanagroup.link.validation.utils.Sha256;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -182,7 +180,9 @@ public class RubricController {
         Sort sort = pageable.getSort().getOrderFor("rubricId") != null
                 ? pageable.getSort()
                 : pageable.getSort().and(Sort.by("rubricId"));
-        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+        // a larger page is served as the largest one, the cap $search applies too
+        int size = Math.min(pageable.getPageSize(), RubricSearchRequest.MAX_SIZE);
+        return PageRequest.of(pageable.getPageNumber(), size, sort);
     }
 
     @Operation(summary = "Search rubrics (paged). Every filter is optional: status and dimension keep the versions "
@@ -263,16 +263,16 @@ public class RubricController {
     })
     @GetMapping("/$settings")
     public ResponseEntity<ApiResponse<RubricSettingsDto>> getSettings(
-            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch)
-            throws JsonProcessingException {
-        RubricSettingsDto current = settings.getSettings();
-        // the ETag is the hash of the settings alone, so it moves only when a setting does, not with the timestamp
-        String etag = "\"" + Sha256.hex(objectMapper.writeValueAsString(current)) + "\"";
+            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
+        // built once by the service: the ETag is the hash of the settings alone, so it moves only when a setting
+        // does, not with the timestamp
+        RubricSettingsService.Snapshot current = settings.snapshot();
+        String etag = current.etag();
         if (etagMatches(ifNoneMatch, etag)) {
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).build();
         }
         return ResponseEntity.ok().eTag(etag)
-                .body(ApiResponse.ok("Rubric settings fetched successfully", current));
+                .body(ApiResponse.ok("Rubric settings fetched successfully", current.settings()));
     }
 
     @Operation(summary = "The sample input rubric checks are tried against: a patient FHIR Bundle, returned as stored. "
@@ -359,8 +359,10 @@ public class RubricController {
     @GetMapping("/{rubricId}")
     public ResponseEntity<ApiResponse<RubricDetailDto>> getRubric(@PathVariable String rubricId) {
         Rubric rubric = registry.getRubric(rubricId);
-        String latest = registry.latestPublishedSemver(rubricId).orElse(null);
-        List<RubricVersion> all = registry.listVersions(rubricId, null);
+        // the rubric was just found, so its versions are read without checking that again, and the latest
+        // published one is taken from them rather than read a second time
+        List<RubricVersion> all = registry.versionSummaries(rubricId, null);
+        String latest = RubricRegistryService.latestPublishedSemver(all).orElse(null);
         List<RubricVersionSummaryDto> versions = versionSummaries(all, checkCounts(all));
         return ResponseEntity.ok(ApiResponse.ok("Rubric fetched successfully",
                 RubricDetailDto.from(rubric, latest, versions)));
@@ -525,9 +527,9 @@ public class RubricController {
         RubricRegistryService.RegisteredVersion registered =
                 registry.register(payload, actor(principal), precondition(ifMatch, ifNoneMatch));
         RubricVersion version = registered.version();
-        // the rubric as this save left it, so the response shows the title and owner just sent
-        RubricVersionSummaryDto dto = RubricVersionSummaryDto.from(version,
-                registry.getRubric(version.getRubricId()), objectMapper);
+        // the rubric as this save left it, so the response shows the title and owner just sent; the service already
+        // has it, so it is not read again
+        RubricVersionSummaryDto dto = RubricVersionSummaryDto.from(version, registered.rubric(), objectMapper);
         // 201 only when the version was created; replacing a draft in place is an update 
         if (!registered.created()) {
             return ResponseEntity.ok(ApiResponse.ok("Rubric version draft replaced", dto));

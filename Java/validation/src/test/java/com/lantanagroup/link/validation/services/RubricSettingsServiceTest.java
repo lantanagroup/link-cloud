@@ -38,6 +38,23 @@ class RubricSettingsServiceTest {
     }
 
     @Test
+    @DisplayName("the snapshot is built once: the same settings and ETag on every call, a quoted SHA-256")
+    void snapshotIsBuiltOnce() {
+        when(definitionValidator.getMaxChecks()).thenReturn(150);
+        RubricSettingsService service = new RubricSettingsService(definitionValidator,
+                new ApplicableContextValidator(FhirContext.forR4Cached()), dryRunConfig, 4096,
+                "bare-minimum-requirements", true, false);
+
+        RubricSettingsService.Snapshot first = service.snapshot();
+        RubricSettingsService.Snapshot second = service.snapshot();
+
+        assertThat(second).isSameAs(first);
+        assertThat(first.etag()).matches("\"[0-9a-f]{64}\"");
+        assertThat(first.settings().getMaxChecks()).isEqualTo(150);
+        org.mockito.Mockito.verify(definitionValidator, org.mockito.Mockito.times(1)).getMaxChecks();
+    }
+
+    @Test
     @DisplayName("carries the configured limits and pipeline settings")
     void configuredValues() {
         dryRunConfig.setRequiredForPublish(true);

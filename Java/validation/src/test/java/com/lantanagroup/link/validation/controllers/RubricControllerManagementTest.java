@@ -152,7 +152,7 @@ class RubricControllerManagementTest {
             """;
 
     private static RubricRegistryService.RegisteredVersion created(RubricVersion version) {
-        return new RubricRegistryService.RegisteredVersion(version, true);
+        return new RubricRegistryService.RegisteredVersion(version, rubric(version.getRubricId()), true);
     }
 
     private static RubricVersion version(long id, String rubricId, String semver, RubricVersionStatus status) {
@@ -228,6 +228,20 @@ class RubricControllerManagementTest {
             assertEquals(2, pageable.getValue().getPageNumber());
             assertEquals(5, pageable.getValue().getPageSize());
             assertEquals(Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.asc("rubricId")), pageable.getValue().getSort());
+        }
+
+        @Test
+        @DisplayName("a page size over 100 is served as 100, the cap $search applies")
+        void pageSizeIsCapped() throws Exception {
+            when(registry.searchRubrics(any(), any())).thenReturn(onePage());
+            ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+
+            mockMvc.perform(get(BASE).param("size", "1000")).andExpect(status().isOk());
+            mockMvc.perform(get(BASE).param("size", "100")).andExpect(status().isOk());
+
+            verify(registry, org.mockito.Mockito.times(2)).searchRubrics(any(), pageable.capture());
+            assertEquals(100, pageable.getAllValues().get(0).getPageSize());
+            assertEquals(100, pageable.getAllValues().get(1).getPageSize());
         }
 
         @Test
@@ -497,13 +511,16 @@ class RubricControllerManagementTest {
     void readsCarryCheckCounts() throws Exception {
         List<RubricVersion> versions = List.of(version(7L, "piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED));
         when(registry.getRubric("piqi.core")).thenReturn(rubric("piqi.core"));
-        when(registry.latestPublishedSemver("piqi.core")).thenReturn(Optional.of("1.0.0"));
+        when(registry.versionSummaries("piqi.core", null)).thenReturn(versions);
         when(registry.listVersions("piqi.core", null)).thenReturn(versions);
         when(registry.checkCounts(List.of(7L))).thenReturn(Map.of(7L, 4));
 
         mockMvc.perform(get(BASE + "/piqi.core"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.versions[0].checkCount").value(4));
+                .andExpect(jsonPath("$.data.versions[0].checkCount").value(4))
+                // taken from the versions already read, not read again
+                .andExpect(jsonPath("$.data.latestPublishedSemver").value("1.0.0"));
+        verify(registry, never()).latestPublishedSemver(org.mockito.ArgumentMatchers.anyString());
         mockMvc.perform(get(BASE + "/piqi.core/versions"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].checkCount").value(4));
@@ -530,12 +547,12 @@ class RubricControllerManagementTest {
         @Test
         @DisplayName("$settings -> 200 with the settings, not read as a rubric id")
         void settingsRead() throws Exception {
-            when(settings.getSettings()).thenReturn(RubricSettingsDto.builder()
+            when(settings.snapshot()).thenReturn(RubricSettingsService.Snapshot.of(RubricSettingsDto.builder()
                     .dryRunRequiredForPublish(true)
                     .pipelineRubricId("measure-report-submission-v1")
                     .maxChecks(200)
                     .scoringPolicies(List.of(new RubricSettingsDto.ScoringPolicySetting("piqi-pass-fail", false)))
-                    .build());
+                    .build()));
 
             mockMvc.perform(get(BASE + "/$settings"))
                     .andExpect(status().isOk())
@@ -733,7 +750,7 @@ class RubricControllerManagementTest {
         @Test
         @DisplayName("a read carries a strong ETag: the quoted SHA-256 of the settings")
         void carriesAnEtag() throws Exception {
-            when(settings.getSettings()).thenReturn(current(200));
+            when(settings.snapshot()).thenReturn(RubricSettingsService.Snapshot.of(current(200)));
 
             MvcResult result = read(null);
 
@@ -745,7 +762,7 @@ class RubricControllerManagementTest {
         @Test
         @DisplayName("the same settings give the same ETag, on every read")
         void sameSettingsSameEtag() throws Exception {
-            when(settings.getSettings()).thenReturn(current(200));
+            when(settings.snapshot()).thenReturn(RubricSettingsService.Snapshot.of(current(200)));
 
             assertEquals(etagOf(read(null)), etagOf(read(null)));
         }
@@ -753,7 +770,7 @@ class RubricControllerManagementTest {
         @Test
         @DisplayName("the ETag does not move with the timestamp in the envelope")
         void notTheTimestamp() throws Exception {
-            when(settings.getSettings()).thenReturn(current(200));
+            when(settings.snapshot()).thenReturn(RubricSettingsService.Snapshot.of(current(200)));
             String first = etagOf(read(null));
             Thread.sleep(5);
 
@@ -763,9 +780,9 @@ class RubricControllerManagementTest {
         @Test
         @DisplayName("another setting value gives another ETag")
         void changedSettingChangesTheEtag() throws Exception {
-            when(settings.getSettings()).thenReturn(current(200));
+            when(settings.snapshot()).thenReturn(RubricSettingsService.Snapshot.of(current(200)));
             String before = etagOf(read(null));
-            when(settings.getSettings()).thenReturn(current(150));
+            when(settings.snapshot()).thenReturn(RubricSettingsService.Snapshot.of(current(150)));
 
             String after = etagOf(read(null));
 
@@ -775,7 +792,7 @@ class RubricControllerManagementTest {
         @Test
         @DisplayName("If-None-Match holding the current ETag -> 304, no body, the ETag repeated")
         void matchingTagIs304() throws Exception {
-            when(settings.getSettings()).thenReturn(current(200));
+            when(settings.snapshot()).thenReturn(RubricSettingsService.Snapshot.of(current(200)));
             String etag = etagOf(read(null));
 
             MvcResult result = read(etag);
@@ -788,7 +805,7 @@ class RubricControllerManagementTest {
         @Test
         @DisplayName("a weak tag, a bare tag, a list that holds it, and * all match")
         void otherFormsOfAMatch() throws Exception {
-            when(settings.getSettings()).thenReturn(current(200));
+            when(settings.snapshot()).thenReturn(RubricSettingsService.Snapshot.of(current(200)));
             String etag = etagOf(read(null));
             String bare = etag.substring(1, etag.length() - 1);
 
@@ -801,9 +818,9 @@ class RubricControllerManagementTest {
         @Test
         @DisplayName("an ETag from before a setting changed -> 200 with the new settings and the new ETag")
         void staleTagIs200() throws Exception {
-            when(settings.getSettings()).thenReturn(current(200));
+            when(settings.snapshot()).thenReturn(RubricSettingsService.Snapshot.of(current(200)));
             String stale = etagOf(read(null));
-            when(settings.getSettings()).thenReturn(current(150));
+            when(settings.snapshot()).thenReturn(RubricSettingsService.Snapshot.of(current(150)));
 
             MvcResult result = read(stale);
 
@@ -815,7 +832,7 @@ class RubricControllerManagementTest {
         @Test
         @DisplayName("a tag that is not the current one, an empty header and a blank one -> 200")
         void noMatchIs200() throws Exception {
-            when(settings.getSettings()).thenReturn(current(200));
+            when(settings.snapshot()).thenReturn(RubricSettingsService.Snapshot.of(current(200)));
 
             assertEquals(200, read("\"nope\"").getResponse().getStatus());
             assertEquals(200, read("").getResponse().getStatus());

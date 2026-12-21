@@ -111,11 +111,11 @@ class RubricControllerTest {
     }
 
     private static RubricRegistryService.RegisteredVersion created(RubricVersion version) {
-        return new RubricRegistryService.RegisteredVersion(version, true);
+        return new RubricRegistryService.RegisteredVersion(version, rubric(version.getRubricId()), true);
     }
 
     private static RubricRegistryService.RegisteredVersion replaced(RubricVersion version) {
-        return new RubricRegistryService.RegisteredVersion(version, false);
+        return new RubricRegistryService.RegisteredVersion(version, rubric(version.getRubricId()), false);
     }
 
     private static Rubric rubric(String rubricId) {

@@ -19,7 +19,31 @@ import java.util.Optional;
 
 @Repository
 public interface RubricVersionRepository extends JpaRepository<RubricVersion, Long>,
-        JpaSpecificationExecutor<RubricVersion> {
+        JpaSpecificationExecutor<RubricVersion>, RubricVersionSummaryQueries {
+
+    /**
+     * Every column a version summary shows, which is all but definition_json (up to 256 KB a row, and read only by
+     * the single-version read, the export and the evaluation path). The result is not managed: for reading only.
+     */
+    String SUMMARY_SELECT = "select new com.lantanagroup.link.validation.entities.RubricVersion("
+            + "v.rubricVersionId, v.rubricId, v.semver, v.status, v.publishedAt, v.publishedBy, v.retiredAt, "
+            + "v.retiredBy, v.dryRunCompletedAt, v.dryRunStatus, v.title, v.owner, v.checksum, v.dimensionsJson, "
+            + "v.applicableContextJson, v.scoringPolicyJson, v.createdAt, v.createdBy, v.updatedAt, v.updatedBy) "
+            + "from RubricVersion v ";
+
+    @Query(SUMMARY_SELECT + "where v.rubricId = :rubricId")
+    List<RubricVersion> findSummariesByRubricId(@Param("rubricId") String rubricId);
+
+    @Query(SUMMARY_SELECT + "where v.rubricId = :rubricId and v.status = :status")
+    List<RubricVersion> findSummariesByRubricIdAndStatus(@Param("rubricId") String rubricId,
+                                                         @Param("status") RubricVersionStatus status);
+
+    @Query(SUMMARY_SELECT + "where v.rubricId in :rubricIds")
+    List<RubricVersion> findSummariesByRubricIdIn(@Param("rubricIds") Collection<String> rubricIds);
+
+    @Query(SUMMARY_SELECT + "where v.rubricId in :rubricIds and v.status = :status")
+    List<RubricVersion> findSummariesByRubricIdInAndStatus(@Param("rubricIds") Collection<String> rubricIds,
+                                                           @Param("status") RubricVersionStatus status);
 
     // Semver ordering is semantic, not lexical — callers sort with Semver.versionComparator()
     List<RubricVersion> findByRubricId(String rubricId);

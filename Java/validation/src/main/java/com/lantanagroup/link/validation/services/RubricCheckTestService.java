@@ -23,8 +23,13 @@ import com.lantanagroup.link.validation.models.CheckTestResultDto.Finding;
 import com.lantanagroup.link.validation.models.ExecutionContext;
 import com.lantanagroup.link.validation.services.execution.CheckRun;
 import com.lantanagroup.link.validation.services.execution.EvaluatedFinding;
+import com.lantanagroup.link.validation.exceptions.RubricCheckTestBusyException;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.hl7.fhir.instance.model.api.IBaseResource;
+import org.hl7.fhir.r4.model.Resource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -32,6 +37,14 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Tries checks against the sample ({@link RubricSampleService}) without a rubric: the checks are not saved, no result
@@ -55,22 +68,68 @@ public class RubricCheckTestService {
     private static final Set<String> ERROR_CODES =
             Set.of(RubricExecutionService.CHECK_EXECUTION_ERROR, "fhirpath-evaluation-error");
 
+    public static final int DEFAULT_MAX_CONCURRENT = 2;
+    public static final long DEFAULT_TIMEOUT_SECONDS = 60;
+
     private final RubricDefinitionValidator definitionValidator;
     private final RubricExecutionService executionService;
     private final RubricSampleService sampleService;
     private final FhirContext fhirContext;
     private final ObjectMapper objectMapper;
+    // Tests of checks run here and nowhere else: never on the request thread, never on the check pool the Kafka
+    // pipeline uses. No queue: when every thread is busy a test is refused at once (503) rather than waiting.
+    private final ThreadPoolExecutor testPool;
+    private final long timeoutSeconds;
+
+    // the sample parsed once; each test runs against its own copy (see sample())
+    private volatile ParsedSample parsed;
+
+    private record ParsedSample(String sha256, IBaseResource resource) {
+    }
 
     public RubricCheckTestService(RubricDefinitionValidator definitionValidator,
                                   RubricExecutionService executionService,
                                   RubricSampleService sampleService,
                                   FhirContext fhirContext,
                                   ObjectMapper objectMapper) {
+        this(definitionValidator, executionService, sampleService, fhirContext, objectMapper,
+                DEFAULT_MAX_CONCURRENT, DEFAULT_TIMEOUT_SECONDS);
+    }
+
+    @Autowired
+    public RubricCheckTestService(RubricDefinitionValidator definitionValidator,
+                                  RubricExecutionService executionService,
+                                  RubricSampleService sampleService,
+                                  FhirContext fhirContext,
+                                  ObjectMapper objectMapper,
+                                  @Value("${link.rubric.test-checks.max-concurrent:" + DEFAULT_MAX_CONCURRENT + "}")
+                                  int maxConcurrent,
+                                  @Value("${link.rubric.test-checks.timeout-seconds:" + DEFAULT_TIMEOUT_SECONDS + "}")
+                                  long timeoutSeconds) {
         this.definitionValidator = definitionValidator;
         this.executionService = executionService;
         this.sampleService = sampleService;
         this.fhirContext = fhirContext;
         this.objectMapper = objectMapper;
+        if (maxConcurrent < 1) {
+            throw new IllegalArgumentException("link.rubric.test-checks.max-concurrent must be at least 1");
+        }
+        if (timeoutSeconds < 1) {
+            throw new IllegalArgumentException("link.rubric.test-checks.timeout-seconds must be at least 1");
+        }
+        this.timeoutSeconds = timeoutSeconds;
+        AtomicInteger threadNumber = new AtomicInteger();
+        this.testPool = new ThreadPoolExecutor(maxConcurrent, maxConcurrent, 0L, TimeUnit.MILLISECONDS,
+                new SynchronousQueue<>(), runnable -> {
+                    Thread thread = new Thread(runnable, "rubric-test-checks-" + threadNumber.incrementAndGet());
+                    thread.setDaemon(true);
+                    return thread;
+                }, new ThreadPoolExecutor.AbortPolicy());
+    }
+
+    @PreDestroy
+    void shutdown() {
+        testPool.shutdownNow();
     }
 
     /**
@@ -91,10 +150,43 @@ public class RubricCheckTestService {
      *
      * @throws InvalidRubricDefinitionException when a check breaks a rule; nothing is run then
      * @throws RubricSampleUnavailableException when the sample is not available
+     * @throws RubricCheckTestBusyException when as many tests as are allowed at once are running, or this one did
+     *                                      not finish within link.rubric.test-checks.timeout-seconds
      * @throws IllegalStateException when the sample is not FHIR, which is a server problem
      */
     public CheckTestResultDto test(List<CheckDto> checks, String correlationId) {
+        // refused before taking a thread: a request that breaks a rule is a 400 even when the service is busy
         definitionValidator.validateChecks(checks);
+        Future<CheckTestResultDto> future;
+        try {
+            future = testPool.submit(() -> run(checks, correlationId));
+        } catch (RejectedExecutionException e) {
+            throw new RubricCheckTestBusyException("As many tests of checks as the service runs at once are "
+                    + "running; try again shortly");
+        }
+        try {
+            return future.get(timeoutSeconds, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            // an executor may not stop when interrupted; its thread stays taken until it ends, so the limit holds
+            future.cancel(true);
+            throw new RubricCheckTestBusyException("The test of checks did not finish within " + timeoutSeconds
+                    + " seconds");
+        } catch (InterruptedException e) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new RubricCheckTestBusyException("The test of checks was interrupted");
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            if (e.getCause() instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("The test of checks failed", e.getCause());
+        }
+    }
+
+    private CheckTestResultDto run(List<CheckDto> checks, String correlationId) {
         long startNanos = System.nanoTime();
 
         List<RubricCheck> enabled = checks.stream()
@@ -105,7 +197,7 @@ public class RubricCheckTestService {
         List<CheckResult> results = new ArrayList<>(enabled.size());
         if (!enabled.isEmpty()) {
             ExecutionContext ctx = executionService.newContext(sample(), correlationId);
-            for (CheckRun run : executionService.runChecks(enabled, ctx)) {
+            for (CheckRun run : executionService.runChecksSequentially(enabled, ctx)) {
                 RubricCheck check = run.check();
                 CheckTestOutcome outcome = outcomeOf(run);
                 results.add(new CheckResult(check.getCheckLocalId(), check.getType(), check.getDimension(),
@@ -129,11 +221,26 @@ public class RubricCheckTestService {
         return new CheckTestResultDto(correlationId, results, checkCounts);
     }
 
-    // Parsed for each request, as a dry run parses its payload: the executors are handed their own copy to read.
+    // Parsed once (the sample does not change after startup; its hash is checked in case it ever does), and each
+    // test is handed its own deep copy: much cheaper than parsing the JSON again, and whatever an executor does to
+    // its resource (HAPI getters create missing elements) cannot reach another test.
     // A sample that is not available propagates as RubricSampleUnavailableException, which is answered 503, as
     // GET $samples answers for the same condition.
     private IBaseResource sample() {
-        String json = sampleService.get().json();
+        RubricSampleService.Sample sample = sampleService.get();
+        ParsedSample current = parsed;
+        if (current == null || !current.sha256().equals(sample.sha256())) {
+            current = new ParsedSample(sample.sha256(), parse(sample.json()));
+            parsed = current;
+        }
+        if (current.resource() instanceof Resource resource) {
+            return resource.copy();
+        }
+        // not an R4 resource, which has no copy(): parse it for this test
+        return parse(sample.json());
+    }
+
+    private IBaseResource parse(String json) {
         try {
             return fhirContext.newJsonParser().parseResource(json);
         } catch (RuntimeException e) {
@@ -157,7 +264,7 @@ public class RubricCheckTestService {
             children.add(childCheck(parent, childNode));
             childIds.add(childNode.path("id").asText());
         }
-        List<CheckRun> runs = executionService.runChecks(children, ctx);
+        List<CheckRun> runs = executionService.runChecksSequentially(children, ctx);
         List<ChildResult> results = new ArrayList<>(runs.size());
         for (int i = 0; i < runs.size(); i++) {
             CheckRun run = runs.get(i);

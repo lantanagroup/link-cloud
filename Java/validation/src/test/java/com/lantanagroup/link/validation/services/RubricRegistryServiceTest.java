@@ -618,7 +618,7 @@ class RubricRegistryServiceTest {
     @Test
     @DisplayName("versionsByRubricId without a filter -> all versions, grouped and newest-first")
     void versionsByRubricId_noFilter() {
-        when(versionRepository.findByRubricIdIn(List.of("piqi.core"))).thenReturn(List.of(
+        when(versionRepository.findSummariesByRubricIdIn(List.of("piqi.core"))).thenReturn(List.of(
                 versionOf("piqi.core", "1.0.0", RubricVersionStatus.RETIRED),
                 versionOf("piqi.core", "1.10.0", RubricVersionStatus.PUBLISHED),
                 versionOf("piqi.core", "1.2.0", RubricVersionStatus.PUBLISHED)));
@@ -628,28 +628,28 @@ class RubricRegistryServiceTest {
         // semantic semver ordering: 1.10.0 is newer than 1.2.0
         assertThat(grouped.get("piqi.core")).extracting(RubricVersion::getSemver)
                 .containsExactly("1.10.0", "1.2.0", "1.0.0");
-        verify(versionRepository, never()).findByRubricIdInAndStatus(any(), any());
+        verify(versionRepository, never()).findSummariesByRubricIdInAndStatus(any(), any());
     }
 
     @Test
     @DisplayName("versionsByRubricId with a status filter -> only that status is loaded")
     void versionsByRubricId_withFilter() {
-        when(versionRepository.findByRubricIdInAndStatus(List.of("piqi.core"), RubricVersionStatus.PUBLISHED))
+        when(versionRepository.findSummariesByRubricIdInAndStatus(List.of("piqi.core"), RubricVersionStatus.PUBLISHED))
                 .thenReturn(List.of(versionOf("piqi.core", "1.2.0", RubricVersionStatus.PUBLISHED)));
 
         var grouped = service().versionsByRubricId(List.of("piqi.core"), RubricVersionStatus.PUBLISHED);
 
         assertThat(grouped.get("piqi.core")).hasSize(1);
         assertThat(grouped.get("piqi.core").get(0).getStatus()).isEqualTo(RubricVersionStatus.PUBLISHED);
-        verify(versionRepository, never()).findByRubricIdIn(any());
+        verify(versionRepository, never()).findSummariesByRubricIdIn(any());
     }
 
     @Test
     @DisplayName("versionsByRubricId with no rubric ids -> empty map, no query at all")
     void versionsByRubricId_emptyIds() {
         assertThat(service().versionsByRubricId(List.of(), RubricVersionStatus.PUBLISHED)).isEmpty();
-        verify(versionRepository, never()).findByRubricIdIn(any());
-        verify(versionRepository, never()).findByRubricIdInAndStatus(any(), any());
+        verify(versionRepository, never()).findSummariesByRubricIdIn(any());
+        verify(versionRepository, never()).findSummariesByRubricIdInAndStatus(any(), any());
     }
 
     @Test
