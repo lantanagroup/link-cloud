@@ -1,10 +1,15 @@
 <div class="content">
   <mat-toolbar class="page-header-bar" color="primary">
     <span data-testid="retention-runs-header">Retention Cleanup</span>
-    <button type="button" class="link-button light btn-lg" (click)="load()">
-      <fa-icon [icon]="faRotate" aria-hidden="true"></fa-icon>
-      Refresh
-    </button>
+    <div class="header-actions">
+      <button type="button" class="link-button light btn-lg" (click)="load()">
+        <fa-icon [icon]="faRotate" aria-hidden="true"></fa-icon>
+        Refresh
+      </button>
+      <button type="button" class="link-button light btn-lg" (click)="requestCleanup()">
+        Request Retention Cleanup
+      </button>
+    </div>
   </mat-toolbar>
 
   <div class="link-card">

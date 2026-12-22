@@ -68,6 +68,31 @@ export interface IRetentionRunFailure {
   errorMessage: string | null;
 }
 
+/** The configured retention window and the limits on a requested one. */
+export interface IRetentionSettings {
+  /** An ISO-8601 duration in months or days. Null when the configured value is invalid, and then no run can start. */
+  window: string | null;
+  maxMonths: number;
+  maxDays: number;
+}
+
+/** What a request for a cleanup started. */
+export interface IRetentionRunStarted {
+  /** Null when no report was eligible, because nothing was recorded. */
+  runId: string | null;
+  window: string;
+  cutoffDateTime: string;
+  cleanupCount: number;
+  reportCount: number;
+  skippedReportCount: number;
+}
+
+/** The run that refused a request, from the body of a 409. */
+export interface IRetentionRunConflict {
+  activeRunId: string;
+  activeRunStartedDateTime: string;
+}
+
 export interface IPagedRetentionRuns {
   records: IRetentionRun[];
   metadata: IPaginationMetadata;

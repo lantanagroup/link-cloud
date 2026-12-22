@@ -242,6 +242,11 @@ System in the menu. The code is in `Web/Admin.UI/src/app/components/retention-cl
   The table says so under its name.
 - Only a single-report run has no window. It shows "Not applicable".
 - A cleanup that asked no service shows its `failureReason` in place of the services.
+- "Request Retention Cleanup" opens a dialog that starts at the configured window. It says that the deletion is
+  permanent and covers every facility, and warns again when the window is shorter than the configured one. The API
+  has no such guard: it accepts any window within the limits.
+- When a request fails with a server error or gets no answer, the dialog says that a run may have started anyway,
+  because a cleanup is recorded before it is published.
 - The screen does not poll. Refresh asks for the same page again.
 - The API's `IsLinkAdmin` policy decides who can read the history. The Admin UI sends a 403 to
   `/unauthorized`, but shows the menu entry to everyone.
