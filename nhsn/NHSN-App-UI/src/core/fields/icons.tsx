@@ -1,7 +1,12 @@
 import type {ReactNode} from 'react';
+import type {IconType} from 'react-icons';
 
 /** The expert glyphs are drawn on the prototype's 16px grid. */
 const EXPERT_ICON_VIEW_BOX = '0 0 16 16';
+
+/** Set on an ancestor to colour an icon's filled part; the half circle's right half, for one. Black when unset. */
+const ICON_FILL_VAR = '--nhsn-link-icon-fill';
+const ICON_FILL_DEFAULT = '#000';
 
 interface IconShape {
   viewBox: string;
@@ -81,7 +86,23 @@ export const icons = {
         </g>
       </>
     )
+  },
+  halfCircle: {
+    viewBox: '0 0 16 16',
+    body: (
+      <>
+        <circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
+        <path d="M8 1a7 7 0 0 1 0 14z" fill={`var(${ICON_FILL_VAR}, ${ICON_FILL_DEFAULT})`} />
+      </>
+    )
   }
 } satisfies Record<string, IconShape>;
 
 export type IconName = keyof typeof icons;
+
+/** The half circle as a Badge `icon`. Colour it with `--nhsn-link-icon-fill` on an ancestor. */
+export const HalfCircleIcon: IconType = () => (
+  <svg viewBox={icons.halfCircle.viewBox} width="1em" height="1em" focusable="false" aria-hidden="true">
+    {icons.halfCircle.body}
+  </svg>
+);

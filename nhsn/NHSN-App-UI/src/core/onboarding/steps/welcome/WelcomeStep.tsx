@@ -6,6 +6,7 @@ import {ROUTE_ID} from '../../../routing/constants';
 import {useRouter} from '../../../routing/RouterProvider';
 import {
   DIALOG_PLACEMENT,
+  HELP_FAQ_COUNT,
   HELP_TABS,
   WELCOME_EXPECT_TOPICS,
   WELCOME_EXPERT_KINDS,
@@ -14,7 +15,6 @@ import {
 import type {HelpTab} from '../../../shared/types';
 import './WelcomeStep.css';
 
-const HELP_FAQ_COUNT = 5;
 const EXPERT_ICON_SIZE = 16;
 
 type TeamTopic = (typeof WELCOME_TEAM_TOPICS)[number];

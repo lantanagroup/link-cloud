@@ -162,6 +162,8 @@ export const HELP_LANGUAGES = ['en', 'es'];
 /** The Help drawer's tabs, in order; each is also its label's key under `help.tabs`. */
 export const HELP_TABS = ['faqs', 'hsloc', 'worksheets'] as const;
 
+export const HELP_FAQ_COUNT = 5;
+
 export const HELP_STEP_TASKS: Record<number, TaskKey[]> = {
   1: ['facility', 'server'],
   2: ['hsloc', 'encounter', 'poi', 'identity', 'mrn'],
