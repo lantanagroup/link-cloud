@@ -3,7 +3,7 @@
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-amd64 AS base
 # curl is for the compose health checks.
-RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 USER 1654
 WORKDIR /app
 ENV \
