@@ -10,6 +10,7 @@ using LantanaGroup.Link.Shared.Application.Services.Security;
 using Link.Authorization.Policies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using System.Net;
 
 namespace LantanaGroup.Link.DataAcquisition.Controllers;
@@ -45,6 +46,29 @@ public class EncounterMappingController : Controller
         _queries = queries ?? throw new ArgumentNullException(nameof(queries));
     }
 
+    // Run before ApiController's automatic 400 so binding errors don't expose CLR types.
+    public override void OnActionExecuting(ActionExecutingContext context)
+    {
+        if (ModelState.IsValid || (!HttpMethods.IsPost(Request.Method) && !HttpMethods.IsPut(Request.Method)))
+            return;
+
+        foreach (var field in new[] { "Facility", "Patient", "Encounter" })
+        {
+            if (ModelState.GetFieldValidationState(field + "Id") == Microsoft.AspNetCore.Mvc.ModelBinding.ModelValidationState.Invalid)
+            {
+                context.Result = Problem(statusCode: 400, title: "One or more validation errors occurred.",
+                    detail: $"{field} ID is required.");
+                return;
+            }
+        }
+
+        var invalidFlag = ModelState.Keys.Any(key =>
+            key.Equals("MappedToOrg", StringComparison.OrdinalIgnoreCase) ||
+            key.Equals("$.mappedToOrg", StringComparison.OrdinalIgnoreCase));
+        context.Result = Problem(statusCode: 400, title: "Bad Request",
+            detail: invalidFlag ? "Invalid value for 'mappedToOrg'. Expected a boolean." : "Invalid request body.");
+    }
+
     /// <summary>
     /// GET /api/data-acquisition/encounter-mappings/{id}
     /// </summary>
@@ -53,11 +77,11 @@ public class EncounterMappingController : Controller
     [ProducesResponseType(typeof(EncounterMappingModel), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult> GetByIdAsync(int id)
+    public async Task<ActionResult> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
         try
         {
-            var result = await _queries.GetByIdAsync(id);
+            var result = await _queries.GetByIdAsync(id, cancellationToken);
 
             if (result == null)
                 return Problem(title: "Not Found",
@@ -66,7 +90,7 @@ public class EncounterMappingController : Controller
 
             return Ok(result);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "An exception occurred while retrieving EncounterMapping with id {id}", id);
             return Problem(title: "Internal Server Error", detail: ex.Message, statusCode: (int)HttpStatusCode.InternalServerError);
@@ -81,7 +105,7 @@ public class EncounterMappingController : Controller
     [ProducesResponseType(typeof(List<EncounterMappingModel>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult> GetByFacilityIdAsync(string facilityId)
+    public async Task<ActionResult> GetByFacilityIdAsync(string facilityId, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -90,7 +114,7 @@ public class EncounterMappingController : Controller
 
             facilityId = facilityId.SanitizeAndRemove();
 
-            var result = await _queries.GetByFacilityIdAsync(facilityId);
+            var result = await _queries.GetByFacilityIdAsync(facilityId, cancellationToken);
             return Ok(result);
         }
         catch (BadRequestException ex)
@@ -98,7 +122,7 @@ public class EncounterMappingController : Controller
             _logger.LogError(ex, "BadRequestException occurred.");
             return Problem(title: "Bad Request", detail: ex.Message, statusCode: (int)HttpStatusCode.BadRequest);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "An exception occurred while retrieving EncounterMappings for facilityId {facilityId}", facilityId.Sanitize());
             return Problem(title: "Internal Server Error", detail: ex.Message, statusCode: (int)HttpStatusCode.InternalServerError);
@@ -113,7 +137,7 @@ public class EncounterMappingController : Controller
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult> GetByFacilityIdAndEncounterIdAsync(string facilityId, string encounterId)
+    public async Task<ActionResult> GetByFacilityIdAndEncounterIdAsync(string facilityId, string encounterId, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -126,7 +150,7 @@ public class EncounterMappingController : Controller
             facilityId = facilityId.SanitizeAndRemove();
             encounterId = encounterId.SanitizeAndRemove();
 
-            var result = await _queries.GetByFacilityIdAndEncounterIdAsync(facilityId, encounterId);
+            var result = await _queries.GetByFacilityIdAndEncounterIdAsync(facilityId, encounterId, cancellationToken);
 
             if (result == null)
                 return Problem(title: "Not Found",
@@ -140,7 +164,7 @@ public class EncounterMappingController : Controller
             _logger.LogError(ex, "BadRequestException occurred.");
             return Problem(title: "Bad Request", detail: ex.Message, statusCode: (int)HttpStatusCode.BadRequest);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "An exception occurred while retrieving EncounterMapping for facilityId {facilityId} and encounterId {encounterId}",
                 facilityId.Sanitize(), encounterId.Sanitize());
@@ -156,7 +180,7 @@ public class EncounterMappingController : Controller
     [ProducesResponseType(typeof(List<EncounterMappingModel>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult> GetByFacilityIdAndPatientIdAsync(string facilityId, string patientId)
+    public async Task<ActionResult> GetByFacilityIdAndPatientIdAsync(string facilityId, string patientId, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -169,7 +193,7 @@ public class EncounterMappingController : Controller
             facilityId = facilityId.SanitizeAndRemove();
             patientId = patientId.SanitizeAndRemove();
 
-            var result = await _queries.GetByFacilityIdAndPatientIdAsync(facilityId, patientId);
+            var result = await _queries.GetByFacilityIdAndPatientIdAsync(facilityId, patientId, cancellationToken);
             return Ok(result);
         }
         catch (BadRequestException ex)
@@ -177,7 +201,7 @@ public class EncounterMappingController : Controller
             _logger.LogError(ex, "BadRequestException occurred.");
             return Problem(title: "Bad Request", detail: ex.Message, statusCode: (int)HttpStatusCode.BadRequest);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "An exception occurred while retrieving EncounterMappings for facilityId {facilityId} and patientId {patientId}",
                 facilityId.Sanitize(), patientId.Sanitize());
@@ -198,13 +222,26 @@ public class EncounterMappingController : Controller
         int pageNumber = 1,
         int pageSize = 10,
         string? sortBy = null,
-        SortOrder? sortOrder = null)
+        SortOrder? sortOrder = null,
+        CancellationToken cancellationToken = default)
     {
         try
         {
             if (string.IsNullOrWhiteSpace(facilityId))
                 throw new BadRequestException("facilityId is required.");
 
+            if (pageNumber < 1)
+                return Problem(statusCode: 400, title: "One or more validation errors occurred.",
+                    detail: "Invalid Page Number. Page Number must be greater than or equal to 1.");
+
+            if (pageSize < 1 || (long)(pageNumber - 1) * pageSize > int.MaxValue)
+                return Problem(statusCode: 400, title: "Bad Request", detail: "Invalid page size or offset.");
+
+            facilityId = facilityId.SanitizeAndRemove();
+            if (string.IsNullOrWhiteSpace(facilityId))
+                throw new BadRequestException("facilityId is required.");
+
+            sortBy = sortBy?.SanitizeAndRemove();
             if (!string.IsNullOrWhiteSpace(sortBy) && !AllowedSortBy.Contains(sortBy))
                 throw new BadRequestException($"Invalid sortBy. Allowed values: {string.Join(", ", AllowedSortBy)}");
 
@@ -212,13 +249,13 @@ public class EncounterMappingController : Controller
 
             var search = new EncounterMappingSearchModel
             {
-                FacilityId = facilityId.SanitizeAndRemove(),
-                PatientId = searchParams.PatientId,
-                EncounterId = searchParams.EncounterId,
+                FacilityId = facilityId,
+                PatientId = searchParams.PatientId?.SanitizeAndRemove(),
+                EncounterId = searchParams.EncounterId?.SanitizeAndRemove(),
                 MappedToOrg = searchParams.MappedToOrg
             };
 
-            var result = await _queries.SearchAsync(search, pageNumber, pageSize, sortBy, sortOrder);
+            var result = await _queries.SearchAsync(search, pageNumber, pageSize, sortBy, sortOrder, cancellationToken);
 
             // Always 200, even when empty, so the UI can render its empty state with valid paging metadata.
             return Ok(result);
@@ -228,7 +265,7 @@ public class EncounterMappingController : Controller
             _logger.LogError(ex, "BadRequestException occurred.");
             return Problem(title: "Bad Request", detail: ex.Message, statusCode: (int)HttpStatusCode.BadRequest);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "An exception occurred while searching EncounterMappings for facilityId {facilityId}", facilityId.Sanitize());
             return Problem(title: "Internal Server Error", detail: ex.Message, statusCode: (int)HttpStatusCode.InternalServerError);
@@ -244,7 +281,7 @@ public class EncounterMappingController : Controller
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult> UpdateByIdAsync(int id, [FromBody] UpdateEncounterMappingApiModel model)
+    public async Task<ActionResult> UpdateByIdAsync(int id, [FromBody] UpdateEncounterMappingApiModel model, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -252,7 +289,7 @@ public class EncounterMappingController : Controller
                 throw new BadRequestException("Request body is required.");
 
             var updateModel = new UpdateEncounterMappingModel { MappedToOrg = model.MappedToOrg };
-            var updated = await _manager.UpdateByIdAsync(id, updateModel);
+            var updated = await _manager.UpdateByIdAsync(id, updateModel, cancellationToken);
             return Accepted(updated);
         }
         catch (KeyNotFoundException ex)
@@ -265,7 +302,7 @@ public class EncounterMappingController : Controller
             _logger.LogError(ex, "BadRequestException occurred.");
             return Problem(title: "Bad Request", detail: ex.Message, statusCode: (int)HttpStatusCode.BadRequest);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "An exception occurred while updating EncounterMapping id {id}", id);
             return Problem(title: "Internal Server Error", detail: ex.Message, statusCode: (int)HttpStatusCode.InternalServerError);
@@ -281,7 +318,7 @@ public class EncounterMappingController : Controller
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult> UpdateByFacilityIdAndEncounterIdAsync(string facilityId, string encounterId, [FromBody] UpdateEncounterMappingApiModel model)
+    public async Task<ActionResult> UpdateByFacilityIdAndEncounterIdAsync(string facilityId, string encounterId, [FromBody] UpdateEncounterMappingApiModel model, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -298,7 +335,7 @@ public class EncounterMappingController : Controller
             encounterId = encounterId.SanitizeAndRemove();
 
             var updateModel = new UpdateEncounterMappingModel { MappedToOrg = model.MappedToOrg };
-            var updated = await _manager.UpdateByFacilityIdAndEncounterIdAsync(facilityId, encounterId, updateModel);
+            var updated = await _manager.UpdateByFacilityIdAndEncounterIdAsync(facilityId, encounterId, updateModel, cancellationToken);
             return Accepted(updated);
         }
         catch (KeyNotFoundException ex)
@@ -311,7 +348,7 @@ public class EncounterMappingController : Controller
             _logger.LogError(ex, "BadRequestException occurred.");
             return Problem(title: "Bad Request", detail: ex.Message, statusCode: (int)HttpStatusCode.BadRequest);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "An exception occurred while updating EncounterMapping for facilityId {facilityId} and encounterId {encounterId}",
                 facilityId.Sanitize(), encounterId.Sanitize());
@@ -346,7 +383,7 @@ public class EncounterMappingController : Controller
             _logger.LogError(ex, "BadRequestException occurred.");
             return Problem(title: "Bad Request", detail: ex.Message, statusCode: (int)HttpStatusCode.BadRequest);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "An exception occurred while deleting EncounterMappings for facilityId {facilityId}", facilityId.Sanitize());
             return Problem(title: "Internal Server Error", detail: ex.Message, statusCode: (int)HttpStatusCode.InternalServerError);
@@ -363,7 +400,7 @@ public class EncounterMappingController : Controller
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<ActionResult> CreateAsync([FromBody] CreateEncounterMappingModel model)
+    public async Task<ActionResult> CreateAsync([FromBody] CreateEncounterMappingModel model, CancellationToken cancellationToken = default)
     {
         try
         {
@@ -383,7 +420,7 @@ public class EncounterMappingController : Controller
                 return ValidationProblem(ModelState);
             }
 
-            var created = await _manager.CreateAsync(model);
+            var created = await _manager.CreateAsync(model, cancellationToken);
             return CreatedAtAction(nameof(GetByIdAsync), new { id = created.EncounterMappingId }, created);
         }
         catch (EntityAlreadyExistsException ex)
@@ -403,7 +440,7 @@ public class EncounterMappingController : Controller
             _logger.LogError(ex, "BadRequestException occurred.");
             return Problem(title: "Bad Request", detail: ex.Message, statusCode: (int)HttpStatusCode.BadRequest);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "An exception occurred while creating an EncounterMapping.");
             return Problem(title: "Internal Server Error", detail: ex.Message, statusCode: (int)HttpStatusCode.InternalServerError);
