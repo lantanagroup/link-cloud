@@ -9,11 +9,11 @@ namespace LantanaGroup.Link.DataAcquisition.Domain.Application.Queries;
 
 public interface IEncounterMappingQueries
 {
-    Task<EncounterMappingModel?> GetByIdAsync(int id);
-    Task<List<EncounterMappingModel>> GetByFacilityIdAsync(string facilityId);
+    Task<EncounterMappingModel?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
+    Task<List<EncounterMappingModel>> GetByFacilityIdAsync(string facilityId, CancellationToken cancellationToken = default);
     Task<List<EncounterMappingModel>> GetByPatientIdAsync(string patientId);
-    Task<EncounterMappingModel?> GetByEncounterIdAsync(string encounterId);
-    Task<EncounterMappingModel?> GetByFacilityIdAndEncounterIdAsync(string facilityId, string encounterId);
+    Task<EncounterMappingModel?> GetByEncounterIdAsync(string encounterId, CancellationToken cancellationToken = default);
+    Task<EncounterMappingModel?> GetByFacilityIdAndEncounterIdAsync(string facilityId, string encounterId, CancellationToken cancellationToken = default);
     Task<List<EncounterMappingModel>> GetByFacilityIdAndEncounterIdsAsync(string facilityId, IReadOnlyCollection<string> encounterIds, CancellationToken cancellationToken = default);
     Task<List<EncounterMappingModel>> GetByFacilityIdAndPatientIdAsync(string facilityId, string patientId, CancellationToken cancellationToken = default);
     Task<PagedConfigModel<EncounterMappingModel>> SearchAsync(
@@ -21,7 +21,8 @@ public interface IEncounterMappingQueries
         int pageNumber,
         int pageSize,
         string? sortBy = null,
-        SortOrder? sortOrder = null);
+        SortOrder? sortOrder = null,
+        CancellationToken cancellationToken = default);
 }
 
 public class EncounterMappingQueries : IEncounterMappingQueries
@@ -33,20 +34,20 @@ public class EncounterMappingQueries : IEncounterMappingQueries
         _database = database ?? throw new ArgumentNullException(nameof(database));
     }
 
-    public async Task<EncounterMappingModel?> GetByIdAsync(int id)
+    public async Task<EncounterMappingModel?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
-        var entity = await _database.EncounterMappingRepository.GetAsync(id);
+        var entity = await _database.EncounterMappingRepository.GetAsync(id, cancellationToken);
         if (entity == null)
             return null;
 
-        var locations = await LoadEncounterLocationsAsync([entity.EncounterMappingId]);
+        var locations = await LoadEncounterLocationsAsync([entity.EncounterMappingId], cancellationToken);
         return ProjectToModel(entity, locations);
     }
 
-    public async Task<List<EncounterMappingModel>> GetByFacilityIdAsync(string facilityId)
+    public async Task<List<EncounterMappingModel>> GetByFacilityIdAsync(string facilityId, CancellationToken cancellationToken = default)
     {
-        var entities = await _database.EncounterMappingRepository.FindAsync(m => m.FacilityId == facilityId);
-        var locations = await LoadEncounterLocationsAsync(entities.Select(m => m.EncounterMappingId));
+        var entities = await _database.EncounterMappingRepository.FindAsync(m => m.FacilityId == facilityId, cancellationToken);
+        var locations = await LoadEncounterLocationsAsync(entities.Select(m => m.EncounterMappingId), cancellationToken);
         return entities.Select(entity => ProjectToModel(entity, locations)).ToList();
     }
 
@@ -57,24 +58,24 @@ public class EncounterMappingQueries : IEncounterMappingQueries
         return entities.Select(entity => ProjectToModel(entity, locations)).ToList();
     }
 
-    public async Task<EncounterMappingModel?> GetByEncounterIdAsync(string encounterId)
+    public async Task<EncounterMappingModel?> GetByEncounterIdAsync(string encounterId, CancellationToken cancellationToken = default)
     {
-        var entity = await _database.EncounterMappingRepository.FirstOrDefaultAsync(m => m.EncounterId == encounterId);
+        var entity = await _database.EncounterMappingRepository.FirstOrDefaultAsync(m => m.EncounterId == encounterId, cancellationToken);
         if (entity == null)
             return null;
 
-        var locations = await LoadEncounterLocationsAsync([entity.EncounterMappingId]);
+        var locations = await LoadEncounterLocationsAsync([entity.EncounterMappingId], cancellationToken);
         return ProjectToModel(entity, locations);
     }
 
-    public async Task<EncounterMappingModel?> GetByFacilityIdAndEncounterIdAsync(string facilityId, string encounterId)
+    public async Task<EncounterMappingModel?> GetByFacilityIdAndEncounterIdAsync(string facilityId, string encounterId, CancellationToken cancellationToken = default)
     {
         var entity = await _database.EncounterMappingRepository
-            .FirstOrDefaultAsync(m => m.FacilityId == facilityId && m.EncounterId == encounterId);
+            .FirstOrDefaultAsync(m => m.FacilityId == facilityId && m.EncounterId == encounterId, cancellationToken);
         if (entity == null)
             return null;
 
-        var locations = await LoadEncounterLocationsAsync([entity.EncounterMappingId]);
+        var locations = await LoadEncounterLocationsAsync([entity.EncounterMappingId], cancellationToken);
         return ProjectToModel(entity, locations);
     }
 
@@ -105,7 +106,8 @@ public class EncounterMappingQueries : IEncounterMappingQueries
         int pageNumber,
         int pageSize,
         string? sortBy = null,
-        SortOrder? sortOrder = null)
+        SortOrder? sortOrder = null,
+        CancellationToken cancellationToken = default)
     {
         Expression<Func<EncounterMapping, bool>> filter = m =>
             (string.IsNullOrEmpty(search.FacilityId) || m.FacilityId == search.FacilityId) &&
@@ -118,9 +120,9 @@ public class EncounterMappingQueries : IEncounterMappingQueries
             string.IsNullOrWhiteSpace(sortBy) ? "CreateDate" : sortBy,
             sortOrder ?? SortOrder.Descending,
             pageSize,
-            pageNumber);
+            pageNumber, cancellationToken);
 
-        var locations = await LoadEncounterLocationsAsync(records.Select(m => m.EncounterMappingId));
+        var locations = await LoadEncounterLocationsAsync(records.Select(m => m.EncounterMappingId), cancellationToken);
 
         return new PagedConfigModel<EncounterMappingModel>
         {
@@ -181,8 +183,8 @@ public class EncounterMappingQueries : IEncounterMappingQueries
             PatientId = entity.PatientId,
             EncounterId = entity.EncounterId,
             MappedToOrg = entity.MappedToOrg,
-            CreateDate = entity.CreateDate,
-            ModifiedDate = entity.ModifiedDate,
+            CreateDate = DateTime.SpecifyKind(entity.CreateDate, DateTimeKind.Utc),
+            ModifiedDate = DateTime.SpecifyKind(entity.ModifiedDate, DateTimeKind.Utc),
             EncounterLocations = encounterLocationsByMappingId.TryGetValue(entity.EncounterMappingId, out var locations)
                 ? locations
                 : []
@@ -207,8 +209,8 @@ public class EncounterMappingQueries : IEncounterMappingQueries
             LocationAlias = mapping?.LocationAlias,
             PartOfValue = mapping?.PartOfValue,
             IsOrgLocation = mapping?.IsOrgLocation ?? false,
-            CreateDate = entity.CreateDate,
-            ModifiedDate = entity.ModifiedDate
+            CreateDate = DateTime.SpecifyKind(entity.CreateDate, DateTimeKind.Utc),
+            ModifiedDate = DateTime.SpecifyKind(entity.ModifiedDate, DateTimeKind.Utc)
         };
     }
 }
