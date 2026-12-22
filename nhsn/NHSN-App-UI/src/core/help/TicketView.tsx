@@ -7,6 +7,7 @@ import type {SelectOption} from '../fields';
 import {useNotifications} from '../notifications/NotificationProvider';
 import {HELP_STEP_TASKS, I18N_NS_ONBOARDING, NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT, QUERY_KEYS, TEXT_FIELD_TYPE} from '../shared/appConstants';
 import {
+  focusOnMount,
   HELP_TEXT,
   TICKET_CATEGORIES,
   TICKET_DEFAULT_CATEGORY,
@@ -17,10 +18,11 @@ import {
   TICKET_SUBMITTED_FIELD,
   TICKET_TASK_GENERAL
 } from './constants';
-import type {SubmitTicket, TicketCategory, TicketField, TicketValues} from './types';
+import type {SubmitTicket, TicketCategory, TicketDraft, TicketField, TicketValues} from './types';
 import {validateTicket} from './ticketValidation';
 
 export interface TicketViewProps {
+  draft: TicketDraft;
   /** Sends the ticket. Without it the form still validates, but Submit stays disabled and says why. */
   onSubmit?: SubmitTicket;
 }
@@ -28,23 +30,24 @@ export interface TicketViewProps {
 const TASK_VALUES: readonly string[] = [TICKET_TASK_GENERAL, ...Object.values(HELP_STEP_TASKS).flat()];
 
 /** The ServiceNow ticket form: who is asking, what it is about, and what went wrong. */
-export function TicketView({onSubmit}: TicketViewProps) {
+export function TicketView({draft, onSubmit}: TicketViewProps) {
   const {t} = useTranslation(I18N_NS_ONBOARDING);
   const api = useApiClient();
   const {notifySuccess, notifyError} = useNotifications();
   const notConnectedId = useId();
   const user = useQuery({queryKey: [QUERY_KEYS.USER_INFO], queryFn: () => api.getUserInfo(), staleTime: Infinity});
-  const [values, setValues] = useState<TicketValues>({
+  const {setValues, sending, setSending} = draft;
+  const initialValues: TicketValues = {
     name: user.data?.name ?? '',
     email: user.data?.email ?? '',
     task: TICKET_TASK_GENERAL,
     category: TICKET_DEFAULT_CATEGORY,
     subject: '',
     description: ''
-  });
+  };
+  const values = draft.values ?? initialValues;
   const [touched, setTouched] = useState<ReadonlySet<TicketField>>(new Set());
   const [attempted, setAttempted] = useState(false);
-  const [sending, setSending] = useState(false);
   const [submitted, setSubmitted] = useState<string>();
 
   const errors = validateTicket(values);
@@ -52,7 +55,8 @@ export function TicketView({onSubmit}: TicketViewProps) {
     const code = errors[field];
     return code && (attempted || touched.has(field)) ? t(HELP_TEXT.ticketError(code)) : undefined;
   };
-  const set = <K extends keyof TicketValues>(field: K, value: TicketValues[K]) => setValues(current => ({...current, [field]: value}));
+  const set = <K extends keyof TicketValues>(field: K, value: TicketValues[K]) =>
+    setValues(current => ({...(current ?? initialValues), [field]: value}));
   const touch = (field: TicketField) => setTouched(current => new Set(current).add(field));
 
   const taskOptions: SelectOption[] = TASK_VALUES.map(value => ({value, label: t(HELP_TEXT.ticketTaskName(value))}));
@@ -63,13 +67,14 @@ export function TicketView({onSubmit}: TicketViewProps) {
 
   async function submit() {
     setAttempted(true);
-    if (!onSubmit || Object.keys(errors).length > 0) {
+    if (!onSubmit || sending || Object.keys(errors).length > 0) {
       return;
     }
     setSending(true);
     try {
       const {number} = await onSubmit(values);
       notifySuccess(t(HELP_TEXT.ticketToast, {[TICKET_SUBMITTED_FIELD.NUMBER]: number}));
+      setValues({...values, task: TICKET_TASK_GENERAL, subject: '', description: ''});
       setSubmitted(number);
     } catch {
       notifyError(t(HELP_TEXT.ticketSubmitFailed));
@@ -80,7 +85,7 @@ export function TicketView({onSubmit}: TicketViewProps) {
 
   if (submitted) {
     return (
-      <div className="nhsn-link__help-view">
+      <div ref={focusOnMount} tabIndex={-1} className="nhsn-link__help-view">
         <Alert
           tone="success"
           title={t(HELP_TEXT.ticketSubmittedTitle, {[TICKET_SUBMITTED_FIELD.NUMBER]: submitted})}
@@ -95,7 +100,6 @@ export function TicketView({onSubmit}: TicketViewProps) {
               setSubmitted(undefined);
               setAttempted(false);
               setTouched(new Set());
-              setValues(current => ({...current, task: TICKET_TASK_GENERAL, subject: '', description: ''}));
             }}
           />
         </div>
@@ -111,7 +115,9 @@ export function TicketView({onSubmit}: TicketViewProps) {
         event.preventDefault();
         void submit();
       }}>
-      <h3 className="nhsn-link__help-heading">{t(HELP_TEXT.ticketTitle)}</h3>
+      <h3 ref={focusOnMount} tabIndex={-1} className="nhsn-link__help-heading">
+        {t(HELP_TEXT.ticketTitle)}
+      </h3>
       <p className="nhsn-link__help-text">{t(HELP_TEXT.ticketIntro)}</p>
       <dl className="nhsn-link__help-facts">
         <div>

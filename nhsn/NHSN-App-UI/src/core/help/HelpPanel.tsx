@@ -7,21 +7,22 @@ import {FaqView} from './FaqView';
 import {HELP_DEFAULT_TAB, HELP_TEXT, HELP_TICKET_VIEW} from './constants';
 import {HelpTabs} from './HelpTabs';
 import {TicketView} from './TicketView';
-import type {HelpTarget, HelpView, SubmitTicket} from './types';
+import type {HelpTarget, HelpView, SubmitTicket, TicketDraft} from './types';
 import {WorksheetsView} from './WorksheetsView';
 
 export interface HelpPanelProps {
   open: boolean;
   target: HelpTarget;
-  onViewChange: (view: HelpView) => void;
+  onViewChange: (view: HelpView, focusView?: boolean) => void;
+  ticketDraft: TicketDraft;
   onClose: () => void;
   onSubmitTicket?: SubmitTicket;
 }
 
 /** The Help panel: the shared side Dialog holding `HelpTabs`, one for each of `HELP_TABS`. */
-export function HelpPanel({open, target, onViewChange, onClose, onSubmitTicket}: HelpPanelProps) {
+export function HelpPanel({open, target, onViewChange, ticketDraft, onClose, onSubmitTicket}: HelpPanelProps) {
   const {t} = useTranslation([I18N_NS_ONBOARDING]);
-  const {view, step} = target;
+  const {view, step, focusView} = target;
   const tabs = HELP_TABS.map(tab => ({id: tab, label: t(HELP_TEXT.tab(tab))}));
   const activeTab = view === HELP_TICKET_VIEW ? HELP_DEFAULT_TAB : view;
 
@@ -41,14 +42,16 @@ export function HelpPanel({open, target, onViewChange, onClose, onSubmitTicket}:
                 size={NEW_BUTTON_SIZE.SM}
                 iconLeft="arrowLeft"
                 iconRight={null}
-                onClick={() => onViewChange(HELP_DEFAULT_TAB)}
+                onClick={() => onViewChange(HELP_DEFAULT_TAB, true)}
               />
             </div>
-            <TicketView onSubmit={onSubmitTicket} />
+            <TicketView draft={ticketDraft} onSubmit={onSubmitTicket} />
           </div>
         );
       default:
-        return <FaqView key={step} initialStep={step} onCreateTicket={() => onViewChange(HELP_TICKET_VIEW)} />;
+        return (
+          <FaqView key={step} initialStep={step} focusHeading={focusView} onCreateTicket={() => onViewChange(HELP_TICKET_VIEW)} />
+        );
     }
   }
 

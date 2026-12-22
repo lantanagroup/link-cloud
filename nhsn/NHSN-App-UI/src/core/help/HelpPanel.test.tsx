@@ -111,4 +111,54 @@ describe('Help panel', () => {
     expect(screen.getByText('Describe the issue.')).toBeTruthy();
     expect(sent).toHaveLength(0);
   });
+
+  it('keeps the ticket draft across tab changes and closing the panel', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await user.click(screen.getByRole('button', {name: 'Help'}));
+    await user.click(screen.getByRole('button', {name: 'Create a ServiceNow Support Ticket'}));
+    await user.type(screen.getByRole('textbox', {name: /Subject/}), 'Census is empty');
+    await user.type(screen.getByRole('textbox', {name: /Description/}), 'No patients since Monday.');
+
+    await user.click(screen.getByRole('tab', {name: 'FAQs'}));
+    await user.click(screen.getByRole('button', {name: 'Close'}));
+    await user.click(screen.getByRole('button', {name: 'Help'}));
+    await user.click(screen.getByRole('button', {name: 'Create a ServiceNow Support Ticket'}));
+
+    expect(screen.getByDisplayValue('Census is empty')).toBeTruthy();
+    expect(screen.getByDisplayValue('No patients since Monday.')).toBeTruthy();
+  });
+
+  it('keeps keyboard focus in the dialog when a button replaces the view', async () => {
+    const user = userEvent.setup();
+    renderPanel(async () => ({number: 'INC1'}));
+    await user.click(screen.getByRole('button', {name: 'Help'}));
+
+    screen.getByRole('button', {name: 'Create a ServiceNow Support Ticket'}).focus();
+    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(screen.getByRole('heading', {name: 'Create a ServiceNow Support Ticket'}));
+
+    screen.getByRole('button', {name: 'Back to FAQs'}).focus();
+    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(screen.getByRole('heading', {name: 'Guidance for all of onboarding'}));
+
+    await user.click(screen.getByRole('button', {name: 'Create a ServiceNow Support Ticket'}));
+    for (const [field, text] of [
+      [/name/i, 'Sam Lee'],
+      [/email/i, 'sam@example.com']
+    ] as const) {
+      await user.clear(screen.getByRole('textbox', {name: field}));
+      await user.type(screen.getByRole('textbox', {name: field}), text);
+    }
+    await user.type(screen.getByRole('textbox', {name: /Subject/}), 'Census is empty');
+    await user.type(screen.getByRole('textbox', {name: /Description/}), 'No patients since Monday.');
+    await user.click(screen.getByRole('button', {name: 'Submit Ticket'}));
+
+    const another = await screen.findByRole('button', {name: /another/i});
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+
+    await user.click(another);
+    expect(document.activeElement).toBe(screen.getByRole('heading', {name: 'Create a ServiceNow Support Ticket'}));
+    expect(screen.queryByDisplayValue('Census is empty')).toBeNull();
+  });
 });

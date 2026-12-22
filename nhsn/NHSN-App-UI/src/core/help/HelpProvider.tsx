@@ -3,7 +3,7 @@ import type {ReactNode} from 'react';
 import {HELP_DEFAULT_TAB} from './constants';
 import {HelpContext} from './HelpContext';
 import {HelpPanel} from './HelpPanel';
-import type {HelpContextValue, HelpTarget, SubmitTicket} from './types';
+import type {HelpContextValue, HelpTarget, SubmitTicket, TicketValues} from './types';
 
 export interface HelpProviderProps {
   /** Sends a ticket; omitted until the ServiceNow connection exists. */
@@ -17,6 +17,8 @@ const DEFAULT_TARGET: HelpTarget = {view: HELP_DEFAULT_TAB};
 export function HelpProvider({onSubmitTicket, children}: HelpProviderProps) {
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<HelpTarget>(DEFAULT_TARGET);
+  const [ticketValues, setTicketValues] = useState<TicketValues>();
+  const [ticketSending, setTicketSending] = useState(false);
 
   const value = useMemo<HelpContextValue>(
     () => ({
@@ -35,7 +37,8 @@ export function HelpProvider({onSubmitTicket, children}: HelpProviderProps) {
       <HelpPanel
         open={open}
         target={target}
-        onViewChange={view => setTarget(current => ({...current, view}))}
+        onViewChange={(view, focusView) => setTarget(current => ({...current, view, focusView}))}
+        ticketDraft={{values: ticketValues, setValues: setTicketValues, sending: ticketSending, setSending: setTicketSending}}
         onClose={value.close}
         onSubmitTicket={onSubmitTicket}
       />

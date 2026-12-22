@@ -32,6 +32,9 @@ export const HELP_TASK_DONE: TaskStatus = TASK_STATUS.DONE;
 /** Steps whose tasks are done in order (steps 1 and 3); step 2's can be done in any order. */
 export const HELP_ORDERED_STEPS: readonly number[] = [1, 3];
 
+/** A `ref` that focuses its element as it appears. It is one function, so React calls it on attach only. */
+export const focusOnMount = (element: HTMLElement | null) => element?.focus();
+
 /* ------------------------------------------------------------------ glossary */
 
 export const GLOSSARY_TERMS = [

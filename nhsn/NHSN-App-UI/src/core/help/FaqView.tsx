@@ -3,23 +3,27 @@ import {useTranslation} from 'react-i18next';
 import {LuArrowRight, LuCheck} from 'react-icons/lu';
 import {Accordion, Button} from '../fields';
 import {FAQ_IDS, GUIDANCE, HELP_STEP_TASKS, I18N_NS_ONBOARDING, NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT} from '../shared/appConstants';
-import {GLOSSARY_TERMS, HELP_GUIDANCE_ICON_SIZE, HELP_STEP_CARD_ICON_SIZE, HELP_STEP_FIELD, HELP_STEPS, HELP_TEXT} from './constants';
+import {focusOnMount, GLOSSARY_TERMS, HELP_GUIDANCE_ICON_SIZE, HELP_STEP_CARD_ICON_SIZE, HELP_STEP_FIELD, HELP_STEPS, HELP_TEXT} from './constants';
 import {StepResources} from './StepResources';
 
 export interface FaqViewProps {
   initialStep?: number;
+  /** Puts keyboard focus on the first heading when the view appears. */
+  focusHeading?: boolean;
   onCreateTicket: () => void;
 }
 
 /** The FAQs tab: guidance for all of onboarding, help for each step, the FAQs, and a way to reach support. */
-export function FaqView({initialStep, onCreateTicket}: FaqViewProps) {
+export function FaqView({initialStep, focusHeading, onCreateTicket}: FaqViewProps) {
   const {t} = useTranslation(I18N_NS_ONBOARDING);
   const [step, setStep] = useState<number | undefined>(initialStep);
 
   return (
     <div className="nhsn-link__help-view">
       <section className="nhsn-link__help-section">
-        <h3 className="nhsn-link__help-heading">{t(HELP_TEXT.guidanceTitle)}</h3>
+        <h3 ref={focusHeading ? focusOnMount : undefined} tabIndex={-1} className="nhsn-link__help-heading">
+          {t(HELP_TEXT.guidanceTitle)}
+        </h3>
         <ul className="nhsn-link__help-guidance">
           {GUIDANCE.map(({key, icon: Glyph}) => (
             <li key={key}>

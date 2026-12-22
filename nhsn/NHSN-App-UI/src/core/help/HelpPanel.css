@@ -80,6 +80,10 @@
   color: var(--nhsn-ink);
 }
 
+.nhsn-link__help-tabpanel [tabindex='-1']:focus {
+  outline: none;
+}
+
 /* A section whose heading sits closer to the list under it. */
 .nhsn-link__help-section--flush {
   gap: 0;
