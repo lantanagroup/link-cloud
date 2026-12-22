@@ -1,0 +1,87 @@
+<div class="content">
+  <mat-toolbar class="page-header-bar" color="primary">
+    <span data-testid="retention-runs-header">Retention Cleanup</span>
+    <button type="button" class="link-button light btn-lg" (click)="load()">
+      <fa-icon [icon]="faRotate" aria-hidden="true"></fa-icon>
+      Refresh
+    </button>
+  </mat-toolbar>
+
+  <div class="link-card">
+    <div class="left-pane">
+      <p class="title">Cleanup History</p>
+      <p class="sub-title">Each run deletes the clinical data of reports that are older than the retention window.</p>
+    </div>
+
+    @if (error) {
+      <div class="retention-message" role="alert">
+        <p><strong>The cleanup history could not be loaded.</strong></p>
+        <p>{{ error }}</p>
+        <button type="button" class="link-button primary" (click)="load()">Try again</button>
+      </div>
+    } @else if (isEmpty) {
+      <div class="retention-message" data-testid="retention-runs-empty-state">
+        <p><strong>No retention cleanup has run yet.</strong></p>
+      </div>
+    } @else if (totalCount > 0) {
+      <div class="table-container no-border">
+        <table mat-table [dataSource]="runs" class="runs-table" aria-label="Retention cleanup runs"
+          data-testid="retention-runs-table">
+
+          <ng-container matColumnDef="started">
+            <th mat-header-cell *matHeaderCellDef>Started</th>
+            <td mat-cell *matCellDef="let run">
+              <a [routerLink]="['/retention-cleanup', run.runId]">{{ run.startedDateTime | date: 'medium' }}</a>
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="completed">
+            <th mat-header-cell *matHeaderCellDef>Completed</th>
+            <td mat-cell *matCellDef="let run">
+              @if (run.completedDateTime) {
+                {{ run.completedDateTime | date: 'medium' }}
+              } @else {
+                {{ missingCompletionLabel(run.isActive) }}
+              }
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="window">
+            <th mat-header-cell *matHeaderCellDef>Retention Window</th>
+            <td mat-cell *matCellDef="let run">{{ windowLabel(run.window) }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="trigger">
+            <th mat-header-cell *matHeaderCellDef>Trigger</th>
+            <td mat-cell *matCellDef="let run">
+              {{ triggerLabel(run.initiatedBy) }}
+              @if (run.initiatedBy !== 'Scheduled') {
+                <div class="initiator">by {{ run.initiatedByUserName }}</div>
+              }
+            </td>
+          </ng-container>
+
+          <ng-container matColumnDef="reports">
+            <th mat-header-cell *matHeaderCellDef>Reports</th>
+            <td mat-cell *matCellDef="let run">{{ run.reportCount }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="status">
+            <th mat-header-cell *matHeaderCellDef>Status</th>
+            <td mat-cell *matCellDef="let run">
+              <app-retention-run-status [status]="run.status" [isActive]="run.isActive"></app-retention-run-status>
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="columns"></tr>
+          <tr mat-row *matRowDef="let run; columns: columns;"></tr>
+        </table>
+
+        <mat-paginator [length]="totalCount" [pageIndex]="pageIndex" [pageSize]="pageSize"
+          [pageSizeOptions]="pageSizeOptions" (page)="onPage($event)" showFirstLastButtons
+          aria-label="Select page of retention cleanup runs">
+        </mat-paginator>
+      </div>
+    }
+  </div>
+</div>
