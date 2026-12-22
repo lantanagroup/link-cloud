@@ -9,7 +9,7 @@ namespace LantanaGroup.Link.DataAcquisition.Domain.Application.Managers;
 
 public interface IEncounterMappingManager
 {
-    Task<EncounterMappingModel> CreateAsync(CreateEncounterMappingModel model);
+    Task<EncounterMappingModel> CreateAsync(CreateEncounterMappingModel model, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Creates a mapping from an acquired Encounter, without the facility and patient checks that
@@ -18,8 +18,8 @@ public interface IEncounterMappingManager
     Task<EncounterMappingModel> CreateFromAcquisitionAsync(CreateEncounterMappingModel model,
                                                            CancellationToken cancellationToken = default);
 
-    Task<EncounterMappingModel> UpdateByIdAsync(int id, UpdateEncounterMappingModel model);
-    Task<EncounterMappingModel> UpdateByFacilityIdAndEncounterIdAsync(string facilityId, string encounterId, UpdateEncounterMappingModel model);
+    Task<EncounterMappingModel> UpdateByIdAsync(int id, UpdateEncounterMappingModel model, CancellationToken cancellationToken = default);
+    Task<EncounterMappingModel> UpdateByFacilityIdAndEncounterIdAsync(string facilityId, string encounterId, UpdateEncounterMappingModel model, CancellationToken cancellationToken = default);
     Task<int> RecomputeMappedToOrgForLocationMappingAsync(int organizationLocationMappingId, CancellationToken cancellationToken = default);
     Task DeleteByIdAsync(int id);
     Task DeleteByFacilityIdAsync(string facilityId, CancellationToken cancellationToken = default);
@@ -38,7 +38,7 @@ public class EncounterMappingManager : IEncounterMappingManager
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
     }
 
-    public async Task<EncounterMappingModel> CreateAsync(CreateEncounterMappingModel model)
+    public async Task<EncounterMappingModel> CreateAsync(CreateEncounterMappingModel model, CancellationToken cancellationToken = default)
     {
         ValidateRequiredFields(model);
 
@@ -51,21 +51,21 @@ public class EncounterMappingManager : IEncounterMappingManager
         // Both surface as NotFoundException -> 404, matching the DataAcquisition convention for a
         // well-formed request that references a resource which doesn't exist.
         var facilityIsKnown = await _database.FhirQueryConfigurationRepository
-            .AnyAsync(c => c.FacilityId == model.FacilityId);
+            .AnyAsync(c => c.FacilityId == model.FacilityId, cancellationToken);
         if (!facilityIsKnown)
         {
             throw new NotFoundException($"FacilityId {model.FacilityId} is invalid.");
         }
 
         var patientBelongsToFacility = await _database.DataAcquisitionLogRepository
-            .AnyAsync(l => l.FacilityId == model.FacilityId && l.PatientId == model.PatientId);
+            .AnyAsync(l => l.FacilityId == model.FacilityId && l.PatientId == model.PatientId, cancellationToken);
         if (!patientBelongsToFacility)
         {
             throw new NotFoundException(
                 $"PatientId {model.PatientId} is not associated with FacilityId {model.FacilityId}.");
         }
 
-        return await InsertAsync(model, CancellationToken.None);
+        return await InsertAsync(model, cancellationToken);
     }
 
     public async Task<EncounterMappingModel> CreateFromAcquisitionAsync(CreateEncounterMappingModel model,
@@ -76,9 +76,9 @@ public class EncounterMappingManager : IEncounterMappingManager
         return await InsertAsync(model, cancellationToken);
     }
 
-    public async Task<EncounterMappingModel> UpdateByIdAsync(int id, UpdateEncounterMappingModel model)
+    public async Task<EncounterMappingModel> UpdateByIdAsync(int id, UpdateEncounterMappingModel model, CancellationToken cancellationToken = default)
     {
-        var entity = await _database.EncounterMappingRepository.GetAsync(id);
+        var entity = await _database.EncounterMappingRepository.GetAsync(id, cancellationToken);
         if (entity == null)
             throw new KeyNotFoundException($"EncounterMapping with Id {id} not found.");
 
@@ -88,12 +88,12 @@ public class EncounterMappingManager : IEncounterMappingManager
         if (model.OrganizationLocationMappingIds != null)
         {
             // Simple sync: remove existing and add new
-            var existingLocations = await _database.EncounterLocationRepository.FindAsync(l => l.EncounterMappingId == id);
+            var existingLocations = await _database.EncounterLocationRepository.FindAsync(l => l.EncounterMappingId == id, cancellationToken);
             foreach (var loc in existingLocations)
             {
                 _database.EncounterLocationRepository.Remove(loc);
             }
-            await _database.SaveChangesAsync(); // Save removal before adding new to avoid identity issues or constraint conflicts if re-adding same IDs
+            await _database.SaveChangesAsync(cancellationToken); // Save removal before adding new to avoid identity issues or constraint conflicts if re-adding same IDs
 
             foreach (var locId in model.OrganizationLocationMappingIds)
             {
@@ -108,20 +108,20 @@ public class EncounterMappingManager : IEncounterMappingManager
 
         entity.ModifiedDate = DateTime.UtcNow;
         _database.EncounterMappingRepository.Update(entity);
-        await _database.SaveChangesAsync();
+        await _database.SaveChangesAsync(cancellationToken);
 
         return ProjectToModel(entity);
     }
 
-    public async Task<EncounterMappingModel> UpdateByFacilityIdAndEncounterIdAsync(string facilityId, string encounterId, UpdateEncounterMappingModel model)
+    public async Task<EncounterMappingModel> UpdateByFacilityIdAndEncounterIdAsync(string facilityId, string encounterId, UpdateEncounterMappingModel model, CancellationToken cancellationToken = default)
     {
         var entity = await _database.EncounterMappingRepository
-            .FirstOrDefaultAsync(m => m.FacilityId == facilityId && m.EncounterId == encounterId);
+            .FirstOrDefaultAsync(m => m.FacilityId == facilityId && m.EncounterId == encounterId, cancellationToken);
 
         if (entity == null)
             throw new KeyNotFoundException($"No mapping found for FacilityId {facilityId} and EncounterId {encounterId}");
 
-        return await UpdateByIdAsync(entity.EncounterMappingId, model);
+        return await UpdateByIdAsync(entity.EncounterMappingId, model, cancellationToken);
     }
 
     public async Task<int> RecomputeMappedToOrgForLocationMappingAsync(
@@ -318,15 +318,15 @@ public class EncounterMappingManager : IEncounterMappingManager
             PatientId = entity.PatientId,
             EncounterId = entity.EncounterId,
             MappedToOrg = entity.MappedToOrg,
-            CreateDate = entity.CreateDate,
-            ModifiedDate = entity.ModifiedDate,
+            CreateDate = DateTime.SpecifyKind(entity.CreateDate, DateTimeKind.Utc),
+            ModifiedDate = DateTime.SpecifyKind(entity.ModifiedDate, DateTimeKind.Utc),
             EncounterLocations = entity.EncounterLocations?.Select(l => new EncounterLocationModel
             {
                 EncounterLocationId = l.EncounterLocationId,
                 EncounterMappingId = l.EncounterMappingId,
                 OrganizationLocationMappingId = l.OrganizationLocationMappingId,
-                CreateDate = l.CreateDate,
-                ModifiedDate = l.ModifiedDate
+                CreateDate = DateTime.SpecifyKind(l.CreateDate, DateTimeKind.Utc),
+                ModifiedDate = DateTime.SpecifyKind(l.ModifiedDate, DateTimeKind.Utc)
             }).ToList() ?? new List<EncounterLocationModel>()
         };
     }

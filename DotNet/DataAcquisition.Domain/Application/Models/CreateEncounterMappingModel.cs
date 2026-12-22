@@ -6,14 +6,14 @@ namespace LantanaGroup.Link.DataAcquisition.Domain.Application.Models;
 [ExcludeFromCodeCoverage]
 public class CreateEncounterMappingModel
 {
-    [Required(AllowEmptyStrings = false)]
-    public required string FacilityId { get; set; }
+    [Required(ErrorMessage = "Facility ID is required.")]
+    public string FacilityId { get; set; } = string.Empty;
 
-    [Required(AllowEmptyStrings = false)]
-    public required string PatientId { get; set; }
+    [Required(ErrorMessage = "Patient ID is required.")]
+    public string PatientId { get; set; } = string.Empty;
 
-    [Required(AllowEmptyStrings = false)] 
-    public required string EncounterId { get; set; }
+    [Required(ErrorMessage = "Encounter ID is required.")]
+    public string EncounterId { get; set; } = string.Empty;
     
     public bool MappedToOrg { get; set; }
     public List<int>? OrganizationLocationMappingIds { get; set; }
