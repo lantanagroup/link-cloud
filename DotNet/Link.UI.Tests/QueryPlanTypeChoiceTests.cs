@@ -119,4 +119,35 @@ public class QueryPlanTypeChoiceTests
         js.Should().Contain("select.setAttribute(\"data-swapping\", \"1\")");
         js.Should().Contain("select.removeAttribute(\"data-swapping\")");
     }
+
+    [Fact]
+    public void Facility_save_button_is_disabled_while_a_query_plan_type_swap_is_in_flight()
+    {
+        var js = Script();
+        js.Should().Contain("function planTypeSwapPending()");
+        js.Should().Contain("button.disabled = !dirty || saving || planTypeSwapPending();");
+    }
+
+    [Fact]
+    public void Save_all_does_not_submit_while_a_query_plan_type_swap_is_in_flight()
+    {
+        var js = Script();
+        var start = js.IndexOf("function saveAll()", StringComparison.Ordinal);
+        start.Should().BeGreaterThan(-1);
+        js.Substring(start, 200).Should().Contain("if (saving || planTypeSwapPending() || !isDirty()) return;");
+    }
+
+    [Fact]
+    public void In_flight_type_swap_state_is_cleared_after_success_and_failure()
+    {
+        var js = Script();
+        var start = js.IndexOf("function wirePlanSelect(", StringComparison.Ordinal);
+        start.Should().BeGreaterThan(-1);
+        var body = js.Substring(start, 2600);
+        var fin = body.IndexOf("}).finally(function () {", StringComparison.Ordinal);
+        fin.Should().BeGreaterThan(-1);
+        var after = body.Substring(fin, 400);
+        after.Should().Contain("select.removeAttribute(\"data-swapping\");");
+        after.Should().Contain("refreshFlag();");
+    }
 }

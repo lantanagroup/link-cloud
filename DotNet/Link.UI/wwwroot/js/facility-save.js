@@ -116,6 +116,10 @@
         return !!editor.querySelector("[data-facility-dirty='true'], [data-facility-force='true']");
     }
 
+    function planTypeSwapPending() {
+        return !!document.querySelector("#queryPlanType[data-swapping='1']");
+    }
+
     function refreshFlag() {
         var flag = document.getElementById("facilityDirtyFlag");
         var button = document.getElementById("facilitySaveButton");
@@ -124,7 +128,7 @@
             flag.textContent = dirty ? "Unsaved changes" : "No unsaved changes";
             flag.classList.toggle("lu-dirty", dirty);
         }
-        if (button) button.disabled = !dirty || saving;
+        if (button) button.disabled = !dirty || saving || planTypeSwapPending();
     }
 
     function markDirty(form) {
@@ -822,12 +826,17 @@
             var previous = select.getAttribute("data-current");
             var go = function () {
                 select.setAttribute("data-swapping", "1");
+                refreshFlag();
                 var url = new URL(window.location.href);
                 url.searchParams.set("planType", next);
                 swapItem(url.toString(), item.id).then(function (ok) {
-                    select.removeAttribute("data-swapping");
                     if (!ok && select.isConnected) select.value = previous;
                     else select.setAttribute("data-current", next);
+                }).finally(function () {
+                    // Clear the in-flight state after both successful and failed swaps, then
+                    // restore the Save button to its normal dirty/saving state.
+                    select.removeAttribute("data-swapping");
+                    refreshFlag();
                 });
             };
             // A new plan is armed for saving as soon as it opens. Until something in it
@@ -1008,7 +1017,7 @@
     }
 
     function saveAll() {
-        if (saving || !isDirty()) return;
+        if (saving || planTypeSwapPending() || !isDirty()) return;
         saving = true;
         refreshFlag();
         showResults([]);
