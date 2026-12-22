@@ -124,8 +124,9 @@ The publisher retries, then counts the event on `audit_publish_failed` and logs 
 between the commit and the publish loses the event too, because the redelivered reply changes nothing and so
 owes nothing. See [auditing-known-limits.md](auditing-known-limits.md).
 
-Report's cleanup record still holds everything a lost event would have said: who started the cleanup, the
-mode, the cutoff, and each participant's result, count and error for each report.
+Report's cleanup record still holds who started the cleanup, the mode, the cutoff, and each participant's
+latest result, count and error for each report. It is not a history. A later reply replaces a result, so the
+record cannot give back a lost event about a failure that a participant has since completed.
 
 The events go out one at a time, and the publisher waits up to `AuditPublishOptions.ResponseTimeout` (3 seconds
 by default) for each. The reply that settles every report in a cleanup therefore holds its Kafka consumer

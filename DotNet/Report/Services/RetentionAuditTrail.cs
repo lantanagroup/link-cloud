@@ -16,7 +16,8 @@ namespace LantanaGroup.Link.Report.Services;
 /// publisher retries, then counts and logs an event it could not deliver; this class does the same for a
 /// publisher that fails outright, and never throws. Until the transactional outbox replaces the publisher, an
 /// event can therefore be lost, as it can for any other audited change. Report's cleanup record still holds
-/// everything the event would have said.
+/// each participant's latest result, but it is not a history: a result that a later reply replaced is gone
+/// with the lost event.
 /// </para>
 /// <para>
 /// The events go out one at a time. The publisher is scoped to the unit of work, and its outbox replacement
@@ -72,8 +73,8 @@ public class RetentionAuditTrail : IRetentionAuditTrail
                     "Audit event for {Action} {Resource} {ResourceId} of retention cleanup {RetentionCleanupId} " +
                     "was not published and the publisher failed outright; the change it describes is already " +
                     "committed.",
-                    auditEvent.Action,
-                    auditEvent.Resource,
+                    auditEvent.Action.SanitizeForLog(),
+                    auditEvent.Resource.SanitizeForLog(),
                     auditEvent.ResourceId.SanitizeForLog(),
                     auditEvent.CorrelationId.SanitizeForLog());
             }
