@@ -108,6 +108,7 @@ export class ViewReportComponent implements OnInit {
   queryAnalysisLoadFailed = false;
   queryAnalysisErrorDetail = '';
   private queryAnalysisSubscription?: Subscription;
+  private reportEntriesSubscription?: Subscription;
 
   // Add summary data for donut charts
   reportEntrySummary: IReportEntrySummary | undefined;
@@ -203,6 +204,7 @@ export class ViewReportComponent implements OnInit {
 
   ngOnDestroy(): void {
     this.queryAnalysisSubscription?.unsubscribe();
+    this.reportEntriesSubscription?.unsubscribe();
   }
 
   loadReportSchedule(): void {
@@ -225,6 +227,8 @@ export class ViewReportComponent implements OnInit {
   }
 
   loadReportEntries(): void {
+    // Only the latest request may fill the table, so an earlier one still running is canceled.
+    this.reportEntriesSubscription?.unsubscribe();
     this.loadingService.show();
 
     // Build filter parameters
@@ -242,7 +246,7 @@ export class ViewReportComponent implements OnInit {
       ? this.selectedMeasureFilter
       : undefined;
 
-    this.reportService.searchReportEntries(
+    this.reportEntriesSubscription = this.reportService.searchReportEntries(
       this.facilityId,
       patientId,
       reportScheduleId,

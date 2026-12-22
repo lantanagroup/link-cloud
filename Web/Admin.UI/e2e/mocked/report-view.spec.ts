@@ -198,22 +198,34 @@ for (const [header, field] of [
 ]) {
   test(`sorting by ${header} asks the API for ${field} and returns to the first page`, async ({ page, api }) => {
     mockReportView(api, 'None', [patientEntry]);
-    api.mock('GET /api/entries/search', {
-      records: [patientEntry],
-      metadata: { pageSize: 10, pageNumber: 2, totalCount: 15, totalPages: 2 },
-    });
+    // Answers with the page that was asked for, as the API does, so the paginator shows the page it was sent to.
+    api.mock('GET /api/entries/search', route => route.fulfill({
+      json: {
+        records: [patientEntry],
+        metadata: {
+          pageSize: 10,
+          pageNumber: Number(new URL(route.request().url()).searchParams.get('pageNumber')),
+          totalCount: 15,
+          totalPages: 2,
+        },
+      },
+    }));
     const lastQuery = (): URLSearchParams => {
       const calls = api.callsTo('GET', '/api/entries/search');
       expect(calls.length, 'expected at least one search request').toBeGreaterThan(0);
       return new URL(calls[calls.length - 1].url).searchParams;
     };
+    const rangeLabel = page.locator('.mat-mdc-paginator-range-label');
     await page.goto(path);
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await expect(rangeLabel).toHaveText('11 – 15 of 15');
     const sortButton = page.getByRole('columnheader').getByRole('button', { name: header, exact: true });
 
     await sortButton.click();
     await expect.poll(() => lastQuery().get('sortOrder')).toBe('0');
     expect(lastQuery().get('sortBy')).toBe(field);
     expect(lastQuery().get('pageNumber'), 'sorting resets paging').toBe('1');
+    await expect(rangeLabel, 'the paginator is back on the first page').toHaveText('1 – 10 of 15');
 
     await sortButton.click();
     await expect.poll(() => lastQuery().get('sortOrder')).toBe('1');
