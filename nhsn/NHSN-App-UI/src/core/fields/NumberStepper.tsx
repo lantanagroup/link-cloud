@@ -1,10 +1,10 @@
 import {useId} from 'react';
-import {MistFormLabel, REQUIRED} from '@nhsn/nhsn-react-core';
-import {FieldWrapper} from '@progress/kendo-react-form';
+import type {ReactNode} from 'react';
 import {NumericTextBox} from '@progress/kendo-react-inputs';
-import {Error as KendoError, Hint} from '@progress/kendo-react-labels';
-import {LuMinus, LuPlus} from 'react-icons/lu';
-import {describedBy} from './fieldProps';
+import {Button} from './Button';
+import {FieldFrame, fieldDescribedBy} from './layout';
+import type {FieldNote} from '../shared/appConstants';
+import {BUTTON_KIND, ICON_NAME, STEPPER_NUMBER_FORMAT} from '../shared/appConstants';
 
 export interface NumberStepperProps {
   /** Already translated. */
@@ -13,88 +13,79 @@ export interface NumberStepperProps {
   value: number | '';
   onChange: (value: number | '') => void;
   onBlur?: () => void;
-  min?: number;
-  max?: number;
+  min: number;
+  max: number;
   step?: number;
   /** Already translated, for example "minutes". */
   unit?: string;
-  required?: boolean;
   /** Already translated accessible name for the − button, for example "Decrease Max Concurrent Requests". */
   decreaseLabel: string;
   /** Already translated accessible name for the + button. */
   increaseLabel: string;
-  error?: string;
+  required?: boolean;
   hint?: string;
-  width?: string | number;
+  /** Already resolved by the caller, which owns validation timing. */
+  error?: string;
+  note?: FieldNote;
+  /** A Tooltip shown beside the label. */
+  info?: ReactNode;
 }
 
+/** The design's stepper: − and + either side of a whole-number Kendo NumericTextBox. */
 export function NumberStepper({
   label,
   value,
   onChange,
   onBlur,
-  min = 1,
-  max = 8,
+  min,
+  max,
   step = 1,
   unit,
-  required = true,
   decreaseLabel,
   increaseLabel,
-  error,
+  required = true,
   hint,
-  width = '100%'
+  error,
+  note,
+  info
 }: NumberStepperProps) {
   const id = useId();
-  const errorId = `${id}_error`;
-  const hintId = `${id}_hint`;
   const hasValue = value !== '';
-  const atMin = hasValue && value <= min;
-  const atMax = hasValue && value >= max;
-  const showHint = Boolean(hint) && !error;
 
   return (
-    <div className="nhsn-link__ds-field nhsn-link__ds-field--tight nhsn-link__ds-core-field" style={{width}}>
-      <FieldWrapper>
-        <MistFormLabel editorId={id} editorValid={!error} required={required ? REQUIRED.YES : REQUIRED.NO}>
-          {label}
-        </MistFormLabel>
-        <div className={`nhsn-link__ds-stepper${error ? ' nhsn-link__ds-stepper--error' : ''}`}>
-          <button
-            type="button"
-            className="nhsn-link__ds-stepper-button"
-            aria-label={decreaseLabel}
-            disabled={atMin}
-            onClick={() => onChange(hasValue ? Math.max(min, value - step) : min)}>
-            <LuMinus size={18} aria-hidden="true" focusable="false" />
-          </button>
-          <NumericTextBox
-            id={id}
-            className="nhsn-link__ds-core-stepper-input"
-            value={hasValue ? value : null}
-            min={min}
-            max={max}
-            step={step}
-            format="n0"
-            spinners={false}
-            valid={!error}
-            required={required}
-            ariaDescribedBy={describedBy(showHint && hintId, Boolean(error) && errorId)}
-            onChange={event => onChange(event.value === null ? '' : Math.trunc(event.value))}
-            onBlur={() => onBlur?.()}
-          />
-          {unit && <span className="nhsn-link__ds-stepper-unit">{unit}</span>}
-          <button
-            type="button"
-            className="nhsn-link__ds-stepper-button"
-            aria-label={increaseLabel}
-            disabled={atMax}
-            onClick={() => onChange(hasValue ? Math.min(max, value + step) : min)}>
-            <LuPlus size={18} aria-hidden="true" focusable="false" />
-          </button>
-        </div>
-        {showHint && <Hint id={hintId}>{hint}</Hint>}
-        {error && <KendoError id={errorId}>{error}</KendoError>}
-      </FieldWrapper>
-    </div>
+    <FieldFrame id={id} label={label} required={required} info={info} hint={hint} error={error} note={note}>
+      <div className={error ? 'nhsn-link__ds-stepper nhsn-link__ds-stepper--error' : 'nhsn-link__ds-stepper'}>
+        <Button
+          kind={BUTTON_KIND.ICON}
+          icon={ICON_NAME.MINUS}
+          label={decreaseLabel}
+          disabled={hasValue && value <= min}
+          onClick={() => onChange(hasValue ? Math.max(min, value - step) : min)}
+        />
+        <NumericTextBox
+          id={id}
+          className="nhsn-link__ds-stepper-input"
+          value={hasValue ? value : null}
+          min={min}
+          max={max}
+          step={step}
+          format={STEPPER_NUMBER_FORMAT}
+          spinners={false}
+          required={required}
+          valid={!error}
+          ariaDescribedBy={fieldDescribedBy(id, {hint, error, note})}
+          onChange={event => onChange(event.value === null ? '' : Math.trunc(event.value))}
+          onBlur={() => onBlur?.()}
+        />
+        {unit && <span className="nhsn-link__ds-stepper-unit">{unit}</span>}
+        <Button
+          kind={BUTTON_KIND.ICON}
+          icon={ICON_NAME.PLUS}
+          label={increaseLabel}
+          disabled={hasValue && value >= max}
+          onClick={() => onChange(hasValue ? Math.min(max, value + step) : min)}
+        />
+      </div>
+    </FieldFrame>
   );
 }

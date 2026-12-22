@@ -1,0 +1,42 @@
+import {render, screen, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {describe, expect, it, vi} from 'vitest';
+import {Select} from './Select';
+
+const ZONES = [
+  {value: 'America/New_York', label: 'America/New York'},
+  {value: 'America/Chicago', label: 'America/Chicago'},
+  {value: 'America/Denver', label: 'America/Denver'}
+];
+
+describe('Select', () => {
+  it('is named by its label and shows the chosen option', () => {
+    render(<Select label="Facility time zone" options={ZONES} value="America/Chicago" onChange={vi.fn()} />);
+    const select = screen.getByRole('combobox', {name: 'Facility time zone'});
+    expect(select.textContent).toContain('America/Chicago');
+  });
+
+  it('opens its list inside the field and reports the choice', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const {container} = render(<Select label="Facility time zone" options={ZONES} value="" placeholder="Choose a time zone…" onChange={onChange} />);
+
+    await user.click(screen.getByRole('combobox', {name: 'Facility time zone'}));
+    const listbox = await screen.findByRole('listbox');
+    expect(container.contains(listbox)).toBe(true);
+    await user.click(within(listbox).getByText('America/Denver'));
+    expect(onChange).toHaveBeenLastCalledWith('America/Denver');
+  });
+
+  it('filters as you type when searchable', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Select label="Location code" options={ZONES} value="" searchable onChange={onChange} />);
+
+    await user.type(screen.getByRole('combobox', {name: 'Location code'}), 'den');
+    const listbox = await screen.findByRole('listbox');
+    expect(within(listbox).queryByText('America/Chicago')).toBeNull();
+    await user.click(within(listbox).getByText('America/Denver'));
+    expect(onChange).toHaveBeenLastCalledWith('America/Denver');
+  });
+});

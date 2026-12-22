@@ -1,29 +1,26 @@
 import {useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {LuCircleHelp} from 'react-icons/lu';
-import {Button, Dialog, Drawer, Link, SupportTag} from '../../../fields';
+import {Accordion, Button, Chip, Dialog, Link} from '../../../fields';
 import {ROUTE_ID} from '../../../routing/constants';
 import {useRouter} from '../../../routing/RouterProvider';
 import {
+  CHIP_TONE,
   DIALOG_PLACEMENT,
-  HELP_TABS,
   WELCOME_EXPECT_TOPICS,
   WELCOME_EXPERT_KINDS,
   WELCOME_TEAM_TOPICS
 } from '../../../shared/appConstants';
-import type {HelpTab} from '../../../shared/types';
+import type {IconName} from '../../../fields';
+import type {SupportKind} from '../../../shared/appConstants';
 import './WelcomeStep.css';
 
 const HELP_FAQ_COUNT = 5;
 const EXPERT_ICON_SIZE = 16;
 
-type TeamTopic = (typeof WELCOME_TEAM_TOPICS)[number];
-
-/** Each Learn more chip opens the help drawer on the tab that covers its topic. */
-const TOPIC_TAB: Record<TeamTopic, HelpTab> = {
-  worksheets: 'worksheets',
-  experts: 'faqs',
-  faq: 'faqs'
+const EXPERT_ICON: Record<SupportKind, IconName> = {
+  mapping: 'expertMapping',
+  it: 'expertItEhr',
+  clinical: 'expertQuality'
 };
 
 /** The flow's landing screen, on `/welcome`. */
@@ -32,17 +29,12 @@ export function WelcomeStep() {
   const {navigate} = useRouter();
   const headingId = useId();
   const [helpOpen, setHelpOpen] = useState(false);
-  const [helpTab, setHelpTab] = useState<HelpTab>('faqs');
 
-  const openHelp = (tab: HelpTab) => {
-    setHelpTab(tab);
-    setHelpOpen(true);
-  };
+  const openHelp = () => setHelpOpen(true);
 
-  const tabs = HELP_TABS.map(tab => t(`help.tabs.${tab}`));
   const faqs = Array.from({length: HELP_FAQ_COUNT}, (_, index) => ({
-    q: t(`help.faqs.${index + 1}.q`),
-    a: t(`help.faqs.${index + 1}.a`)
+    title: t(`help.faqs.${index + 1}.q`),
+    content: <p>{t(`help.faqs.${index + 1}.a`)}</p>
   }));
 
   return (
@@ -51,13 +43,12 @@ export function WelcomeStep() {
         <div className="nhsn-link__welcome-title-row">
           <h1 id={headingId}>{t('welcome.title')}</h1>
           <Button
-            kind="text"
             variant="tertiary"
             size="sm"
-            iconLeft={LuCircleHelp}
+            iconLeft="help"
             iconRight={null}
             label={t('help.label')}
-            onClick={() => openHelp('faqs')}
+            onClick={openHelp}
           />
         </div>
 
@@ -87,18 +78,14 @@ export function WelcomeStep() {
                     <ul className="nhsn-link__welcome-experts">
                       {WELCOME_EXPERT_KINDS.map(kind => (
                         <li key={kind}>
-                          <SupportTag kind={kind} iconSize={EXPERT_ICON_SIZE} label={t(`welcome.experts.${kind}`)} />
+                          <Chip tone={CHIP_TONE.PLAIN} icon={EXPERT_ICON[kind]} iconSize={EXPERT_ICON_SIZE} label={t(`welcome.experts.${kind}`)} />
                         </li>
                       ))}
                     </ul>
                   )}
                   <div className="nhsn-link__welcome-more">
-                    <Link
-                      prefix={t('welcome.learnMore')}
-                      label={link}
-                      ariaLabel={t('welcome.learnMoreAbout', {topic: link})}
-                      onClick={() => openHelp(TOPIC_TAB[topic])}
-                    />
+                    <span className="nhsn-link__welcome-more-label">{t('welcome.learnMore')}</span>
+                    <Link label={link} onClick={openHelp} />
                   </div>
                 </section>
               );
@@ -120,16 +107,7 @@ export function WelcomeStep() {
         closeLabel={t('common:actions.close')}
         placement={DIALOG_PLACEMENT.SIDE}
         onClose={() => setHelpOpen(false)}>
-        <Drawer
-          inline
-          height="100%"
-          ariaLabel={t('help.region')}
-          tabs={tabs}
-          activeTab={tabs[HELP_TABS.indexOf(helpTab)]}
-          onTabChange={tab => setHelpTab(HELP_TABS[tabs.indexOf(tab)] ?? 'faqs')}
-          faqs={faqs}>
-          {helpTab !== 'faqs' && <p>{t('help.comingSoon')}</p>}
-        </Drawer>
+        <Accordion items={faqs} />
       </Dialog>
     </div>
   );

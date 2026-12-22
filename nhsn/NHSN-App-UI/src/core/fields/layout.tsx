@@ -1,136 +1,165 @@
-import React from 'react';
-import {useTranslation} from 'react-i18next';
+import type {ReactNode} from 'react';
+import {FieldWrapper} from '@progress/kendo-react-form';
+import {Error as KendoError, Hint, Label} from '@progress/kendo-react-labels';
+import {Icon} from './Icon';
+import {describedBy} from './fieldProps';
+import type {FieldNote, FieldNoteTone} from '../shared/appConstants';
 import {
-  FormSection,
-  MessageContainer,
-  NHSNLoadingIndicator,
-  NoData,
-  PageHeader,
-  RequiredFieldNotice,
-  TbAsterisk
-} from '@nhsn/nhsn-react-core';
+  FIELD_ID_SUFFIX,
+  FIELD_NOTE_ICON_SIZE,
+  FIELD_NOTE_TONE_CLASS,
+  FIELD_NOTE_TONE_ICON,
+  ICON_NAME
+} from '../shared/appConstants';
 
-export interface StepActionsProps {
-  children: React.ReactNode;
-  saving?: boolean;
-}
-
-/** The Back/Continue row every step ends with. */
-export function StepActions({children, saving}: StepActionsProps) {
+/** The design's required asterisk after a label or legend. Hidden from screen readers, which hear `required` on the control. */
+export function RequiredMark() {
   return (
-    <div className="nhsn-link__step-actions" aria-busy={saving || undefined}>
-      {children}
-    </div>
+    <span className="nhsn-link__ds-required" aria-hidden="true">
+      *
+    </span>
   );
 }
 
-export interface InlineSpinnerProps {
-  /** Already translated. Announced while the action is running. */
+export interface FieldMessageProps {
+  /** `null` is an error. */
+  tone: FieldNoteTone | null;
+  /** Already translated. */
+  text: string;
+}
+
+/** The icon and text under a field: an error, or a note such as "Located · 18 patients". */
+export function FieldMessage({tone, text}: FieldMessageProps) {
+  return (
+    <span className={`nhsn-link__ds-field-message ${tone ? FIELD_NOTE_TONE_CLASS[tone] : 'nhsn-link__ds-field-message--error'}`}>
+      <Icon name={tone ? FIELD_NOTE_TONE_ICON[tone] : ICON_NAME.ALERT} size={FIELD_NOTE_ICON_SIZE} />
+      <span>{text}</span>
+    </span>
+  );
+}
+
+export interface FieldErrorProps {
+  /** The id the control's `aria-describedby` points at. */
+  id: string;
+  /** Already resolved by the caller. */
+  text: string;
+  className: string;
+}
+
+/** A control's error in the Kendo `Error` markup, as the package's fields show it. */
+export function FieldError({id, text, className}: FieldErrorProps) {
+  return (
+    <KendoError id={id} className={className}>
+      <FieldMessage tone={null} text={text} />
+    </KendoError>
+  );
+}
+
+export interface FieldFrameProps {
+  /** The control's id; the label, hint and message ids are built from it. */
+  id: string;
+  /** Already translated. */
   label: string;
-}
-
-/** Small inline "action running" affordance - distinct from the full-panel `NHSNLoadingIndicator`. */
-export function InlineSpinner({label}: InlineSpinnerProps) {
-  return (
-    <span className="nhsn-link__inline-spinner" role="status">
-      <span className="nhsn-link__inline-spinner-dial" aria-hidden="true" />
-      <span className="nhsn-link__inline-spinner-label">{label}</span>
-    </span>
-  );
+  required: boolean;
+  /** Keeps the label for screen readers only, for a field in a row that shares one heading. */
+  hideLabel?: boolean;
+  /** A Tooltip shown beside the label. */
+  info?: ReactNode;
+  hint?: string;
+  error?: string;
+  note?: FieldNote;
+  /** Under the message, for a counter or the actions of a multi-line field. */
+  footer?: ReactNode;
+  children: ReactNode;
 }
 
 /**
- * Required-field marker for a hand-rolled label - a group heading or custom
- * field (ChipMultiSelect, PatientSelection's patient-id picker, a step's own
- * label) that isn't one Kendo field's own label, so it never goes through
- * MistFormLabel (which renders this same icon automatically whenever a Kendo
- * field is `required`). The single place `size`/`strokeWidth` are set for
- * every hand-rolled marker in the app, so they stay in lockstep with each
- * other without each call site repeating the numbers.
+ * The label, hint and message around one control, in the package's Kendo markup
+ * (`FieldWrapper`, `Label`, `Hint`, `Error`). The package's `MistFormLabel` is not
+ * used because its red Tabler asterisk is not the design's required mark.
  */
-export function RequiredAsterisk() {
-  return <TbAsterisk aria-hidden="true" className="nhsn-link__required-asterisk" color="red" size={8} strokeWidth={3} />;
-}
-
-export function NewTabAnnouncement({id}: {id?: string}) {
-  const {t} = useTranslation('common');
+export function FieldFrame({id, label, required, hideLabel = false, info, hint, error, note, footer, children}: FieldFrameProps) {
   return (
-    <span id={id} className="nhsn-link__visually-hidden">
-      {' '}
-      {t('a11y.opensInNewTab')}
-    </span>
-  );
-}
-
-// NVDA tries to pronounce these as words instead of spelling them out ("sloc",
-// "poi" like the food). Extend this map if another short-form starts doing
-// the same thing.
-const ACRONYM_SPELLINGS: Record<string, string> = {
-  HSLOC: 'H S L O C',
-  POI: 'P O I',
-  EHR: 'E H R'
-};
-const ACRONYM_PATTERN = new RegExp(`\\b(${Object.keys(ACRONYM_SPELLINGS).join('|')})\\b`, 'g');
-
-/**
- * Wraps any HSLOC/POI in already-translated text so it's spelled out letter
- * by letter instead of mispronounced as a word, leaving the visible text
- * exactly as translated.
- */
-export function AcronymText({children}: {children: string}) {
-  return (
-    <>
-      {children.split(ACRONYM_PATTERN).map((part, index) =>
-        ACRONYM_SPELLINGS[part] ? (
-          <React.Fragment key={index}>
-            <span aria-hidden="true">{part}</span>
-            <span className="nhsn-link__visually-hidden">{ACRONYM_SPELLINGS[part]}</span>
-          </React.Fragment>
-        ) : (
-          part
+    <FieldWrapper className="nhsn-link__ds-field">
+      <div className={hideLabel ? 'nhsn-link__visually-hidden' : 'nhsn-link__ds-field-label-row'}>
+        <Label id={`${id}${FIELD_ID_SUFFIX.LABEL}`} editorId={id} editorValid={!error} className="nhsn-link__ds-field-label">
+          {label}
+          {required && <RequiredMark />}
+        </Label>
+        {info}
+      </div>
+      {hint && (
+        <Hint id={`${id}${FIELD_ID_SUFFIX.HINT}`} className="nhsn-link__ds-field-hint">
+          {hint}
+        </Hint>
+      )}
+      {children}
+      {error ? (
+        <FieldError id={`${id}${FIELD_ID_SUFFIX.MESSAGE}`} text={error} className="nhsn-link__ds-field-error" />
+      ) : (
+        note && (
+          <div id={`${id}${FIELD_ID_SUFFIX.MESSAGE}`}>
+            <FieldMessage tone={note.tone} text={note.text} />
+          </div>
         )
       )}
-    </>
+      {footer}
+    </FieldWrapper>
   );
 }
 
-export function acronymTitle(node: React.ReactNode): string {
-  return node as unknown as string;
+/** The `aria-describedby` for a control framed by `FieldFrame`, plus any ids of its own. */
+export function fieldDescribedBy(
+  id: string,
+  {hint, error, note}: Pick<FieldFrameProps, 'hint' | 'error' | 'note'>,
+  ...extra: Array<string | false | undefined>
+): string | undefined {
+  return describedBy(hint && `${id}${FIELD_ID_SUFFIX.HINT}`, Boolean(error || note) && `${id}${FIELD_ID_SUFFIX.MESSAGE}`, ...extra);
 }
 
-export function acronymLabel(text: string): string {
-  return text.replace(ACRONYM_PATTERN, match => ACRONYM_SPELLINGS[match] ?? match);
+export interface GroupFrameProps {
+  /** Built with `useId`; the hint and message ids are built from it. */
+  id: string;
+  /** Already translated. Names the group. */
+  legend: string;
+  required: boolean;
+  /** A Tooltip shown beside the legend. */
+  info?: ReactNode;
+  hint?: string;
+  error?: string;
+  note?: FieldNote;
+  children: ReactNode;
 }
 
-export function HeadingPause({children}: {children: React.ReactNode}) {
+/** A fieldset and legend around a set of options (radios, chips), with the same hint and message as `FieldFrame`. */
+export function GroupFrame({id, legend, required, info, hint, error, note, children}: GroupFrameProps) {
+  const hintId = `${id}${FIELD_ID_SUFFIX.HINT}`;
+  const messageId = `${id}${FIELD_ID_SUFFIX.MESSAGE}`;
+  const message = error ? {tone: null, text: error} : note;
+
   return (
-    <>
+    <fieldset
+      className="nhsn-link__ds-field"
+      aria-invalid={Boolean(error) || undefined}
+      aria-describedby={describedBy(Boolean(hint) && hintId, Boolean(message) && messageId)}>
+      <legend className="nhsn-link__ds-field-label-row">
+        <span className="nhsn-link__ds-field-label">
+          {legend}
+          {required && <RequiredMark />}
+        </span>
+        {info}
+      </legend>
+      {hint && (
+        <p id={hintId} className="nhsn-link__ds-field-hint">
+          {hint}
+        </p>
+      )}
       {children}
-      <span className="nhsn-link__visually-hidden">.</span>
-    </>
+      {message && (
+        <div id={messageId}>
+          <FieldMessage tone={message.tone} text={message.text} />
+        </div>
+      )}
+    </fieldset>
   );
 }
-
-export interface SidePanelLayoutProps {
-  children: React.ReactNode;
-}
-
-/**
- * Places a step's main content beside an optional SidePanel. Pass the step's
- * card as the first child and, conditionally, a SidePanel as the second -
- * omit the SidePanel entirely when there's nothing to preview yet.
- */
-export function SidePanelLayout({children}: SidePanelLayoutProps) {
-  return <div className="nhsn-link__side-panel-layout">{children}</div>;
-}
-
-export interface SidePanelProps {
-  children: React.ReactNode;
-}
-
-/** The blue-bordered detail/results panel that docks beside a step's main card. */
-export function SidePanel({children}: SidePanelProps) {
-  return <aside className="nhsn-link__side-panel">{children}</aside>;
-}
-
-export {FormSection, MessageContainer, NHSNLoadingIndicator, NoData, PageHeader, RequiredFieldNotice};

@@ -1,11 +1,16 @@
 import {useEffect, useId, useRef} from 'react';
 import type {KeyboardEvent, ReactNode} from 'react';
 import {Button} from './Button';
-import {DIALOG_FOCUSABLE, DIALOG_PLACEMENT_CLASS, ICON_NAME} from './fieldConstants';
-import {BUTTON_SIZE, BUTTON_VARIANT, DIALOG_PLACEMENT, KEYBOARD_KEY} from '../shared/appConstants';
-import '../nhsn-tokens.css';
-
-export type DialogPlacement = (typeof DIALOG_PLACEMENT)[keyof typeof DIALOG_PLACEMENT];
+import type {DialogPlacement} from '../shared/appConstants';
+import {
+  NEW_BUTTON_SIZE,
+  NEW_BUTTON_VARIANT,
+  DIALOG_PLACEMENT,
+  DIALOG_FOCUSABLE,
+  DIALOG_PLACEMENT_CLASS,
+  ICON_NAME,
+  KEYBOARD_KEY
+} from '../shared/appConstants';
 
 /** The design's Dialog: a fixed header and footer around a body that scrolls on its own. */
 export interface DialogProps {
@@ -93,8 +98,8 @@ export function Dialog({
           </h2>
           <Button
             label={closeLabel}
-            variant={BUTTON_VARIANT.TERTIARY}
-            size={BUTTON_SIZE.SM}
+            variant={NEW_BUTTON_VARIANT.TERTIARY}
+            size={NEW_BUTTON_SIZE.SM}
             iconLeft={ICON_NAME.CLOSE}
             iconRight={null}
             onClick={onClose}
