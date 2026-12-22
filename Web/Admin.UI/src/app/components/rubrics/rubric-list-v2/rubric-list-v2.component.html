@@ -125,6 +125,12 @@
                     <th><app-filter-menu [label]="column.label" heading="Show rubrics with" [options]="statusOptions"
                       [selected]="statusFilter" (selectedChange)="setStatusFilter($any($event))"></app-filter-menu></th>
                   }
+                  @case ('rubricOwner') {
+                    @if (ownerOptions.length) {
+                      <th><app-filter-menu [label]="column.label" heading="Show rubrics owned by" [options]="ownerOptions"
+                        [selected]="ownerFilter" (selectedChange)="setOwnerFilter($event)"></app-filter-menu></th>
+                    } @else { <th>{{ column.label }}</th> }
+                  }
                   @default {
                     @if (column.isSortable) { <ng-container *ngTemplateOutlet="sortHeader; context: { key: column.name, label: column.label }"></ng-container> }
                     @else { <th>{{ column.label }}</th> }
@@ -139,7 +145,7 @@
               <tr class="rubric-list__empty-row"><td [attr.colspan]="columns.length + 2">Loading rubrics…</td></tr>
             } @else if (!rows.length) {
               <tr class="rubric-list__empty-row"><td [attr.colspan]="columns.length + 2">
-                @if (search || statusFilter.length || dimensionFilter.length) {
+                @if (search || statusFilter.length || dimensionFilter.length || ownerFilter.length) {
                   No rubrics match. <button type="button" class="rubric-v2-link" (click)="clearAll()">Clear search and filters</button>
                 } @else if (!error) {
                   No rubrics yet.

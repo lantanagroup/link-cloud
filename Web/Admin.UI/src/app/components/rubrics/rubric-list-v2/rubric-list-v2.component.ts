@@ -3,7 +3,7 @@ import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, ViewEnca
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, RouterLink } from '@angular/router';
-import { Subscription } from 'rxjs';
+import { catchError, of, Subscription } from 'rxjs';
 
 import {
   IRubricSearchPage,
@@ -61,18 +61,24 @@ export function listColumns(settings: IRubricSettings | null | undefined): ListC
     .map(column => ({ ...column, key: column.name, width: COLUMN_WIDTHS[column.name] ?? DEFAULT_COLUMN_WIDTH }));
 }
 
+/** The columns shown when the page opens: those the service selects by default. */
+export function defaultColumns(columns: ListColumn[]): string[] {
+  return columns.filter(column => column.isDefaultSelected !== false).map(column => column.key);
+}
+
 /** A sortable column's name, which is also its sort field. */
 type SortKey = string;
 
 /** The search for one page: every filter, the paging and the sort go to the API. */
 export function searchRequest(page: number, size: number, search: string, statuses: RubricVersionStatus[],
-                              dimensions: RubricDimension[], sort: { key: SortKey; dir: 'asc' | 'desc' } | null): IRubricSearchRequest {
+                              dimensions: RubricDimension[], owners: string[], sort: { key: SortKey; dir: 'asc' | 'desc' } | null): IRubricSearchRequest {
   return {
     page: page - 1,
     size,
     search: search.trim() || undefined,
     status: statuses.length ? statuses : undefined,
     dimension: dimensions.length ? dimensions : undefined,
+    owner: owners.length ? owners : undefined,
     sort: sort ? `${sort.key},${sort.dir}` : undefined
   };
 }
@@ -124,6 +130,9 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   search = '';
   statusFilter: RubricVersionStatus[] = [];
   dimensionFilter: RubricDimension[] = [];
+  ownerFilter: string[] = [];
+  /** The owners to filter on, from the service; none when they could not be read. */
+  ownerOptions: FilterOption[] = [];
   /** Keys of the optional columns shown, in order; kept only while the page is open. */
   shownColumns: string[] = [];
   newRubricOpen = false;
@@ -142,6 +151,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
 
   private request?: Subscription;
   private settingsRequest?: Subscription;
+  private ownersRequest?: Subscription;
   private searchTimer?: ReturnType<typeof setTimeout>;
   /** Each row's ⋯ menu, built once for what it depends on, so change detection does not rebuild every menu. */
   private readonly rowMenus = new Map<string, MenuSection<RowAction>[]>();
@@ -155,10 +165,13 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     this.settingsRequest = this.rubricService.getSettings().subscribe(settings => {
       this.settings = settings;
       this.listColumns = listColumns(settings);
-      // The service gives no default visibility, so every column it lists starts shown.
-      this.defaultColumns = this.listColumns.map(column => column.key);
+      this.defaultColumns = defaultColumns(this.listColumns);
       this.shownColumns = [...this.defaultColumns];
       this.dimensionOptions = (settings?.dimensionDetails ?? []).map(d => ({ value: d.code, label: d.label }));
+      this.changeDetector.markForCheck();
+    });
+    this.ownersRequest = this.rubricService.getOwners().pipe(catchError(() => of([] as string[]))).subscribe(owners => {
+      this.ownerOptions = owners.map(owner => ({ value: owner, label: owner }));
       this.changeDetector.markForCheck();
     });
     this.load();
@@ -166,6 +179,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.settingsRequest?.unsubscribe();
+    this.ownersRequest?.unsubscribe();
     this.request?.unsubscribe();
     clearTimeout(this.searchTimer);
   }
@@ -176,7 +190,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     this.loading = true;
     this.error = null;
     this.request = this.rubricService.searchRubrics(
-      searchRequest(this.page, this.pageSize, this.search, this.statusFilter, this.dimensionFilter, this.sort))
+      searchRequest(this.page, this.pageSize, this.search, this.statusFilter, this.dimensionFilter, this.ownerFilter, this.sort))
       .subscribe({
         next: page => {
           this.rows = page.content;
@@ -265,6 +279,11 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     this.reload();
   }
 
+  setOwnerFilter(list: string[]): void {
+    this.ownerFilter = list;
+    this.reload();
+  }
+
   setStatusFilter(list: RubricVersionStatus[]): void {
     this.statusFilter = list;
     this.reload();
@@ -280,6 +299,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     this.search = '';
     this.statusFilter = [];
     this.dimensionFilter = [];
+    this.ownerFilter = [];
     this.reload();
   }
 
