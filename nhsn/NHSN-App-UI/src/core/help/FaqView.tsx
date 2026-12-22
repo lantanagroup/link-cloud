@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {LuArrowRight, LuCheck} from 'react-icons/lu';
 import {Accordion, Button} from '../fields';
-import {BUTTON_SIZE, BUTTON_VARIANT, FAQ_IDS, GUIDANCE, HELP_STEP_TASKS, I18N_NS_ONBOARDING} from '../shared/appConstants';
+import {FAQ_IDS, GUIDANCE, HELP_STEP_TASKS, I18N_NS_ONBOARDING, NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT} from '../shared/appConstants';
 import {GLOSSARY_TERMS, HELP_GUIDANCE_ICON_SIZE, HELP_STEP_CARD_ICON_SIZE, HELP_STEP_FIELD, HELP_STEPS, HELP_TEXT} from './constants';
 import {StepResources} from './StepResources';
 
@@ -92,8 +92,8 @@ export function FaqView({initialStep, onCreateTicket}: FaqViewProps) {
         <div>
           <Button
             label={t(HELP_TEXT.stillNeedHelpButton)}
-            variant={BUTTON_VARIANT.OUTLINE}
-            size={BUTTON_SIZE.SM}
+            variant={NEW_BUTTON_VARIANT.SECONDARY}
+            size={NEW_BUTTON_SIZE.SM}
             iconRight={null}
             onClick={onCreateTicket}
           />

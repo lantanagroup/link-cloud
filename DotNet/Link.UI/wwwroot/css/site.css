@@ -317,6 +317,14 @@ pre code, a > code { color: inherit; }
 .btn-au-run:disabled,
 .btn-au-execute:disabled { opacity: .45; cursor: not-allowed; }
 
+.report-download-unavailable {
+  cursor: not-allowed;
+}
+
+.report-download-unavailable .btn {
+  filter: grayscale(1);
+}
+
 .btn-au-link,
 .btn-au-link:hover,
 .btn-au-link:focus,
@@ -2914,6 +2922,39 @@ a.lu-clip {
 .au-card > .card-header .btn-au-execute:focus {
   background: rgba(255, 255, 255, .14);
   border-color: #fff;
+}
+/* Destructive buttons on the dark card header keep a solid fill, a light outline and white text
+   so the label stays readable (WCAG AA) on the near-black bar, including when disabled. */
+.au-card > .card-header .btn.btn-danger,
+.au-card > .card-header .btn.btn-outline-danger {
+  background-color: #b02a37;
+  border: 1px solid rgba(255, 255, 255, .72);
+  color: #fff;
+  box-shadow: none;
+}
+.au-card > .card-header .btn.btn-danger:hover,
+.au-card > .card-header .btn.btn-danger:focus,
+.au-card > .card-header .btn.btn-danger:active,
+.au-card > .card-header .btn.btn-outline-danger:hover,
+.au-card > .card-header .btn.btn-outline-danger:focus,
+.au-card > .card-header .btn.btn-outline-danger:active {
+  background-color: #c82333;
+  border-color: #fff;
+  color: #fff;
+}
+.au-card > .card-header .btn.btn-danger:focus-visible,
+.au-card > .card-header .btn.btn-outline-danger:focus-visible {
+  box-shadow: 0 0 0 .2rem rgba(255, 255, 255, .5);
+}
+.au-card > .card-header .btn.btn-danger:disabled,
+.au-card > .card-header .btn.btn-danger.disabled,
+.au-card > .card-header .btn.btn-outline-danger:disabled,
+.au-card > .card-header .btn.btn-outline-danger.disabled {
+  background-color: #5c1a21;
+  border-color: rgba(255, 255, 255, .45);
+  color: #fff;
+  opacity: 1;
+  box-shadow: none;
 }
 .lu-id-strip .lu-labeled-id {
   flex-direction: row;

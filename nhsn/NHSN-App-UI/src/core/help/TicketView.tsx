@@ -1,11 +1,11 @@
-import {useState} from 'react';
+import {useId, useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../api/ApiClientContext';
 import {Alert, Button, Select, TextField} from '../fields';
 import type {SelectOption} from '../fields';
 import {useNotifications} from '../notifications/NotificationProvider';
-import {BUTTON_SIZE, BUTTON_VARIANT, HELP_STEP_TASKS, I18N_NS_ONBOARDING, QUERY_KEYS} from '../shared/appConstants';
+import {HELP_STEP_TASKS, I18N_NS_ONBOARDING, NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT, QUERY_KEYS, TEXT_FIELD_TYPE} from '../shared/appConstants';
 import {
   HELP_TEXT,
   TICKET_CATEGORIES,
@@ -13,7 +13,6 @@ import {
   TICKET_DESCRIPTION_MAX,
   TICKET_DESCRIPTION_ROWS,
   TICKET_FIELD,
-  TICKET_INPUT_TYPE,
   TICKET_SUBJECT_MAX,
   TICKET_SUBMITTED_FIELD,
   TICKET_TASK_GENERAL
@@ -33,6 +32,7 @@ export function TicketView({onSubmit}: TicketViewProps) {
   const {t} = useTranslation(I18N_NS_ONBOARDING);
   const api = useApiClient();
   const {notifySuccess, notifyError} = useNotifications();
+  const notConnectedId = useId();
   const user = useQuery({queryKey: [QUERY_KEYS.USER_INFO], queryFn: () => api.getUserInfo(), staleTime: Infinity});
   const [values, setValues] = useState<TicketValues>({
     name: user.data?.name ?? '',
@@ -89,7 +89,7 @@ export function TicketView({onSubmit}: TicketViewProps) {
         <div>
           <Button
             label={t(HELP_TEXT.ticketAnother)}
-            variant={BUTTON_VARIANT.OUTLINE}
+            variant={NEW_BUTTON_VARIANT.SECONDARY}
             iconRight={null}
             onClick={() => {
               setSubmitted(undefined);
@@ -134,7 +134,7 @@ export function TicketView({onSubmit}: TicketViewProps) {
       <TextField
         label={t(HELP_TEXT.ticketEmail)}
         placeholder={t(HELP_TEXT.ticketEmailPlaceholder)}
-        type={TICKET_INPUT_TYPE.EMAIL}
+        type={TEXT_FIELD_TYPE.EMAIL}
         value={values.email}
         onChange={value => set(TICKET_FIELD.EMAIL, value)}
         onBlur={() => touch(TICKET_FIELD.EMAIL)}
@@ -159,7 +159,6 @@ export function TicketView({onSubmit}: TicketViewProps) {
         placeholder={t(HELP_TEXT.ticketSubjectPlaceholder)}
         value={values.subject}
         maxLength={TICKET_SUBJECT_MAX}
-        showCount
         onChange={value => set(TICKET_FIELD.SUBJECT, value)}
         onBlur={() => touch(TICKET_FIELD.SUBJECT)}
         error={errorFor(TICKET_FIELD.SUBJECT)}
@@ -167,11 +166,10 @@ export function TicketView({onSubmit}: TicketViewProps) {
       <TextField
         label={t(HELP_TEXT.ticketDescription)}
         placeholder={t(HELP_TEXT.ticketDescriptionPlaceholder)}
-        type={TICKET_INPUT_TYPE.TEXTAREA}
+        type={TEXT_FIELD_TYPE.MULTILINE}
         rows={TICKET_DESCRIPTION_ROWS}
         value={values.description}
         maxLength={TICKET_DESCRIPTION_MAX}
-        showCount
         onChange={value => set(TICKET_FIELD.DESCRIPTION, value)}
         onBlur={() => touch(TICKET_FIELD.DESCRIPTION)}
         error={errorFor(TICKET_FIELD.DESCRIPTION)}
@@ -179,13 +177,17 @@ export function TicketView({onSubmit}: TicketViewProps) {
       <div>
         <Button
           label={t(HELP_TEXT.ticketSubmit)}
-          size={BUTTON_SIZE.MD}
+          size={NEW_BUTTON_SIZE.MD}
           iconRight={null}
-          disabled={!onSubmit}
-          loading={sending}
-          hint={onSubmit ? undefined : t(HELP_TEXT.ticketNotConnected)}
+          disabled={!onSubmit || sending}
+          ariaDescribedBy={onSubmit ? undefined : notConnectedId}
           onClick={() => void submit()}
         />
+        {!onSubmit && (
+          <p id={notConnectedId} className="nhsn-link__help-muted">
+            {t(HELP_TEXT.ticketNotConnected)}
+          </p>
+        )}
       </div>
     </form>
   );

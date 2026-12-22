@@ -12,9 +12,7 @@
     "lint": "eslint src",
     "test:watch": "vitest",
     "test:boundary": "vitest run --config vitest.boundary.config.ts",
-    "verify": "npm run typecheck && npm run lint && npm run test",
-    "new:task": "node scripts/new-task.mjs",
-    "check:skill": "node scripts/skill-check.mjs"
+    "verify": "npm run typecheck && npm run lint && npm run test"
   },
   "dependencies": {
     "@nhsn/nhsn-react-core": "file:packages/nhsn-react-core-2.4.1.tgz",

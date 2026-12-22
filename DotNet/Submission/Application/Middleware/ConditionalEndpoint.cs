@@ -33,6 +33,14 @@ public class ConditionalEndpoint(RequestDelegate next, IConfiguration configurat
                             statusCode: StatusCodes.Status404NotFound).ExecuteAsync(context);
                         return;
                     }
+
+                    if (controllerActionDescriptor.MethodInfo.Name == nameof(SubmissionController.DownloadReportEntryFiles) && !downloadReportEnabled)
+                    {
+                        logger.LogWarning("Request to download report-entry files is rejected due to configuration.");
+                        await Results.Problem(detail: "This feature is disabled.",
+                            statusCode: StatusCodes.Status404NotFound).ExecuteAsync(context);
+                        return;
+                    }
                 }
             }
         }

@@ -1,7 +1,6 @@
 import {useTranslation} from 'react-i18next';
-import {LuCircleHelp} from 'react-icons/lu';
 import {Button} from '../fields';
-import {ARIA_HAS_POPUP, BUTTON_SIZE, BUTTON_VARIANT, I18N_NS_ONBOARDING} from '../shared/appConstants';
+import {ARIA_HAS_POPUP, NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT, I18N_NS_ONBOARDING} from '../shared/appConstants';
 import {HELP_TEXT} from './constants';
 import {useHelp} from './HelpContext';
 
@@ -11,12 +10,11 @@ export function HelpButton() {
   const {open} = useHelp();
   return (
     <Button
-      kind="text"
       label={t(HELP_TEXT.label)}
       ariaHasPopup={ARIA_HAS_POPUP.DIALOG}
-      variant={BUTTON_VARIANT.TERTIARY}
-      size={BUTTON_SIZE.SM}
-      iconLeft={LuCircleHelp}
+      variant={NEW_BUTTON_VARIANT.TERTIARY}
+      size={NEW_BUTTON_SIZE.SM}
+      iconLeft="help"
       iconRight={null}
       onClick={() => open()}
     />

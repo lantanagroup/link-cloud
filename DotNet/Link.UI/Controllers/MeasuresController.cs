@@ -140,10 +140,13 @@ public class MeasuresController : AutomationTemplateController
         var source = await store.GetByIdAsync(request.Id, ct);
         if (source == null) return NotFound();
 
+        var measures = await store.GetAllAsync(ct);
+        var cloneName = CloneNameRules.NextCloneName(source.Name, measures.Select(m => m.Name));
+
         var clone = new MeasureTemplate
         {
             Id = Guid.NewGuid(),
-            Name = $"{source.Name} (Copy)",
+            Name = cloneName,
             Description = source.Description,
             IsSystem = false,
             UpdatedAt = DateTimeOffset.UtcNow,

@@ -1,11 +1,11 @@
 import './HelpPanel.css';
 import {useTranslation} from 'react-i18next';
-import {LuArrowLeft} from 'react-icons/lu';
-import {Button, Dialog, Drawer} from '../fields';
-import {BUTTON_SIZE, BUTTON_VARIANT, DIALOG_PLACEMENT, HELP_TABS, I18N_NS_ONBOARDING} from '../shared/appConstants';
+import {Button, Dialog} from '../fields';
+import {DIALOG_PLACEMENT, HELP_TABS, I18N_NS_ONBOARDING, NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT} from '../shared/appConstants';
 import {ExpertsView} from './ExpertsView';
 import {FaqView} from './FaqView';
-import {HELP_DEFAULT_TAB, HELP_DRAWER_HEIGHT, HELP_TEXT, HELP_TICKET_VIEW} from './constants';
+import {HELP_DEFAULT_TAB, HELP_TEXT, HELP_TICKET_VIEW} from './constants';
+import {HelpTabs} from './HelpTabs';
 import {TicketView} from './TicketView';
 import type {HelpTarget, HelpView, SubmitTicket} from './types';
 import {WorksheetsView} from './WorksheetsView';
@@ -18,11 +18,11 @@ export interface HelpPanelProps {
   onSubmitTicket?: SubmitTicket;
 }
 
-/** The Help panel: the shared side Dialog holding the shared Drawer, whose tabs are `HELP_TABS`. */
+/** The Help panel: the shared side Dialog holding `HelpTabs`, one for each of `HELP_TABS`. */
 export function HelpPanel({open, target, onViewChange, onClose, onSubmitTicket}: HelpPanelProps) {
   const {t} = useTranslation([I18N_NS_ONBOARDING]);
   const {view, step} = target;
-  const tabs = HELP_TABS.map(tab => t(HELP_TEXT.tab(tab)));
+  const tabs = HELP_TABS.map(tab => ({id: tab, label: t(HELP_TEXT.tab(tab))}));
   const activeTab = view === HELP_TICKET_VIEW ? HELP_DEFAULT_TAB : view;
 
   function body() {
@@ -37,9 +37,9 @@ export function HelpPanel({open, target, onViewChange, onClose, onSubmitTicket}:
             <div>
               <Button
                 label={t(HELP_TEXT.ticketBack)}
-                variant={BUTTON_VARIANT.TERTIARY}
-                size={BUTTON_SIZE.SM}
-                iconLeft={LuArrowLeft}
+                variant={NEW_BUTTON_VARIANT.TERTIARY}
+                size={NEW_BUTTON_SIZE.SM}
+                iconLeft="arrowLeft"
                 iconRight={null}
                 onClick={() => onViewChange(HELP_DEFAULT_TAB)}
               />
@@ -59,15 +59,9 @@ export function HelpPanel({open, target, onViewChange, onClose, onSubmitTicket}:
       closeLabel={t(HELP_TEXT.close)}
       placement={DIALOG_PLACEMENT.SIDE}
       onClose={onClose}>
-      <Drawer
-        inline
-        height={HELP_DRAWER_HEIGHT}
-        ariaLabel={t(HELP_TEXT.region)}
-        tabs={tabs}
-        activeTab={tabs[HELP_TABS.indexOf(activeTab)]}
-        onTabChange={label => onViewChange(HELP_TABS[tabs.indexOf(label)] ?? HELP_DEFAULT_TAB)}>
+      <HelpTabs ariaLabel={t(HELP_TEXT.region)} tabs={tabs} activeTab={activeTab} onTabChange={onViewChange}>
         {body()}
-      </Drawer>
+      </HelpTabs>
     </Dialog>
   );
 }

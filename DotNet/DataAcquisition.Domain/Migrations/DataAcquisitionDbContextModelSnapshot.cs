@@ -675,6 +675,9 @@ namespace DataAcquisition.Domain.Migrations
                         .HasDatabaseName("IX_DataAcquisitionLogs_FacilityId_IsDeleted")
                         .HasFilter("[IsDeleted] = 1");
 
+                    b.HasIndex("CorrelationId", "IsDeleted")
+                        .HasDatabaseName("IX_DataAcquisitionLogs_CorrelationId_IsDeleted");
+
                     b.HasIndex("ExecutionDate", "Id")
                         .IsDescending()
                         .HasDatabaseName("IX_DataAcquisitionLogs_Paging_Default");

@@ -125,9 +125,11 @@ public static class AbortReport
             return ProblemDetailsExtension.UserFacingProblem(detail ?? "Failed to soft-delete aborted report schedule.", (int)reportResponse.StatusCode);
         }
 
+        var logsSoftDeleted = false;
         try
         {
             using var daResponse = await dataAcquisitionService.SoftDeleteLogsByReportTrackingIdAsync(context.User, reportScheduleId, context.RequestAborted);
+            logsSoftDeleted = daResponse.IsSuccessStatusCode;
             if (!daResponse.IsSuccessStatusCode)
             {
                 logger.LogWarning(
@@ -138,6 +140,27 @@ public static class AbortReport
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Acquisition log soft-delete failed for aborted report {ReportScheduleId}", reportScheduleId.SanitizeForLog());
+        }
+
+        // Remove the report's cached resources. The abort flag was written before this, and Normalization checks it
+        // again once its own writes are durable, purging whatever it wrote after this point, so nothing is left
+        // behind by work that was already running. A failure here is logged and the cache's own expiry is the backstop.
+        if (logsSoftDeleted)
+        {
+            try
+            {
+                using var purgeResponse = await dataAcquisitionService.PurgeResourceCacheByReportTrackingIdAsync(context.User, reportScheduleId, context.RequestAborted);
+                if (!purgeResponse.IsSuccessStatusCode)
+                {
+                    logger.LogWarning(
+                        "Resource cache purge was not queued for aborted report {ReportScheduleId} (status {StatusCode}); the cached resources are left to expire",
+                        reportScheduleId.SanitizeForLog(), purgeResponse.StatusCode);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Resource cache purge request failed for aborted report {ReportScheduleId}; the cached resources are left to expire", reportScheduleId.SanitizeForLog());
+            }
         }
 
         logger.LogInformation("Aborted in-progress report {ReportScheduleId} and stopped its acquisition work.", reportScheduleId.SanitizeForLog());

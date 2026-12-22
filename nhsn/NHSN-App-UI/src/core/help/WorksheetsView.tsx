@@ -1,7 +1,7 @@
+import {useId} from 'react';
 import {useTranslation} from 'react-i18next';
-import {LuDownload} from 'react-icons/lu';
 import {Button} from '../fields';
-import {BUTTON_SIZE, BUTTON_VARIANT, I18N_NS_ONBOARDING} from '../shared/appConstants';
+import {I18N_NS_ONBOARDING, NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT} from '../shared/appConstants';
 import {HELP_TEXT, WORKBOOK_DOWNLOADS, WORKBOOK_STEPS, WORKBOOK_TABS} from './constants';
 
 /**
@@ -10,6 +10,7 @@ import {HELP_TEXT, WORKBOOK_DOWNLOADS, WORKBOOK_STEPS, WORKBOOK_TABS} from './co
  */
 export function WorksheetsView() {
   const {t} = useTranslation(I18N_NS_ONBOARDING);
+  const unavailableId = useId();
 
   return (
     <div className="nhsn-link__help-view">
@@ -42,15 +43,19 @@ export function WorksheetsView() {
           <div key={key}>
             <Button
               label={t(HELP_TEXT.worksheetsDownload(key))}
-              variant={BUTTON_VARIANT.OUTLINE}
-              size={BUTTON_SIZE.SM}
-              iconLeft={LuDownload}
+              variant={NEW_BUTTON_VARIANT.SECONDARY}
+              size={NEW_BUTTON_SIZE.SM}
+              iconLeft="download"
               iconRight={null}
               disabled
-              hint={t(HELP_TEXT.worksheetsUnavailable)}
+              ariaDescribedBy={unavailableId}
+              onClick={() => undefined}
             />
           </div>
         ))}
+        <p id={unavailableId} className="nhsn-link__help-muted">
+          {t(HELP_TEXT.worksheetsUnavailable)}
+        </p>
       </div>
       <p className="nhsn-link__help-muted">{t(HELP_TEXT.worksheetsCsvNote)}</p>
     </div>

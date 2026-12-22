@@ -1,13 +1,63 @@
-/* The Help panel's own layout. The shell around it is the shared side Dialog holding the shared Drawer. */
+/* The Help panel's own layout. The shell around it is the shared side Dialog. */
 
-/* The Drawer fills the Dialog's body edge to edge, under the Dialog's own header. The Drawer takes its full
+/* The tabs fill the Dialog's body edge to edge, under the Dialog's own header. The panel takes its full
    height and the Dialog's body scrolls it, so the tabs scroll away with the content. */
-.nhsn-link__ds-dialog-body:has(> .nhsn-link__ds-drawer--inline) {
+.nhsn-link__ds-dialog-body:has(> .nhsn-link__help-panel) {
   padding: 0;
 }
 
-.nhsn-link__ds-dialog-body > .nhsn-link__ds-drawer--inline {
+.nhsn-link__help-panel {
+  display: flex;
   flex: none;
+  flex-direction: column;
+}
+
+.nhsn-link__help-tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  margin: var(--s-5) var(--s-6) 0;
+  border-bottom: 1px solid var(--nhsn-border-soft);
+}
+
+.nhsn-link .nhsn-link__help-tab {
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  font-family: var(--nhsn-font);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--nhsn-ink-2);
+  cursor: pointer;
+}
+
+.nhsn-link .nhsn-link__help-tab:hover {
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link .nhsn-link__help-tab--selected,
+.nhsn-link .nhsn-link__help-tab--selected:hover {
+  border-bottom-color: var(--nhsn-primary);
+  color: var(--nhsn-primary);
+}
+
+.nhsn-link__help-tabpanel {
+  padding: var(--s-5) var(--s-6) var(--s-6);
+}
+
+@media (max-width: 640px) {
+  .nhsn-link__help-tablist {
+    margin-left: var(--s-4);
+    margin-right: var(--s-4);
+  }
+
+  .nhsn-link__help-tabpanel {
+    padding-left: var(--s-4);
+    padding-right: var(--s-4);
+  }
 }
 
 .nhsn-link__help-view {
@@ -221,7 +271,7 @@
 .nhsn-link__help-tabs-list {
   max-height: 210px;
   overflow-y: auto;
-  border: 1px solid var(--nhsn-faq-border);
+  border: 1px solid var(--nhsn-border-soft);
   border-radius: var(--r-md);
 }
 
@@ -234,7 +284,7 @@
   grid-template-columns: minmax(120px, 2fr) 3fr;
   gap: var(--s-4);
   padding: 10px var(--s-4);
-  border-top: 1px solid var(--nhsn-faq-border);
+  border-top: 1px solid var(--nhsn-border-soft);
 }
 
 .nhsn-link__help-tabs-row--head {
@@ -274,7 +324,7 @@
 
 .nhsn-link__help-glossary > div {
   padding: 10px 0;
-  border-top: 1px solid var(--nhsn-faq-border);
+  border-top: 1px solid var(--nhsn-border-soft);
 }
 
 .nhsn-link__help-glossary dt {

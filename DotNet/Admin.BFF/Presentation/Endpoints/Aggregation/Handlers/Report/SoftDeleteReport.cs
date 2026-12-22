@@ -103,6 +103,19 @@ public static class SoftDeleteReport
             return ProblemDetailsExtension.UserFacingProblem("Failed to soft-delete acquisition logs. Report soft-delete has been rolled back.", StatusCodes.Status500InternalServerError);
         }
 
+        // Step 3: Remove the report's cached resources. Nothing above can roll the delete back any more, and removal
+        // cannot be undone. It is cleanup: a failure here is logged and the cache's own expiry removes the entries.
+        try
+        {
+            using var purgeResponse = await dataAcquisitionService.PurgeResourceCacheByReportTrackingIdAsync(context.User, reportScheduleId, context.RequestAborted);
+            if (!purgeResponse.IsSuccessStatusCode)
+                logger.LogWarning("Resource cache purge was not queued for report {ReportScheduleId} (status {StatusCode}); the cached resources are left to expire", reportScheduleId.SanitizeForLog(), purgeResponse.StatusCode);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Resource cache purge request failed for report {ReportScheduleId}; the cached resources are left to expire", reportScheduleId.SanitizeForLog());
+        }
+
         logger.LogInformation("Report schedule {ReportScheduleId} and its acquisition logs were successfully soft deleted", reportScheduleId.SanitizeForLog());
         return Results.NoContent();
     }

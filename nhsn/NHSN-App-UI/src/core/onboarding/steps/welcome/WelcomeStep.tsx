@@ -1,10 +1,10 @@
 import {useId} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Button, Link, SupportTag} from '../../../fields';
+import {Button, Chip, Link} from '../../../fields';
 import {HelpButton, useHelp} from '../../../help';
 import {ROUTE_ID} from '../../../routing/constants';
 import {useRouter} from '../../../routing/RouterProvider';
-import {WELCOME_EXPECT_TOPICS, WELCOME_EXPERT_KINDS, WELCOME_TEAM_TOPICS} from '../../../shared/appConstants';
+import {CHIP_TONE, EXPERT_ICON, WELCOME_EXPECT_TOPICS, WELCOME_EXPERT_KINDS, WELCOME_TEAM_TOPICS} from '../../../shared/appConstants';
 import type {HelpTab} from '../../../shared/types';
 import './WelcomeStep.css';
 
@@ -60,14 +60,14 @@ export function WelcomeStep() {
                     <ul className="nhsn-link__welcome-experts">
                       {WELCOME_EXPERT_KINDS.map(kind => (
                         <li key={kind}>
-                          <SupportTag kind={kind} iconSize={EXPERT_ICON_SIZE} label={t(`welcome.experts.${kind}`)} />
+                          <Chip tone={CHIP_TONE.PLAIN} icon={EXPERT_ICON[kind]} iconSize={EXPERT_ICON_SIZE} label={t(`welcome.experts.${kind}`)} />
                         </li>
                       ))}
                     </ul>
                   )}
                   <div className="nhsn-link__welcome-more">
+                    <span className="nhsn-link__welcome-more-label">{t('welcome.learnMore')}</span>
                     <Link
-                      prefix={t('welcome.learnMore')}
                       label={link}
                       ariaLabel={t('welcome.learnMoreAbout', {topic: link})}
                       onClick={() => help.open({view: TOPIC_TAB[topic]})}

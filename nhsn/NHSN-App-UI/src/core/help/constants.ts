@@ -1,6 +1,5 @@
-import type {TaskKey} from '../shared/appConstants';
+import {TASK_STATUS, type TaskKey, type TaskStatus} from '../shared/appConstants';
 import type {HelpTab} from '../shared/types';
-import type {TaskStatus} from '../fields';
 import type {TicketCategory} from './types';
 
 /* ============================================================================
@@ -20,9 +19,6 @@ export const HELP_DEFAULT_TAB: HelpTab = 'faqs';
 /** The ticket form: a view of the FAQs tab, reached from Still need help, with a Back link. */
 export const HELP_TICKET_VIEW = 'ticket';
 
-/** The Drawer is as tall as its content; the Dialog's body scrolls it, tabs included. */
-export const HELP_DRAWER_HEIGHT = 'auto';
-
 export const HELP_EXPERT_ICON_SIZE = 18;
 export const HELP_GUIDANCE_ICON_SIZE = 18;
 export const HELP_STEP_CARD_ICON_SIZE = 18;
@@ -30,8 +26,8 @@ export const HELP_STEP_CARD_ICON_SIZE = 18;
 export const HELP_TASK_FIELD = {TASK: 'task'} as const;
 
 /** A task in this status is locked; the panel offers no Go to button for it. */
-export const HELP_TASK_LOCKED: TaskStatus = 'na';
-export const HELP_TASK_DONE: TaskStatus = 'complete';
+export const HELP_TASK_LOCKED: TaskStatus = TASK_STATUS.LOCKED;
+export const HELP_TASK_DONE: TaskStatus = TASK_STATUS.DONE;
 
 /** Steps whose tasks are done in order (steps 1 and 3); step 2's can be done in any order. */
 export const HELP_ORDERED_STEPS: readonly number[] = [1, 3];
@@ -80,7 +76,6 @@ export const TICKET_SUBMITTED_FIELD = {NUMBER: 'number', EMAIL: 'email'} as cons
 export const TICKET_SUBJECT_MAX = 120;
 export const TICKET_DESCRIPTION_MAX = 2000;
 export const TICKET_DESCRIPTION_ROWS = 6;
-export const TICKET_INPUT_TYPE = {EMAIL: 'email', TEXTAREA: 'textarea'} as const;
 
 export const TICKET_ERROR = {
   NAME: 'name',
