@@ -61,6 +61,25 @@ public class EncounterMappingControllerTests
         return controller;
     }
 
+    private static WebApplication BuildTestApp(IEncounterMappingManager manager, IEncounterMappingQueries queries)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration["Authentication:EnableAnonymousAccess"] = "true";
+        builder.Services.AddSingleton(manager);
+        builder.Services.AddSingleton(queries);
+        builder.Services.AddApiProblemDetails();
+        builder.Services.AddControllers(options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true)
+            .AddApplicationPart(typeof(EncounterMappingController).Assembly);
+        builder.Services.AddAuthorization(options =>
+            options.AddPolicy(PolicyNames.IsLinkAdmin, policy => policy.RequireAssertion(_ => true)));
+
+        var app = builder.Build();
+        app.UseApiProblemDetails();
+        app.MapControllers();
+        return app;
+    }
+
     [Theory]
     [InlineData("POST", """{"patientId":"p","encounterId":"e"}""", "Facility ID is required.")]
     [InlineData("POST", """{"facilityId":"f","encounterId":"e"}""", "Patient ID is required.")]
@@ -69,21 +88,8 @@ public class EncounterMappingControllerTests
     [InlineData("PUT", """{"mappedToOrg":"blah"}""", "Invalid value for 'mappedToOrg'. Expected a boolean.")]
     public async Task InvalidBody_ReturnsConciseProblemBeforeBusinessLogic(string method, string json, string detail)
     {
-        var builder = WebApplication.CreateBuilder();
-        builder.WebHost.UseTestServer();
-        builder.Configuration["Authentication:EnableAnonymousAccess"] = "true";
         var manager = new Mock<IEncounterMappingManager>();
-        builder.Services.AddSingleton(manager.Object);
-        builder.Services.AddSingleton(Mock.Of<IEncounterMappingQueries>());
-        builder.Services.AddApiProblemDetails();
-        builder.Services.AddControllers(options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true)
-            .AddApplicationPart(typeof(EncounterMappingController).Assembly);
-        builder.Services.AddAuthorization(options =>
-            options.AddPolicy(PolicyNames.IsLinkAdmin, policy => policy.RequireAssertion(_ => true)));
-
-        await using var app = builder.Build();
-        app.UseApiProblemDetails();
-        app.MapControllers();
+        await using var app = BuildTestApp(manager.Object, Mock.Of<IEncounterMappingQueries>());
         await app.StartAsync();
         using var client = app.GetTestClient();
         var route = "/api/data-acquisition/encounter-mappings" + (method == "PUT" ? "/1" : "");
@@ -380,24 +386,62 @@ public class EncounterMappingControllerTests
 
     #region GET /encounter-mappings/facilities/{facilityId}/search
 
-    [Fact]
-    public async Task SearchAsync_WithResults_ReturnsOkWithPagedResults()
+    [Theory]
+    [InlineData("patientId=")]
+    [InlineData("patientId=%20%20")]
+    [InlineData("patientId=a!b")]
+    [InlineData("encounterId=")]
+    [InlineData("encounterId=%20%20")]
+    [InlineData("encounterId=a!b")]
+    public async Task SearchAsync_BlankOrChangedFilter_ReturnsHttp400(string query)
     {
+        var queries = new Mock<IEncounterMappingQueries>();
+        await using var app = BuildTestApp(Mock.Of<IEncounterMappingManager>(), queries.Object);
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+
+        using var response = await client.GetAsync($"/api/data-acquisition/encounter-mappings/facilities/{FacilityId}/search?{query}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        queries.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task SearchAsync_ChangedFacilityId_ReturnsBadRequestWithoutQuerying()
+    {
+        var mocker = new AutoMocker();
+        var result = await mocker.CreateInstance<EncounterMappingController>()
+            .SearchAsync("a!b", new EncounterMappingSearchParameters());
+
+        Assert.Equal(400, Assert.IsType<ObjectResult>(result).StatusCode);
+        mocker.GetMock<IEncounterMappingQueries>().VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(10, 10)]
+    [InlineData(100, 100)]
+    [InlineData(101, 100)]
+    [InlineData(int.MaxValue, 100)]
+    public async Task SearchAsync_PositivePageSize_UsesCappedSizeForQueryAndMetadata(int requestedSize, int expectedSize)
+    {
+        const int pageNumber = 3;
         var mocker = new AutoMocker();
         var paged = new PagedConfigModel<EncounterMappingModel>(
             new List<EncounterMappingModel> { new() { EncounterMappingId = 1, FacilityId = FacilityId } },
-            new PaginationMetadata(10, 1, 1));
+            new PaginationMetadata(expectedSize, pageNumber, 201));
         mocker.GetMock<IEncounterMappingQueries>()
-            .Setup(q => q.SearchAsync(It.IsAny<EncounterMappingSearchModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<SortOrder?>()))
+            .Setup(q => q.SearchAsync(It.IsAny<EncounterMappingSearchModel>(), pageNumber, expectedSize,
+                null, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(paged);
 
         var controller = mocker.CreateInstance<EncounterMappingController>();
-
-        var result = await controller.SearchAsync(FacilityId, new EncounterMappingSearchParameters());
+        var result = await controller.SearchAsync(FacilityId, new EncounterMappingSearchParameters(), pageNumber, requestedSize);
 
         var ok = Assert.IsType<OkObjectResult>(result);
         var actual = Assert.IsAssignableFrom<PagedConfigModel<EncounterMappingModel>>(ok.Value);
         Assert.Single(actual.Records);
+        Assert.Equal(expectedSize, actual.Metadata.PageSize);
     }
 
     [Theory]
@@ -444,6 +488,7 @@ public class EncounterMappingControllerTests
     [InlineData(-1, 10)]
     [InlineData(0, 10)]
     [InlineData(1, 0)]
+    [InlineData(1, -1)]
     [InlineData(int.MaxValue, 10)]
     public async Task SearchAsync_InvalidPaging_ReturnsBadRequest(int page, int size)
     {

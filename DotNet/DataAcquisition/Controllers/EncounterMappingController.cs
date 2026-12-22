@@ -20,6 +20,8 @@ namespace LantanaGroup.Link.DataAcquisition.Controllers;
 [ApiController]
 public class EncounterMappingController : Controller
 {
+    private const int MaxPageSize = 100;
+
     // Sort is supported on the scalar EncounterMapping columns; LocationId is not sortable because it
     // is a derived, multi-valued projection (resolved via join after paging), not a column on the row.
     private static readonly HashSet<string> AllowedSortBy = new(StringComparer.OrdinalIgnoreCase)
@@ -212,6 +214,7 @@ public class EncounterMappingController : Controller
     /// <summary>
     /// GET /api/data-acquisition/encounter-mappings/facilities/{facilityId}/search
     /// </summary>
+    /// <remarks>Page size defaults to 10 and must be positive. Values above 100 are capped at 100. Supplied IDs must be nonblank and unchanged by sanitization.</remarks>
     [HttpGet("facilities/{facilityId}/search")]
     [ProducesResponseType(typeof(PagedConfigModel<EncounterMappingModel>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -234,12 +237,16 @@ public class EncounterMappingController : Controller
                 return Problem(statusCode: 400, title: "One or more validation errors occurred.",
                     detail: "Invalid Page Number. Page Number must be greater than or equal to 1.");
 
-            if (pageSize < 1 || (long)(pageNumber - 1) * pageSize > int.MaxValue)
-                return Problem(statusCode: 400, title: "Bad Request", detail: "Invalid page size or offset.");
+            if (pageSize < 1)
+                return Problem(statusCode: 400, title: "Bad Request", detail: "pageSize must be greater than zero.");
 
-            facilityId = facilityId.SanitizeAndRemove();
-            if (string.IsNullOrWhiteSpace(facilityId))
-                throw new BadRequestException("facilityId is required.");
+            pageSize = Math.Min(pageSize, MaxPageSize);
+            if ((long)(pageNumber - 1) * pageSize > int.MaxValue)
+                return Problem(statusCode: 400, title: "Bad Request", detail: "Invalid page offset.");
+
+            var sanitizedFacilityId = facilityId.SanitizeAndRemove();
+            if (sanitizedFacilityId != facilityId)
+                return Problem(statusCode: 400, title: "Bad Request", detail: "Invalid facilityId.");
 
             sortBy = sortBy?.SanitizeAndRemove();
             if (!string.IsNullOrWhiteSpace(sortBy) && !AllowedSortBy.Contains(sortBy))
@@ -249,17 +256,18 @@ public class EncounterMappingController : Controller
 
             var search = new EncounterMappingSearchModel
             {
-                FacilityId = facilityId,
+                FacilityId = sanitizedFacilityId,
                 PatientId = searchParams.PatientId?.SanitizeAndRemove(),
                 EncounterId = searchParams.EncounterId?.SanitizeAndRemove(),
                 MappedToOrg = searchParams.MappedToOrg
             };
 
-            // An empty ID disables the corresponding predicate, broadening the search.
-            if (search.PatientId is not null && string.IsNullOrWhiteSpace(search.PatientId))
+            if (searchParams.PatientId is not null &&
+                (string.IsNullOrWhiteSpace(search.PatientId) || search.PatientId != searchParams.PatientId))
                 return Problem(statusCode: 400, title: "Bad Request", detail: "Invalid patientId.");
 
-            if (search.EncounterId is not null && string.IsNullOrWhiteSpace(search.EncounterId))
+            if (searchParams.EncounterId is not null &&
+                (string.IsNullOrWhiteSpace(search.EncounterId) || search.EncounterId != searchParams.EncounterId))
                 return Problem(statusCode: 400, title: "Bad Request", detail: "Invalid encounterId.");
 
             var result = await _queries.SearchAsync(search, pageNumber, pageSize, sortBy, sortOrder, cancellationToken);
