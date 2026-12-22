@@ -49,6 +49,20 @@ describe('RetentionRunService', () => {
     http.expectOne(`${BASE}/report/retention-runs/a%2Fb`).flush({});
   });
 
+  it('reads the settings', () => {
+    service.getSettings().subscribe();
+
+    expect(http.expectOne(`${BASE}/report/retention-settings`).request.method).toBe('GET');
+  });
+
+  it('requests a cleanup with the window it is given', () => {
+    service.start('P3M').subscribe();
+
+    const request = http.expectOne(`${BASE}/report/retention-runs`).request;
+    expect(request.method).toBe('POST');
+    expect(request.body).toEqual({ window: 'P3M' });
+  });
+
   it('leaves the error to the screen, without a toast', () => {
     let failed = false;
     service.getRun('run-1').subscribe({ error: () => (failed = true) });

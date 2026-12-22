@@ -1,7 +1,9 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component, OnDestroy, OnInit } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { RouterLink } from '@angular/router';
@@ -16,6 +18,9 @@ import {
   retentionWindowLabel
 } from '../../../interfaces/report/retention-run-display';
 import { RetentionRunService } from '../../../services/gateway/report/retention-run.service';
+import {
+  RetentionRunRequestDialogComponent
+} from '../retention-run-request-dialog/retention-run-request-dialog.component';
 import { RetentionRunStatusComponent } from '../retention-run-status/retention-run-status.component';
 
 /** The history of retention runs, newest first. See dev-docs/retention-check.md. */
@@ -52,7 +57,10 @@ export class RetentionRunListComponent implements OnInit, OnDestroy {
 
   private request?: Subscription;
 
-  constructor(private retentionRunService: RetentionRunService, private changeDetector: ChangeDetectorRef) {
+  constructor(private retentionRunService: RetentionRunService,
+              private changeDetector: ChangeDetectorRef,
+              private dialog: MatDialog,
+              private snackBar: MatSnackBar) {
   }
 
   ngOnInit(): void {
@@ -72,6 +80,19 @@ export class RetentionRunListComponent implements OnInit, OnDestroy {
     this.pageIndex = event.pageIndex;
     this.pageSize = event.pageSize;
     this.load();
+  }
+
+  requestCleanup(): void {
+    this.dialog.open(RetentionRunRequestDialogComponent, { width: '520px' }).afterClosed().subscribe(started => {
+      if (started) {
+        // The new run is at the top of the first page.
+        this.pageIndex = 0;
+        this.snackBar.open(`Cleanup requested. Reports: ${started.reportCount}.`, 'Close', { duration: 5000 });
+      }
+
+      // A request that failed can still have recorded a run.
+      this.load();
+    });
   }
 
   load(): void {
