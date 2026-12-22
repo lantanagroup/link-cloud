@@ -194,6 +194,20 @@ test.describe('requesting a cleanup', () => {
     expect(api.callsTo('POST', RUNS)[0].postData).toBe('{"window":"P3D"}');
   });
 
+  test('requests nothing when Enter is pressed in the window field', async ({ page, api }) => {
+    api.mock(`POST ${RUNS}`, { status: 201, json: startedRun });
+    const retention = new RetentionCleanupPage(page);
+    await retention.openRequestDialog();
+
+    await retention.windowCount.fill('1');
+    await retention.windowCount.press('Enter');
+
+    await expect(retention.confirmButton).toHaveText('Delete Clinical Data');
+    await retention.confirmButton.click();
+    await expect(retention.requestDialog).toHaveCount(0);
+    expect(api.callsTo('POST', RUNS).map(call => call.postData)).toEqual(['{"window":"P1M"}']);
+  });
+
   test('accepts only a window within the limits of its unit', async ({ page }) => {
     const retention = new RetentionCleanupPage(page);
     await retention.openRequestDialog();

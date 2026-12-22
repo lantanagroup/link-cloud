@@ -12,7 +12,7 @@
   } @else if (!settings.window) {
     <p role="alert">The configured retention window is not valid, so no cleanup can start. Correct it first.</p>
   } @else {
-    <form id="retention-run-request" [formGroup]="form" (ngSubmit)="submit()">
+    <form [formGroup]="form">
       <p>Clean up reports that finished longer ago than the retention window.</p>
 
       <div class="window-fields">
@@ -88,7 +88,7 @@
 
 <mat-dialog-actions align="end">
   <button type="button" mat-button mat-dialog-close [disabled]="submitting">Cancel</button>
-  <button type="submit" mat-flat-button class="confirm-button" form="retention-run-request"
+  <button type="button" mat-flat-button class="confirm-button" (click)="submit()"
     [disabled]="submitting || !settings?.window || form.invalid">
     {{ submitting ? 'Requesting...' : 'Delete Clinical Data' }}
   </button>
