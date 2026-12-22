@@ -74,9 +74,11 @@ export class FacilityViewComponent extends ReportScheduleGridBase implements OnI
     return this.facilityId;
   }
 
+  // The configuration was loaded when the page opened, so only its label is kept. Whether the facility is
+  // still there is Tenant's to say again: it may have been deleted in another tab since.
   protected override reseedFacilityLabels(): void {
     if (this.facilityConfig) {
-      this.rememberFacility(this.facilityConfig);
+      this.rememberFacilityLabel(this.facilityConfig);
     }
   }
 

@@ -180,6 +180,12 @@ public static class FacilityViewRules
     public static string StatusBadge(ScheduleStatus status) => StatusPills.ForSchedule(status);
 
     /// <summary>
+    /// Why a rerun is refused for a report whose facility is soft-deleted. Soft-deleting a facility deletes
+    /// its reports with it, but one restored on its own is no longer deleted while its facility still is.
+    /// </summary>
+    public const string FacilityDeletedRerunBlocked = "This report cannot be rerun: its facility has been deleted.";
+
+    /// <summary>
     /// A submitted report can be resubmitted. A test facility cannot:
     /// those reports change only inside a scenario run.
     /// </summary>

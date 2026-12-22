@@ -11,13 +11,13 @@ namespace UnitTests.Report;
 public class RetentionParticipantsTests
 {
     [Fact]
-    public void FromConfiguration_KeyNotSet_ReturnsFourReportScopedDefaults()
+    public void FromConfiguration_KeyNotSet_ReturnsThreeReportScopedDefaults()
     {
         var participants = Read(new Dictionary<string, string?>());
 
         Assert.True(participants.IsValid);
         Assert.True(participants.IsDefault);
-        Assert.Equal(["Report", "MeasureEval", "Validation", "DataAcquisition"],
+        Assert.Equal(["Report", "MeasureEval", "Validation"],
                      participants.Participants.Select(p => p.ServiceName));
         Assert.All(participants.Participants, p => Assert.Equal(RetentionParticipantScope.Report, p.Scope));
     }

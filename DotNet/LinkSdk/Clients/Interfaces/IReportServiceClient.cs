@@ -91,4 +91,43 @@ public interface IReportServiceClient
     Task<LinkApiResponse<ReportPopulationApiModel>> GetPopulationByIdAsync(string id, CancellationToken cancellationToken = default);
     Task<LinkApiResponse<List<ReportPopulationApiModel>>> GetPopulationsByScheduleAsync(string reportId, string? reportType = null, CancellationToken cancellationToken = default);
     Task<LinkApiResponse<int>> GetInitialPopulationCountAsync(string reportScheduleId, CancellationToken cancellationToken = default);
+
+    // --- Retention ---
+
+    /// <summary>
+    /// Starts a retention run, which permanently deletes the clinical data of every report past the window:
+    /// <c>POST /api/report/retention-runs</c>.
+    /// </summary>
+    /// <param name="window">One ISO-8601 value such as P3M or P90D. Null uses the configured window.</param>
+    /// <param name="cancellationToken">Cancels the request.</param>
+    /// <returns>
+    /// 201 when a run started, or 200 with no run id when no report was eligible. 409 when another run is in
+    /// progress; <see cref="LinkApiResponse{T}.RawBody"/> then holds the Problem Details.
+    /// </returns>
+    Task<LinkApiResponse<RetentionRunStartedApiModel>> StartRetentionRunAsync(
+        string? window = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets a page of retention runs, newest first: <c>GET /api/report/retention-runs</c>.
+    /// </summary>
+    Task<LinkApiResponse<PagedConfigModel<RetentionRunApiModel>>> GetRetentionRunsAsync(
+        int pageSize = 10,
+        int pageNumber = 1,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets one retention run with its cleanups and what each service answered:
+    /// <c>GET /api/report/retention-runs/{runId}</c>.
+    /// </summary>
+    Task<LinkApiResponse<RetentionRunDetailApiModel>> GetRetentionRunAsync(
+        Guid runId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets the configured retention window and the limits on a requested one:
+    /// <c>GET /api/report/retention-settings</c>.
+    /// </summary>
+    Task<LinkApiResponse<RetentionSettingsApiModel>> GetRetentionSettingsAsync(
+        CancellationToken cancellationToken = default);
 }

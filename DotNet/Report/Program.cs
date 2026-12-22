@@ -195,6 +195,9 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.TryAddSingleton(StuckReportSettings.FromConfiguration(builder.Configuration));
     builder.Services.AddTransient<IRetentionCleanupManager, RetentionCleanupManager>();
     builder.Services.AddTransient<IRetentionEligibilityQuery, RetentionEligibilityQuery>();
+    builder.Services.AddTransient<IRetentionRunQuery, RetentionRunQuery>();
+    builder.Services.AddSingleton<IRetentionRunLock, RetentionRunLock>();
+    builder.Services.AddScoped<IManualRetentionRun, ManualRetentionRun>();
 
     // Report's own part in a retention cleanup, as one of its participants.
     builder.Services.AddSingleton(RetentionParticipantSettings.FromConfiguration(builder.Configuration));

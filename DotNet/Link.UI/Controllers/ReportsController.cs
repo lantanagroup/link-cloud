@@ -76,7 +76,8 @@ public sealed class ReportsController : Controller
             report.CanResubmit = FacilityViewRules.CanResubmit(
                 report.Status,
                 report.Deleted,
-                !flags.Reachable || flags.IsTest(report.FacilityId) || flags.IsMissing(report.FacilityId));
+                !flags.Reachable || flags.IsTest(report.FacilityId) || flags.IsMissing(report.FacilityId)
+                    || flags.IsDeleted(report.FacilityId));
         }
 
         ViewData["Title"] = "Reports";

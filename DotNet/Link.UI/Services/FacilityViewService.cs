@@ -242,6 +242,8 @@ public sealed class FacilityViewService
             var read = await ReadTestAsync(id, cancellationToken);
             if (!read.Reachable)
                 return Fail(AutomationMarkRules.OwnershipUnreachable);
+            if (read.Absent && await IsFacilityDeletedAsync(id, cancellationToken))
+                return Fail(FacilityViewRules.FacilityDeletedRerunBlocked);
             if (!FacilityViewRules.CanResubmit(schedule.Status, schedule.IsDeleted == true, read.IsTest))
             {
                 return Fail(read.IsTest
@@ -717,19 +719,20 @@ public sealed class FacilityViewService
     }
 
     /// <summary>
-    /// Reads <see cref="FacilityModel.IsTest"/>. A 404 is a known real facility.
+    /// Reads <see cref="FacilityModel.IsTest"/>. A 404 is a known real facility, marked absent: Tenant
+    /// answers a soft-deleted facility with the same 404 as one it never had.
     /// Any other miss closes resubmit: a missing answer is not "this facility is real".
     /// </summary>
-    private async Task<FacilityTestRead> ReadTestAsync(string facilityId, CancellationToken cancellationToken)
+    private async Task<RerunFacilityRead> ReadTestAsync(string facilityId, CancellationToken cancellationToken)
     {
         try
         {
             var response = await _facilities.GetAsync(facilityId, cancellationToken);
             if (response.StatusCode == StatusCodes.Status404NotFound)
-                return FacilityTestRead.Known(false);
+                return new RerunFacilityRead(Reachable: true, IsTest: false, Absent: true);
             if (!response.IsSuccessStatusCode || response.Body is null)
-                return FacilityTestRead.Miss;
-            return FacilityTestRead.Known(response.Body.IsTest == true);
+                return new RerunFacilityRead(Reachable: false, IsTest: false, Absent: false);
+            return new RerunFacilityRead(Reachable: true, response.Body.IsTest == true, Absent: false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -738,9 +741,39 @@ public sealed class FacilityViewService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Facility test flag could not be read. FacilityId={FacilityId}", facilityId.Sanitize());
-            return FacilityTestRead.Miss;
+            return new RerunFacilityRead(Reachable: false, IsTest: false, Absent: false);
         }
     }
+
+    /// <summary>
+    /// Whether a facility Tenant would not return by id is soft-deleted. Only the flag read tells that
+    /// apart from a facility Tenant never had. When it cannot be read the rerun goes on to Tenant, which
+    /// refuses it for either.
+    /// </summary>
+    private async Task<bool> IsFacilityDeletedAsync(string facilityId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var response = await _facilities.GetFacilityFlagsAsync(
+                new FacilityFlagRequest { FacilityIds = [facilityId] }, cancellationToken);
+            if (!response.IsSuccessStatusCode || response.Body is null)
+                return false;
+            return response.Body.Any(flag =>
+                flag.IsDeleted && string.Equals(flag.FacilityId?.Trim(), facilityId, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Facility deleted flag could not be read. FacilityId={FacilityId}", facilityId.Sanitize());
+            return false;
+        }
+    }
+
+    /// <summary>What a rerun needs to know about its facility. Absent is Tenant's 404 for the facility id.</summary>
+    private readonly record struct RerunFacilityRead(bool Reachable, bool IsTest, bool Absent);
 
     private static FacilityViewAction Done(string message) => new(true, message);
     private static FacilityViewAction Fail(string message) => new(false, message);
