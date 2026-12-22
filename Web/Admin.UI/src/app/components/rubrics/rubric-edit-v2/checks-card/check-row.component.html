@@ -13,7 +13,7 @@
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
   </button>
   <span class="ord">#{{ index() + 1 }}</span>
-  <button type="button" class="name" tabindex="-1" (click)="toggleOpen.emit()">{{ name() }}</button>
+  <button type="button" class="name" tabindex="-1" appFullTextTitle (click)="toggleOpen.emit()">{{ name() }}</button>
   @if (shown().enabled === false) { <span class="off">{{ text.off }}</span> }
   @if (!open() && isNew()) { <span class="unsaved">{{ text.notSaved }}</span> }
   @if (!open() && !isNew() && changed()) { <span class="unsaved">{{ text.unsaved }}</span> }

@@ -136,8 +136,6 @@ export class RubricEditPageComponent implements LeaveConfirmable {
       case 'import':
         void this.importIntoDraft();
         return;
-      default:
-        this.notYet();
     }
   }
 
@@ -523,11 +521,6 @@ export class RubricEditPageComponent implements LeaveConfirmable {
       this.openIssues();
     }
     showToast(this.snackBar, RUBRIC_V2_TEXT.import.loaded(draft.semver, keptOwnIds(draft, imported)), 6000);
-  }
-
-  /** Duplicate comes in a later step. */
-  notYet(): void {
-    this.snackBar.open(this.messages.notBuiltYet, this.messages.ok, { duration: 4000 });
   }
 
   private exportFile(format: RubricDefinitionFormat): void {

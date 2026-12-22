@@ -2,9 +2,9 @@ import { RubricVersionStatus } from '../../../interfaces/validation/rubric.inter
 import { MenuItem, MenuSection } from '../../core/actions-menu/actions-menu.component';
 import { RUBRIC_MENU_LABELS } from './rubric-v2-text.constants';
 
-/** Everything a "More" menu on the V2 rubric screens can offer. */
+/** Everything the editor's "More" menu can offer. The list row builds its own menu (RowAction). */
 export type RubricMenuAction =
-  | 'new-version' | 'duplicate' | 'history' | 'compare'
+  | 'history' | 'compare'
   | 'import' | 'export-yaml' | 'export-json' | 'copy'
   | 'retire' | 'delete';
 
@@ -41,14 +41,4 @@ export function editorMenuSections({ status, versionCount, isNew = false }: Rubr
     ...when(status !== 'RETIRED', item('retire', true)),
     ...when(status === 'DRAFT', item('delete', true)));
   return [history, files, end].filter(section => section.length > 0);
-}
-
-/** A list row's "More" menu: one group. New version is offered from a published version only. */
-export function rowMenuSections({ status, versionCount }: RubricMenuContext): RubricMenuSection[] {
-  return [[
-    ...when(status === 'PUBLISHED', item('new-version')),
-    item('duplicate'),
-    item('history'),
-    ...when(versionCount > 1, item('compare'))
-  ]];
 }

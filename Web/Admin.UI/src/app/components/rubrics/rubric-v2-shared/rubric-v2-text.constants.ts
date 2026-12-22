@@ -6,8 +6,6 @@ import type { RubricMenuAction } from './rubric-v2-actions';
 
 /** The label of each More-menu action. A Record, so a new action does not compile until it has a label. */
 export const RUBRIC_MENU_LABELS: Record<RubricMenuAction, string> = {
-  'new-version': 'New version',
-  duplicate: 'Duplicate',
   history: 'View history',
   compare: 'Compare versions',
   import: 'Import',
@@ -449,7 +447,6 @@ export const RUBRIC_V2_TEXT = {
     removeCondition: 'Remove'
   },
   messages: {
-    notBuiltYet: 'Not built yet: this action comes in a later step.',
     copied: 'Definition copied as JSON.',
     copyBlocked: 'The browser did not allow copying.',
     exportFailed: (reason: string) => `Export failed: ${reason}`,

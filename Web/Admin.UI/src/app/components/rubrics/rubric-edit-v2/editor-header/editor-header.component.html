@@ -6,7 +6,7 @@
         <!-- A draft's title is edited right in the heading, and kept in step with the Title field of the Overview card. -->
         <h1 class="title-wrap">
           <input type="text" class="title-input" [class.is-id]="!title().trim()" [value]="title()" [placeholder]="rubricId()"
-                 [attr.maxlength]="maxTitle" [attr.aria-label]="text.titleLabel" [title]="text.renameHint"
+                 [attr.maxlength]="maxTitle" [attr.aria-label]="text.titleLabel" [appFullTextTitle]="text.renameHint"
                  (input)="titleChange.emit($any($event.target).value)" (keydown.enter)="$any($event.target).blur()">
         </h1>
       } @else {

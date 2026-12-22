@@ -8,6 +8,7 @@ import {
   RubricDimension,
   RubricSeverity
 } from '../../../../interfaces/validation/rubric.interface';
+import { FullTextTitleDirective } from '../../../core/full-text-title/full-text-title.directive';
 import { SelectComponent } from '../../../core/select/select.component';
 import { severityLabel } from '../../rubric-display';
 import { checkKind, customChecksSupported, issuesFor, requiredDimension, RubricIssue } from '../../rubric-draft';
@@ -24,7 +25,7 @@ import { CheckParametersComponent, shownByParameters } from './check-parameters.
 @Component({
   selector: 'rb-check-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CheckParametersComponent, SelectComponent],
+  imports: [CheckParametersComponent, FullTextTitleDirective, SelectComponent],
   templateUrl: './check-editor.component.html',
   styleUrls: ['./check-form.scss', './check-editor.component.scss']
 })

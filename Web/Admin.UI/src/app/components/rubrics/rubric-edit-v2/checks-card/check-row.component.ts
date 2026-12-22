@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 import { IRubricCheck, IRubricSettings, RubricDimension } from '../../../../interfaces/validation/rubric.interface';
+import { FullTextTitleDirective } from '../../../core/full-text-title/full-text-title.directive';
 import { RubricIssue } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { CheckEditorComponent } from '../check-editor/check-editor.component';
@@ -22,7 +23,7 @@ export interface OpenCheck {
 @Component({
   selector: 'rb-check-row',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CheckEditorComponent],
+  imports: [CheckEditorComponent, FullTextTitleDirective],
   templateUrl: './check-row.component.html',
   styleUrl: './check-row.component.scss',
   host: {

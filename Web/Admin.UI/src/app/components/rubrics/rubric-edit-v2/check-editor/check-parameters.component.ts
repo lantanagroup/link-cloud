@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, forwardRef, input, output } from '@angular/core';
 
 import { IRubricCheck, IRubricCheckParameters, RubricCheckType } from '../../../../interfaces/validation/rubric.interface';
+import { FullTextTitleDirective } from '../../../core/full-text-title/full-text-title.directive';
 import { SelectComponent, SelectOption } from '../../../core/select/select.component';
 import { checkKind, RubricCheckKind, RubricIssue } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
@@ -16,7 +17,7 @@ import { defaultParameters } from '../state/checks';
   selector: 'rb-check-parameters',
   changeDetection: ChangeDetectionStrategy.OnPush,
   // a condition's settings are this same form, one level deeper
-  imports: [forwardRef(() => CheckParametersComponent), SelectComponent],
+  imports: [forwardRef(() => CheckParametersComponent), FullTextTitleDirective, SelectComponent],
   templateUrl: './check-parameters.component.html',
   styleUrl: './check-form.scss'
 })
