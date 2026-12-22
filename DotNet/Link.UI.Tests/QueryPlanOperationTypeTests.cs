@@ -1,6 +1,7 @@
 ﻿
 using FluentAssertions;
 using Xunit;
+using System.Diagnostics;
 
 namespace Link.UI.Tests;
 
@@ -123,6 +124,42 @@ public class QueryPlanOperationTypeTests
 
         view.Should().Contain(
             "buildQueryCard(normalizeQueryEntry(q), suppContainer)");
+    }
+
+    [Fact]
+    public async Task Operation_type_editor_preserves_values_and_serializes_correctly()
+    {
+        var test = RepoFile(
+            "DotNet/Link.UI.Tests/query-plan-operation-type.test.js");
+
+        var start = new ProcessStartInfo("node")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+
+        start.ArgumentList.Add("--test");
+        start.ArgumentList.Add(test);
+
+        using var process = Process.Start(start);
+        process.Should().NotBeNull();
+
+        var stdoutTask = process!.StandardOutput.ReadToEndAsync();
+        var stderrTask = process.StandardError.ReadToEndAsync();
+
+        if (!process.WaitForExit(30000))
+        {
+            process.Kill(entireProcessTree: true);
+            throw new TimeoutException("node --test did not finish");
+        }
+
+        var stdout = await stdoutTask;
+        var stderr = await stderrTask;
+
+        process.ExitCode.Should().Be(
+            0, stdout + Environment.NewLine + stderr);
     }
 
     private static string RepoFile(string relative)

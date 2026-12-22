@@ -269,7 +269,7 @@
     .qp-ref-options { display:flex; align-items:center; gap:.75rem; padding:.4rem 0; }
     .qp-ref-options label { font-size:.78rem; color:var(--au-muted); margin-bottom:0; white-space:nowrap; }
     .qp-ref-options input { width:70px; font-size:.82rem; }
-    .qp-ref-options select { width:150px; font-size:.82rem; }
+    .qp-ref-options select { width:auto; min-width:150px; font-size:.82rem; }
 </style>
 
 @section Scripts {
@@ -300,7 +300,9 @@
     function normalizeOperationType(value) {
         if (value == null) return '';
 
-        switch (String(value).trim().toLowerCase()) {
+        var normalized = String(value).trim().toLowerCase();
+
+        switch (normalized) {
             case '0':
             case 'read':
                 return '0';
@@ -311,6 +313,15 @@
             case 'searchpost':
                 return '2';
             default:
+                // Preserve unsupported stored integer values until explicitly changed.
+                if (/^-?\d+$/.test(normalized)) {
+                    var numericValue = Number(normalized);
+                    if (Number.isInteger(numericValue) &&
+                        numericValue >= -2147483648 &&
+                        numericValue <= 2147483647) {
+                        return String(numericValue);
+                    }
+                }
                 return '';
         }
     }
@@ -413,6 +424,10 @@
         refArea.className = 'qp-ref-options';
 
         var operationType = normalizeOperationType(q.operationType);
+        var isUnsupportedOperation = operationType !== '' &&
+            operationType !== '0' &&
+            operationType !== '1' &&
+            operationType !== '2';
 
         refArea.innerHTML =
             '<label>OperationType</label>' +
@@ -421,6 +436,9 @@
                 '<option value="0"' + (operationType === '0' ? ' selected' : '') + '>Read</option>' +
                 '<option value="1"' + (operationType === '1' ? ' selected' : '') + '>Search</option>' +
                 '<option value="2"' + (operationType === '2' ? ' selected' : '') + '>SearchPost</option>' +
+                (isUnsupportedOperation
+                    ? '<option value="' + esc(operationType) + '" selected>Unsupported operation (' + esc(operationType) + ')</option>'
+                    : '') +
             '</select>' +
             '<label>Paged</label>' +
             '<input class="form-control form-control-sm qe-paged" type="number" value="' + (q.paged != null ? q.paged : '') + '" title="Page size for paginated results" />';
