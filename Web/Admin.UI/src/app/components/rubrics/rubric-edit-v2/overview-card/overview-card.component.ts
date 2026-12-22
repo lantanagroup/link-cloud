@@ -6,6 +6,7 @@ import {
   IRubricSettings,
   RubricDimension
 } from '../../../../interfaces/validation/rubric.interface';
+import { FullTextTitleDirective } from '../../../core/full-text-title/full-text-title.directive';
 import { MultiSelectComponent } from '../../../core/multi-select/multi-select.component';
 import { SelectComponent, SelectOption } from '../../../core/select/select.component';
 import { rollupLabel, scoringTypeLabel } from '../../rubric-display';
@@ -31,7 +32,7 @@ type ContextList = 'fhirResources' | 'workflowTags';
 @Component({
   selector: 'rb-overview-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MultiSelectComponent, SelectComponent, NumericScoringComponent],
+  imports: [FullTextTitleDirective, MultiSelectComponent, SelectComponent, NumericScoringComponent],
   templateUrl: './overview-card.component.html',
   styleUrls: ['../editor-cards.scss', './overview-card.component.scss']
 })

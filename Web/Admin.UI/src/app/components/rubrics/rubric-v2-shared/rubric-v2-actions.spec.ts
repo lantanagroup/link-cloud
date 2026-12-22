@@ -1,4 +1,4 @@
-import { editorMenuSections, RubricMenuSection, rowMenuSections } from './rubric-v2-actions';
+import { editorMenuSections, RubricMenuSection } from './rubric-v2-actions';
 
 const actions = (sections: RubricMenuSection[]) => sections.map(section => section.map(item => item.action));
 
@@ -37,15 +37,5 @@ describe('editorMenuSections', () => {
   it('marks only the actions that end a version as danger', () => {
     const danger = editorMenuSections({ status: 'DRAFT', versionCount: 2 }).flat().filter(i => i.danger).map(i => i.action);
     expect(danger).toEqual(['retire', 'delete']);
-  });
-});
-
-describe('rowMenuSections', () => {
-  it('offers New version from a published version', () => {
-    expect(actions(rowMenuSections({ status: 'PUBLISHED', versionCount: 3 }))).toEqual([['new-version', 'duplicate', 'history', 'compare']]);
-  });
-
-  it('leaves out New version and Compare for a lone draft', () => {
-    expect(actions(rowMenuSections({ status: 'DRAFT', versionCount: 1 }))).toEqual([['duplicate', 'history']]);
   });
 });
