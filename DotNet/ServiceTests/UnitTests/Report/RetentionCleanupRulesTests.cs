@@ -44,6 +44,27 @@ public class RetentionCleanupRulesTests
         Assert.Throws<ArgumentException>(() => RetentionCleanupRules.CalculateStatus([]));
     }
 
+    public static TheoryData<RetentionCleanupResultStatus[], RetentionReportOutcome?> ReportOutcomeCases => new()
+    {
+        { [], null },
+        { [Pending, Pending], null },
+        { [Pending, Completed], null },
+        { [Completed, Completed], RetentionReportOutcome.Completed },
+        { [Completed], RetentionReportOutcome.Completed },
+        { [Pending, Failed], RetentionReportOutcome.Failed },
+        { [Completed, Failed], RetentionReportOutcome.Failed },
+        { [Failed, Failed], RetentionReportOutcome.Failed }
+    };
+
+    [Theory]
+    [MemberData(nameof(ReportOutcomeCases))]
+    public void CalculateReportOutcome_Results_FailsOnTheFirstFailureAndCompletesOnTheLastSuccess(
+        RetentionCleanupResultStatus[] results,
+        RetentionReportOutcome? expected)
+    {
+        Assert.Equal(expected, RetentionCleanupRules.CalculateReportOutcome(results));
+    }
+
     [Fact]
     public void ApplyReply_PendingAndCompleted_RecordsTheReply()
     {

@@ -41,6 +41,29 @@ public static class RetentionCleanupRules
     }
 
     /// <summary>
+    /// One report's outcome in a cleanup, from the results of its report-scoped participants: failed as soon
+    /// as one of them has failed, completed once every one has completed, and null until then.
+    /// </summary>
+    /// <remarks>
+    /// A failure does not wait for the participants still pending, the same way the cleanup's own status does
+    /// not. A report with no results has no outcome.
+    /// </remarks>
+    public static RetentionReportOutcome? CalculateReportOutcome(
+        IReadOnlyCollection<RetentionCleanupResultStatus> results)
+    {
+        ArgumentNullException.ThrowIfNull(results);
+
+        if (results.Contains(RetentionCleanupResultStatus.Failed))
+        {
+            return RetentionReportOutcome.Failed;
+        }
+
+        return results.Count > 0 && results.All(status => status == RetentionCleanupResultStatus.Completed)
+            ? RetentionReportOutcome.Completed
+            : null;
+    }
+
+    /// <summary>
     /// Whether the summary and every report result in the completion carry a defined status. The JSON
     /// converter also accepts numbers, so a status such as <c>2</c> reaches Report unless it is rejected here.
     /// </summary>
