@@ -1,0 +1,261 @@
+/* Facility Details (onboarding task 1), after the design's task page. Imported by FacilityInfoScreen. */
+.nhsn-link__facility {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 24px 32px 0;
+  /* .nhsn-link is 100vh and hidden, so the screen scrolls itself. */
+  overflow-y: auto;
+}
+
+/* The design's footer stays at the bottom of the view while the form scrolls. */
+.nhsn-link__facility .nhsn-link__step-actions {
+  justify-content: flex-start;
+  gap: 8px 16px;
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 0 -32px;
+  padding: 12px 32px;
+  background: var(--nhsn-surface, #ffffff);
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.nhsn-link__facility-main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.nhsn-link__facility h1,
+.nhsn-link__facility h2,
+.nhsn-link__facility p {
+  margin: 0;
+}
+
+.nhsn-link__facility-muted {
+  color: #5c5f73;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.nhsn-link__facility-step {
+  font: 600 13px/18px var(--nhsn-font, inherit);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nhsn-primary, #4f5472);
+}
+
+.nhsn-link__facility-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nhsn-link__facility-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.nhsn-link__facility-status--warning {
+  --nhsn-link-icon-fill: #d97706;
+}
+
+.nhsn-link__facility-status--error {
+  --nhsn-link-icon-fill: #a12020;
+}
+
+.nhsn-link__facility-title h1 {
+  font: 700 30px/38px var(--nhsn-font, inherit);
+}
+
+.nhsn-link__facility-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 18px;
+  font-size: 14px;
+}
+
+.nhsn-link__facility-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border: 1px solid var(--nhsn-border-soft, #e3e4ec);
+  border-radius: 999px;
+  background: var(--nhsn-surface, #ffffff);
+  font: 600 13px/18px var(--nhsn-font, inherit);
+  color: #5c5f73;
+}
+
+.nhsn-link__facility-meta > div,
+.nhsn-link__facility-meta .nhsn-link__ds-accordion-item {
+  display: contents;
+}
+
+.nhsn-link__facility-meta .nhsn-link__ds-accordion-item::details-content {
+  flex: 0 0 100%;
+}
+
+.nhsn-link__facility-meta .nhsn-link__ds-accordion-summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  gap: 8px;
+  font: 600 14px/21px var(--nhsn-font, inherit);
+}
+
+.nhsn-link__facility-meta .nhsn-link__ds-accordion-summary::before {
+  order: 1;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg) translateY(-2px);
+}
+
+.nhsn-link__facility-meta .nhsn-link__ds-accordion-item[open] > .nhsn-link__ds-accordion-summary::before {
+  transform: rotate(-135deg) translateY(-1px);
+}
+
+.nhsn-link__facility-meta .nhsn-link__ds-accordion-content {
+  flex: 0 0 100%;
+  box-sizing: border-box;
+  gap: 4px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--nhsn-ehr-option, #ececf6);
+  border-radius: 0 8px 8px 0;
+  background: var(--nhsn-surface, #ffffff);
+}
+
+.nhsn-link__facility-meta .nhsn-link__ds-accordion-content b {
+  margin-right: 4px;
+}
+
+.nhsn-link__facility-section {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  min-width: 0;
+  padding: 28px;
+  border: 1px solid var(--nhsn-border-soft, #e3e4ec);
+  border-radius: 16px;
+  background: var(--nhsn-surface, #ffffff);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
+}
+
+.nhsn-link__facility-section > header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.nhsn-link__facility-section h2 {
+  font: 600 20px/28px var(--nhsn-font, inherit);
+}
+
+.nhsn-link__facility-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #f3f5f8;
+}
+
+.nhsn-link__facility-card-icon {
+  flex: none;
+  margin-top: 3px;
+  color: #4b535c;
+}
+
+.nhsn-link__facility-card-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.nhsn-link__facility-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.nhsn-link__facility-approved {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #b7dfc4;
+  border-radius: 10px;
+  background: #eef8f1;
+}
+
+.nhsn-link__facility-approved-icon {
+  flex: none;
+  margin-top: 2px;
+  color: #137636;
+}
+
+.nhsn-link__facility-approved-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.nhsn-link__facility-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #137636;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 21px;
+}
+
+.nhsn-link__facility-grow {
+  flex: 1;
+}
+
+.nhsn-link__facility-approved > .nhsn-link__ds-button {
+  margin-left: auto;
+  flex: none;
+}
+
+.nhsn-link__facility-expert {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.nhsn-link__facility-expert > svg {
+  flex: none;
+  margin-top: 3px;
+}
+
+.nhsn-link__facility-remain {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #4b535c;
+  font-size: 14px;
+}
+
+.nhsn-link__facility-remain-what {
+  font-weight: 400;
+}
+
+.nhsn-link__facility .k-grid tbody tr:has(.nhsn-link__facility-plan-first) > td {
+  border-top: 1px solid #dce0e5;
+}
+
+@media (max-width: 960px) {
+  .nhsn-link__facility {
+    padding: 16px 16px 0;
+  }
+
+  .nhsn-link__facility .nhsn-link__step-actions {
+    margin: 0 -16px;
+    padding: 12px 16px;
+  }
+}

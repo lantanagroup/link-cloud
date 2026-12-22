@@ -1,6 +1,6 @@
 import i18n from 'i18next';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, within} from '@testing-library/react';
+import {render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ApiClientProvider} from '../../../api/ApiClientContext';
@@ -42,10 +42,19 @@ const PLAN: ReportingPlan = {
   ]
 };
 
-function renderScreen(plan: ReportingPlan) {
+function renderScreen(plan: ReportingPlan, completed = false) {
   const client = new MockApiClient();
   vi.spyOn(client, 'getReportingPlan').mockResolvedValue(plan);
-  vi.spyOn(client, 'getOnboardingTasks').mockResolvedValue([{key: 'Facility', status: 'Ready'}]);
+  vi.spyOn(client, 'getOnboardingTasks').mockResolvedValue([{key: 'Facility', status: completed ? 'Complete' : 'Ready'}]);
+  if (completed) {
+    vi.spyOn(client, 'getOnboardingTask').mockResolvedValue({
+      key: 'Facility',
+      status: 'Complete',
+      rowVersion: 'v1',
+      values: {timeZone: 'America/New_York', reportingPlanAcknowledged: true},
+      evidence: {}
+    });
+  }
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   render(
     <QueryClientProvider client={queryClient}>
@@ -77,9 +86,9 @@ describe('FacilityInfoScreen', () => {
     expect(screen.getByRole('heading', {name: 'Your reporting plan'})).toBeTruthy();
     expect(screen.queryByText('Recommended support')).toBeNull();
 
-    const table = await screen.findByRole('table');
+    const table = await screen.findByRole('grid');
     expect(within(table).getAllByRole('columnheader').map(header => header.textContent)).toEqual(['Month', 'Module', 'Measure']);
-    expect(within(table).getAllByRole('row')).toHaveLength(2);
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
     expect(within(table).getByText('Sep 2026')).toBeTruthy();
     expect(within(table).getByText('ACH Daily')).toBeTruthy();
 
@@ -95,12 +104,39 @@ describe('FacilityInfoScreen', () => {
     renderScreen(PLAN);
     await userEvent.click(await screen.findByRole('button', {name: 'What do I do if the plan is inaccurate?'}));
     expect(await screen.findByText('Correct the plan in the NHSN application. Nothing here changes it.')).toBeTruthy();
-    await userEvent.click(screen.getByRole('button', {name: 'Close'}));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Close'}));
 
     await userEvent.click(screen.getByRole('button', {name: 'Approve reporting plan'}));
     expect(await screen.findByText('Reporting plan approved')).toBeTruthy();
     expect(screen.getByRole('button', {name: 'Withdraw approval'})).toBeTruthy();
     expect(screen.getByText(/This counts as item 4 when you finish onboarding\./)).toBeTruthy();
+  });
+
+  it('opens the experts dialog from the link, and More in Help opens the help panel over it', async () => {
+    renderScreen(PLAN);
+    await userEvent.click(await screen.findByText('What finishes this task'));
+    await userEvent.click(screen.getByRole('button', {name: /How to identify and work with your experts/}));
+
+    const dialog = await screen.findByRole('dialog', {name: 'How to identify and work with your experts'});
+    expect(within(dialog).getByText('IT/EHR technical staff')).toBeTruthy();
+    expect(within(dialog).getByText('EHR mapping analyst')).toBeTruthy();
+    expect(within(dialog).getByText('Clinical or data quality analyst')).toBeTruthy();
+
+    await userEvent.click(within(dialog).getByRole('button', {name: 'More in Help'}));
+    expect((await screen.findAllByRole('dialog', {name: 'Help'})).length).toBeGreaterThan(0);
+    expect(screen.getByRole('dialog', {name: 'How to identify and work with your experts'})).toBeTruthy();
+
+    await userEvent.click(within(screen.getAllByRole('dialog', {name: 'Help'})[0]).getAllByRole('button', {name: 'Close'})[0]);
+    await waitFor(() => expect(screen.queryAllByRole('dialog', {name: 'Help'})).toHaveLength(0));
+    expect(screen.getByRole('dialog', {name: 'How to identify and work with your experts'})).toBeTruthy();
+  });
+
+  it('closes the experts dialog with Got it', async () => {
+    renderScreen(PLAN);
+    await userEvent.click(await screen.findByText('What finishes this task'));
+    await userEvent.click(screen.getByRole('button', {name: /How to identify and work with your experts/}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Got it'}));
+    expect(screen.queryByRole('dialog', {name: 'How to identify and work with your experts'})).toBeNull();
   });
 
   it('holds Next back until the task is complete', async () => {
@@ -109,10 +145,89 @@ describe('FacilityInfoScreen', () => {
     expect((next as HTMLButtonElement).disabled || next.getAttribute('aria-disabled') === 'true').toBe(true);
   });
 
+  it('shows no edit alert while a completed task is untouched', async () => {
+    renderScreen(PLAN, true);
+    await screen.findByText('Task complete');
+    expect(screen.queryByText('You’re editing a completed task')).toBeNull();
+    expect(document.querySelector('.nhsn-link__ds-badge')!.textContent).toBe('Complete');
+  });
+
+  it('warns that a completed task is being edited, lists what locks, and undoes the edit', async () => {
+    renderScreen(PLAN, true);
+    await userEvent.click(await screen.findByRole('button', {name: 'Withdraw approval'}));
+
+    expect(await screen.findByText('You’re editing a completed task')).toBeTruthy();
+    expect(screen.getByText(/isn’t complete \(1 required item left\)/)).toBeTruthy();
+    expect(screen.getByText(/Blocked: Set Up Server Connection/)).toBeTruthy();
+    expect(document.querySelector('.nhsn-link__ds-badge')!.textContent).toBe('Editing');
+
+    await userEvent.click(screen.getByRole('button', {name: 'Undo my changes'}));
+    await waitFor(() => expect(screen.queryByText('You’re editing a completed task')).toBeNull());
+    expect(await screen.findByText('Changes undone. Everything is as it was.')).toBeTruthy();
+    expect(document.querySelector('.nhsn-link__ds-badge')!.textContent).toBe('Complete');
+  });
+
+  it('asks to save or discard when leaving a completed task that was edited', async () => {
+    renderScreen(PLAN, true);
+    await userEvent.click(await screen.findByRole('button', {name: 'Withdraw approval'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Previous'}));
+
+    const dialog = await screen.findByRole('dialog', {name: 'Save changes to Facility Details?'});
+    expect(within(dialog).getByText(/You changed a task that was complete/)).toBeTruthy();
+    expect(within(dialog).getByText('If you save:')).toBeTruthy();
+
+    await userEvent.click(within(dialog).getByRole('button', {name: 'Keep editing'}));
+    await waitFor(() => expect(screen.queryByRole('dialog', {name: 'Save changes to Facility Details?'})).toBeNull());
+    expect(screen.getByText('You’re editing a completed task')).toBeTruthy();
+  });
+
+  it('saves the edit and leaves, saying the task is not complete', async () => {
+    renderScreen(PLAN, true);
+    await userEvent.click(await screen.findByRole('button', {name: 'Withdraw approval'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Previous'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Save changes'}));
+
+    expect(await screen.findByText('Facility Details saved, but it isn’t complete.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog', {name: 'Save changes to Facility Details?'})).toBeNull());
+  });
+
+  it('discards the edit and leaves', async () => {
+    renderScreen(PLAN, true);
+    await userEvent.click(await screen.findByRole('button', {name: 'Withdraw approval'}));
+    await userEvent.click(screen.getByRole('button', {name: 'Previous'}));
+    await userEvent.click(await screen.findByRole('button', {name: 'Discard changes'}));
+
+    expect(await screen.findByText('Changes discarded.')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole('dialog', {name: 'Save changes to Facility Details?'})).toBeNull());
+  });
+
+  it('says what is left in the footer, and does not claim the task is done', async () => {
+    renderScreen(PLAN);
+    expect(await screen.findByText(/required items? left/)).toBeTruthy();
+    expect(screen.getByRole('button', {name: 'Show me'})).toBeTruthy();
+    expect(screen.queryByText('Task complete')).toBeNull();
+    expect(screen.queryByText('Complete')).toBeNull();
+  });
+
+  it('shows the task status as a chip beside the title, not Complete while items are left', async () => {
+    renderScreen(PLAN);
+    await screen.findByRole('heading', {name: 'Facility Details', level: 1});
+    const badge = document.querySelector('.nhsn-link__ds-badge');
+    expect(badge).not.toBeNull();
+    expect(badge!.textContent).toMatch(/Ready|In Progress/);
+    expect(badge!.classList.contains('nhsn-link__ds-badge--success')).toBe(false);
+  });
+
+  it('moves focus to the first missing item with Show me', async () => {
+    renderScreen(PLAN);
+    await userEvent.click(await screen.findByRole('button', {name: 'Show me'}));
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
   it('says the plan is not available, and keeps the acknowledgement locked, when there are no rows', async () => {
     renderScreen({rows: []});
     expect(await screen.findByText('Your reporting plan isn’t available yet')).toBeTruthy();
     expect((screen.getByRole('button', {name: 'Approve reporting plan'}) as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('grid')).toBeNull();
   });
 });

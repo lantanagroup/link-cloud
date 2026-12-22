@@ -1,45 +1,41 @@
 import {useTranslation} from 'react-i18next';
-import type {ReportingPlan} from '../../../api/contracts';
-import {toPlanRows} from './reportingPlanRows';
+import type {ReportingFrequency, ReportingPlan} from '../../../api/contracts';
+import {DataTable} from '../../../fields';
+import type {DataTableColumn, DataTableRow} from '../../../fields';
 
-/** The look-ahead as the design shows it: Month | Module | Measure, one row per reporting month. */
+const FREQUENCY_TYPE_KEY: Partial<Record<ReportingFrequency, string>> = {
+  Daily: 'daily',
+  Monthly: 'monthly'
+};
+
 export function ReportingPlanTable({plan}: {plan: ReportingPlan}) {
   const {t} = useTranslation('onboarding');
-  const rows = toPlanRows(plan.rows);
 
-  return (
-    <div className="nhsn-link__facility-plan-wrap">
-      <table className="nhsn-link__facility-plan">
-        <caption className="nhsn-link__visually-hidden">{t('facilityDetails.planHeading')}</caption>
-        <thead>
-          <tr>
-            <th scope="col">{t('facilityDetails.planColumnMonth')}</th>
-            <th scope="col">{t('facilityDetails.planColumnModule')}</th>
-            <th scope="col">{t('facilityDetails.planColumnMeasure')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(row => (
-            <tr key={row.key}>
-              <td>{`${row.month.slice(0, 3)} ${row.year}`}</td>
-              <td>
-                {row.measures.map(measure => (
-                  <div key={measure.name}>{measure.name}</div>
-                ))}
-              </td>
-              <td>
-                {row.measures.map(measure => (
-                  <div key={measure.name}>
-                    {measure.typeKey
-                      ? t(`facility.dmrp.types.${measure.typeKey}`)
-                      : (measure.frequency ?? t('facility.dmrp.typeMissing'))}
-                  </div>
-                ))}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
+  const columns: DataTableColumn[] = [
+    {key: 'month', label: t('facilityDetails.planColumnMonth')},
+    {key: 'module', label: t('facilityDetails.planColumnModule')},
+    {key: 'measure', label: t('facilityDetails.planColumnMeasure')}
+  ];
+
+  const measureType = (frequency: ReportingFrequency | null) => {
+    if (!frequency) {
+      return t('facility.dmrp.typeMissing');
+    }
+    const typeKey = FREQUENCY_TYPE_KEY[frequency];
+    return typeKey ? t(`facility.dmrp.types.${typeKey}`) : frequency;
+  };
+
+  const rows: DataTableRow[] = plan.rows.flatMap(row => {
+    const measures = row.measures.length > 0 ? row.measures : [undefined];
+    return measures.map((measure, index) => ({
+      month:
+        index === 0 ? (
+          <span className="nhsn-link__facility-plan-first">{`${row.month.slice(0, 3)} ${row.year}`}</span>
+        ) : null,
+      module: measure?.name,
+      measure: measure ? measureType(measure.frequency) : null
+    }));
+  });
+
+  return <DataTable columns={columns} rows={rows} ariaLabel={t('facilityDetails.planHeading')} />;
 }

@@ -675,7 +675,6 @@
   },
   "facilityDetails": {
     "supportYou": "You",
-    "complete": "Complete",
     "subtitle": "Confirm your facility and the time zone NHSN uses for it.",
     "whatFinishes": "What finishes this task",
     "doneWhenLabel": "Done when",
@@ -684,6 +683,50 @@
     "whoCanHelp": "You, or anyone who knows the facility setup.",
     "learnMorePrefix": "Learn more:",
     "learnMoreExperts": "How to identify and work with your experts",
+    "editing": {
+      "status": "Editing",
+      "title": "You’re editing a completed task",
+      "body": "Your changes are kept as you type. Tasks that need this one lock as soon as it’s incomplete. Re-checks start when you leave this task.",
+      "noImpact": "No other task is affected.",
+      "incomplete_one": "With these changes this task isn’t complete ({{count}} required item left). These tasks are locked until it is:",
+      "incomplete_other": "With these changes this task isn’t complete ({{count}} required items left). These tasks are locked until it is:",
+      "blockedItem": "Blocked: {{name}}. Locked until this task is complete again. Your entries are kept.",
+      "undo": "Undo my changes",
+      "undone": "Changes undone. Everything is as it was.",
+      "discarded": "Changes discarded.",
+      "saved": "{{task}} saved.",
+      "savedIncomplete": "{{task}} saved, but it isn’t complete."
+    },
+    "leave": {
+      "title": "Save changes to {{task}}?",
+      "body": "You changed a task that was complete. Save to apply the changes, or discard to put everything back as it was.",
+      "ifYouSave": "If you save:",
+      "keepEditing": "Keep editing",
+      "discard": "Discard changes",
+      "save": "Save changes"
+    },
+    "errorsToFix_one": "{{count}} error to fix",
+    "errorsToFix_other": "{{count}} errors to fix",
+    "remaining": {
+      "count_one": "{{count}} required item left",
+      "count_other": "{{count}} required items left",
+      "timeZone": "Select a time zone",
+      "reportingPlanAcknowledged": "Approve the reporting plan",
+      "showMe": "Show me"
+    },
+    "experts": {
+      "title": "How to identify and work with your experts",
+      "intro": "Onboarding needs a few people for short pieces of work. The icons on each task show who usually helps.",
+      "it": "IT/EHR technical staff",
+      "itBody": "the FHIR Server Base URL, authentication, the six FHIR List IDs, Org IDs and patient identifiers.",
+      "mapping": "EHR mapping analyst",
+      "mappingBody": "your location codes (for HSLOC) and Encounter.type codes.",
+      "clinical": "Clinical or data quality analyst",
+      "clinicalBody": "choosing test patients and judging whether the report is accurate.",
+      "outro": "Send each person the worksheet for their task. When it comes back, upload it on that task and review every value before it is applied.",
+      "moreInHelp": "More in Help",
+      "gotIt": "Got it"
+    },
     "facilityHeading": "Facility",
     "facilitySubtitle": "From the NHSN account you signed in with.",
     "facilityName": "Facility name",
