@@ -2,6 +2,7 @@
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble-amd64 AS base
 # curl is required by the compose health check.
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+USER 1654
 WORKDIR /app
 EXPOSE 8080
 
