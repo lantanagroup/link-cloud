@@ -1,9 +1,4 @@
-import { IRubricSearchVersion } from '../../../interfaces/validation/rubric.interface';
-import { listColumns, loadFonts, rubricKpis, searchRequest, statusText } from './rubric-list-v2.component';
-
-function version(semver: string, status: IRubricSearchVersion['status'], extra: Partial<IRubricSearchVersion> = {}): IRubricSearchVersion {
-  return { rubricVersionId: 1, semver, status, ...extra };
-}
+import { listColumns, loadFonts, rubricKpis, searchRequest } from './rubric-list-v2.component';
 
 describe('rubric list v2', () => {
   it('sends the page, the search, every filter and the sort to the API', () => {
@@ -25,12 +20,6 @@ describe('rubric list v2', () => {
   it('fills the KPI cards from the status counts, missing statuses as zero', () => {
     expect(rubricKpis({ DRAFT: 14, PUBLISHED: 2, RETIRED: 1 }).map(kpi => kpi.value)).toEqual([17, 14, 2, 1]);
     expect(rubricKpis({ DRAFT: 3 }).map(kpi => kpi.value)).toEqual([3, 3, 0, 0]);
-  });
-
-  it('says what a retired version was', () => {
-    expect(statusText(version('1', 'RETIRED', { retiredFrom: 'PUBLISHED' }))).toBe('Retired · was published');
-    expect(statusText(version('1', 'RETIRED', { retiredFrom: 'DRAFT' }))).toBe('Retired · was draft');
-    expect(statusText(version('1', 'DRAFT'))).toBe('Draft');
   });
 
   it('adds the font stylesheet once', () => {

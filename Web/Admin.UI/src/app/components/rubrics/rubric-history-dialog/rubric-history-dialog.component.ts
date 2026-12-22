@@ -11,6 +11,8 @@ import {
 } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
 import { SelectComponent, SelectOption } from '../../core/select/select.component';
+import { StatusPillComponent } from '../../core/status-pill/status-pill.component';
+import { StatusBadgeComponent } from '../rubric-v2-shared/status-badge/status-badge.component';
 import { actionLabel, statusLabel } from '../rubric-display';
 
 export interface RubricHistoryDialogData {
@@ -42,7 +44,7 @@ export function historyActionLabel(action: RubricLifecycleAction): string {
 /** The "History of changes" popup: a rubric's lifecycle events, newest first, by version and kind of change. */
 @Component({
   selector: 'app-rubric-history-dialog',
-  imports: [DatePipe, MatDialogClose, SelectComponent],
+  imports: [DatePipe, MatDialogClose, SelectComponent, StatusBadgeComponent, StatusPillComponent],
   templateUrl: './rubric-history-dialog.component.html',
   // Styled by styles/rubric-list.scss, loaded once for the application.
   encapsulation: ViewEncapsulation.None
@@ -103,13 +105,13 @@ export class RubricHistoryDialogComponent implements OnInit, OnDestroy {
 
   /** What the version is now: its status, or Deleted when it is no longer there. */
   versionStatus(semver: string): string {
-    const status = this.data.rubric.versions?.find(version => version.semver === semver)?.status;
+    const status = this.versionOf(semver)?.status;
     return status ? statusLabel(status) : 'Deleted';
   }
 
-  statusClass(semver: string): string {
-    const status = this.data.rubric.versions?.find(version => version.semver === semver)?.status;
-    return 'rubric-list__status rubric-history__status ' + (status ? 'rubric-list__status--' + status.toLowerCase() : 'rubric-history__status--deleted');
+  /** The version as the rubric lists it now; undefined when it has been deleted. */
+  versionOf(semver: string) {
+    return this.data.rubric.versions?.find(version => version.semver === semver);
   }
 
   clearFilters(): void {

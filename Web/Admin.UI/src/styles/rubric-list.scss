@@ -184,7 +184,7 @@ $shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
 }
 .rubric-list__dimension--more { background: $tint; color: $ink-mute; }
 .rubric-list__dimension-popover {
-  position: absolute; top: calc(100% + 6px); left: 0; z-index: 45; min-width: 220px; padding: 10px; display: flex;
+  position: fixed; z-index: 45; min-width: 220px; padding: 10px; display: flex;
   flex-direction: column; gap: 6px; background: $panel; border: 1px solid $line; border-radius: 8px; box-shadow: $shadow-md;
   .rubric-list__menu-heading { padding: 0; }
 }
@@ -192,14 +192,6 @@ $shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
 
 .rubric-list__date { font-size: 14px; color: $ink-mute; white-space: nowrap; }
 .rubric-list__none { color: $ink-mute; }
-
-.rubric-list__status {
-  display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 6px; font-size: 13.5px; font-weight: 500; white-space: nowrap;
-  &::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; }
-}
-.rubric-list__status--draft { background: #fff1ea; color: #b4521c; }
-.rubric-list__status--published { background: #eef5e4; color: #3f7a12; }
-.rubric-list__status--retired { background: $bg; color: $ink-mute; }
 
 .rubric-list__row-actions { display: inline-flex; align-items: center; gap: 8px; }
 // Named with the element too, so the link keeps these colours against the application's own link rules.
@@ -347,8 +339,8 @@ a.rubric-list__row-main {
 .rubric-history__day { margin-right: 6px; font-weight: 600; color: $ink; }
 .rubric-history__time { color: $ink-mute; }
 .rubric-history__what { display: flex; align-items: center; gap: 8px; white-space: nowrap; b { font-weight: 700; color: $ink; } }
-.rubric-history .rubric-history__status { padding: 1px 8px; font-size: 11.5px; }
-.rubric-history__status--deleted { background: #f1f1f4; color: #6b6f80; }
+// The shared status pill, smaller to fit the history's rows.
+.rubric-history .rubric-history__status app-status-pill, .rubric-history app-status-pill.rubric-history__status { padding: 1px 8px; font-size: 11.5px; }
 .rubric-history__icon {
   width: 24px; height: 24px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
 }

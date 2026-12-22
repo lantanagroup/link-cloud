@@ -36,4 +36,14 @@ describe('StatusBadgeComponent', () => {
     render('RETIRED');
     expect(pill().textContent).toBe('Retired · was draft');
   });
+
+  it('takes what a retired version was retired from, when that is what the caller knows', () => {
+    render('RETIRED');
+    fixture.componentRef.setInput('retiredFrom', 'PUBLISHED');
+    fixture.detectChanges();
+    expect(pill().textContent).toBe('Retired · was published');
+    fixture.componentRef.setInput('retiredFrom', 'DRAFT');
+    fixture.detectChanges();
+    expect(pill().textContent).toBe('Retired · was draft');
+  });
 });

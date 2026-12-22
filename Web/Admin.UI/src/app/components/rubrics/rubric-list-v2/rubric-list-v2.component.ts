@@ -22,6 +22,7 @@ import { FilterMenuComponent, FilterOption } from '../../core/filter-menu/filter
 import { KpiCardComponent } from '../../core/kpi-card/kpi-card.component';
 import { SearchPopoverComponent } from '../../core/search-popover/search-popover.component';
 import { NewRubricPanelComponent } from '../new-rubric-panel/new-rubric-panel.component';
+import { StatusBadgeComponent } from '../rubric-v2-shared/status-badge/status-badge.component';
 import { openRubricHistory } from '../rubric-history-dialog/rubric-history-dialog.component';
 import { statusLabel } from '../rubric-display';
 import { dimensionName } from '../rubric-v2-shared/settings-labels';
@@ -76,11 +77,6 @@ export function searchRequest(page: number, size: number, search: string, status
   };
 }
 
-/** "Retired · was draft" when it was retired without ever being published. */
-export function statusText(version: IRubricSearchVersion): string {
-  return version.status === 'RETIRED' ? `Retired · was ${version.retiredFrom === 'PUBLISHED' ? 'published' : 'draft'}` : statusLabel(version.status);
-}
-
 /** The mockup's fonts. Loaded by this page, not index.html, so no other page of the application changes. */
 export const RUBRIC_V2_FONTS = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Montserrat:wght@600;700&display=swap';
 
@@ -100,7 +96,7 @@ export function loadFonts(doc: Document, href = RUBRIC_V2_FONTS): void {
   selector: 'app-rubric-list-v2',
   imports: [
     ActionsMenuComponent, ColumnPickerComponent, DatePipe, FilterMenuComponent, FormsModule, KpiCardComponent,
-    NewRubricPanelComponent, NgTemplateOutlet, RouterLink, SearchPopoverComponent
+    NewRubricPanelComponent, NgTemplateOutlet, RouterLink, SearchPopoverComponent, StatusBadgeComponent
   ],
   templateUrl: './rubric-list-v2.component.html',
   // Styled by styles/rubric-list.scss, loaded once for the application, so it is not held to the build's
@@ -115,7 +111,6 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   defaultColumns: string[] = [];
   dimensionOptions: FilterOption[] = [];
   readonly statusOptions: FilterOption[] = STATUSES.map(value => ({ value, label: statusLabel(value) }));
-  readonly statusText = statusText;
 
   kpis = rubricKpis({});
   /** The rubrics of the current page, each with only the versions matching every filter. */
@@ -139,6 +134,8 @@ export class RubricListV2Component implements OnInit, OnDestroy {
 
   /** Which "+N" dimension popover is open: rubricId, or rubricId@semver for a version row. */
   dimensionPopover: string | null = null;
+  /** Where it opens, fixed to the window so the table's scrolling box cannot cut it off. */
+  popoverAt = { top: 0, left: 0 };
   /** Rows the user expanded or collapsed by hand; the rest follow the status filter. */
   expanded: Record<string, boolean> = {};
   duplicating: string | null = null;
@@ -353,6 +350,12 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   /** The rubric's history in a popup; on a version row, filtered to that version. */
   openHistory(rubric: IRubricSearchResult, semver?: string): void {
     openRubricHistory(this.dialog, rubric, semver);
+  }
+
+  toggleDimensionPopover(key: string, event: MouseEvent): void {
+    const chip = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    this.popoverAt = { top: chip.bottom + 6, left: chip.left };
+    this.dimensionPopover = this.dimensionPopover === key ? null : key;
   }
 
   @HostListener('document:keydown.escape')

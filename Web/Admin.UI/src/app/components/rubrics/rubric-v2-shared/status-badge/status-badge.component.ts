@@ -26,9 +26,12 @@ export class StatusBadgeComponent {
   readonly status = input.required<RubricVersionStatus>();
   /** When the version was published, if ever; decides "was published" or "was draft" for a retired one. */
   readonly publishedAt = input<string | undefined>();
+  /** What a retired version was retired from, for callers that know that instead of publishedAt. */
+  readonly retiredFrom = input<RubricVersionStatus | undefined>();
 
   protected readonly tone = computed(() => TONES[this.status()]);
   protected readonly label = computed(() => statusLabel(this.status()));
   protected readonly detail = computed(() => this.status() !== 'RETIRED' ? undefined
-    : this.publishedAt() ? RUBRIC_V2_TEXT.status.wasPublished : RUBRIC_V2_TEXT.status.wasDraft);
+    : (this.retiredFrom() ? this.retiredFrom() === 'PUBLISHED' : !!this.publishedAt())
+      ? RUBRIC_V2_TEXT.status.wasPublished : RUBRIC_V2_TEXT.status.wasDraft);
 }

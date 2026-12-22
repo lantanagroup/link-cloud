@@ -23,11 +23,11 @@
     }
     @if ((dimensions?.length ?? 0) > 2) {
       <button type="button" class="rubric-list__dimension rubric-list__dimension--more" [attr.aria-expanded]="dimensionPopover === key"
-        (click)="dimensionPopover = dimensionPopover === key ? null : key">+{{ dimensions.length - 2 }}</button>
+        (click)="toggleDimensionPopover(key, $event)">+{{ dimensions.length - 2 }}</button>
     }
     @if (dimensionPopover === key) {
-      <div class="rubric-list__backdrop" (click)="dimensionPopover = null"></div>
-      <div class="rubric-list__dimension-popover" role="dialog" aria-label="All dimensions">
+      <div class="rubric-list__backdrop" (click)="dimensionPopover = null" (wheel)="dimensionPopover = null"></div>
+      <div class="rubric-list__dimension-popover" role="dialog" [style.top.px]="popoverAt.top" [style.left.px]="popoverAt.left" aria-label="All dimensions">
         <div class="rubric-list__menu-heading">All dimensions</div>
         <div class="rubric-list__dimension-list">
           @for (dimension of dimensions; track dimension) { <span class="rubric-list__dimension">{{ dimensionLabel(dimension) }}</span> }
@@ -47,7 +47,7 @@
         <td class="rubric-list__date">{{ (isRubricRow ? rubric.updatedAt : version?.updatedAt) | date: 'd MMM y' }}</td>
       }
       @case ('status') {
-        <td>@if (version) { <span class="rubric-list__status" [class]="'rubric-list__status--' + version.status.toLowerCase()">{{ statusText(version) }}</span> }</td>
+        <td>@if (version) { <rb-status-badge [status]="version.status" [retiredFrom]="version.retiredFrom" /> }</td>
       }
       @case ('rubricOwner') {
         <td>@if (isRubricRow && rubric.rubricOwner) { {{ rubric.rubricOwner }} } @else if (isRubricRow) { <span class="rubric-list__none">—</span> }</td>
