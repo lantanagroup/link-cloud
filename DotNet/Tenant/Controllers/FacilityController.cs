@@ -267,8 +267,8 @@ namespace LantanaGroup.Link.Tenant.Controllers
         }
 
         /// <summary>
-        /// Per-page facility lookup for a set of facility ids: test flag, NHSN org id, and name.
-        /// Callers stamp a page they already loaded.
+        /// Per-page facility lookup for a set of facility ids: test flag, deleted flag, NHSN org id, and name.
+        /// Soft-deleted facilities are returned, marked as deleted. Callers stamp a page they already loaded.
         /// </summary>
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(List<FacilityFlag>))]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]

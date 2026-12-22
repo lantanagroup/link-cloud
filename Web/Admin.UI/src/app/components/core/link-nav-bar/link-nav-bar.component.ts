@@ -79,6 +79,7 @@ export class LinkNavBarComponent implements OnInit {
           { label: 'App Configuration', path: '/app-configuration' },
           { label: 'Integration Test', path: '/integration-test' },
           { label: 'Health', path: '/monitor/health' },
+          { label: 'Retention Cleanup', path: '/retention-cleanup' },
           { label: 'Users', path: '/account' },
         ]
       },

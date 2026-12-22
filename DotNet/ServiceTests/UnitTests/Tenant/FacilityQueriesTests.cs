@@ -507,6 +507,25 @@ namespace UnitTests.Tenant
             Assert.Equal("Flagged Hospital", flag.FacilityName);
         }
 
+        // LEGLINK-2108: a soft-deleted facility's reports can outlive it, so the row is still returned,
+        // and says so. A caller offering a rerun has nothing else to tell it apart from a live facility.
+        [Fact]
+        public async Task FlagsAsync_ReturnsASoftDeletedFacility_MarkedDeleted()
+        {
+            Add(Guid.NewGuid(), "live", "Live Hospital");
+            Add(Guid.NewGuid(), "closed", "Closed Hospital", nhsnOrgId: "17151", isDeleted: true);
+            await _context.SaveChangesAsync();
+
+            var flags = await _queries.FlagsAsync(["live", "closed"], CancellationToken.None);
+
+            Assert.Equal(2, flags.Count);
+            Assert.False(flags.Single(flag => flag.FacilityId == "live").IsDeleted);
+            var closed = flags.Single(flag => flag.FacilityId == "closed");
+            Assert.True(closed.IsDeleted);
+            Assert.Equal("17151", closed.NhsnOrgId);
+            Assert.Equal("Closed Hospital", closed.FacilityName);
+        }
+
         private VendorVersion AddVendorVersion(string vendorName, Vendor? vendor = null)
         {
             vendor ??= new Vendor { Id = Guid.NewGuid(), Name = vendorName };

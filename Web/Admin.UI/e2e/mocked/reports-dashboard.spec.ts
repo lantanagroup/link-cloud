@@ -9,6 +9,8 @@ import { IPagedReportSchedule, IReportSchedule } from '../../src/app/interfaces/
 const RESTORE_BLOCKED = 'Reports deleted mid flight cannot be restored.';
 const RERUN_BLOCKED_SCRUBBED = 'This report cannot be rerun: its clinical data has been removed.';
 const RERUN_BLOCKED_PENDING = 'This report cannot be rerun: its clinical data is pending deletion.';
+const RERUN_BLOCKED_FACILITY_DELETED = 'This report cannot be rerun: its facility has been deleted.';
+const RERUN_BLOCKED_FACILITY_MISSING = 'This report cannot be rerun: its facility no longer exists.';
 
 function deletedReport(id: string, facilityId: string, status: string): IReportSchedule {
   return { ...reportSchedules[0], id, facilityId, status, isDeleted: true };
@@ -465,7 +467,9 @@ test('a report whose clinical data is going or gone says so and cannot be rerun'
   const scrubbed: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000031', facilityId: 'RetentionScrubbed', retentionStatus: 'Scrubbed' };
   const pending: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000032', facilityId: 'RetentionPending', retentionStatus: 'PendingDeletion' };
   const untouched: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000033', facilityId: 'RetentionNone', retentionStatus: 'None' };
-  mockReports(api, pagedReportSchedules([scrubbed, pending, untouched]));
+  // Tenant has all three facilities, so only the clinical data stands in the way of a rerun.
+  const facilities = [scrubbed, pending, untouched].map(r => ({ ...testFacilities[1], facilityId: r.facilityId }));
+  mockReports(api, pagedReportSchedules([scrubbed, pending, untouched]), facilities);
 
   const reports = new ReportsDashboardPage(page);
   await reports.goto();
@@ -491,4 +495,35 @@ test('a report whose clinical data is going or gone says so and cannot be rerun'
   await expect(wrapper).toHaveAttribute('aria-label', RERUN_BLOCKED_SCRUBBED);
   await wrapper.hover();
   await expect(page.locator('.mat-mdc-tooltip-surface')).toHaveText(RERUN_BLOCKED_SCRUBBED);
+});
+
+// A report restored on its own is no longer deleted, while its facility still is. Tenant refuses the rerun
+// with a 404, so the grid does not offer it.
+test('a report whose facility is deleted or gone says so and cannot be rerun', async ({ page, api }) => {
+  const underDeleted: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000051', facilityId: 'FacilityDeleted', isDeleted: false };
+  const underMissing: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000052', facilityId: 'FacilityMissing', isDeleted: false };
+  const underLive: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000053', facilityId: 'FacilityLive', isDeleted: false };
+  mockReports(api, pagedReportSchedules([underDeleted, underMissing, underLive]), [
+    { ...testFacilities[1], facilityId: 'FacilityDeleted', isDeleted: true },
+    { ...testFacilities[1], facilityId: 'FacilityLive' },
+  ]);
+
+  const reports = new ReportsDashboardPage(page);
+  await reports.goto();
+
+  const deletedRow = reports.rows.filter({ hasText: 'FacilityDeleted' });
+  const missingRow = reports.rows.filter({ hasText: 'FacilityMissing' });
+  const liveRow = reports.rows.filter({ hasText: 'FacilityLive' });
+
+  await expect(deletedRow.getByRole('button', { name: RERUN_BLOCKED_FACILITY_DELETED })).toBeDisabled();
+  await expect(missingRow.getByRole('button', { name: RERUN_BLOCKED_FACILITY_MISSING })).toBeDisabled();
+  await expect(liveRow.getByRole('button', { name: /Rerun/ })).toBeEnabled();
+  await expect(liveRow.getByTestId('rerun-control')).not.toHaveAttribute('tabindex');
+
+  // The button is disabled, so the reason is on the wrapper, which a keyboard user can focus.
+  const wrapper = deletedRow.getByTestId('rerun-control');
+  await expect(wrapper).toHaveAttribute('tabindex', '0');
+  await expect(wrapper).toHaveAttribute('aria-label', RERUN_BLOCKED_FACILITY_DELETED);
+  await wrapper.hover();
+  await expect(page.locator('.mat-mdc-tooltip-surface')).toHaveText(RERUN_BLOCKED_FACILITY_DELETED);
 });
