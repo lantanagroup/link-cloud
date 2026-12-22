@@ -401,6 +401,46 @@ public class EncounterMappingControllerTests
     }
 
     [Theory]
+    [InlineData("!!!", null, "patientId")]
+    [InlineData(null, "!!!", "encounterId")]
+    [InlineData("! !", EncounterId, "patientId")]
+    [InlineData(PatientId, "! !", "encounterId")]
+    public async Task SearchAsync_FilterSanitizedToBlank_ReturnsBadRequestWithoutQuerying(
+        string? patientId, string? encounterId, string invalidField)
+    {
+        var mocker = new AutoMocker();
+        var filters = new EncounterMappingSearchParameters { PatientId = patientId, EncounterId = encounterId };
+
+        var result = await mocker.CreateInstance<EncounterMappingController>().SearchAsync(FacilityId, filters);
+
+        var error = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(400, error.StatusCode);
+        Assert.Contains(invalidField, Assert.IsType<ProblemDetails>(error.Value).Detail);
+        mocker.GetMock<IEncounterMappingQueries>().VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(PatientId, null)]
+    [InlineData(null, EncounterId)]
+    [InlineData(PatientId, EncounterId)]
+    public async Task SearchAsync_ValidAndOmittedFilters_PreservesQueryScope(string? patientId, string? encounterId)
+    {
+        var mocker = new AutoMocker();
+        var filters = new EncounterMappingSearchParameters { PatientId = patientId, EncounterId = encounterId };
+        var queries = mocker.GetMock<IEncounterMappingQueries>();
+        queries.Setup(q => q.SearchAsync(It.IsAny<EncounterMappingSearchModel>(), 1, 10, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedConfigModel<EncounterMappingModel>([], new PaginationMetadata(10, 1, 0)));
+
+        var result = await mocker.CreateInstance<EncounterMappingController>().SearchAsync(FacilityId, filters);
+
+        Assert.IsType<OkObjectResult>(result);
+        queries.Verify(q => q.SearchAsync(It.Is<EncounterMappingSearchModel>(s =>
+            s.FacilityId == FacilityId && s.PatientId == patientId && s.EncounterId == encounterId),
+            1, 10, null, null, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
     [InlineData(-1, 10)]
     [InlineData(0, 10)]
     [InlineData(1, 0)]

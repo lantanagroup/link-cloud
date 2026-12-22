@@ -255,6 +255,13 @@ public class EncounterMappingController : Controller
                 MappedToOrg = searchParams.MappedToOrg
             };
 
+            // An empty ID disables the corresponding predicate, broadening the search.
+            if (search.PatientId is not null && string.IsNullOrWhiteSpace(search.PatientId))
+                return Problem(statusCode: 400, title: "Bad Request", detail: "Invalid patientId.");
+
+            if (search.EncounterId is not null && string.IsNullOrWhiteSpace(search.EncounterId))
+                return Problem(statusCode: 400, title: "Bad Request", detail: "Invalid encounterId.");
+
             var result = await _queries.SearchAsync(search, pageNumber, pageSize, sortBy, sortOrder, cancellationToken);
 
             // Always 200, even when empty, so the UI can render its empty state with valid paging metadata.
