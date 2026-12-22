@@ -62,6 +62,20 @@ class FindingResultAdapterTest {
         assertEquals(OperationOutcome.IssueType.CODEINVALID, IssueTypes.parseOrNull("code-invalid"));
     }
 
+    /** The lookup table must agree with HAPI's own fromCode for every code HAPI knows, and only those. */
+    @Test
+    void everyFhirIssueTypeCodeResolvesTheSameAsFromCode() {
+        for (OperationOutcome.IssueType type : OperationOutcome.IssueType.values()) {
+            String code = type.toCode();
+            if (code == null) {
+                continue;
+            }
+            assertEquals(OperationOutcome.IssueType.fromCode(code), IssueTypes.parseOrNull(code), code);
+        }
+        // fromCode is case-sensitive, so the lookup must be too.
+        assertNull(IssueTypes.parseOrNull("CODE-INVALID"));
+    }
+
     /**
      * Without these aliases the one rule in categories.json that matches on CODE
      * (invalid_code_in_required_valueset, requiring code-invalid) could never match a rubric finding.

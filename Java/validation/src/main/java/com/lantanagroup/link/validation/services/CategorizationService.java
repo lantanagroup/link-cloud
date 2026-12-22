@@ -145,7 +145,7 @@ public class CategorizationService {
     }
 
     public void categorize(List<Result> results) {
-        doCategorize(results, categoryRepository.findAll().stream()
+        doCategorize(results, categoryRepository.findAllWithRules().stream()
                 .map(Category::getLatestRule)
                 .filter(Objects::nonNull)
                 .toList());

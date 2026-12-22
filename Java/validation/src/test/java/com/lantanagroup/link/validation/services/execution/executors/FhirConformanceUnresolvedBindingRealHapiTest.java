@@ -116,6 +116,52 @@ class FhirConformanceUnresolvedBindingRealHapiTest {
         assertThat(findings).anySatisfy(f -> assertThat(f.isNotEvaluated()).isTrue());
     }
 
+    private RubricCheck checkNamed(String id) {
+        return RubricCheck.builder()
+                .checkLocalId(id)
+                .dimension(PiqiDimension.CONFORMANCE)
+                .parametersJson("{\"profiles\":[\"" + PROFILE_URL + "\"]}")
+                .build();
+    }
+
+    /** Everything a finding says, so two lists compare on content rather than object identity. */
+    private static List<String> describe(List<RawFinding> findings) {
+        return findings.stream()
+                .map(f -> String.join("|", String.valueOf(f.getCheckLocalId()), String.valueOf(f.getDimension()),
+                        String.valueOf(f.getSeverity()), String.valueOf(f.isNotEvaluated()), f.getCode(),
+                        f.getMessage(), String.valueOf(f.getLocation()), String.valueOf(f.getExpression())))
+                .toList();
+    }
+
+    /**
+     * Business-logic guard for sharing one HAPI validation between checks of the same evaluation: with the
+     * REAL validator, every check must report exactly the findings it reported when each check ran its own
+     * validation in its own context (the behavior before sharing existed).
+     */
+    @Test
+    @DisplayName("checks sharing one validation report exactly what separate validations reported")
+    void sharedValidationGivesTheSameFindingsAsSeparateValidations() {
+        PrePopulatedValidationSupport pre = new PrePopulatedValidationSupport(CTX);
+        pre.addStructureDefinition(profileBoundToUnresolvableVs());
+        FhirConformanceCheckExecutor executor = executorWith(pre);
+
+        // before: one validation per check, each in its own context
+        List<String> separateFirst = describe(executor.execute(checkNamed("fc-1"),
+                contextWith("http://loinc.org", "1234-5")));
+        List<String> separateSecond = describe(executor.execute(checkNamed("fc-2"),
+                contextWith("http://loinc.org", "1234-5")));
+
+        // now: both checks in one context
+        ExecutionContext shared = contextWith("http://loinc.org", "1234-5");
+        List<String> sharedFirst = describe(executor.execute(checkNamed("fc-1"), shared));
+        List<String> sharedSecond = describe(executor.execute(checkNamed("fc-2"), shared));
+
+        assertThat(separateFirst).as("the test must actually produce findings").isNotEmpty();
+        assertThat(sharedFirst).containsExactlyElementsOf(separateFirst);
+        assertThat(sharedSecond).containsExactlyElementsOf(separateSecond);
+        assertThat(sharedSecond).as("each check keeps its own id").allSatisfy(s -> assertThat(s).startsWith("fc-2|"));
+    }
+
     /**
      * The resource is structurally valid, so the only ERROR-capable signals are terminology ones — all
      * of which must now be "not evaluated". Any surviving code=="fhir-conformance" ERROR means the

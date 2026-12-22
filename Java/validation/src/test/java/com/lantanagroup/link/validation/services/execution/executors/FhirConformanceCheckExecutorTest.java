@@ -244,4 +244,99 @@ class FhirConformanceCheckExecutorTest {
         assertThat(findings.get(0).getSeverity()).isEqualTo(Severity.ERROR);
         assertThat(findings.get(0).isNotEvaluated()).isFalse();
     }
+
+    private static RubricCheck checkWithProfiles(String localId, String... profiles) {
+        String json = "{\"profiles\":[" + String.join(",", java.util.Arrays.stream(profiles)
+                .map(p -> "\"" + p + "\"").toList()) + "]}";
+        return RubricCheck.builder().checkLocalId(localId).dimension(PiqiDimension.CONFORMANCE)
+                .parametersJson(json).build();
+    }
+
+    @Test
+    @DisplayName("checks naming the same profiles share one HAPI validation, and each still reports its own id")
+    void sameProfilesValidateOnce() {
+        stubValidator(message(ResultSeverityEnum.ERROR, "bad"));
+        ExecutionContext context = context();
+
+        List<RawFinding> first = executor.execute(checkWithProfiles("fc-1", "http://p/a"), context);
+        List<RawFinding> second = executor.execute(checkWithProfiles("fc-2", "http://p/a"), context);
+
+        org.mockito.Mockito.verify(fhirValidator, org.mockito.Mockito.times(1))
+                .validateWithResult(any(IBaseResource.class), any(ValidationOptions.class));
+        assertThat(first).extracting(RawFinding::getCheckLocalId).containsOnly("fc-1");
+        assertThat(second).extracting(RawFinding::getCheckLocalId).containsOnly("fc-2");
+        assertThat(second).extracting(RawFinding::getMessage).containsExactly("bad");
+    }
+
+    @Test
+    @DisplayName("checks naming different profiles each validate")
+    void differentProfilesValidateSeparately() {
+        stubValidator(message(ResultSeverityEnum.ERROR, "bad"));
+        ExecutionContext context = context();
+
+        executor.execute(checkWithProfiles("fc-1", "http://p/a"), context);
+        executor.execute(checkWithProfiles("fc-2", "http://p/b"), context);
+        executor.execute(checkWithProfiles("fc-3", "http://p/a", "http://p/b"), context);
+
+        org.mockito.Mockito.verify(fhirValidator, org.mockito.Mockito.times(3))
+                .validateWithResult(any(IBaseResource.class), any(ValidationOptions.class));
+    }
+
+    @Test
+    @DisplayName("a separate evaluation never reuses another evaluation's validation")
+    void anotherContextValidatesAgain() {
+        stubValidator(message(ResultSeverityEnum.ERROR, "bad"));
+
+        executor.execute(checkWithProfiles("fc-1", "http://p/a"), context());
+        executor.execute(checkWithProfiles("fc-1", "http://p/a"), context());
+
+        org.mockito.Mockito.verify(fhirValidator, org.mockito.Mockito.times(2))
+                .validateWithResult(any(IBaseResource.class), any(ValidationOptions.class));
+    }
+
+    @Test
+    @DisplayName("a failed validation is not remembered: the next check tries again")
+    void failureIsNotCached() {
+        ValidationResult ok = new ValidationResult(FHIR_CONTEXT, List.of(message(ResultSeverityEnum.ERROR, "bad")));
+        when(fhirValidator.validateWithResult(any(IBaseResource.class), any(ValidationOptions.class)))
+                .thenThrow(new IllegalStateException("terminology timeout"))
+                .thenReturn(ok);
+        ExecutionContext context = context();
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> executor.execute(checkWithProfiles("fc-1", "http://p/a"), context));
+        List<RawFinding> retry = executor.execute(checkWithProfiles("fc-2", "http://p/a"), context);
+
+        assertThat(retry).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("checks running at the same time on different threads still validate once")
+    void concurrentChecksValidateOnce() throws Exception {
+        java.util.concurrent.CountDownLatch inside = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        ValidationResult result = new ValidationResult(FHIR_CONTEXT, List.of(message(ResultSeverityEnum.ERROR, "bad")));
+        when(fhirValidator.validateWithResult(any(IBaseResource.class), any(ValidationOptions.class)))
+                .thenAnswer(invocation -> {
+                    inside.countDown();
+                    release.await();
+                    return result;
+                });
+        ExecutionContext context = context();
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var f1 = pool.submit(() -> executor.execute(checkWithProfiles("fc-1", "http://p/a"), context));
+            inside.await();
+            var f2 = pool.submit(() -> executor.execute(checkWithProfiles("fc-2", "http://p/a"), context));
+            Thread.sleep(200); // let the second check reach the shared validation and wait on it
+            release.countDown();
+
+            assertThat(f1.get(10, java.util.concurrent.TimeUnit.SECONDS)).hasSize(1);
+            assertThat(f2.get(10, java.util.concurrent.TimeUnit.SECONDS)).hasSize(1);
+            org.mockito.Mockito.verify(fhirValidator, org.mockito.Mockito.times(1))
+                    .validateWithResult(any(IBaseResource.class), any(ValidationOptions.class));
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }
