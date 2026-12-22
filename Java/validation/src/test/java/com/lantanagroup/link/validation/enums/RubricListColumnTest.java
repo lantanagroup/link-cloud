@@ -34,6 +34,18 @@ class RubricListColumnTest {
     }
 
     @Test
+    void ownerAndCreatedOnAreTheOnlyColumnsNotShownByDefault() {
+        assertThat(Arrays.stream(RubricListColumn.values()).filter(c -> !c.isDefaultSelected()))
+                .containsExactly(RubricListColumn.OWNER, RubricListColumn.CREATED_ON);
+    }
+
+    @Test
+    void aColumnThatIsAlwaysShownIsShownByDefault() {
+        assertThat(Arrays.stream(RubricListColumn.values()).filter(c -> !c.isOptional()))
+                .allMatch(RubricListColumn::isDefaultSelected);
+    }
+
+    @Test
     void aSortableColumnIsOneTheSearchCanSortOn() {
         List<RubricListColumn> sortable = Arrays.stream(RubricListColumn.values()).filter(RubricListColumn::isSortable).toList();
 
@@ -67,10 +79,12 @@ class RubricListColumnTest {
 
     @Test
     void aColumnSettingIsWrittenWithTheFlagNamesTheContractGives() throws Exception {
-        JsonNode json = new ObjectMapper().valueToTree(new ListColumnSetting("updatedAt", "Updated on", false, true, true));
+        JsonNode json = new ObjectMapper().valueToTree(new ListColumnSetting("updatedAt", "Updated on", false, true, true, false));
 
         assertThat(json.fieldNames()).toIterable()
-                .containsExactlyInAnyOrder("name", "label", "isFilterable", "isSortable", "isOptional");
+                .containsExactlyInAnyOrder("name", "label", "isFilterable", "isSortable", "isOptional",
+                        "isDefaultSelected");
+        assertThat(json.get("isDefaultSelected").asBoolean()).isFalse();
         assertThat(json.get("isSortable").asBoolean()).isTrue();
         assertThat(json.get("isFilterable").asBoolean()).isFalse();
     }

@@ -111,7 +111,7 @@ public class RubricSettingsService {
                 .fhirResourceTypes(applicableContextValidator.getFhirResourceTypes().stream().sorted().toList())
                 .rubricListColumns(Arrays.stream(RubricListColumn.values())
                         .map(c -> new RubricSettingsDto.ListColumnSetting(c.getFieldName(), c.getLabel(),
-                                c.isFilterable(), c.isSortable(), c.isOptional()))
+                                c.isFilterable(), c.isSortable(), c.isOptional(), c.isDefaultSelected()))
                         .toList())
                 .build();
     }

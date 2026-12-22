@@ -48,8 +48,12 @@ public record Semver(long major, long minor, long patch) implements Comparable<S
 
     // pre-validation rows may hold unparseable values; sort those lowest instead of throwing
     public static Comparator<RubricVersion> versionComparator() {
-        return Comparator.comparing(v -> safeParse(v.getSemver()),
-                Comparator.nullsFirst(Comparator.naturalOrder()));
+        return Comparator.comparing(RubricVersion::getSemver, valueComparator());
+    }
+
+    // the same order for semvers held as text
+    public static Comparator<String> valueComparator() {
+        return Comparator.comparing(Semver::safeParse, Comparator.nullsFirst(Comparator.naturalOrder()));
     }
 
     private static Semver safeParse(String value) {

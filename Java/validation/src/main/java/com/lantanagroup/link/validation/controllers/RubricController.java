@@ -23,6 +23,7 @@ import com.lantanagroup.link.validation.models.CheckTestRequestDto;
 import com.lantanagroup.link.validation.models.CheckTestResultDto;
 import com.lantanagroup.link.validation.models.RubricDetailDto;
 import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
+import com.lantanagroup.link.validation.models.RubricIdVersionsDto;
 import com.lantanagroup.link.validation.models.RubricLifecycleEventDto;
 import com.lantanagroup.link.validation.models.RubricSearchRequest;
 import com.lantanagroup.link.validation.models.RubricSearchPageDto;
@@ -253,6 +254,23 @@ public class RubricController {
     @GetMapping("/$owners")
     public ResponseEntity<ApiResponse<List<String>>> listOwners() {
         return ResponseEntity.ok(ApiResponse.ok("Rubric owners fetched successfully", registry.listOwners()));
+    }
+
+    @Operation(summary = "Find rubric ids containing the search text, case ignored, each with the semver of every "
+            + "version it has (any status), newest first. Rubric ids are in alphabetical order and every match is "
+            + "returned. Spaces around the text are trimmed; it must then be " + RubricRegistryService.ID_SEARCH_MIN_LENGTH
+            + " to " + RubricRegistryService.ID_SEARCH_MAX_LENGTH + " characters")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "The rubrics found; "
+                    + "an empty list when none is"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "search is "
+                    + "missing, or is shorter than " + RubricRegistryService.ID_SEARCH_MIN_LENGTH + " or longer than "
+                    + RubricRegistryService.ID_SEARCH_MAX_LENGTH + " characters once trimmed")
+    })
+    @GetMapping("/$search-rubric-ids")
+    public ResponseEntity<ApiResponse<List<RubricIdVersionsDto>>> searchRubricIds(
+            @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(ApiResponse.ok("Rubric ids fetched successfully", registry.searchRubricIds(search)));
     }
 
     @Operation(summary = "How this service treats rubrics: the limits and values a definition must keep to, whether "

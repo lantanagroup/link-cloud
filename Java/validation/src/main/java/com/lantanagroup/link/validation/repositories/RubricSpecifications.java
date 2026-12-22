@@ -29,7 +29,8 @@ import java.util.function.Supplier;
  */
 public final class RubricSpecifications {
 
-    private static final char ESCAPE = '\\';
+    /** The escape character of a pattern from {@link #containsPattern}. A JPQL query names it as {@code escape '\'}. */
+    public static final char ESCAPE = '\\';
 
     private RubricSpecifications() {
     }
@@ -138,15 +139,21 @@ public final class RubricSpecifications {
                 builder.like(builder.lower(rubric.get("owner")), pattern, ESCAPE));
     }
 
-    private static String containsPattern(String text) {
+    /**
+     * A LIKE pattern that finds the text anywhere in a lowercased column, case ignored. The text is matched as typed:
+     * %, _ and [ match themselves, escaped with {@link #ESCAPE}.
+     */
+    public static String containsPattern(String text) {
         return "%" + escapeLike(text.toLowerCase(Locale.ROOT)) + "%";
     }
 
-    // what the user typed is text to find, not a pattern: % and _ match themselves
+    // what the user typed is text to find, not a pattern: % and _ match themselves, and so does [, which SQL Server
+    // reads as the start of a character class
     static String escapeLike(String text) {
         return text
                 .replace(String.valueOf(ESCAPE), "" + ESCAPE + ESCAPE)
                 .replace("%", ESCAPE + "%")
-                .replace("_", ESCAPE + "_");
+                .replace("_", ESCAPE + "_")
+                .replace("[", ESCAPE + "[");
     }
 }

@@ -4,6 +4,7 @@ import com.lantanagroup.link.validation.entities.RubricVersion;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.enums.RubricVersionStatus;
 import com.lantanagroup.link.validation.records.RubricVersionKey;
+import com.lantanagroup.link.validation.records.RubricVersionRef;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
@@ -54,6 +55,13 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
     @Query("select new com.lantanagroup.link.validation.records.RubricVersionKey(v.semver, v.status) "
             + "from RubricVersion v where v.rubricId = :rubricId")
     List<RubricVersionKey> findKeysByRubricId(@Param("rubricId") String rubricId);
+
+    // the id and semver of every version whose rubric id is like the pattern, and nothing else: no definition JSON is
+    // read. One query whatever the number of rubrics found. The escape is RubricSpecifications.ESCAPE, so the pattern
+    // comes from RubricSpecifications.containsPattern
+    @Query("select new com.lantanagroup.link.validation.records.RubricVersionRef(v.rubricId, v.semver) "
+            + "from RubricVersion v where lower(v.rubricId) like :pattern escape '\\'")
+    List<RubricVersionRef> findRefsByRubricIdLike(@Param("pattern") String pattern);
 
     Optional<RubricVersion> findByRubricIdAndSemver(String rubricId, String semver);
 
