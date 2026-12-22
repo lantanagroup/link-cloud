@@ -839,50 +839,32 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
             IQueryable<ReportEntry> entityQuery = _dbContext.ReportEntry.Where(predicate);
 
-            // Callers send sort names in any case (for example "reportingstatus"). EF.Property is
-            // case-sensitive, so map to the real property name and ignore names that do not exist.
-            var sortProperty = string.IsNullOrWhiteSpace(sortBy)
-                ? null
-                : _dbContext.Model.FindEntityType(typeof(ReportEntry))?.GetProperties()
-                    .FirstOrDefault(p => string.Equals(p.Name, sortBy.Trim(), StringComparison.OrdinalIgnoreCase))?.Name;
+            // EF Core keeps only the last OrderBy, so every sortable column needs its own case here.
+            var orderedQuery = sortBy?.Trim().ToLowerInvariant() switch
+            {
+                "createdate" => sortOrder == SortOrder.Descending
+                    ? entityQuery.OrderByDescending(x => x.CreateDate)
+                    : entityQuery.OrderBy(x => x.CreateDate),
+                "facilityid" => sortOrder == SortOrder.Descending
+                    ? entityQuery.OrderByDescending(x => x.FacilityId)
+                    : entityQuery.OrderBy(x => x.FacilityId),
+                "patientid" => sortOrder == SortOrder.Descending
+                    ? entityQuery.OrderByDescending(x => x.PatientId)
+                    : entityQuery.OrderBy(x => x.PatientId),
+                "reportingstatus" => sortOrder == SortOrder.Descending
+                    ? entityQuery.OrderByDescending(x => x.ReportingStatus)
+                    : entityQuery.OrderBy(x => x.ReportingStatus),
+                "submissionstatus" => sortOrder == SortOrder.Descending
+                    ? entityQuery.OrderByDescending(x => x.SubmissionStatus)
+                    : entityQuery.OrderBy(x => x.SubmissionStatus),
+                "submitreportdatetime" => sortOrder == SortOrder.Descending
+                    ? entityQuery.OrderByDescending(x => x.SubmitReportDateTime)
+                    : entityQuery.OrderBy(x => x.SubmitReportDateTime),
+                _ => entityQuery.OrderByDescending(x => x.CreateDate)
+            };
 
-            if (sortProperty != null)
-            {
-                entityQuery = sortOrder == SortOrder.Descending
-                    ? entityQuery.OrderByDescending(x => EF.Property<object>(x, sortProperty))
-                    : entityQuery.OrderBy(x => EF.Property<object>(x, sortProperty));
-            }
-            else
-            {
-                entityQuery = entityQuery.OrderByDescending(x => x.CreateDate);
-            }
-
-            if (!string.IsNullOrWhiteSpace(sortBy))
-            {
-                entityQuery = sortBy.ToLower() switch
-                {
-                    "createdate" => sortOrder == SortOrder.Descending
-                        ? entityQuery.OrderByDescending(x => x.CreateDate)
-                        : entityQuery.OrderBy(x => x.CreateDate),
-                    "facilityid" => sortOrder == SortOrder.Descending
-                        ? entityQuery.OrderByDescending(x => x.FacilityId)
-                        : entityQuery.OrderBy(x => x.FacilityId),
-                    "patientid" => sortOrder == SortOrder.Descending
-                        ? entityQuery.OrderByDescending(x => x.PatientId)
-                        : entityQuery.OrderBy(x => x.PatientId),
-                    "reportingstatus" => sortOrder == SortOrder.Descending
-                        ? entityQuery.OrderByDescending(x => x.ReportingStatus)
-                        : entityQuery.OrderBy(x => x.ReportingStatus),
-                    "submissionstatus" => sortOrder == SortOrder.Descending
-                        ? entityQuery.OrderByDescending(x => x.SubmissionStatus)
-                        : entityQuery.OrderBy(x => x.SubmissionStatus),
-                    _ => entityQuery.OrderByDescending(x => x.CreateDate)
-                };
-            }
-            else
-            {
-                entityQuery = entityQuery.OrderByDescending(x => x.CreateDate);
-            }
+            // Many patients share a status, and without a unique key a patient can repeat or go missing between pages.
+            entityQuery = orderedQuery.ThenBy(x => x.Id);
 
             var query = entityQuery.Select(e => new ReportEntryProjection(
                 e.Id,

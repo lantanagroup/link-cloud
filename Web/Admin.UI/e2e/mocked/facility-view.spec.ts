@@ -1,7 +1,7 @@
 import { test, expect } from '../support/test';
 import { ApiMock } from '../support/api-mock';
 import { FacilityViewPage } from '../support/pages/facility-view.page';
-import { testFacilities } from '../fixtures/facilities';
+import { facilitySearch, testFacilities } from '../fixtures/facilities';
 import { pagedReportSchedules, reportSchedules } from '../fixtures/report-summaries';
 import { locationMappings, pagedLocationMappings, pagedOperations } from '../fixtures/facility-detail';
 import { measureDefinitions } from '../fixtures/measure-defs';
@@ -10,6 +10,7 @@ import { IPagedReportSchedule, IReportSchedule } from '../../src/app/interfaces/
 const RESTORE_BLOCKED = 'Reports deleted mid flight cannot be restored.';
 const RERUN_BLOCKED_SCRUBBED = 'This report cannot be rerun: its clinical data has been removed.';
 const RERUN_BLOCKED_PENDING = 'This report cannot be rerun: its clinical data is pending deletion.';
+const RERUN_BLOCKED_FACILITY_DELETED = 'This report cannot be rerun: its facility has been deleted.';
 
 const facility = testFacilities[0];
 const facilityId = facility.facilityId;
@@ -277,4 +278,29 @@ test('a report whose clinical data is going or gone says so and cannot be rerun'
   await expect(wrapper).toHaveAttribute('aria-label', RERUN_BLOCKED_PENDING);
   await wrapper.hover();
   await expect(page.locator('.mat-mdc-tooltip-surface')).toHaveText(RERUN_BLOCKED_PENDING);
+});
+
+// LEGLINK-2102: the page holds the facility it loaded when it opened. Refresh asks Tenant again, so a
+// facility deleted in another tab since then closes Rerun without the page being reopened.
+test('Refresh picks up that the facility was deleted since the page opened', async ({ page, api }) => {
+  const report: IReportSchedule = {
+    ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000061', facilityId, isDeleted: false, retentionStatus: 'None'
+  };
+  mockFacilityView(api, pagedReportSchedules([report]));
+  api.mock('GET /api/facility', facilitySearch([{ ...facility, isDeleted: true }]));
+
+  const view = new FacilityViewPage(page);
+  await view.goto(facilityId);
+
+  // The facility search, as opposed to the get by id the page opens with.
+  const searches = () => api.callsTo('GET', '/api/facility').filter((c) => new URL(c.url).pathname === '/api/facility');
+
+  const row = view.reportRow(report.id);
+  await expect(row.getByRole('button', { name: /Rerun/ })).toBeEnabled();
+  expect(searches(), 'the page opens without asking Tenant a second time').toHaveLength(0);
+
+  await view.refreshButton.click();
+
+  await expect(row.getByRole('button', { name: RERUN_BLOCKED_FACILITY_DELETED })).toBeDisabled();
+  await expect(row.getByTestId('rerun-control')).toHaveAttribute('aria-label', RERUN_BLOCKED_FACILITY_DELETED);
 });

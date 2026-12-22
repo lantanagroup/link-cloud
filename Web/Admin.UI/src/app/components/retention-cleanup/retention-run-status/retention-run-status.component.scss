@@ -1,0 +1,7 @@
+@use '../../../../styles/retention-run-status.scss';
+
+.still-running {
+  margin-left: 8px;
+  font-style: italic;
+  white-space: nowrap;
+}

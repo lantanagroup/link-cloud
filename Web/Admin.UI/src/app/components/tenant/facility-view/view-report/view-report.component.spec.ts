@@ -1,13 +1,14 @@
 import { Subject, of, throwError } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
 import { FacilityViewService } from '../facility-view.service';
-import { IReportEntry } from '../../../../interfaces/report/report-entry.interface';
+import { IPagedReportEntry, IReportEntry } from '../../../../interfaces/report/report-entry.interface';
 import { IReportSchedule } from '../../../../interfaces/report/report-schedule.interface';
 import { ViewReportComponent } from './view-report.component';
 import { SubmissionStatus } from '../../../../interfaces/report/report-entry.interface';
 import { AcquisitionLogService } from '../../acquisition-log/acquisition-log.service';
 import { LoadingService } from '../../../../services/loading.service';
 import { ErrorHandlingService } from '../../../../services/error-handling.service';
+import { ReportService } from '../../../../services/gateway/report/report.service';
 import {
   IDataAcquisitionLogStatistics
 } from '../../../../interfaces/data-acquisition/data-acquisition-log-statistics.interface';
@@ -164,6 +165,47 @@ describe('ViewReportComponent query analysis loading', () => {
     expect(earlier.observed).toBeFalse();
     expect(component.queryAnalysisLoadFailed).toBeFalse();
     expect(component.dataAcquisitionLogStatistics).toBe(statistics);
+  });
+});
+
+describe('ViewReportComponent report entry loading', () => {
+  const page = (patientId: string): IPagedReportEntry => ({
+    records: [{ patientId } as IReportEntry],
+    metadata: { pageSize: 10, pageNumber: 1, totalCount: 1, totalPages: 1 },
+  });
+
+  let reportService: jasmine.SpyObj<ReportService>;
+  let component: ViewReportComponent;
+
+  beforeEach(() => {
+    reportService = jasmine.createSpyObj<ReportService>('ReportService', ['searchReportEntries']);
+    const loadingService = jasmine.createSpyObj<LoadingService>('LoadingService', ['show', 'hide']);
+    component = new ViewReportComponent(
+      null!, null!, null!, null!, null!, null!, loadingService, reportService, null!, null!);
+  });
+
+  it('ignores an earlier search that finishes after a newer one', () => {
+    const earlier = new Subject<IPagedReportEntry>();
+    reportService.searchReportEntries.and.returnValues(
+      earlier.asObservable(),
+      of(page('newer-patient')));
+
+    component.onSortChange({ active: 'id', direction: 'asc' });
+    component.onSortChange({ active: 'id', direction: 'desc' });
+    earlier.next(page('older-patient'));
+
+    expect(earlier.observed).toBeFalse();
+    expect(component.dataSource.data.map(e => e.patientId)).toEqual(['newer-patient']);
+  });
+
+  it('cancels the running search when the page is closed', () => {
+    const running = new Subject<IPagedReportEntry>();
+    reportService.searchReportEntries.and.returnValue(running.asObservable());
+
+    component.loadReportEntries();
+    component.ngOnDestroy();
+
+    expect(running.observed).toBeFalse();
   });
 });
 
