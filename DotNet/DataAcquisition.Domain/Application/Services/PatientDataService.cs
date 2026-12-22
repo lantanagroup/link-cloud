@@ -498,12 +498,16 @@ public class PatientDataService : IPatientDataService
         // default retry limit until it is loaded.
         FhirQueryConfigurationModel? fhirQueryConfiguration = null;
 
+        // The notes loaded from the database are replaced; this collection gathers the notes added by this
+        // execution, which the success and failure handlers below both save.
+        log.Notes = new List<string>();
+
+        // Gathers the references discovered in this execution. Declared here so that a final failure can save them.
+        var referenceAccumulator = new DiscoveredReferenceAccumulator();
+
         try
         {
             ValidateLogQueries(log, request.facilityId);
-
-            // The notes loaded from the database are replaced; this collection gathers the notes added by this execution.
-            log.Notes = new List<string>();
 
             if (log.IsCensus)
             {
@@ -527,12 +531,15 @@ public class PatientDataService : IPatientDataService
                 throw new MissingFacilityConfigurationException($"No configuration for {log.FacilityId} exists.");
             }
 
-            var result = await AcquireResourcesAsync(log, fhirQueryConfiguration, cancellationToken);
+            var result = await AcquireResourcesAsync(log,
+                                                     fhirQueryConfiguration,
+                                                     referenceAccumulator,
+                                                     cancellationToken);
             await RecordSuccessAsync(log, result, stopwatch, cancellationToken);
         }
         catch (OpOutcomeException ex)
         {
-            await RecordFhirOutcomeAsync(log, ex, fhirQueryConfiguration, cancellationToken);
+            await RecordFhirOutcomeAsync(log, ex, fhirQueryConfiguration, referenceAccumulator, cancellationToken);
         }
         catch (TooManyRequestsException ex)
         {
@@ -540,7 +547,11 @@ public class PatientDataService : IPatientDataService
         }
         catch (Exception ex)
         {
-            await RecordUnexpectedFailureAsync(log, ex, fhirQueryConfiguration, cancellationToken);
+            await RecordUnexpectedFailureAsync(log,
+                                               ex,
+                                               fhirQueryConfiguration,
+                                               referenceAccumulator,
+                                               cancellationToken);
             throw;
         }
     }
@@ -706,18 +717,17 @@ public class PatientDataService : IPatientDataService
     /// </summary>
     private async Task<AcquisitionResult> AcquireResourcesAsync(DataAcquisitionLogModel log,
                                                                  FhirQueryConfigurationModel fhirQueryConfiguration,
+                                                                 DiscoveredReferenceAccumulator referenceAccumulator,
                                                                  CancellationToken cancellationToken)
     {
         // HashSet to hold unique resource ids emitted during execution.
         var resourceIds = new HashSet<string>();
         var skipFetch = false;
-        var newNotes = new List<string>();
 
-        // Accumulator for references discovered while paging through this primary
+        // The accumulator collects references discovered while paging through this primary
         // log's bundles. Drained once at the end of the fetch loop into the
         // single durable same-phase reference log per (correlation, type).
         var isReferenceLog = log.FhirQuery.Any(q => q.IsReference.GetValueOrDefault());
-        var referenceAccumulator = new DiscoveredReferenceAccumulator();
         var pendingReferenceIdsAdded = 0;
 
         if (isReferenceLog)
@@ -732,10 +742,10 @@ public class PatientDataService : IPatientDataService
                 resourceIds.Add(resourceId);
             }
 
-            if (preparedReferenceLog.Notes.Count > 0)
-            {
-                newNotes.AddRange(preparedReferenceLog.Notes);
-            }
+            // Kept on the log itself, so that they are saved when the fetch below fails for good.
+            log.ResourceAcquiredIds ??= new List<string>();
+            log.ResourceAcquiredIds.AddRange(preparedReferenceLog.ResourceIds);
+            AddExecutionNotes(log, preparedReferenceLog.Notes);
 
             skipFetch = preparedReferenceLog.SkipFetch;
         }
@@ -766,8 +776,9 @@ public class PatientDataService : IPatientDataService
 
                     if (!ids.Any())
                     {
-                        newNotes.Add(
-                            $"[{DateTime.UtcNow}] No IDs found in _id query parameter for {fhirQuery.QueryType} FHIR query. Marking log as Completed.");
+                        AddExecutionNotes(log,
+                                          [$"[{DateTime.UtcNow}] No IDs found in _id query parameter for " +
+                                           $"{fhirQuery.QueryType} FHIR query. Marking log as Completed."]);
                         skipFetch = true;
                     }
                 }
@@ -815,7 +826,7 @@ public class PatientDataService : IPatientDataService
                 log, referenceAccumulator, cancellationToken);
         }
 
-        return new AcquisitionResult(resourceIds, newNotes, skipFetch, isReferenceLog, pendingReferenceIdsAdded);
+        return new AcquisitionResult(resourceIds, skipFetch, isReferenceLog, pendingReferenceIdsAdded);
     }
 
     /// <summary>
@@ -829,7 +840,7 @@ public class PatientDataService : IPatientDataService
     {
         stopwatch.Stop();
 
-        var newNotes = new List<string>(result.Notes);
+        var newNotes = new List<string>(log.Notes ?? []);
 
         if (result.IsReferenceLog && result.PendingReferenceIdsAdded > 0)
         {
@@ -843,16 +854,11 @@ public class PatientDataService : IPatientDataService
             log.Status = result.SkipFetch && !result.IsReferenceLog ? RequestStatus.Skipped : RequestStatus.Completed;
         }
 
-        if (log.Notes != null && log.Notes.Any())
-        {
-            newNotes.AddRange(log.Notes);
-        }
-
         // The durability barrier, and it has to precede the status write rather than follow
         // it: once this log is terminal any pod can complete the tail and advertise the keys
         // below, and the durable writes for them are still on this pod's background queue.
-        // Only this path persists ResourceAcquiredIds, so only this path can newly advertise
-        // a key -- the failure paths carry ids a previous successful pass already made durable.
+        // A final failure also persists ResourceAcquiredIds, behind the same barrier, in
+        // HandOverPartialResultsAsync.
         //
         // Scoped to the keys this log wrote, and to the resources it wrote into them. Sibling
         // logs that return the same type share a key, and a hand-off can merge their writes
@@ -860,14 +866,9 @@ public class PatientDataService : IPatientDataService
         // log's own ids means it is failed exactly when its resources did not land. Acquired
         // ids are "ResourceType/resourceId", which is what both the cache key and the writer's
         // failure record are built from.
-        var logCacheKeys = result.ResourceIds
-            .Select(acquiredId => acquiredId.Split('/')[0])
-            .Where(resourceTypeName => !string.IsNullOrWhiteSpace(resourceTypeName))
-            .Distinct(StringComparer.Ordinal)
-            .Select(resourceTypeName => $"{log.CorrelationId}:{resourceTypeName}")
-            .ToList();
-
-        await _resourceCache.WaitForDurableAsync(logCacheKeys, result.ResourceIds, cancellationToken);
+        await _resourceCache.WaitForDurableAsync(CacheKeysFor(log, result.ResourceIds),
+                                                 result.ResourceIds,
+                                                 cancellationToken);
 
         await _dataAcquisitionLogManager.UpdateAsync(new UpdateDataAcquisitionLogModel
         {
@@ -884,12 +885,14 @@ public class PatientDataService : IPatientDataService
     }
 
     /// <summary>
-    /// Records the outcome of a FHIR OperationOutcome response: 404 and 410 complete the log, a 403 or a second 401
-    /// marks it AccessDenied, and anything else is retried.
+    /// Records the outcome of a FHIR OperationOutcome response: 404 and 410 on a read complete the log, 404 and 410
+    /// on a search mark it MaxRetriesReached without a retry, a 403 or a second 401 marks it AccessDenied, and
+    /// anything else is retried. See dev-docs/data-acquisition-id-batching.md.
     /// </summary>
     private async Task RecordFhirOutcomeAsync(DataAcquisitionLogModel log,
                                               OpOutcomeException ex,
                                               FhirQueryConfigurationModel? fhirQueryConfiguration,
+                                              DiscoveredReferenceAccumulator referenceAccumulator,
                                               CancellationToken cancellationToken)
     {
         var resourceTypes = string.Join(", ", log.FhirQuery
@@ -901,10 +904,21 @@ public class PatientDataService : IPatientDataService
 
         string? newNote = null;
 
-        if (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+        if (ex.StatusCode is (HttpStatusCode.NotFound or HttpStatusCode.Gone) && !ex.IsSearch)
         {
             log.Status = RequestStatus.Completed;
             log.CompletionDate = DateTime.UtcNow;
+        }
+        else if (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+        {
+            // FHIR answers a search that matches nothing with 200 and an empty bundle, so a 404 or 410 on a
+            // search means that the server rejected the request, and the same request gets the same answer.
+            log.RetryAttempts = (log.RetryAttempts ?? 0) + 1;
+            log.Status = RequestStatus.MaxRetriesReached;
+            log.CompletionDate = DateTime.UtcNow;
+            newNote = $"[{DateTime.UtcNow}] {OutcomeNotePrefix(ex.StatusCode)} on a search for {resourceTypes}. " +
+                      "Not retried: a search that finds nothing answers 200, so the FHIR server rejected the " +
+                      "request. See application logs for details.";
         }
         else if (ex.StatusCode == HttpStatusCode.Forbidden)
         {
@@ -948,17 +962,112 @@ public class PatientDataService : IPatientDataService
             }
         }
 
+        var acquiredIds = await HandOverPartialResultsAsync(log, referenceAccumulator, cancellationToken);
+
         await _dataAcquisitionLogManager.UpdateAsync(new UpdateDataAcquisitionLogModel
         {
             Id = log.Id,
             RetryAttempts = log.RetryAttempts,
+            ResourceAcquiredIds = acquiredIds,
             CompletionDate = log.CompletionDate,
             CompletionTimeMilliseconds = log.CompletionTimeMilliseconds,
             TraceId = log.TraceId,
             ExecutionDate = log.ExecutionDate,
-            NewNotes = newNote != null ? [newNote] : null,
+            NewNotes = WithExecutionNotes(log, newNote),
             Status = log.Status,
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Hands over what a log acquired before it failed for good: saves the references it discovered for the
+    /// reference logs, and returns the acquired ids to save with the final status. Returns null when the log will
+    /// be retried or when there is nothing safe to hand over.
+    /// See dev-docs/data-acquisition-id-batching.md.
+    /// </summary>
+    private async Task<List<string>?> HandOverPartialResultsAsync(DataAcquisitionLogModel log,
+                                                                  DiscoveredReferenceAccumulator referenceAccumulator,
+                                                                  CancellationToken cancellationToken)
+    {
+        // A retry acquires everything again. Handing over now could let a Location reference log finish before
+        // the retry discovers more ids for it.
+        if (log.Status?.IsTerminal() != true)
+        {
+            return null;
+        }
+
+        // Before the status is saved, so that the tail waits for the reference logs this creates.
+        if (referenceAccumulator.HasAny)
+        {
+            try
+            {
+                await _referenceResourceService.FetchAndPersistAsync(log, referenceAccumulator, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex,
+                                 "Could not save the references discovered by failed log {LogId}",
+                                 log.Id.SanitizeForLog());
+                AddExecutionNotes(log,
+                                  [$"[{DateTime.UtcNow}] The references discovered before the failure could not be " +
+                                   "saved, so they will not be fetched. See application logs for details."]);
+            }
+        }
+
+        var acquiredIds = (log.ResourceAcquiredIds ?? [])
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (acquiredIds.Count == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            await _resourceCache.WaitForDurableAsync(CacheKeysFor(log, acquiredIds), acquiredIds, cancellationToken);
+            return acquiredIds;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogError(ex,
+                             "The resources acquired by failed log {LogId} did not reach durable storage",
+                             log.Id.SanitizeForLog());
+            AddExecutionNotes(log,
+                              [$"[{DateTime.UtcNow}] The resources acquired before the failure did not reach durable " +
+                               "storage, so they are not recorded on this log. See application logs for details."]);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The cache keys that hold <paramref name="acquiredIds"/>, which are in the form <c>{ResourceType}/{id}</c>.
+    /// </summary>
+    private static List<string> CacheKeysFor(DataAcquisitionLogModel log,
+                                             IEnumerable<string> acquiredIds) => acquiredIds
+        .Select(acquiredId => acquiredId.Split('/')[0])
+        .Where(resourceTypeName => !string.IsNullOrWhiteSpace(resourceTypeName))
+        .Distinct(StringComparer.Ordinal)
+        .Select(resourceTypeName => $"{log.CorrelationId}:{resourceTypeName}")
+        .ToList();
+
+    private static void AddExecutionNotes(DataAcquisitionLogModel log, IEnumerable<string> notes)
+    {
+        log.Notes ??= new List<string>();
+        log.Notes.AddRange(notes);
+    }
+
+    /// <summary>
+    /// The notes this execution added to <paramref name="log"/>, followed by <paramref name="outcomeNote"/>,
+    /// or null when there are none.
+    /// </summary>
+    private static List<string>? WithExecutionNotes(DataAcquisitionLogModel log, string? outcomeNote)
+    {
+        var notes = new List<string>(log.Notes ?? []);
+        if (outcomeNote != null)
+        {
+            notes.Add(outcomeNote);
+        }
+
+        return notes.Count > 0 ? notes : null;
     }
 
     /// <summary>
@@ -989,7 +1098,7 @@ public class PatientDataService : IPatientDataService
             RetryAttempts = log.RetryAttempts,
             ExecutionDate = log.ExecutionDate,
             Status = log.Status,
-            NewNotes = [newNote],
+            NewNotes = WithExecutionNotes(log, newNote),
             CompletionDate = log.CompletionDate,
             CompletionTimeMilliseconds = log.CompletionTimeMilliseconds,
             TraceId = log.TraceId
@@ -1005,6 +1114,7 @@ public class PatientDataService : IPatientDataService
     private async Task RecordUnexpectedFailureAsync(DataAcquisitionLogModel log,
                                                     Exception ex,
                                                     FhirQueryConfigurationModel? fhirQueryConfiguration,
+                                                    DiscoveredReferenceAccumulator referenceAccumulator,
                                                     CancellationToken cancellationToken)
     {
         _logger.LogError(ex, "PatientDataService.ExecuteLogRequest error");
@@ -1028,15 +1138,18 @@ public class PatientDataService : IPatientDataService
                 $"[{DateTime.UtcNow}] Error encountered. Retrying. Attempt {log.RetryAttempts}. See application logs for details.";
         }
 
+        var acquiredIds = await HandOverPartialResultsAsync(log, referenceAccumulator, cancellationToken);
+
         await _dataAcquisitionLogManager.UpdateAsync(new UpdateDataAcquisitionLogModel
         {
             Id = log.Id,
             RetryAttempts = log.RetryAttempts,
+            ResourceAcquiredIds = acquiredIds,
             CompletionDate = log.CompletionDate,
             CompletionTimeMilliseconds = log.CompletionTimeMilliseconds,
             TraceId = log.TraceId,
             ExecutionDate = log.ExecutionDate,
-            NewNotes = [newNote],
+            NewNotes = WithExecutionNotes(log, newNote),
             Status = log.Status,
         }, cancellationToken);
     }
@@ -1045,7 +1158,6 @@ public class PatientDataService : IPatientDataService
     /// What one execution of a log's queries produced, before the terminal state is persisted.
     /// </summary>
     private sealed record AcquisitionResult(HashSet<string> ResourceIds,
-                                            List<string> Notes,
                                             bool SkipFetch,
                                             bool IsReferenceLog,
                                             int PendingReferenceIdsAdded);
