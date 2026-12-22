@@ -135,6 +135,39 @@ public class RubricVersion {
     private String updatedBy;
 
     /**
+     * A version without its definition JSON, for the list, search and detail reads, which never show it: each
+     * definition can be hundreds of KB. Built by the summary queries in {@code RubricVersionRepository}; the object
+     * is not managed, so it is for reading only, and {@link #getDefinitionJson()} is null on it.
+     */
+    public RubricVersion(Long rubricVersionId, String rubricId, String semver, RubricVersionStatus status,
+                         OffsetDateTime publishedAt, String publishedBy, OffsetDateTime retiredAt, String retiredBy,
+                         OffsetDateTime dryRunCompletedAt, RubricResultStatus dryRunStatus, String title, String owner,
+                         String checksum, String dimensionsJson, String applicableContextJson,
+                         String scoringPolicyJson, OffsetDateTime createdAt, String createdBy,
+                         OffsetDateTime updatedAt, String updatedBy) {
+        this.rubricVersionId = rubricVersionId;
+        this.rubricId = rubricId;
+        this.semver = semver;
+        this.status = status;
+        this.publishedAt = publishedAt;
+        this.publishedBy = publishedBy;
+        this.retiredAt = retiredAt;
+        this.retiredBy = retiredBy;
+        this.dryRunCompletedAt = dryRunCompletedAt;
+        this.dryRunStatus = dryRunStatus;
+        this.title = title;
+        this.owner = owner;
+        this.checksum = checksum;
+        this.dimensionsJson = dimensionsJson;
+        this.applicableContextJson = applicableContextJson;
+        this.scoringPolicyJson = scoringPolicyJson;
+        this.createdAt = createdAt;
+        this.createdBy = createdBy;
+        this.updatedAt = updatedAt;
+        this.updatedBy = updatedBy;
+    }
+
+    /**
      * The status a RETIRED version was retired from: PUBLISHED when it had been published, DRAFT when it was retired
      * before ever being published. Null for a version that is not retired. Not stored: publishedAt is enough.
      */

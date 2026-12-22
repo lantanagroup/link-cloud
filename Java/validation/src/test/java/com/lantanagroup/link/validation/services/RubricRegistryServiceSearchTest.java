@@ -161,7 +161,7 @@ class RubricRegistryServiceSearchTest {
     @DisplayName("each rubric on the page comes with its listed versions, newest semver first")
     void listsTheVersionsNewestFirst() {
         onePageOfRubrics();
-        when(versionRepository.findAll(any(Specification.class)))
+        when(versionRepository.findSummaries(any(Specification.class)))
                 .thenReturn(List.of(version("piqi.core", "1.0.0"), version("piqi.core", "2.0.0")));
 
         RubricSearchResult result = service.search(RubricSearchRequest.EMPTY);
@@ -182,7 +182,7 @@ class RubricRegistryServiceSearchTest {
         assertThat(result.rubrics().getContent()).isEmpty();
         assertThat(result.versions()).isEmpty();
         // no version query for the page; the only thing asked of the version table is the status counts
-        verify(versionRepository, never()).findAll(any(Specification.class));
+        verify(versionRepository, never()).findSummaries(any());
         verify(versionRepository).countGroupedByStatus();
     }
 

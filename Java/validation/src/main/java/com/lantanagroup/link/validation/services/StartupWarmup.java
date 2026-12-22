@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.services;
 
+import com.lantanagroup.link.validation.configs.KafkaConfig;
 import com.lantanagroup.link.validation.records.ShadowCompareEvent;
 import ca.uhn.fhir.fhirpath.IFhirPath;
 import ca.uhn.fhir.validation.FhirValidator;
@@ -213,11 +214,20 @@ public class StartupWarmup {
     }
 
     // Only containers held back at startup (auto-start disabled); anything else is already running or was
-    // stopped on purpose.
+    // stopped on purpose. The dead-letter containers also have auto-start disabled, but deliberately and for
+    // good (KafkaConfig.validationRetryTopics explains why), so they are never started here.
     private void start(MessageListenerContainer container) {
+        if (isDeadLetterContainer(container)) {
+            return;
+        }
         if (!container.isAutoStartup() && !container.isRunning()) {
             container.start();
             logger.info("Started Kafka listener container {}", container.getListenerId());
         }
+    }
+
+    static boolean isDeadLetterContainer(MessageListenerContainer container) {
+        String id = container.getListenerId();
+        return id != null && id.endsWith(KafkaConfig.DLT_SUFFIX);
     }
 }

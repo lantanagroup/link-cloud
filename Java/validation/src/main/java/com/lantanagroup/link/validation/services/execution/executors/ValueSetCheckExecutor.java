@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.services.execution.executors;
 
+import java.util.Locale;
 import ca.uhn.fhir.context.support.ConceptValidationOptions;
 import ca.uhn.fhir.context.support.IValidationSupport;
 import ca.uhn.fhir.context.support.ValidationSupportContext;
@@ -319,7 +320,7 @@ public class ValueSetCheckExecutor implements CheckExecutor {
     private MatchMode parseMatchMode(JsonNode params, RubricCheck check) {
         String raw = params.path("matchMode").asText("ANY");
         try {
-            return MatchMode.valueOf(raw.trim().toUpperCase());
+            return MatchMode.valueOf(raw.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             log.warn("VALUESET (combinator) check {} has invalid matchMode '{}', defaulting to ANY", check.getCheckLocalId(), raw);
             return MatchMode.ANY;
@@ -338,7 +339,7 @@ public class ValueSetCheckExecutor implements CheckExecutor {
         }
         CheckType childType;
         try {
-            childType = CheckType.valueOf(typeText.trim().toUpperCase());
+            childType = CheckType.valueOf(typeText.trim().toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             log.warn("VALUESET (combinator) check {}: child has unknown type '{}', skipping", parent.getCheckLocalId(), typeText);
             return null;
@@ -350,7 +351,7 @@ public class ValueSetCheckExecutor implements CheckExecutor {
         PiqiDimension dimension = parent.getDimension();
         if (childNode.hasNonNull("dimension")) {
             try {
-                dimension = PiqiDimension.valueOf(childNode.get("dimension").asText().trim().toUpperCase());
+                dimension = PiqiDimension.valueOf(childNode.get("dimension").asText().trim().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 log.warn("VALUESET (combinator) check {}: child '{}' has unknown dimension override, using parent's",
                         parent.getCheckLocalId(), checkLocalId);
@@ -360,7 +361,7 @@ public class ValueSetCheckExecutor implements CheckExecutor {
         Severity severityOverride = parent.getSeverityOverride();
         if (childNode.hasNonNull("severityOverride")) {
             try {
-                severityOverride = Severity.valueOf(childNode.get("severityOverride").asText().trim().toUpperCase());
+                severityOverride = Severity.valueOf(childNode.get("severityOverride").asText().trim().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 log.warn("VALUESET (combinator) check {}: child '{}' has unknown severityOverride, using parent's",
                         parent.getCheckLocalId(), checkLocalId);

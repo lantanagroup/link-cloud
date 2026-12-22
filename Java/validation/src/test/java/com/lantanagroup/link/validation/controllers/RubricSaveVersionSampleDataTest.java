@@ -62,10 +62,13 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
         return JSON.readTree(r.getResponse().getContentAsString(StandardCharsets.UTF_8));
     }
 
+    // A save: 201 when it created the version, 200 when it replaced a draft already there.
     private JsonNode created(MvcResult r) throws Exception {
-        assertThat(r.getResponse().getStatus()).as(r.getResponse().getContentAsString()).isEqualTo(201);
+        int status = r.getResponse().getStatus();
+        assertThat(status).as(r.getResponse().getContentAsString()).isIn(200, 201);
         JsonNode envelope = body(r);
-        assertThat(envelope.get("message").asText()).isEqualTo("Rubric version registered");
+        assertThat(envelope.get("message").asText())
+                .isEqualTo(status == 201 ? "Rubric version registered" : "Rubric version draft replaced");
         return envelope.get("data");
     }
 

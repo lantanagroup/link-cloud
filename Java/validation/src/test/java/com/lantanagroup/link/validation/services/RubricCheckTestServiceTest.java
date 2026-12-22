@@ -14,6 +14,7 @@ import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionException;
 import com.lantanagroup.link.validation.exceptions.RubricSampleUnavailableException;
+import com.lantanagroup.link.validation.exceptions.RubricCheckTestBusyException;
 import com.lantanagroup.link.validation.models.CheckDto;
 import com.lantanagroup.link.validation.models.CheckTestResultDto;
 import com.lantanagroup.link.validation.models.CheckTestResultDto.CheckResult;
@@ -292,6 +293,17 @@ class RubricCheckTestServiceTest {
 
             assertThat(result.results()).extracting(CheckResult::outcome)
                     .containsExactly(CheckTestOutcome.PASS, CheckTestOutcome.FAIL);
+        }
+
+        @Test
+        @DisplayName("the caller's checks are not changed: the weight sent is still there after the test")
+        void requestIsNotChanged() {
+            CheckDto weighted = fhirPath("gender", "Patient.gender.exists()");
+            weighted.setWeight(new BigDecimal("2.5"));
+
+            test(weighted);
+
+            assertThat(weighted.getWeight()).isEqualByComparingTo("2.5");
         }
 
         @Test
@@ -602,7 +614,83 @@ class RubricCheckTestServiceTest {
     class Sample {
 
         @Test
-        @DisplayName("when it is not available, the test cannot run: a server problem")
+        @DisplayName("parsed once and copied for each test: repeated tests give the same results")
+        void reusedAcrossTests() {
+            RubricCheckTestService service = service(SAMPLE);
+            CheckDto check = fhirPath("gender", "Patient.gender.exists()");
+
+            CheckTestResultDto first = service.test(List.of(check), null);
+            CheckTestResultDto second = service.test(List.of(check), null);
+
+            assertThat(second.results()).extracting(CheckResult::outcome)
+                    .containsExactlyElementsOf(first.results().stream().map(CheckResult::outcome).toList());
+            assertThat(second.checkCounts()).isEqualTo(first.checkCounts());
+        }
+
+        @Test
+        @DisplayName("when as many tests as allowed are running, another is refused at once (503), not queued")
+        void busyIsRefused() throws Exception {
+            java.util.concurrent.CountDownLatch inSample = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+            RubricSampleService samples = mock(RubricSampleService.class);
+            when(samples.get()).thenAnswer(i -> {
+                inSample.countDown();
+                release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                return new RubricSampleService.Sample(SAMPLE, "sha");
+            });
+            RubricCheckTestService service = new RubricCheckTestService(
+                    definitionValidator, executionService, samples, FHIR_CONTEXT, objectMapper, 1, 30);
+            List<CheckDto> checks = List.of(fhirPath("a", "Patient.gender.exists()"));
+            var running = java.util.concurrent.CompletableFuture.supplyAsync(() -> service.test(checks, null));
+            try {
+                assertThat(inSample.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+
+                assertThatThrownBy(() -> service.test(checks, null))
+                        .isInstanceOf(RubricCheckTestBusyException.class)
+                        .hasMessageContaining("try again");
+            } finally {
+                release.countDown();
+            }
+            assertThat(running.get(10, java.util.concurrent.TimeUnit.SECONDS).results()).hasSize(1);
+            service.shutdown();
+        }
+
+        @Test
+        @DisplayName("a test that runs past the timeout is answered 503")
+        void timeoutIsRefused() {
+            java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+            RubricSampleService samples = mock(RubricSampleService.class);
+            when(samples.get()).thenAnswer(i -> {
+                release.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                return new RubricSampleService.Sample(SAMPLE, "sha");
+            });
+            RubricCheckTestService service = new RubricCheckTestService(
+                    definitionValidator, executionService, samples, FHIR_CONTEXT, objectMapper, 1, 1);
+            try {
+                assertThatThrownBy(() -> service.test(List.of(fhirPath("a", "Patient.gender.exists()")), null))
+                        .isInstanceOf(RubricCheckTestBusyException.class)
+                        .hasMessageContaining("did not finish within 1 seconds");
+            } finally {
+                release.countDown();
+                service.shutdown();
+            }
+        }
+
+        @Test
+        @DisplayName("a request that breaks a rule is refused (400) before any thread is taken")
+        void invalidIsRefusedFirst() {
+            RubricSampleService samples = mock(RubricSampleService.class);
+            RubricCheckTestService service = new RubricCheckTestService(
+                    definitionValidator, executionService, samples, FHIR_CONTEXT, objectMapper, 1, 30);
+
+            assertThatThrownBy(() -> service.test(List.of(), null))
+                    .isInstanceOf(InvalidRubricDefinitionException.class);
+            verifyNoInteractions(samples);
+            service.shutdown();
+        }
+
+        @Test
+        @DisplayName("when it is not available, the test cannot run: unavailable (503), as GET $samples answers")
         void unavailable() {
             RubricSampleService samples = mock(RubricSampleService.class);
             when(samples.get()).thenThrow(new RubricSampleUnavailableException());
@@ -610,8 +698,8 @@ class RubricCheckTestServiceTest {
                     definitionValidator, executionService, samples, FHIR_CONTEXT, objectMapper);
 
             assertThatThrownBy(() -> service.test(List.of(fhirPath("a", "Patient.gender.exists()")), null))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("The rubric sample is not available to test checks against: Sample is unavailable");
+                    .isInstanceOf(RubricSampleUnavailableException.class)
+                    .hasMessage("Sample is unavailable");
         }
 
         @ParameterizedTest

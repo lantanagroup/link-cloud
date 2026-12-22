@@ -227,7 +227,20 @@ public class RubricExecutionService {
      * @return one run per check, in the order given
      */
     public List<CheckRun> runChecks(List<RubricCheck> checks, ExecutionContext ctx) {
-        List<CheckOutcome> outcomes = parallel
+        return runChecks(checks, ctx, parallel);
+    }
+
+    /**
+     * {@link #runChecks(List, ExecutionContext)}, but on the caller's thread, one check after another, whatever
+     * {@code vaas.checks.parallel} says: for a caller that must not take threads from the check pool the Kafka
+     * pipeline uses, such as $test-checks.
+     */
+    public List<CheckRun> runChecksSequentially(List<RubricCheck> checks, ExecutionContext ctx) {
+        return runChecks(checks, ctx, false);
+    }
+
+    private List<CheckRun> runChecks(List<RubricCheck> checks, ExecutionContext ctx, boolean inParallel) {
+        List<CheckOutcome> outcomes = inParallel
                 ? runParallel(checks, ctx, ctx.getResource())
                 : runSequential(checks, ctx, ctx.getResource());
 
@@ -293,7 +306,8 @@ public class RubricExecutionService {
                     .severity(Severity.ERROR)
                     .code(CHECK_EXECUTION_ERROR)
                     .message("Check execution failed")
-                    .location(resource.fhirType())
+                    // a context can have no resource; the failure must still be reported, not become an NPE
+                    .location(resource != null ? resource.fhirType() : null)
                     .build());
         } finally {
             referenceResolver.clear();
