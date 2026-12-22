@@ -2,7 +2,9 @@ import {
   IPagedRetentionRuns,
   IRetentionRun,
   IRetentionRunDetail,
-  IRetentionRunService
+  IRetentionRunService,
+  IRetentionRunStarted,
+  IRetentionSettings
 } from '../../src/app/interfaces/report/retention-run.interface';
 
 /** A run where every service completed. */
@@ -202,4 +204,23 @@ export const abandonedRunDetail: IRetentionRunDetail = {
       retentionService()
     ]
   }]
+};
+
+export const retentionSettings: IRetentionSettings = { window: 'P3M', maxMonths: 36, maxDays: 1095 };
+
+export const startedRun: IRetentionRunStarted = {
+  runId: '77777777-7777-4777-8777-777777777777',
+  window: 'P3M',
+  cutoffDateTime: '2026-09-18T07:00:00+00:00',
+  cleanupCount: 1,
+  reportCount: 4,
+  skippedReportCount: 0
+};
+
+/** The answer when no report was old enough. Nothing is recorded, so there is no run. */
+export const nothingEligible: IRetentionRunStarted = {
+  ...startedRun,
+  runId: null,
+  cleanupCount: 0,
+  reportCount: 0
 };

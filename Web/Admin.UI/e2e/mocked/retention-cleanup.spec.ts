@@ -11,12 +11,16 @@ import {
   pagedRetentionRuns,
   partialRun,
   partialRunDetail,
+  nothingEligible,
   retentionRuns,
+  retentionSettings,
   severalCleanupsDetail,
-  singleReportRun
+  singleReportRun,
+  startedRun
 } from '../fixtures/retention-runs';
 
 const RUNS = '/api/report/retention-runs';
+const SETTINGS = '/api/report/retention-settings';
 
 /** Params of the most recent history request. */
 function lastQuery(api: ApiMock): URLSearchParams {
@@ -142,6 +146,198 @@ test.describe('history', () => {
     await page.goto('/retention-cleanup');
 
     await page.waitForURL('**/unauthorized');
+  });
+});
+
+test.describe('requesting a cleanup', () => {
+  test.beforeEach(({ api }) => {
+    api.mock(`GET ${RUNS}`, pagedRetentionRuns(retentionRuns, 25));
+    api.mock(`GET ${SETTINGS}`, retentionSettings);
+  });
+
+  test('starts from the configured window, warns, and shows the new run', async ({ page, api }) => {
+    api.mock(`POST ${RUNS}`, { status: 201, json: startedRun });
+    const retention = new RetentionCleanupPage(page);
+    await retention.goto();
+    await page.getByRole('button', { name: 'Next page' }).click();
+    await expect.poll(() => lastQuery(api).get('pageNumber')).toBe('2');
+    await retention.requestButton.click();
+
+    await expect(retention.windowCount).toHaveValue('3');
+    await expect(retention.requestDialog).toContainText('Configured: 3 months');
+    await expect(retention.requestWarning)
+      .toContainText('This permanently deletes clinical data. It cannot be undone.');
+    await expect(retention.requestWarning).toContainText('at every facility, that finished more than 3 months ago');
+    await expect(retention.shorterWarning).toHaveCount(0);
+    expect(api.callsTo('POST', RUNS)).toHaveLength(0);
+
+    await retention.confirmButton.click();
+
+    await expect(retention.requestDialog).toHaveCount(0);
+    await expect(page.getByText('Cleanup requested. Reports: 4.')).toBeVisible();
+    expect(api.callsTo('POST', RUNS).map(call => call.postData)).toEqual(['{"window":"P3M"}']);
+    await expect.poll(() => lastQuery(api).get('pageNumber')).toBe('1');
+  });
+
+  test('warns again when the window is shorter than the configured one', async ({ page, api }) => {
+    api.mock(`POST ${RUNS}`, { status: 201, json: startedRun });
+    const retention = new RetentionCleanupPage(page);
+    await retention.openRequestDialog();
+
+    await retention.chooseUnit('Days');
+
+    await expect(retention.requestWarning).toContainText('finished more than 3 days ago');
+    await expect(retention.shorterWarning).toContainText('shorter than the configured 3 months');
+
+    await retention.confirmButton.click();
+    await expect(retention.requestDialog).toHaveCount(0);
+    expect(api.callsTo('POST', RUNS)[0].postData).toBe('{"window":"P3D"}');
+  });
+
+  test('requests nothing when Enter is pressed in the window field', async ({ page, api }) => {
+    api.mock(`POST ${RUNS}`, { status: 201, json: startedRun });
+    const retention = new RetentionCleanupPage(page);
+    await retention.openRequestDialog();
+
+    await retention.windowCount.fill('1');
+    await retention.windowCount.press('Enter');
+
+    await expect(retention.confirmButton).toHaveText('Delete Clinical Data');
+    await retention.confirmButton.click();
+    await expect(retention.requestDialog).toHaveCount(0);
+    expect(api.callsTo('POST', RUNS).map(call => call.postData)).toEqual(['{"window":"P1M"}']);
+  });
+
+  test('accepts only a window within the limits of its unit', async ({ page }) => {
+    const retention = new RetentionCleanupPage(page);
+    await retention.openRequestDialog();
+
+    for (const value of ['37', '0', '1.5', '']) {
+      await retention.windowCount.fill(value);
+      await retention.windowCount.blur();
+      await expect(retention.requestDialog).toContainText('Enter a whole number from 1 to 36.');
+      await expect(retention.confirmButton).toBeDisabled();
+    }
+
+    await retention.windowCount.fill('37');
+    await retention.chooseUnit('Days');
+    await expect(retention.confirmButton).toBeEnabled();
+  });
+
+  test('deletes nothing when it is canceled', async ({ page, api }) => {
+    const retention = new RetentionCleanupPage(page);
+    await retention.openRequestDialog();
+
+    await retention.requestDialog.getByRole('button', { name: 'Cancel' }).click();
+
+    await expect(retention.requestDialog).toHaveCount(0);
+    expect(api.callsTo('POST', RUNS)).toHaveLength(0);
+  });
+
+  test('says so when no report is eligible, until the window changes', async ({ page, api }) => {
+    api.mock(`POST ${RUNS}`, nothingEligible);
+    const retention = new RetentionCleanupPage(page);
+    await retention.openRequestDialog();
+    await retention.confirmButton.click();
+
+    const answer = retention.requestDialog.getByRole('status');
+    await expect(answer).toContainText(/No report that finished before Sep 18, 2026, 3:00:00\sAM is eligible/);
+
+    await retention.windowCount.fill('2');
+    await expect(answer).toHaveCount(0);
+  });
+
+  test('explains a refusal and links to the run that is still going', async ({ page, api }) => {
+    api.mock(`GET ${RUNS}/${severalCleanupsDetail.runId}`, severalCleanupsDetail);
+    api.mock(`POST ${RUNS}`, {
+      status: 409,
+      json: {
+        title: 'Conflict',
+        activeRunId: severalCleanupsDetail.runId,
+        activeRunStartedDateTime: '2026-12-18T07:00:00+00:00'
+      }
+    });
+    const retention = new RetentionCleanupPage(page);
+    await retention.openRequestDialog();
+    await retention.confirmButton.click();
+
+    const refusal = retention.requestDialog.getByRole('alert');
+    await expect(refusal).toContainText('Another cleanup is still running, so this one was not started.');
+    await expect(refusal).toContainText(/It started Dec 18, 2026, 2:00:00\sAM/);
+
+    await refusal.getByRole('link', { name: 'View the running cleanup' }).click();
+    await expect(page).toHaveURL(new RegExp(`/retention-cleanup/${severalCleanupsDetail.runId}$`));
+    await expect(retention.requestDialog).toHaveCount(0);
+  });
+
+  test('shows the reason of a refusal that names no run', async ({ page, api }) => {
+    api.mock(`POST ${RUNS}`, {
+      status: 409,
+      json: { title: 'Conflict', detail: 'Another retention run is being started.' }
+    });
+    const retention = new RetentionCleanupPage(page);
+    await retention.openRequestDialog();
+    await retention.confirmButton.click();
+
+    const refusal = retention.requestDialog.getByRole('alert');
+    await expect(refusal).toContainText('Another retention run is being started.');
+    await expect(refusal).not.toContainText('may have started anyway');
+  });
+
+  test('says that a failed request may have started a run', async ({ page, api }) => {
+    api.mock(`POST ${RUNS}`, { status: 500, json: { title: 'Server Error', detail: 'Kafka is down.' } });
+    const retention = new RetentionCleanupPage(page);
+    await retention.openRequestDialog();
+    await retention.confirmButton.click();
+
+    const failure = retention.requestDialog.getByRole('alert');
+    await expect(failure).toContainText('Kafka is down.');
+    await expect(failure).toContainText('It may have started anyway.');
+    await expect(retention.confirmButton).toBeEnabled();
+  });
+
+  test('sends one request, and cannot be closed while it waits', async ({ page, api }) => {
+    let answer = (): void => undefined;
+    const waiting = new Promise<void>(resolve => (answer = resolve));
+    api.mock(`POST ${RUNS}`, async route => {
+      await waiting;
+      await route.fulfill({ status: 201, json: startedRun });
+    });
+    const retention = new RetentionCleanupPage(page);
+    await retention.openRequestDialog();
+    await retention.confirmButton.click();
+
+    await expect(retention.requestDialog.getByRole('button', { name: 'Requesting...' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(retention.requestDialog).toBeVisible();
+
+    answer();
+    await expect(retention.requestDialog).toHaveCount(0);
+    expect(api.callsTo('POST', RUNS)).toHaveLength(1);
+  });
+
+  test('cannot start when the configured window is not valid', async ({ page, api }) => {
+    api.mock(`GET ${SETTINGS}`, { ...retentionSettings, window: null });
+    const retention = new RetentionCleanupPage(page);
+    await retention.openRequestDialog();
+
+    await expect(retention.requestDialog.getByRole('alert'))
+      .toContainText('The configured retention window is not valid');
+    await expect(retention.confirmButton).toBeDisabled();
+  });
+
+  test('shows why the settings could not be loaded, and tries again', async ({ page, api }) => {
+    api.mock(`GET ${SETTINGS}`, { status: 500, json: { title: 'Server Error', detail: 'Report is down.' } });
+    const retention = new RetentionCleanupPage(page);
+    await retention.openRequestDialog();
+
+    await expect(retention.requestDialog.getByRole('alert')).toContainText('Report is down.');
+    await expect(retention.confirmButton).toBeDisabled();
+
+    api.mock(`GET ${SETTINGS}`, retentionSettings);
+    await retention.requestDialog.getByRole('button', { name: 'Try again' }).click();
+
+    await expect(retention.windowCount).toHaveValue('3');
   });
 });
 

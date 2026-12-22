@@ -1,3 +1,4 @@
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.DataAcquisition.Controllers;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Managers;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models;
@@ -6,7 +7,12 @@ using LantanaGroup.Link.DataAcquisition.Domain.Application.Queries;
 using LantanaGroup.Link.DataAcquisition.Models;
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
+using Link.Authorization.Policies;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.AspNetCore.Http;
+using System.Net.Http.Json;
+using System.Text;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
@@ -53,6 +59,50 @@ public class EncounterMappingControllerTests
         controller.ObjectValidator = MvcServices.GetRequiredService<IObjectModelValidator>();
         controller.ProblemDetailsFactory = MvcServices.GetRequiredService<ProblemDetailsFactory>();
         return controller;
+    }
+
+    private static WebApplication BuildTestApp(IEncounterMappingManager manager, IEncounterMappingQueries queries)
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Configuration["Authentication:EnableAnonymousAccess"] = "true";
+        builder.Services.AddSingleton(manager);
+        builder.Services.AddSingleton(queries);
+        builder.Services.AddApiProblemDetails();
+        builder.Services.AddControllers(options => options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true)
+            .AddApplicationPart(typeof(EncounterMappingController).Assembly);
+        builder.Services.AddAuthorization(options =>
+            options.AddPolicy(PolicyNames.IsLinkAdmin, policy => policy.RequireAssertion(_ => true)));
+
+        var app = builder.Build();
+        app.UseApiProblemDetails();
+        app.MapControllers();
+        return app;
+    }
+
+    [Theory]
+    [InlineData("POST", """{"patientId":"p","encounterId":"e"}""", "Facility ID is required.")]
+    [InlineData("POST", """{"facilityId":"f","encounterId":"e"}""", "Patient ID is required.")]
+    [InlineData("POST", """{"facilityId":"f","patientId":"p"}""", "Encounter ID is required.")]
+    [InlineData("PUT", """{"mappedToOrg":blah}""", "Invalid value for 'mappedToOrg'. Expected a boolean.")]
+    [InlineData("PUT", """{"mappedToOrg":"blah"}""", "Invalid value for 'mappedToOrg'. Expected a boolean.")]
+    public async Task InvalidBody_ReturnsConciseProblemBeforeBusinessLogic(string method, string json, string detail)
+    {
+        var manager = new Mock<IEncounterMappingManager>();
+        await using var app = BuildTestApp(manager.Object, Mock.Of<IEncounterMappingQueries>());
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+        var route = "/api/data-acquisition/encounter-mappings" + (method == "PUT" ? "/1" : "");
+        using var request = new HttpRequestMessage(new HttpMethod(method), route)
+        {
+            Content = new StringContent(json, Encoding.UTF8, "application/json")
+        };
+        using var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var problem = await response.Content.ReadFromJsonAsync<ProblemDetails>();
+        Assert.Equal(detail, problem!.Detail);
+        Assert.DoesNotContain("errors", problem.Extensions.Keys);
+        manager.VerifyNoOtherCalls();
     }
 
     #region GET /encounter-mappings/{id}
@@ -153,6 +203,22 @@ public class EncounterMappingControllerTests
         var controller = mocker.CreateInstance<EncounterMappingController>();
 
         var result = await controller.GetByFacilityIdAsync("NonExisting");
+
+        var ok = Assert.IsType<OkObjectResult>(result);
+        var list = Assert.IsAssignableFrom<List<EncounterMappingModel>>(ok.Value);
+        Assert.Empty(list);
+    }
+
+    [Fact]
+    public async Task GetByFacilityIdAndPatientIdAsync_NoMatch_ReturnsOkWithEmptyList()
+    {
+        var mocker = new AutoMocker();
+        mocker.GetMock<IEncounterMappingQueries>()
+            .Setup(q => q.GetByFacilityIdAndPatientIdAsync(FacilityId, PatientId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<EncounterMappingModel>());
+
+        var result = await mocker.CreateInstance<EncounterMappingController>()
+            .GetByFacilityIdAndPatientIdAsync(FacilityId, PatientId);
 
         var ok = Assert.IsType<OkObjectResult>(result);
         var list = Assert.IsAssignableFrom<List<EncounterMappingModel>>(ok.Value);
@@ -320,45 +386,143 @@ public class EncounterMappingControllerTests
 
     #region GET /encounter-mappings/facilities/{facilityId}/search
 
-    [Fact]
-    public async Task SearchAsync_WithResults_ReturnsOkWithPagedResults()
+    [Theory]
+    [InlineData("patientId=")]
+    [InlineData("patientId=%20%20")]
+    [InlineData("patientId=a!b")]
+    [InlineData("encounterId=")]
+    [InlineData("encounterId=%20%20")]
+    [InlineData("encounterId=a!b")]
+    public async Task SearchAsync_BlankOrChangedFilter_ReturnsHttp400(string query)
     {
+        var queries = new Mock<IEncounterMappingQueries>();
+        await using var app = BuildTestApp(Mock.Of<IEncounterMappingManager>(), queries.Object);
+        await app.StartAsync();
+        using var client = app.GetTestClient();
+
+        using var response = await client.GetAsync($"/api/data-acquisition/encounter-mappings/facilities/{FacilityId}/search?{query}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        queries.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task SearchAsync_ChangedFacilityId_ReturnsBadRequestWithoutQuerying()
+    {
+        var mocker = new AutoMocker();
+        var result = await mocker.CreateInstance<EncounterMappingController>()
+            .SearchAsync("a!b", new EncounterMappingSearchParameters());
+
+        Assert.Equal(400, Assert.IsType<ObjectResult>(result).StatusCode);
+        mocker.GetMock<IEncounterMappingQueries>().VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(10, 10)]
+    [InlineData(100, 100)]
+    [InlineData(101, 100)]
+    [InlineData(int.MaxValue, 100)]
+    public async Task SearchAsync_PositivePageSize_UsesCappedSizeForQueryAndMetadata(int requestedSize, int expectedSize)
+    {
+        const int pageNumber = 3;
         var mocker = new AutoMocker();
         var paged = new PagedConfigModel<EncounterMappingModel>(
             new List<EncounterMappingModel> { new() { EncounterMappingId = 1, FacilityId = FacilityId } },
-            new PaginationMetadata(10, 1, 1));
+            new PaginationMetadata(expectedSize, pageNumber, 201));
         mocker.GetMock<IEncounterMappingQueries>()
-            .Setup(q => q.SearchAsync(It.IsAny<EncounterMappingSearchModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<SortOrder?>()))
+            .Setup(q => q.SearchAsync(It.IsAny<EncounterMappingSearchModel>(), pageNumber, expectedSize,
+                null, null, It.IsAny<CancellationToken>()))
             .ReturnsAsync(paged);
 
         var controller = mocker.CreateInstance<EncounterMappingController>();
-
-        var result = await controller.SearchAsync(FacilityId, new EncounterMappingSearchParameters());
+        var result = await controller.SearchAsync(FacilityId, new EncounterMappingSearchParameters(), pageNumber, requestedSize);
 
         var ok = Assert.IsType<OkObjectResult>(result);
         var actual = Assert.IsAssignableFrom<PagedConfigModel<EncounterMappingModel>>(ok.Value);
         Assert.Single(actual.Records);
+        Assert.Equal(expectedSize, actual.Metadata.PageSize);
     }
 
-    [Fact]
-    public async Task SearchAsync_NoResults_ReturnsOkWithEmptyPagedResult()
+    [Theory]
+    [InlineData("!!!", null, "patientId")]
+    [InlineData(null, "!!!", "encounterId")]
+    [InlineData("! !", EncounterId, "patientId")]
+    [InlineData(PatientId, "! !", "encounterId")]
+    public async Task SearchAsync_FilterSanitizedToBlank_ReturnsBadRequestWithoutQuerying(
+        string? patientId, string? encounterId, string invalidField)
+    {
+        var mocker = new AutoMocker();
+        var filters = new EncounterMappingSearchParameters { PatientId = patientId, EncounterId = encounterId };
+
+        var result = await mocker.CreateInstance<EncounterMappingController>().SearchAsync(FacilityId, filters);
+
+        var error = Assert.IsType<ObjectResult>(result);
+        Assert.Equal(400, error.StatusCode);
+        Assert.Contains(invalidField, Assert.IsType<ProblemDetails>(error.Value).Detail);
+        mocker.GetMock<IEncounterMappingQueries>().VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(PatientId, null)]
+    [InlineData(null, EncounterId)]
+    [InlineData(PatientId, EncounterId)]
+    public async Task SearchAsync_ValidAndOmittedFilters_PreservesQueryScope(string? patientId, string? encounterId)
+    {
+        var mocker = new AutoMocker();
+        var filters = new EncounterMappingSearchParameters { PatientId = patientId, EncounterId = encounterId };
+        var queries = mocker.GetMock<IEncounterMappingQueries>();
+        queries.Setup(q => q.SearchAsync(It.IsAny<EncounterMappingSearchModel>(), 1, 10, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedConfigModel<EncounterMappingModel>([], new PaginationMetadata(10, 1, 0)));
+
+        var result = await mocker.CreateInstance<EncounterMappingController>().SearchAsync(FacilityId, filters);
+
+        Assert.IsType<OkObjectResult>(result);
+        queries.Verify(q => q.SearchAsync(It.Is<EncounterMappingSearchModel>(s =>
+            s.FacilityId == FacilityId && s.PatientId == patientId && s.EncounterId == encounterId),
+            1, 10, null, null, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(-1, 10)]
+    [InlineData(0, 10)]
+    [InlineData(1, 0)]
+    [InlineData(1, -1)]
+    [InlineData(int.MaxValue, 10)]
+    public async Task SearchAsync_InvalidPaging_ReturnsBadRequest(int page, int size)
+    {
+        var mocker = new AutoMocker();
+        var result = await mocker.CreateInstance<EncounterMappingController>()
+            .SearchAsync(FacilityId, new EncounterMappingSearchParameters(), page, size);
+
+        Assert.Equal(400, Assert.IsType<ObjectResult>(result).StatusCode);
+        mocker.GetMock<IEncounterMappingQueries>().VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(3, 11)]
+    public async Task SearchAsync_NoResults_ReturnsOkWithEmptyPagedResult(int page, int count)
     {
         var mocker = new AutoMocker();
         var paged = new PagedConfigModel<EncounterMappingModel>(
             new List<EncounterMappingModel>(),
-            new PaginationMetadata(10, 1, 0));
+            new PaginationMetadata(10, page, count));
         mocker.GetMock<IEncounterMappingQueries>()
             .Setup(q => q.SearchAsync(It.IsAny<EncounterMappingSearchModel>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<SortOrder?>()))
             .ReturnsAsync(paged);
 
         var controller = mocker.CreateInstance<EncounterMappingController>();
 
-        var result = await controller.SearchAsync(FacilityId, new EncounterMappingSearchParameters());
+        var result = await controller.SearchAsync(FacilityId, new EncounterMappingSearchParameters(), page);
 
         // Empty results still return 200 with valid paging metadata so the UI can render its empty state.
         var ok = Assert.IsType<OkObjectResult>(result);
         var actual = Assert.IsAssignableFrom<PagedConfigModel<EncounterMappingModel>>(ok.Value);
         Assert.Empty(actual.Records);
+        Assert.Equal(page, actual.Metadata.PageNumber);
+        Assert.Equal(count, actual.Metadata.TotalCount);
     }
 
     [Fact]
@@ -649,7 +813,7 @@ public class EncounterMappingControllerTests
         CreateEncounterMappingModel? captured = null;
         mocker.GetMock<IEncounterMappingManager>()
             .Setup(m => m.CreateAsync(It.IsAny<CreateEncounterMappingModel>()))
-            .Callback<CreateEncounterMappingModel>(m => captured = m)
+            .Callback<CreateEncounterMappingModel, CancellationToken>((m, _) => captured = m)
             .ReturnsAsync(new EncounterMappingModel { EncounterMappingId = 1 });
 
         var controller = CreatePostController(mocker);

@@ -1,6 +1,12 @@
 @use '../../../../styles/core.scss';
 @use '../../../../styles/link-table.scss';
 
+.header-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 0.5rem;
+}
+
 .runs-table {
   width: 100%;
   background-color: transparent;
