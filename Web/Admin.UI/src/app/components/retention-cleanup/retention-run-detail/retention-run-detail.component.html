@@ -1,0 +1,165 @@
+<div class="content">
+  <mat-toolbar class="page-header-bar" color="primary">
+    <span data-testid="retention-run-header">Retention Cleanup Run</span>
+    <div class="header-actions">
+      <a class="link-button light btn-lg" routerLink="/retention-cleanup">
+        <fa-icon [icon]="faArrowLeft" aria-hidden="true"></fa-icon>
+        Cleanup History
+      </a>
+      <button type="button" class="link-button light btn-lg" (click)="load()">
+        <fa-icon [icon]="faRotate" aria-hidden="true"></fa-icon>
+        Refresh
+      </button>
+    </div>
+  </mat-toolbar>
+
+  @if (notFound) {
+    <div class="link-card" role="alert">
+      <p><strong>This retention cleanup run does not exist.</strong></p>
+      <p><a routerLink="/retention-cleanup">Go to the cleanup history</a></p>
+    </div>
+  } @else if (error) {
+    <div class="link-card" role="alert">
+      <p><strong>The retention cleanup run could not be loaded.</strong></p>
+      <p>{{ error }}</p>
+      <button type="button" class="link-button primary" (click)="load()">Try again</button>
+    </div>
+  } @else if (run) {
+    <div class="link-card" data-testid="retention-run-summary">
+      <dl class="run-summary">
+        <div>
+          <dt>Status</dt>
+          <dd><app-retention-run-status [status]="run.status" [isActive]="run.isActive"></app-retention-run-status></dd>
+        </div>
+        <div>
+          <dt>Started</dt>
+          <dd>{{ run.startedDateTime | date: 'medium' }}</dd>
+        </div>
+        <div>
+          <dt>Completed</dt>
+          <dd>
+            @if (run.completedDateTime) {
+              {{ run.completedDateTime | date: 'medium' }}
+            } @else {
+              {{ missingCompletionLabel(run.isActive) }}
+            }
+          </dd>
+        </div>
+        <div>
+          <dt>Trigger</dt>
+          <dd>
+            {{ triggerLabel(run.initiatedBy) }}
+            @if (run.initiatedBy !== 'Scheduled') {
+              by {{ run.initiatedByUserName }}
+            }
+          </dd>
+        </div>
+        <div>
+          <dt>Retention window</dt>
+          <dd>{{ windowLabel(run.window) }}</dd>
+        </div>
+        <div>
+          <dt>Reports finished before</dt>
+          <dd>{{ run.cutoffDateTime | date: 'medium' }}</dd>
+        </div>
+        <div>
+          <dt>Reports</dt>
+          <dd>{{ run.reportCount }}</dd>
+        </div>
+        <div>
+          <dt>Run ID</dt>
+          <dd class="selectable-value">{{ run.runId }}</dd>
+        </div>
+      </dl>
+    </div>
+
+    @for (cleanup of run.cleanups; track cleanup.retentionCleanupId) {
+      <div class="link-card" data-testid="retention-cleanup">
+        @if (run.cleanups.length > 1) {
+          <div class="cleanup-heading">
+            <h3>Cleanup {{ $index + 1 }} of {{ run.cleanups.length }}</h3>
+            <app-retention-run-status [status]="cleanup.status" [isActive]="cleanup.isActive">
+            </app-retention-run-status>
+            <span>Reports: {{ cleanup.reportCount }}</span>
+          </div>
+        } @else {
+          <h3>Services</h3>
+        }
+
+        @if (cleanup.services.length === 0) {
+          <p><strong>No service was asked to delete anything.</strong></p>
+          <p>{{ cleanup.failureReason || 'No reason was recorded.' }}</p>
+        } @else {
+          <table class="link-table" aria-label="Results by service">
+            <thead>
+              <tr>
+                <th class="header-column" scope="col">Service</th>
+                <th class="header-column" scope="col">Status</th>
+                <th class="header-column" scope="col">Succeeded</th>
+                <th class="header-column" scope="col">Pending</th>
+                <th class="header-column" scope="col">Failed</th>
+                <th class="header-column" scope="col">Records Deleted</th>
+                <th class="header-column" scope="col">Finished</th>
+              </tr>
+            </thead>
+            <tbody class="table-body no-hover-bg">
+              @for (service of cleanup.services; track service.serviceName) {
+                <tr data-testid="retention-service">
+                  <td class="table-cell">
+                    {{ service.serviceName }}
+                    @if (service.scope === 'Cutoff') {
+                      <div class="scope-note">replies once per cleanup</div>
+                    }
+                    @if (service.pendingCount > 0 && !service.isActive) {
+                      <div class="scope-note">no longer expected to reply</div>
+                    }
+                  </td>
+                  <td class="table-cell">
+                    <app-retention-run-status [status]="service.status" [isActive]="service.isActive">
+                    </app-retention-run-status>
+                  </td>
+                  <td class="table-cell">{{ service.completedCount }}</td>
+                  <td class="table-cell">{{ service.pendingCount }}</td>
+                  <td class="table-cell">{{ service.failedCount }}</td>
+                  <td class="table-cell">{{ service.recordsAffected | number }}</td>
+                  <td class="table-cell">
+                    @if (service.completedDateTime) {
+                      {{ service.completedDateTime | date: 'medium' }}
+                    } @else {
+                      {{ service.isActive ? 'Waiting' : 'Not finished' }}
+                    }
+                  </td>
+                </tr>
+                @if (service.failures.length > 0) {
+                  <tr class="failures-row" data-testid="retention-failures">
+                    <td colspan="7">
+                      <ul [attr.aria-label]="'Errors from ' + service.serviceName">
+                        @for (failure of service.failures; track $index) {
+                          <li>
+                            @if (failure.facilityId && failure.reportScheduleId) {
+                              {{ failure.facilityId }}, report
+                              <a
+                                [routerLink]="[
+                                  '/tenant/facility', failure.facilityId, 'report', failure.reportScheduleId
+                                ]"
+                              >{{ failure.reportScheduleId }}</a>:
+                            } @else {
+                              Whole cleanup:
+                            }
+                            <span class="failure-message">
+                              {{ failure.errorMessage || 'No error message was recorded.' }}
+                            </span>
+                          </li>
+                        }
+                      </ul>
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        }
+      </div>
+    }
+  }
+</div>

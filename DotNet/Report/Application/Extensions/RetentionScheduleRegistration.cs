@@ -35,6 +35,7 @@ public static class RetentionScheduleRegistration
         services.TryAddSingleton(RetentionCheckSettings.FromConfiguration(configuration));
 
         services.AddScoped<IRetentionCheckWorker, RetentionCheck>();
+        services.TryAddScoped<IRetentionCleanupRequester, RetentionCleanupRequester>();
         services.TryAddScoped<IRetentionPendingResender, NoRetentionResends>();
         services.TryAddSingleton<IRetentionCheckRequestedPublisher, RetentionCheckRequestedProducer>();
 
