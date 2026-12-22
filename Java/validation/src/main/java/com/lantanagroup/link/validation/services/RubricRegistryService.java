@@ -19,6 +19,7 @@ import com.lantanagroup.link.validation.exceptions.RubricVersionConflictExceptio
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import com.lantanagroup.link.validation.models.CheckDto;
 import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
+import com.lantanagroup.link.validation.models.RubricIdVersionsDto;
 import com.lantanagroup.link.validation.models.RubricSearchRequest;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
 import com.lantanagroup.link.validation.models.Semver;
@@ -28,6 +29,7 @@ import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.records.RubricSearchResult;
 import com.lantanagroup.link.validation.records.RubricSearchSort;
 import com.lantanagroup.link.validation.records.RubricVersionKey;
+import com.lantanagroup.link.validation.records.RubricVersionRef;
 import com.lantanagroup.link.validation.repositories.RubricCheckRepository;
 import com.lantanagroup.link.validation.repositories.RubricLifecycleEventRepository;
 import com.lantanagroup.link.validation.repositories.RubricRepository;
@@ -56,6 +58,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -67,6 +70,11 @@ public class RubricRegistryService {
 
     private static final Pattern RUBRIC_ID = Pattern.compile(RubricVersionPayloadDto.ID_PATTERN);
     private static final Pattern SEMVER = Pattern.compile(RubricVersionPayloadDto.SEMVER_PATTERN);
+
+    /** The fewest characters the rubric id search takes, once spaces are trimmed. */
+    public static final int ID_SEARCH_MIN_LENGTH = 3;
+    /** The most characters the rubric id search takes: the longest a rubric id can be. */
+    public static final int ID_SEARCH_MAX_LENGTH = RubricVersionPayloadDto.ID_MAX_LENGTH;
 
     private final RubricRepository rubricRepository;
     private final RubricVersionRepository rubricVersionRepository;
@@ -536,6 +544,37 @@ public class RubricRegistryService {
         if (rubricIds.isEmpty()) return Map.of();
         return groupNewestFirst(rubricVersionRepository.findAll(
                 RubricSpecifications.listedVersionsOf(rubricIds, search)));
+    }
+
+    /**
+     * The rubric ids that contain the text, case ignored, in order, each with every version it has, newest first.
+     * Versions of every status are included. Read in one query that reads no definition, so it holds for any number
+     * of rubrics found. A rubric with no versions is not found.
+     *
+     * @param search the text to find; spaces around it are trimmed
+     * @throws InvalidRubricRequestException when the text is missing, or after trimming is shorter than
+     *                                       {@link #ID_SEARCH_MIN_LENGTH} or longer than {@link #ID_SEARCH_MAX_LENGTH}
+     */
+    @Transactional(readOnly = true)
+    public List<RubricIdVersionsDto> searchRubricIds(String search) {
+        String text = search != null ? search.strip() : "";
+        if (text.length() < ID_SEARCH_MIN_LENGTH) {
+            throw new InvalidRubricRequestException(
+                    "at least " + ID_SEARCH_MIN_LENGTH + " characters required");
+        }
+        if (text.length() > ID_SEARCH_MAX_LENGTH) {
+            throw new InvalidRubricRequestException(
+                    "at most " + ID_SEARCH_MAX_LENGTH + " characters only");
+        }
+        Map<String, List<String>> semversById = new TreeMap<>();
+        for (RubricVersionRef ref : rubricVersionRepository.findRefsByRubricIdLike(
+                RubricSpecifications.containsPattern(text))) {
+            semversById.computeIfAbsent(ref.rubricId(), id -> new ArrayList<>()).add(ref.semver());
+        }
+        return semversById.entrySet().stream()
+                .map(e -> new RubricIdVersionsDto(e.getKey(),
+                        e.getValue().stream().sorted(Semver.valueComparator().reversed()).toList()))
+                .toList();
     }
 
     /** Every owner a rubric has, in order, for a filter to offer. */
