@@ -2,6 +2,7 @@ import { RetentionInitiatedBy, RetentionRunStatus } from './retention-run.interf
 import {
   isShorterRetentionWindow,
   missingCompletionLabel,
+  retentionCutoff,
   retentionRunStatusDisplay,
   retentionTriggerLabel,
   retentionWindowLabel
@@ -54,12 +55,29 @@ describe('retention run display', () => {
     expect(missingCompletionLabel(false)).toBe('Not completed');
   });
 
-  it('compares windows, counting a month as 30 days', () => {
-    expect(isShorterRetentionWindow('P3D', 'P3M')).toBeTrue();
-    expect(isShorterRetentionWindow('P89D', 'P3M')).toBeTrue();
-    expect(isShorterRetentionWindow('P90D', 'P3M')).toBeFalse();
-    expect(isShorterRetentionWindow('P3M', 'P3M')).toBeFalse();
-    expect(isShorterRetentionWindow('P4M', 'P90D')).toBeFalse();
+  it('compares windows by their cutoffs', () => {
+    const now = new Date('2026-12-21T15:00:00Z');
+
+    expect(isShorterRetentionWindow('P3D', 'P3M', now)).toBeTrue();
+    expect(isShorterRetentionWindow('P90D', 'P3M', now)).toBeTrue();
+    expect(isShorterRetentionWindow('P92D', 'P3M', now)).toBeFalse();
+    expect(isShorterRetentionWindow('P3M', 'P3M', now)).toBeFalse();
+    expect(isShorterRetentionWindow('P4M', 'P90D', now)).toBeFalse();
+  });
+
+  it('counts months by the calendar, as the Report service does', () => {
+    const july = new Date('2026-07-01T00:00:00Z');
+
+    expect(retentionCutoff('P3M', july)).toEqual(new Date('2026-04-01T00:00:00Z'));
+    expect(retentionCutoff('P90D', july)).toEqual(new Date('2026-04-02T00:00:00Z'));
+    expect(isShorterRetentionWindow('P90D', 'P3M', july)).toBeTrue();
+    expect(isShorterRetentionWindow('P91D', 'P3M', july)).toBeFalse();
+  });
+
+  it('ends a month on the last day of a shorter month', () => {
+    expect(retentionCutoff('P1M', new Date('2026-03-31T10:30:00Z'))).toEqual(new Date('2026-02-28T10:30:00Z'));
+    expect(retentionCutoff('P1M', new Date('2028-03-31T10:30:00Z'))).toEqual(new Date('2028-02-29T10:30:00Z'));
+    expect(retentionCutoff('P2M', new Date('2027-01-15T08:00:00Z'))).toEqual(new Date('2026-11-15T08:00:00Z'));
   });
 
   it('does not call a window shorter when either one cannot be read', () => {

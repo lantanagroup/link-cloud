@@ -76,17 +76,40 @@ export function parseRetentionWindow(window: string | null): { count: number; un
 }
 
 /**
- * Whether a window is shorter than another. A month counts as 30 days, which is close enough to catch a mistake
- * such as days instead of months.
+ * The time before which a window takes reports, counted back from now in UTC as the Report service does. A month
+ * keeps its day, or ends on the last day of a shorter month. Null for a window that cannot be read.
  */
-export function isShorterRetentionWindow(window: string | null, other: string | null): boolean {
-  const [days, otherDays] = [window, other].map(value => {
-    const parsed = parseRetentionWindow(value);
+export function retentionCutoff(window: string | null, now: Date): Date | null {
+  const parsed = parseRetentionWindow(window);
+  if (!parsed) {
+    return null;
+  }
 
-    return parsed ? parsed.count * (parsed.unit === 'M' ? 30 : 1) : null;
-  });
+  if (parsed.unit === 'D') {
+    return new Date(now.getTime() - parsed.count * 24 * 60 * 60 * 1000);
+  }
 
-  return days !== null && otherDays !== null && days < otherDays;
+  const year = now.getUTCFullYear();
+  const month = now.getUTCMonth() - parsed.count;
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+
+  return new Date(Date.UTC(
+    year,
+    month,
+    Math.min(now.getUTCDate(), daysInMonth),
+    now.getUTCHours(),
+    now.getUTCMinutes(),
+    now.getUTCSeconds(),
+    now.getUTCMilliseconds()
+  ));
+}
+
+/** Whether a window takes reports that the other one keeps, because its cutoff is later. */
+export function isShorterRetentionWindow(window: string | null, other: string | null, now: Date = new Date()): boolean {
+  const cutoff = retentionCutoff(window, now);
+  const otherCutoff = retentionCutoff(other, now);
+
+  return cutoff !== null && otherCutoff !== null && cutoff > otherCutoff;
 }
 
 /** What to show in place of a completion time that was not recorded. */
