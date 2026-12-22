@@ -4,8 +4,8 @@
   <svg class="filter-menu__icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7.5V19l-4-2v-4.5L4 5Z" [attr.fill]="selected().length ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
 </button>
 @if (open()) {
-  <div class="filter-menu__backdrop" (click)="open.set(false)"></div>
-  <div class="filter-menu__menu" role="dialog" [attr.aria-label]="'Filter by ' + label().toLowerCase()">
+  <div class="filter-menu__backdrop" (click)="open.set(false)" (wheel)="open.set(false)"></div>
+  <div class="filter-menu__menu" role="dialog" [style.top.px]="place().top" [style.left.px]="place().left" [attr.aria-label]="'Filter by ' + label().toLowerCase()">
     <div class="filter-menu__heading">{{ heading() }}</div>
     @for (option of options(); track option.value) {
       <label class="filter-menu__option">

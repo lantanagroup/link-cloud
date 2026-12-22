@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.services;
 
+import java.util.Locale;
 import ca.uhn.fhir.fhirpath.IFhirPath;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.lantanagroup.link.validation.enums.CheckType;
@@ -350,7 +351,7 @@ public class RubricDefinitionValidator {
     private void validateValueSetCombinator(CheckDto check, JsonNode params, JsonNode children, String label,
                                              List<String> errors, int depth) {
         String matchMode = text(params, "matchMode");
-        if (matchMode != null && !COMBINATOR_MATCH_MODES.contains(matchMode.toUpperCase())) {
+        if (matchMode != null && !COMBINATOR_MATCH_MODES.contains(matchMode.toUpperCase(Locale.ROOT))) {
             errors.add("checks[" + label + "].parameters.matchMode: must be one of " + COMBINATOR_MATCH_MODES
                     + " (got '" + matchMode + "')");
         }
@@ -381,7 +382,7 @@ public class RubricDefinitionValidator {
             }
             CheckType childType;
             try {
-                childType = CheckType.valueOf(childTypeText.trim().toUpperCase());
+                childType = CheckType.valueOf(childTypeText.trim().toUpperCase(Locale.ROOT));
             } catch (IllegalArgumentException e) {
                 errors.add("checks[" + childLabel + "]: unknown type '" + childTypeText + "'");
                 continue;

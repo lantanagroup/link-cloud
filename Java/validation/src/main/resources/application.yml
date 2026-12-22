@@ -8,6 +8,12 @@ loki:
 
 server:
   port: 31820
+  # gzip JSON responses above 2 KB for clients that accept it: GET /rubrics/$samples serves a ~430 KB bundle that
+  # compresses by roughly 90%, and large rubric lists and searches gain as well
+  compression:
+    enabled: true
+    mime-types: application/json,application/problem+json,application/yaml
+    min-response-size: 2KB
 
 telemetry:
   exporterEndpoint: http://localhost:55690

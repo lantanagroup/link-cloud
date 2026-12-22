@@ -1,7 +1,7 @@
 package com.lantanagroup.link.validation.controllers;
 
+import java.util.Locale;
 import com.fasterxml.jackson.core.JacksonException;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -23,6 +23,7 @@ import com.lantanagroup.link.validation.models.CheckTestRequestDto;
 import com.lantanagroup.link.validation.models.CheckTestResultDto;
 import com.lantanagroup.link.validation.models.RubricDetailDto;
 import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
+import com.lantanagroup.link.validation.models.RubricIdVersionsDto;
 import com.lantanagroup.link.validation.models.RubricLifecycleEventDto;
 import com.lantanagroup.link.validation.models.RubricSearchRequest;
 import com.lantanagroup.link.validation.models.RubricSearchPageDto;
@@ -43,7 +44,6 @@ import com.lantanagroup.link.validation.services.RubricDefinitionValidator;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
-import com.lantanagroup.link.validation.utils.Sha256;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -153,6 +153,11 @@ public class RubricController {
             @RequestParam(required = false) String owner,
             @RequestParam(required = false, defaultValue = "false") boolean allVersions,
             @PageableDefault(size = 20, sort = "rubricId") Pageable pageable) {
+        // the same cap $search applies to its search text
+        if (search != null && search.length() > RubricSearchRequest.MAX_SEARCH_LENGTH) {
+            throw new InvalidRubricRequestException("Invalid search request",
+                    List.of("search: size must be between 0 and " + RubricSearchRequest.MAX_SEARCH_LENGTH));
+        }
         var rubricPage = registry.searchRubrics(new RubricSearch(status, search, owner), sortable(pageable));
         List<String> rubricIds = rubricPage.getContent().stream().map(Rubric::getRubricId).toList();
         Map<String, List<RubricVersion>> versionsByRubric =
@@ -176,7 +181,9 @@ public class RubricController {
         Sort sort = pageable.getSort().getOrderFor("rubricId") != null
                 ? pageable.getSort()
                 : pageable.getSort().and(Sort.by("rubricId"));
-        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
+        // a larger page is served as the largest one, the cap $search applies too
+        int size = Math.min(pageable.getPageSize(), RubricSearchRequest.MAX_SIZE);
+        return PageRequest.of(pageable.getPageNumber(), size, sort);
     }
 
     @Operation(summary = "Search rubrics (paged). Every filter is optional: status and dimension keep the versions "
@@ -249,6 +256,23 @@ public class RubricController {
         return ResponseEntity.ok(ApiResponse.ok("Rubric owners fetched successfully", registry.listOwners()));
     }
 
+    @Operation(summary = "Find rubric ids containing the search text, case ignored, each with the semver of every "
+            + "version it has (any status), newest first. Rubric ids are in alphabetical order and every match is "
+            + "returned. Spaces around the text are trimmed; it must then be " + RubricRegistryService.ID_SEARCH_MIN_LENGTH
+            + " to " + RubricRegistryService.ID_SEARCH_MAX_LENGTH + " characters")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "The rubrics found; "
+                    + "an empty list when none is"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "search is "
+                    + "missing, or is shorter than " + RubricRegistryService.ID_SEARCH_MIN_LENGTH + " or longer than "
+                    + RubricRegistryService.ID_SEARCH_MAX_LENGTH + " characters once trimmed")
+    })
+    @GetMapping("/$search-rubric-ids")
+    public ResponseEntity<ApiResponse<List<RubricIdVersionsDto>>> searchRubricIds(
+            @RequestParam(required = false) String search) {
+        return ResponseEntity.ok(ApiResponse.ok("Rubric ids fetched successfully", registry.searchRubricIds(search)));
+    }
+
     @Operation(summary = "How this service treats rubrics: the limits and values a definition must keep to, whether "
             + "publishing requires a dry run, and which rubric the reporting pipeline uses")
     @ApiResponses({
@@ -257,16 +281,16 @@ public class RubricController {
     })
     @GetMapping("/$settings")
     public ResponseEntity<ApiResponse<RubricSettingsDto>> getSettings(
-            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch)
-            throws JsonProcessingException {
-        RubricSettingsDto current = settings.getSettings();
-        // the ETag is the hash of the settings alone, so it moves only when a setting does, not with the timestamp
-        String etag = "\"" + Sha256.hex(objectMapper.writeValueAsString(current)) + "\"";
+            @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) {
+        // built once by the service: the ETag is the hash of the settings alone, so it moves only when a setting
+        // does, not with the timestamp
+        RubricSettingsService.Snapshot current = settings.snapshot();
+        String etag = current.etag();
         if (etagMatches(ifNoneMatch, etag)) {
             return ResponseEntity.status(HttpStatus.NOT_MODIFIED).eTag(etag).build();
         }
         return ResponseEntity.ok().eTag(etag)
-                .body(ApiResponse.ok("Rubric settings fetched successfully", current));
+                .body(ApiResponse.ok("Rubric settings fetched successfully", current.settings()));
     }
 
     @Operation(summary = "The sample input rubric checks are tried against: a patient FHIR Bundle, returned as stored. "
@@ -301,8 +325,10 @@ public class RubricController {
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "The body is not "
                     + "valid JSON or is too large, there are no checks or more than maxChecks, or a check breaks a rule "
                     + "(errors lists each one). Nothing is run"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "The sample is "
+                    + "not available, as GET $samples answers"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "500", description = "The sample is "
-                    + "not available or is not FHIR that can be parsed, or another server failure")
+                    + "not FHIR that can be parsed, or another server failure")
     })
     @PostMapping(value = "/$test-checks", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<CheckTestResultDto>> testChecks(
@@ -351,8 +377,10 @@ public class RubricController {
     @GetMapping("/{rubricId}")
     public ResponseEntity<ApiResponse<RubricDetailDto>> getRubric(@PathVariable String rubricId) {
         Rubric rubric = registry.getRubric(rubricId);
-        String latest = registry.latestPublishedSemver(rubricId).orElse(null);
-        List<RubricVersion> all = registry.listVersions(rubricId, null);
+        // the rubric was just found, so its versions are read without checking that again, and the latest
+        // published one is taken from them rather than read a second time
+        List<RubricVersion> all = registry.versionSummaries(rubricId, null);
+        String latest = RubricRegistryService.latestPublishedSemver(all).orElse(null);
         List<RubricVersionSummaryDto> versions = versionSummaries(all, checkCounts(all));
         return ResponseEntity.ok(ApiResponse.ok("Rubric fetched successfully",
                 RubricDetailDto.from(rubric, latest, versions)));
@@ -492,7 +520,8 @@ public class RubricController {
             + "when the draft has since changed or been deleted; If-None-Match: * refuses it (412) when the "
             + "version already exists.")
     @ApiResponses({
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "An existing DRAFT of this semver was replaced in place"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "The version was created as a DRAFT"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "This semver is already PUBLISHED or RETIRED and cannot be re-registered"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "412", description = "An If-Match or If-None-Match precondition did not hold")
@@ -513,10 +542,16 @@ public class RubricController {
             throw new InvalidRubricDefinitionException("Rubric id mismatch",
                     List.of("id: body id '" + payload.getId() + "' does not match path id '" + rubricId + "'"));
         }
-        RubricVersion version = registry.registerVersion(payload, actor(principal), precondition(ifMatch, ifNoneMatch));
-        // the rubric as this save left it, so the response shows the title and owner just sent
-        RubricVersionSummaryDto dto = RubricVersionSummaryDto.from(version,
-                registry.getRubric(version.getRubricId()), objectMapper);
+        RubricRegistryService.RegisteredVersion registered =
+                registry.register(payload, actor(principal), precondition(ifMatch, ifNoneMatch));
+        RubricVersion version = registered.version();
+        // the rubric as this save left it, so the response shows the title and owner just sent; the service already
+        // has it, so it is not read again
+        RubricVersionSummaryDto dto = RubricVersionSummaryDto.from(version, registered.rubric(), objectMapper);
+        // 201 only when the version was created; replacing a draft in place is an update 
+        if (!registered.created()) {
+            return ResponseEntity.ok(ApiResponse.ok("Rubric version draft replaced", dto));
+        }
         // Build the Location from the persisted version's canonical semver rather than the raw payload,
         // so the header and body agree even when the input contains leading zeros.
         URI location = ServletUriComponentsBuilder.fromCurrentRequest()
@@ -568,14 +603,22 @@ public class RubricController {
 
     private static boolean isYaml(String contentType) {
         if (contentType == null) return false;
-        String normalized = contentType.toLowerCase();
+        String normalized = contentType.toLowerCase(Locale.ROOT);
         return normalized.contains(APPLICATION_YAML_VALUE)
                 || normalized.contains(APPLICATION_X_YAML_VALUE)
                 || normalized.contains(TEXT_YAML_VALUE);
     }
 
     private RubricVersionPayloadDto parsePayload(String rawBody, boolean isYaml) {
-        return parseStrictly(rawBody, isYaml, RubricVersionPayloadDto.class, "rubric payload", "Invalid rubric definition");
+        RubricVersionPayloadDto payload =
+                parseStrictly(rawBody, isYaml, RubricVersionPayloadDto.class, "rubric payload", "Invalid rubric definition");
+        // A body of just null (JSON null, YAML ~ or null) is well-formed but holds no definition. Refuse it here,
+        // before bean validation, which throws IllegalArgumentException on null and would surface as a 500.
+        if (payload == null) {
+            throw new PayloadParseException("Malformed " + (isYaml ? "YAML" : "JSON")
+                    + " rubric payload: the body must be a rubric definition object, not null", null);
+        }
+        return payload;
     }
 
     /**

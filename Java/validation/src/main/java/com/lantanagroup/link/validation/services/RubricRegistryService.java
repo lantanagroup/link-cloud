@@ -19,6 +19,7 @@ import com.lantanagroup.link.validation.exceptions.RubricVersionConflictExceptio
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import com.lantanagroup.link.validation.models.CheckDto;
 import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
+import com.lantanagroup.link.validation.models.RubricIdVersionsDto;
 import com.lantanagroup.link.validation.models.RubricSearchRequest;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
 import com.lantanagroup.link.validation.models.Semver;
@@ -28,6 +29,7 @@ import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.records.RubricSearchResult;
 import com.lantanagroup.link.validation.records.RubricSearchSort;
 import com.lantanagroup.link.validation.records.RubricVersionKey;
+import com.lantanagroup.link.validation.records.RubricVersionRef;
 import com.lantanagroup.link.validation.repositories.RubricCheckRepository;
 import com.lantanagroup.link.validation.repositories.RubricLifecycleEventRepository;
 import com.lantanagroup.link.validation.repositories.RubricRepository;
@@ -56,6 +58,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -67,6 +70,11 @@ public class RubricRegistryService {
 
     private static final Pattern RUBRIC_ID = Pattern.compile(RubricVersionPayloadDto.ID_PATTERN);
     private static final Pattern SEMVER = Pattern.compile(RubricVersionPayloadDto.SEMVER_PATTERN);
+
+    /** The fewest characters the rubric id search takes, once spaces are trimmed. */
+    public static final int ID_SEARCH_MIN_LENGTH = 3;
+    /** The most characters the rubric id search takes: the longest a rubric id can be. */
+    public static final int ID_SEARCH_MAX_LENGTH = RubricVersionPayloadDto.ID_MAX_LENGTH;
 
     private final RubricRepository rubricRepository;
     private final RubricVersionRepository rubricVersionRepository;
@@ -94,6 +102,24 @@ public class RubricRegistryService {
     @Transactional
     public RubricVersion registerVersion(RubricVersionPayloadDto payload, String actor,
                                          RubricSavePrecondition precondition) {
+        return register(payload, actor, precondition).version();
+    }
+
+    /**
+     * What a register did: the version as saved, the rubric as the save left it (so the caller need not read it
+     * again), and whether it was created ({@code true}) or an existing
+     * draft was replaced in place ({@code false}). The controller answers 201 for the one and 200 for the other.
+     */
+    public record RegisteredVersion(RubricVersion version, Rubric rubric, boolean created) {
+    }
+
+    /**
+     * {@link #registerVersion(RubricVersionPayloadDto, String, RubricSavePrecondition)}, also saying whether the
+     * version was created or a draft replaced.
+     */
+    @Transactional
+    public RegisteredVersion register(RubricVersionPayloadDto payload, String actor,
+                                      RubricSavePrecondition precondition) {
         definitionValidator.validate(payload);
         // "01.2.3" and "1.2.3" are the same version — normalize before it's ever looked up or stored
         payload.setSemver(Semver.normalize(payload.getSemver()));
@@ -202,7 +228,7 @@ public class RubricRegistryService {
         logger.info("{} rubric {} v{} with {} checks (status=DRAFT)",
                 existing.isPresent() ? "Re-registered (draft replaced)" : "Registered",
                 LogUtils.sanitize(rubric.getRubricId()), LogUtils.sanitize(payload.getSemver()), checks.size());
-        return version;
+        return new RegisteredVersion(version, rubric, existing.isEmpty());
     }
 
     @Transactional
@@ -534,8 +560,40 @@ public class RubricRegistryService {
     public Map<String, List<RubricVersion>> listedVersionsByRubricId(Collection<String> rubricIds,
                                                                      RubricSearch search) {
         if (rubricIds.isEmpty()) return Map.of();
-        return groupNewestFirst(rubricVersionRepository.findAll(
+        // summaries: the search shows no definition, so none is read
+        return groupNewestFirst(rubricVersionRepository.findSummaries(
                 RubricSpecifications.listedVersionsOf(rubricIds, search)));
+    }
+
+    /**
+     * The rubric ids that contain the text, case ignored, in order, each with every version it has, newest first.
+     * Versions of every status are included. Read in one query that reads no definition, so it holds for any number
+     * of rubrics found. A rubric with no versions is not found.
+     *
+     * @param search the text to find; spaces around it are trimmed
+     * @throws InvalidRubricRequestException when the text is missing, or after trimming is shorter than
+     *                                       {@link #ID_SEARCH_MIN_LENGTH} or longer than {@link #ID_SEARCH_MAX_LENGTH}
+     */
+    @Transactional(readOnly = true)
+    public List<RubricIdVersionsDto> searchRubricIds(String search) {
+        String text = search != null ? search.strip() : "";
+        if (text.length() < ID_SEARCH_MIN_LENGTH) {
+            throw new InvalidRubricRequestException(
+                    "at least " + ID_SEARCH_MIN_LENGTH + " characters required");
+        }
+        if (text.length() > ID_SEARCH_MAX_LENGTH) {
+            throw new InvalidRubricRequestException(
+                    "at most " + ID_SEARCH_MAX_LENGTH + " characters only");
+        }
+        Map<String, List<String>> semversById = new TreeMap<>();
+        for (RubricVersionRef ref : rubricVersionRepository.findRefsByRubricIdLike(
+                RubricSpecifications.containsPattern(text))) {
+            semversById.computeIfAbsent(ref.rubricId(), id -> new ArrayList<>()).add(ref.semver());
+        }
+        return semversById.entrySet().stream()
+                .map(e -> new RubricIdVersionsDto(e.getKey(),
+                        e.getValue().stream().sorted(Semver.valueComparator().reversed()).toList()))
+                .toList();
     }
 
     /** Every owner a rubric has, in order, for a filter to offer. */
@@ -567,8 +625,14 @@ public class RubricRegistryService {
     }
 
     public Optional<String> latestPublishedSemver(String rubricId) {
-        return rubricVersionRepository.findByRubricIdAndStatus(rubricId, RubricVersionStatus.PUBLISHED)
-                .stream()
+        return latestPublishedSemver(rubricVersionRepository.findSummariesByRubricIdAndStatus(rubricId,
+                RubricVersionStatus.PUBLISHED));
+    }
+
+    /** The highest semver among the PUBLISHED versions in this list, for a caller that has them loaded already. */
+    public static Optional<String> latestPublishedSemver(Collection<RubricVersion> versions) {
+        return versions.stream()
+                .filter(v -> v.getStatus() == RubricVersionStatus.PUBLISHED)
                 .max(Semver.versionComparator())
                 .map(RubricVersion::getSemver);
     }
@@ -580,8 +644,8 @@ public class RubricRegistryService {
                                                                RubricVersionStatus status) {
         if (rubricIds.isEmpty()) return Map.of();
         List<RubricVersion> versions = status != null
-                ? rubricVersionRepository.findByRubricIdInAndStatus(rubricIds, status)
-                : rubricVersionRepository.findByRubricIdIn(rubricIds);
+                ? rubricVersionRepository.findSummariesByRubricIdInAndStatus(rubricIds, status)
+                : rubricVersionRepository.findSummariesByRubricIdIn(rubricIds);
         return groupNewestFirst(versions);
     }
 
@@ -596,9 +660,17 @@ public class RubricRegistryService {
         if (!rubricRepository.existsById(rubricId)) {
             throw new RubricNotFoundException(rubricId);
         }
+        return versionSummaries(rubricId, status);
+    }
+
+    /**
+     * The versions of a rubric the caller has already found, newest semver first, without their definition JSON
+     * and without checking again that the rubric exists. Optional status filter.
+     */
+    public List<RubricVersion> versionSummaries(String rubricId, RubricVersionStatus status) {
         List<RubricVersion> versions = status != null
-                ? rubricVersionRepository.findByRubricIdAndStatus(rubricId, status)
-                : rubricVersionRepository.findByRubricId(rubricId);
+                ? rubricVersionRepository.findSummariesByRubricIdAndStatus(rubricId, status)
+                : rubricVersionRepository.findSummariesByRubricId(rubricId);
         return versions.stream().sorted(Semver.versionComparator().reversed()).toList();
     }
 

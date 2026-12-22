@@ -1,4 +1,4 @@
-import { toggleValue } from './filter-menu.component';
+import { menuPlace, toggleValue } from './filter-menu.component';
 
 describe('filter menu', () => {
   const order = ['DRAFT', 'PUBLISHED', 'RETIRED'];
@@ -9,5 +9,10 @@ describe('filter menu', () => {
 
   it('drops an unticked value', () => {
     expect(toggleValue(order, ['DRAFT', 'RETIRED'], 'DRAFT', false)).toEqual(['RETIRED']);
+  });
+
+  it('opens under the header, kept inside the window', () => {
+    expect(menuPlace(new DOMRect(100, 50, 80, 30), 1200)).toEqual({ top: 88, left: 94 });
+    expect(menuPlace(new DOMRect(1100, 50, 80, 30), 1200)).toEqual({ top: 88, left: 942 });
   });
 });

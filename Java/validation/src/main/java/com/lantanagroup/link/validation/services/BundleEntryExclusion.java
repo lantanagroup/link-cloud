@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.services;
 
+import java.util.Locale;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Resource;
 
@@ -46,7 +47,7 @@ final class BundleEntryExclusion {
     static BundleEntryExclusion of(Bundle bundle, Collection<String> excludedTypes) {
         Set<String> excluded = excludedTypes == null ? Set.of() : excludedTypes.stream()
                 .filter(type -> type != null && !type.isBlank())
-                .map(type -> type.trim().toLowerCase())
+                .map(type -> type.trim().toLowerCase(Locale.ROOT))
                 .collect(Collectors.toSet());
         List<Bundle.BundleEntryComponent> entries = bundle.getEntry();
         Map<String, Integer> skipped = new TreeMap<>();
@@ -54,7 +55,7 @@ final class BundleEntryExclusion {
         for (int index = 0; index < entries.size(); index++) {
             Resource resource = entries.get(index).getResource();
             String type = resource == null ? null : resource.fhirType();
-            if (type != null && excluded.contains(type.toLowerCase())) {
+            if (type != null && excluded.contains(type.toLowerCase(Locale.ROOT))) {
                 skipped.merge(type, 1, Integer::sum);
             } else {
                 kept.add(index);

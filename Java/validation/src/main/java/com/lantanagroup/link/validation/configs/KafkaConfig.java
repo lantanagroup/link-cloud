@@ -53,6 +53,13 @@ import java.util.stream.Collectors;
 
 @Configuration
 public class KafkaConfig {
+    /**
+     * Suffix of the dead-letter topics, and of the ids of their listener containers: Spring Kafka names a
+     * retry-topic endpoint's containers by appending the destination suffix to the main endpoint's id.
+     * StartupWarmup relies on that to leave the dead-letter containers stopped.
+     */
+    public static final String DLT_SUFFIX = "-Error";
+
     private static <T> Map<Pattern, T> byPattern(Map<String, T> map) {
         return map.entrySet().stream().collect(Collectors.toMap(
                 entry -> Pattern.compile(Pattern.quote(entry.getKey())),
@@ -325,7 +332,7 @@ public class KafkaConfig {
                 .concurrency(1)
                 .includeTopics(List.of(Topics.READY_FOR_VALIDATION, Topics.RETENTION_CHECK_REQUESTED))
                 .retryTopicSuffix("-Retry")
-                .dltSuffix("-Error")
+                .dltSuffix(DLT_SUFFIX)
                 .notRetryOn(DeserializationException.class)
                 .useSingleTopicForSameIntervals()
                 .doNotAutoCreateRetryTopics()

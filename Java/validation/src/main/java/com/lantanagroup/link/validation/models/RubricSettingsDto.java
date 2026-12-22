@@ -71,16 +71,19 @@ public class RubricSettingsDto {
     }
 
     /**
-     * @param name         the field the column shows, as the list response names it; for a sortable column also its sort field
-     * @param label        the column heading
-     * @param isFilterable true when the search can filter on it
-     * @param isSortable   true when the search can sort on it
-     * @param isOptional   true when the user may hide it; false for a column that is always shown
+     * @param name              the field the column shows, as the list response names it; for a sortable column also its sort field
+     * @param label             the column heading
+     * @param isFilterable      true when the search can filter on it
+     * @param isSortable        true when the search can sort on it
+     * @param isOptional        true when the user may hide it; false for a column that is always shown
+     * @param isDefaultSelected true when the list shows it until the user chooses otherwise; always true for a
+     *                          column that is not optional
      */
     public record ListColumnSetting(String name, String label,
                                     @JsonProperty("isFilterable") boolean isFilterable,
                                     @JsonProperty("isSortable") boolean isSortable,
-                                    @JsonProperty("isOptional") boolean isOptional) {
+                                    @JsonProperty("isOptional") boolean isOptional,
+                                    @JsonProperty("isDefaultSelected") boolean isDefaultSelected) {
     }
 
     /**

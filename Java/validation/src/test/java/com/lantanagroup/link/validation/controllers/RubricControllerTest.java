@@ -43,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -109,6 +110,14 @@ class RubricControllerTest {
                 .build();
     }
 
+    private static RubricRegistryService.RegisteredVersion created(RubricVersion version) {
+        return new RubricRegistryService.RegisteredVersion(version, rubric(version.getRubricId()), true);
+    }
+
+    private static RubricRegistryService.RegisteredVersion replaced(RubricVersion version) {
+        return new RubricRegistryService.RegisteredVersion(version, rubric(version.getRubricId()), false);
+    }
+
     private static Rubric rubric(String rubricId) {
         return Rubric.builder()
                 .rubricId(rubricId)
@@ -154,8 +163,8 @@ class RubricControllerTest {
         @Test
         @DisplayName("valid payload -> 201 Created with Location and DRAFT status")
         void register_valid() throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
 
             mockMvc.perform(post(BASE + "/piqi.core/versions")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -167,10 +176,26 @@ class RubricControllerTest {
         }
 
         @Test
+        @DisplayName("re-registering an existing DRAFT -> 200 OK, not 201, and no Location")
+        void register_replacesDraft() throws Exception {
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(replaced(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
+
+            mockMvc.perform(post(BASE + "/piqi.core/versions")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(validPayload("piqi.core", "1.0.0")))
+                    .andExpect(status().isOk())
+                    .andExpect(header().doesNotExist("Location"))
+                    .andExpect(jsonPath("$.message").value("Rubric version draft replaced"))
+                    .andExpect(jsonPath("$.data.status").value("DRAFT"))
+                    .andExpect(jsonPath("$.data.semver").value("1.0.0"));
+        }
+
+        @Test
         @DisplayName("save chosen as a database deadlock victim (a save and a publish of one draft at once) -> 409 "
                 + "asking to retry, not 500, and the SQL is not shown")
         void register_deadlockVictim() throws Exception {
-            when(registry.registerVersion(any(), any(), any())).thenThrow(new CannotAcquireLockException(
+            when(registry.register(any(), any(), any())).thenThrow(new CannotAcquireLockException(
                     "update rubric_version set checksum=? where rubric_version_id=?", new RuntimeException("deadlocked")));
 
             mockMvc.perform(post(BASE + "/piqi.core/versions")
@@ -192,7 +217,7 @@ class RubricControllerTest {
             saved.setOwner("Version owner");
             saved.setUpdatedAt(OffsetDateTime.now());
             saved.setUpdatedBy("editor");
-            when(registry.registerVersion(any(), any(), any())).thenReturn(saved);
+            when(registry.register(any(), any(), any())).thenReturn(created(saved));
             when(registry.getRubric("piqi.core")).thenReturn(rubric("piqi.core"));
 
             mockMvc.perform(post(BASE + "/piqi.core/versions")
@@ -217,8 +242,8 @@ class RubricControllerTest {
         void register_leadingZeroSemverCanonicalized() throws Exception {
             // service returns the persisted (canonical) version; the controller must echo that in
             // both the Location header and the body, never the raw "01.2.0" from the request
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version("piqi.core", "1.2.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version("piqi.core", "1.2.0", RubricVersionStatus.DRAFT)));
 
             mockMvc.perform(post(BASE + "/piqi.core/versions")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -226,6 +251,24 @@ class RubricControllerTest {
                     .andExpect(status().isCreated())
                     .andExpect(header().string("Location", containsString("/piqi.core/versions/1.2.0")))
                     .andExpect(jsonPath("$.data.semver").value("1.2.0"));
+        }
+
+        @Test
+        @DisplayName("JSON body of just null -> 400, not 500, and nothing is saved")
+        void register_jsonNullBody() throws Exception {
+            expectStatus(post(BASE + "/piqi.core/versions")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("null"), 400);
+            verifyNoInteractions(registry);
+        }
+
+        @Test
+        @DisplayName("YAML body of just ~ -> 400, not 500, and nothing is saved")
+        void register_yamlNullBody() throws Exception {
+            expectStatus(post(BASE + "/piqi.core/versions")
+                    .contentType("application/yaml")
+                    .content("~"), 400);
+            verifyNoInteractions(registry);
         }
 
         @Test
@@ -242,8 +285,8 @@ class RubricControllerTest {
             // Service stubbed to succeed: if @Pattern on semver were enforced the request would be
             // rejected with 400 *before* the service is ever called. If validation is inert it slips
             // through to a 201, which is the defect this asserts against.
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
             expectStatus(post(BASE + "/piqi.core/versions")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(validPayload("piqi.core", "v1")), 400);
@@ -252,8 +295,8 @@ class RubricControllerTest {
         @Test
         @DisplayName("empty checks list -> 400 (bean validation)")
         void register_emptyChecks() throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
             String body = """
                     { "id": "piqi.core", "semver": "1.0.0", "checks": [] }
                     """;
@@ -273,7 +316,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("duplicate semver -> 409 (documented)")
         void register_duplicateSemver() throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
+            when(registry.register(any(), any(), any()))
                     .thenThrow(new RubricVersionConflictException("piqi.core", "1.0.0"));
             expectStatus(post(BASE + "/piqi.core/versions")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -283,7 +326,7 @@ class RubricControllerTest {
         @Test
         @DisplayName("semantically invalid definition -> 400 (documented)")
         void register_invalidDefinition() throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
+            when(registry.register(any(), any(), any()))
                     .thenThrow(new InvalidRubricDefinitionException("Invalid rubric definition",
                             List.of("checks[c1]: FHIRPATH requires parameters.expression")));
             expectStatus(post(BASE + "/piqi.core/versions")
@@ -294,8 +337,8 @@ class RubricControllerTest {
         @Test
         @DisplayName("unknown top-level key (typo 'cheks') -> 400 naming the property")
         void register_unknownTopLevelKey() throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
             String body = validPayload("piqi.core", "1.0.0").replace("\"checks\":", "\"cheks\":");
             mockMvc.perform(post(BASE + "/piqi.core/versions")
                             .contentType(MediaType.APPLICATION_JSON)
@@ -330,8 +373,8 @@ class RubricControllerTest {
         @Test
         @DisplayName("rubric id not matching the slug pattern -> 400")
         void register_badIdPattern() throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
             expectStatus(post(BASE + "/PIQI.Core/versions")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(validPayload("PIQI.Core", "1.0.0")), 400);
@@ -346,8 +389,8 @@ class RubricControllerTest {
         @Test
         @DisplayName("missing dimensions -> 400 (dimensions are required)")
         void register_missingDimensions() throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
             String body = validPayload("piqi.core", "1.0.0")
                     .replace("\"dimensions\": [\"CONFORMANCE\"],", "");
             expectStatus(post(BASE + "/piqi.core/versions")
@@ -358,8 +401,8 @@ class RubricControllerTest {
         @Test
         @DisplayName("negative ordinal -> 400")
         void register_negativeOrdinal() throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
             String body = validPayload("piqi.core", "1.0.0").replace("\"ordinal\": 0", "\"ordinal\": -1");
             expectStatus(post(BASE + "/piqi.core/versions")
                     .contentType(MediaType.APPLICATION_JSON)
@@ -380,8 +423,8 @@ class RubricControllerTest {
         @Test
         @DisplayName("title longer than 256 chars -> 400 (bean validation, not a SQL truncation 500)")
         void register_titleTooLong() throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
             String body = """
                     {
                       "id": "piqi.core",
@@ -445,8 +488,8 @@ class RubricControllerTest {
         @Test
         @DisplayName("valid YAML payload -> 201 Created (parsed same as JSON, not persisted as YAML)")
         void register_validYaml() throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
 
             mockMvc.perform(post(BASE + "/piqi.core/versions")
                             .contentType("application/yaml")
@@ -459,8 +502,8 @@ class RubricControllerTest {
         @Test
         @DisplayName("YAML with title longer than 256 chars -> 400 (bean validation)")
         void register_yamlTitleTooLong() throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
             String body = validYamlPayload("piqi.core", "1.0.0")
                     .replace("title: Demo Rubric", "title: " + "x".repeat(257));
             expectStatus(post(BASE + "/piqi.core/versions")
@@ -481,8 +524,8 @@ class RubricControllerTest {
         @Test
         @DisplayName("YAML with invalid fields -> 400 (bean validation still applies)")
         void register_yamlBadSemver() throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
             expectStatus(post(BASE + "/piqi.core/versions")
                     .contentType("application/yaml")
                     .content(validYamlPayload("piqi.core", "v1")), 400);
@@ -500,8 +543,8 @@ class RubricControllerTest {
         @DisplayName("duplicate JSON key -> 400 (strict duplicate detection, not silent last-value-wins)")
         void register_duplicateJsonKey() throws Exception {
             // stub success so a 201 here would prove the duplicate slipped through as last-value-wins
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
             String body = validPayload("piqi.core", "1.0.0")
                     .replace("\"owner\": \"qa\",", "\"owner\": \"qa\",\n  \"owner\": \"other\",");
             expectStatus(post(BASE + "/piqi.core/versions")
@@ -512,8 +555,8 @@ class RubricControllerTest {
         @Test
         @DisplayName("duplicate YAML key -> 400 (strict duplicate detection)")
         void register_duplicateYamlKey() throws Exception {
-            when(registry.registerVersion(any(), any(), any()))
-                    .thenReturn(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT));
+            when(registry.register(any(), any(), any()))
+                    .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
             String body = validYamlPayload("piqi.core", "1.0.0")
                     .replace("owner: qa", "owner: qa\nowner: other");
             expectStatus(post(BASE + "/piqi.core/versions")

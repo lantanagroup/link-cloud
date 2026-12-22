@@ -1,6 +1,9 @@
 package com.lantanagroup.link.validation.services;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lantanagroup.link.validation.configs.RubricDryRunConfig;
+import com.lantanagroup.link.validation.utils.Sha256;
 import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.RubricListColumn;
@@ -47,6 +50,36 @@ public class RubricSettingsService {
         this.pipelineShadowEnabled = pipelineShadowEnabled;
     }
 
+    // every value in the settings is fixed when the service starts, so they and their ETag are built once
+    private static final ObjectMapper ETAG_MAPPER = new ObjectMapper();
+    private volatile Snapshot snapshot;
+
+    /**
+     * The settings and their ETag: the quoted SHA-256 of the settings alone, so it moves only when a setting does.
+     *
+     * @param etag a strong entity tag, quotes included
+     */
+    public record Snapshot(RubricSettingsDto settings, String etag) {
+        public static Snapshot of(RubricSettingsDto settings) {
+            try {
+                return new Snapshot(settings, "\"" + Sha256.hex(ETAG_MAPPER.writeValueAsString(settings)) + "\"");
+            } catch (JsonProcessingException e) {
+                throw new IllegalStateException("Could not write the rubric settings as JSON", e);
+            }
+        }
+    }
+
+    /** {@link #getSettings()} with its ETag, built on the first call and reused after. */
+    public Snapshot snapshot() {
+        Snapshot current = snapshot;
+        if (current == null) {
+            // two first calls at once both build it; the result is the same, so either may win
+            current = Snapshot.of(getSettings());
+            snapshot = current;
+        }
+        return current;
+    }
+
     public RubricSettingsDto getSettings() {
         return RubricSettingsDto.builder()
                 .dryRunRequiredForPublish(dryRunConfig.isRequiredForPublish())
@@ -78,7 +111,7 @@ public class RubricSettingsService {
                 .fhirResourceTypes(applicableContextValidator.getFhirResourceTypes().stream().sorted().toList())
                 .rubricListColumns(Arrays.stream(RubricListColumn.values())
                         .map(c -> new RubricSettingsDto.ListColumnSetting(c.getFieldName(), c.getLabel(),
-                                c.isFilterable(), c.isSortable(), c.isOptional()))
+                                c.isFilterable(), c.isSortable(), c.isOptional(), c.isDefaultSelected()))
                         .toList())
                 .build();
     }

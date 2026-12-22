@@ -38,6 +38,23 @@ class RubricSettingsServiceTest {
     }
 
     @Test
+    @DisplayName("the snapshot is built once: the same settings and ETag on every call, a quoted SHA-256")
+    void snapshotIsBuiltOnce() {
+        when(definitionValidator.getMaxChecks()).thenReturn(150);
+        RubricSettingsService service = new RubricSettingsService(definitionValidator,
+                new ApplicableContextValidator(FhirContext.forR4Cached()), dryRunConfig, 4096,
+                "bare-minimum-requirements", true, false);
+
+        RubricSettingsService.Snapshot first = service.snapshot();
+        RubricSettingsService.Snapshot second = service.snapshot();
+
+        assertThat(second).isSameAs(first);
+        assertThat(first.etag()).matches("\"[0-9a-f]{64}\"");
+        assertThat(first.settings().getMaxChecks()).isEqualTo(150);
+        org.mockito.Mockito.verify(definitionValidator, org.mockito.Mockito.times(1)).getMaxChecks();
+    }
+
+    @Test
     @DisplayName("carries the configured limits and pipeline settings")
     void configuredValues() {
         dryRunConfig.setRequiredForPublish(true);
@@ -140,13 +157,13 @@ class RubricSettingsServiceTest {
         List<ListColumnSetting> columns = settings().getRubricListColumns();
 
         assertThat(columns).containsExactly(
-                new ListColumnSetting("rubricTitle", "Rubric", false, true, false),
-                new ListColumnSetting("dimensions", "Dimensions", true, false, true),
-                new ListColumnSetting("updatedAt", "Updated on", false, true, true),
-                new ListColumnSetting("status", "Status", true, false, true),
-                new ListColumnSetting("rubricOwner", "Owner", false, false, true),
-                new ListColumnSetting("createdAt", "Created on", false, false, true),
-                new ListColumnSetting("actions", "Actions", false, false, false));
+                new ListColumnSetting("rubricTitle", "Rubric", false, true, false, true),
+                new ListColumnSetting("dimensions", "Dimensions", true, false, true, true),
+                new ListColumnSetting("updatedAt", "Updated on", false, true, true, true),
+                new ListColumnSetting("status", "Status", true, false, true, true),
+                new ListColumnSetting("rubricOwner", "Owner", false, false, true, false),
+                new ListColumnSetting("createdAt", "Created on", false, false, true, false),
+                new ListColumnSetting("actions", "Actions", false, false, false, true));
         assertThat(columns).hasSameSizeAs(RubricListColumn.values());
     }
 
@@ -166,7 +183,7 @@ class RubricSettingsServiceTest {
         assertThat(json.get("dimensionDetails").get(0).fieldNames()).toIterable()
                 .containsExactly("code", "label", "description");
         assertThat(json.get("rubricListColumns").get(0).fieldNames()).toIterable()
-                .containsExactly("name", "label", "isFilterable", "isSortable", "isOptional");
+                .containsExactly("name", "label", "isFilterable", "isSortable", "isOptional", "isDefaultSelected");
         // a type that may use any dimension has none pinned: the field is there, null
         assertThat(json.get("checkTypes").get(2).get("type").asText()).isEqualTo("FHIRPATH");
         assertThat(json.get("checkTypes").get(2).get("dimension").isNull()).isTrue();

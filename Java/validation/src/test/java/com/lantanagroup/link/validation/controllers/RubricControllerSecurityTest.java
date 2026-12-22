@@ -91,7 +91,7 @@ class RubricControllerSecurityTest {
         @DisplayName("a Link administrator is let through")
         void administrator() throws Exception {
             signInWith("ROLE_LinkAdministrator", "IsLinkAdmin");
-            when(settings.getSettings()).thenReturn(RubricSettingsDto.builder().build());
+            when(settings.snapshot()).thenReturn(RubricSettingsService.Snapshot.of(RubricSettingsDto.builder().build()));
 
             mockMvc.perform(get(BASE + "/$settings")).andExpect(status().isOk());
             mockMvc.perform(get(BASE + "/$owners")).andExpect(status().isOk());

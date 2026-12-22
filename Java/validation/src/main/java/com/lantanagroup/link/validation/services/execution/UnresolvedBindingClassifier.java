@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.services.execution;
 
+import java.util.Locale;
 import ca.uhn.fhir.context.support.IValidationSupport.CodeValidationIssue;
 import ca.uhn.fhir.context.support.IValidationSupport.CodeValidationIssueCoding;
 import ca.uhn.fhir.context.support.IValidationSupport.CodeValidationResult;
@@ -133,7 +134,7 @@ public final class UnresolvedBindingClassifier {
         if (message == null || message.isBlank()) {
             return false;
         }
-        String lower = message.toLowerCase();
+        String lower = message.toLowerCase(Locale.ROOT);
         return MEMBERSHIP_MARKERS.stream().anyMatch(lower::contains);
     }
 
@@ -141,7 +142,7 @@ public final class UnresolvedBindingClassifier {
         if (messageId == null) {
             return false;
         }
-        String id = messageId.toLowerCase();
+        String id = messageId.toLowerCase(Locale.ROOT);
         return markers.stream().anyMatch(id::contains);
     }
 
@@ -150,7 +151,7 @@ public final class UnresolvedBindingClassifier {
         if (message == null || message.isBlank()) {
             return false;
         }
-        String lower = message.toLowerCase();
+        String lower = message.toLowerCase(Locale.ROOT);
         // A membership/validity failure is a genuine data error even when its text contains a marker
         // ("... was not found in the value set 'X'"), so exclude it before matching the markers.
         if (MEMBERSHIP_MARKERS.stream().anyMatch(lower::contains)) {

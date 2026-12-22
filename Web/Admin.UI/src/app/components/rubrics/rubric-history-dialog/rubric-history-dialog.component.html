@@ -42,7 +42,7 @@
                   <b>{{ historyActionLabel(event.action) }}</b>
                 </span>
               </td>
-              <td><span class="rubric-history__version">v{{ event.semver }}</span><span [class]="statusClass(event.semver)">{{ versionStatus(event.semver) }}</span></td>
+              <td><span class="rubric-history__version">v{{ event.semver }}</span>@if (versionOf(event.semver); as version) { <rb-status-badge class="rubric-history__status" [status]="version.status" [retiredFrom]="version.retiredFrom" /> } @else { <app-status-pill class="rubric-history__status" label="Deleted" /> }</td>
               <td class="rubric-history__who">{{ event.actor || '—' }}</td>
               <td>
                 @if (event.checksum) {

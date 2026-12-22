@@ -7,24 +7,26 @@ import com.lantanagroup.link.validation.records.RubricSearchSort;
  * ({@link RubricSearchSort#FIELDS}), so what the list offers and what the search accepts cannot differ.
  */
 public enum RubricListColumn {
-    RUBRIC("rubricTitle", "Rubric", false, false),
-    DIMENSIONS("dimensions", "Dimensions", true, true),
-    UPDATED_ON("updatedAt", "Updated on", false, true),
-    STATUS("status", "Status", true, true),
-    OWNER("rubricOwner", "Owner", false, true),
-    CREATED_ON("createdAt", "Created on", false, true),
-    ACTIONS("actions", "Actions", false, false);
+    RUBRIC("rubricTitle", "Rubric", false, false, true),
+    DIMENSIONS("dimensions", "Dimensions", true, true, true),
+    UPDATED_ON("updatedAt", "Updated on", false, true, true),
+    STATUS("status", "Status", true, true, true),
+    OWNER("rubricOwner", "Owner", false, true, false),
+    CREATED_ON("createdAt", "Created on", false, true, false),
+    ACTIONS("actions", "Actions", false, false, true);
 
     private final String fieldName;
     private final String label;
     private final boolean filterable;
     private final boolean optional;
+    private final boolean defaultSelected;
 
-    RubricListColumn(String fieldName, String label, boolean filterable, boolean optional) {
+    RubricListColumn(String fieldName, String label, boolean filterable, boolean optional, boolean defaultSelected) {
         this.fieldName = fieldName;
         this.label = label;
         this.filterable = filterable;
         this.optional = optional;
+        this.defaultSelected = defaultSelected;
     }
 
     /** The field the column shows, as the list response names it; for a sortable column, also its sort field. */
@@ -49,5 +51,10 @@ public enum RubricListColumn {
     /** True when the user may hide it; false for a column that is always shown. */
     public boolean isOptional() {
         return optional;
+    }
+
+    /** True when the list shows it until the user chooses otherwise. Always true for a column that is not optional. */
+    public boolean isDefaultSelected() {
+        return defaultSelected;
     }
 }

@@ -64,6 +64,15 @@ class SemverTest {
                 .containsExactly("garbage", "1.9.0", "1.10.0");
     }
 
+    @Test
+    @DisplayName("valueComparator orders semvers held as text the same way, null and unparseable lowest")
+    void valueComparatorMatchesVersionComparator() {
+        List<String> semvers = new ArrayList<>(List.of("1.10.0", "garbage", "2.0.0", "1.9.0", "1.2.0"));
+        semvers.add(null);
+        semvers.sort(Semver.valueComparator().reversed());
+        assertThat(semvers).containsExactly("2.0.0", "1.10.0", "1.9.0", "1.2.0", "garbage", null);
+    }
+
     @ParameterizedTest
     @CsvSource({
             "01.02.03,   1.2.3",
