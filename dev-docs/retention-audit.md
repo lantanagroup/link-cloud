@@ -137,8 +137,10 @@ The transactional outbox (LEGLINK-1731) closes the gap for every sender at once 
 When it lands, the two `WriteAsync` calls in `RetentionCleanupManager` move inside their transactions, which
 is where an outbox publisher has to be called.
 
-Report registers the shared auditing with `AddLinkAuditing()`, without a context: its REST endpoints are not
-on the shared mechanism yet, so nothing needs the property-change interceptor.
+Report registers the shared auditing with `AddLinkAuditing<ReportDbContext>()` and attaches the property-change
+interceptor to its context, as every service with a context does. No Report endpoint is marked auditable yet,
+and the interceptor only captures changes saved inside an audited request, so today it records nothing. The
+retention events are built by hand and do not use it.
 
 ## What LEGLINK-1217 adds
 

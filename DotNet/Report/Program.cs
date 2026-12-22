@@ -120,11 +120,13 @@ static void RegisterServices(WebApplicationBuilder builder)
             var loggerFactory = sp.GetRequiredService<ILoggerFactory>();
             options.UseSqlServer(connectionString, configureSqlRetry)
                    .UseLoggerFactory(loggerFactory)
-                   .EnableSensitiveDataLogging();
+                   .EnableSensitiveDataLogging()
+                   .AddLinkAuditInterceptor(sp);
         }
         else
         {
-            options.UseSqlServer(connectionString, configureSqlRetry);
+            options.UseSqlServer(connectionString, configureSqlRetry)
+                   .AddLinkAuditInterceptor(sp);
         }
     });
 
@@ -199,9 +201,10 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddSingleton<IRetentionRunLock, RetentionRunLock>();
     builder.Services.AddScoped<IManualRetentionRun, ManualRetentionRun>();
 
-    // The shared audit publisher, for the retention audit trail. Registered without a context: Report's
-    // REST endpoints are not on the shared mechanism yet, so nothing needs the property-change interceptor.
-    builder.Services.AddLinkAuditing();
+    // The shared auditing, registered the way every service with a context registers it. Today only the
+    // retention audit trail uses it, for the publisher: no Report endpoint is marked auditable yet, so the
+    // property-change interceptor attached to ReportDbContext above has nothing to record.
+    builder.Services.AddLinkAuditing<ReportDbContext>();
     builder.Services.AddScoped<IRetentionAuditTrail, RetentionAuditTrail>();
 
     // Report's own part in a retention cleanup, as one of its participants.

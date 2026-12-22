@@ -1,10 +1,13 @@
 using Confluent.Kafka;
 using LantanaGroup.Link.Report.Application.Interfaces;
+using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Services;
 using LantanaGroup.Link.Shared.Application.Auditing;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Kafka;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -76,13 +79,16 @@ public class RetentionAuditTrailTests
     public void Registration_SharedAuditingAsReportRegistersIt_ResolvesTheTrailInAScope()
     {
         // What Program.cs registers for the trail, on top of what Report already has: its service
-        // information and its audit producer. The publisher is scoped, so the trail must be too.
+        // information and its audit producer. The publisher is scoped, so the trail must be too. The
+        // context is never opened, so the connection string is not used.
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddMetrics();
         services.AddSingleton(new ServiceInformation { ServiceName = "Link Report Service", ServiceConfigName = "Report" });
         services.AddSingleton(Mock.Of<IProducer<string, AuditEventMessage>>());
-        services.AddLinkAuditing();
+        services.AddLinkAuditing<ReportDbContext>();
+        services.AddDbContext<ReportDbContext>((sp, options) =>
+            options.UseSqlServer("Server=unused;Database=unused").AddLinkAuditInterceptor(sp));
         services.AddScoped<IRetentionAuditTrail, RetentionAuditTrail>();
 
         using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
@@ -90,6 +96,12 @@ public class RetentionAuditTrailTests
 
         Assert.IsType<RetentionAuditTrail>(scope.ServiceProvider.GetRequiredService<IRetentionAuditTrail>());
         Assert.IsType<KafkaAuditPublisher>(scope.ServiceProvider.GetRequiredService<IAuditPublisher>());
+
+        // Registered with its context, as every service with one is, so the interceptor is attached.
+        var interceptors = scope.ServiceProvider.GetRequiredService<DbContextOptions<ReportDbContext>>()
+            .FindExtension<CoreOptionsExtension>()?.Interceptors?.ToList() ?? [];
+        Assert.Single(interceptors.OfType<AuditPropertyChangeInterceptor>());
+        Assert.IsType<ReportDbContext>(scope.ServiceProvider.GetRequiredService<DbContext>());
     }
 
     private static RetentionAuditTrail Trail(IAuditPublisher publisher, FakeAuditMetrics metrics)
