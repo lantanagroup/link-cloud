@@ -6,6 +6,7 @@ import {
   IRubricDetail,
   IRubricIdSemverCheck,
   IRubricSettings,
+  IRubricValidationResult,
   IRubricVersionDetail,
   IRubricVersionSummary,
   RubricDefinitionFormat
@@ -28,6 +29,11 @@ export interface RubricEditorApi {
   getSettings(): Observable<IRubricSettings | null>;
   /** The version's definition as a file, for Export and Copy to clipboard. */
   exportDefinition(rubricId: string, semver: string, format: RubricDefinitionFormat): Observable<string>;
+  /**
+   * Reads a pasted or uploaded definition (YAML or JSON) without saving anything, for Import into draft. The answer
+   * carries the definition whenever the text could be read, valid or not, and the service's problems with it.
+   */
+  readDefinition(text: string, format: RubricDefinitionFormat): Observable<IRubricValidationResult>;
   /**
    * Saves a draft in place. Given the checksum of the draft as it was read, a draft saved by someone else since
    * then is kept, and this fails with status 412; without it (Save mine anyway) the draft is replaced whatever it

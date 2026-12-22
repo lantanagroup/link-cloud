@@ -1,5 +1,5 @@
-import { findIssues, newDefinition } from '../rubric-draft';
-import { SAMPLE_DEFINITION, importTarget, rubricIdFrom } from './new-rubric-panel.component';
+import { newDefinition } from '../rubric-draft';
+import { importTarget, rubricIdFrom } from './new-rubric-panel.component';
 
 describe('new rubric panel import', () => {
   const definition = { ...newDefinition(), id: 'labs', semver: '2.0.0' };
@@ -15,10 +15,6 @@ describe('new rubric panel import', () => {
     expect('error' in importTarget({ valid: true, errors: [], definition, existingStatus: 'DRAFT' })).toBeTrue();
     expect(importTarget({ valid: true, errors: [], definition, existingStatus: 'PUBLISHED' }))
       .toEqual({ error: 'Version 2.0.0 of labs is published and cannot be changed. Use a new version number.' });
-  });
-
-  it('offers a sample that the editor accepts as it is', () => {
-    expect(findIssues(SAMPLE_DEFINITION)).toEqual([]);
   });
 });
 

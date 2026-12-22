@@ -316,35 +316,8 @@ a.rubric-list__row-main {
 }
 .new-rubric-panel__hint { margin-top: 4px; font-size: 12.5px; color: $ink-mute; }
 
-// ---- new rubric panel: import file ----
-.new-rubric-panel__definition {
-  display: block; width: 100%; box-sizing: border-box; min-height: 280px; padding: 12px; resize: vertical;
-  border: 1px solid $line-strong; border-radius: 8px; background: $panel; color: $ink;
-  font-family: $font; font-size: 14px; line-height: 1.55;
-  &:focus { outline: none; border-color: $primary; }
-  &[aria-invalid="true"] { border-color: $error; }
-}
-.new-rubric-panel__definition--drop { border: 1px dashed $primary; background: $tint; }
-.new-rubric-panel__field--import { margin-top: 20px; }
-.new-rubric-panel__import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.new-rubric-panel .new-rubric-panel__upload {
-  height: auto; min-height: 36px; padding: 0 14px; border-radius: 8px; border-color: $primary; background: $panel;
-  color: $primary; font-size: 15px;
-  &:hover { background: #eef3f9; }
-}
-// Hidden but still reachable from its label, which is the button people see.
-.new-rubric-panel__file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.new-rubric-panel__file:focus-visible + .new-rubric-panel__upload { outline: 2px solid $primary; outline-offset: 2px; }
-.new-rubric-panel__or { font-size: 14px; color: $ink-mute; }
-.new-rubric-panel__sample {
-  padding: 0; border: none; background: none; color: $primary; font-family: $font; font-size: 15px; font-weight: 600;
-  text-decoration: underline; text-underline-offset: 3px;
-  &:hover { color: $primary-dark; }
-}
-.new-rubric-panel__clear {
-  margin-left: auto; padding: 4px 2px; border: none; background: none; color: $ink-mute; font-family: $font; font-size: 15px; cursor: pointer;
-  &:hover { color: $error; }
-}
+// ---- new rubric panel: import file (the box is the core text-file-input, which carries its own styles) ----
+.new-rubric-panel__field--import { margin-top: 20px; --text-file-input-height: 280px; }
 
 // ---- history of changes popup (MatDialog) ----
 .cdk-overlay-pane.rubric-history-panel .mat-mdc-dialog-surface { border-radius: 14px; background: $panel; box-shadow: $shadow-lg; }

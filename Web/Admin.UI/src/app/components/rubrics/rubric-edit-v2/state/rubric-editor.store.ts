@@ -9,10 +9,11 @@ import {
   IRubricVersionSummary
 } from '../../../../interfaces/validation/rubric.interface';
 import { RubricApiError } from '../../../../services/gateway/validation/rubric.service';
-import { compareVersions, findIssues, placeServerError, RubricIssue } from '../../rubric-draft';
+import { compareVersions, findIssues, mergeIssues, placeServerError, RubricIssue } from '../../rubric-draft';
 import { editorMenuSections } from '../../rubric-v2-shared/rubric-v2-actions';
 import { RUBRIC_EDITOR_API } from '../data/rubric-editor-api';
 import { issueOptions } from './checks';
+import { intoDraft } from './import';
 import { definitionKey, isNumericScoring, numericProblems, toDraft, toSaved } from './scoring';
 
 /** One line of the "Before you can publish" checklist. */
@@ -130,19 +131,8 @@ export class RubricEditorStore {
     const check = this.serverCheck();
     return check && check.key === this.draftKey() ? check.issues : NO_ISSUES;
   });
-  /**
-   * Everything to fix: the service's findings, then the client's for any field the service did not already
-   * report on (the two often word the same problem differently).
-   */
-  readonly issues = computed(() => {
-    const server = this.serverIssues();
-    const client = this.clientIssues();
-    if (!server.length) {
-      return client;
-    }
-    const covered = new Set(server.filter(issue => issue.field).map(issue => `${issue.checkIndex ?? ''}|${issue.field}`));
-    return [...server, ...client.filter(issue => !covered.has(`${issue.checkIndex ?? ''}|${issue.field}`))];
-  });
+  /** Everything to fix: the service's findings, then the client's it did not already cover. */
+  readonly issues = computed(() => mergeIssues(this.serverIssues(), this.clientIssues()));
   readonly numericProblems = computed(() => {
     const draft = this.draft();
     return draft && !this.readOnly() ? numericProblems(draft.scoringPolicy) : [];
@@ -250,6 +240,19 @@ export class RubricEditorStore {
     if (!this.readOnly()) {
       this.draftState.set(draft);
     }
+  }
+
+  /**
+   * Import into draft: the imported definition replaces the working copy, keeping the draft's own id and version.
+   * Nothing is saved; check forms held open are dropped, as they belong to checks that are gone.
+   */
+  importDefinition(imported: IRubricDefinition): void {
+    const draft = this.draftState();
+    if (this.readOnly() || !draft) {
+      return;
+    }
+    this.draftState.set(intoDraft(draft, imported));
+    this.loads.update(n => n + 1);
   }
 
   /**

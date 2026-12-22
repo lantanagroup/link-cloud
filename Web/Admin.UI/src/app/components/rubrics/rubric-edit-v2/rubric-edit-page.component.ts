@@ -19,6 +19,7 @@ import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
 import { ChecksCardComponent } from './checks-card/checks-card.component';
 import { RUBRIC_EDITOR_API } from './data/rubric-editor-api';
 import { EditorHeaderComponent } from './editor-header/editor-header.component';
+import { openImportDialog } from './import-dialog/import-dialog.component';
 import { IssuesCardComponent } from './issues-card/issues-card.component';
 import { openLeaveDialog } from './leave-dialog/leave-dialog.component';
 import { LifecycleDialogData, openLifecycleDialog } from './lifecycle-dialog/lifecycle-dialog.component';
@@ -28,6 +29,7 @@ import { OverviewCardComponent } from './overview-card/overview-card.component';
 import { openRubricExists } from './rubric-exists-dialog/rubric-exists-dialog.component';
 import { openSaveConflict } from './save-conflict-dialog/save-conflict-dialog.component';
 import { SideRailComponent } from './side-rail/side-rail.component';
+import { keptOwnIds } from './state/import';
 import { LifecycleOutcome, ReadinessItem, RubricEditorStore, SaveOutcome } from './state/rubric-editor.store';
 
 /**
@@ -130,6 +132,9 @@ export class RubricEditPageComponent implements LeaveConfirmable {
         return;
       case 'delete':
         void this.deleteDraft();
+        return;
+      case 'import':
+        void this.importIntoDraft();
         return;
       default:
         this.notYet();
@@ -500,7 +505,27 @@ export class RubricEditPageComponent implements LeaveConfirmable {
     }
   }
 
-  /** Import and Duplicate come in a later step. */
+  /**
+   * Import into draft: the popup reads a pasted or uploaded definition, and it replaces what this draft holds, keeping
+   * its id and version. Nothing is saved; when the import leaves problems to fix, the issues card opens on them.
+   */
+  async importIntoDraft(): Promise<void> {
+    const draft = this.store.draft();
+    if (!draft || this.store.readOnly()) {
+      return;
+    }
+    const imported = await firstValueFrom(openImportDialog(this.dialog, { draft, settings: this.store.settings() }));
+    if (!imported) {
+      return;
+    }
+    this.store.importDefinition(imported);
+    if (this.store.issues().length) {
+      this.openIssues();
+    }
+    showToast(this.snackBar, RUBRIC_V2_TEXT.import.loaded(draft.semver, keptOwnIds(draft, imported)), 6000);
+  }
+
+  /** Duplicate comes in a later step. */
   notYet(): void {
     this.snackBar.open(this.messages.notBuiltYet, this.messages.ok, { duration: 4000 });
   }

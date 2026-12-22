@@ -34,6 +34,30 @@ describe('RubricEditorStore', () => {
     expect(store.settings()).not.toBeNull();
   }));
 
+  it('imports into a draft: keeps its id and version, leaves it unsaved, and starts a new load (which resets open check forms)', fakeAsync(() => {
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    const loadId = store.loadId();
+    store.importDefinition({
+      id: 'other', semver: '9.0.0', title: 'Imported', dimensions: ['COMPLETENESS'],
+      scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' }, checks: []
+    });
+    expect(store.draft()?.id).toBe('piqi.patient');
+    expect(store.draft()?.semver).toBe('1.2.0');
+    expect(store.draft()?.title).toBe('Imported');
+    expect(store.checks()).toEqual([]);
+    expect(store.dirty()).toBeTrue();
+    expect(store.loadId()).toBe(loadId + 1);
+  }));
+
+  it('ignores an import into a published version', fakeAsync(() => {
+    store.load('piqi.patient', '1.1.0');
+    tick(300);
+    const before = store.draft();
+    store.importDefinition({ id: 'x', semver: '1.0.0', dimensions: [], scoringPolicy: { type: 'piqi-pass-fail' }, checks: [] });
+    expect(store.draft()).toBe(before);
+  }));
+
   it('loads a published version as read-only', fakeAsync(() => {
     store.load('piqi.patient', '1.1.0');
     tick(300);

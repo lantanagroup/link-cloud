@@ -131,6 +131,34 @@ export const RUBRIC_V2_TEXT = {
     refused: (reason: string) => `The service did not publish this version: ${reason}`,
     failed: (reason: string) => `Publishing failed: ${reason}`
   },
+  /** The paste-or-upload box (core text-file-input) wherever a rubric definition is brought in. */
+  definitionBox: {
+    upload: 'Upload file',
+    or: 'or',
+    sample: 'Load sample data',
+    clear: 'Clear',
+    wrongFile: (name: string, types: string) => `"${name}" is not a ${types} file.`,
+    unreadable: (name: string) => `"${name}" could not be read.`
+  },
+  import: {
+    title: (semver: string) => `Import into draft v${semver}`,
+    replaces: 'Replaces this draft\'s title, owner, dimensions, context, scoring and checks with the pasted definition. '
+      + 'Its id and version stay the same, and nothing is saved until you click Save draft.',
+    label: 'Rubric definition',
+    placeholder: 'Paste a rubric as YAML or JSON, or drop a .yaml / .json file here',
+    problems: (count: number) => `This import has ${count} issue${count === 1 ? '' : 's'}`,
+    more: (count: number) => `…and ${count} more.`,
+    problemsNote: 'Load it anyway and fix them in the editor, or cancel and check the source.',
+    cancel: 'Cancel',
+    load: 'Load into draft',
+    loadAnyway: 'Load anyway',
+    reading: 'Reading…',
+    empty: 'Paste a rubric definition first',
+    notADefinition: 'That doesn\'t look like a rubric definition',
+    failed: (reason: string) => `The definition could not be read: ${reason}`,
+    loaded: (semver: string, keptOwnIds: boolean) =>
+      `Loaded into draft v${semver}${keptOwnIds ? ' (its own id and version were kept)' : ''}. Review it, then Save draft.`
+  },
   retire: {
     title: (semver: string) => `Retire v${semver}?`,
     draft: 'The draft is kept for the record but can no longer be edited or published. This can\'t be undone.',

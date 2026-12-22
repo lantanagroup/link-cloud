@@ -434,6 +434,19 @@ function issue(path: string, message: string, field: string, checkIndex?: number
   return checkIndex === undefined ? { path, message, field } : { path, message, field, checkIndex };
 }
 
+/**
+ * Everything to fix: the service's findings, then the client's for any field the service did not already report
+ * on (the two often word the same problem differently).
+ */
+export function mergeIssues(server: RubricIssue[], client: RubricIssue[]): RubricIssue[] {
+  if (!server.length) {
+    return client;
+  }
+  const key = (issue: RubricIssue) => `${issue.checkIndex ?? ''}|${issue.field}`;
+  const covered = new Set(server.filter(issue => issue.field).map(key));
+  return [...server, ...client.filter(issue => !covered.has(key(issue)))];
+}
+
 /** Problems for one field of the rubric, or of one check. */
 export function issuesFor(issues: RubricIssue[], field: string, checkIndex?: number): RubricIssue[] {
   return issues.filter(candidate => candidate.field === field && candidate.checkIndex === checkIndex);
@@ -859,7 +872,7 @@ function findParameterIssues(
 
 const DETAIL_FIELDS = ['id', 'semver', 'title', 'owner', 'dimensions'];
 /** The code some of the service's errors start with, such as `NUMERIC_FIELD_NOT_ALLOWED: `. */
-const ERROR_CODE = /^[A-Z][A-Z0-9_]+: /;
+export const SERVICE_ERROR_CODE = /^[A-Z][A-Z0-9_]+: /;
 
 /**
  * Places one of the service's errors on the form. The service words each as `<where>: <what>`, with a
@@ -869,7 +882,7 @@ const ERROR_CODE = /^[A-Z][A-Z0-9_]+: /;
  * dropped: the message says the same in words.
  */
 export function placeServerError(serverError: string, definition: IRubricDefinition): RubricIssue {
-  const error = serverError.replace(ERROR_CODE, '');
+  const error = serverError.replace(SERVICE_ERROR_CODE, '');
   const separator = error.indexOf(': ');
   const path = separator > 0 ? error.slice(0, separator) : '';
   const message = separator > 0 ? error.slice(separator + 2) : error;

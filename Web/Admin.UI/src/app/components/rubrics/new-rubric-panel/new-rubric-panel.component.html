@@ -60,24 +60,10 @@
         <li class="new-rubric-panel__step--now" aria-current="step"><span class="new-rubric-panel__step-number">1</span>Import file</li>
         <li><span class="new-rubric-panel__step-number">2</span>Editor</li>
       </ol>
-      <div class="new-rubric-panel__field new-rubric-panel__field--import">
-        <label for="new-rubric-import">Rubric definition</label>
-        <textarea id="new-rubric-import" class="new-rubric-panel__definition" spellcheck="false" [(ngModel)]="importText"
-          [class.new-rubric-panel__definition--drop]="dropping" (dragover)="$event.preventDefault(); dropping = true"
-          (dragleave)="dropping = false" (drop)="onFileDropped($event)"
-          (ngModelChange)="fileName = null; importError = null" placeholder="Paste YAML or JSON, or drop a file here. If the id already exists, it's added as a new version."
-          [attr.aria-invalid]="importError ? true : null" [attr.aria-describedby]="importError ? 'new-rubric-import-error' : null"></textarea>
-        @if (importError) { <div class="new-rubric-panel__error" id="new-rubric-import-error" role="alert">{{ importError }}</div> }
-      </div>
-      <div class="new-rubric-panel__import-actions">
-        <input id="new-rubric-import-file" class="new-rubric-panel__file" type="file" accept=".yaml,.yml,.json" (change)="onFileChosen($event)">
-        <label for="new-rubric-import-file" class="rubric-v2-button rubric-v2-button--small new-rubric-panel__upload">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>Upload file
-        </label>
-        <span class="new-rubric-panel__or">or</span>
-        <button type="button" class="new-rubric-panel__sample" (click)="loadSample()">Load sample data</button>
-        <button type="button" class="new-rubric-panel__clear" (click)="clearImport()">Clear</button>
-      </div>
+      <app-text-file-input class="new-rubric-panel__field--import" inputId="new-rubric-import" label="Rubric definition"
+        placeholder="Paste YAML or JSON, or drop a file here. If the id already exists, it's added as a new version."
+        [accept]="definitionFileTypes" [sample]="sampleDefinition" [texts]="definitionBoxText" [error]="importError"
+        [(value)]="importText" [(fileName)]="fileName" (valueChange)="importError = null" />
     }
   </div>
 

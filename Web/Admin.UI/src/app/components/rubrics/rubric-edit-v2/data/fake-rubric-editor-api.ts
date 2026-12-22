@@ -7,6 +7,7 @@ import {
   IRubricDetail,
   IRubricIdSemverCheck,
   IRubricSettings,
+  IRubricValidationResult,
   IRubricVersionDetail,
   IRubricVersionSummary,
   RubricDefinitionFormat,
@@ -143,6 +144,19 @@ export class FakeRubricEditorApi implements RubricEditorApi {
     const json = JSON.stringify(found.definition, null, 2);
     // The real service converts to YAML; the mock has no YAML writer, so it labels the JSON instead.
     return this.answer(format === 'json' ? json : `# fake export: JSON shown, the service returns YAML\n${json}`);
+  }
+
+  /** The mock reads JSON only; the real service reads YAML too. */
+  readDefinition(text: string): Observable<IRubricValidationResult> {
+    try {
+      const definition = JSON.parse(text) as IRubricDefinition;
+      if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+        return this.answer({ valid: false, errors: ['The text is not a rubric definition.'] });
+      }
+      return this.answer({ valid: true, errors: [], definition });
+    } catch (error) {
+      return this.answer({ valid: false, errors: [`The text could not be read: ${(error as Error).message}`] });
+    }
   }
 
   saveDraft(definition: IRubricDefinition, expectedChecksum: string | null, mustNotExist = false): Observable<IRubricVersionSummary> {

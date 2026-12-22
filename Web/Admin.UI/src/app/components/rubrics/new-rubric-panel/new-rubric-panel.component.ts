@@ -4,10 +4,13 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Subject, catchError, debounceTime, distinctUntilChanged, map, of, switchMap, tap } from 'rxjs';
 
-import { IRubricCopySource, IRubricDefinition, IRubricValidationResult } from '../../../interfaces/validation/rubric.interface';
+import { IRubricCopySource, IRubricValidationResult } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
 import { SidePanelComponent } from '../../core/side-panel/side-panel.component';
+import { TextFileInputComponent } from '../../core/text-file-input/text-file-input.component';
 import { EDITOR_DEFINITION_STATE, EDITOR_NOTICE_STATE, openInEditor } from '../rubric-editor/rubric-editor-state';
+import { DEFINITION_FILE_TYPES, definitionFormat, SAMPLE_DEFINITION_TEXT } from '../rubric-v2-shared/definition-file';
+import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
 
 /** Characters typed before the copy screen searches for rubrics. */
 const MIN_SEARCH_LENGTH = 3;
@@ -16,25 +19,6 @@ const MIN_SEARCH_LENGTH = 3;
 export function rubricIdFrom(name: string): string {
   return name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
-
-/** The definition "Load sample data" fills in: one check in each of three dimensions. */
-export const SAMPLE_DEFINITION: IRubricDefinition = {
-  id: 'bundle-all-dimensions-v1',
-  semver: '1.2.0',
-  title: 'All-dimensions demo rubric',
-  owner: 'qa',
-  dimensions: ['CONFORMANCE', 'COMPLETENESS', 'TERMINOLOGY'],
-  applicableContext: { fhirResources: ['Patient', 'Observation'], workflowTags: ['nhsn-dqm'] },
-  scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' },
-  checks: [
-    { id: 'conf-patient', type: 'FHIR_CONFORMANCE', dimension: 'CONFORMANCE', severityOverride: 'ERROR', ordinal: 0,
-      parameters: { profiles: ['http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient'] } },
-    { id: 'patient-name-present', type: 'COMPLETENESS', dimension: 'COMPLETENESS', severityOverride: 'WARNING', ordinal: 1,
-      parameters: { expression: 'Patient.name.exists()', failureMessage: 'Patient has no name', code: 'PT-NAME-001' } },
-    { id: 'gender-vs', type: 'VALUESET', dimension: 'TERMINOLOGY', severityOverride: 'ERROR', ordinal: 2, enabled: true,
-      parameters: { path: 'Patient.gender', valueSet: 'http://hl7.org/fhir/ValueSet/administrative-gender' } }
-  ]
-};
 
 /**
  * Where an imported definition opens, or why it cannot: a version already saved is changed from its own page,
@@ -64,7 +48,7 @@ export function importTarget(result: IRubricValidationResult): { path: string[] 
  */
 @Component({
   selector: 'app-new-rubric-panel',
-  imports: [FormsModule, SidePanelComponent],
+  imports: [FormsModule, SidePanelComponent, TextFileInputComponent],
   templateUrl: './new-rubric-panel.component.html',
   // Styled by styles/rubric-list.scss, loaded once for the application.
   encapsulation: ViewEncapsulation.None
@@ -82,8 +66,9 @@ export class NewRubricPanelComponent {
   fileName: string | null = null;
   importing = false;
   importError: string | null = null;
-  /** A file is being dragged over the definition box. */
-  dropping = false;
+  readonly definitionFileTypes = DEFINITION_FILE_TYPES;
+  readonly sampleDefinition = SAMPLE_DEFINITION_TEXT;
+  readonly definitionBoxText = RUBRIC_V2_TEXT.definitionBox;
 
   /** The copy screen is open: search for a rubric, pick a version and name the copy. */
   copyOpen = false;
@@ -168,53 +153,6 @@ export class NewRubricPanelComponent {
     });
   }
 
-  onFileChosen(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
-    // Cleared so choosing the same file again, after changing it on disk, is noticed.
-    input.value = '';
-    void this.readFile(file);
-  }
-
-  /** A dropped file is read in; dropped text is left to the box, which inserts it. */
-  onFileDropped(event: DragEvent): void {
-    this.dropping = false;
-    const file = event.dataTransfer?.files?.[0];
-    if (file) {
-      event.preventDefault();
-      void this.readFile(file);
-    }
-  }
-
-  loadSample(): void {
-    this.importText = JSON.stringify(SAMPLE_DEFINITION, null, 2);
-    this.fileName = null;
-    this.importError = null;
-  }
-
-  private async readFile(file: File | undefined): Promise<void> {
-    if (!file) {
-      return;
-    }
-    if (!/\.(ya?ml|json)$/i.test(file.name)) {
-      this.importError = `"${file.name}" is not a .yaml, .yml or .json file.`;
-      return;
-    }
-    try {
-      this.importText = await file.text();
-      this.fileName = file.name;
-      this.importError = null;
-    } catch {
-      this.importError = `"${file.name}" could not be read.`;
-    }
-  }
-
-  clearImport(): void {
-    this.importText = '';
-    this.fileName = null;
-    this.importError = null;
-  }
-
   /** Has the service read the text, then opens it unsaved in the editor, which shows any problems with it. */
   importDefinition(): void {
     const text = this.importText.trim();
@@ -225,11 +163,9 @@ export class NewRubricPanelComponent {
       this.importError = 'Paste a rubric definition first.';
       return;
     }
-    // The file's name says what it is when there is one; otherwise JSON starts with a brace and YAML does not.
-    const format = this.fileName ? (/\.json$/i.test(this.fileName) ? 'json' : 'yaml') : (text.startsWith('{') ? 'json' : 'yaml');
     this.importing = true;
     this.importError = null;
-    this.rubricService.validateText(text, format).subscribe({
+    this.rubricService.validateText(text, definitionFormat(text, this.fileName)).subscribe({
       next: result => {
         this.importing = false;
         const target = importTarget(result);

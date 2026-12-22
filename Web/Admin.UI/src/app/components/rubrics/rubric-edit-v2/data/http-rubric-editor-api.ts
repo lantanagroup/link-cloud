@@ -6,6 +6,7 @@ import {
   IRubricDetail,
   IRubricIdSemverCheck,
   IRubricSettings,
+  IRubricValidationResult,
   IRubricVersionDetail,
   IRubricVersionSummary,
   RubricDefinitionFormat
@@ -33,6 +34,11 @@ export class HttpRubricEditorApi implements RubricEditorApi {
 
   exportDefinition(rubricId: string, semver: string, format: RubricDefinitionFormat): Observable<string> {
     return this.rubrics.exportDefinition(rubricId, semver, format);
+  }
+
+  readDefinition(text: string, format: RubricDefinitionFormat): Observable<IRubricValidationResult> {
+    // $validate reads YAML or JSON and saves nothing; the browser needs no YAML reader of its own
+    return this.rubrics.validateText(text, format);
   }
 
   saveDraft(definition: IRubricDefinition, expectedChecksum: string | null, mustNotExist = false): Observable<IRubricVersionSummary> {
