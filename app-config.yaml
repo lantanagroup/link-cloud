@@ -884,6 +884,10 @@ services:
       description: "FHIR result page size sent as _count when a search does not already set one. This is not filter-ID chunking (ResourceIdsParameter Paged). Values less than 1 fall back to 100. HAPI may cap this at max_page_size (often 200)."
       required: false
       defaultValue: "100"
+    - key: "FhirSearch:MaxQueryStringLength"
+      description: "Longest query string, after URL encoding, that a GET search sends to the EHR. Longer lists of ids (for example _id on a reference query) are split into more requests. Many servers, Epic among them, reject a query string over 2,048 characters. POST searches (SearchPost) are not limited. Values less than 1 fall back to 1900."
+      required: false
+      defaultValue: "1900"
     - key: "DistributedLockSettings:Expiration"
       description: "The expiration time in minutes for distributed locks."
       required: false
@@ -956,6 +960,10 @@ services:
       description: "FHIR result page size sent as _count when a search does not already set one. This is not filter-ID chunking (ResourceIdsParameter Paged). Values less than 1 fall back to 100. HAPI may cap this at max_page_size (often 200). The worker is the process that pages FHIR searches."
       required: false
       defaultValue: "100"
+    - key: "FhirSearch:MaxQueryStringLength"
+      description: "Longest query string, after URL encoding, that a GET search sends to the EHR. Longer lists of ids (for example _id on a reference query) are split into more requests. Many servers, Epic among them, reject a query string over 2,048 characters. POST searches (SearchPost) are not limited. Values less than 1 fall back to 1900. The worker is the process that runs FHIR searches."
+      required: false
+      defaultValue: "1900"
     - key: "AcquisitionWorkerProcessorSettings:WorkChannelCapacity"
       description: "The capacity of the internal work channel for acquisition tasks."
       required: true
