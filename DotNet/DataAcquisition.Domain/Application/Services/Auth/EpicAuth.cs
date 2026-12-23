@@ -76,8 +76,9 @@ public class EpicAuth : IAuth
                 .PostAsync($"{authSettings.TokenUrl}",
                 new StringContent($"grant_type=client_credentials&client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer&client_assertion={jwt}",
                 Encoding.UTF8,
-                "application/x-www-form-urlencoded"));
-            var responseBody = await responseMessage.Content.ReadAsStringAsync();
+                "application/x-www-form-urlencoded"),
+                cancellationToken);
+            var responseBody = await responseMessage.Content.ReadAsStringAsync(cancellationToken);
 
             if (!responseMessage.IsSuccessStatusCode)
             {
@@ -109,6 +110,10 @@ public class EpicAuth : IAuth
             }
 
             return (accessToken, expirationInSeconds);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch (Exception ex)
         {
@@ -142,7 +147,7 @@ public class EpicAuth : IAuth
 
         if (string.IsNullOrWhiteSpace(authSettings.ClientId))
                 throw new ArgumentException("A secret name for ClientId must be provided for Epic authentication.");
-        var clientId = await _secretManager.GetSecretAsync(authSettings.ClientId, CancellationToken.None);
+        var clientId = await _secretManager.GetSecretAsync(authSettings.ClientId, cancellationToken);
         if (string.IsNullOrWhiteSpace(clientId))
             throw new InvalidOperationException($"No value found in secret manager for ClientId");
 
@@ -194,7 +199,7 @@ public class EpicAuth : IAuth
             ? $"{facilityId}{PemSuffix}".ToCharArray()
             : vendorSecretName;
 
-        var resolvedPem = await _secretManager.GetSecretAsync(new string(pemName) ?? "", CancellationToken.None);
+        var resolvedPem = await _secretManager.GetSecretAsync(new string(pemName) ?? "", cancellationToken);
         if(pemName != null)
         {
             Array.Clear(pemName);

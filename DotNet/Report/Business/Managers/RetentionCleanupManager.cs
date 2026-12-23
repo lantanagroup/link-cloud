@@ -1,11 +1,13 @@
 using LantanaGroup.Link.Shared.Application.Extensions;
 using System.Text.Json;
+using LantanaGroup.Link.Report.Application.Interfaces;
 using LantanaGroup.Link.Report.Application.Options;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
 using LantanaGroup.Link.Report.Domain.Enums;
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Report.Domain.Models;
+using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Models.Retention;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using Microsoft.EntityFrameworkCore;
@@ -20,7 +22,8 @@ public interface IRetentionCleanupManager
     /// <summary>
     /// Records a cleanup for the requested reports that are still <c>None</c>, in one transaction, and returns
     /// the request to publish. With an invalid participant list the cleanup is recorded failed, the reports
-    /// stay <c>None</c>, and there is nothing to publish.
+    /// stay <c>None</c>, and there is nothing to publish. A cleanup that will be requested gets its audit
+    /// event once it is recorded.
     /// </summary>
     /// <exception cref="ArgumentException">
     /// The request breaks a contract rule, such as an empty report list.
@@ -41,7 +44,8 @@ public interface IRetentionCleanupManager
     /// <summary>
     /// Applies one participant's completion: its results, the cleanup's recalculated status, and
     /// <c>Scrubbed</c> for every report all report-scoped participants have completed. Duplicate and stale
-    /// replies change nothing.
+    /// replies change nothing. Every report whose outcome the completion settled or changed gets an audit
+    /// event once the change is committed, and so does a failed report whose last participant has answered.
     /// </summary>
     Task<RetentionCompletionOutcome> ApplyCompletionAsync(Guid retentionCleanupId,
                                                           RetentionCheckCompleteValue completion,
@@ -61,6 +65,10 @@ public interface IRetentionCleanupManager
 /// <para>
 /// Sending is recorded separately, by <see cref="RecordSentAsync"/>, once the publish has succeeded.
 /// </para>
+/// <para>
+/// Audit events are built inside the transaction, from the rows it wrote, and written after it commits. See
+/// dev-docs/retention-audit.md.
+/// </para>
 /// </remarks>
 public class RetentionCleanupManager : IRetentionCleanupManager
 {
@@ -68,6 +76,7 @@ public class RetentionCleanupManager : IRetentionCleanupManager
 
     private readonly ReportDbContext _context;
     private readonly RetentionParticipants _participants;
+    private readonly IRetentionAuditTrail _auditTrail;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<RetentionCleanupManager> _logger;
 
@@ -76,11 +85,13 @@ public class RetentionCleanupManager : IRetentionCleanupManager
     /// </summary>
     public RetentionCleanupManager(ReportDbContext context,
                                    RetentionParticipants participants,
+                                   IRetentionAuditTrail auditTrail,
                                    TimeProvider timeProvider,
                                    ILogger<RetentionCleanupManager> logger)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _participants = participants ?? throw new ArgumentNullException(nameof(participants));
+        _auditTrail = auditTrail ?? throw new ArgumentNullException(nameof(auditTrail));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -138,7 +149,17 @@ public class RetentionCleanupManager : IRetentionCleanupManager
             .AsNoTracking().AnyAsync(cleanup => cleanup.Id == cleanupId, token));
 
         if (createdCleanup is not null)
+        {
             LogCreated(createdCleanup, request, result.SkippedReportScheduleIds.Count);
+
+            // A cleanup recorded Failed asked no one for anything, and the same reports produce another one
+            // on every run until the participant list is fixed, so it gets no request event.
+            if (createdCleanup.Status == RetentionCleanupStatus.InProgress)
+            {
+                await _auditTrail.WriteAsync([RetentionAuditEvents.Requested(createdCleanup, now)],
+                                             cancellationToken);
+            }
+        }
 
         return result;
     }
@@ -175,8 +196,13 @@ public class RetentionCleanupManager : IRetentionCleanupManager
                                         nameof(completion));
         }
 
-        return await _context.ExecuteInTransactionAsync(async token =>
+        // Built inside the transaction and written after it commits, so an attempt that is rolled back or
+        // replayed leaves no event behind.
+        List<AuditEventMessage> auditEvents = [];
+        var outcome = await _context.ExecuteInTransactionAsync(async token =>
         {
+            auditEvents = [];
+
             if (!await LockCleanupAsync(retentionCleanupId, token))
             {
                 _logger.LogWarning(
@@ -208,6 +234,7 @@ public class RetentionCleanupManager : IRetentionCleanupManager
                 return RetentionCompletionOutcome.UnexpectedService;
             }
 
+            var outcomesBefore = RetentionAuditEvents.ReportOutcomes(cleanup);
             var tally = participant.Scope == RetentionParticipantScope.Cutoff
                 ? ApplySummary(participant, completion)
                 : ApplyReports(cleanup, participant, completion);
@@ -219,11 +246,13 @@ public class RetentionCleanupManager : IRetentionCleanupManager
 
             await _context.SaveChangesAsync(token);
             var scrubbedCount = await MarkScrubbedAsync(scrubbed, now, token);
+            auditEvents = RetentionAuditEvents.ChangedReportOutcomes(cleanup, outcomesBefore, now);
 
             _logger.LogInformation(
                 "Applied the retention completion from {ServiceName} to cleanup {RetentionCleanupId}: {Changed} " +
                 "results changed, {Unchanged} unchanged, {Missing} missing and recorded Failed, {Unknown} unknown " +
-                "reports ignored. Status {PreviousStatus} -> {Status}; {ScrubbedCount} reports now Scrubbed.",
+                "reports ignored. Status {PreviousStatus} -> {Status}; {ScrubbedCount} reports now Scrubbed; " +
+                "{AuditEventCount} report outcomes to audit.",
                 participant.ServiceName.SanitizeForLog(),
                 cleanup.Id.SanitizeForLog(),
                 tally.Changed,
@@ -232,10 +261,15 @@ public class RetentionCleanupManager : IRetentionCleanupManager
                 tally.Unknown,
                 previousStatus,
                 cleanup.Status,
-                scrubbedCount);
+                scrubbedCount,
+                auditEvents.Count);
 
             return RetentionCompletionOutcome.Applied;
         }, cancellationToken);
+
+        await _auditTrail.WriteAsync(auditEvents, cancellationToken);
+
+        return outcome;
     }
 
     private static void Validate(RetentionCleanupRequest request)

@@ -35,7 +35,7 @@ public class ResourcesAcquiredListenerLoopErrorTests
         new();
 
     [Fact]
-    public async Task ExecuteAsync_RecordCannotBeConsumed_DeadLettersItForTheKeyFacilityAndCommitsItsOwnOffset()
+    public async Task ExecuteAsync_RecordCannotBeConsumed_DeadLettersItForTheKeyFacilityAndCommitsPastIt()
     {
         using var consumer = new ScriptedConsumer<ResourceKey, ResourcesAcquiredValue>();
         var key = JsonSerializer.SerializeToUtf8Bytes(new ResourceKey { FacilityId = FacilityId });
@@ -47,7 +47,7 @@ public class ResourcesAcquiredListenerLoopErrorTests
 
         _consumeHandler.Verify(handler => handler.HandleConsumeException(undeserializable, FacilityId), Times.Once);
         consumer.Mock.Verify(mock => mock.Commit(It.Is<IEnumerable<TopicPartitionOffset>>(
-                                                     offsets => offsets.Single().Offset.Value == 2)),
+                                                     offsets => offsets.Single().Offset.Value == 3)),
                              Times.Once);
         Assert.DoesNotContain(_logger.Entries, entry => entry.Level == LogLevel.Critical);
     }

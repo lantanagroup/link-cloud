@@ -60,6 +60,10 @@ public class EncounterMappingQueriesTests
         // Assert — every field the org-location outcome reports survives the projection. Before these were
         // carried, the query materialized the same entities and kept only LocationId.
         var location = Assert.Single(Assert.Single(result).EncounterLocations);
+        Assert.Equal(DateTimeKind.Utc, result.Single().CreateDate.Kind);
+        Assert.Equal(DateTimeKind.Utc, result.Single().ModifiedDate.Kind);
+        Assert.Equal(DateTimeKind.Utc, location.CreateDate.Kind);
+        Assert.Equal(DateTimeKind.Utc, location.ModifiedDate.Kind);
         Assert.Equal("loc-org", location.LocationId);
         Assert.Equal("5 West Medical ICU", location.LocationName);
         Assert.Equal("1027-4", location.LocationAlias);

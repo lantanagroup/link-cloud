@@ -21,6 +21,7 @@ import com.lantanagroup.link.shared.kafka.records.retention.RetentionReportResul
 import com.lantanagroup.link.shared.kafka.retention.ReportDataDeletionException;
 import com.lantanagroup.link.shared.kafka.retention.RetentionCompletionProducer;
 import com.lantanagroup.link.shared.kafka.retention.RetentionRequestFailedException;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.Node;
@@ -35,7 +36,10 @@ import org.opencds.cqf.cql.engine.exception.InvalidOperatorArgument;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.http.converter.json.Jackson2ObjectMapperBuilder;
+import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory;
+import org.springframework.kafka.core.ConsumerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.kafka.listener.ListenerExecutionFailedException;
 import org.springframework.kafka.retrytopic.RetryTopicConfiguration;
 import org.springframework.kafka.retrytopic.RetryTopicHeaders;
@@ -422,7 +426,8 @@ class KafkaConfigTest {
     @Test
     @SuppressWarnings("unchecked")
     void everyRetriedTopic_isInTheOneRetryConfiguration() {
-        RetryTopicConfiguration retryTopics = new KafkaConfig().measureEvalRetryTopics(mock(KafkaTemplate.class));
+        RetryTopicConfiguration retryTopics = new KafkaConfig().measureEvalRetryTopics(
+                mock(KafkaTemplate.class), mock(ConcurrentKafkaListenerContainerFactory.class));
 
         for (String topic : List.of(
                 Topics.RESOURCES_NORMALIZED, Topics.EVALUATION_REQUESTED, Topics.RETENTION_CHECK_REQUESTED)) {
@@ -483,5 +488,22 @@ class KafkaConfigTest {
                     result.getErrorMessage());
         }
         assertAddressedToMeasureEval(sent.get(1));
+    }
+
+    /** LEGLINK-1949: more than one record per poll on a -Retry listener makes the container reject async acks. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void onlyRetryContainers_pollOneRecordAtATime() {
+        KafkaConfig config = new KafkaConfig();
+        ConsumerFactory<String, Object> consumerFactory = mock(ConsumerFactory.class);
+        DefaultErrorHandler errorHandler = new DefaultErrorHandler();
+
+        assertEquals("1", maxPollRecords(config.retryListenerContainerFactory(consumerFactory, errorHandler)));
+        assertNull(maxPollRecords(config.manualAckListenerContainerFactory(consumerFactory, errorHandler)));
+    }
+
+    private static String maxPollRecords(ConcurrentKafkaListenerContainerFactory<?, ?> factory) {
+        return factory.createContainer("topic").getContainerProperties().getKafkaConsumerProperties()
+                .getProperty(ConsumerConfig.MAX_POLL_RECORDS_CONFIG);
     }
 }

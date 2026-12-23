@@ -1,11 +1,13 @@
 using LantanaGroup.Link.Report.Application.Options;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
+using LantanaGroup.Link.Report.Domain;
 using LantanaGroup.Link.Report.Domain.Enums;
 using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Report.Domain.Models;
 using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.Models.Kafka;
 using LantanaGroup.Link.Shared.Application.Models.Retention;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -18,7 +20,8 @@ namespace IntegrationTests.Report.Managers;
 
 /// <summary>
 /// Covers recording a retention cleanup on real SQL Server: what one cleanup writes, the failed cleanup an
-/// invalid participant list produces, and that a report can be taken by only one cleanup.
+/// invalid participant list produces, that a report can be taken by only one cleanup, and the audit events
+/// a cleanup and its replies leave behind.
 /// </summary>
 [Collection("IntegrationTests")]
 [Trait("Category", "IntegrationTests")]
@@ -30,6 +33,7 @@ public class RetentionCleanupManagerTests
     private static readonly DateTimeOffset Cutoff = new(2024, 11, 1, 0, 0, 0, TimeSpan.Zero);
 
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly RecordingRetentionAuditTrail _auditTrail = new();
 
     public RetentionCleanupManagerTests(ReportSqlServerIntegrationTestFixture fixture)
     {
@@ -572,6 +576,227 @@ public class RetentionCleanupManagerTests
         }
     }
 
+    [Fact]
+    public async Task CreateAsync_DefaultParticipants_WritesOneRequestEvent()
+    {
+        var first = await SeedScheduleAsync();
+        var second = await SeedScheduleAsync();
+
+        var creation = await CreateAsync(ScheduledRequest(first, second), DefaultParticipants());
+
+        var written = Assert.Single(_auditTrail.Written);
+        var cleanupId = creation.RetentionCleanupId.ToString();
+        Assert.Equal(RetentionAuditEvents.CleanupResource, written.Resource);
+        Assert.Equal(cleanupId, written.ResourceId);
+        Assert.Equal(cleanupId, written.CorrelationId);
+        Assert.Equal(AuditEventType.Create, written.Action);
+        Assert.Equal("SystemUser", written.UserId);
+        Assert.Equal("SystemUser", written.User);
+        Assert.Null(written.FacilityId);
+        Assert.Equal(Now.UtcDateTime, written.EventDate);
+        Assert.Equal($"Retention cleanup {cleanupId} requested: trigger Scheduled; mode Scrub; cutoff " +
+                     "2024-11-01T00:00:00Z; window 24 Months; 2 reports.",
+                     written.Notes);
+    }
+
+    [Fact]
+    public async Task CreateAsync_InvalidParticipants_WritesNoEvent()
+    {
+        var report = await SeedScheduleAsync();
+        var participants = Participants(new Dictionary<string, string?>
+        {
+            ["Retention:Participants:0:ServiceName"] = "Report"
+        });
+
+        var creation = await CreateAsync(ScheduledRequest(report), participants);
+
+        Assert.Equal(RetentionCleanupStatus.Failed, creation.Status);
+        Assert.Empty(_auditTrail.Written);
+    }
+
+    [Fact]
+    public async Task CreateAsync_NoReportStillNone_WritesNoEvent()
+    {
+        var taken = await SeedScheduleAsync(ReportRetentionStatus.PendingDeletion);
+
+        var creation = await CreateAsync(ScheduledRequest(taken), DefaultParticipants());
+
+        Assert.Null(creation.RetentionCleanupId);
+        Assert.Empty(_auditTrail.Written);
+    }
+
+    [Fact]
+    public async Task ApplyCompletionAsync_LastParticipantCompletes_WritesOneEventPerReport()
+    {
+        var first = await SeedScheduleAsync();
+        var second = await SeedScheduleAsync();
+        var cleanupId = (await CreateAsync(ScheduledRequest(first, second), ReportAndMeasureEval()))
+            .RetentionCleanupId!.Value;
+
+        await ApplyAsync(cleanupId, ReportCompletion(cleanupId, "Report", Completed(first, 1), Completed(second, 1)));
+        Assert.Empty(ReportEvents());
+
+        await ApplyAsync(cleanupId, ReportCompletion(cleanupId, "MeasureEval", Completed(first, 2),
+                                                     Completed(second, 3)));
+
+        var written = ReportEvents();
+        Assert.Equal(new[] { first, second }.Select(id => id.ToString()).Order(),
+                     written.Select(e => e.ResourceId).Order());
+        var forFirst = written.Single(e => e.ResourceId == first.ToString());
+        Assert.Equal(FacilityId, forFirst.FacilityId);
+        Assert.Equal(AuditEventType.Delete, forFirst.Action);
+        Assert.Equal(cleanupId.ToString(), forFirst.CorrelationId);
+        Assert.Equal("SystemUser", forFirst.User);
+        Assert.Equal(Now.UtcDateTime, forFirst.EventDate);
+        Assert.Equal($"Report {first} was scrubbed by retention cleanup {cleanupId}: trigger Scheduled; mode Scrub; " +
+                     "cutoff 2024-11-01T00:00:00Z; window 24 Months; started 2026-11-05T02:00:00Z; completed " +
+                     "2026-11-05T02:00:00Z. Results: MeasureEval: Completed, 2 records; Report: Completed, 1 records.",
+                     forFirst.Notes);
+    }
+
+    [Fact]
+    public async Task ApplyCompletionAsync_FirstFailureArrives_WritesTheFailureWithoutWaitingAndAgainWhenAllAnswered()
+    {
+        var report = await SeedScheduleAsync();
+        var cleanupId = (await CreateAsync(ScheduledRequest(report), ReportAndMeasureEval()))
+            .RetentionCleanupId!.Value;
+
+        await ApplyAsync(cleanupId, ReportCompletion(cleanupId, "MeasureEval", Failed(report, 0, "Timed out.")));
+
+        var failure = Assert.Single(ReportEvents());
+        Assert.Equal(AuditEventType.Delete, failure.Action);
+        Assert.Equal(report.ToString(), failure.ResourceId);
+        Assert.Contains("could not be scrubbed", failure.Notes);
+        Assert.Contains("Results so far: MeasureEval: Failed, 0 records, Timed out; Report: Pending.", failure.Notes);
+
+        // The report is still failed once the other participant answers, but what that participant deleted
+        // has to reach the trail, so the full picture is written once.
+        var lastAnswer = ReportCompletion(cleanupId, "Report", Completed(report, 3));
+        await ApplyAsync(cleanupId, lastAnswer);
+
+        var written = ReportEvents();
+        Assert.Equal(2, written.Count);
+        Assert.Equal(AuditEventType.Delete, written[1].Action);
+        Assert.Equal(report.ToString(), written[1].ResourceId);
+        Assert.Equal(written[0].CorrelationId, written[1].CorrelationId);
+        Assert.Contains("could not be scrubbed", written[1].Notes);
+        Assert.Contains("Results: MeasureEval: Failed, 0 records, Timed out; Report: Completed, 3 records.",
+                        written[1].Notes);
+
+        await ApplyAsync(cleanupId, lastAnswer);
+
+        Assert.Equal(2, ReportEvents().Count);
+    }
+
+    [Fact]
+    public async Task ApplyCompletionAsync_FailureIsTheLastAnswer_WritesOneEvent()
+    {
+        var report = await SeedScheduleAsync();
+        var cleanupId = (await CreateAsync(ScheduledRequest(report), ReportAndMeasureEval()))
+            .RetentionCleanupId!.Value;
+
+        await ApplyAsync(cleanupId, ReportCompletion(cleanupId, "Report", Completed(report, 3)));
+        Assert.Empty(ReportEvents());
+
+        await ApplyAsync(cleanupId, ReportCompletion(cleanupId, "MeasureEval", Failed(report, 0, "Timed out.")));
+
+        var failure = Assert.Single(ReportEvents());
+        Assert.Contains("Results: MeasureEval: Failed, 0 records, Timed out; Report: Completed, 3 records.",
+                        failure.Notes);
+    }
+
+    [Fact]
+    public async Task ApplyCompletionAsync_LateSuccessAfterFailure_WritesTheNewOutcome()
+    {
+        var report = await SeedScheduleAsync();
+        var cleanupId = (await CreateAsync(ScheduledRequest(report), ReportAndMeasureEval()))
+            .RetentionCleanupId!.Value;
+
+        await ApplyAsync(cleanupId, ReportCompletion(cleanupId, "MeasureEval", Failed(report, 0, "Timed out.")));
+        await ApplyAsync(cleanupId, ReportCompletion(cleanupId, "Report", Completed(report, 3)));
+        await ApplyAsync(cleanupId, ReportCompletion(cleanupId, "MeasureEval", Completed(report, 9)));
+
+        // The failure, the failure again once Report had answered, then the success.
+        var written = ReportEvents();
+        Assert.Equal(3, written.Count);
+        Assert.Contains("could not be scrubbed", written[0].Notes);
+        Assert.Contains("could not be scrubbed", written[1].Notes);
+        Assert.Contains("was scrubbed", written[2].Notes);
+        Assert.Contains("Results: MeasureEval: Completed, 9 records; Report: Completed, 3 records.",
+                        written[2].Notes);
+
+        // Same cleanup and report, so a reader can tell each replaces the one before.
+        Assert.Single(written.Select(e => e.CorrelationId).Distinct());
+        Assert.Single(written.Select(e => e.ResourceId).Distinct());
+    }
+
+    [Fact]
+    public async Task ApplyCompletionAsync_DuplicateCompletion_WritesNothingMore()
+    {
+        var report = await SeedScheduleAsync();
+        var cleanupId = (await CreateAsync(ScheduledRequest(report), ReportAndMeasureEval()))
+            .RetentionCleanupId!.Value;
+        var last = ReportCompletion(cleanupId, "MeasureEval", Completed(report, 5));
+
+        await ApplyAsync(cleanupId, ReportCompletion(cleanupId, "Report", Completed(report, 1)));
+        await ApplyAsync(cleanupId, last);
+        await ApplyAsync(cleanupId, last);
+
+        Assert.Single(ReportEvents());
+    }
+
+    [Fact]
+    public async Task ApplyCompletionAsync_CutoffScopedParticipantReplies_WritesNoReportEvent()
+    {
+        var report = await SeedScheduleAsync();
+        var participants = Participants(new Dictionary<string, string?>
+        {
+            ["Retention:Participants:0:ServiceName"] = "Report",
+            ["Retention:Participants:0:Scope"] = "Report",
+            ["Retention:Participants:1:ServiceName"] = "Audit",
+            ["Retention:Participants:1:Scope"] = "Cutoff"
+        });
+        var cleanupId = (await CreateAsync(ScheduledRequest(report), participants)).RetentionCleanupId!.Value;
+
+        await ApplyAsync(cleanupId, ReportCompletion(cleanupId, "Report", Completed(report, 2)));
+        var scrubbed = Assert.Single(ReportEvents());
+        Assert.DoesNotContain("Audit", scrubbed.Notes);
+
+        await ApplyAsync(cleanupId, new RetentionCheckCompleteValue
+        {
+            RetentionCleanupId = cleanupId.ToString(),
+            ServiceName = "Audit",
+            CompletedDateTime = Now,
+            Summary = new RetentionReportResult
+            {
+                Status = RetentionResultStatus.Completed,
+                RecordsAffected = 40,
+                CompletedDateTime = Now
+            }
+        });
+
+        Assert.Single(ReportEvents());
+    }
+
+    [Fact]
+    public async Task ApplyCompletionAsync_UnknownCleanupOrService_WritesNoEvent()
+    {
+        var report = await SeedScheduleAsync();
+        var cleanupId = (await CreateAsync(ScheduledRequest(report), ReportAndMeasureEval()))
+            .RetentionCleanupId!.Value;
+        var unknown = Guid.NewGuid();
+
+        await ApplyAsync(unknown, ReportCompletion(unknown, "Report", Completed(report, 1)));
+        await ApplyAsync(cleanupId, ReportCompletion(cleanupId, "Census", Failed(report, 0, "x")));
+
+        Assert.Empty(ReportEvents());
+    }
+
+    private List<AuditEventMessage> ReportEvents()
+    {
+        return _auditTrail.Written.Where(e => e.Resource == RetentionAuditEvents.ReportResource).ToList();
+    }
+
     private async Task<RetentionCompletionOutcome> ApplyAsync(Guid retentionCleanupId,
                                                               RetentionCheckCompleteValue completion)
     {
@@ -636,11 +861,12 @@ public class RetentionCleanupManagerTests
         return await CreateManager(scope, participants).CreateAsync(request);
     }
 
-    private static RetentionCleanupManager CreateManager(IServiceScope scope,
-                                                         RetentionParticipants participants)
+    private RetentionCleanupManager CreateManager(IServiceScope scope,
+                                                  RetentionParticipants participants)
     {
         return new RetentionCleanupManager(scope.ServiceProvider.GetRequiredService<ReportDbContext>(),
                                            participants,
+                                           _auditTrail,
                                            new FakeTimeProvider(Now),
                                            NullLogger<RetentionCleanupManager>.Instance);
     }

@@ -23,7 +23,7 @@ namespace UnitTests.Census;
 public class CensusListenerLoopErrorTests
 {
     [Fact]
-    public async Task ADTAcquired_RecordCannotBeConsumed_DeadLettersItAndCommitsItsOwnOffset()
+    public async Task ADTAcquired_RecordCannotBeConsumed_DeadLettersItAndCommitsPastIt()
     {
         using var consumer = new ScriptedConsumer<string, ADTAcquired>();
         var deadLetter = new Mock<IDeadLetterExceptionHandler<ADTAcquiredListener, string, ADTAcquired>>();
@@ -35,7 +35,7 @@ public class CensusListenerLoopErrorTests
         await consumer.RunAsync(listener);
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, string.Empty), Times.Once);
-        VerifyCommittedOffset(consumer, 5);
+        VerifyCommittedOffset(consumer, 6);
         Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Critical);
     }
 
@@ -60,7 +60,7 @@ public class CensusListenerLoopErrorTests
     }
 
     [Fact]
-    public async Task CernerPatientsAcquired_RecordCannotBeConsumed_DeadLettersItAndCommitsItsOwnOffset()
+    public async Task CernerPatientsAcquired_RecordCannotBeConsumed_DeadLettersItAndCommitsPastIt()
     {
         using var consumer = new ScriptedConsumer<string, CernerPatientsAcquired>();
         var deadLetter = new Mock<IDeadLetterExceptionHandler<CernerPatientsAcquiredListener,
@@ -81,12 +81,12 @@ public class CensusListenerLoopErrorTests
         await consumer.RunAsync(listener);
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, string.Empty), Times.Once);
-        VerifyCommittedOffset(consumer, 7);
+        VerifyCommittedOffset(consumer, 8);
         Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Critical);
     }
 
     [Fact]
-    public async Task PatientListsAcquired_RecordCannotBeConsumed_DeadLettersItForItsFacilityAndCommitsItsOwnOffset()
+    public async Task PatientListsAcquired_RecordCannotBeConsumed_DeadLettersItForItsFacilityAndCommitsPastIt()
     {
         using var consumer = new ScriptedConsumer<string, PatientListMessage>();
         var deadLetter = new Mock<IDeadLetterExceptionHandler<PatientListsAcquiredListener,
@@ -108,7 +108,7 @@ public class CensusListenerLoopErrorTests
         await consumer.RunAsync(listener);
 
         deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, "facility-a"), Times.Once);
-        VerifyCommittedOffset(consumer, 9);
+        VerifyCommittedOffset(consumer, 10);
         Assert.DoesNotContain(logger.Entries, entry => entry.Level == LogLevel.Critical);
     }
 

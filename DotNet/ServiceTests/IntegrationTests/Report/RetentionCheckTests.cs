@@ -40,6 +40,7 @@ public class RetentionCheckTests
     private static readonly string[] DefaultServices = ["Report", "MeasureEval", "Validation"];
 
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly RecordingRetentionAuditTrail _auditTrail = new();
 
     public RetentionCheckTests(ReportSqlServerIntegrationTestFixture fixture)
     {
@@ -75,6 +76,17 @@ public class RetentionCheckTests
             Assert.Equal(now, r.LastSentDateTime);
         });
         Assert.All(await LoadStatusesAsync(reports), s => Assert.Equal(ReportRetentionStatus.PendingDeletion, s));
+
+        // One request event per cleanup, not per run.
+        Assert.Equal(cleanups.Select(c => c.Id.ToString()).Order(),
+                     _auditTrail.Written.Select(e => e.CorrelationId).Order());
+        Assert.All(_auditTrail.Written, e =>
+        {
+            Assert.Equal(RetentionAuditEvents.CleanupResource, e.Resource);
+            Assert.Equal(AuditEventType.Create, e.Action);
+            Assert.Equal("SystemUser", e.User);
+            Assert.Null(e.FacilityId);
+        });
     }
 
     [Fact]
@@ -97,6 +109,7 @@ public class RetentionCheckTests
         var cleanup = Assert.Single(await LoadCleanupsAsync(reports));
         Assert.Equal(3, cleanup.Reports.Count);
         Assert.All(await LoadResultsAsync([cleanup]), r => Assert.Equal(1, r.SendCount));
+        Assert.Single(_auditTrail.Written);
     }
 
     [Fact]
@@ -119,6 +132,10 @@ public class RetentionCheckTests
             Assert.Null(r.LastSentDateTime);
         });
         Assert.All(await LoadStatusesAsync(reports), s => Assert.Equal(ReportRetentionStatus.PendingDeletion, s));
+
+        // The event is written when the cleanup is recorded, so it is there although the request never left.
+        var requested = Assert.Single(_auditTrail.Written);
+        Assert.Equal(cleanup.Id.ToString(), requested.CorrelationId);
     }
 
     [Fact]
@@ -142,6 +159,15 @@ public class RetentionCheckTests
         var cleanup = Assert.Single(await LoadCleanupsAsync(reports));
         Assert.Equal(RetentionCleanupStatus.Completed, cleanup.Status);
         Assert.All(await LoadStatusesAsync(reports), s => Assert.Equal(ReportRetentionStatus.Scrubbed, s));
+
+        // The request, then one event per scrubbed report, all under the cleanup's id.
+        Assert.Equal([RetentionAuditEvents.CleanupResource, RetentionAuditEvents.ReportResource,
+                      RetentionAuditEvents.ReportResource],
+                     _auditTrail.Written.Select(e => e.Resource));
+        Assert.All(_auditTrail.Written, e => Assert.Equal(cleanup.Id.ToString(), e.CorrelationId));
+        Assert.Equal(reports.Select(r => r.ToString()).Order(),
+                     _auditTrail.Written.Skip(1).Select(e => e.ResourceId).Order());
+        Assert.All(_auditTrail.Written.Skip(1), e => Assert.Contains("was scrubbed", e.Notes));
     }
 
     [Fact]
@@ -169,6 +195,21 @@ public class RetentionCheckTests
         var statuses = await LoadStatusesByIdAsync(reports);
         Assert.Equal(ReportRetentionStatus.Scrubbed, statuses[reports[0]]);
         Assert.Equal(ReportRetentionStatus.PendingDeletion, statuses[reports[1]]);
+
+        // The failure is on the trail as well as the success.
+        // MeasureEval answers second, so the failed report has two events: the failure, then the whole
+        // picture once the last participant has answered, showing what the others deleted.
+        var outcomes = _auditTrail.Written.Where(e => e.Resource == RetentionAuditEvents.ReportResource).ToList();
+        Assert.Contains("was scrubbed", outcomes.Single(e => e.ResourceId == reports[0].ToString()).Notes);
+        var failures = outcomes.Where(e => e.ResourceId == reports[1].ToString()).Select(e => e.Notes).ToList();
+        Assert.Equal(2, failures.Count);
+        Assert.Contains("Results so far: ", failures[0]);
+        Assert.All(failures, notes => Assert.Contains("could not be scrubbed", notes));
+        var failure = failures[^1];
+        Assert.Contains(". Results: ", failure);
+        Assert.Contains("MeasureEval: Failed, 1 records, Delete failed (TimeoutException)", failure);
+        Assert.DoesNotContain("Pending", failure);
+        Assert.Equal(DefaultServices.Length - 1, failure.Split("Completed, ").Length - 1);
     }
 
     [Fact]
@@ -192,6 +233,7 @@ public class RetentionCheckTests
         Assert.Equal(RetentionCleanupStatus.Failed, cleanup.Status);
         Assert.NotNull(cleanup.FailureReason);
         Assert.All(await LoadStatusesAsync(reports), s => Assert.Equal(ReportRetentionStatus.None, s));
+        Assert.Empty(_auditTrail.Written);
     }
 
     private static DateTimeOffset Now(int year)
@@ -223,6 +265,7 @@ public class RetentionCheckTests
         var manager = new RetentionCleanupManager(context,
                                                   participants ?? RetentionParticipants.FromConfiguration(
                                                       new ConfigurationBuilder().Build()),
+                                                  _auditTrail,
                                                   timeProvider,
                                                   NullLogger<RetentionCleanupManager>.Instance);
         var requester = new RetentionCleanupRequester(settings,
@@ -258,6 +301,7 @@ public class RetentionCheckTests
         var manager = new RetentionCleanupManager(scope.ServiceProvider.GetRequiredService<ReportDbContext>(),
                                                   RetentionParticipants.FromConfiguration(
                                                       new ConfigurationBuilder().Build()),
+                                                  _auditTrail,
                                                   new FakeTimeProvider(now),
                                                   NullLogger<RetentionCleanupManager>.Instance);
         var completion = new RetentionCheckCompleteValue

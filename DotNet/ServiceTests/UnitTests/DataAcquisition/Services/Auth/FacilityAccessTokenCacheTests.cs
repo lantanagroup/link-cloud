@@ -194,4 +194,32 @@ public class FacilityAccessTokenCacheTests
 
         Assert.Equal("T2", await cacheService.GetAsync<string>(FacilityId));
     }
+
+    [Theory]
+    [InlineData(3600, 3540)]
+    [InlineData(600, 540)]
+    [InlineData(300, 270)]
+    [InlineData(120, 108)]
+    public async Task GetOrMintAsync_NewToken_IsCachedForLessThanItsLifetime(int expiresInSeconds, int cachedSeconds)
+    {
+        var cacheService = new Mock<ICacheService>();
+
+        await BuildCache(cacheService.Object, TokenLockProviders.Granting())
+            .GetOrMintAsync(FacilityId,
+                            _ => Task.FromResult<(string Token, int ExpiresInSeconds)?>(("new-token", expiresInSeconds)));
+
+        var expected = TimeSpan.FromSeconds(cachedSeconds);
+        cacheService.Verify(c => c.SetAsync(FacilityId,
+                                            "new-token",
+                                            expected,
+                                            ExpirationType.Absolute,
+                                            It.IsAny<CancellationToken>()),
+                            Times.Once);
+        cacheService.Verify(c => c.SetAsync(MintedAtKey,
+                                            It.IsAny<DateTimeOffset>(),
+                                            expected,
+                                            ExpirationType.Absolute,
+                                            It.IsAny<CancellationToken>()),
+                            Times.Once);
+    }
 }

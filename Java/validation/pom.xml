@@ -47,6 +47,13 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Provides @EmbeddedKafka / org.springframework.kafka.test.* for retry-topic tests -->
+        <dependency>
+            <groupId>org.springframework.kafka</groupId>
+            <artifactId>spring-kafka-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+
         <!-- Embedded database for JPA slice tests (see CategoryInitializationJpaTest) -->
         <dependency>
             <groupId>com.h2database</groupId>

@@ -6,6 +6,7 @@ using LantanaGroup.Link.DataAcquisition.Domain.Application.Factories.Auth;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Interfaces;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models;
 using LantanaGroup.Link.DataAcquisition.Domain.Application.Models.Exceptions;
+using LantanaGroup.Link.DataAcquisition.Domain.Settings;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Telemetry;
@@ -17,6 +18,7 @@ using Microsoft.Extensions.Options;
 using QueryPhase = LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition.QueryPhase;
 using FhirQueryType = LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition.FhirQueryType;
 using ResourceType = Hl7.Fhir.Model.ResourceType;
+using Task = System.Threading.Tasks.Task;
 
 namespace LantanaGroup.Link.DataAcquisition.Domain.Application.Services.FhirApi.Commands;
 
@@ -100,6 +102,7 @@ public class SearchFhirCommand : ISearchFhirCommand
         var fhirClient = FhirCommandUtils.CreateFhirClient(request.queryConfig.FhirServerBaseUrl, httpClientWithHandler);
 
         Bundle? resultBundle = null;
+        var usesAccessToken = false;
 
         var maxConcurrent = request.queryConfig.GetMaxConcurrentRequestsOrDefault();
         var semWaitStart = DateTime.UtcNow;
@@ -121,6 +124,7 @@ public class SearchFhirCommand : ISearchFhirCommand
                 if (authBuilderResults.authHeader is AuthenticationHeaderValue authHeaderValue)
                 {
                     fhirClient.RequestHeaders.Authorization = authHeaderValue;
+                    usesAccessToken = authHeaderValue.Scheme == DataAcquisitionConstants.Auth.Bearer;
                 }
                 else if (authBuilderResults.authHeader is Dictionary<string, string> customHeaders)
                 {
@@ -179,6 +183,12 @@ public class SearchFhirCommand : ISearchFhirCommand
                             "Semaphore: SearchPaging acquired facility={FacilityId} resource={ResourceType} correlationId={CorrelationId} waitMs={WaitMs}",
                             request.facilityId.SanitizeForLog(), request.resourceType.SanitizeForLog(), request.correlationId.SanitizeForLog(), (long)pageWaitMs);
                         RecordSemaphoreWait(request.facilityId, pageWaitMs);
+
+                        // Other credentials don't expire, and reading them again would call the secret store per page.
+                        if (usesAccessToken)
+                        {
+                            await RefreshAccessTokenAsync(fhirClient, request, cancellationToken);
+                        }
 
                         resultBundle = await fhirClient.ContinueAsync(resultBundle, ct: cancellationToken);
 
@@ -273,6 +283,24 @@ public class SearchFhirCommand : ISearchFhirCommand
                 "Semaphore: SearchNonPaging releasing facility={FacilityId} resource={ResourceType} correlationId={CorrelationId} holdMs={HoldMs}",
                 request.facilityId.SanitizeForLog(), request.resourceType, request.correlationId, (long)(DateTime.UtcNow - semAcquiredAt).TotalMilliseconds);
             return resultBundle;
+        }
+    }
+
+    /// <summary>
+    /// Sets the facility's current access token on the client, because a paged search can outlive the token it
+    /// started with. Keeps the previous token when no new one can be obtained.
+    /// </summary>
+    private async Task RefreshAccessTokenAsync(BaseFhirClient fhirClient,
+                                               SearchFhirCommandRequest request,
+                                               CancellationToken cancellationToken)
+    {
+        var (_, authHeader) = await AuthMessageHandlerFactory.Build(request.facilityId!,
+                                                                    _authenticationRetrievalService,
+                                                                    request.queryConfig.Authentication,
+                                                                    cancellationToken);
+        if (authHeader is AuthenticationHeaderValue authHeaderValue)
+        {
+            fhirClient.RequestHeaders!.Authorization = authHeaderValue;
         }
     }
 
