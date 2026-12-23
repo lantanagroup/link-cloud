@@ -11,9 +11,11 @@ import {NHSNLoadingIndicator} from './fields';
 import {Home} from './Home';
 import {HelpProvider} from './help';
 import {setAppLocale} from './localization/i18n';
+import {OnboardingHeader} from './onboarding/header/OnboardingHeader';
+import {SaveStatusProvider} from './onboarding/SaveStatusContext';
 import {DashboardStep} from './onboarding/steps/dashboard/DashboardStep';
 import {WelcomeStep} from './onboarding/steps/welcome/WelcomeStep';
-import {ROUTE_ID, ROUTING_MODE, SESSION_BLOCK, type RoutingMode} from './routing/constants';
+import {ROUTE_ID, ROUTE_KIND, ROUTING_MODE, SESSION_BLOCK, type RoutingMode} from './routing/constants';
 import {sessionGuard} from './routing/guards';
 import {createHistory} from './routing/hostBridge';
 import {RouteLink} from './routing/Link';
@@ -83,9 +85,11 @@ export function NHSNLink({
         onRouteChange={onRouteChange}
         onDirtyChange={onDirtyChange}
         handleRef={handleRef}>
-        <HelpProvider>
-          <RouteOutlet user={userInfo.data} />
-        </HelpProvider>
+        <SaveStatusProvider>
+          <HelpProvider>
+            <RouteOutlet user={userInfo.data} />
+          </HelpProvider>
+        </SaveStatusProvider>
       </RouterProvider>
     </div>
   );
@@ -118,6 +122,25 @@ function SessionBlocked({block}: {block: string}) {
 }
 
 function RouteOutlet({user}: {user: UserInfoResponse}) {
+  const {t} = useTranslation('onboarding');
+  const {navigating} = useRouter();
+
+  return (
+    <>
+      <RouteScreen user={user} />
+      {navigating && (
+        <div className="nhsn-link__route-saving" aria-hidden="true">
+          <NHSNLoadingIndicator />
+        </div>
+      )}
+      <p className="nhsn-link__visually-hidden" role="status">
+        {navigating ? t('appHeader.routeSaving') : ''}
+      </p>
+    </>
+  );
+}
+
+function RouteScreen({user}: {user: UserInfoResponse}) {
   const {route} = useRouter();
 
   switch (route.id) {
@@ -130,16 +153,17 @@ function RouteOutlet({user}: {user: UserInfoResponse}) {
     case ROUTE_ID.DASHBOARD:
       return <DashboardStep user={user} />;
     default:
-      return <Placeholder route={route} links={[{id: ROUTE_ID.DASHBOARD}]} />;
+      return <Placeholder route={route} user={user} links={[{id: ROUTE_ID.DASHBOARD}]} />;
   }
 }
 
-function Placeholder({route, links}: {route: RouteTarget; links: readonly RouteTarget[]}) {
+function Placeholder({route, user, links}: {route: RouteTarget; user: UserInfoResponse; links: readonly RouteTarget[]}) {
   const {t} = useTranslation(['onboarding', 'common']);
-  const titleKey = getRoute(route.id).titleKey;
+  const {titleKey, kind} = getRoute(route.id);
 
   return (
     <div className="nhsn-link__panel">
+      {kind === ROUTE_KIND.TASK && <OnboardingHeader user={user} />}
       {titleKey && <h2>{t(titleKey)}</h2>}
       <p>{t('onboarding:messages.stepNotImplemented')}</p>
       <ul>

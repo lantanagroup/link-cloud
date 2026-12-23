@@ -302,6 +302,7 @@ export const ICON_NAME = {
   ALERT: 'alert',
   ARROW_LEFT: 'arrowLeft',
   ARROW_RIGHT: 'arrowRight',
+  BUILDING: 'building',
   CHECK: 'check',
   CIRCLE: 'circle',
   CLOSE: 'close',
@@ -310,6 +311,7 @@ export const ICON_NAME = {
   FLAG: 'flag',
   HELP: 'help',
   INFO: 'info',
+  LIST: 'list',
   LOADER: 'loader',
   LOCK: 'lock',
   MINUS: 'minus',
@@ -476,6 +478,8 @@ export const DONUT_STROKE = 11;
 export const BAND_ICON_SIZE = 22;
 
 export const PAGE_HEADER_ICON_SIZE = 16;
+
+export const APP_HEADER_ICON_SIZE = 18;
 
 export const TASK_RAIL_ICON_SIZE = 20;
 

@@ -34,6 +34,7 @@ interface TextButton extends ButtonBase {
   iconLeft?: IconName;
   /** Defaults to an arrow; pass `null` for none. */
   iconRight?: IconName | null;
+  ariaLabel?: string;
 }
 
 /** The design's NhsnIconButton: an icon alone, named by `label`. The component it sits in places and colours it. */
@@ -63,6 +64,26 @@ interface TaskButton extends ButtonBase {
 }
 
 export type ButtonProps = TextButton | IconButton | TaskButton;
+
+export interface ButtonContentProps {
+  label: string;
+  iconLeft?: IconName;
+  iconRight?: IconName | null;
+}
+
+export function buttonClassName(variant: ButtonVariant = NEW_BUTTON_VARIANT.PRIMARY, size: ButtonSize = NEW_BUTTON_SIZE.MD): string {
+  return `nhsn-link__ds-button ${BUTTON_VARIANT_CLASS[variant]}${BUTTON_SIZE_CLASS[size]}`;
+}
+
+export function ButtonContent({label, iconLeft, iconRight = ICON_NAME.ARROW_RIGHT}: ButtonContentProps) {
+  return (
+    <>
+      {iconLeft && <Icon name={iconLeft} size={BUTTON_ICON_SIZE} />}
+      <span>{label}</span>
+      {iconRight && <Icon name={iconRight} size={BUTTON_ICON_SIZE} />}
+    </>
+  );
+}
 
 /** Every kind sits on the Kendo Button with its theme turned off, so the design classes set the look. */
 export function Button(props: ButtonProps) {
@@ -99,12 +120,9 @@ export function Button(props: ButtonProps) {
     );
   }
 
-  const {variant = NEW_BUTTON_VARIANT.PRIMARY, size = NEW_BUTTON_SIZE.MD, iconLeft, iconRight = ICON_NAME.ARROW_RIGHT} = props;
   return (
-    <KendoButton {...shared} className={`nhsn-link__ds-button ${BUTTON_VARIANT_CLASS[variant]}${BUTTON_SIZE_CLASS[size]}`}>
-      {iconLeft && <Icon name={iconLeft} size={BUTTON_ICON_SIZE} />}
-      <span>{label}</span>
-      {iconRight && <Icon name={iconRight} size={BUTTON_ICON_SIZE} />}
+    <KendoButton {...shared} className={buttonClassName(props.variant, props.size)} aria-label={props.ariaLabel}>
+      <ButtonContent label={label} iconLeft={props.iconLeft} iconRight={props.iconRight} />
     </KendoButton>
   );
 }

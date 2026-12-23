@@ -5,7 +5,8 @@
     "facilityInfo": "Facility Details",
     "fhir": "Set Up Server Connection",
     "hsloc": "Map Location Codes",
-    "encounter": "Map Encounter Codes"
+    "encounter": "Map Encounter Codes",
+    "summary": "Configuration summary"
   },
   "welcome": {
     "title": "Welcome to dQM Onboarding via NHSNLink",
@@ -546,7 +547,14 @@
     "submit": "Submit",
     "submitHint": "Select your EHR system to submit.",
     "saved": "EHR system set to {{ehr}}. Worksheets and instructions are tailored to {{ehr}}.",
-    "saveFailed": "Your EHR system couldn’t be saved. Try submitting again."
+    "saveFailed": "Your EHR system couldn’t be saved. Choose it again to retry.",
+    "changeTitle": "Change your EHR system",
+    "changeBody": "Switching EHR changes the fields in every task. Answers that only apply to the old EHR are cleared.",
+    "changeRecheck": "Once you switch, these need a re-check: Set Up Server Connection, Configure Patient of Interest List, Map MRN Rules if your sample patients came from the census, Test FHIR Reports and FHIR Report Status.",
+    "optionDescription": "FHIR R4 server · {{ehr}} patient lists",
+    "saving": "Switching your EHR system to {{ehr}}…",
+    "loading": "Loading EHR systems",
+    "loadFailed": "EHR systems couldn’t be loaded. Close this and try again."
   },
   "facilityNameModal": {
     "title": "Edit facility name",
@@ -557,13 +565,16 @@
     "saved": "Facility name saved.",
     "saveFailed": "Your facility name couldn’t be saved. Try again."
   },
-  "subnav": {
-    "label": "Onboarding navigation",
-    "dashboard": "Dashboard",
-    "facilityLabel": "Facility Name:",
-    "ehrLabel": "EHR System:",
+  "appHeader": {
+    "where": "You are here",
+    "back": "Onboarding dashboard",
+    "ehr": "EHR",
+    "change": "Change",
     "changeEhr": "Change EHR system, currently {{ehr}}",
-    "saving": "Saving"
+    "saved": "Saved {{time, datetime}}",
+    "summary": "Summary",
+    "summaryLabel": "Configuration summary",
+    "routeSaving": "Saving your changes before opening the next page"
   },
   "facility": {
     "title": "Enter Facility Details",

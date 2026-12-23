@@ -1,0 +1,114 @@
+/* AppHeader: the design's NhsnAppHeader. The back link's look and every focus ring are shared, in NHSNLink.css. */
+
+
+ /* Sticky within the page's own scroll area; */
+.nhsn-link__ds-app-header {
+  position: sticky;
+  top: var(--s-2);
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-6);
+  min-height: 64px;
+  padding: var(--s-2) var(--s-4) var(--s-2) var(--s-5);
+  border: 1px solid var(--nhsn-border-soft);
+  border-radius: var(--r-lg);
+  background: var(--nhsn-surface);
+  box-shadow: 0 -12px 0 4px var(--nhsn-surface-2), var(--nhsn-shadow-card);
+  font: 400 var(--fs-label) / 22px var(--nhsn-font);
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link__ds-app-header-where,
+.nhsn-link__ds-app-header-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.nhsn-link__ds-app-header-context {
+  row-gap: var(--s-1);
+}
+
+/* Each part of the context after the first sits after a divider. */
+.nhsn-link__ds-app-header-context > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 14px;
+  border-left: 1px solid var(--nhsn-border-soft);
+}
+
+.nhsn-link__ds-app-header-context > span:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.nhsn-link__ds-app-header-context b {
+  font-weight: 700;
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link .nhsn-link__ds-app-header-facility b {
+  font-size: var(--fs-md);
+}
+
+.nhsn-link__ds-app-header-facility--lead {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--control-h-sm);
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link__ds-app-header-change {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  margin-left: 2px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: 400 var(--fs-sm) / 20px var(--nhsn-font);
+  color: var(--nhsn-primary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.nhsn-link__ds-app-header-change:hover {
+  color: var(--nhsn-primary-hover);
+}
+
+.nhsn-link .nhsn-link__ds-app-header-context > .nhsn-link__ds-app-header-actions {
+  gap: 0;
+  margin-right: -8px;
+  padding-right: 0;
+}
+
+/* The design's narrow layout: the facility and the page tools each take a line of their own. */
+@container (max-width: 760px) {
+  .nhsn-link__ds-app-header {
+    padding: var(--s-2) 14px;
+  }
+
+  .nhsn-link__ds-app-header-context {
+    column-gap: var(--s-4);
+  }
+
+  .nhsn-link .nhsn-link__ds-app-header-context > span {
+    padding: 0;
+    border-left: 0;
+  }
+
+  .nhsn-link .nhsn-link__ds-app-header-context > :is(.nhsn-link__ds-app-header-facility, .nhsn-link__ds-app-header-actions) {
+    width: 100%;
+  }
+
+  .nhsn-link .nhsn-link__ds-app-header-context > .nhsn-link__ds-app-header-actions {
+    margin: 0 0 0 -10px;
+  }
+}

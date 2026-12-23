@@ -11,6 +11,11 @@ describe('Button', () => {
     expect(screen.getByRole('button', {name: 'Get Started'})).toBeTruthy();
   });
 
+  it('a text button can carry a fuller name than its visible text', () => {
+    render(<Button label="Summary" ariaLabel="Configuration summary" iconRight={null} onClick={vi.fn()} />);
+    expect(screen.getByRole('button', {name: 'Configuration summary'}).textContent).toBe('Summary');
+  });
+
   it('runs onClick on a press, Enter and Space', async () => {
     const user = userEvent.setup();
     const onClick = vi.fn();

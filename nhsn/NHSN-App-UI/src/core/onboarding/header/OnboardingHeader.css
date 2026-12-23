@@ -1,0 +1,11 @@
+/* The header's pop-ups: the EHR switch's warning and its smaller list of tasks to re-check. */
+.nhsn-link .nhsn-link__onboarding-header-text,
+.nhsn-link .nhsn-link__onboarding-header-note {
+  margin: 0;
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link .nhsn-link__onboarding-header-note {
+  font-size: var(--fs-sm);
+  line-height: 20px;
+}

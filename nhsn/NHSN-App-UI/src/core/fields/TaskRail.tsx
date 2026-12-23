@@ -36,6 +36,7 @@ export interface TaskRailGroup {
 }
 
 export interface TaskRailProgress {
+  title: string;
   complete: number;
   total: number;
   /** Already translated, for example "tasks complete". */
@@ -86,6 +87,7 @@ export function TaskRail({
         onClick={() => onCollapsedChange(!collapsed)}
       />
       <div className="nhsn-link__ds-task-rail-progress">
+        <p className="nhsn-link__ds-task-rail-hideable nhsn-link__ds-task-rail-title">{progress.title}</p>
         <p className="nhsn-link__ds-task-rail-count">
           <b>{progress.complete}</b>
           <span className="nhsn-link__ds-task-rail-hideable">{`${COUNT_SEPARATOR}${progress.total} `}</span>
