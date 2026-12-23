@@ -39,7 +39,8 @@ public sealed class FacilityTaskHandler : OnboardingTaskHandler<FacilityTaskValu
         }
 
         // The vendor is always filled in by the service; a facility without one can't save this task.
-        if (values.Vendor is null || values.ReportingPlanAcknowledged != true)
+        // Approving the reporting plan is not required: it can be done later, before onboarding finishes.
+        if (values.Vendor is null)
         {
             validation.MarkMissing();
         }

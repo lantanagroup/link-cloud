@@ -318,8 +318,10 @@ export const ICON_NAME = {
   OPEN_DRAWER: 'openDrawer',
   PANEL: 'panel',
   PLUS: 'plus',
+  REFRESH: 'refresh',
   SEARCH: 'search',
-  UPLOAD: 'upload'
+  UPLOAD: 'upload',
+  USER: 'user'
 } as const satisfies Record<string, IconName>;
 
 export const BUTTON_ICON_SIZE = 18;

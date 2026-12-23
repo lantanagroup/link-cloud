@@ -3746,8 +3746,10 @@ a.nhsn-link__report-results-link {
   color: var(--nhsn-ink);
 }
 
-.nhsn-link .nhsn-link__ds-alert .message-container__content {
+/* The package's own `.message-container--inline .message-container__content` centres and wraps the row; this out-ranks it. */
+.nhsn-link .nhsn-link__ds-alert.message-container.message-container--inline > .message-container__content {
   display: flex;
+  flex-wrap: nowrap;
   align-items: flex-start;
   gap: var(--s-3);
   width: 100%;
@@ -4220,6 +4222,13 @@ a.nhsn-link__report-results-link {
   align-items: flex-start;
   gap: var(--s-1);
   font-size: var(--fs-sm);
+}
+
+.nhsn-link__ds-page-header-finish-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
 }
 
 .nhsn-link__ds-page-header-finish-toggle {
