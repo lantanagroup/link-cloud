@@ -61,7 +61,7 @@ class RubricYamlNegativeScenariosTest {
               - CONFORMANCE
               - TERMINOLOGY
             scoringPolicy:
-              type: piqi-dimension-scorecard
+              type: piqi-dimension-status
               rollup: worst-of
             applicableContext:
               fhirResources:
@@ -278,7 +278,7 @@ class RubricYamlNegativeScenariosTest {
     @Test
     @DisplayName("invalid scoringPolicy.type slug rejected")
     void badScoringPolicyType() {
-        String yaml = VALID_YAML.replace("type: piqi-dimension-scorecard", "type: weighted-average");
+        String yaml = VALID_YAML.replace("type: piqi-dimension-status", "type: weighted-average");
         assertThat(domainErrors(yaml)).anyMatch(e -> e.contains("scoringPolicy.type"));
     }
 
@@ -293,7 +293,7 @@ class RubricYamlNegativeScenariosTest {
     @DisplayName("missing scoringPolicy rejected (required)")
     void missingScoringPolicy() {
         String yaml = VALID_YAML.replace(
-                "scoringPolicy:\n  type: piqi-dimension-scorecard\n  rollup: worst-of\n", "");
+                "scoringPolicy:\n  type: piqi-dimension-status\n  rollup: worst-of\n", "");
         assertThat(beanViolations(yaml)).anyMatch(v -> v.startsWith("scoringPolicy:"));
         assertThat(domainErrors(yaml)).anyMatch(e -> e.contains("scoringPolicy: is required"));
     }
@@ -347,7 +347,7 @@ class RubricYamlNegativeScenariosTest {
     void multipleDomainErrorsAccumulate() {
         String yaml = VALID_YAML
                 .replace("expression: Patient.name.exists()", "expression: \"Patient.name.exists(\"")
-                .replace("type: piqi-dimension-scorecard", "type: bogus")
+                .replace("type: piqi-dimension-status", "type: bogus")
                 .replace("- Bundle", "- Patiant");
         List<String> errors = domainErrors(yaml);
         assertThat(errors)

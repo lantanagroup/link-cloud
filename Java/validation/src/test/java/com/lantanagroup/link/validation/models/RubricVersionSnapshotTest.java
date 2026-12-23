@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class RubricVersionSnapshotTest {
 
-    private static final String POLICY_JSON = "{\"type\":\"piqi-check-scorecard\",\"rollup\":\"worst-of\"}";
+    private static final String POLICY_JSON = "{\"type\":\"piqi-check-status\",\"rollup\":\"worst-of\"}";
 
     private final Long versionId = 1L;
     private final Long checkId = 100L;

@@ -10,9 +10,9 @@ class ScoringPolicyTypeTest {
     @Test
     @DisplayName("resolves each documented slug")
     void fromValueResolvesSlugs() {
-        assertThat(ScoringPolicyType.fromValue("piqi-dimension-scorecard"))
+        assertThat(ScoringPolicyType.fromValue("piqi-dimension-status"))
                 .contains(ScoringPolicyType.PIQI_DIMENSION_SCORECARD);
-        assertThat(ScoringPolicyType.fromValue("piqi-check-scorecard"))
+        assertThat(ScoringPolicyType.fromValue("piqi-check-status"))
                 .contains(ScoringPolicyType.PIQI_CHECK_SCORECARD);
         assertThat(ScoringPolicyType.fromValue("piqi-pass-fail"))
                 .contains(ScoringPolicyType.PIQI_PASS_FAIL);
@@ -30,7 +30,7 @@ class ScoringPolicyTypeTest {
     @DisplayName("allowedValues lists exactly the documented slugs")
     void allowedValues() {
         assertThat(ScoringPolicyType.allowedValues())
-                .containsExactly("piqi-dimension-scorecard", "piqi-check-scorecard", "piqi-pass-fail",
-                        "piqi-numeric-check-scorecard", "piqi-numeric-dimension-scorecard");
+                .containsExactly("piqi-dimension-status", "piqi-check-status", "piqi-pass-fail",
+                        "piqi-check-score", "piqi-dimension-score");
     }
 }

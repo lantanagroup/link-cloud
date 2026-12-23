@@ -16,13 +16,13 @@ import java.util.Set;
  * evaluation code yet, so register-time validation is the only gate keeping the
  * stored contract trustworthy: the block is required, allowed keys are exactly
  * {@code type} and {@code rollup}, with values restricted to the documented slugs.
- * {@code rollup} is required for {@code piqi-dimension-scorecard} and
- * {@code piqi-check-scorecard} (both roll a collection of statuses up into one), but is optional
+ * {@code rollup} is required for {@code piqi-dimension-status} and
+ * {@code piqi-check-status} (both roll a collection of statuses up into one), but is optional
  * for {@code piqi-pass-fail} — {@code ScoreAggregator.aggregatePassFail} never reads it, since
  * WORST_OF/BEST_OF/MAJORITY/etc. are scorecard rollup concepts that don't apply to a single
  * check-based pass/fail verdict.
  * <p>
- * The numeric types ({@code piqi-numeric-*}) don't take a {@code rollup}. They accept optional
+ * The numeric types ({@code piqi-check-score}, {@code piqi-dimension-score}) don't take a {@code rollup}. They accept optional
  * {@code thresholds} and {@code warningCredit}, and their checks an optional {@code weight}; those fields are
  * rejected on the other types.
  */
@@ -83,7 +83,8 @@ public class ScoringPolicyValidator {
             // rather than silently ignoring it, so a rubric author isn't misled into thinking it
             // has an effect it doesn't.
             if (rollup != null && !rollup.isNull()) {
-                errors.add("scoringPolicy.rollup: must not be present for piqi-pass-fail (rollup strategies apply only to scorecard types)");
+                errors.add("scoringPolicy.rollup: must not be present for " + resolvedType.getValue()
+                        + " (rollup strategies apply only to the status types)");
             }
         } else if (rollup == null) {
             errors.add("scoringPolicy.rollup: is required and must be one of " + RollupStrategy.allowedValues());

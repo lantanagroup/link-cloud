@@ -316,7 +316,7 @@ class NumericScoreAggregatorTest {
     // ---- existing types are unchanged --------------------------------------------------------------------------
 
     @Test
-    @DisplayName("piqi-check-scorecard still counts a crashed check as UNACCEPTABLE")
+    @DisplayName("piqi-check-status still counts a crashed check as UNACCEPTABLE")
     void crashRuleIsNumericOnly() {
         ScoreCardDto card = aggregator.aggregate(List.of(crashed("c", CONFORMANCE, 1)),
                 ScoringPolicyDto.builder().type(ScoringPolicyType.PIQI_CHECK_SCORECARD).rollup(RollupStrategy.WORST_OF).build());

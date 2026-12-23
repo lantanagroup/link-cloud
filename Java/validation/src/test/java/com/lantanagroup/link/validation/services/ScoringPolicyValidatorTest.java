@@ -44,7 +44,7 @@ class ScoringPolicyValidatorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"piqi-dimension-scorecard", "piqi-check-scorecard"})
+    @ValueSource(strings = {"piqi-dimension-status", "piqi-check-status"})
     @DisplayName("each documented scorecard type slug accepted with a rollup")
     void validScorecardTypes(String type) {
         assertThat(validate("{\"type\":\"" + type + "\",\"rollup\":\"worst-of\"}")).isEmpty();
@@ -60,14 +60,14 @@ class ScoringPolicyValidatorTest {
     @ValueSource(strings = {"worst-of", "best-of", "pass-fail", "majority", "all-must-pass"})
     @DisplayName("each documented rollup slug accepted for a scorecard type")
     void validRollups(String rollup) {
-        assertThat(validate("{\"type\":\"piqi-dimension-scorecard\",\"rollup\":\"" + rollup + "\"}")).isEmpty();
+        assertThat(validate("{\"type\":\"piqi-dimension-status\",\"rollup\":\"" + rollup + "\"}")).isEmpty();
     }
 
     @Test
     @DisplayName("missing or invalid type rejected with allowed values listed")
     void badType() {
         assertThat(validate("{}"))
-                .anyMatch(e -> e.contains("scoringPolicy.type: is required") && e.contains("piqi-dimension-scorecard"));
+                .anyMatch(e -> e.contains("scoringPolicy.type: is required") && e.contains("piqi-dimension-status"));
         assertThat(validate("{\"type\":\"weighted\"}"))
                 .anyMatch(e -> e.contains("scoringPolicy.type"));
         assertThat(validate("{\"type\":42}"))
@@ -77,12 +77,12 @@ class ScoringPolicyValidatorTest {
     @Test
     @DisplayName("invalid rollup rejected with allowed values listed (scorecard type)")
     void badRollup() {
-        assertThat(validate("{\"type\":\"piqi-dimension-scorecard\",\"rollup\":\"average\"}"))
+        assertThat(validate("{\"type\":\"piqi-dimension-status\",\"rollup\":\"average\"}"))
                 .anyMatch(e -> e.contains("scoringPolicy.rollup") && e.contains("worst-of"));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"piqi-dimension-scorecard", "piqi-check-scorecard"})
+    @ValueSource(strings = {"piqi-dimension-status", "piqi-check-status"})
     @DisplayName("missing rollup rejected for scorecard types (they roll a collection of statuses up)")
     void missingRollupRejectedForScorecardTypes(String type) {
         assertThat(validate("{\"type\":\"" + type + "\"}"))
