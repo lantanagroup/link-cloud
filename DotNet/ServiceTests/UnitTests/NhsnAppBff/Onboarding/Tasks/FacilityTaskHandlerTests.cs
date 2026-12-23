@@ -39,7 +39,7 @@ public class FacilityTaskHandlerTests
     }
 
     [Fact]
-    public void TimeZoneVendorAndAcknowledgement_IsComplete()
+    public void TimeZoneAndVendor_IsComplete()
     {
         _handler.Evaluate(Json(Complete)).IsComplete.Should().BeTrue();
     }
@@ -52,12 +52,12 @@ public class FacilityTaskHandlerTests
     }
 
     [Fact]
-    public void PlanNotAcknowledged_IsIncomplete()
+    public void PlanNotAcknowledged_IsStillComplete()
     {
         var evaluation = _handler.Evaluate(Json(Complete with { ReportingPlanAcknowledged = false }));
 
         evaluation.IsInvalid.Should().BeFalse();
-        evaluation.IsComplete.Should().BeFalse();
+        evaluation.IsComplete.Should().BeTrue();
     }
 
     [Fact]

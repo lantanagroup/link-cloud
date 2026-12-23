@@ -593,6 +593,7 @@
       "title": "Confirm Your Digital Measure Reporting Plan (DMRP)",
       "body": "Below is a 6-month look-ahead of the NHSN measures your facility is scheduled to report against. Review the plan and acknowledge its accuracy to complete enrollment.",
       "learnMore": "Updating your reporting plan",
+      "inaccurateQuestion": "What do I do if the plan is inaccurate?",
       "caption": "Digital Measure Reporting Plan, next 6 months",
       "columns": {
         "month": "Report Month",
@@ -621,8 +622,7 @@
       "body": "Reporting plan changes are made in the NHSN application, outside of onboarding. After you submit your correction, NHSN will review it and respond. The current expected response time is 7–10 business days. Your progress here is saved, so return to this task once your plan has been updated.",
       "openNhsn": "Go to NHSN Application",
       "openNhsnUnavailable": "The link to the NHSN application isn’t available in the app yet.",
-      "saveExit": "Save and Return to Dashboard",
-      "savedExit": "Progress saved. Return once NHSN has responded to your reporting plan correction."
+        "savedExit": "Progress saved. Return once NHSN has responded to your reporting plan correction."
     },
     "previous": "Previous",
     "next": "Next: Set Up Server Connection",
@@ -801,6 +801,8 @@
     }
   },
   "tasks": {
+    "loadFailed": "This task couldn't be loaded. Try again.",
+    "retry": "Try again",
     "errors": {
       "invalidFormat": "This value isn't in a format we can read.",
       "invalidUrl": "Enter a full http:// or https:// address with a real host name.",
@@ -912,6 +914,68 @@
     }
   },
   "facilityDetails": {
+    "subtitle": "Confirm your facility and the time zone NHSN uses for it.",
+    "whatFinishes": "What finishes this task",
+    "doneWhenLabel": "Done when",
+    "doneWhen": "The facility details are confirmed and a time zone is set.",
+    "whoCanHelpLabel": "Who can help",
+    "whoCanHelp": "You, or anyone who knows the facility setup.",
+    "supportYou": "You",
+    "learnMorePrefix": "Learn more:",
+    "learnMoreExperts": "How to identify and work with your experts",
+    "editing": {
+      "status": "Editing",
+      "title": "You’re editing a completed task",
+      "body": "Your changes are kept as you type. Tasks that need this one lock as soon as it’s incomplete. Re-checks start when you leave this task.",
+      "noImpact": "No other task is affected.",
+      "incomplete_one": "With these changes this task isn’t complete ({{count}} required item left).",
+      "incomplete_other": "With these changes this task isn’t complete ({{count}} required items left).",
+      "blockedTag": "Blocked",
+      "blockedReason": "Locked until this task is complete again. Your entries are kept.",
+      "locked": "These tasks are locked until it is:",
+      "undo": "Undo my changes",
+      "undone": "Changes undone. Everything is as it was.",
+      "discarded": "Changes discarded.",
+      "saved": "{{task}} saved.",
+      "savedIncomplete": "{{task}} saved, but it isn’t complete."
+    },
+    "leave": {
+      "title": "Save changes to {{task}}?",
+      "body": "You changed a task that was complete. Save to apply the changes, or discard to put everything back as it was.",
+      "ifYouSave": "If you save:",
+      "keepEditing": "Keep editing",
+      "discard": "Discard changes",
+      "save": "Save changes"
+    },
+    "errorsToFix_one": "{{count}} error to fix",
+    "errorsToFix_other": "{{count}} errors to fix",
+    "remaining": {
+      "count_one": "{{count}} required item left",
+      "count_other": "{{count}} required items left",
+      "timeZone": "Select a time zone",
+      "showMe": "Show me"
+    },
+    "facilityHeading": "Facility",
+    "facilitySubtitle": "From the NHSN account you signed in with.",
+    "facilityName": "Facility name",
+    "timeZoneLabel": "Facility time zone",
+    "timeZoneHint": "Sets when each dQM reporting day ends.",
+    "planHeading": "Your reporting plan",
+    "planSubtitle": "Approve it now, or before you finish onboarding.",
+    "planTipLabel": "More about your reporting plan",
+    "planTip": "The measures NHSN expects your facility to report in the coming months, so you know what you’re setting up for.",
+    "planColumnMonth": "Month",
+    "planColumnModule": "Module",
+    "planColumnMeasure": "Measure",
+    "approve": "Approve reporting plan",
+    "approved": "Reporting plan approved",
+    "approvedAt": "Approved {{when}}.",
+    "approvedNote": "This counts as item 4 when you finish onboarding.",
+    "withdraw": "Withdraw approval",
+    "helpTitle": "If the reporting plan is inaccurate",
+    "helpBody1": "Correct the plan in the NHSN application. Nothing here changes it.",
+    "helpBody2": "You can keep working on every other task meanwhile. Once the plan is right, come back and approve it.",
+    "saveExit": "Save & exit",
     "timeZone": {
       "label": "Time zone",
       "placeholder": "Select a time zone"

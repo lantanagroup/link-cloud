@@ -17,7 +17,7 @@ export interface AlertProps {
   /** Already translated. */
   title: string;
   /** Already translated. */
-  body?: string;
+  body?: ReactNode;
   /** Already translated, one per row, for example each value an upload could not apply. */
   items?: string[];
   /** Replaces the tone's icon. */

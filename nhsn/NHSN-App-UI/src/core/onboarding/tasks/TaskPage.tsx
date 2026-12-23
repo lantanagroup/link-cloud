@@ -9,6 +9,8 @@ import {useStableCallback} from '../StepChrome';
 
 export interface TaskPageLoaded<K extends AutoSavedTaskKey> {
   task: OnboardingTaskDetail<K>;
+  initialValues: TaskValuesByKey[K];
+  rowVersion: string | null;
   onSaved: (tasks: OnboardingTaskState[]) => void;
   reload: () => Promise<void>;
 }
@@ -56,6 +58,8 @@ export function TaskPage<K extends AutoSavedTaskKey>({task, children}: TaskPageP
     <Fragment key={`${loaded.rowVersion ?? UNSAVED_TASK_KEY}:${reloads}`}>
       {children({
         task: loaded,
+        initialValues: loaded.values as TaskValuesByKey[K],
+        rowVersion: loaded.rowVersion,
         onSaved: tasks => queryClient.setQueryData(ONBOARDING_TASKS_QUERY_KEY, tasks),
         reload: async () => {
           await query.refetch();

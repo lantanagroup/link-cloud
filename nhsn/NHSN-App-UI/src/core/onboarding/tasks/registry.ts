@@ -1,5 +1,6 @@
 import type {ActionCompletedTaskKey, AutoSavedTaskKey, OnboardingTaskKey, TaskValuesByKey} from '../../api/contracts';
 import {validateServer} from '../steps/server/validate';
+import {validateFacility} from '../steps/facility-info/validate';
 import type {TaskCheck} from './taskCheck';
 
 export interface AutoSavedTaskDefinition<K extends AutoSavedTaskKey> {
@@ -22,7 +23,7 @@ export interface ActionTaskDefinition {
  * task is a new entry (TypeScript refuses a missing one) and no shared file changes.
  */
 export const AUTO_SAVED_TASKS: {[K in AutoSavedTaskKey]: AutoSavedTaskDefinition<K>} = {
-  Facility: {titleKey: 'onboarding:tasks.titles.Facility', backup: true},
+  Facility: {titleKey: 'onboarding:tasks.titles.Facility', validate: validateFacility, backup: true},
   Server: {titleKey: 'onboarding:tasks.titles.Server', validate: validateServer, backup: true},
   Hsloc: {titleKey: 'onboarding:tasks.titles.Hsloc', backup: true},
   Encounter: {titleKey: 'onboarding:tasks.titles.Encounter', backup: true},

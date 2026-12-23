@@ -1,0 +1,204 @@
+/* Facility Details (onboarding task 1), after the design's task page. Imported by FacilityInfoScreen. */
+.nhsn-link__facility {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 24px 32px 0;
+  overflow-y: auto;
+}
+
+.nhsn-link__facility-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px 16px;
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: 0 -32px;
+  padding: 12px 32px;
+  background: var(--nhsn-surface, #ffffff);
+  box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.nhsn-link__facility-main {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.nhsn-link__facility h1,
+.nhsn-link__facility h2,
+.nhsn-link__facility p {
+  margin: 0;
+}
+
+.nhsn-link__facility-muted {
+  color: #5c5f73;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.nhsn-link__facility-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #f3f5f8;
+}
+
+.nhsn-link__facility-card-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.nhsn-link__facility-card-icon {
+  flex: none;
+  margin-top: 3px;
+  color: #4b535c;
+}
+
+.nhsn-link__facility-editbn .nhsn-link__ds-alert {
+  border: 1px solid #f4a37c;
+}
+
+.nhsn-link__facility-editbn .nhsn-link__ds-alert-icon {
+  color: #7a4a00;
+}
+
+.nhsn-link__facility-editbn-text {
+  display: block;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.nhsn-link__facility-editbn-lead {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.nhsn-link__facility-implist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nhsn-link__facility-implist li {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.nhsn-link__facility-implist .nhsn-link__ds-chip {
+  justify-self: start;
+}
+
+.nhsn-link__facility-who .nhsn-link__ds-chip {
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--nhsn-border-soft);
+  background: var(--nhsn-surface);
+  color: var(--nhsn-ink-3, var(--nhsn-ink-2));
+  font: 600 13px/18px var(--nhsn-font);
+}
+
+.nhsn-link__facility-learn .nhsn-link__ds-button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.nhsn-link__facility-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.nhsn-link__facility-approved {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid #b7dfc4;
+  border-radius: 10px;
+  background: #eef8f1;
+}
+
+.nhsn-link__facility-approved-icon {
+  flex: none;
+  margin-top: 2px;
+  color: #137636;
+}
+
+.nhsn-link__facility-approved-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.nhsn-link__facility-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #137636;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 21px;
+}
+
+.nhsn-link__facility-grow {
+  flex: 1;
+}
+
+.nhsn-link__facility-approved > .nhsn-link__ds-button {
+  margin-left: auto;
+  flex: none;
+}
+
+.nhsn-link__facility-remain {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #4b535c;
+  font-size: 14px;
+}
+
+.nhsn-link__facility-remain-what {
+  font-weight: 400;
+}
+
+.nhsn-link__facility .k-grid tbody tr:has(.nhsn-link__facility-plan-first) > td {
+  border-top: 1px solid #dce0e5;
+}
+
+.nhsn-link__ds-table{
+  position: relative;
+}
+
+@media (max-width: 640px) {
+  .nhsn-link__facility-implist li {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+@media (max-width: 960px) {
+  .nhsn-link__facility {
+    padding: 16px 16px 0;
+  }
+
+  .nhsn-link__facility-footer {
+    margin: 0 -16px;
+    padding: 12px 16px;
+  }
+}

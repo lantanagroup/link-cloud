@@ -351,7 +351,8 @@ export const ICON_NAME = {
   PLUS: 'plus',
   REFRESH: 'refresh',
   SEARCH: 'search',
-  UPLOAD: 'upload'
+  UPLOAD: 'upload',
+  USER: 'user'
 } as const satisfies Record<string, IconName>;
 
 export const BUTTON_ICON_SIZE = 18;
