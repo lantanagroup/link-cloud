@@ -1,4 +1,4 @@
-"""Validate Azure App Configuration JSON exports for leaked secrets.
+"""Validate Azure App Configuration JSON exports for leaked secrets and wrong content types.
 
 The files it reads are exports of the Azure App Configuration stores, committed to
 the private `link-cac` repository (LEGLINK-912 moved them out of this public one).
@@ -16,7 +16,7 @@ exports in any case.
 link-cac has no pre-commit hook, so this is the only gate on that side and it
 first fires when a pull request opens.
 
-Three classes of finding:
+Four classes of finding:
 
   ERROR  A value matches a known credential shape (storage account key, inline
          password, Mongo URI with credentials, PEM block, JWT, ...). These are
@@ -26,6 +26,14 @@ Three classes of finding:
          App Configuration serves such an entry as a literal JSON string instead
          of resolving it, so the service reads '{"uri": "..."}' as its password.
          Silent misconfiguration, not just untidiness.
+
+  ERROR  A JSON object or array whose content_type is not a JSON type, or a JSON
+         content_type on a value that is not JSON. The content type is what makes
+         a provider expand the value into child keys. Without it the service
+         receives the raw text: a Java list or object fails at startup, and a
+         .NET one is left empty with no error. JSON scalars are never flagged.
+         On a Java row (a key that starts with "/"), a JSON type with a parameter
+         such as charset is also an error: the Java provider does not accept it.
 
   WARN   A secret-shaped key (password / secret / connection-string / signing-key
          / webhook / jaas / ...) holding a plain literal rather than a Key Vault
@@ -53,7 +61,7 @@ import json
 import os
 import re
 import sys
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, NoReturn, Tuple
 
 import config_findings as findings_mod
 import config_key_matching as matching
@@ -191,6 +199,77 @@ def is_non_secret_scalar(value: str) -> bool:
         return False
 
 
+def reject_json_constant(name: str) -> NoReturn:
+    """Refuse NaN and Infinity, which Python parses but JSON does not allow."""
+    raise ValueError(f"{name} is not valid JSON")
+
+
+def parse_json(value: str) -> Tuple[bool, Any]:
+    """Return whether the value is JSON, and the parsed value when it is."""
+    try:
+        return True, json.loads(value, parse_constant=reject_json_constant)
+    except ValueError:
+        return False, None
+
+
+def is_json_content_type(content_type: str) -> bool:
+    """Check for application/json or an application/*+json type, ignoring parameters."""
+    media_type = content_type.split(";")[0].strip().lower()
+    main_type, _, subtype = media_type.partition("/")
+    return main_type == "application" and "json" in subtype.split("+")
+
+
+def java_provider_reads_as_json(content_type: str) -> bool:
+    """Mirror JsonConfigurationParser.isJsonContentType in spring-cloud-azure 6.0.0.
+
+    It does not strip parameters, so it rejects application/json;charset=utf-8.
+    """
+    parts = content_type.split("/")
+    if len(parts) < 2 or parts[0].lower() != "application":
+        return False
+    subtype = parts[1]
+    if "+" in subtype:
+        return "json" in subtype.split("+")
+    return subtype.lower() == "json"
+
+
+def check_json_content_type(where: str, key: str, value: str, content_type: str) -> List[Finding]:
+    """Report a JSON value and a content type that do not agree.
+
+    The messages leave out the value and the content type, because either can hold a
+    credential when a row is malformed.
+    """
+    is_json, parsed = parse_json(value)
+    declares_json = is_json_content_type(content_type)
+
+    if declares_json and not is_json:
+        return [Finding(
+            ERROR, where,
+            "content_type declares JSON but the value does not parse as JSON. "
+            "Correct the value, or clear content_type if the value is plain text.")]
+
+    if isinstance(parsed, (dict, list)) and not declares_json:
+        return [Finding(
+            ERROR, where,
+            "Value is a JSON object or array but content_type is not a JSON type. "
+            "The service receives the raw text: a Java list or object fails at startup, "
+            "and a .NET one is left empty with no error. "
+            "Set content_type to 'application/json'.")]
+
+    # Only Java services read slash-prefixed keys. Key Vault references are resolved
+    # separately, and their content type carries a charset by design.
+    is_java_row = key.startswith("/") and KEY_VAULT_REF_CONTENT_TYPE not in content_type
+    if (is_java_row and isinstance(parsed, (dict, list)) and
+            not java_provider_reads_as_json(content_type)):
+        return [Finding(
+            ERROR, where,
+            "The Java provider does not read this content_type as JSON, because it does not "
+            "ignore parameters such as charset. The service receives the raw text, and a list "
+            "or object fails at startup. Set content_type to exactly 'application/json'.")]
+
+    return []
+
+
 def check_item(path: str, index: int, item: Dict) -> List[Finding]:
     """Run every check against a single config entry."""
     findings: List[Finding] = []
@@ -228,6 +307,11 @@ def check_item(path: str, index: int, item: Dict) -> List[Finding]:
             "ERROR", entry_location(path, index, key, label),
             "Value mentions a Key Vault secret URI but is not a well-formed "
             "Key Vault reference."))
+
+    # Only when the Key Vault checks are clean, so one mistake is reported once.
+    if not findings:
+        findings.extend(check_json_content_type(
+            entry_location(path, index, key, label), key, value, content_type))
 
     # Credential-shaped values. Skipped for well-formed references, whose value is
     # only a vault URI.
@@ -345,7 +429,7 @@ def main() -> int:
         all_findings,
         headline=(f"Scanned {len(paths)} file(s): "
                   f"{', '.join(os.path.basename(p) for p in paths)}"),
-        all_clear="OK: no secrets or malformed entries found.",
+        all_clear="OK: no secrets, malformed entries or wrong content types found.",
         strict=args.strict,
         epilogue=("A leaked credential must be rotated, not just deleted -- git history is "
                   "permanent, and link-cac being private does not change that."))
