@@ -87,7 +87,6 @@ export function DashboardStep({user}: DashboardStepProps) {
     return isStartedStatus(status) ? t('dashboard.resume', {task: taskName(task)}) : t(`dashboard.nextLabel.${task}`);
   };
 
-  /** In a locked step the card's lock line says what opens it, so its tasks carry no line of their own. */
   const cardTask = (task: TaskId, status: TaskStatus, next: TaskId | undefined, stepLocked: boolean): StepCardTask => ({
     id: task,
     label: taskName(task),

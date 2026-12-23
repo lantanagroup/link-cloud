@@ -96,7 +96,6 @@ export function RouterProvider({baseUrl, history, user, onRouteChange, onDirtyCh
   const tasks = useOnboardingTasks(needsTasks);
   const ready = !needsTasks || !tasks.isPending;
 
-  // Read from the cache, not render state: a task save writes it a macrotask before React re-renders.
   const readContext = useCallback(
     (): GuardContext => ({user, tasks: queryClient.getQueryData<OnboardingTaskState[]>(ONBOARDING_TASKS_QUERY_KEY)}),
     [user, queryClient]
