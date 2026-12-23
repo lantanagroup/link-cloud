@@ -25,6 +25,7 @@ export interface TextFieldProps {
   /** Already translated. */
   placeholder?: string;
   required?: boolean;
+  optional?: string;
   /** Already translated; shown between the label and the box. */
   hint?: string;
   /** Already resolved by the caller, which owns validation timing. */
@@ -51,6 +52,7 @@ export function TextField({
   type = TEXT_FIELD_TYPE.TEXT,
   placeholder,
   required = true,
+  optional,
   hint,
   error,
   note,
@@ -77,7 +79,7 @@ export function TextField({
   );
 
   return (
-    <FieldFrame id={id} label={label} required={required} hideLabel={hideLabel} info={info} hint={hint} error={error} note={note} footer={footer}>
+    <FieldFrame id={id} label={label} required={required} optional={optional} hideLabel={hideLabel} info={info} hint={hint} error={error} note={note} footer={footer}>
       {multiline ? (
         <TextArea
           id={id}

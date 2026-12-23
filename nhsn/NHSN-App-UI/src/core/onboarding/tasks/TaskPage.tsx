@@ -1,15 +1,17 @@
 import {Fragment, useState, type ReactNode} from 'react';
-import {useQuery} from '@tanstack/react-query';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../api/ApiClientContext';
-import type {AutoSavedTaskKey, TaskValuesByKey} from '../../api/contracts';
+import type {AutoSavedTaskKey, OnboardingTaskDetail, OnboardingTaskState, TaskValuesByKey} from '../../api/contracts';
 import {Alert, Button, NHSNLoadingIndicator} from '../../fields';
-import {NEW_BUTTON_VARIANT, onboardingTaskQueryKey} from '../../shared/appConstants';
+import {ALERT_TONE, BUTTON_VARIANT, FACILITY_TASK, ONBOARDING_TASKS_QUERY_KEY, onboardingTaskQueryKey, UNSAVED_TASK_KEY} from '../../shared/appConstants';
+import {useStableCallback} from '../StepChrome';
 
 export interface TaskPageLoaded<K extends AutoSavedTaskKey> {
+  task: OnboardingTaskDetail<K>;
   initialValues: TaskValuesByKey[K];
   rowVersion: string | null;
-  /** Reads the task again and remounts the form on what the BFF holds now (after a conflict). */
+  onSaved: (tasks: OnboardingTaskState[]) => void;
   reload: () => Promise<void>;
 }
 
@@ -19,40 +21,46 @@ export interface TaskPageProps<K extends AutoSavedTaskKey> {
   children: (loaded: TaskPageLoaded<K>) => ReactNode;
 }
 
-/**
- * The one place an auto-saved task screen loads its task. Mounts the screen's form only after the
- * GET has resolved, so `useTaskForm` and `useTaskAutosave` always start from the BFF's values and RowVersion.
- */
+/** Mounts the screen only after a fresh read, so it never starts from a stale cached RowVersion. */
 export function TaskPage<K extends AutoSavedTaskKey>({task, children}: TaskPageProps<K>) {
-  const {t} = useTranslation('onboarding');
+  const {t} = useTranslation(['onboarding', 'common']);
   const api = useApiClient();
+  const queryClient = useQueryClient();
   const [reloads, setReloads] = useState(0);
   const query = useQuery({
     queryKey: onboardingTaskQueryKey(task),
     queryFn: () => api.getOnboardingTask(task),
-    gcTime: 0,
+    refetchOnMount: 'always',
     refetchOnWindowFocus: false
   });
 
-  if (query.isPending) {
+  if (!query.isFetchedAfterMount) {
     return <NHSNLoadingIndicator />;
   }
-  if (query.isError) {
+  if (query.isError || query.data === undefined) {
     return (
       <div className="nhsn-link__panel">
-        <Alert tone="danger" title={t('tasks.loadFailed')}>
-          <Button label={t('tasks.retry')} variant={NEW_BUTTON_VARIANT.SECONDARY} iconRight={null} onClick={() => void query.refetch()} />
+        <Alert tone={ALERT_TONE.DANGER} title={t('tasks.page.loadFailed')}>
+          <Button
+            label={t('common:actions.reload')}
+            variant={BUTTON_VARIANT.SECONDARY}
+            iconRight={null}
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          />
         </Alert>
       </div>
     );
   }
 
-  const {values, rowVersion} = query.data;
+  const loaded = query.data;
   return (
-    <Fragment key={`${rowVersion ?? 'new'}:${reloads}`}>
+    <Fragment key={`${loaded.rowVersion ?? UNSAVED_TASK_KEY}:${reloads}`}>
       {children({
-        initialValues: values as TaskValuesByKey[K],
-        rowVersion,
+        task: loaded,
+        initialValues: loaded.values as TaskValuesByKey[K],
+        rowVersion: loaded.rowVersion,
+        onSaved: tasks => queryClient.setQueryData(ONBOARDING_TASKS_QUERY_KEY, tasks),
         reload: async () => {
           await query.refetch();
           setReloads(count => count + 1);
@@ -60,4 +68,26 @@ export function TaskPage<K extends AutoSavedTaskKey>({task, children}: TaskPageP
       })}
     </Fragment>
   );
+}
+
+export function useFacilityTimeZone(): string | undefined {
+  const api = useApiClient();
+  const facility = useQuery({
+    queryKey: onboardingTaskQueryKey(FACILITY_TASK),
+    queryFn: () => api.getOnboardingTask(FACILITY_TASK),
+    refetchOnMount: 'always'
+  });
+  return facility.data?.values.timeZone;
+}
+
+/** For Undo after the screen has closed; reads first to get the current RowVersion. */
+export function useRevertTask<K extends AutoSavedTaskKey>(task: K) {
+  const api = useApiClient();
+  const queryClient = useQueryClient();
+
+  return useStableCallback(async (previous: Partial<TaskValuesByKey[K]>): Promise<void> => {
+    const current = await api.getOnboardingTask(task);
+    const saved = await api.saveOnboardingTask(task, {...(current.values as TaskValuesByKey[K]), ...previous}, current.rowVersion);
+    queryClient.setQueryData(ONBOARDING_TASKS_QUERY_KEY, saved.tasks);
+  });
 }

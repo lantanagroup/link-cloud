@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ApiClient } from "./api/ApiClient";
 import { ApiClientProvider } from "./api/ApiClientContext";
-import { NotificationProvider } from "./notifications/NotificationProvider";
 import { NHSNLink, type NHSNLinkProps } from "./NHSNLink";
 
 export interface AppRootProps extends NHSNLinkProps {
@@ -23,9 +22,7 @@ export function AppRoot({ client, ...props }: AppRootProps) {
   return (
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={client}>
-        <NotificationProvider>
-          <NHSNLink {...props} />
-        </NotificationProvider>
+        <NHSNLink {...props} />
       </ApiClientProvider>
     </QueryClientProvider>
   );

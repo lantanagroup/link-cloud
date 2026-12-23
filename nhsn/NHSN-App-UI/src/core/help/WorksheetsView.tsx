@@ -1,7 +1,7 @@
 import {useId} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Button} from '../fields';
-import {I18N_NS_ONBOARDING, NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT} from '../shared/appConstants';
+import {I18N_NS_ONBOARDING, BUTTON_SIZE, BUTTON_VARIANT} from '../shared/appConstants';
 import {HELP_TEXT, WORKBOOK_DOWNLOADS, WORKBOOK_STEPS, WORKBOOK_TABS} from './constants';
 
 /**
@@ -43,8 +43,8 @@ export function WorksheetsView() {
           <div key={key}>
             <Button
               label={t(HELP_TEXT.worksheetsDownload(key))}
-              variant={NEW_BUTTON_VARIANT.SECONDARY}
-              size={NEW_BUTTON_SIZE.SM}
+              variant={BUTTON_VARIANT.SECONDARY}
+              size={BUTTON_SIZE.SM}
               iconLeft="download"
               iconRight={null}
               disabled

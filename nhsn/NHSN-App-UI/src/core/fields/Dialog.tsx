@@ -3,8 +3,8 @@ import type {KeyboardEvent, ReactNode} from 'react';
 import {Button} from './Button';
 import type {DialogPlacement} from '../shared/appConstants';
 import {
-  NEW_BUTTON_SIZE,
-  NEW_BUTTON_VARIANT,
+  BUTTON_SIZE,
+  BUTTON_VARIANT,
   DIALOG_PLACEMENT,
   DIALOG_FOCUSABLE,
   DIALOG_PLACEMENT_CLASS,
@@ -98,8 +98,8 @@ export function Dialog({
           </h2>
           <Button
             label={closeLabel}
-            variant={NEW_BUTTON_VARIANT.TERTIARY}
-            size={NEW_BUTTON_SIZE.SM}
+            variant={BUTTON_VARIANT.TERTIARY}
+            size={BUTTON_SIZE.SM}
             iconLeft={ICON_NAME.CLOSE}
             iconRight={null}
             onClick={onClose}

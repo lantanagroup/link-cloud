@@ -1,7 +1,7 @@
 import {useTranslation} from 'react-i18next';
 import {Button, Dialog} from '../../../fields';
 import {ExpertList} from '../../../help';
-import {ICON_NAME, NEW_BUTTON_VARIANT} from '../../../shared/appConstants';
+import {ICON_NAME, BUTTON_VARIANT} from '../../../shared/appConstants';
 import {LEARN_CONTENT} from './constants';
 import type {LearnTopic} from './types';
 
@@ -30,7 +30,7 @@ export function LearnMoreDialog({topic, onClose, onMoreHelp}: LearnMoreDialogPro
       footer={
         <>
           <Button
-            variant={NEW_BUTTON_VARIANT.TERTIARY}
+            variant={BUTTON_VARIANT.TERTIARY}
             iconLeft={ICON_NAME.HELP}
             iconRight={null}
             label={t('dashboard.learn.moreHelp')}

@@ -8,7 +8,7 @@ import {useHelp} from '../../../help';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {NAVIGATION_OUTCOME, ROUTE_ID} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
-import {ARIA_HAS_POPUP, CHIP_TONE, ICON_NAME, NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT, ONBOARDING_TASKS_QUERY_KEY} from '../../../shared/appConstants';
+import {ARIA_HAS_POPUP, CHIP_TONE, ICON_NAME, BUTTON_SIZE, BUTTON_VARIANT, ONBOARDING_TASKS_QUERY_KEY} from '../../../shared/appConstants';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
 import {hasFormatErrors, isCheckComplete} from '../../tasks/taskCheck';
 import {useTaskForm} from '../../tasks/useTaskForm';
@@ -189,8 +189,8 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
                 <p className="nhsn-link__facility-learn">
                   <Button
                     label={`${t('facilityDetails.learnMorePrefix')} ${t('facilityDetails.learnMoreExperts')}`}
-                    variant={NEW_BUTTON_VARIANT.TERTIARY}
-                    size={NEW_BUTTON_SIZE.SM}
+                    variant={BUTTON_VARIANT.TERTIARY}
+                    size={BUTTON_SIZE.SM}
                     iconLeft={ICON_NAME.INFO}
                     iconRight={null}
                     ariaHasPopup={ARIA_HAS_POPUP.DIALOG}
@@ -199,16 +199,18 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
                 </p>
               </>
             )
-          }}>
-          <span className="nhsn-link__facility-who">
-            <Chip tone={CHIP_TONE.NEUTRAL} icon={ICON_NAME.USER} iconSize={WHO_ICON_SIZE} label={t('facilityDetails.supportYou')} />
-          </span>
-        </PageHeader>
+          }}
+          experts={
+            <span className="nhsn-link__facility-who">
+              <Chip tone={CHIP_TONE.NEUTRAL} icon={ICON_NAME.USER} iconSize={WHO_ICON_SIZE} label={t('facilityDetails.supportYou')} />
+            </span>
+          }
+        />
 
         {stuck && (
           <Alert tone="warning" title={t(AUTOSAVE_STATUS_LABEL_KEYS[kind])}>
             {kind === AUTOSAVE_STATUS.conflict && (
-              <Button label={t('tasks.autosave.reload')} variant={NEW_BUTTON_VARIANT.SECONDARY} iconRight={null} onClick={onReload} />
+              <Button label={t('tasks.autosave.reload')} variant={BUTTON_VARIANT.SECONDARY} iconRight={null} onClick={onReload} />
             )}
           </Alert>
         )}
@@ -237,8 +239,8 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
             >
               <Button
                 label={t('facilityDetails.editing.undo')}
-                variant={NEW_BUTTON_VARIANT.SECONDARY}
-                size={NEW_BUTTON_SIZE.SM}
+                variant={BUTTON_VARIANT.SECONDARY}
+                size={BUTTON_SIZE.SM}
                 iconLeft={ICON_NAME.REFRESH}
                 iconRight={null}
                 onClick={undoEdits}
@@ -283,7 +285,7 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
             <Alert tone="warning" title={t('facility.dmrp.unavailableTitle')}>
               <Button
                 label={t('facility.dmrp.retry')}
-                variant={NEW_BUTTON_VARIANT.SECONDARY}
+                variant={BUTTON_VARIANT.SECONDARY}
                 iconRight={null}
                 onClick={() => void plan.refetch()}
               />
@@ -311,8 +313,8 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
               </span>
               <Button
                 label={t('facilityDetails.withdraw')}
-                variant={NEW_BUTTON_VARIANT.SECONDARY}
-                size={NEW_BUTTON_SIZE.SM}
+                variant={BUTTON_VARIANT.SECONDARY}
+                size={BUTTON_SIZE.SM}
                 iconLeft={ICON_NAME.REFRESH}
                 iconRight={null}
                 onClick={() => setAcknowledged(false)}
@@ -322,7 +324,7 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
             <div className="nhsn-link__facility-actions">
               <Button
                 label={t('facilityDetails.approve')}
-                variant={NEW_BUTTON_VARIANT.SECONDARY}
+                variant={BUTTON_VARIANT.SECONDARY}
                 iconLeft={ICON_NAME.CHECK}
                 iconRight={null}
                 disabled={!planShown}
@@ -330,8 +332,8 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
               />
               <Button
                 label={t('facility.dmrp.inaccurateQuestion')}
-                variant={NEW_BUTTON_VARIANT.TERTIARY}
-                size={NEW_BUTTON_SIZE.SM}
+                variant={BUTTON_VARIANT.TERTIARY}
+                size={BUTTON_SIZE.SM}
                 iconLeft={ICON_NAME.HELP}
                 iconRight={null}
                 onClick={() => setHelpOpen(true)}
@@ -343,7 +345,7 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
         <div className="nhsn-link__facility-footer" aria-busy={kind === AUTOSAVE_STATUS.saving || undefined}>
           <Button
             label={t('facility.previous')}
-            variant={NEW_BUTTON_VARIANT.SECONDARY}
+            variant={BUTTON_VARIANT.SECONDARY}
             iconLeft={ICON_NAME.ARROW_LEFT}
             iconRight={null}
             disabled={navigating}
@@ -364,8 +366,8 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
               </span>
               <Button
                 label={t('facilityDetails.remaining.showMe')}
-                variant={NEW_BUTTON_VARIANT.TERTIARY}
-                size={NEW_BUTTON_SIZE.SM}
+                variant={BUTTON_VARIANT.TERTIARY}
+                size={BUTTON_SIZE.SM}
                 iconRight={null}
                 onClick={showMe}
               />

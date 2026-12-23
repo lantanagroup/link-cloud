@@ -134,6 +134,13 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         }
 
         var workflow = handler.CaptureWorkflowFields(evaluation, ReadWorkflow(row, facilityId, task));
+        if (evaluation.Values is ServerTaskValues server &&
+            workflow.ConnectionTest is { Url: { } testedUrl } test &&
+            testedUrl == server.FhirServerBaseUrl?.Trim())
+        {
+            workflow = workflow with { ConnectionTest = test with { DataHash = evaluation.DataHash } };
+        }
+
         var isComplete = evaluation.IsComplete && OnboardingTaskEvidence.IsCurrent(task, workflow, evaluation.DataHash);
 
         var plan = OnboardingTaskSave.Plan(row, rows, isComplete, evaluation.DataHash,
@@ -190,13 +197,11 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
 
         var result = await _facilityAdministrationService.TestFhirConnectionAsync(url, cancellationToken);
 
-        // Stored against the hash of the values actually tested: the auto-save that follows sends the
-        // same values, so it finds this evidence current; any later edit changes the hash and it
-        // stops counting.
+        // Stored with the tested URL, so the evidence stops counting once the URL changes.
         var now = DateTime.UtcNow;
         workflow = workflow with
         {
-            ConnectionTest = new ConnectionTestEvidence { Success = result.Success, DataHash = evaluation.DataHash, TestedOn = now }
+            ConnectionTest = new ConnectionTestEvidence { Success = result.Success, Url = url, DataHash = evaluation.DataHash, TestedOn = now }
         };
         _store.StageWorkflow(row, workflow, now);
 

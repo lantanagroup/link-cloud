@@ -39,6 +39,7 @@ export const icons = {
   minus: line('M5 12h14'),
   panel: line('M3 4h18v16H3zM9 4v16'),
   plus: line('M5 12h14M12 5v14'),
+  refresh: line('M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M8 16H3v5'),
   search: line('M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM21 21l-4.3-4.3'),
   upload: line('M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12'),
   user: line('M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8z'),
@@ -96,8 +97,7 @@ export const icons = {
         </g>
       </>
     )
-  },
-  refresh: line('M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5')
+  }
 } satisfies Record<string, IconShape>;
 
 export type IconName = keyof typeof icons;

@@ -31,8 +31,39 @@ describe('NumberStepper', () => {
     expect(onChange).toHaveBeenLastCalledWith(1);
   });
 
+  it.each(['-9', '12'])('passes on a typed %s instead of correcting it', async typed => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<NumberStepper {...LABELS} value="" min={1} max={8} onChange={onChange} />);
+    await user.type(screen.getByRole('spinbutton'), typed);
+    await user.keyboard('{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith(Number(typed));
+  });
+
+  it('brings an out-of-range value back into range from the buttons', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<NumberStepper {...LABELS} value={-9} min={1} max={8} onChange={onChange} />);
+    await user.click(screen.getByRole('button', {name: LABELS.increaseLabel}));
+    expect(onChange).toHaveBeenLastCalledWith(1);
+  });
+
+  it.each([
+    [1, '{ArrowDown}'],
+    [8, '{ArrowUp}']
+  ])('stops the arrow keys at the limit %d', async (value, key) => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<NumberStepper {...LABELS} value={value} min={1} max={8} onChange={onChange} />);
+    await user.click(screen.getByRole('spinbutton'));
+    await user.keyboard(key);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('names its box by the label', () => {
     render(<NumberStepper {...LABELS} value={4} min={1} max={8} onChange={vi.fn()} />);
-    expect(screen.getByRole('spinbutton', {name: LABELS.label})).toBeTruthy();
+    const box = screen.getByRole('spinbutton', {name: LABELS.label});
+    expect(box.getAttribute('aria-valuemin')).toBe('1');
+    expect(box.getAttribute('aria-valuemax')).toBe('8');
   });
 });

@@ -25,9 +25,7 @@ describe('PageHeader', () => {
 
   it('shows its children in the row of "What finishes this task", before the toggle', () => {
     render(
-      <PageHeader title="Facility Details" finish={{label: 'What finishes this task', content: <p>Done.</p>}}>
-        <span>You</span>
-      </PageHeader>
+      <PageHeader title="Facility Details" finish={{label: 'What finishes this task', content: <p>Done.</p>}} experts={<span>You</span>} />
     );
 
     const tag = screen.getByText('You');

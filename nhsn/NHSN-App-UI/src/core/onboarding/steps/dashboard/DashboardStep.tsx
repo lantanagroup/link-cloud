@@ -12,7 +12,7 @@ import {
   EXPERT_ICON,
   EXPERTS,
   ICON_NAME,
-  NEW_BUTTON_VARIANT,
+  BUTTON_VARIANT,
   TASK_KEY,
   TASK_STATUS,
   type SupportKind
@@ -102,7 +102,7 @@ export function DashboardStep({user}: DashboardStepProps) {
       if (tasks.isError && !tasks.isFetching) {
         return (
           <Alert tone={ALERT_TONE.DANGER} title={t('dashboard.loadFailed')}>
-            <Button variant={NEW_BUTTON_VARIANT.SECONDARY} iconRight={null} label={t('dashboard.retry')} onClick={() => void tasks.refetch()} />
+            <Button variant={BUTTON_VARIANT.SECONDARY} iconRight={null} label={t('dashboard.retry')} onClick={() => void tasks.refetch()} />
           </Alert>
         );
       }
@@ -133,7 +133,7 @@ export function DashboardStep({user}: DashboardStepProps) {
             </h2>
             <p className="nhsn-link__dashboard-next-text">{nextText(next, taskStatus(next, progress))}</p>
             <Button
-              variant={NEW_BUTTON_VARIANT.SECONDARY}
+              variant={BUTTON_VARIANT.SECONDARY}
               iconLeft={ICON_NAME.ARROW_RIGHT}
               iconRight={null}
               label={t('common:actions.continue')}

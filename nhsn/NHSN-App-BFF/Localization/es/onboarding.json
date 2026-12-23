@@ -174,8 +174,52 @@
     "page": {
       "loadFailed": "No se pudo cargar esta tarea.",
       "recheck": "Revise esta tarea de nuevo: {{task}} ha cambiado desde que se completó.",
-      "fixToContinue": "Corrija los campos resaltados para continuar.",
-      "notSaved": "Sus cambios aún no se han guardado. Inténtelo de nuevo o descártelos para continuar."
+      "notSaved": "Sus cambios aún no se han guardado. Inténtelo de nuevo o descártelos para continuar.",
+      "overline": "Paso {{step}} · {{title}}",
+      "remaining_one": "Falta {{count}} elemento obligatorio",
+      "remaining_other": "Faltan {{count}} elementos obligatorios",
+      "showMe": "Mostrarme",
+      "nextMissing": "Siguiente elemento faltante",
+      "edited": "Editado",
+      "backShort": "Volver",
+      "nextShort": "Siguiente",
+      "backToHome": "Volver al inicio",
+      "optional": "(opcional)",
+      "downloadWorksheet": "Descargar hoja de trabajo",
+      "uploadWorksheet": "Cargar hoja de trabajo"
+    },
+    "status": {
+      "notStarted": "Sin empezar",
+      "editing": "Editando",
+      "errorsToFix_one": "{{count}} error por corregir",
+      "errorsToFix_other": "{{count}} errores por corregir"
+    },
+    "finish": {
+      "label": "Qué completa esta tarea",
+      "doneWhen": "Se completa cuando",
+      "whoCanHelp": "Quién puede ayudar",
+      "learnMore": "Más información: cómo identificar y trabajar con sus expertos"
+    },
+    "experts": {
+      "title": "Cómo identificar y trabajar con sus expertos",
+      "intro": "La incorporación necesita a unas pocas personas para tareas breves. Los iconos de cada tarea muestran quién suele ayudar.",
+      "it": {"name": "Personal técnico de TI/EHR", "work": "la URL base del servidor FHIR, la autenticación, los seis ID de lista FHIR, los ID de organización y los identificadores de pacientes."},
+      "mapping": {"name": "Analista de mapeo de EHR", "work": "sus códigos de ubicación (para HSLOC) y los códigos de Encounter.type."},
+      "clinical": {"name": "Analista clínico o de calidad de datos", "work": "elegir pacientes de prueba y juzgar si el informe es exacto."},
+      "outro": "Envíe a cada persona la hoja de trabajo de su tarea. Cuando se la devuelva, cárguela en esa tarea y revise cada valor antes de aplicarlo.",
+      "moreInHelp": "Más en Ayuda",
+      "gotIt": "Entendido"
+    },
+    "edit": {
+      "title": "Está editando una tarea completada",
+      "body": "Sus cambios se guardan mientras escribe. Las tareas que dependen de esta se bloquean en cuanto queda incompleta. Las nuevas comprobaciones empiezan cuando sale de esta tarea.",
+      "incomplete_one": "Con estos cambios, esta tarea no está completa (falta {{count}} elemento obligatorio). Estas tareas están bloqueadas hasta que lo esté:",
+      "incomplete_other": "Con estos cambios, esta tarea no está completa (faltan {{count}} elementos obligatorios). Estas tareas están bloqueadas hasta que lo esté:",
+      "incompleteAction": "Con estos cambios, esta tarea no está completa ({{action}}). Estas tareas están bloqueadas hasta que lo esté:",
+      "noneAffected": "No afecta a ninguna otra tarea.",
+      "blocked": "Bloqueada",
+      "blockedWhy": "Bloqueada hasta que esta tarea vuelva a estar completa. Sus datos se conservan.",
+      "undo": "Deshacer mis cambios"
     }
   },
   "facilityDetails": {
@@ -801,7 +845,6 @@
   },
   "server": {
     "title": "Configurar la conexión del servidor",
-    "intro": "NHSNLink se conecta al sistema de historia clínica electrónica (HCE) de su centro mediante interfaces de programación de aplicaciones basadas en un estándar llamado <fhir>FHIR (Fast Healthcare Interoperability Resources)</fhir>. Esto permite obtener de forma segura la información necesaria para los informes. Algunos de los detalles requeridos aquí son técnicos, como la dirección del servidor y la configuración de autenticación, por lo que necesitará ayuda de su departamento de TI o del soporte del proveedor de HCE para completar este paso.",
     "fhirLinkLabel": "Más información sobre FHIR",
     "recommendedSupport": "Apoyo recomendado",
     "supportIt": "Personal técnico de TI/HCE",
@@ -816,7 +859,7 @@
     },
     "info": {
       "title": "Información del servidor FHIR",
-      "body": "A continuación se muestran los ajustes de configuración que NHSNLink necesita para establecer conectividad con el servidor FHIR de su centro. Cargue la hoja de trabajo completada por su departamento de TI para rellenar estos campos o ingrese la información manualmente."
+      "body": "La dirección que NHSNLink usa para conectarse al servidor FHIR de su centro."
     },
     "upload": {
       "title": "Autocompletar información",
@@ -835,39 +878,58 @@
     },
     "url": {
       "label": "URL base del servidor FHIR",
-      "info": "La URL base del extremo FHIR R4 de su HCE",
-      "placeholder": "https://"
+      "info": "Suele terminar en una versión, como /R4. Si no la tiene, su equipo de EHR o el administrador de FHIR se la puede facilitar.",
+      "placeholder": "https://fhir.example-hospital.test/R4",
+      "hint": "La dirección raíz del servidor FHIR de su EHR. No termina en /Patient ni en /metadata."
     },
     "acquisition": {
       "title": "Ajustes de adquisición",
-      "info": "Cómo NHSNLink obtiene datos de su servidor FHIR: cuántas solicitudes se ejecutan a la vez, con qué frecuencia se reintenta una solicitud fallida y la ventana diaria en la que pueden realizarse las extracciones.",
-      "hint": "La ventana de extracción es opcional. Si establece una hora de extracción, establezca ambas, y la mínima debe ser anterior a la máxima.",
+      "info": "Los valores recomendados sirven para la mayoría de los centros. Cámbielos solo si su equipo de EHR se lo pide.",
+      "hint": "Limite la obtención de datos a un intervalo diario en la hora del centro. Indique ambas horas o ninguna; la mínima debe ser anterior a la máxima.",
       "maxConc": "Máximo de solicitudes simultáneas",
       "maxRetries": "Máximo de reintentos",
-      "minPull": "Hora mínima de extracción (hh:mm, formato de 24 horas)",
-      "maxPull": "Hora máxima de extracción (hh:mm, formato de 24 horas)",
-      "pullPlaceholder": "hh:mm"
+      "minPull": "Hora mínima de obtención de datos (24 horas)",
+      "maxPull": "Hora máxima de obtención de datos (24 horas)",
+      "pullPlaceholder": "hh:mm",
+      "window": {
+        "set": "NHSNLink obtendrá los datos todos los días entre las <b>{{start}}</b> y las <b>{{end}}</b>, hora del centro.",
+        "setInZone": "NHSNLink obtendrá los datos todos los días entre las <b>{{start}}</b> y las <b>{{end}}</b>, hora de {{timeZone}}.",
+        "none": "Sin intervalo: NHSNLink puede obtener datos a cualquier hora del día.",
+        "partial": "Indique ambas horas para definir el intervalo diario."
+      },
+      "body": "Cuánta carga pone NHSNLink en su servidor y cuándo obtiene los datos.",
+      "maxConcInfo": "Cuántas solicitudes envía NHSNLink a su servidor al mismo tiempo. Número entero de {{min}} a {{max}}.",
+      "maxRetriesInfo": "Cuántas veces NHSNLink reintenta una solicitud que falla. Número entero de {{min}} a {{max}}.",
+      "recommended": "Recomendado: {{value}}",
+      "pullTitle": "Hora de obtención de datos"
     },
     "lag": {
       "title": "Duración del retraso en la adquisición de recursos del paciente",
       "limit": "(hasta 60 días)",
-      "info": "Cuánto tiempo después de un evento del paciente espera NHSNLink antes de obtener los recursos del paciente.",
+      "info": "Cuánto espera NHSNLink después de un evento antes de obtener los datos del paciente.",
       "days": "Días",
       "hours": "Horas",
-      "minutes": "Minutos"
+      "minutes": "Minutos",
+      "tooltip": "La espera da tiempo al EHR para terminar de registrar el ingreso o el alta antes de que NHSNLink lo lea.",
+      "zeroWarning": "Un retraso de cero puede extraer datos antes de que estén completos."
     },
     "decrease": "Disminuir {{field}}",
     "increase": "Aumentar {{field}}",
     "test": {
       "title": "Probar conexión",
-      "body": "Seleccione \"Probar conexión\" para comprobar que NHSNLink puede conectarse al sistema de HCE. Su departamento de TI debe completar la autenticación en la HCE para que la conexión sea exitosa.",
+      "body": "Compruebe que NHSNLink puede conectarse a su EHR. La autenticación en el EHR debe estar completada para que la prueba sea correcta.",
       "auth": "TI ha completado la autenticación",
       "action": "Probar conexión",
       "testing": "Probando la conexión…",
-      "failed": "Conexión fallida",
+      "cancel": "Cancelar prueba",
+      "cancelled": "Prueba cancelada",
+      "cancelledBody": "No se cambió nada. Vuelva a ejecutarla cuando esté listo.",
+      "cancelledToast": "Prueba cancelada. No se cambió nada.",
+      "passedToast": "Prueba de conexión superada.",
+      "failedToast": "La prueba de conexión falló.",
+      "retestCancelledToast": "Nueva prueba cancelada. La prueba anterior correcta sigue siendo válida.",
+      "failed": "Conexión no correcta",
       "success": "Conexión exitosa",
-      "hintFix": "Corrija los campos resaltados para probar la conexión.",
-      "hintMissing": "Complete los campos obligatorios y confirme que TI ha completado la autenticación para probar la conexión.",
       "troubleshootTitle": "Información de solución de problemas",
       "troubleshootBody": "El intento de conexión con el servidor no tuvo éxito. Comuníquese con TI para confirmar que la autorización está completa en la HCE o para solucionar el problema. Descargue los mensajes de error para compartirlos con el administrador de su sistema de HCE.",
       "invalidUrl": "NHSNLink no pudo usar esta URL base. Verifíquela con TI e inténtelo de nuevo.",
@@ -880,36 +942,70 @@
         "outcome": "Resultado: conexión fallida",
         "detail": "Detalles: {{detail}}",
         "noDetail": "Detalles: el servidor no devolvió ninguno"
-      }
+      },
+      "testedAt": "Probada {{time}}.",
+      "info": "La prueba usa la dirección del servidor y la configuración anteriores. Si falla, el resultado explica el motivo.",
+      "hintMissing_one": "Complete {{count}} elemento obligatorio para hacer la prueba.",
+      "hintMissing_other": "Complete {{count}} elementos obligatorios para hacer la prueba.",
+      "again": "Volver a probar la conexión",
+      "recheck": {
+        "url": "Volver a comprobar: la URL del servidor cambió desde la última prueba",
+        "settings": "Volver a comprobar: la configuración de conexión cambió desde la última prueba"
+      },
+      "recheckBody": "Vuelva a probar la conexión. Hasta que la prueba sea correcta, las tareas del paso 2 seguirán bloqueadas."
     },
     "errors": {
-      "urlRequired": "Ingrese la URL base del servidor FHIR.",
-      "urlInvalid": "Ingrese una URL con formato correcto, p. ej., https://fhir.example.org/api/FHIR/R4",
-      "maxConcRequired": "Ingrese un número del 1 al 8.",
-      "maxConcInvalid": "Debe ser un número entero del 1 al 8.",
-      "maxRetriesInvalid": "Debe ser un número entero del 0 al 10.",
+      "urlRequired": "Ingrese la URL base del servidor FHIR. Comienza con https://.",
+      "urlInsecure": "Esta dirección comienza con http://. NHSNLink necesita una dirección segura que comience con https://.",
+      "urlInvalid": "Ingrese una dirección web completa, por ejemplo https://fhir.example-hospital.test/R4.",
+      "urlServerPage": "Esta dirección apunta a una página dentro del servidor. Quite todo desde /Patient, /metadata o similar para que termine en la raíz del servidor.",
+      "maxConcRequired": "Ingrese cuántas solicitudes puede enviar NHSNLink a la vez.",
+      "maxConcInvalid": "Ingrese un número entero del {{min}} al {{max}}.",
+      "maxRetriesInvalid": "Ingrese un número entero del {{min}} al {{max}}, o déjelo en blanco.",
       "minPullInvalid": "Use formato de 24 horas, hh:mm (p. ej., 01:00).",
       "maxPullInvalid": "Use formato de 24 horas, hh:mm (p. ej., 05:00).",
-      "minPullRequired": "Obligatorio cuando se establece la hora máxima de extracción.",
-      "maxPullRequired": "Obligatorio cuando se establece la hora mínima de extracción.",
-      "maxPullOrder": "Debe ser posterior a la hora mínima de extracción.",
-      "lagRequired": "Obligatorio.",
-      "lagDInvalid": "Los días deben estar entre 0 y 60.",
-      "lagHInvalid": "Las horas deben estar entre 0 y 23.",
-      "lagMInvalid": "Los minutos deben estar entre 0 y 59.",
-      "lagTooLong": "La duración del retraso no puede superar los 60 días.",
+      "minPullRequired": "Estableció una hora máxima de extracción, así que establezca también la mínima.",
+      "maxPullRequired": "Estableció una hora mínima de extracción, así que establezca también la máxima.",
+      "maxPullOrder": "La mínima debe ser anterior a la máxima.",
+      "lagDaysRequired": "Ingrese los días. Use 0 si no hay.",
+      "lagHoursRequired": "Ingrese las horas. Use 0 si no hay.",
+      "lagMinutesRequired": "Ingrese los minutos. Use 0 si no hay.",
+      "lagDaysInvalid": "Ingrese un número entero.",
+      "lagPartInvalid": "Ingrese un número entero del {{min}} al {{max}}.",
+      "lagTooLong": "El retraso puede ser de hasta 60 días.",
       "authRequired": "Confirme que TI ha completado la autenticación."
     },
     "fixBeforeLeaving": "Corrija los campos resaltados antes de salir.",
     "previous": "Anterior",
-    "next": "Siguiente: Panel - Comenzar el Paso 2",
-    "nextHint": "Disponible tras una prueba de conexión exitosa. Sus entradas están guardadas; use la navegación superior para volver al panel.",
+    "next": "Siguiente: Asignar códigos de ubicación (HSLOC)",
     "saved": {
       "complete": "Tarea completa",
       "draft": "Borrador guardado"
     },
     "saveFailed": "No se pudieron guardar sus cambios",
     "retry": "Reintentar",
-    "dismiss": "Descartar"
+    "dismiss": "Descartar",
+    "moreAbout": "Más información sobre {{field}}",
+    "lead": "Conecte NHSNLink al servidor FHIR de su EHR y luego pruebe la conexión.",
+    "finish": {
+      "done": "La URL base del servidor FHIR y la configuración de adquisición son válidas y la conexión es correcta.",
+      "help": "Si no tiene la dirección del servidor, su equipo de EHR se la puede facilitar."
+    },
+    "edit": {
+      "runTest": "ejecute la prueba de conexión"
+    },
+    "leaveToast": {
+      "saved": "{{task}} se guardó.",
+      "savedIncomplete": "{{task}} se guardó, pero no está completa.",
+      "locked_one": "{{count}} tarea está bloqueada hasta que lo esté.",
+      "locked_other": "{{count}} tareas están bloqueadas hasta que lo esté.",
+      "undo": "Deshacer",
+      "undone": "Cambios deshechos. Todo está como antes."
+    },
+    "footer": {
+      "runTest": "Ejecute la prueba de conexión",
+      "runTestToast": "Ejecute la prueba de conexión para completar esta tarea.",
+      "complete": "Conexión probada. Tarea completa"
+    }
   }
 }

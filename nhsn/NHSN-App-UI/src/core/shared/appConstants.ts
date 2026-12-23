@@ -100,6 +100,23 @@ export function onboardingTaskQueryKey(task: AutoSavedTaskKey) {
   return [QUERY_KEYS.ONBOARDING_TASK, task] as const;
 }
 
+export const TASK_ACTION_ROUTE = {SERVER_TEST_CONNECTION: '/onboarding/tasks/server/test-connection'} as const;
+
+export const IF_MATCH_HEADER = 'If-Match';
+
+/** Remount key before the first save, when there is no RowVersion. */
+export const UNSAVED_TASK_KEY = 'new';
+
+export const SHOW_ISSUE_SCROLL: ScrollIntoViewOptions = {block: 'center', behavior: 'smooth'};
+
+/** Kendo marks some controls only with `.k-invalid` on a wrapper. */
+export const INVALID_FIELD_SELECTOR = '.k-invalid, [aria-invalid="true"]:not(.k-invalid *)';
+export const TASK_SUMMARY_SELECTOR = '[data-task-summary]';
+
+export const ONBOARDING_TASK_KEYS: readonly OnboardingTaskKey[] = [
+  'Facility', 'Server', 'Hsloc', 'Encounter', 'Poi', 'Identity', 'Mrn', 'Test', 'Status'
+];
+
 export const VENDOR_RESET_TASKS: readonly OnboardingTaskKey[] = ['Poi', 'Mrn', 'Test', 'Status'];
 
 export const VENDOR_CHANGE_QUERY_KEYS: readonly (readonly string[])[] = [
@@ -193,9 +210,9 @@ export const SUPPORT_KIND = {
 
 export const BUTTON_KIND = {TEXT: 'text', ICON: 'icon', TASK: 'task'} as const;
 
-export const NEW_BUTTON_SIZE = {MD: 'md', SM: 'sm'} as const;
+export const BUTTON_SIZE = {MD: 'md', SM: 'sm'} as const;
 
-export const NEW_BUTTON_VARIANT = {PRIMARY: 'primary', SECONDARY: 'secondary', TERTIARY: 'tertiary'} as const;
+export const BUTTON_VARIANT = {PRIMARY: 'primary', SECONDARY: 'secondary', TERTIARY: 'tertiary', LINK: 'link'} as const;
 
 /** `aria-haspopup` values; the Help drawer is a dialog. */
 export const ARIA_HAS_POPUP = {DIALOG: 'dialog'} as const;
@@ -236,6 +253,10 @@ export const TASK_DISPLAY_STATUS = {
   NEEDS_ATTENTION: 'NeedsAttention'
 } as const satisfies Record<string, TaskDisplayStatus>;
 
+export const TASK_COMPLETE = TASK_DISPLAY_STATUS.COMPLETE;
+
+export const TASK_IN_PROGRESS = TASK_DISPLAY_STATUS.IN_PROGRESS;
+
 /** The design's six task states, shared by Chip, StepCard and TaskRail. ERRORS is a started task with errors to fix. */
 export const TASK_STATUS = {
   NONE: 'none',
@@ -271,7 +292,8 @@ export const CHIP_TONE = {
   LOCKED: 'locked',
   INFO: 'info',
   /** No pill: an icon and label in running text, such as the Welcome screen's expert legend. */
-  PLAIN: 'plain'
+  PLAIN: 'plain',
+  EXPERT: 'expert'
 } as const;
 
 /** The `--nhsn-viz-*` colours a Donut segment can take. */
@@ -285,17 +307,21 @@ export const VIZ_TONE = {
   MEDICATION: 'medication'
 } as const;
 
+export const FACILITY_TASK = 'Facility' as const;
+export const SERVER_TASK = 'Server' as const;
+
 // ---- Internals of the shared components in `fields` (class maps, icon sizes, id suffixes). Screens do not use these. ----
 
 export const BUTTON_VARIANT_CLASS: Record<ButtonVariant, string> = {
-  [NEW_BUTTON_VARIANT.PRIMARY]: 'nhsn-link__ds-button--primary',
-  [NEW_BUTTON_VARIANT.SECONDARY]: 'nhsn-link__ds-button--secondary',
-  [NEW_BUTTON_VARIANT.TERTIARY]: 'nhsn-link__ds-button--tertiary'
+  [BUTTON_VARIANT.PRIMARY]: 'nhsn-link__ds-button--primary',
+  [BUTTON_VARIANT.SECONDARY]: 'nhsn-link__ds-button--secondary',
+  [BUTTON_VARIANT.TERTIARY]: 'nhsn-link__ds-button--tertiary',
+  [BUTTON_VARIANT.LINK]: 'nhsn-link__ds-button--link'
 };
 
 export const BUTTON_SIZE_CLASS: Record<ButtonSize, string> = {
-  [NEW_BUTTON_SIZE.MD]: '',
-  [NEW_BUTTON_SIZE.SM]: ' nhsn-link__ds-button--sm'
+  [BUTTON_SIZE.MD]: '',
+  [BUTTON_SIZE.SM]: ' nhsn-link__ds-button--sm'
 };
 
 export const ICON_NAME = {
@@ -305,6 +331,11 @@ export const ICON_NAME = {
   BUILDING: 'building',
   CHECK: 'check',
   CIRCLE: 'circle',
+  CLOCK: 'clock',
+  EDIT: 'edit',
+  EXPERT_IT_EHR: 'expertItEhr',
+  EXPERT_MAPPING: 'expertMapping',
+  EXPERT_QUALITY: 'expertQuality',
   CLOSE: 'close',
   DOWNLOAD: 'download',
   FILE: 'file',
@@ -327,6 +358,11 @@ export const ICON_NAME = {
 export const BUTTON_ICON_SIZE = 18;
 
 export const LINK_ICON_SIZE = 16;
+
+export const FINISH_ICON_SIZE = 14;
+
+export const LINK_VARIANT = {CHIP: 'chip', INLINE: 'inline'} as const;
+export type LinkVariant = (typeof LINK_VARIANT)[keyof typeof LINK_VARIANT];
 
 export const DIALOG_PLACEMENT_CLASS: Record<DialogPlacement, string> = {
   [DIALOG_PLACEMENT.CENTER]: '',
@@ -398,7 +434,7 @@ export const TOAST_TONE_ICON: Record<ToastTone, IconName> = {
   [TOAST_TONE.SAVING]: ICON_NAME.LOADER
 };
 
-export const TOOLTIP_ICON_SIZE = 18;
+export const TOOLTIP_ICON_SIZE = 14;
 
 /** An icon drawn inside a text box, such as the search glass. */
 export const INPUT_ICON_SIZE = 18;
@@ -446,7 +482,8 @@ export const CHIP_TONE_CLASS: Record<ChipTone, string> = {
   [CHIP_TONE.DANGER]: 'nhsn-link__ds-chip--danger',
   [CHIP_TONE.LOCKED]: 'nhsn-link__ds-chip--locked',
   [CHIP_TONE.INFO]: 'nhsn-link__ds-chip--info',
-  [CHIP_TONE.PLAIN]: 'nhsn-link__ds-chip--plain'
+  [CHIP_TONE.PLAIN]: 'nhsn-link__ds-chip--plain',
+  [CHIP_TONE.EXPERT]: 'nhsn-link__ds-chip--expert'
 };
 
 export const TASK_STATUS_CHIP_TONE: Record<TaskStatus, ChipTone> = {
@@ -516,8 +553,8 @@ type ValueOf<T> = T[keyof T];
 export type TaskStatus = ValueOf<typeof TASK_STATUS>;
 export type AlertTone = ValueOf<typeof ALERT_TONE>;
 export type ButtonKind = ValueOf<typeof BUTTON_KIND>;
-export type ButtonSize = ValueOf<typeof NEW_BUTTON_SIZE>;
-export type ButtonVariant = ValueOf<typeof NEW_BUTTON_VARIANT>;
+export type ButtonSize = ValueOf<typeof BUTTON_SIZE>;
+export type ButtonVariant = ValueOf<typeof BUTTON_VARIANT>;
 export type DialogPlacement = ValueOf<typeof DIALOG_PLACEMENT>;
 export type FieldNoteTone = ValueOf<typeof FIELD_NOTE_TONE>;
 export type TextFieldType = ValueOf<typeof TEXT_FIELD_TYPE>;

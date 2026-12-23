@@ -7,7 +7,7 @@ import {ROUTE_ID, ROUTE_KIND} from '../../routing/constants';
 import {RouteLink} from '../../routing/Link';
 import {getRoute} from '../../routing/routes';
 import {useRouter} from '../../routing/RouterProvider';
-import {ICON_NAME, NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT} from '../../shared/appConstants';
+import {ICON_NAME, BUTTON_SIZE, BUTTON_VARIANT} from '../../shared/appConstants';
 import {useSaveStatus} from '../SaveStatusContext';
 import {SAVED_TIME_FORMAT} from './constants';
 import {EhrDialog} from './EhrDialog';
@@ -57,7 +57,7 @@ export function OnboardingHeader({user}: OnboardingHeaderProps) {
             {ehr && (
               <RouteLink
                 to={{id: ROUTE_ID.SUMMARY}}
-                className={buttonClassName(NEW_BUTTON_VARIANT.TERTIARY, NEW_BUTTON_SIZE.SM)}
+                className={buttonClassName(BUTTON_VARIANT.TERTIARY, BUTTON_SIZE.SM)}
                 ariaLabel={t('appHeader.summaryLabel')}>
                 <ButtonContent label={t('appHeader.summary')} iconLeft={ICON_NAME.LIST} iconRight={null} />
               </RouteLink>

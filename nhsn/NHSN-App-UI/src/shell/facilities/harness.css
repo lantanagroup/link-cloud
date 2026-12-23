@@ -13,8 +13,12 @@ body {
   grid-template-columns: 3rem minmax(0, 1fr);
 }
 
+/* Keeps the rail full height while a long page scrolls. */
 .shell__sidebar {
-  position: relative;
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: 100vh;
   background: linear-gradient(180deg, #063f78, #0b5cab);
   color: var(--kendo-color-on-inverse, #ffffff);
   padding: 1.25rem;

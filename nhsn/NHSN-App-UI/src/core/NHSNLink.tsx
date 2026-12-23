@@ -1,5 +1,6 @@
 import React, {useEffect, useMemo} from 'react';
 // Global styles (tokens, shared components) first, so screen stylesheets imported below win at equal specificity.
+import {NotificationProvider} from './notifications/NotificationProvider';
 import './nhsn-tokens.css';
 import './NHSNLink.css';
 import {useQuery} from '@tanstack/react-query';
@@ -9,13 +10,16 @@ import type {UserInfoResponse} from './api/contracts';
 import {ConfigurationScreen} from './ConfigurationScreen';
 import {NHSNLoadingIndicator} from './fields';
 import {Home} from './Home';
+import {HelpProvider, useHelp} from './help';
 import {FacilityInfoScreen} from './onboarding/steps/facility-info/FacilityInfoScreen';
-import {HelpProvider} from './help';
 import {setAppLocale} from './localization/i18n';
 import {OnboardingHeader} from './onboarding/header/OnboardingHeader';
 import {SaveStatusProvider} from './onboarding/SaveStatusContext';
 import {DashboardStep} from './onboarding/steps/dashboard/DashboardStep';
+import {ServerStep} from './onboarding/steps/server/ServerStep';
 import {WelcomeStep} from './onboarding/steps/welcome/WelcomeStep';
+import {TaskFooterHost, TaskFooterProvider} from './onboarding/TaskFooterHost';
+import {TaskPage} from './onboarding/tasks/TaskPage';
 import {ROUTE_ID, ROUTE_KIND, ROUTING_MODE, SESSION_BLOCK, type RoutingMode} from './routing/constants';
 import {sessionGuard} from './routing/guards';
 import {createHistory} from './routing/hostBridge';
@@ -23,7 +27,7 @@ import {RouteLink} from './routing/Link';
 import {normalizeBaseUrl} from './routing/paths';
 import {getRoute, type RouteTarget} from './routing/routes';
 import {RouterProvider, useRouter, type RouteChange, type RouterHandle} from './routing/RouterProvider';
-import {QUERY_KEYS} from './shared/appConstants';
+import {QUERY_KEYS, SERVER_TASK} from './shared/appConstants';
 
 export interface NHSNLinkProps {
   baseUrl?: string;
@@ -78,20 +82,29 @@ export function NHSNLink({
 
   return (
     <div className="nhsn-link">
-      <RouterProvider
-        key={`${routing}:${normalizedBaseUrl}`}
-        baseUrl={normalizedBaseUrl}
-        history={history}
-        user={userInfo.data}
-        onRouteChange={onRouteChange}
-        onDirtyChange={onDirtyChange}
-        handleRef={handleRef}>
-        <SaveStatusProvider>
-          <HelpProvider>
-            <RouteOutlet user={userInfo.data} />
-          </HelpProvider>
-        </SaveStatusProvider>
-      </RouterProvider>
+      <NotificationProvider>
+        <RouterProvider
+          key={`${routing}:${normalizedBaseUrl}`}
+          baseUrl={normalizedBaseUrl}
+          history={history}
+          user={userInfo.data}
+          onRouteChange={onRouteChange}
+          onDirtyChange={onDirtyChange}
+          handleRef={handleRef}>
+          <SaveStatusProvider>
+            <HelpProvider>
+              <TaskFooterProvider>
+                <div className="nhsn-link__shell">
+                  <div className="nhsn-link__shell-body">
+                    <RouteOutlet user={userInfo.data} />
+                  </div>
+                  <TaskFooterHost />
+                </div>
+              </TaskFooterProvider>
+            </HelpProvider>
+          </SaveStatusProvider>
+        </RouterProvider>
+      </NotificationProvider>
     </div>
   );
 }
@@ -143,10 +156,25 @@ function RouteOutlet({user}: {user: UserInfoResponse}) {
 
 function RouteScreen({user}: {user: UserInfoResponse}) {
   const {route} = useRouter();
+  const help = useHelp();
 
   switch (route.id) {
     case ROUTE_ID.WELCOME:
       return <WelcomeStep />;
+    case ROUTE_ID.SERVER:
+      return (
+        <TaskPage task={SERVER_TASK}>
+          {({task, onSaved}) => (
+            <ServerStep
+              facilityId={user.facilityId ?? ''}
+              header={<OnboardingHeader user={user} />}
+              task={task}
+              onSaved={onSaved}
+              onMoreInHelp={() => help.open()}
+            />
+          )}
+        </TaskPage>
+      );
     case ROUTE_ID.HOME:
       return <Home userInfo={user} />;
     case ROUTE_ID.CONFIGURATION:

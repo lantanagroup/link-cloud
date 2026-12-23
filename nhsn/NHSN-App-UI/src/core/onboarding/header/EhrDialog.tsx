@@ -6,7 +6,7 @@ import {Alert, Button, Dialog, NHSNLoadingIndicator, RadioGroup, Toast} from '..
 import {useNotifications} from '../../notifications/NotificationProvider';
 import {
   ALERT_TONE,
-  NEW_BUTTON_VARIANT,
+  BUTTON_VARIANT,
   ONBOARDING_TASKS_QUERY_KEY,
   QUERY_KEYS,
   RADIO_GROUP_VARIANT,
@@ -87,7 +87,7 @@ export function EhrDialog({current, onClose}: EhrDialogProps) {
       title={t('ehrModal.changeTitle')}
       closeLabel={t('common:actions.close')}
       onClose={onClose}
-      footer={<Button variant={NEW_BUTTON_VARIANT.TERTIARY} iconRight={null} label={t('common:actions.cancel')} onClick={onClose} />}>
+      footer={<Button variant={BUTTON_VARIANT.TERTIARY} iconRight={null} label={t('common:actions.cancel')} onClick={onClose} />}>
       <p className="nhsn-link__onboarding-header-text">{t('ehrModal.changeBody')}</p>
       <p className="nhsn-link__onboarding-header-note">{t('ehrModal.changeRecheck')}</p>
       {options()}

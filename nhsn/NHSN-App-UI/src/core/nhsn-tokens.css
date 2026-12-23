@@ -13,6 +13,12 @@
   --nhsn-ink-2: #2a2c3a;
   --nhsn-ink-3: #3b3d4f;
   --nhsn-muted: #6b6e85;
+  --nhsn-muted-strong: #5c5f73;
+  --nhsn-neutral-ink: #4b535c;
+  --nhsn-neutral-bg: #f3f5f8;
+  --nhsn-neutral-border: #dce0e5;
+  --nhsn-approved-bg: #eef8f1;
+  --nhsn-approved-border: #b7dfc4;
 
   --nhsn-surface: #ffffff;
   --nhsn-surface-2: #f6f6fa;
@@ -34,6 +40,7 @@
   --nhsn-success-bg: #eef5e4;
   --nhsn-success-border: #93bf62;
   --nhsn-success-ink: #3f7a12;
+  --nhsn-success-done: #137636;
   --nhsn-warning: #b4521c;
   --nhsn-warning-bg: #fff1ea;
   --nhsn-warning-border: #f4a37c;
@@ -61,6 +68,12 @@
   --nhsn-shadow-modal: 0 24px 60px rgba(20, 22, 40, 0.25);
   --nhsn-shadow-drawer: -12px 0 32px rgba(30, 32, 50, 0.12);
   --nhsn-shadow-toast: 0 12px 32px rgba(20, 22, 40, 0.3);
+  --nhsn-shadow-footer: 0 -2px 10px rgba(0, 0, 0, 0.1);
+
+  /* Shared by the task pages and the footer so they stay aligned. */
+  --nhsn-task-gutter: var(--s-6);
+  --nhsn-task-page-max: 1360px;
+  --nhsn-task-card-max: calc(var(--nhsn-task-page-max) - 2 * var(--nhsn-task-gutter));
 
   --fs-xl: 30px;
   --lh-xl: 38px;

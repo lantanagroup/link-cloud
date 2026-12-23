@@ -637,7 +637,6 @@
   },
   "server": {
     "title": "Set Up Server Connection",
-    "intro": "NHSNLink connects to your facility's electronic health record (EHR) system using application programming interfaces based on a standard called <fhir>FHIR (Fast Healthcare Interoperability Resources)</fhir>. This allows the information needed for reporting to be pulled in securely. A few of the details required here are technical, like a server address and authentication setup, so you'll need help from your IT department or EHR vendor support to complete this step.",
     "fhirLinkLabel": "Learn more about FHIR",
     "recommendedSupport": "Recommended Support",
     "supportIt": "IT/EHR technical staff",
@@ -652,7 +651,7 @@
     },
     "info": {
       "title": "FHIR Server Information",
-      "body": "Below are the configuration settings needed for NHSNLink to establish connectivity to your facility's FHIR server. Upload the worksheet completed by your IT department to populate these fields or enter the information manually."
+      "body": "The address NHSNLink uses to connect to your facility’s FHIR server."
     },
     "upload": {
       "title": "Autofill Information",
@@ -671,39 +670,58 @@
     },
     "url": {
       "label": "FHIR Server Base URL",
-      "info": "The base URL of your EHR's FHIR R4 endpoint",
-      "placeholder": "https://"
+      "info": "Usually ends in a version such as /R4. If you don’t have it, your EHR team or FHIR administrator can give it to you.",
+      "placeholder": "https://fhir.example-hospital.test/R4",
+      "hint": "The root address of your EHR’s FHIR server. It does not end in /Patient or /metadata."
     },
     "acquisition": {
       "title": "Acquisition Settings",
-      "info": "How NHSNLink pulls data from your FHIR server: how many requests run at once, how often a failed request is retried, and the daily window in which pulls may run.",
-      "hint": "The pull window is optional. If you set one pull time, set both, and Min must be earlier than Max.",
+      "info": "The recommended values suit most facilities. Change them only if your EHR team asks you to.",
+      "hint": "Limit pulls to a daily window in facility time. Set both times or neither; Min must be earlier than Max.",
       "maxConc": "Max Concurrent Requests",
       "maxRetries": "Max Retries",
-      "minPull": "Min Acquisition Pull Time (hh:mm, 24-hour)",
-      "maxPull": "Max Acquisition Pull Time (hh:mm, 24-hour)",
-      "pullPlaceholder": "hh:mm"
+      "minPull": "Min Acquisition Pull Time (24-hour)",
+      "maxPull": "Max Acquisition Pull Time (24-hour)",
+      "pullPlaceholder": "hh:mm",
+      "window": {
+        "set": "NHSNLink will pull data every day between <b>{{start}}</b> and <b>{{end}}</b>, facility time.",
+        "setInZone": "NHSNLink will pull data every day between <b>{{start}}</b> and <b>{{end}}</b> {{timeZone}} time.",
+        "none": "No window set: NHSNLink can pull data at any time of day.",
+        "partial": "Set both times to define the daily window."
+      },
+      "body": "How much load NHSNLink puts on your server, and when it pulls data.",
+      "maxConcInfo": "How many requests NHSNLink sends to your server at the same time. Whole number from {{min}} to {{max}}.",
+      "maxRetriesInfo": "How many times NHSNLink retries a request that fails. Whole number from {{min}} to {{max}}.",
+      "recommended": "Recommended: {{value}}",
+      "pullTitle": "Acquisition Pull Time"
     },
     "lag": {
       "title": "Patient Resource Acquisition Lag Duration",
       "limit": "(up to 60 days)",
-      "info": "How long after a patient event NHSNLink waits before acquiring the patient's resources.",
+      "info": "How long NHSNLink waits after an event before pulling the patient’s data.",
       "days": "Days",
       "hours": "Hours",
-      "minutes": "Minutes"
+      "minutes": "Minutes",
+      "tooltip": "The wait gives the EHR time to finish recording the admission or discharge before NHSNLink reads it.",
+      "zeroWarning": "A lag of zero may pull data before it is complete."
     },
     "decrease": "Decrease {{field}}",
     "increase": "Increase {{field}}",
     "test": {
       "title": "Test Connection",
-      "body": "Select \"Test Connection\" to check that NHSNLink can connect to the EHR system. Authentication in the EHR must be completed by your IT department for the connection to be successful.",
+      "body": "Check that NHSNLink can connect to your EHR. Authentication in the EHR must be completed for the test to succeed.",
       "auth": "Authentication has been completed by IT",
       "action": "Test Connection",
-      "testing": "Testing connection…",
-      "failed": "Connection Failed",
+      "testing": "Testing the connection…",
+      "cancel": "Cancel test",
+      "cancelled": "Test cancelled",
+      "cancelledBody": "Nothing was changed. Run it again when ready.",
+      "cancelledToast": "Test cancelled. Nothing was changed.",
+      "passedToast": "Connection test passed.",
+      "failedToast": "Connection test failed.",
+      "retestCancelledToast": "Re-test cancelled. Your earlier passed test still stands.",
+      "failed": "Connection Unsuccessful",
       "success": "Connection Successful",
-      "hintFix": "Fix the highlighted fields to test the connection.",
-      "hintMissing": "Complete the required fields and confirm that IT has completed authentication to test the connection.",
       "troubleshootTitle": "Troubleshooting Information",
       "troubleshootBody": "The attempt to connect to the server was unsuccessful. Contact IT to confirm that authorization is complete in the EHR, or to troubleshoot. Download the error messages to share with your EHR System Administrator.",
       "invalidUrl": "NHSNLink couldn’t use this base URL. Check it with IT and try again.",
@@ -716,37 +734,71 @@
         "outcome": "Outcome: Connection Failed",
         "detail": "Details: {{detail}}",
         "noDetail": "Details: none returned by the server"
-      }
+      },
+      "testedAt": "Tested {{time}}.",
+      "info": "The test uses the server address and settings above. If it fails, the result explains why.",
+      "hintMissing_one": "Complete {{count}} required item to test.",
+      "hintMissing_other": "Complete {{count}} required items to test.",
+      "again": "Test Connection again",
+      "recheck": {
+        "url": "Re-check: server URL changed since the last test",
+        "settings": "Re-check: connection settings changed since the last test"
+      },
+      "recheckBody": "Test the connection again. Until it passes, the Step 2 tasks stay locked."
     },
     "errors": {
-      "urlRequired": "Enter the FHIR server base URL.",
-      "urlInvalid": "Enter a properly formatted URL, e.g. https://fhir.example.org/api/FHIR/R4",
-      "maxConcRequired": "Enter a number from 1 to 8.",
-      "maxConcInvalid": "Must be a whole number from 1 to 8.",
-      "maxRetriesInvalid": "Must be a whole number from 0 to 10.",
+      "urlRequired": "Enter the FHIR server base URL. It starts with https://.",
+      "urlInsecure": "This address starts with http://. NHSNLink needs a secure address starting with https://.",
+      "urlInvalid": "Enter a full web address, for example https://fhir.example-hospital.test/R4.",
+      "urlServerPage": "This points to a page inside the server. Remove everything from /Patient, /metadata or similar so it ends at the server root.",
+      "maxConcRequired": "Enter how many requests NHSNLink may send at once.",
+      "maxConcInvalid": "Enter a whole number from {{min}} to {{max}}.",
+      "maxRetriesInvalid": "Enter a whole number from {{min}} to {{max}}, or leave it blank.",
       "minPullInvalid": "Use 24-hour time, hh:mm (e.g. 01:00).",
       "maxPullInvalid": "Use 24-hour time, hh:mm (e.g. 05:00).",
-      "minPullRequired": "Required when Max Acquisition Pull Time is set.",
-      "maxPullRequired": "Required when Min Acquisition Pull Time is set.",
-      "maxPullOrder": "Must be later than Min Acquisition Pull Time.",
-      "lagRequired": "Required.",
-      "lagDInvalid": "Days must be 0–59.",
-      "lagHInvalid": "Hours must be 0–23.",
-      "lagMInvalid": "Minutes must be 0–59.",
-      "lagTooLong": "Lag duration must be under 60 days.",
+      "minPullRequired": "You set a Max Acquisition Pull Time, so set the Min too.",
+      "maxPullRequired": "You set a Min Acquisition Pull Time, so set the Max too.",
+      "maxPullOrder": "Min must be earlier than Max.",
+      "lagDaysRequired": "Enter days. Use 0 for none.",
+      "lagHoursRequired": "Enter hours. Use 0 for none.",
+      "lagMinutesRequired": "Enter minutes. Use 0 for none.",
+      "lagDaysInvalid": "Enter a whole number.",
+      "lagPartInvalid": "Enter a whole number from {{min}} to {{max}}.",
+      "lagTooLong": "The lag can be up to 60 days.",
       "authRequired": "Confirm that IT has completed authentication."
     },
     "fixBeforeLeaving": "Fix the highlighted fields before leaving.",
     "previous": "Previous",
-    "next": "Next: Dashboard - Begin Step 2",
-    "nextHint": "Available after a successful connection test. Your entries are saved — use the navigation above to return to the dashboard.",
+    "next": "Next: Map Location Codes (HSLOC)",
     "saved": {
       "complete": "Task complete",
       "draft": "Draft saved"
     },
     "saveFailed": "Couldn’t save your changes",
     "retry": "Retry",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "moreAbout": "More about {{field}}",
+    "lead": "Connect NHSNLink to your EHR’s FHIR server, then test it.",
+    "finish": {
+      "done": "The FHIR Server Base URL and Acquisition Settings are valid and the connection is successful.",
+      "help": "Your EHR team can give you the server address if you don’t have it."
+    },
+    "edit": {
+      "runTest": "run the connection test"
+    },
+    "leaveToast": {
+      "saved": "{{task}} saved.",
+      "savedIncomplete": "{{task}} saved, but it isn’t complete.",
+      "locked_one": "{{count}} task is locked until it is.",
+      "locked_other": "{{count}} tasks are locked until it is.",
+      "undo": "Undo",
+      "undone": "Changes undone. Everything is as it was."
+    },
+    "footer": {
+      "runTest": "Run the connection test",
+      "runTestToast": "Run the connection test to complete this task.",
+      "complete": "Connection tested. Task complete"
+    }
   },
   "tasks": {
     "loadFailed": "This task couldn't be loaded. Try again.",
@@ -804,8 +856,61 @@
     "page": {
       "loadFailed": "This task couldn't be loaded.",
       "recheck": "Check this task again: {{task}} has changed since it was completed.",
-      "fixToContinue": "Fix the highlighted fields to continue.",
-      "notSaved": "Your changes haven't been saved yet. Try again, or discard them to continue."
+      "notSaved": "Your changes haven't been saved yet. Try again, or discard them to continue.",
+      "overline": "Step {{step}} · {{title}}",
+      "remaining_one": "{{count}} required item left",
+      "remaining_other": "{{count}} required items left",
+      "showMe": "Show me",
+      "nextMissing": "Next missing item",
+      "edited": "Edited",
+      "backShort": "Back",
+      "nextShort": "Next",
+      "backToHome": "Back to Home",
+      "optional": "(optional)",
+      "downloadWorksheet": "Download worksheet",
+      "uploadWorksheet": "Upload worksheet"
+    },
+    "status": {
+      "notStarted": "Not started",
+      "editing": "Editing",
+      "errorsToFix_one": "{{count}} error to fix",
+      "errorsToFix_other": "{{count}} errors to fix"
+    },
+    "finish": {
+      "label": "What finishes this task",
+      "doneWhen": "Done when",
+      "whoCanHelp": "Who can help",
+      "learnMore": "Learn more: How to identify and work with your experts"
+    },
+    "experts": {
+      "title": "How to identify and work with your experts",
+      "intro": "Onboarding needs a few people for short pieces of work. The icons on each task show who usually helps.",
+      "it": {
+        "name": "IT/EHR technical staff",
+        "work": "the FHIR Server Base URL, authentication, the six FHIR List IDs, Org IDs and patient identifiers."
+      },
+      "mapping": {
+        "name": "EHR mapping analyst",
+        "work": "your location codes (for HSLOC) and Encounter.type codes."
+      },
+      "clinical": {
+        "name": "Clinical or data quality analyst",
+        "work": "choosing test patients and judging whether the report is accurate."
+      },
+      "outro": "Send each person the worksheet for their task. When it comes back, upload it on that task and review every value before it is applied.",
+      "moreInHelp": "More in Help",
+      "gotIt": "Got it"
+    },
+    "edit": {
+      "title": "You’re editing a completed task",
+      "body": "Your changes are kept as you type. Tasks that need this one lock as soon as it’s incomplete. Re-checks start when you leave this task.",
+      "incomplete_one": "With these changes this task isn’t complete ({{count}} required item left). These tasks are locked until it is:",
+      "incomplete_other": "With these changes this task isn’t complete ({{count}} required items left). These tasks are locked until it is:",
+      "incompleteAction": "With these changes this task isn’t complete ({{action}}). These tasks are locked until it is:",
+      "noneAffected": "No other task is affected.",
+      "blocked": "Blocked",
+      "blockedWhy": "Locked until this task is complete again. Your entries are kept.",
+      "undo": "Undo my changes"
     }
   },
   "facilityDetails": {

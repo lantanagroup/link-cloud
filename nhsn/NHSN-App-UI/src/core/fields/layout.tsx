@@ -32,7 +32,7 @@ export interface FieldMessageProps {
 export function FieldMessage({tone, text}: FieldMessageProps) {
   return (
     <span className={`nhsn-link__ds-field-message ${tone ? FIELD_NOTE_TONE_CLASS[tone] : 'nhsn-link__ds-field-message--error'}`}>
-      <Icon name={tone ? FIELD_NOTE_TONE_ICON[tone] : ICON_NAME.ALERT} size={FIELD_NOTE_ICON_SIZE} />
+      <Icon name={tone ? FIELD_NOTE_TONE_ICON[tone] : ICON_NAME.CLOSE} size={FIELD_NOTE_ICON_SIZE} />
       <span>{text}</span>
     </span>
   );
@@ -61,6 +61,7 @@ export interface FieldFrameProps {
   /** Already translated. */
   label: string;
   required: boolean;
+  optional?: string;
   /** Keeps the label for screen readers only, for a field in a row that shares one heading. */
   hideLabel?: boolean;
   /** A Tooltip shown beside the label. */
@@ -78,13 +79,14 @@ export interface FieldFrameProps {
  * (`FieldWrapper`, `Label`, `Hint`, `Error`). The package's `MistFormLabel` is not
  * used because its red Tabler asterisk is not the design's required mark.
  */
-export function FieldFrame({id, label, required, hideLabel = false, info, hint, error, note, footer, children}: FieldFrameProps) {
+export function FieldFrame({id, label, required, optional, hideLabel = false, info, hint, error, note, footer, children}: FieldFrameProps) {
   return (
     <FieldWrapper className="nhsn-link__ds-field">
       <div className={hideLabel ? 'nhsn-link__visually-hidden' : 'nhsn-link__ds-field-label-row'}>
         <Label id={`${id}${FIELD_ID_SUFFIX.LABEL}`} editorId={id} editorValid={!error} className="nhsn-link__ds-field-label">
           {label}
           {required && <RequiredMark />}
+          {optional && <span className="nhsn-link__ds-field-optional">{optional}</span>}
         </Label>
         {info}
       </div>
@@ -123,6 +125,7 @@ export interface GroupFrameProps {
   /** Already translated. Names the group. */
   legend: string;
   required: boolean;
+  optional?: string;
   /** A Tooltip shown beside the legend. */
   info?: ReactNode;
   hint?: string;
@@ -132,7 +135,7 @@ export interface GroupFrameProps {
 }
 
 /** A fieldset and legend around a set of options (radios, chips), with the same hint and message as `FieldFrame`. */
-export function GroupFrame({id, legend, required, info, hint, error, note, children}: GroupFrameProps) {
+export function GroupFrame({id, legend, required, optional, info, hint, error, note, children}: GroupFrameProps) {
   const hintId = `${id}${FIELD_ID_SUFFIX.HINT}`;
   const messageId = `${id}${FIELD_ID_SUFFIX.MESSAGE}`;
   const message = error ? {tone: null, text: error} : note;
@@ -146,6 +149,7 @@ export function GroupFrame({id, legend, required, info, hint, error, note, child
         <span className="nhsn-link__ds-field-label">
           {legend}
           {required && <RequiredMark />}
+          {optional && <span className="nhsn-link__ds-field-optional">{optional}</span>}
         </span>
         {info}
       </legend>

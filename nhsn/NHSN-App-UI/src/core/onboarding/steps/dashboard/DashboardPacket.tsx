@@ -3,7 +3,7 @@ import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../../api/ApiClientContext';
 import {Band, Button} from '../../../fields';
 import {useNotifications} from '../../../notifications/NotificationProvider';
-import {BUTTON_KIND, FHIR_PACKET_FILE, ICON_NAME, NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT} from '../../../shared/appConstants';
+import {BUTTON_KIND, FHIR_PACKET_FILE, ICON_NAME, BUTTON_SIZE, BUTTON_VARIANT} from '../../../shared/appConstants';
 import {saveBlob} from '../../../shared/saveBlob';
 
 export interface DashboardPacketProps {
@@ -42,8 +42,8 @@ export function DashboardPacket({onLearnMore}: DashboardPacketProps) {
       actions={
         <>
           <Button
-            variant={NEW_BUTTON_VARIANT.SECONDARY}
-            size={NEW_BUTTON_SIZE.SM}
+            variant={BUTTON_VARIANT.SECONDARY}
+            size={BUTTON_SIZE.SM}
             iconLeft={ICON_NAME.DOWNLOAD}
             iconRight={null}
             label={t('dashboard.packet.download')}
@@ -51,8 +51,8 @@ export function DashboardPacket({onLearnMore}: DashboardPacketProps) {
             onClick={() => void download()}
           />
           <Button
-            variant={NEW_BUTTON_VARIANT.TERTIARY}
-            size={NEW_BUTTON_SIZE.SM}
+            variant={BUTTON_VARIANT.TERTIARY}
+            size={BUTTON_SIZE.SM}
             iconLeft={ICON_NAME.FILE}
             iconRight={null}
             label={t('dashboard.packet.instructions')}
@@ -61,8 +61,8 @@ export function DashboardPacket({onLearnMore}: DashboardPacketProps) {
             onClick={() => undefined}
           />
           <Button
-            variant={NEW_BUTTON_VARIANT.TERTIARY}
-            size={NEW_BUTTON_SIZE.SM}
+            variant={BUTTON_VARIANT.TERTIARY}
+            size={BUTTON_SIZE.SM}
             iconLeft={ICON_NAME.UPLOAD}
             iconRight={null}
             label={t('dashboard.packet.upload')}

@@ -1,6 +1,6 @@
 import {useTranslation} from 'react-i18next';
 import {Button, Dialog} from '../../../fields';
-import {ICON_NAME, NEW_BUTTON_VARIANT} from '../../../shared/appConstants';
+import {ICON_NAME, BUTTON_VARIANT} from '../../../shared/appConstants';
 import {BlockedTaskList} from './BlockedTaskList';
 
 export interface SaveChangesDialogProps {
@@ -27,14 +27,14 @@ export function SaveChangesDialog({open, complete, busy, onKeepEditing, onDiscar
         <>
           <Button
             label={t('facilityDetails.leave.keepEditing')}
-            variant={NEW_BUTTON_VARIANT.TERTIARY}
+            variant={BUTTON_VARIANT.TERTIARY}
             iconRight={null}
             disabled={busy}
             onClick={onKeepEditing}
           />
           <Button
             label={t('facilityDetails.leave.discard')}
-            variant={NEW_BUTTON_VARIANT.SECONDARY}
+            variant={BUTTON_VARIANT.SECONDARY}
             iconLeft={ICON_NAME.CLOSE}
             iconRight={null}
             disabled={busy}

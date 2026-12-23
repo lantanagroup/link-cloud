@@ -15,6 +15,7 @@ export * from './Donut';
 export {NHSNLoadingIndicator} from '@nhsn/nhsn-react-core';
 export * from './Icon';
 export type {IconName} from './icons';
+export {GroupFrame} from './layout';
 export * from './Link';
 export * from './NumberStepper';
 export * from './PageHeader';

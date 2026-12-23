@@ -6,8 +6,8 @@ import {NO_KENDO_THEME} from './fieldProps';
 import type {ARIA_HAS_POPUP, ButtonSize, ButtonVariant} from '../shared/appConstants';
 import {
   BUTTON_KIND,
-  NEW_BUTTON_SIZE,
-  NEW_BUTTON_VARIANT,
+  BUTTON_SIZE,
+  BUTTON_VARIANT,
   BUTTON_ICON_SIZE,
   BUTTON_SIZE_CLASS,
   BUTTON_VARIANT_CLASS,
@@ -71,7 +71,7 @@ export interface ButtonContentProps {
   iconRight?: IconName | null;
 }
 
-export function buttonClassName(variant: ButtonVariant = NEW_BUTTON_VARIANT.PRIMARY, size: ButtonSize = NEW_BUTTON_SIZE.MD): string {
+export function buttonClassName(variant: ButtonVariant = BUTTON_VARIANT.PRIMARY, size: ButtonSize = BUTTON_SIZE.MD): string {
   return `nhsn-link__ds-button ${BUTTON_VARIANT_CLASS[variant]}${BUTTON_SIZE_CLASS[size]}`;
 }
 
