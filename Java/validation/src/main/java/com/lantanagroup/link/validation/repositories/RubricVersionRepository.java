@@ -28,6 +28,9 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
     // Semver ordering is semantic, not lexical — callers sort with Semver.versionComparator()
     List<RubricVersion> findByRubricIdAndDeletedFalse(String rubricId);
 
+    // the live version saved most recently: the latest updatedAt, the newest row on a tie
+    Optional<RubricVersion> findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc(String rubricId);
+
     List<RubricVersion> findByRubricIdAndStatusAndDeletedFalse(String rubricId, RubricVersionStatus status);
 
     // the semver and status of each version of a rubric, and nothing else: no definition JSON is read

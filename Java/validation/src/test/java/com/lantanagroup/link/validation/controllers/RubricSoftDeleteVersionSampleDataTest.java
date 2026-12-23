@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -485,6 +486,85 @@ class RubricSoftDeleteVersionSampleDataTest extends RubricSampleDataTestBase {
                 .principal(() -> "saver")).andReturn();
 
         assertThat(r.getResponse().getStatus()).as(r.getResponse().getContentAsString()).isEqualTo(409);
+    }
+
+    // ---- the rubric shows nothing of a soft deleted version -------------------------------------------------------
+
+    private void saveAs(String rubricId, String semver, String title, String owner) throws Exception {
+        save(rubricId, json(synthetic(rubricId, semver, title, owner, "CURRENCY")), MediaType.APPLICATION_JSON,
+                "saver");
+        em.flush();
+        em.clear();
+    }
+
+    private static OffsetDateTime time(JsonNode node, String field) {
+        return OffsetDateTime.parse(node.get(field).asText());
+    }
+
+    @Test
+    void theRubricTakesBackTheTitleOwnerAndUpdatedAtOfItsLatestLiveVersion() throws Exception {
+        saveAs(CURRENCY_ONLY, "2.0.0", "Currency Two", "two-owner");
+        assertThat(getOk("/" + CURRENCY_ONLY).get("title").asText()).isEqualTo("Currency Two");
+
+        softDeleted(CURRENCY_ONLY, "2.0.0", "pat");
+
+        RubricVersion live = rows(CURRENCY_ONLY, "1.0.0").get(0);
+        JsonNode rubric = getOk("/" + CURRENCY_ONLY);
+        assertThat(rubric.get("title").asText()).isEqualTo("Currency Only");
+        assertThat(rubric.get("owner").asText()).isEqualTo("cur-owner");
+        assertThat(time(rubric, "updatedAt")).isAtSameInstantAs(live.getUpdatedAt());
+        JsonNode version = getVersionOk(CURRENCY_ONLY, "1.0.0");
+        assertThat(version.get("rubricTitle").asText()).isEqualTo("Currency Only");
+        assertThat(version.get("rubricOwner").asText()).isEqualTo("cur-owner");
+        assertThat(textValues(getOk("/$owners"))).contains("cur-owner").doesNotContain("two-owner");
+        // the search looks in the rubric's title and owner too, and finds nothing of the deleted version there
+        assertThat(ids(searchOk("{\"search\":\"Currency Two\"}"))).doesNotContain(CURRENCY_ONLY);
+        assertThat(ids(searchOk("{\"search\":\"two-owner\"}"))).doesNotContain(CURRENCY_ONLY);
+        JsonNode listed = searchOk("{\"search\":\"" + CURRENCY_ONLY + "\"}").get("content").get(0);
+        assertThat(listed.get("rubricTitle").asText()).isEqualTo("Currency Only");
+        assertThat(listed.get("rubricOwner").asText()).isEqualTo("cur-owner");
+    }
+
+    @Test
+    void softDeletingAnOlderVersionLeavesTheRubricAsItsLatestSaveLeftIt() throws Exception {
+        saveAs(CURRENCY_ONLY, "2.0.0", "Currency Two", "two-owner");
+
+        softDeleted(CURRENCY_ONLY, "1.0.0", "pat");
+
+        JsonNode rubric = getOk("/" + CURRENCY_ONLY);
+        assertThat(rubric.get("title").asText()).isEqualTo("Currency Two");
+        assertThat(rubric.get("owner").asText()).isEqualTo("two-owner");
+        assertThat(time(rubric, "updatedAt")).isAtSameInstantAs(rows(CURRENCY_ONLY, "2.0.0").get(0).getUpdatedAt());
+    }
+
+    @Test
+    void aHiddenRubricComesBackDatedByTheSaveThatBringsItBack() throws Exception {
+        OffsetDateTime firstCreated = time(getOk("/" + CURRENCY_ONLY), "createdAt");
+        softDeleted(CURRENCY_ONLY, "1.0.0", "pat");
+        OffsetDateTime deletedAt = rows(CURRENCY_ONLY, "1.0.0").get(0).getDeletedAt();
+
+        saveAs(CURRENCY_ONLY, "3.0.0", "Currency Back", "back-owner");
+
+        JsonNode rubric = getOk("/" + CURRENCY_ONLY);
+        OffsetDateTime createdAt = time(rubric, "createdAt");
+        assertThat(createdAt).isAfter(firstCreated).isAfterOrEqualTo(deletedAt);
+        assertThat(time(rubric, "updatedAt")).isAfterOrEqualTo(createdAt);
+        assertThat(rubric.get("title").asText()).isEqualTo("Currency Back");
+        assertThat(rubric.get("owner").asText()).isEqualTo("back-owner");
+        assertThat(semvers(rubric.get("versions"))).containsExactly("3.0.0");
+        JsonNode listed = searchOk("{\"search\":\"" + CURRENCY_ONLY + "\"}").get("content").get(0);
+        assertThat(time(listed, "createdAt")).isAtSameInstantAs(createdAt);
+    }
+
+    @Test
+    void aNewVersionOfARubricWithALiveVersionKeepsItsCreatedAt() throws Exception {
+        OffsetDateTime firstCreated = time(getOk("/" + CURRENCY_ONLY), "createdAt");
+        saveAs(CURRENCY_ONLY, "2.0.0", "Currency Two", "two-owner");
+        softDeleted(CURRENCY_ONLY, "2.0.0", "pat");
+
+        saveAs(CURRENCY_ONLY, "3.0.0", "Currency Three", "three-owner");
+
+        assertThat(time(getOk("/" + CURRENCY_ONLY), "createdAt")).isAtSameInstantAs(firstCreated);
     }
 
     // ---- the existing delete, next to soft deleted versions -------------------------------------------------------

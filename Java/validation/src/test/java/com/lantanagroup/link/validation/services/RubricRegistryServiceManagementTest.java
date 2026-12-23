@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -683,6 +684,127 @@ class RubricRegistryServiceManagementTest {
             service().softDeleteDraft("piqi.core", "01.0.0", "author", null);
 
             verify(cacheService).evictVersion("piqi.core", "1.0.0");
+        }
+
+        @Test
+        @DisplayName("the rubric's row is locked before the version is read")
+        void locksTheRubricFirst() {
+            stubExisting(version(RubricVersionStatus.DRAFT));
+            when(versionRepository.softDeleteIfStatus(anyLong(), any(), any(), any(), any())).thenReturn(1);
+
+            service().softDeleteDraft("piqi.core", "1.0.0", "author", null);
+
+            InOrder order = inOrder(rubricRepository, versionRepository);
+            order.verify(rubricRepository).lockById("piqi.core");
+            order.verify(versionRepository).findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0");
+        }
+
+        @Test
+        @DisplayName("the rubric takes its title, owner and updatedAt from the live version saved most recently")
+        void restoresTheRubricFromTheLatestLiveVersion() {
+            stubExisting(version(RubricVersionStatus.DRAFT));
+            when(versionRepository.softDeleteIfStatus(anyLong(), any(), any(), any(), any())).thenReturn(1);
+            OffsetDateTime updatedAt = OffsetDateTime.parse("2026-12-01T10:00:00Z");
+            when(versionRepository.findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc("piqi.core"))
+                    .thenReturn(Optional.of(RubricVersion.builder().rubricId("piqi.core").semver("0.9.0")
+                            .title("Older title").owner("older-owner").updatedAt(updatedAt).build()));
+
+            service().softDeleteDraft("piqi.core", "1.0.0", "author", null);
+
+            // after the version is marked, so the deleted one is not the one read
+            InOrder order = inOrder(versionRepository, rubricRepository);
+            order.verify(versionRepository).softDeleteIfStatus(anyLong(), any(), any(), any(), any());
+            order.verify(versionRepository)
+                    .findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc("piqi.core");
+            order.verify(rubricRepository)
+                    .updateTitleOwnerAndUpdatedAt("piqi.core", "Older title", "older-owner", updatedAt);
+        }
+
+        @Test
+        @DisplayName("a live version without a title titles the rubric with its id, as a save does")
+        void restoresTheIdAsTitleWhenTheVersionHasNone() {
+            stubExisting(version(RubricVersionStatus.DRAFT));
+            when(versionRepository.softDeleteIfStatus(anyLong(), any(), any(), any(), any())).thenReturn(1);
+            OffsetDateTime updatedAt = OffsetDateTime.parse("2026-12-01T10:00:00Z");
+            when(versionRepository.findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc("piqi.core"))
+                    .thenReturn(Optional.of(RubricVersion.builder().rubricId("piqi.core").semver("0.9.0")
+                            .updatedAt(updatedAt).build()));
+
+            service().softDeleteDraft("piqi.core", "1.0.0", "author", null);
+
+            verify(rubricRepository).updateTitleOwnerAndUpdatedAt("piqi.core", "piqi.core", null, updatedAt);
+        }
+
+        @Test
+        @DisplayName("no live version left: the rubric is hidden and keeps its title, owner and updatedAt")
+        void leavesAHiddenRubricAlone() {
+            stubExisting(version(RubricVersionStatus.DRAFT));
+            when(versionRepository.softDeleteIfStatus(anyLong(), any(), any(), any(), any())).thenReturn(1);
+
+            service().softDeleteDraft("piqi.core", "1.0.0", "author", null);
+
+            verify(rubricRepository, never()).updateTitleOwnerAndUpdatedAt(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("a refused soft delete leaves the rubric alone")
+        void refusedLeavesTheRubricAlone() {
+            stubExisting(version(RubricVersionStatus.PUBLISHED));
+
+            assertThatThrownBy(() -> service().softDeleteDraft("piqi.core", "1.0.0", "author", null))
+                    .isInstanceOf(RubricLifecycleException.class);
+
+            verify(versionRepository, never())
+                    .findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc(any());
+            verify(rubricRepository, never()).updateTitleOwnerAndUpdatedAt(any(), any(), any(), any());
+        }
+    }
+
+    @Nested
+    @DisplayName("saving a rubric whose versions were all soft deleted")
+    class SaveBringsBackAHiddenRubric {
+
+        private Rubric savedRubric() {
+            ArgumentCaptor<Rubric> rubric = ArgumentCaptor.forClass(Rubric.class);
+            verify(rubricRepository).save(rubric.capture());
+            return rubric.getValue();
+        }
+
+        @Test
+        @DisplayName("no live version: the rubric comes back dated by this save, as a new one would be")
+        void hiddenRubricIsDatedAnew() {
+            stubExisting(null);
+            stubSave();
+            when(rubricRepository.existsWithLiveVersionById("piqi.core")).thenReturn(false);
+
+            service().registerVersion(payload(), "author", RubricSavePrecondition.NONE);
+
+            assertThat(savedRubric().getCreatedAt()).isNotNull();
+            assertThat(savedRubric().getTitle()).isEqualTo("PIQI Core");
+        }
+
+        @Test
+        @DisplayName("a rubric with a live version keeps its createdAt")
+        void liveRubricKeepsItsCreatedAt() {
+            stubExisting(null);
+            stubSave();
+            when(rubricRepository.existsWithLiveVersionById("piqi.core")).thenReturn(true);
+
+            service().registerVersion(payload(), "author", RubricSavePrecondition.NONE);
+
+            assertThat(savedRubric().getCreatedAt()).isNull();
+        }
+
+        @Test
+        @DisplayName("saving a live draft again does not look for live versions: it is one")
+        void savingALiveDraftDoesNotAsk() {
+            stubExisting(version(RubricVersionStatus.DRAFT));
+            stubSave();
+
+            service().registerVersion(payload(), "author", RubricSavePrecondition.NONE);
+
+            verify(rubricRepository, never()).existsWithLiveVersionById(any());
+            assertThat(savedRubric().getCreatedAt()).isNull();
         }
     }
 

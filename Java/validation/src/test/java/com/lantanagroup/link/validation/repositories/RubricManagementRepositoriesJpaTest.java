@@ -328,6 +328,67 @@ class RubricManagementRepositoriesJpaTest {
         assertThat(rubricRepository.findDistinctOwners()).containsExactly("Lantana", "lcg");
     }
 
+    @Test
+    @DisplayName("owners leave out the rubrics without a live version: no versions, or only soft deleted ones")
+    void findDistinctOwners_onlyRubricsWithALiveVersion() {
+        persistRubric("live-rubric", "Live", "live-owner");
+        persistVersion("live-rubric", "1.0.0", RubricVersionStatus.DRAFT);
+        persistSoftDeleted("live-rubric", "2.0.0");
+        persistRubric("gone-rubric", "Gone", "gone-owner");
+        persistSoftDeleted("gone-rubric", "1.0.0");
+        persistRubric("empty-rubric", "Empty", "empty-owner");
+        entityManager.clear();
+
+        assertThat(rubricRepository.findDistinctOwners()).containsExactly("live-owner");
+    }
+
+    @Test
+    @DisplayName("the live version saved most recently: the latest updatedAt, never a soft deleted one")
+    void latestLiveVersion() {
+        persistVitalsAndLabs();
+        assertThat(versionRepository.findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc(
+                "vitals-check")).get().extracting(RubricVersion::getSemver).isEqualTo("2.0.0");
+
+        RubricVersion newest = versionRepository.findByRubricIdAndSemverAndDeletedFalse("vitals-check", "2.0.0")
+                .orElseThrow();
+        versionRepository.softDeleteIfStatus(newest.getRubricVersionId(), RubricVersionStatus.DRAFT, null, T3, "deleter");
+
+        assertThat(versionRepository.findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc(
+                "vitals-check")).get().extracting(RubricVersion::getSemver).isEqualTo("1.0.0");
+        assertThat(versionRepository.findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc(
+                "no-such-rubric")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("the live version saved most recently: on a tie of updatedAt, the newest row")
+    void latestLiveVersion_tieGoesToTheNewestRow() {
+        persistRubric("tied", "Tied", "qa");
+        persistVersion("tied", "1.0.0", RubricVersionStatus.DRAFT, "First", "qa", "[\"CONFORMANCE\"]", T1);
+        persistVersion("tied", "2.0.0", RubricVersionStatus.DRAFT, "Second", "qa", "[\"CONFORMANCE\"]", T1);
+        entityManager.clear();
+
+        assertThat(versionRepository.findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc("tied"))
+                .get().extracting(RubricVersion::getSemver).isEqualTo("2.0.0");
+    }
+
+    @Test
+    @DisplayName("updateTitleOwnerAndUpdatedAt sets the values given, updatedAt included, and leaves createdAt")
+    void updateTitleOwnerAndUpdatedAt() {
+        persistRubric("piqi.core", "PIQI Core", "qa");
+        persistRubric("other", "Other", "qa");
+        OffsetDateTime createdAt = rubricRepository.findById("piqi.core").orElseThrow().getCreatedAt();
+        entityManager.clear();
+
+        assertThat(rubricRepository.updateTitleOwnerAndUpdatedAt("piqi.core", "Older", null, T1)).isEqualTo(1);
+
+        Rubric updated = rubricRepository.findById("piqi.core").orElseThrow();
+        assertThat(updated.getTitle()).isEqualTo("Older");
+        assertThat(updated.getOwner()).isNull();
+        assertThat(updated.getUpdatedAt()).isAtSameInstantAs(T1);
+        assertThat(updated.getCreatedAt()).isAtSameInstantAs(createdAt);
+        assertThat(rubricRepository.findById("other").orElseThrow().getTitle()).isEqualTo("Other");
+    }
+
     // ------------------------------------------------------------------
     // Check counts
     // ------------------------------------------------------------------

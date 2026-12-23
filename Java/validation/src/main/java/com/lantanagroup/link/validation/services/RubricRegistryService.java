@@ -124,7 +124,7 @@ public class RubricRegistryService {
         // applicableContext, scoringPolicy) is version-scoped and lives on the
         // rubric_version row below. Refresh title/owner on each register so they track the newest
         // register instead of freezing at the first version.
-        String title = payload.getTitle() != null ? payload.getTitle() : payload.getId();
+        String title = rubricTitle(payload.getId(), payload.getTitle());
         Rubric rubric = rubricRepository.findById(payload.getId()).orElse(null);
         if (rubric == null) {
             rubric = rubricRepository.save(Rubric.builder()
@@ -133,6 +133,11 @@ public class RubricRegistryService {
                     .owner(payload.getOwner())
                     .build());
         } else {
+            if (existing.isEmpty() && !rubricRepository.existsWithLiveVersionById(rubric.getRubricId())) {
+                // every version it had was soft deleted, so it was hidden: it comes back as a new rubric would be
+                // created, dated by this save (the update moves updatedAt too)
+                rubric.setCreatedAt(DateTimeUtils.now());
+            }
             rubric.setTitle(title);
             rubric.setOwner(payload.getOwner());
             rubricRepository.save(rubric);
@@ -353,7 +358,8 @@ public class RubricRegistryService {
      * version records when and by whom. From then on the version is hidden from every read and from the pipeline,
      * as if it had never been saved, and its semver can be saved again as a new version of the rubric. The rubric
      * keeps its row and history even when this was its last live version; it is shown again once a new version is
-     * saved. The soft delete is recorded in the rubric's history.
+     * saved. The soft delete is recorded in the rubric's history. The rubric's title, owner and updatedAt are then
+     * taken from its live version saved most recently, so none of them still comes from the deleted one.
      * <p>
      * Given an expected checksum, only while the draft is still the one the caller read, as
      * {@link #deleteDraft(String, String, String, String)} does.
@@ -365,6 +371,9 @@ public class RubricRegistryService {
     @Transactional
     public void softDeleteDraft(String rubricId, String semver, String deletedBy, String expectedChecksum) {
         final String normalizedSemver = Semver.normalize(semver);
+        // the rubric's title, owner and updatedAt are taken again from its live versions below: with its row locked
+        // first, soft deletes of one rubric run one at a time, and each reads the versions the other left
+        rubricRepository.lockById(rubricId);
         RubricVersion v = draftToDelete(rubricId, normalizedSemver, expectedChecksum);
         String checksum = v.getChecksum();
         // guarded like the delete: if it stopped being a live DRAFT between our read and here, or was saved again
@@ -375,10 +384,24 @@ public class RubricRegistryService {
             throw lostDeleteRace(rubricId, normalizedSemver, expectedChecksum);
         }
         rubricCheckRepository.softDeleteByRubricVersionId(v.getRubricVersionId());
+        restoreRubricFromLiveVersions(rubricId);
         recordEvent(rubricId, normalizedSemver, RubricLifecycleAction.DELETED, deletedBy, checksum);
         rubricCacheService.evictVersion(rubricId, normalizedSemver);
         logger.info("Soft deleted draft rubric {} v{} by {}",
                 LogUtils.sanitize(rubricId), LogUtils.sanitize(normalizedSemver), LogUtils.sanitize(deletedBy));
+    }
+
+    // a rubric is titled by its version's title, or by its id when the version has none
+    private static String rubricTitle(String rubricId, String versionTitle) {
+        return versionTitle != null ? versionTitle : rubricId;
+    }
+
+    // Sets the rubric's title, owner and updatedAt from its live version saved most recently. A rubric with no live
+    // version left is hidden, and keeps them until a save brings it back and sets them anew.
+    private void restoreRubricFromLiveVersions(String rubricId) {
+        rubricVersionRepository.findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc(rubricId)
+                .ifPresent(latest -> rubricRepository.updateTitleOwnerAndUpdatedAt(rubricId,
+                        rubricTitle(rubricId, latest.getTitle()), latest.getOwner(), latest.getUpdatedAt()));
     }
 
     // the live draft a delete or soft delete is asked for, refused unless it is a DRAFT and, given an expected
