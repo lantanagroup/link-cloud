@@ -102,6 +102,46 @@ public class ReferenceResourceCommitRetryTests(DataAcquisitionIntegrationTestFix
         Assert.Equal(2, await context.PendingReferenceIds.CountAsync(row => row.DataAcquisitionLogId == log.Id));
     }
 
+    [Fact]
+    public async Task FetchAndPersistAsync_FailedInsert_LeavesTheContextUsable()
+    {
+        using var scope = fixture.ServiceProvider.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<DataAcquisitionDbContext>();
+        var log = new DataAcquisitionLog
+        {
+            FacilityId = Guid.NewGuid().ToString(),
+            CorrelationId = Guid.NewGuid().ToString(),
+            ReferenceResourceType = "Location",
+            QueryPhase = QueryPhase.Initial,
+            ReportableEvent = ReportableEvent.EOD
+        };
+        context.DataAcquisitionLogs.Add(log);
+        await context.SaveChangesAsync();
+        var plans = new Mock<IQueryPlanQueries>();
+        plans.Setup(query => query.GetAsync(log.FacilityId, Frequency.Daily, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryPlanModel
+            {
+                InitialQueries = new() { ["Location"] = new ReferenceQueryConfig { ResourceType = "Location" } }
+            });
+        var service = new ReferenceResourceService(NullLogger<ReferenceResourceService>.Instance,
+            Mock.Of<IReferenceResourcesQueries>(), Mock.Of<IReferenceResourcesManager>(), Mock.Of<IDataAcquisitionLogManager>(),
+            plans.Object, context, Mock.Of<IResourceCache>(), Mock.Of<ILocationMappingService>());
+        var accumulator = new DiscoveredReferenceAccumulator();
+        // Longer than the column, so SQL Server rejects the insert.
+        accumulator.Add("Location", new string('x', 5000));
+
+        await Assert.ThrowsAnyAsync<DbUpdateException>(() => service.FetchAndPersistAsync(new()
+        {
+            FacilityId = log.FacilityId,
+            CorrelationId = log.CorrelationId,
+            QueryPhase = log.QueryPhase,
+            ReportableEvent = log.ReportableEvent
+        }, accumulator));
+
+        Assert.Empty(context.ChangeTracker.Entries());
+        Assert.Equal(0, await context.SaveChangesAsync());
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

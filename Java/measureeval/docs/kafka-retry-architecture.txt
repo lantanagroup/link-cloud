@@ -34,7 +34,7 @@ and retries must be routed by hand.
                                               |    | DLPR --> resolver:
                                               |          | -Retry (transient, attempts left)
                                               |          | -Error (disabled | poison | exhausted)
-                                              | ack (always - publish-then-ack -> at-least-once)
+                                              | ack (after the publish -> at-least-once)
 
   -Retry topic --> Spring backoff-aware listener (waits until due-ts)
                      --> same consume --> (loop)
@@ -76,7 +76,9 @@ separate container-thread handler is required.
 
   AbstractAsyncConsumer<K,T>            (shared/kafka)
       Submits process(record) to a single-thread executor; on success acks; on
-      failure calls the recoverer then acks (always, in finally).
+      failure calls the recoverer, then acks once the record is published. If
+      the publish fails, it does not ack. A rejected ack is logged and counted
+      (kafka_ack_rejected, see section 9).
 
   ResourcesNormalizedConsumer /        (measureeval/services)
   EvaluationRequestedConsumer
@@ -85,6 +87,11 @@ separate container-thread handler is required.
 
   manualAckListenerContainerFactory    (measureeval KafkaConfig)
       AckMode.MANUAL_IMMEDIATE + asyncAcks; wired to defaultErrorHandler.
+      Main topics only.
+
+  retryListenerContainerFactory        (measureeval and validation KafkaConfig)
+      The same, plus max.poll.records=1. Used by every -Retry listener, through
+      RetryTopicConfigurationBuilder.listenerFactory. See section 9.
 
   RetryTopicRecoverer                  (shared/kafka)
       Stamps retry headers + absolute due-time now + backoffMsForAttempt(attempt);
@@ -218,3 +225,42 @@ Guarded by:
       dragging FHIR types into shared.
 
 
+--------------------------------------------------------------------------------
+9. ONE RECORD PER POLL ON -RETRY (LEGLINK-1949)
+--------------------------------------------------------------------------------
+Applies to both MeasureEval and Validation.
+
+The problem: the container holds a -Retry record that is not due yet, with
+everything after it in the poll, and resubmits them when it comes due. On
+resubmission spring-kafka 3.3.16 clears the pending async-ack offsets of EVERY
+partition. A record from the same poll still running on our executor then has
+its ack rejected:
+
+  IllegalStateException: Unexpected ack for <topic>-<p>@<o>; offsets list is empty
+  IllegalStateException: First remaining offset for this batch is <n>; you are
+                         acknowledging a stale record
+
+Its offset is not committed, so lag can stop draining and a restart processes
+the record again. This is spring-kafka GH-4879, fixed only in 4.0.9, 4.1.3 and
+4.2.0, which need Spring Boot 4.
+
+The rule: -Retry listeners poll ONE record at a time, so there is never another
+pending offset to clear.
+  - It is fixed in code, not configuration, because correctness depends on it.
+  - It is set by a container customizer. Setting kafkaConsumerProperties on the
+    factory's own ContainerProperties does nothing: the factory does not copy
+    that property to the containers it creates.
+  - It can be removed once on a spring-kafka version with the fix.
+  - RetryTopicAsyncAckTest (both services) fails without it.
+
+Main topics keep the default poll size. They have no backoff, so ordinary traffic
+never holds records back, and a malformed record that reaches -Error is acked in
+order. One rare case remains: if publishing a malformed record to -Error FAILS,
+the container holds and resubmits it, and acks in flight at that moment can be
+rejected. Those records were processed, but may be processed again after a
+restart. Validation's shadow-compare listener (AsyncListener) has the same case.
+
+The signal: the kafka_ack_rejected counter, tagged by topic, counts rejected acks
+for every AbstractAsyncConsumer (so not shadow-compare). A few during a rebalance
+are normal, because the partition was taken away mid-record. Alert on a sustained
+rate, not on a single one.

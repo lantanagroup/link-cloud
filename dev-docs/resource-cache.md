@@ -442,7 +442,10 @@ expect it, since every downstream count is reconciled exactly.
 
 ## Durability
 
-The barrier is **per log**, immediately before the log's terminal status is written.
+The barrier is **per log**, immediately before the log's terminal status is written. It also applies to
+a log that fails for good after it acquired some resources. If that wait fails, the log still becomes
+terminal, but its ids are not saved, so its keys are not announced on its behalf. See
+[data-acquisition-id-batching.md](data-acquisition-id-batching.md#data-acquired-before-a-failure).
 
 A per-correlation drain at the tail would not hold: `ReadyToAcquire` is keyed on `LogId` to spread
 sibling logs across worker pods, so one correlation's writes sit in several pods' queues, and a
