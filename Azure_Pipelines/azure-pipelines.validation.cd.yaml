@@ -57,7 +57,7 @@ steps:
       workingDirectory: '$(Build.SourcesDirectory)'
       arguments: './ "$(projectDir)" "$(GIT_COMMIT)" "$(Build.BuildNumber)"'
 
-  - task: Maven@2
+  - task: Maven@4
     displayName: Maven Install
     inputs:
       mavenPomFile: 'Java/pom.xml'
