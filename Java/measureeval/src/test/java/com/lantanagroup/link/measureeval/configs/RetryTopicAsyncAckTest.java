@@ -136,12 +136,14 @@ class RetryTopicAsyncAckTest {
     private MessageListenerContainer retryContainer;
 
     @BeforeEach
-    void stopRetryContainer() {
+    void stopContainers() {
         retryContainer = registry.getAllListenerContainers().stream()
                 .filter(c -> List.of(c.getContainerProperties().getTopics()).contains(RETRY_TOPIC))
                 .findFirst().orElseThrow();
-        // Stopped so that every record is waiting on the broker, and a multi-record poll is possible.
-        retryContainer.stop();
+        // All stopped, so that every record is waiting on the broker and a multi-record poll is possible. Only the
+        // retry container is started again: the main one shares its group, and joining late would rebalance the
+        // partitions away mid-record, which rejects the ack for a reason this test is not about.
+        registry.getAllListenerContainers().forEach(MessageListenerContainer::stop);
         consumer.processingMs = 0;
         consumer.busyUntil = 0;
         consumer.processed.clear();
