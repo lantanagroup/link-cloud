@@ -108,4 +108,17 @@ public static class RetentionWindowParser
         error = null;
         return true;
     }
+
+    /// <summary>
+    /// Writes <paramref name="window"/> back as text <see cref="TryParse"/> accepts. A window given in years or
+    /// weeks comes back in months or days, the units it is stored in.
+    /// </summary>
+    public static string Format(RetentionWindow window)
+    {
+        ArgumentNullException.ThrowIfNull(window);
+
+        var designator = window.Unit == RetentionWindowUnit.Months ? 'M' : 'D';
+
+        return string.Create(CultureInfo.InvariantCulture, $"P{window.Count}{designator}");
+    }
 }

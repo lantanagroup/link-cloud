@@ -1,8 +1,6 @@
 import type {ReactNode} from 'react';
 import {Button} from './Button';
-import {ICON_NAME} from './fieldConstants';
-import {BUTTON_SIZE, BUTTON_VARIANT} from '../shared/appConstants';
-import '../nhsn-tokens.css';
+import {NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT, ICON_NAME} from '../shared/appConstants';
 
 export interface AccordionAction {
   /** Already translated, for example "Go to Map Location Codes (HSLOC)". */
@@ -35,8 +33,8 @@ export function Accordion({items}: AccordionProps) {
               <div>
                 <Button
                   label={item.action.label}
-                  variant={BUTTON_VARIANT.TERTIARY}
-                  size={BUTTON_SIZE.SM}
+                  variant={NEW_BUTTON_VARIANT.TERTIARY}
+                  size={NEW_BUTTON_SIZE.SM}
                   iconLeft={ICON_NAME.ARROW_RIGHT}
                   iconRight={null}
                   onClick={item.action.onClick}

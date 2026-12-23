@@ -64,14 +64,6 @@
   margin: -3px -10px -3px 0;
 }
 
-/* The help drawer fills the Help dialog's body edge to edge, under the dialog's own header. */
-.nhsn-link__ds-dialog-body > .nhsn-link__ds-drawer--inline {
-  flex: 1 1 auto;
-  margin: -20px -24px -24px;
-  width: auto;
-  min-height: 0;
-}
-
 .nhsn-link__welcome-main > section + section {
   margin-top: calc(var(--welcome-section-gap) + var(--welcome-x) * 0.26);
 }
@@ -122,9 +114,20 @@
   align-items: center;
 }
 
+/* "Learn more:" sits above its link. */
 .nhsn-link__welcome-more {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   margin-top: auto;
   padding-top: calc(14px + var(--welcome-x) * 0.08);
+}
+
+.nhsn-link__welcome-more-label {
+  font-size: var(--fs-small);
+  line-height: var(--lh-sm);
+  color: var(--nhsn-ink-2);
 }
 
 .nhsn-link__welcome-cta {

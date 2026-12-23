@@ -28,6 +28,7 @@ export function ReportingPlanTable({plan}: {plan: ReportingPlan}) {
   const rows: DataTableRow[] = plan.rows.flatMap(row => {
     const measures = row.measures.length > 0 ? row.measures : [undefined];
     return measures.map((measure, index) => ({
+      key: `${row.year}-${row.month}-${index}`,
       month:
         index === 0 ? (
           <span className="nhsn-link__facility-plan-first">{`${row.month.slice(0, 3)} ${row.year}`}</span>
@@ -37,5 +38,5 @@ export function ReportingPlanTable({plan}: {plan: ReportingPlan}) {
     }));
   });
 
-  return <DataTable columns={columns} rows={rows} ariaLabel={t('facilityDetails.planHeading')} />;
+  return <DataTable columns={columns} rows={rows} getRowKey={row => String(row.key)} emptyLabel={t('facility.dmrp.unavailableTitle')} />;
 }

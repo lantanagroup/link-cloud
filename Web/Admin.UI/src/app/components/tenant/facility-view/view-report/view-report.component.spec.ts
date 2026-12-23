@@ -1,13 +1,14 @@
 import { Subject, of, throwError } from 'rxjs';
 import { MatDialog } from '@angular/material/dialog';
 import { FacilityViewService } from '../facility-view.service';
-import { IReportEntry } from '../../../../interfaces/report/report-entry.interface';
+import { IPagedReportEntry, IReportEntry } from '../../../../interfaces/report/report-entry.interface';
 import { IReportSchedule } from '../../../../interfaces/report/report-schedule.interface';
 import { ViewReportComponent } from './view-report.component';
 import { SubmissionStatus } from '../../../../interfaces/report/report-entry.interface';
 import { AcquisitionLogService } from '../../acquisition-log/acquisition-log.service';
 import { LoadingService } from '../../../../services/loading.service';
 import { ErrorHandlingService } from '../../../../services/error-handling.service';
+import { ReportService } from '../../../../services/gateway/report/report.service';
 import {
   IDataAcquisitionLogStatistics
 } from '../../../../interfaces/data-acquisition/data-acquisition-log-statistics.interface';
@@ -167,6 +168,47 @@ describe('ViewReportComponent query analysis loading', () => {
   });
 });
 
+describe('ViewReportComponent report entry loading', () => {
+  const page = (patientId: string): IPagedReportEntry => ({
+    records: [{ patientId } as IReportEntry],
+    metadata: { pageSize: 10, pageNumber: 1, totalCount: 1, totalPages: 1 },
+  });
+
+  let reportService: jasmine.SpyObj<ReportService>;
+  let component: ViewReportComponent;
+
+  beforeEach(() => {
+    reportService = jasmine.createSpyObj<ReportService>('ReportService', ['searchReportEntries']);
+    const loadingService = jasmine.createSpyObj<LoadingService>('LoadingService', ['show', 'hide']);
+    component = new ViewReportComponent(
+      null!, null!, null!, null!, null!, null!, loadingService, reportService, null!, null!);
+  });
+
+  it('ignores an earlier search that finishes after a newer one', () => {
+    const earlier = new Subject<IPagedReportEntry>();
+    reportService.searchReportEntries.and.returnValues(
+      earlier.asObservable(),
+      of(page('newer-patient')));
+
+    component.onSortChange({ active: 'id', direction: 'asc' });
+    component.onSortChange({ active: 'id', direction: 'desc' });
+    earlier.next(page('older-patient'));
+
+    expect(earlier.observed).toBeFalse();
+    expect(component.dataSource.data.map(e => e.patientId)).toEqual(['newer-patient']);
+  });
+
+  it('cancels the running search when the page is closed', () => {
+    const running = new Subject<IPagedReportEntry>();
+    reportService.searchReportEntries.and.returnValue(running.asObservable());
+
+    component.loadReportEntries();
+    component.ngOnDestroy();
+
+    expect(running.observed).toBeFalse();
+  });
+});
+
 // LEGLINK-1216: the report stays, with its status and history; only its clinical data is going or gone.
 describe('ViewReportComponent retention', () => {
   let component: ViewReportComponent;
@@ -175,7 +217,8 @@ describe('ViewReportComponent retention', () => {
 
   beforeEach(() => {
     dialog = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
-    facilityView = jasmine.createSpyObj<FacilityViewService>('FacilityViewService', ['downloadReport']);
+    facilityView = jasmine.createSpyObj<FacilityViewService>('FacilityViewService', ['getReportDownloadUrl']);
+    facilityView.getReportDownloadUrl.and.returnValue('/api/Submission/facility-1/report-1');
     component = new ViewReportComponent(
       null!, null!, null!, dialog, facilityView, null!, null!, null!, null!, null!);
     component.facilityId = 'facility-1';
@@ -193,8 +236,8 @@ describe('ViewReportComponent retention', () => {
       expect(component.retentionMessage).toBe('');
       expect(component.retentionLabel).toBe('');
       expect(component.downloadBlockedReason).toBe('');
-      component.onDownload();
-      expect(facilityView.downloadReport).toHaveBeenCalledOnceWith('facility-1', 'report-1');
+      expect(component.reportDownloadUrl).toBe('/api/Submission/facility-1/report-1');
+      expect(facilityView.getReportDownloadUrl).toHaveBeenCalledOnceWith('facility-1', 'report-1');
     });
   });
 
@@ -206,8 +249,7 @@ describe('ViewReportComponent retention', () => {
       expect(component.retentionLabel).not.toBe('');
       expect(component.retentionBadgeClass).toContain('retention-status-');
       expect(component.downloadBlockedReason).toContain('Unavailable');
-      component.onDownload();
-      expect(facilityView.downloadReport).not.toHaveBeenCalled();
+      expect(component.reportDownloadUrl).toBeNull();
     });
   });
 

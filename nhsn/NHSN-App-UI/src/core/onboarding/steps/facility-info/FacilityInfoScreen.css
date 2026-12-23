@@ -8,7 +8,10 @@
 }
 
 /* The design's footer stays at the bottom of the view while the form scrolls. */
-.nhsn-link__facility .nhsn-link__step-actions {
+.nhsn-link__facility-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-start;
   gap: 8px 16px;
   position: sticky;
@@ -57,14 +60,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-}
-
-.nhsn-link__facility-status--warning {
-  --nhsn-link-icon-fill: #d97706;
-}
-
-.nhsn-link__facility-status--error {
-  --nhsn-link-icon-fill: #a12020;
 }
 
 .nhsn-link__facility-title h1 {
@@ -172,42 +167,6 @@
   flex: none;
   margin-top: 3px;
   color: #4b535c;
-}
-
-.nhsn-link__facility .k-label {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 3px;
-}
-
-.nhsn-link__facility .k-label svg {
-  flex: none;
-  width: 8px;
-  height: 8px;
-  margin-top: 2px;
-}
-
-.nhsn-link__facility .nhsn-link__ds-alert.message-container.message-container--inline > .message-container__content {
-  flex-wrap: nowrap;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.nhsn-link__facility .nhsn-link__ds-alert-icon {
-  flex: none;
-  margin-top: 2px;
-}
-
-.nhsn-link__facility .nhsn-link__ds-alert-main {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.nhsn-link__facility .nhsn-link__ds-alert-title {
-  font-weight: 600;
 }
 
 .nhsn-link__facility-editbn .nhsn-link__ds-alert {

@@ -59,6 +59,7 @@ public class ReportEntryApiModel
     public Guid Id { get; set; }
     public DateTime? CreateDate { get; set; }
     public DateTime? ModifyDate { get; set; }
+    public Guid ReportScheduleId { get; set; }
     public string FacilityId { get; set; } = string.Empty;
     public string PatientId { get; set; } = string.Empty;
     public ReportingStatus ReportingStatus { get; set; }
@@ -68,6 +69,7 @@ public class ReportEntryApiModel
     public bool? ValidationPassed { get; set; }
     public long? ValidationMessageCount { get; set; }
     public DateTime? ValidationResultUpdatedOn { get; set; }
+    public string? AggregateReportBlobName { get; set; }
     public List<EntryMeasureReportApiModel> MeasureReports { get; set; } = [];
 
     /// <summary>
@@ -282,6 +284,7 @@ public class EntryMeasureReportApiModel
     public string? MeasureReportId { get; set; }
     public string ReportType { get; set; } = string.Empty;
     public EntryMeasureReportStatus? Status { get; set; }
+    public string? MeasureReportFileName { get; set; }
     public Dictionary<string, int> ResourceCount { get; set; } = [];
 }
 

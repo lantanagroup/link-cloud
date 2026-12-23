@@ -4,7 +4,11 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { of, Subject, throwError } from 'rxjs';
 
-import { ReportScheduleGridBase } from './report-schedule-grid.base';
+import {
+  FACILITY_DELETED_RERUN_BLOCKED_REASON,
+  FACILITY_MISSING_RERUN_BLOCKED_REASON,
+  ReportScheduleGridBase
+} from './report-schedule-grid.base';
 import { IFacilityConfigModel } from '../../interfaces/tenant/facility-config-model.interface';
 import { IReportSchedule } from '../../interfaces/report/report-schedule.interface';
 import { AggregationService } from '../../services/gateway/aggregation/aggregation.service';
@@ -25,6 +29,15 @@ class TestGrid extends ReportScheduleGridBase {
 
   remember(facility: IFacilityConfigModel): void {
     this.rememberFacility(facility);
+  }
+
+  /** A facility the page loaded when it opened, as the facility view holds its own. */
+  loadedEarlier: IFacilityConfigModel | undefined;
+
+  protected override reseedFacilityLabels(): void {
+    if (this.loadedEarlier) {
+      this.rememberFacilityLabel(this.loadedEarlier);
+    }
   }
 }
 
@@ -74,9 +87,193 @@ describe('ReportScheduleGridBase facility labels', () => {
   it('gives both report lists the retention badge and the reason a rerun is blocked', () => {
     expect(grid.retentionLabel('Scrubbed')).toBe('Clinical data removed');
     expect(grid.retentionBadgeClass('PendingDeletion')).toBe('retention-status-pendingDeletion');
-    expect(grid.rerunBlockedReason('PendingDeletion')).toBe('This report cannot be rerun: its clinical data is pending deletion.');
+    expect(grid.rerunBlockedReason({ facilityId: 'facility-b', retentionStatus: 'PendingDeletion' }))
+      .toBe('This report cannot be rerun: its clinical data is pending deletion.');
     expect(grid.retentionLabel('None')).toBe('');
-    expect(grid.rerunBlockedReason(undefined)).toBe('');
+    expect(grid.rerunBlockedReason({ facilityId: 'facility-b' })).toBe('');
+  });
+
+  describe('rerun for a report whose facility is gone', () => {
+    const deleted: IFacilityConfigModel = { ...henryFord, isDeleted: true };
+    const report = { id: 'r1', facilityId: '17150-hfhs' };
+
+    // A report restored on its own is no longer deleted, while its facility still is.
+    it('is blocked, with the reason, once Tenant says the facility is deleted', () => {
+      reports.searchReportSchedules.and.returnValue(page([{ ...report, isDeleted: false, status: 'Submitted' }]) as never);
+      tenant.listFacilities.and.returnValue(of({ records: [deleted], metadata: {} }) as never);
+
+      grid.loadReportSchedules();
+
+      expect(grid.rerunBlockedReason(grid.reportSchedules[0])).toBe(FACILITY_DELETED_RERUN_BLOCKED_REASON);
+      expect(grid.facilityLabel('17150-hfhs')).toBe('17150 / Henry Ford Hospital');
+    });
+
+    it('is blocked when Tenant has no such facility, whether it answers with an empty page or no content', () => {
+      reports.searchReportSchedules.and.returnValue(page([
+        { id: 'r1', facilityId: 'empty-page' },
+        { id: 'r2', facilityId: 'no-content' }
+      ]) as never);
+      tenant.listFacilities.and.callFake((facilityId: string) =>
+        of(facilityId === 'empty-page' ? { records: [], metadata: {} } : null) as never);
+
+      grid.loadReportSchedules();
+
+      expect(grid.rerunBlockedReason({ facilityId: 'empty-page' })).toBe(FACILITY_MISSING_RERUN_BLOCKED_REASON);
+      expect(grid.rerunBlockedReason({ facilityId: 'no-content' })).toBe(FACILITY_MISSING_RERUN_BLOCKED_REASON);
+    });
+
+    it('stays available while Tenant has not answered, and when it cannot be reached', () => {
+      const pending = new Subject<unknown>();
+      reports.searchReportSchedules.and.returnValue(page([
+        { id: 'r1', facilityId: 'pending' },
+        { id: 'r2', facilityId: 'unreachable' }
+      ]) as never);
+      tenant.listFacilities.and.callFake((facilityId: string) =>
+        (facilityId === 'pending' ? pending : throwError(() => new Error('down'))) as never);
+
+      grid.loadReportSchedules();
+
+      expect(grid.rerunBlockedReason({ facilityId: 'pending' })).toBe('');
+      expect(grid.rerunBlockedReason({ facilityId: 'unreachable' })).toBe('');
+
+      pending.next({ records: [{ ...deleted, facilityId: 'pending' }], metadata: {} });
+
+      expect(grid.rerunBlockedReason({ facilityId: 'pending' })).toBe(FACILITY_DELETED_RERUN_BLOCKED_REASON);
+    });
+
+    it('stays available for a live facility, and when Tenant answers with some other facility', () => {
+      reports.searchReportSchedules.and.returnValue(page([
+        { id: 'r1', facilityId: '17150-hfhs' },
+        { id: 'r2', facilityId: 'MyFacility' }
+      ]) as never);
+      tenant.listFacilities.and.callFake((facilityId: string) =>
+        of({ records: [facilityId === '17150-hfhs' ? henryFord : { ...deleted, facilityId: 'myfacility' }], metadata: {} }) as never);
+
+      grid.loadReportSchedules();
+
+      expect(grid.rerunBlockedReason({ facilityId: '17150-hfhs' })).toBe('');
+      expect(grid.rerunBlockedReason({ facilityId: 'MyFacility' })).toBe('');
+    });
+
+    it('gives the clinical data reason first when both apply', () => {
+      grid.remember(deleted);
+
+      expect(grid.rerunBlockedReason({ facilityId: '17150-hfhs', retentionStatus: 'Scrubbed' }))
+        .toBe('This report cannot be rerun: its clinical data has been removed.');
+      expect(grid.rerunBlockedReason({ facilityId: '17150-hfhs', retentionStatus: 'None' }))
+        .toBe(FACILITY_DELETED_RERUN_BLOCKED_REASON);
+    });
+
+    it('becomes available again on a refresh after the facility is restored', () => {
+      reports.searchReportSchedules.and.returnValue(page([report]) as never);
+      let isDeleted = true;
+      tenant.listFacilities.and.callFake(() => of({ records: [{ ...henryFord, isDeleted }], metadata: {} }) as never);
+
+      grid.loadReportSchedules();
+      expect(grid.rerunBlockedReason(report)).toBe(FACILITY_DELETED_RERUN_BLOCKED_REASON);
+
+      isDeleted = false;
+      grid.onRefresh();
+
+      expect(grid.rerunBlockedReason(report)).toBe('');
+    });
+
+    // The facility was restored and the grid refreshed while the first lookup was still on its way.
+    it('ignores an answer that was still on its way when the grid was refreshed', () => {
+      const beforeRefresh = new Subject<unknown>();
+      reports.searchReportSchedules.and.returnValue(page([report]) as never);
+      tenant.listFacilities.and.returnValues(
+        beforeRefresh as never,
+        of({ records: [henryFord], metadata: {} }) as never);
+
+      grid.loadReportSchedules();
+      grid.onRefresh();
+
+      expect(beforeRefresh.observed).toBeFalse();
+      beforeRefresh.next({ records: [deleted], metadata: {} });
+
+      expect(grid.rerunBlockedReason(report)).toBe('');
+      expect(grid.facilityLabel('17150-hfhs')).toBe('17150 / Henry Ford Hospital');
+    });
+
+    it('ignores a failure that was still on its way when the grid was refreshed', () => {
+      const beforeRefresh = new Subject<unknown>();
+      reports.searchReportSchedules.and.returnValue(page([report]) as never);
+      tenant.listFacilities.and.returnValues(
+        beforeRefresh as never,
+        of({ records: [deleted], metadata: {} }) as never);
+
+      grid.loadReportSchedules();
+      grid.onRefresh();
+      beforeRefresh.error(new Error('down'));
+      grid.loadReportSchedules();
+
+      // What Tenant said after the refresh stands, and the facility is not asked about a third time.
+      expect(grid.rerunBlockedReason(report)).toBe(FACILITY_DELETED_RERUN_BLOCKED_REASON);
+      expect(tenant.listFacilities).toHaveBeenCalledTimes(2);
+    });
+
+    // The facility view holds the facility it loaded when it opened. Another tab may have deleted it since.
+    it('asks Tenant again on a refresh about a facility the page loaded earlier, keeping its label meanwhile', () => {
+      const afterRefresh = new Subject<unknown>();
+      reports.searchReportSchedules.and.returnValue(page([report]) as never);
+      tenant.listFacilities.and.returnValue(afterRefresh as never);
+      grid.remember(henryFord);
+      grid.loadedEarlier = henryFord;
+
+      grid.loadReportSchedules();
+      expect(tenant.listFacilities).not.toHaveBeenCalled();
+
+      grid.onRefresh();
+
+      expect(tenant.listFacilities).toHaveBeenCalledTimes(1);
+      expect(grid.facilityLabel('17150-hfhs')).toBe('17150 / Henry Ford Hospital');
+      expect(grid.rerunBlockedReason(report)).toBe('');
+
+      afterRefresh.next({ records: [deleted], metadata: {} });
+
+      expect(grid.rerunBlockedReason(report)).toBe(FACILITY_DELETED_RERUN_BLOCKED_REASON);
+    });
+
+    it('does not carry a deleted facility over a refresh from what the page loaded earlier', () => {
+      reports.searchReportSchedules.and.returnValue(page([report]) as never);
+      tenant.listFacilities.and.returnValue(of({ records: [henryFord], metadata: {} }) as never);
+      grid.remember(deleted);
+      grid.loadedEarlier = deleted;
+      expect(grid.rerunBlockedReason(report)).toBe(FACILITY_DELETED_RERUN_BLOCKED_REASON);
+
+      grid.onRefresh();
+
+      expect(grid.rerunBlockedReason(report)).toBe('');
+    });
+
+    it('keeps the label and the rerun when the lookup after a refresh fails, and asks again on the next load', () => {
+      reports.searchReportSchedules.and.returnValue(page([report]) as never);
+      tenant.listFacilities.and.returnValue(throwError(() => new Error('down')) as never);
+      grid.loadedEarlier = henryFord;
+
+      grid.onRefresh();
+
+      expect(grid.facilityLabel('17150-hfhs')).toBe('17150 / Henry Ford Hospital');
+      expect(grid.rerunBlockedReason(report)).toBe('');
+
+      grid.loadReportSchedules();
+
+      expect(tenant.listFacilities).toHaveBeenCalledTimes(2);
+    });
+
+    it('drops a lookup still on its way when the grid is destroyed', () => {
+      const pending = new Subject<unknown>();
+      reports.searchReportSchedules.and.returnValue(page([report]) as never);
+      tenant.listFacilities.and.returnValue(pending as never);
+
+      grid.loadReportSchedules();
+      expect(pending.observed).toBeTrue();
+
+      grid.ngOnDestroy();
+
+      expect(pending.observed).toBeFalse();
+    });
   });
 
   it('labels a facility the page already has without asking Tenant', () => {
@@ -142,6 +339,24 @@ describe('ReportScheduleGridBase facility labels', () => {
     const stuckArgument = (call: number) => reports.searchReportSchedules.calls.argsFor(call)[14];
     expect(stuckArgument(0)).toBeFalse();
     expect(stuckArgument(1)).toBeTrue();
+  });
+
+  // LEGLINK-1945: the Stuck Since column sorts like the other date columns, and sorting keeps the filter.
+  it('sorts by Stuck Since in either direction without dropping the stuck filter', () => {
+    reports.searchReportSchedules.and.returnValue(page([]) as never);
+    grid.stuckOnly = true;
+    grid.paginationMetadata.pageNumber = 3;
+
+    grid.onSortChange({ active: 'stuckSince', direction: 'asc' });
+    grid.onSortChange({ active: 'stuckSince', direction: 'desc' });
+
+    // sortBy, sortOrder (0 = ascending, 1 = descending), 1-based page number, stuck
+    const sortArguments = (call: number) => {
+      const args = reports.searchReportSchedules.calls.argsFor(call);
+      return [args[8], args[9], args[11], args[14]];
+    };
+    expect(sortArguments(0)).toEqual(['StuckSince', 0, 1, true]);
+    expect(sortArguments(1)).toEqual(['StuckSince', 1, 1, true]);
   });
 
   // The first search is still on its way when a filter changes and a second one starts.

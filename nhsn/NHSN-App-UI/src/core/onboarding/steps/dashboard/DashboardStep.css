@@ -1,0 +1,281 @@
+/* The scroll container, as on Welcome: .nhsn-link is one window tall and clips, so the page scrolls itself. */
+.nhsn-link__dashboard {
+  box-sizing: border-box;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--nhsn-surface-2);
+  font-family: var(--nhsn-font);
+  color: var(--nhsn-ink);
+  container-type: inline-size;
+}
+
+.nhsn-link__dashboard-main {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+  max-width: 1260px;
+  margin: 0 auto;
+  padding: var(--s-6) var(--s-6) 64px var(--s-10);
+}
+
+/* The design draws Complete as a filled circle on this page only: in the step cards and the legend. */
+.nhsn-link__dashboard .nhsn-link__ds-status--done {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--nhsn-success);
+  color: var(--nhsn-on-primary);
+}
+
+.nhsn-link__dashboard .nhsn-link__ds-status--done svg {
+  width: 13px;
+  height: 13px;
+}
+
+.nhsn-link__dashboard-unavailable {
+  align-self: center;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-xs);
+  color: var(--nhsn-ink-2);
+}
+
+/* ---------------------------------------------- Progress */
+
+.nhsn-link__dashboard-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  min-width: min(260px, 100%);
+  padding-bottom: var(--s-1);
+}
+
+.nhsn-link .nhsn-link__dashboard-progress-count {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link__dashboard-progress-count b {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  line-height: 28px;
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link__dashboard-progress-total {
+  margin-right: var(--s-2);
+  font-size: var(--fs-md);
+  font-weight: 500;
+  color: var(--nhsn-muted);
+}
+
+.nhsn-link__dashboard-segments {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--s-1);
+}
+
+.nhsn-link__dashboard-segment {
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--nhsn-border-soft);
+}
+
+.nhsn-link__dashboard-segment--done {
+  background: var(--nhsn-success);
+}
+
+.nhsn-link__dashboard-segment--progress {
+  background: var(--nhsn-warning-ink);
+}
+
+.nhsn-link__dashboard-segment--attention {
+  background: var(--nhsn-danger);
+}
+
+/* ---------------------------------------------- Next */
+
+.nhsn-link__dashboard-next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px var(--s-6);
+  padding: 14px var(--s-5);
+  border-radius: var(--r-lg);
+  background: var(--nhsn-header);
+  color: var(--nhsn-on-primary);
+}
+
+.nhsn-link .nhsn-link__dashboard-next-heading {
+  margin: 0;
+  font: 600 var(--fs-sm) / var(--lh-sm) var(--nhsn-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nhsn-na);
+}
+
+.nhsn-link .nhsn-link__dashboard-next-text {
+  flex: 1 1 320px;
+  margin: 0;
+  font: 600 var(--fs-md) / var(--lh-md) var(--nhsn-font);
+}
+
+/* ---------------------------------------------- Step cards */
+
+/* Three across, each as tall as the tallest; one column once the host is too narrow for three. */
+.nhsn-link__dashboard-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+@container (max-width: 760px) {
+  .nhsn-link__dashboard-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+.nhsn-link__dashboard-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  min-height: 220px;
+  padding: 18px var(--s-5);
+  border: 1px solid var(--nhsn-border-soft);
+  border-radius: var(--r-xl);
+  background: var(--nhsn-surface);
+}
+
+.nhsn-link__dashboard-skeleton::before {
+  content: '';
+  width: 40%;
+  height: 26px;
+  margin-bottom: var(--s-2);
+  border-radius: var(--r-md);
+  background: var(--nhsn-surface-3);
+}
+
+.nhsn-link__dashboard-skeleton-line {
+  height: 16px;
+  border-radius: var(--r-pill);
+  background: var(--nhsn-surface-2);
+}
+
+/* ---------------------------------------------- Legend */
+
+/* One line of text that wraps, as in the design: the states follow the experts after the rule. */
+.nhsn-link__dashboard-legend {
+  padding: 2px var(--s-1);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link .nhsn-link__dashboard-legend-list {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nhsn-link__dashboard-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 3px 18px 3px 0;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.nhsn-link__dashboard-legend .nhsn-link__ds-status-half {
+  width: 15px;
+  height: 15px;
+  border-width: 1.5px;
+}
+
+.nhsn-link__dashboard-legend :is(.nhsn-link__ds-status--attention, .nhsn-link__ds-status--locked) {
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link__dashboard-legend .nhsn-link__ds-status--done {
+  width: 15px;
+  height: 15px;
+}
+
+.nhsn-link__dashboard-legend .nhsn-link__ds-status--done svg {
+  width: 9px;
+  height: 9px;
+}
+
+/* A rule between the experts and the states, as in the design. */
+.nhsn-link__dashboard-legend-learn::after {
+  content: '';
+  width: 1px;
+  height: 16px;
+  margin-left: 18px;
+  background: var(--nhsn-border-soft);
+}
+
+.nhsn-link__dashboard-legend-learn {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 18px;
+  vertical-align: middle;
+}
+
+.nhsn-link .nhsn-link__dashboard-legend-learn .nhsn-link__ds-icon-button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: -4px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--nhsn-primary);
+  cursor: pointer;
+}
+
+.nhsn-link .nhsn-link__dashboard-legend-learn .nhsn-link__ds-icon-button:hover {
+  background: var(--nhsn-chip);
+}
+
+.nhsn-link .nhsn-link__dashboard-legend-learn .nhsn-link__ds-icon-button:focus-visible {
+  outline: var(--nhsn-focus-ring-width) solid var(--nhsn-focus-ring-color);
+  outline-offset: 1px;
+}
+
+/* ---------------------------------------------- Worksheets band */
+
+/* The note for the buttons that wait for their endpoints sits under them, so the band's text keeps its width. */
+.nhsn-link__dashboard .nhsn-link__ds-band-actions {
+  justify-content: flex-end;
+  max-width: 540px;
+}
+
+.nhsn-link__dashboard .nhsn-link__ds-band-actions .nhsn-link__dashboard-unavailable {
+  flex-basis: 100%;
+  text-align: right;
+}
+
+.nhsn-link__dashboard .nhsn-link__ds-band-description .nhsn-link__ds-icon-button {
+  margin-left: var(--s-1);
+  vertical-align: middle;
+}
+
+/* ---------------------------------------------- Learn more dialog */
+
+.nhsn-link__dashboard-learn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.nhsn-link .nhsn-link__dashboard-learn > p {
+  margin: 0;
+}

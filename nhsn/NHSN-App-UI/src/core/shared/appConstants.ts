@@ -1,38 +1,22 @@
 import {
-  LuCircleAlert,
-  LuCircleCheck,
-  LuCirclePause,
-  LuCircleX,
-  LuFileSpreadsheet,
-  LuInfo,
-  LuLoaderCircle,
+  LuFileText,
+  LuList,
   LuRefreshCw,
-  LuSave,
-  LuTriangleAlert,
-  LuUsers
+  LuUser
 } from 'react-icons/lu';
 import type {IconType} from 'react-icons';
-import type {BadgeTone} from '../fields/Badge';
-import type {AutoSavedTaskKey, OnboardingTaskKey, ReportingFrequency} from '../api/contracts';
-import type {IconButtonVariant} from '../fields/Button';
-import type {StatusIconStatus, TaskStatus} from '../fields/taskStatus';
-import type {LinkVariant} from '../fields/Link';
-import type {ModalSize} from '../fields/Modal';
-import type {PillVariant} from '../fields/Pill';
-import type {SupportKind} from '../fields/SupportIcon';
-import type {TimelineNodeState} from '../fields/TimelineNode';
-import type {ToastTone} from '../fields/Toast';
+import type {AutoSavedTaskKey, OnboardingTaskKey, ReportingFrequency, TaskDisplayStatus} from '../api/contracts';
+import type {IconName} from '../fields/icons';
 import type {NotificationVariant} from '../notifications/NotificationProvider';
-import type {UploadResult} from '../fields/UploadCard';
 
 export const GUIDANCE: ReadonlyArray<{key: string; icon: IconType}> = [
-  {key: 'saved', icon: LuSave},
+  {key: 'saved', icon: LuFileText},
   {key: 'revisit', icon: LuRefreshCw},
-  {key: 'experts', icon: LuUsers},
-  {key: 'worksheets', icon: LuFileSpreadsheet}
+  {key: 'experts', icon: LuUser},
+  {key: 'worksheets', icon: LuList}
 ];
 
-export const FAQ_IDS: readonly number[] = [1, 2, 3, 4, 5];
+export const FAQ_IDS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 export const HSLOC_REFERENCE = [
   {code: '1060-3', name: 'Medical Ward', label: 'IN:ACUTE:WARD:M'},
@@ -45,124 +29,17 @@ export const HSLOC_REFERENCE = [
   {code: '1039-7', name: 'Neonatal Critical Care (Level III)', label: 'IN:ACUTE:CC:NICU3'}
 ] as const;
 
-export const HELP_TABLE_PAGE_SIZES = [10, 20, 50];
-
 export type WorksheetId = 'server' | 'mapping' | 'poi' | 'instructions';
 export const WORKSHEETS: readonly WorksheetId[] = ['server', 'mapping', 'poi', 'instructions'];
 
 export const EXPERTS: readonly SupportKind[] = ['it', 'mapping', 'clinical'];
 
-export type AlertTone = 'success' | 'warning' | 'danger' | 'info' | 'pause';
-
-export const ALERT_TONE_ICON: Record<AlertTone, IconType> = {
-  success: LuCircleCheck,
-  warning: LuTriangleAlert,
-  danger: LuCircleX,
-  info: LuInfo,
-  pause: LuCirclePause
-};
-
-export const ALERT_TONE_TYPE: Record<AlertTone, 'info' | 'warning' | 'error' | 'success'> = {
-  success: 'success',
-  warning: 'warning',
-  danger: 'error',
-  info: 'info',
-  pause: 'info'
-};
-
-export const ALERT_TONE_CLASS: Record<AlertTone, string> = {
-  success: 'nhsn-link__ds-alert--success',
-  warning: 'nhsn-link__ds-alert--warning',
-  danger: 'nhsn-link__ds-alert--danger',
-  info: 'nhsn-link__ds-alert--info',
-  pause: 'nhsn-link__ds-alert--pause'
-};
-
-export type BadgeCoreVariant = 'primary' | 'success' | 'warning' | 'error' | 'info' | 'base';
+export type SupportKind = 'it' | 'mapping' | 'clinical';
 
 export type TaskKey = 'facility' | 'server' | 'hsloc' | 'encounter' | 'poi' | 'identity' | 'mrn' | 'test' | 'status';
 
-export const BADGE_TONE_VARIANT: Record<BadgeTone, BadgeCoreVariant> = {
-  info: 'info',
-  success: 'success',
-  danger: 'error',
-  lock: 'base',
-  neutral: 'base',
-  flagged: 'warning'
-};
-
-export const BADGE_TONE_CLASS: Record<BadgeTone, string> = {
-  info: 'nhsn-link__ds-badge--info',
-  success: 'nhsn-link__ds-badge--success',
-  danger: 'nhsn-link__ds-badge--danger',
-  lock: 'nhsn-link__ds-badge--lock',
-  neutral: 'nhsn-link__ds-badge--neutral',
-  flagged: 'nhsn-link__ds-badge--flagged'
-};
-
-export const ICON_BUTTON_VARIANT_CLASS: Record<IconButtonVariant, string> = {
-  outline: 'nhsn-link__ds-icon-button--outline',
-  ghost: 'nhsn-link__ds-icon-button--ghost',
-  danger: 'nhsn-link__ds-icon-button--danger'
-};
-
-/** The text-link variants' classes; the learn-more chip sets its own. Every variant's icon is LINK_ICON_SIZE (fields/fieldConstants). */
-export const LINK_VARIANT_CLASS: Record<Exclude<LinkVariant, 'learn-more'>, string> = {
-  inline: 'nhsn-link__ds-link--inline',
-  chip: 'nhsn-link__ds-link--chip',
-  'chip-lg': 'nhsn-link__ds-link--chip-lg'
-};
-
-export const MODAL_SIZE_CLASS: Record<ModalSize, string> = {
-  sm: 'nhsn-link__ds-modal-panel--sm',
-  md: 'nhsn-link__ds-modal-panel--md',
-  lg: 'nhsn-link__ds-modal-panel--lg'
-};
-
-export const PILL_VARIANT_CLASS: Record<PillVariant, string> = {
-  chip: 'nhsn-link__ds-pill--chip',
-  range: 'nhsn-link__ds-pill--range',
-  tag: 'nhsn-link__ds-pill--tag'
-};
-
-export const STATUS_ICON_CLASS: Record<StatusIconStatus, string> = {
-  na: 'nhsn-link__ds-status--na',
-  ready: 'nhsn-link__ds-status--ready',
-  progress: 'nhsn-link__ds-status--progress',
-  attention: 'nhsn-link__ds-status--attention',
-  complete: 'nhsn-link__ds-status--complete',
-  success: 'nhsn-link__ds-status--success',
-  failed: 'nhsn-link__ds-status--failed',
-  loading: 'nhsn-link__ds-status--loading'
-};
-
-export const TIMELINE_NODE_STATE_CLASS: Record<TimelineNodeState, string> = {
-  done: 'nhsn-link__ds-timeline-node--done',
-  current: 'nhsn-link__ds-timeline-node--current',
-  fail: 'nhsn-link__ds-timeline-node--fail',
-  warn: 'nhsn-link__ds-timeline-node--warn',
-  idle: 'nhsn-link__ds-timeline-node--idle'
-};
-
-export const TOAST_TONE_ICON: Record<ToastTone, IconType> = {
-  default: LuCircleCheck,
-  danger: LuCircleAlert,
-  info: LuInfo,
-  saving: LuLoaderCircle
-};
-
-export const UPLOAD_RESULT_TONE: Record<UploadResult, AlertTone> = {
-  success: 'success',
-  partial: 'warning',
-  failure: 'danger'
-};
-
-export const HELP_LANGUAGES = ['en', 'es'];
-
 /** The Help drawer's tabs, in order; each is also its label's key under `help.tabs`. */
-export const HELP_TABS = ['faqs', 'hsloc', 'worksheets'] as const;
-
-export const HELP_FAQ_COUNT = 5;
+export const HELP_TABS = ['faqs', 'worksheets', 'experts'] as const;
 
 export const HELP_STEP_TASKS: Record<number, TaskKey[]> = {
   1: ['facility', 'server'],
@@ -186,6 +63,13 @@ export const WELCOME_EXPECT_TOPICS = ['steps', 'visits'] as const;
 export const WELCOME_TEAM_TOPICS = ['worksheets', 'experts', 'faq'] as const;
 
 export const WELCOME_EXPERT_KINDS: SupportKind[] = ['mapping', 'it', 'clinical'];
+
+/** The glyph for each recommended expert. */
+export const EXPERT_ICON: Record<SupportKind, IconName> = {
+  mapping: 'expertMapping',
+  it: 'expertItEhr',
+  clinical: 'expertQuality'
+};
 
 export const STEP_ID = {
   WELCOME: 'welcome',
@@ -230,9 +114,6 @@ export const FHIR_ERRORS_FILE = 'NHSN-Server-Connection-Errors.txt';
 export const FHIR_SPEC_URL = 'https://www.hl7.org/fhir/R4/index.html';
 
 export const WORKSHEET_IMPORT_ACCEPT = '.xlsx,.xls';
-
-export const DASHBOARD_LEGEND_STATUSES: readonly TaskStatus[] = ['na', 'ready', 'progress', 'attention', 'complete'];
-export const DASHBOARD_LEGEND_SUPPORT: readonly SupportKind[] = ['it', 'mapping', 'clinical'];
 
 export const HELP_TICKET_TASKS: readonly string[] = [
   'general',
@@ -308,14 +189,13 @@ export const SUPPORT_KIND = {
   CLINICAL: 'clinical'
 } as const;
 
-export const BUTTON_SIZE = {LG: 'lg', MD: 'md', SM: 'sm'} as const;
-export const BUTTON_VARIANT = {
-  PRIMARY: 'primary',
-  TERTIARY: 'tertiary',
-  OUTLINE: 'outline',
-  SUBTLE: 'subtle',
-  DANGER: 'danger'
-} as const;
+/** Values a screen passes as props to the shared components in `fields`; their internals are in the section at the end of this file. */
+
+export const BUTTON_KIND = {TEXT: 'text', ICON: 'icon', TASK: 'task'} as const;
+
+export const NEW_BUTTON_SIZE = {MD: 'md', SM: 'sm'} as const;
+
+export const NEW_BUTTON_VARIANT = {PRIMARY: 'primary', SECONDARY: 'secondary', TERTIARY: 'tertiary'} as const;
 
 /** `aria-haspopup` values; the Help drawer is a dialog. */
 export const ARIA_HAS_POPUP = {DIALOG: 'dialog'} as const;
@@ -323,8 +203,6 @@ export const ARIA_HAS_POPUP = {DIALOG: 'dialog'} as const;
 export const DIALOG_PLACEMENT = {CENTER: 'center', SIDE: 'side'} as const;
 
 export const KEYBOARD_KEY = {ESCAPE: 'Escape', TAB: 'Tab'} as const;
-
-export const FHIR_FIELD = {URL: 'url', MIN_PULL: 'minPull', MAX_PULL: 'maxPull'} as const;
 
 export const TABLE_SCOPE_COL = 'col';
 
@@ -347,3 +225,312 @@ export const STEP_TAB = {
   FACILITY_SERVER: 1,
   MAPPING: 2
 } as const;
+
+/** The BFF's task states, as the task list and each task's GET return them. */
+export const TASK_DISPLAY_STATUS = {
+  NOT_AVAILABLE: 'NotAvailable',
+  READY: 'Ready',
+  IN_PROGRESS: 'InProgress',
+  RECHECK: 'Recheck',
+  COMPLETE: 'Complete',
+  NEEDS_ATTENTION: 'NeedsAttention'
+} as const satisfies Record<string, TaskDisplayStatus>;
+
+/** The design's six task states, shared by Chip, StepCard and TaskRail. ERRORS is a started task with errors to fix. */
+export const TASK_STATUS = {
+  NONE: 'none',
+  PROGRESS: 'progress',
+  ERRORS: 'errors',
+  DONE: 'done',
+  ATTENTION: 'attention',
+  LOCKED: 'locked'
+} as const;
+
+export const ALERT_TONE = {INFO: 'info', SUCCESS: 'success', WARNING: 'warning', DANGER: 'danger'} as const;
+
+/** A field's inline note under the control; an error is passed separately and wins. */
+export const FIELD_NOTE_TONE = {NOTE: 'note', WARNING: 'warning', SUCCESS: 'success'} as const;
+
+export const TEXT_FIELD_TYPE = {
+  TEXT: 'text',
+  EMAIL: 'email',
+  DATE: 'date',
+  TIME: 'time',
+  SEARCH: 'search',
+  MULTILINE: 'multiline'
+} as const;
+
+export const TOAST_TONE = {DEFAULT: 'default', DANGER: 'danger', INFO: 'info', SAVING: 'saving'} as const;
+
+export const RADIO_GROUP_VARIANT = {SEGMENTED: 'segmented', CARDS: 'cards'} as const;
+
+export const CHIP_TONE = {
+  NEUTRAL: 'neutral',
+  SUCCESS: 'success',
+  DANGER: 'danger',
+  LOCKED: 'locked',
+  INFO: 'info',
+  /** No pill: an icon and label in running text, such as the Welcome screen's expert legend. */
+  PLAIN: 'plain'
+} as const;
+
+/** The `--nhsn-viz-*` colours a Donut segment can take. */
+export const VIZ_TONE = {
+  PASSED: 'passed',
+  FAILED: 'failed',
+  NOT_ELIGIBLE: 'notEligible',
+  PATIENT: 'patient',
+  LOCATION: 'location',
+  ENCOUNTER: 'encounter',
+  MEDICATION: 'medication'
+} as const;
+
+// ---- Internals of the shared components in `fields` (class maps, icon sizes, id suffixes). Screens do not use these. ----
+
+export const BUTTON_VARIANT_CLASS: Record<ButtonVariant, string> = {
+  [NEW_BUTTON_VARIANT.PRIMARY]: 'nhsn-link__ds-button--primary',
+  [NEW_BUTTON_VARIANT.SECONDARY]: 'nhsn-link__ds-button--secondary',
+  [NEW_BUTTON_VARIANT.TERTIARY]: 'nhsn-link__ds-button--tertiary'
+};
+
+export const BUTTON_SIZE_CLASS: Record<ButtonSize, string> = {
+  [NEW_BUTTON_SIZE.MD]: '',
+  [NEW_BUTTON_SIZE.SM]: ' nhsn-link__ds-button--sm'
+};
+
+export const ICON_NAME = {
+  ALERT: 'alert',
+  ARROW_LEFT: 'arrowLeft',
+  ARROW_RIGHT: 'arrowRight',
+  BUILDING: 'building',
+  CHECK: 'check',
+  CIRCLE: 'circle',
+  CLOSE: 'close',
+  DOWNLOAD: 'download',
+  FILE: 'file',
+  FLAG: 'flag',
+  HELP: 'help',
+  INFO: 'info',
+  LOADER: 'loader',
+  LOCK: 'lock',
+  MINUS: 'minus',
+  OPEN_DRAWER: 'openDrawer',
+  PANEL: 'panel',
+  PLUS: 'plus',
+  REFRESH: 'refresh',
+  SEARCH: 'search',
+  UPLOAD: 'upload'
+} as const satisfies Record<string, IconName>;
+
+export const BUTTON_ICON_SIZE = 18;
+
+export const LINK_ICON_SIZE = 16;
+
+export const DIALOG_PLACEMENT_CLASS: Record<DialogPlacement, string> = {
+  [DIALOG_PLACEMENT.CENTER]: '',
+  [DIALOG_PLACEMENT.SIDE]: ' nhsn-link__ds-dialog-panel--side'
+};
+
+/** What Tab can land on inside a dialog, for keeping focus there. */
+export const DIALOG_FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
+/** Suffixes on a field's own id for the elements `aria-describedby` and `aria-labelledby` point at. */
+export const FIELD_ID_SUFFIX = {HINT: '-hint', MESSAGE: '-message', LABEL: '-label', COUNT: '-count', DETAIL: '-detail'} as const;
+
+/** Joins a component's own id to a part's key to make the part's id, for example a radio option's. */
+export const ID_SEPARATOR = '-';
+
+/** Between two counts, as in "3 / 10". */
+export const COUNT_SEPARATOR = ' / ';
+
+export const TEXT_FIELD_DEFAULT_ROWS = 5;
+
+export const FIELD_NOTE_ICON_SIZE = 14;
+
+export const FIELD_NOTE_TONE_CLASS: Record<FieldNoteTone, string> = {
+  [FIELD_NOTE_TONE.NOTE]: 'nhsn-link__ds-field-message--note',
+  [FIELD_NOTE_TONE.WARNING]: 'nhsn-link__ds-field-message--warning',
+  [FIELD_NOTE_TONE.SUCCESS]: 'nhsn-link__ds-field-message--success'
+};
+
+export const FIELD_NOTE_TONE_ICON: Record<FieldNoteTone, IconName> = {
+  [FIELD_NOTE_TONE.NOTE]: ICON_NAME.INFO,
+  [FIELD_NOTE_TONE.WARNING]: ICON_NAME.ALERT,
+  [FIELD_NOTE_TONE.SUCCESS]: ICON_NAME.CHECK
+};
+
+export const ALERT_ICON_SIZE = 22;
+
+export const ALERT_TONE_CLASS: Record<AlertTone, string> = {
+  [ALERT_TONE.INFO]: 'nhsn-link__ds-alert--info',
+  [ALERT_TONE.SUCCESS]: 'nhsn-link__ds-alert--success',
+  [ALERT_TONE.WARNING]: 'nhsn-link__ds-alert--warning',
+  [ALERT_TONE.DANGER]: 'nhsn-link__ds-alert--danger'
+};
+
+export const ALERT_TONE_ICON: Record<AlertTone, IconName> = {
+  [ALERT_TONE.INFO]: ICON_NAME.INFO,
+  [ALERT_TONE.SUCCESS]: ICON_NAME.CHECK,
+  [ALERT_TONE.WARNING]: ICON_NAME.ALERT,
+  [ALERT_TONE.DANGER]: ICON_NAME.ALERT
+};
+
+/** The package `MessageContainer` type for each tone. */
+export const ALERT_TONE_TYPE: Record<AlertTone, 'info' | 'success' | 'warning' | 'error'> = {
+  [ALERT_TONE.INFO]: 'info',
+  [ALERT_TONE.SUCCESS]: 'success',
+  [ALERT_TONE.WARNING]: 'warning',
+  [ALERT_TONE.DANGER]: 'error'
+};
+
+/** Tones the user must act on are announced at once (`role="alert"`); the rest politely. */
+export const ALERT_ASSERTIVE_TONES: readonly AlertTone[] = [ALERT_TONE.WARNING, ALERT_TONE.DANGER];
+
+export const TOAST_ICON_SIZE = 18;
+
+export const TOAST_TONE_ICON: Record<ToastTone, IconName> = {
+  [TOAST_TONE.DEFAULT]: ICON_NAME.CHECK,
+  [TOAST_TONE.DANGER]: ICON_NAME.ALERT,
+  [TOAST_TONE.INFO]: ICON_NAME.INFO,
+  [TOAST_TONE.SAVING]: ICON_NAME.LOADER
+};
+
+export const TOOLTIP_ICON_SIZE = 18;
+
+/** An icon drawn inside a text box, such as the search glass. */
+export const INPUT_ICON_SIZE = 18;
+
+/** Types the design draws at a fixed narrow width, not the column's. */
+export const TEXT_FIELD_NARROW_TYPES: ReadonlySet<TextFieldType> = new Set([TEXT_FIELD_TYPE.DATE, TEXT_FIELD_TYPE.TIME]);
+
+/** Kendo number format for a whole number. */
+export const STEPPER_NUMBER_FORMAT = 'n0';
+
+/** The rail's and step card's mark; a chip draws it at CHIP_ICON_SIZE. */
+export const STATUS_ICON_SIZE = 20;
+
+export const STATUS_ICON_CLASS: Record<TaskStatus, string> = {
+  [TASK_STATUS.NONE]: 'nhsn-link__ds-status--none',
+  [TASK_STATUS.PROGRESS]: 'nhsn-link__ds-status--progress',
+  [TASK_STATUS.ERRORS]: 'nhsn-link__ds-status--errors',
+  [TASK_STATUS.DONE]: 'nhsn-link__ds-status--done',
+  [TASK_STATUS.ATTENTION]: 'nhsn-link__ds-status--attention',
+  [TASK_STATUS.LOCKED]: 'nhsn-link__ds-status--locked'
+};
+
+/** Each state's glyph; In progress and Errors to fix draw a half-filled dot instead. */
+export const STATUS_ICON_GLYPH: Partial<Record<TaskStatus, IconName>> = {
+  [TASK_STATUS.NONE]: ICON_NAME.CIRCLE,
+  [TASK_STATUS.DONE]: ICON_NAME.CHECK,
+  [TASK_STATUS.ATTENTION]: ICON_NAME.ALERT,
+  [TASK_STATUS.LOCKED]: ICON_NAME.LOCK
+};
+
+export const CHIP_ICON_SIZE = 14;
+
+/** A CheckboxGroup offers Select all and Clear from this many options, and sets them in two columns from the second. */
+export const CHECKBOX_GROUP_BULK_MIN_OPTIONS = 5;
+export const CHECKBOX_GROUP_TWO_COLUMN_MIN_OPTIONS = 6;
+
+export const STEP_CARD_ICON_SIZE = 14;
+
+/** An expert's glyph on a StepCard task row. */
+export const STEP_CARD_SUPPORT_ICON_SIZE = 14;
+
+export const CHIP_TONE_CLASS: Record<ChipTone, string> = {
+  [CHIP_TONE.NEUTRAL]: 'nhsn-link__ds-chip--neutral',
+  [CHIP_TONE.SUCCESS]: 'nhsn-link__ds-chip--success',
+  [CHIP_TONE.DANGER]: 'nhsn-link__ds-chip--danger',
+  [CHIP_TONE.LOCKED]: 'nhsn-link__ds-chip--locked',
+  [CHIP_TONE.INFO]: 'nhsn-link__ds-chip--info',
+  [CHIP_TONE.PLAIN]: 'nhsn-link__ds-chip--plain'
+};
+
+export const TASK_STATUS_CHIP_TONE: Record<TaskStatus, ChipTone> = {
+  [TASK_STATUS.NONE]: CHIP_TONE.NEUTRAL,
+  [TASK_STATUS.PROGRESS]: CHIP_TONE.NEUTRAL,
+  [TASK_STATUS.ERRORS]: CHIP_TONE.DANGER,
+  [TASK_STATUS.DONE]: CHIP_TONE.SUCCESS,
+  [TASK_STATUS.ATTENTION]: CHIP_TONE.DANGER,
+  [TASK_STATUS.LOCKED]: CHIP_TONE.LOCKED
+};
+
+export const RADIO_GROUP_VARIANT_CLASS: Record<RadioGroupVariant, string> = {
+  [RADIO_GROUP_VARIANT.SEGMENTED]: 'nhsn-link__ds-radio-group--segmented',
+  [RADIO_GROUP_VARIANT.CARDS]: 'nhsn-link__ds-radio-group--cards'
+};
+
+export const VIZ_TONE_CLASS: Record<VizTone, string> = {
+  [VIZ_TONE.PASSED]: 'nhsn-link__ds-viz--passed',
+  [VIZ_TONE.FAILED]: 'nhsn-link__ds-viz--failed',
+  [VIZ_TONE.NOT_ELIGIBLE]: 'nhsn-link__ds-viz--not-eligible',
+  [VIZ_TONE.PATIENT]: 'nhsn-link__ds-viz--patient',
+  [VIZ_TONE.LOCATION]: 'nhsn-link__ds-viz--location',
+  [VIZ_TONE.ENCOUNTER]: 'nhsn-link__ds-viz--encounter',
+  [VIZ_TONE.MEDICATION]: 'nhsn-link__ds-viz--medication'
+};
+
+/** The design's donut: 124px across with an 11px ring. */
+export const DONUT_SIZE = 124;
+export const DONUT_STROKE = 11;
+
+export const BAND_ICON_SIZE = 22;
+
+export const PAGE_HEADER_ICON_SIZE = 16;
+
+export const TASK_RAIL_ICON_SIZE = 20;
+
+/** Pages either side of the current one in the DataTable pager. */
+export const PAGER_SPAN = 2;
+
+/** The `Option` fields the Kendo lists key and label their items by. */
+export const OPTION_KEY = 'value' satisfies keyof Option;
+export const OPTION_TEXT = 'label' satisfies keyof Option;
+
+export const PAGER_ICON_SIZE = 16;
+
+/** The field each DataTable row carries its stable key in, for the Kendo Grid. */
+export const DATA_TABLE_ROW_KEY = '__nhsnRowKey';
+
+export const TASK_RAIL_SEGMENT_CLASS: Record<TaskStatus, string> = {
+  [TASK_STATUS.NONE]: 'nhsn-link__ds-task-rail-segment',
+  [TASK_STATUS.PROGRESS]: 'nhsn-link__ds-task-rail-segment nhsn-link__ds-task-rail-segment--progress',
+  [TASK_STATUS.ERRORS]: 'nhsn-link__ds-task-rail-segment nhsn-link__ds-task-rail-segment--attention',
+  [TASK_STATUS.DONE]: 'nhsn-link__ds-task-rail-segment nhsn-link__ds-task-rail-segment--done',
+  [TASK_STATUS.ATTENTION]: 'nhsn-link__ds-task-rail-segment nhsn-link__ds-task-rail-segment--attention',
+  [TASK_STATUS.LOCKED]: 'nhsn-link__ds-task-rail-segment'
+};
+
+/** The field each DataTable row carries its error flag in, for the row's invalid look. */
+export const DATA_TABLE_INVALID_KEY = '__nhsnRowInvalid';
+
+// ---- Types derived from the constants above. ----
+
+type ValueOf<T> = T[keyof T];
+
+export type TaskStatus = ValueOf<typeof TASK_STATUS>;
+export type AlertTone = ValueOf<typeof ALERT_TONE>;
+export type ButtonKind = ValueOf<typeof BUTTON_KIND>;
+export type ButtonSize = ValueOf<typeof NEW_BUTTON_SIZE>;
+export type ButtonVariant = ValueOf<typeof NEW_BUTTON_VARIANT>;
+export type DialogPlacement = ValueOf<typeof DIALOG_PLACEMENT>;
+export type FieldNoteTone = ValueOf<typeof FIELD_NOTE_TONE>;
+export type TextFieldType = ValueOf<typeof TEXT_FIELD_TYPE>;
+export type ToastTone = ValueOf<typeof TOAST_TONE>;
+export type RadioGroupVariant = ValueOf<typeof RADIO_GROUP_VARIANT>;
+export type ChipTone = ValueOf<typeof CHIP_TONE>;
+export type VizTone = ValueOf<typeof VIZ_TONE>;
+
+/** A note under a field, such as "Located · 18 patients". */
+export interface FieldNote {
+  tone: FieldNoteTone;
+  /** Already translated. */
+  text: string;
+}
+
+export interface Option<T extends string = string> {
+  value: T;
+  /** Already translated. */
+  label: string;
+}

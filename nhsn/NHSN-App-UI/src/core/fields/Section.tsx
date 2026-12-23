@@ -1,0 +1,35 @@
+import {useId} from 'react';
+import type {ReactNode} from 'react';
+
+export interface SectionProps {
+  /** Already translated. */
+  title: string;
+  /** Already translated, under the heading. */
+  description?: string;
+  /** Right after the heading: a Tooltip or a "Learn more" Link. */
+  info?: ReactNode;
+  /** On the right of the heading, for example "View HSLOC Reference Table". */
+  action?: ReactNode;
+  children: ReactNode;
+}
+
+/** The white card that groups one part of a task page: heading, description, then its fields. */
+export function Section({title, description, info, action, children}: SectionProps) {
+  const headingId = useId();
+
+  return (
+    <section className="nhsn-link__ds-section" aria-labelledby={headingId}>
+      <header className="nhsn-link__ds-section-header">
+        <div className="nhsn-link__ds-section-heading-row">
+          <h2 id={headingId} className="nhsn-link__ds-section-title">
+            {title}
+          </h2>
+          {info}
+          {action && <div className="nhsn-link__ds-section-action">{action}</div>}
+        </div>
+        {description && <p className="nhsn-link__ds-section-description">{description}</p>}
+      </header>
+      {children}
+    </section>
+  );
+}

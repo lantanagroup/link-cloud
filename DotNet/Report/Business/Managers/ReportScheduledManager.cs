@@ -42,6 +42,12 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         /// report that is not <see cref="ScheduleStatus.New"/> also needs its reporting period end strictly
         /// before it. Pass <see cref="StuckReportRule.Cutoff"/>.
         /// </param>
+        /// <param name="sortBy">
+        /// CreateDate, FacilityId, ReportStartDate, ReportEndDate, Status or StuckSince, whatever the case. Any
+        /// other value, or none, orders by creation date, newest first. StuckSince orders by the date each
+        /// report became stuck, or would become stuck if it never finished, so it is meant to be used with
+        /// <paramref name="stuckBefore"/>.
+        /// </param>
         Task<PagedConfigModel<ReportScheduleModel>> SearchAsync(
             string? facilityId, Frequency? frequency, string? reportType,
             DateTime? reportStartDate, DateTime? reportEndDate,
@@ -395,6 +401,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     "reportstartdate" => sortOrder == SortOrder.Descending ? query.OrderByDescending(r => r.ReportStartDate) : query.OrderBy(r => r.ReportStartDate),
                     "reportenddate" => sortOrder == SortOrder.Descending ? query.OrderByDescending(r => r.ReportEndDate) : query.OrderBy(r => r.ReportEndDate),
                     "status" => sortOrder == SortOrder.Descending ? query.OrderByDescending(r => r.Status) : query.OrderBy(r => r.Status),
+                    // Reports of one schedule share a reporting period end, so many tie on this date. The id
+                    // settles the order, or a page boundary could repeat one report and skip another.
+                    "stucksince" => sortOrder == SortOrder.Descending
+                        ? query.OrderByDescending(StuckSinceOrder).ThenByDescending(r => r.Id)
+                        : query.OrderBy(StuckSinceOrder).ThenBy(r => r.Id),
                     _ => query.OrderByDescending(r => r.CreateDate)
                 };
             }
@@ -414,6 +425,23 @@ namespace LantanaGroup.Link.Report.Domain.Managers
 
             return new PagedConfigModel<ReportScheduleModel>(results, metadata);
         }
+
+        /// <summary>
+        /// What the search orders by for <c>sortBy=StuckSince</c>: the date <see cref="StuckReportRule.StuckDate"/>
+        /// counts the threshold from. The threshold is the same for every report, so this date orders
+        /// reports exactly as their stuck dates do, with no date arithmetic in SQL. For a
+        /// <see cref="ScheduleStatus.New"/> report it is the creation date; for any other report it is the later
+        /// of the creation date and the reporting period end.
+        /// </summary>
+        /// <remarks>
+        /// Only for a query that runs in SQL Server. CreateDate is stored in UTC without an offset, and the cast
+        /// there gives it an offset of zero, so it is compared with the reporting period end as the instant it
+        /// is. The same cast in memory would read it as the machine's local time.
+        /// </remarks>
+        private static readonly Expression<Func<ReportScheduleModel, DateTimeOffset>> StuckSinceOrder =
+            r => (r.Status == ScheduleStatus.New || (DateTimeOffset)r.CreateDate > r.ReportEndDate)
+                ? (DateTimeOffset)r.CreateDate
+                : r.ReportEndDate;
 
         public Task<ReportActivityCounts> GetActivityCountsAsync(
             int days,

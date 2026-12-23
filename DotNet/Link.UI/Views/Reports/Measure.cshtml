@@ -37,15 +37,20 @@ else
                 <dt class="col-sm-3">Validation status</dt>
                 <dd class="col-sm-9">@Model.ReportingStatus</dd>
                 <dt class="col-sm-3">Submission status</dt>
-                <dd class="col-sm-9">@Link.UI.Services.ReportsRules.SubmissionLabel(Model.SubmissionStatus)</dd>
+                <dd class="col-sm-9">@Model.SubmissionStatus</dd>
             </dl>
-            @if (Model.CanDownloadJson)
-            {
-                <div class="d-flex flex-wrap gap-2 mt-3">
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                @if (Model.MeasureInputBlockedReason is null)
+                {
                     <a class="btn btn-au-link" asp-action="Measure" asp-route-facilityId="@Model.FacilityId" asp-route-reportId="@Model.ReportId" asp-route-patientId="@Model.PatientId" asp-route-json="true" asp-route-returnUrl="@ReturnUrlRules.FromQuery(Context.Request)">View JSON</a>
-                    <a class="btn btn-au-link" asp-action="MeasureFile" asp-route-facilityId="@Model.FacilityId" asp-route-reportId="@Model.ReportId" asp-route-patientId="@Model.PatientId">Download measure eval input</a>
-                </div>
-            }
+                }
+                @{
+                    var inputUrl = Url.Action("MeasureFile", new { Model.FacilityId, Model.ReportId, Model.PatientId });
+                    var bundleUrl = Url.Content($"~/api/submission/entries/{Model.EntryId:D}/files");
+                }
+                <partial name="_ReportDownloadLink" model="@(new ReportDownloadLink("Download Measure Eval Input", inputUrl, Model.MeasureInputBlockedReason))" />
+                <partial name="_ReportDownloadLink" model="@(new ReportDownloadLink("Download Patient Bundle", bundleUrl, Model.PatientBundleBlockedReason))" />
+            </div>
         </div>
     </div>
 

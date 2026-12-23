@@ -1,7 +1,18 @@
 import {useId} from 'react';
-import {FormInput, FormTextArea} from '@nhsn/nhsn-react-core';
-import {describedBy, toRenderProps, valueOf} from './fieldProps';
-import {InfoTip} from './InfoTip';
+import type {ReactNode} from 'react';
+import {Input, TextArea} from '@progress/kendo-react-inputs';
+import {FieldFrame, fieldDescribedBy} from './layout';
+import {Icon} from './Icon';
+import type {FieldNote, TextFieldType} from '../shared/appConstants';
+import {
+  TEXT_FIELD_TYPE,
+  COUNT_SEPARATOR,
+  FIELD_ID_SUFFIX,
+  ICON_NAME,
+  INPUT_ICON_SIZE,
+  TEXT_FIELD_DEFAULT_ROWS,
+  TEXT_FIELD_NARROW_TYPES
+} from '../shared/appConstants';
 
 export interface TextFieldProps {
   /** Already translated. */
@@ -9,77 +20,99 @@ export interface TextFieldProps {
   value: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
+  /** `multiline` is a text area; `date` and `time` use the browser's own pickers. */
+  type?: TextFieldType;
+  /** Already translated. */
   placeholder?: string;
-  /** Any input type, or `textarea`. */
-  type?: string;
   required?: boolean;
-  /** Already translated help text, shown from the ⓘ icon on hover and keyboard focus. */
-  info?: string;
+  /** Already translated; shown between the label and the box. */
+  hint?: string;
   /** Already resolved by the caller, which owns validation timing. */
   error?: string;
-  /** Shown with the hint; marks the field valid, for example "Located · 18 patients". */
-  success?: string;
-  hint?: string;
+  /** An inline note under the box, for example the time zone a time is in. */
+  note?: FieldNote;
+  /** A Tooltip shown beside the label. */
+  info?: ReactNode;
   disabled?: boolean;
-  width?: string | number;
+  /** For `multiline`, also shows a live "n / max" count. */
   maxLength?: number;
-  /** With `maxLength`, shows a live "n / max" count. */
-  showCount?: boolean;
   rows?: number;
-  /** Keeps the label for screen readers but does not draw it, for a field in a row of fields that share one heading. */
+  /** Buttons under a `multiline` field, such as the CSV upload and download actions. */
+  actions?: ReactNode;
   hideLabel?: boolean;
 }
 
+/** The design's text field: single line, date, time, search or multi-line, on the Kendo Input and TextArea. */
 export function TextField({
   label,
   value,
   onChange,
   onBlur,
+  type = TEXT_FIELD_TYPE.TEXT,
   placeholder,
-  type = 'text',
   required = true,
-  info,
-  error,
-  success,
   hint,
+  error,
+  note,
+  info,
   disabled = false,
-  width = '100%',
   maxLength,
-  showCount = false,
-  rows = 5,
+  rows = TEXT_FIELD_DEFAULT_ROWS,
+  actions,
   hideLabel = false
 }: TextFieldProps) {
   const id = useId();
-  const successId = `${id}-success`;
-  const showSuccess = Boolean(success) && !error;
-  const showHint = Boolean(hint) && !error;
-  const isArea = type === 'textarea';
+  const multiline = type === TEXT_FIELD_TYPE.MULTILINE;
+  const counted = multiline && maxLength !== undefined;
+  const countId = `${id}${FIELD_ID_SUFFIX.COUNT}`;
+  const ariaDescribedBy = fieldDescribedBy(id, {hint, error, note}, counted && countId);
 
-  const renderProps = toRenderProps(
-    {id, label, value, error, hint, required, disabled, onBlur},
-    {
-      type: isArea ? undefined : type,
-      rows: isArea ? rows : undefined,
-      placeholder,
-      maxLength,
-      autoComplete: 'off',
-      ariaDescribedBy: describedBy(showHint && `${id}_hint`, Boolean(error) && `${id}_error`, showSuccess && successId),
-      onChange: (event: unknown) => onChange(valueOf<string>(event) ?? '')
-    }
+  const footer = (counted || actions) && (
+    <div className="nhsn-link__ds-text-field-footer">
+      {actions && <div className="nhsn-link__ds-text-field-actions">{actions}</div>}
+      {counted && (
+        <span id={countId} className="nhsn-link__ds-text-field-count">{`${value.length}${COUNT_SEPARATOR}${maxLength}`}</span>
+      )}
+    </div>
   );
 
   return (
-    <div className={hideLabel ? 'nhsn-link__ds-field nhsn-link__ds-core-field nhsn-link__ds-core-field--label-hidden' : 'nhsn-link__ds-field nhsn-link__ds-core-field'} style={{width}}>
-      {isArea ? <FormTextArea {...renderProps} /> : <FormInput {...renderProps} />}
-      {info && <InfoTip text={info} className="nhsn-link__ds-core-field-info" />}
-      {maxLength !== undefined && showCount && (
-        <span className="nhsn-link__ds-count">{`${value.length} / ${maxLength}`}</span>
+    <FieldFrame id={id} label={label} required={required} hideLabel={hideLabel} info={info} hint={hint} error={error} note={note} footer={footer}>
+      {multiline ? (
+        <TextArea
+          id={id}
+          className="nhsn-link__ds-input nhsn-link__ds-input--multiline"
+          value={value}
+          rows={rows}
+          maxLength={maxLength}
+          placeholder={placeholder}
+          required={required}
+          disabled={disabled}
+          valid={!error}
+          ariaDescribedBy={ariaDescribedBy}
+          onChange={event => onChange(String(event.value ?? ''))}
+          onBlur={() => onBlur?.()}
+        />
+      ) : (
+        <div className={type === TEXT_FIELD_TYPE.SEARCH ? 'nhsn-link__ds-text-field-search' : undefined}>
+          {type === TEXT_FIELD_TYPE.SEARCH && <Icon name={ICON_NAME.SEARCH} size={INPUT_ICON_SIZE} />}
+          <Input
+            id={id}
+            className={TEXT_FIELD_NARROW_TYPES.has(type) ? 'nhsn-link__ds-input nhsn-link__ds-input--narrow' : 'nhsn-link__ds-input'}
+            type={type}
+            value={value}
+            maxLength={maxLength}
+            placeholder={placeholder}
+            required={required}
+            disabled={disabled}
+            valid={!error}
+            autoComplete="off"
+            ariaDescribedBy={ariaDescribedBy}
+            onChange={event => onChange(String(event.value ?? ''))}
+            onBlur={() => onBlur?.()}
+          />
+        </div>
       )}
-      {showSuccess && (
-        <span id={successId} role="status" className="nhsn-link__ds-success">
-          {success}
-        </span>
-      )}
-    </div>
+    </FieldFrame>
   );
 }

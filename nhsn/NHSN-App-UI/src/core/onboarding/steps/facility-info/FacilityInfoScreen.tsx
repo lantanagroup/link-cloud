@@ -3,18 +3,15 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../../api/ApiClientContext';
 import type {FacilityTaskValues, OnboardingTaskState, ReportingPlan, UserInfoResponse} from '../../../api/contracts';
-import {LuArrowLeft, LuBuilding2, LuCheck, LuCircleHelp, LuInfo, LuPencil, LuRefreshCw} from 'react-icons/lu';
-import {Accordion, Alert, Badge, Button, Dialog, Drawer, InfoTip, Link, Select, StepActions} from '../../../fields';
+import {Accordion, Alert, Button, Chip, Dialog, Icon, Link, Select, Tooltip} from '../../../fields';
+import {useHelp} from '../../../help';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {NAVIGATION_OUTCOME, ROUTE_ID} from '../../../routing/constants';
-import type {HelpTab} from '../../../shared/types';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
 import {
-  BUTTON_SIZE,
-  BUTTON_VARIANT,
-  DIALOG_PLACEMENT,
-  HELP_FAQ_COUNT,
-  HELP_TABS,
+  ICON_NAME,
+  NEW_BUTTON_SIZE,
+  NEW_BUTTON_VARIANT,
   ONBOARDING_TASKS_QUERY_KEY,
   QUERY_KEYS
 } from '../../../shared/appConstants';
@@ -25,7 +22,7 @@ import {useTaskForm} from '../../tasks/useTaskForm';
 import {FACILITY_FIELD} from './validate';
 import {BlockedTaskList} from './BlockedTaskList';
 import {ExpertsDialog} from './ExpertsDialog';
-import {buildSamplePlan, FACILITY_STATUS, FACILITY_STATUS_BADGE, isSamplePlanEnabled} from './facilityInfo.constants';
+import {buildSamplePlan, FACILITY_STATUS, FACILITY_STATUS_CHIP, isSamplePlanEnabled} from './facilityInfo.constants';
 import type {FacilityStatus} from './facilityInfo.constants';
 import {SaveChangesDialog} from './SaveChangesDialog';
 import {ReportingPlanTable} from './ReportingPlanTable';
@@ -89,13 +86,7 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
   const [helpOpen, setHelpOpen] = useState(false);
   const remainId = useId();
   const [expertsOpen, setExpertsOpen] = useState(false);
-  const [generalHelpOpen, setGeneralHelpOpen] = useState(false);
-  const [helpTab, setHelpTab] = useState<HelpTab>('faqs');
-  const helpTabs = HELP_TABS.map(tab => t(`help.tabs.${tab}`));
-  const helpFaqs = Array.from({length: HELP_FAQ_COUNT}, (_, index) => ({
-    q: t(`help.faqs.${index + 1}.q`),
-    a: t(`help.faqs.${index + 1}.a`)
-  }));
+  const help = useHelp();
   // When the plan was approved on this page; the BFF keeps only the yes/no, so a reload has no time.
   const [approvedAt, setApprovedAt] = useState<Date | null>(null);
 
@@ -227,15 +218,9 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
         </p>
 
         <header className="nhsn-link__facility-head">
-          <div className={`nhsn-link__facility-title ${FACILITY_STATUS_BADGE[status].className ?? ''}`}>
+          <div className="nhsn-link__facility-title">
             <h1>{t('steps.facilityInfo')}</h1>
-            <Badge
-              tone={FACILITY_STATUS_BADGE[status].tone}
-              icon={FACILITY_STATUS_BADGE[status].icon}
-              label={t(FACILITY_STATUS_BADGE[status].labelKey, {
-                count: errorCount
-              })}
-            />
+            <Chip status={FACILITY_STATUS_CHIP[status].status} label={t(FACILITY_STATUS_CHIP[status].labelKey, {count: errorCount})} />
           </div>
           <p className="nhsn-link__facility-muted">{t('facilityDetails.subtitle')}</p>
         </header>
@@ -256,9 +241,7 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
                     </p>
                     <p>
                       <Link
-                        variant="inline"
-                        prefix={t('facilityDetails.learnMorePrefix')}
-                        label={t('facilityDetails.learnMoreExperts')}
+                        label={`${t('facilityDetails.learnMorePrefix')} ${t('facilityDetails.learnMoreExperts')}`}
                         onClick={() => setExpertsOpen(true)}
                       />
                     </p>
@@ -270,24 +253,22 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
         </div>
 
         {stuck && (
-          <Alert maxWidth="100%" tone="warning" title={t(AUTOSAVE_STATUS_LABEL_KEYS[kind])}>
+          <Alert tone="warning" title={t(AUTOSAVE_STATUS_LABEL_KEYS[kind])}>
             {kind === AUTOSAVE_STATUS.conflict && (
-              <Button label={t('tasks.autosave.reload')} variant={BUTTON_VARIANT.OUTLINE} iconRight={null} onClick={onReload} />
+              <Button label={t('tasks.autosave.reload')} variant={NEW_BUTTON_VARIANT.SECONDARY} iconRight={null} onClick={onReload} />
             )}
           </Alert>
         )}
         {form.showSummary && !stuck && (
           <div data-task-summary tabIndex={-1}>
-            <Alert maxWidth="100%" tone="danger" title={t(AUTOSAVE_STATUS_LABEL_KEYS.invalid)} />
+            <Alert tone="danger" title={t(AUTOSAVE_STATUS_LABEL_KEYS.invalid)} />
           </div>
         )}
 
         {editing && (
           <div className="nhsn-link__facility-editbn">
             <Alert
-              maxWidth="100%"
               tone="warning"
-              icon={LuPencil}
               title={t('facilityDetails.editing.title')}
               body={
                 <>
@@ -303,9 +284,9 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
             >
               <Button
                 label={t('facilityDetails.editing.undo')}
-                variant={BUTTON_VARIANT.OUTLINE}
-                size={BUTTON_SIZE.SM}
-                iconLeft={LuRefreshCw}
+                variant={NEW_BUTTON_VARIANT.SECONDARY}
+                size={NEW_BUTTON_SIZE.SM}
+                iconLeft={ICON_NAME.REFRESH}
                 iconRight={null}
                 onClick={undoEdits}
               />
@@ -319,7 +300,9 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
             <p className="nhsn-link__facility-muted">{t('facilityDetails.facilitySubtitle')}</p>
           </header>
           <div className="nhsn-link__facility-card">
-            <LuBuilding2 size={18} className="nhsn-link__facility-card-icon" aria-hidden="true" focusable="false" />
+            <span className="nhsn-link__facility-card-icon">
+              <Icon name={ICON_NAME.BUILDING} size={18} />
+            </span>
             <span className="nhsn-link__facility-card-text">
               <span className="nhsn-link__facility-muted">{t('facilityDetails.facilityName')}</span>
               <b>{user.facilityName}</b>
@@ -339,7 +322,6 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
             error={timeZone.error ?? (timezonesFailed ? t('facility.timeZone.loadFailed') : undefined)}
             hint={t('facilityDetails.timeZoneHint')}
             required
-            width="min(100%, 520px)"
           />
         </section>
 
@@ -347,31 +329,34 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
           <header>
             <h2>{t('facilityDetails.planHeading')}</h2>
             <p className="nhsn-link__facility-muted">
-              {t('facilityDetails.planSubtitle')} <InfoTip text={t('facilityDetails.planTip')} />
+              {t('facilityDetails.planSubtitle')}{' '}
+              <Tooltip label={t('facilityDetails.planTipLabel')} text={t('facilityDetails.planTip')} />
             </p>
           </header>
 
           {plan.isError && (
-            <Alert maxWidth="100%" tone="warning" title={t('facility.dmrp.unavailableTitle')}>
+            <Alert tone="warning" title={t('facility.dmrp.unavailableTitle')}>
               <Button
                 label={t('facility.dmrp.retry')}
-                variant={BUTTON_VARIANT.OUTLINE}
+                variant={NEW_BUTTON_VARIANT.SECONDARY}
                 iconRight={null}
                 onClick={() => void plan.refetch()}
               />
             </Alert>
           )}
           {planIsSample && (
-            <Alert maxWidth="100%" tone="info" title={t('facility.dmrp.previewTitle')} body={t('facility.dmrp.previewBody')} />
+            <Alert tone="info" title={t('facility.dmrp.previewTitle')} body={t('facility.dmrp.previewBody')} />
           )}
           {!planIsSample && !plan.isPending && !plan.isError && !planShown && (
-            <Alert maxWidth="100%" tone="info" title={t('facility.dmrp.unavailableTitle')} body={t('facility.dmrp.unavailableBody')} />
+            <Alert tone="info" title={t('facility.dmrp.unavailableTitle')} body={t('facility.dmrp.unavailableBody')} />
           )}
           {shownPlan && planShown && <ReportingPlanTable plan={shownPlan} />}
 
           {acknowledged ? (
             <div className="nhsn-link__facility-approved" role="status">
-              <LuCheck size={18} className="nhsn-link__facility-approved-icon" aria-hidden="true" focusable="false" />
+              <span className="nhsn-link__facility-approved-icon">
+                <Icon name={ICON_NAME.CHECK} size={18} />
+              </span>
               <span className="nhsn-link__facility-approved-text">
                 <strong>{t('facilityDetails.approved')}</strong>
                 <span className="nhsn-link__facility-muted">
@@ -381,9 +366,9 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
               </span>
               <Button
                 label={t('facilityDetails.withdraw')}
-                variant={BUTTON_VARIANT.OUTLINE}
-                size={BUTTON_SIZE.SM}
-                iconLeft={LuRefreshCw}
+                variant={NEW_BUTTON_VARIANT.SECONDARY}
+                size={NEW_BUTTON_SIZE.SM}
+                iconLeft={ICON_NAME.REFRESH}
                 iconRight={null}
                 onClick={() => setAcknowledged(false)}
               />
@@ -392,17 +377,17 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
             <div className="nhsn-link__facility-actions">
               <Button
                 label={t('facilityDetails.approve')}
-                variant={BUTTON_VARIANT.OUTLINE}
-                iconLeft={LuCheck}
+                variant={NEW_BUTTON_VARIANT.SECONDARY}
+                iconLeft={ICON_NAME.CHECK}
                 iconRight={null}
                 disabled={!planShown}
                 onClick={() => setAcknowledged(true)}
               />
               <Button
                 label={t('facility.dmrp.inaccurateQuestion')}
-                variant={BUTTON_VARIANT.TERTIARY}
-                size={BUTTON_SIZE.SM}
-                iconLeft={LuCircleHelp}
+                variant={NEW_BUTTON_VARIANT.TERTIARY}
+                size={NEW_BUTTON_SIZE.SM}
+                iconLeft={ICON_NAME.HELP}
                 iconRight={null}
                 onClick={() => setHelpOpen(true)}
               />
@@ -410,11 +395,11 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
           )}
         </section>
 
-        <StepActions saving={kind === AUTOSAVE_STATUS.saving}>
+        <div className="nhsn-link__facility-footer" aria-busy={kind === AUTOSAVE_STATUS.saving || undefined}>
           <Button
             label={t('facility.previous')}
-            variant={BUTTON_VARIANT.OUTLINE}
-            iconLeft={LuArrowLeft}
+            variant={NEW_BUTTON_VARIANT.SECONDARY}
+            iconLeft={ICON_NAME.ARROW_LEFT}
             iconRight={null}
             disabled={navigating}
             onClick={() => requestLeave(ROUTE_ID.DASHBOARD)}
@@ -422,27 +407,27 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
           <span className="nhsn-link__facility-grow" />
           {canContinue ? (
             <span className="nhsn-link__facility-done">
-              <LuCheck size={14} aria-hidden="true" focusable="false" />
+              <Icon name={ICON_NAME.CHECK} size={14} />
               {t('facility.saved.complete')}
             </span>
           ) : (
             <span className="nhsn-link__facility-remain" id={remainId}>
-              <LuInfo size={14} aria-hidden="true" focusable="false" />
+              <Icon name={ICON_NAME.INFO} size={14} />
               <span>
                 {t('facilityDetails.remaining.count', {count: itemsLeft})}
                 {remainingNote && <span className="nhsn-link__facility-remain-what">: {remainingNote}</span>}
               </span>
               <Button
                 label={t('facilityDetails.remaining.showMe')}
-                variant={BUTTON_VARIANT.TERTIARY}
-                size={BUTTON_SIZE.SM}
+                variant={NEW_BUTTON_VARIANT.TERTIARY}
+                size={NEW_BUTTON_SIZE.SM}
                 iconRight={null}
                 onClick={showMe}
               />
             </span>
           )}
           <Button label={t('facility.next')} disabled={!canContinue || navigating} onClick={() => requestLeave(ROUTE_ID.SERVER)} />
-        </StepActions>
+        </div>
       </main>
 
       <SaveChangesDialog
@@ -456,30 +441,8 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
       <ExpertsDialog
         open={expertsOpen}
         onClose={() => setExpertsOpen(false)}
-        onOpenHelp={() => {
-          setHelpTab('faqs');
-          setGeneralHelpOpen(true);
-        }}
+        onOpenHelp={() => help.open({view: 'faqs', step: 1})}
       />
-      <Dialog
-        open={generalHelpOpen}
-        title={t('help.region')}
-        closeLabel={t('common:actions.close')}
-        placement={DIALOG_PLACEMENT.SIDE}
-        onClose={() => setGeneralHelpOpen(false)}
-      >
-        <Drawer
-          inline
-          height="100%"
-          ariaLabel={t('help.region')}
-          tabs={helpTabs}
-          activeTab={helpTabs[HELP_TABS.indexOf(helpTab)]}
-          onTabChange={tab => setHelpTab(HELP_TABS[helpTabs.indexOf(tab)] ?? 'faqs')}
-          faqs={helpFaqs}
-        >
-          {helpTab !== 'faqs' && <p>{t('help.comingSoon')}</p>}
-        </Drawer>
-      </Dialog>
 
       <Dialog
         open={helpOpen}

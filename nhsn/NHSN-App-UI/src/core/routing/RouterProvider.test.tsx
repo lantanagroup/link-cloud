@@ -100,7 +100,7 @@ describe('RouterProvider', () => {
 
     await showsRoute(ROUTE_ID.DASHBOARD);
     expect(history.entries()).toEqual([`${BASE}/onboarding`]);
-    expect(await screen.findByText('Requires: Enter Facility Details')).toBeTruthy();
+    expect(await screen.findByText('Opens when Facility Details is complete')).toBeTruthy();
     expect(onRouteChange).toHaveBeenCalledWith({id: ROUTE_ID.DASHBOARD, params: undefined, path: `${BASE}/onboarding`});
   });
 

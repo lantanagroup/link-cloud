@@ -7,6 +7,7 @@ import {ApiClientProvider} from '../../../api/ApiClientContext';
 import type {ReportingPlan, UserInfoResponse} from '../../../api/contracts';
 import bundledCommon from '../../../localization/bundled/common.json';
 import bundledOnboarding from '../../../localization/bundled/onboarding.json';
+import {HelpProvider} from '../../../help';
 import {NotificationProvider} from '../../../notifications/NotificationProvider';
 import {ROOT_BASE_URL} from '../../../routing/constants';
 import {createMemoryHistory} from '../../../routing/history';
@@ -67,7 +68,9 @@ function renderScreen(plan: ReportingPlan, completed = false) {
       <ApiClientProvider client={client}>
         <NotificationProvider>
           <RouterProvider baseUrl={ROOT_BASE_URL} history={createMemoryHistory('/onboarding/facility')} user={USER}>
-            <FacilityInfoScreen user={USER} />
+            <HelpProvider>
+              <FacilityInfoScreen user={USER} />
+            </HelpProvider>
           </RouterProvider>
         </NotificationProvider>
       </ApiClientProvider>
@@ -95,7 +98,7 @@ describe('FacilityInfoScreen', () => {
     expect(screen.getByRole('heading', {name: 'Your reporting plan'})).toBeTruthy();
     expect(screen.queryByText('Recommended support')).toBeNull();
 
-    const table = await screen.findByRole('grid');
+    const table = await screen.findByRole('table');
     expect(within(table).getAllByRole('columnheader').map(header => header.textContent)).toEqual(['Month', 'Module', 'Measure']);
     expect(within(table).getAllByRole('row')).toHaveLength(3);
     expect(within(table).getByText('Sep 2026')).toBeTruthy();
@@ -158,7 +161,7 @@ describe('FacilityInfoScreen', () => {
     renderScreen(PLAN, true);
     await screen.findByText('Task complete');
     expect(screen.queryByText('You’re editing a completed task')).toBeNull();
-    expect(document.querySelector('.nhsn-link__ds-badge')!.textContent).toBe('Complete');
+    expect(document.querySelector('.nhsn-link__ds-chip')!.textContent).toBe('Complete');
   });
 
   it('warns that a completed task is being edited, lists what locks, and undoes the edit', async () => {
@@ -168,12 +171,12 @@ describe('FacilityInfoScreen', () => {
 
     expect(await screen.findByText('You’re editing a completed task')).toBeTruthy();
     expect(screen.getByText(/No other task is affected\./)).toBeTruthy();
-    expect(document.querySelector('.nhsn-link__ds-badge')!.textContent).toBe('Editing');
+    expect(document.querySelector('.nhsn-link__ds-chip')!.textContent).toBe('Editing');
 
     await userEvent.click(screen.getByRole('button', {name: 'Undo my changes'}));
     await waitFor(() => expect(screen.queryByText('You’re editing a completed task')).toBeNull());
     expect(await screen.findByText('Changes undone. Everything is as it was.')).toBeTruthy();
-    expect(document.querySelector('.nhsn-link__ds-badge')!.textContent).toBe('Complete');
+    expect(document.querySelector('.nhsn-link__ds-chip')!.textContent).toBe('Complete');
   });
 
   it('asks to save or discard when leaving a completed task that was edited', async () => {
@@ -224,10 +227,10 @@ describe('FacilityInfoScreen', () => {
   it('shows the task status as a chip beside the title, not Complete while items are left', async () => {
     renderScreen(PLAN);
     await screen.findByRole('heading', {name: 'Facility Details', level: 1});
-    const badge = document.querySelector('.nhsn-link__ds-badge');
+    const badge = document.querySelector('.nhsn-link__ds-chip');
     expect(badge).not.toBeNull();
     expect(badge!.textContent).toMatch(/Ready|In Progress/);
-    expect(badge!.classList.contains('nhsn-link__ds-badge--success')).toBe(false);
+    expect(badge!.classList.contains('nhsn-link__ds-chip--success')).toBe(false);
   });
 
   it('moves focus to the first missing item with Show me', async () => {
@@ -248,7 +251,7 @@ describe('FacilityInfoScreen', () => {
   it('shows a sample plan, which can be approved, when the BFF returns no rows', async () => {
     renderScreen({rows: []});
     expect(await screen.findByText('Preview of your reporting plan')).toBeTruthy();
-    expect(await screen.findByRole('grid')).toBeTruthy();
+    expect(await screen.findByRole('table')).toBeTruthy();
     expect((screen.getByRole('button', {name: 'Approve reporting plan'}) as HTMLButtonElement).disabled).toBe(false);
   });
 });

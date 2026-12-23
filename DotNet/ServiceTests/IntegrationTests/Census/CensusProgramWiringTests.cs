@@ -1,4 +1,5 @@
 using LantanaGroup.Link.Census.Listeners;
+using LantanaGroup.Link.Shared.Application.Auditing;
 using LantanaGroup.Link.Shared.Application.Listeners;
 using LantanaGroup.Link.Shared.Application.Models;
 using Microsoft.AspNetCore.Hosting;
@@ -36,6 +37,23 @@ public class CensusProgramWiringTests
         Assert.Contains("CernerPatientsAcquired-Retry", retrySettings.Topics);
         Assert.Contains("PatientListsAcquired-Retry", retrySettings.Topics);
         Assert.Contains("ADTAcquired-Retry", retrySettings.Topics);
+    }
+
+    /// <summary>
+    /// LEGLINK-1342: Census's audited endpoints fail on every request without the shared mechanism,
+    /// and publish Update events with no property changes without its interceptor.
+    /// </summary>
+    /// <remarks>
+    /// This sees the registrations only. Whether the interceptor is also handed to the context's
+    /// options is decided when a context is built, which this test never does.
+    /// </remarks>
+    [Fact]
+    public void Program_Registers_TheSharedAuditMechanism()
+    {
+        var services = CaptureCensusServices();
+
+        Assert.Contains(services, d => d.ServiceType == typeof(AuditRecorder));
+        Assert.Contains(services, d => d.ServiceType == typeof(AuditPropertyChangeInterceptor));
     }
 
     private static IReadOnlyList<ServiceDescriptor> CaptureCensusServices()

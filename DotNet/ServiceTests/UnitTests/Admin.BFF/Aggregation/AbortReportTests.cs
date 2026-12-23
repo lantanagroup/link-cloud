@@ -84,6 +84,8 @@ public class AbortReportTests
         var cancelCalled = false;
         var deleteScheduleCalled = false;
         var deleteLogsCalled = false;
+        var purgeRequestedAfterLogsDeleted = false;
+        var abortFlagSetWhenPurgeRequested = false;
         string? deleteSchedulePath = null;
         string? getSchedulePath = null;
 
@@ -111,6 +113,12 @@ public class AbortReportTests
                 deleteLogsCalled = true;
                 return NoContent();
             }
+            if (request.Method == HttpMethod.Post && path.EndsWith($"api/data-acquisition/acquisition-logs/report/{ReportId}/resource-cache/purge"))
+            {
+                purgeRequestedAfterLogsDeleted = deleteLogsCalled;
+                abortFlagSetWhenPurgeRequested = abort.IsAbortedAsync(null, ReportId).GetAwaiter().GetResult();
+                return Accepted();
+            }
 
             throw new InvalidOperationException($"Unexpected request: {request.Method} {request.RequestUri}");
         });
@@ -119,6 +127,10 @@ public class AbortReportTests
         var result = await AbortReport.Handle(_loggerFactory, BuildHttpContext(), report, da, abort, ReportId);
 
         Assert.Equal(StatusCodes.Status204NoContent, await ExecuteResultAsync(result));
+        // Normalization closes the race with work already running by re-checking this flag, so it must be set
+        // before the purge is requested.
+        Assert.True(purgeRequestedAfterLogsDeleted);
+        Assert.True(abortFlagSetWhenPurgeRequested);
         Assert.True(await abort.IsAbortedAsync(null, ReportId));
         Assert.True(cancelCalled);
         Assert.True(deleteScheduleCalled);
@@ -202,6 +214,38 @@ public class AbortReportTests
 
         Assert.Equal(StatusCodes.Status500InternalServerError, await ExecuteResultAsync(result));
         Assert.False(await abort.IsAbortedAsync(null, ReportId));
+    }
+
+    [Fact]
+    public async Task Handle_LogSoftDeleteFails_StillAbortsButDoesNotRequestTheCachePurge()
+    {
+        var abort = new InMemoryPipelineAbortRegistry();
+        var purgeRequested = false;
+        var handler = new MockHttpMessageHandler(request =>
+        {
+            var path = request.RequestUri!.PathAndQuery;
+            if (request.Method == HttpMethod.Get && path.Contains($"api/schedules/{ReportId}"))
+                return OkJson("{\"status\":\"New\"}");
+            if (request.Method == HttpMethod.Post && path.Contains("cancel-by-filter"))
+                return Accepted();
+            if (request.Method == HttpMethod.Delete && path.Contains($"api/schedules/{ReportId}"))
+                return NoContent();
+            if (request.Method == HttpMethod.Delete && path.Contains($"api/data-acquisition/acquisition-logs/report/{ReportId}"))
+                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
+            if (request.Method == HttpMethod.Post && path.Contains("resource-cache/purge"))
+            {
+                purgeRequested = true;
+                return Accepted();
+            }
+
+            throw new InvalidOperationException($"Unexpected request: {request.Method} {request.RequestUri}");
+        });
+
+        var (report, da) = BuildServices(handler);
+        var result = await AbortReport.Handle(_loggerFactory, BuildHttpContext(), report, da, abort, ReportId);
+
+        Assert.Equal(StatusCodes.Status204NoContent, await ExecuteResultAsync(result));
+        Assert.False(purgeRequested);
     }
 
     [Fact]

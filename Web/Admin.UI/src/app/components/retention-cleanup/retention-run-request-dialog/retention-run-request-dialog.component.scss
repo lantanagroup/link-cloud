@@ -1,0 +1,26 @@
+.window-fields {
+  display: flex;
+  gap: 1rem;
+  // Material floats the label above the field, where the scrolling content would cut it off.
+  padding-top: 0.5rem;
+
+  mat-form-field {
+    flex: 1;
+  }
+}
+
+.retention-warning {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid #b3261e;
+  background-color: #fdecea;
+
+  p:last-child {
+    margin-bottom: 0;
+  }
+}
+
+.confirm-button:not(:disabled) {
+  background-color: #b3261e;
+  color: #fff;
+}

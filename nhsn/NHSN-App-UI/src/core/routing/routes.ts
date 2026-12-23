@@ -3,7 +3,7 @@ import type {TaskStatus} from '../fields';
 import {isOpenStatus, type TaskId} from '../onboarding/steps/dashboard/tasks';
 import {taskStatusFor} from '../onboarding/taskProgress';
 import type {StepId} from '../onboarding/types';
-import {HELP_STEP_TASKS, ONBOARDING_STEP_NUMBERS, STEP_ID, TASK_KEY} from '../shared/appConstants';
+import {HELP_STEP_TASKS, ONBOARDING_STEP_NUMBERS, STEP_ID, TASK_KEY, TASK_STATUS} from '../shared/appConstants';
 import {ROUTE_AREA, ROUTE_ID, ROUTE_KIND, ROUTE_PARAM, ROUTE_PATH, type RouteArea, type RouteId, type RouteKind} from './constants';
 
 export interface RouteTarget {
@@ -41,7 +41,7 @@ function rootRedirect(_target: RouteTarget, context: GuardContext): RouteTarget 
     return {id: ROUTE_ID.HOME};
   }
   const facility = routeTaskStatus(TASK_KEY.FACILITY, context);
-  const started = facility === 'progress' || facility === 'complete';
+  const started = facility === TASK_STATUS.PROGRESS || facility === TASK_STATUS.DONE;
   return {id: started ? ROUTE_ID.DASHBOARD : ROUTE_ID.WELCOME};
 }
 
@@ -147,6 +147,11 @@ export function getRoute(id: RouteId, table: RouteTable = ROUTE_TABLE): RouteDef
     throw new Error(`Unknown route id: ${id}`);
   }
   return route;
+}
+
+/** The route that opens a task's screen; undefined while the screen is not built. */
+export function routeForTask(task: TaskId): RouteId | undefined {
+  return ROUTES.find(route => route.task === task)?.id;
 }
 
 /** The route that renders an onboarding step; screens still navigate by step id. */

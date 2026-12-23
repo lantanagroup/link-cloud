@@ -455,6 +455,44 @@ namespace UnitTests.Tenant
         }
 
         [Fact]
+        public async Task PagedSearchAsync_VendorId_ReturnsOnlyThatVendorsFacilities()
+        {
+            // The filter is on the vendor, not the version, so both of Epic's versions count.
+            var epic = AddVendorVersion("Epic");
+            var epicNewer = AddVendorVersion("Epic", epic.Vendor);
+            var cerner = AddVendorVersion("Cerner");
+            Add(Guid.NewGuid(), "epic-one", "Vendor Row", vendorVersionId: epic.Id);
+            Add(Guid.NewGuid(), "epic-two", "Vendor Row", vendorVersionId: epicNewer.Id);
+            Add(Guid.NewGuid(), "cerner-one", "Vendor Row", vendorVersionId: cerner.Id);
+            Add(Guid.NewGuid(), "no-vendor", "Vendor Row");
+            await _context.SaveChangesAsync();
+
+            var result = await _queries.PagedSearchAsync(
+                new FacilitySearchModel { Vendor = new VendorModel { Id = epic.VendorId } },
+                sortOrder: SortOrder.Ascending,
+                pageSize: 10);
+
+            Assert.Equal(["epic-one", "epic-two"], result.Records.Select(row => row.FacilityId));
+            Assert.All(result.Records, row => Assert.Equal(epic.VendorId, row.Vendor!.Id));
+            Assert.Equal(2, result.Metadata.TotalCount);
+        }
+
+        [Fact]
+        public async Task PagedSearchAsync_VendorWithNoFacilities_ReturnsAnEmptyPage()
+        {
+            var unused = AddVendorVersion("Unused");
+            await _context.SaveChangesAsync();
+
+            var result = await _queries.PagedSearchAsync(
+                new FacilitySearchModel { Vendor = new VendorModel { Id = unused.VendorId } },
+                pageSize: 10);
+
+            Assert.Empty(result.Records);
+            Assert.Equal(0, result.Metadata.TotalCount);
+            Assert.Equal(0, result.Metadata.TotalPages);
+        }
+
+        [Fact]
         public async Task FlagsAsync_ReturnsOrgIdAndName_AndSkipsAMissingId()
         {
             Add(Guid.NewGuid(), "flagged", "Flagged Hospital", nhsnOrgId: "17150", isTest: true);
@@ -469,7 +507,40 @@ namespace UnitTests.Tenant
             Assert.Equal("Flagged Hospital", flag.FacilityName);
         }
 
-        private void Add(Guid id, string facilityId, string name, string? nhsnOrgId = null, bool isDeleted = false, bool isTest = false)
+        // LEGLINK-2108: a soft-deleted facility's reports can outlive it, so the row is still returned,
+        // and says so. A caller offering a rerun has nothing else to tell it apart from a live facility.
+        [Fact]
+        public async Task FlagsAsync_ReturnsASoftDeletedFacility_MarkedDeleted()
+        {
+            Add(Guid.NewGuid(), "live", "Live Hospital");
+            Add(Guid.NewGuid(), "closed", "Closed Hospital", nhsnOrgId: "17151", isDeleted: true);
+            await _context.SaveChangesAsync();
+
+            var flags = await _queries.FlagsAsync(["live", "closed"], CancellationToken.None);
+
+            Assert.Equal(2, flags.Count);
+            Assert.False(flags.Single(flag => flag.FacilityId == "live").IsDeleted);
+            var closed = flags.Single(flag => flag.FacilityId == "closed");
+            Assert.True(closed.IsDeleted);
+            Assert.Equal("17151", closed.NhsnOrgId);
+            Assert.Equal("Closed Hospital", closed.FacilityName);
+        }
+
+        private VendorVersion AddVendorVersion(string vendorName, Vendor? vendor = null)
+        {
+            vendor ??= new Vendor { Id = Guid.NewGuid(), Name = vendorName };
+            var version = new VendorVersion
+            {
+                Id = Guid.NewGuid(),
+                VendorId = vendor.Id,
+                Vendor = vendor,
+                Version = $"version-{Guid.NewGuid():N}"
+            };
+            _context.VendorVersions.Add(version);
+            return version;
+        }
+
+        private void Add(Guid id, string facilityId, string name, string? nhsnOrgId = null, bool isDeleted = false, bool isTest = false, Guid? vendorVersionId = null)
         {
             _context.Facilities.Add(new Facility
             {
@@ -479,6 +550,7 @@ namespace UnitTests.Tenant
                 NhsnOrgId = nhsnOrgId,
                 IsDeleted = isDeleted,
                 IsTest = isTest,
+                VendorVersionId = vendorVersionId,
                 TimeZone = "UTC",
                 ScheduledReports = new ScheduledReportModel
                 {

@@ -1,0 +1,12 @@
+@model ReportDownloadLink
+@if (Model.BlockedReason is { } reason)
+{
+    <span class="d-inline-block report-download-unavailable" role="group" tabindex="0"
+          data-bs-toggle="tooltip" title="@reason" aria-label="@($"{Model.Label}. {reason}")">
+        <a class="btn btn-au-link disabled" role="link" aria-disabled="true">@Model.Label</a>
+    </span>
+}
+else
+{
+    <a class="btn btn-au-link" href="@Model.Url">@Model.Label</a>
+}

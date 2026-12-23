@@ -6,6 +6,7 @@ import {ApiClientProvider} from '../../../api/ApiClientContext';
 import type {UserInfoResponse} from '../../../api/contracts';
 import bundledCommon from '../../../localization/bundled/common.json';
 import bundledOnboarding from '../../../localization/bundled/onboarding.json';
+import {HelpProvider} from '../../../help';
 import {NotificationProvider} from '../../../notifications/NotificationProvider';
 import {ROOT_BASE_URL} from '../../../routing/constants';
 import {createMemoryHistory} from '../../../routing/history';
@@ -50,7 +51,9 @@ describe('FacilityInfoScreen on a second visit', () => {
         <ApiClientProvider client={client}>
           <NotificationProvider>
             <RouterProvider baseUrl={ROOT_BASE_URL} history={createMemoryHistory('/onboarding/facility')} user={USER}>
-              <FacilityInfoScreen user={USER} />
+              <HelpProvider>
+                <FacilityInfoScreen user={USER} />
+              </HelpProvider>
             </RouterProvider>
           </NotificationProvider>
         </ApiClientProvider>

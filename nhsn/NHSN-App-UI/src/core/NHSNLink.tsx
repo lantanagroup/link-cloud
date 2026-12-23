@@ -10,7 +10,9 @@ import {ConfigurationScreen} from './ConfigurationScreen';
 import {NHSNLoadingIndicator} from './fields';
 import {Home} from './Home';
 import {FacilityInfoScreen} from './onboarding/steps/facility-info/FacilityInfoScreen';
+import {HelpProvider} from './help';
 import {setAppLocale} from './localization/i18n';
+import {DashboardStep} from './onboarding/steps/dashboard/DashboardStep';
 import {WelcomeStep} from './onboarding/steps/welcome/WelcomeStep';
 import {ROUTE_ID, ROUTING_MODE, SESSION_BLOCK, type RoutingMode} from './routing/constants';
 import {sessionGuard} from './routing/guards';
@@ -82,7 +84,9 @@ export function NHSNLink({
         onRouteChange={onRouteChange}
         onDirtyChange={onDirtyChange}
         handleRef={handleRef}>
-        <RouteOutlet user={userInfo.data} />
+        <HelpProvider>
+          <RouteOutlet user={userInfo.data} />
+        </HelpProvider>
       </RouterProvider>
     </div>
   );
@@ -114,14 +118,6 @@ function SessionBlocked({block}: {block: string}) {
   }
 }
 
-/** Onboarding routes linked from the placeholder dashboard; the router's guards redirect any that are locked. */
-const DASHBOARD_LINKS: readonly RouteTarget[] = [
-  {id: ROUTE_ID.FACILITY},
-  {id: ROUTE_ID.SERVER},
-  {id: ROUTE_ID.HSLOC},
-  {id: ROUTE_ID.ENCOUNTER}
-];
-
 function RouteOutlet({user}: {user: UserInfoResponse}) {
   const {route} = useRouter();
 
@@ -133,7 +129,7 @@ function RouteOutlet({user}: {user: UserInfoResponse}) {
     case ROUTE_ID.CONFIGURATION:
       return <ConfigurationScreen />;
     case ROUTE_ID.DASHBOARD:
-      return <Placeholder route={route} links={DASHBOARD_LINKS} />;
+      return <DashboardStep user={user} />;
     case ROUTE_ID.FACILITY:
       return <FacilityInfoScreen user={user} />;
     default:

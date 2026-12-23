@@ -4,7 +4,7 @@ import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../api/ApiClientContext';
 import type {AutoSavedTaskKey, TaskValuesByKey} from '../../api/contracts';
 import {Alert, Button, NHSNLoadingIndicator} from '../../fields';
-import {BUTTON_VARIANT, onboardingTaskQueryKey} from '../../shared/appConstants';
+import {NEW_BUTTON_VARIANT, onboardingTaskQueryKey} from '../../shared/appConstants';
 
 export interface TaskPageLoaded<K extends AutoSavedTaskKey> {
   initialValues: TaskValuesByKey[K];
@@ -41,7 +41,7 @@ export function TaskPage<K extends AutoSavedTaskKey>({task, children}: TaskPageP
     return (
       <div className="nhsn-link__panel">
         <Alert tone="danger" title={t('tasks.loadFailed')}>
-          <Button label={t('tasks.retry')} variant={BUTTON_VARIANT.OUTLINE} iconRight={null} onClick={() => void query.refetch()} />
+          <Button label={t('tasks.retry')} variant={NEW_BUTTON_VARIANT.SECONDARY} iconRight={null} onClick={() => void query.refetch()} />
         </Alert>
       </div>
     );

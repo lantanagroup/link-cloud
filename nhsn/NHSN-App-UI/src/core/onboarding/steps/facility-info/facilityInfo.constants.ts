@@ -1,8 +1,6 @@
-import {LuCheck, LuCircle} from 'react-icons/lu';
-import type {IconType} from 'react-icons';
-import {HalfCircleIcon} from '../../../fields';
 import type {ReportingPlan, ReportingPlanMeasure} from '../../../api/contracts';
-import type {BadgeTone} from '../../../fields';
+import type {TaskStatus} from '../../../fields';
+import {TASK_STATUS} from '../../../shared/appConstants';
 
 export const FACILITY_STATUS = {
   READY: 'ready',
@@ -13,25 +11,13 @@ export const FACILITY_STATUS = {
 } as const;
 export type FacilityStatus = (typeof FACILITY_STATUS)[keyof typeof FACILITY_STATUS];
 
-const STATUS_CLASS = {WARNING: 'nhsn-link__facility-status--warning', ERROR: 'nhsn-link__facility-status--error'} as const;
-
-/** The status badge. `labelKey` is in the onboarding namespace; `{{count}}` is the error count. */
-export const FACILITY_STATUS_BADGE: Record<FacilityStatus, {tone: BadgeTone; icon: IconType; labelKey: string; className?: string}> = {
-  [FACILITY_STATUS.READY]: {tone: 'neutral', icon: LuCircle, labelKey: 'dashboard.status.ready'},
-  [FACILITY_STATUS.PROGRESS]: {
-    tone: 'neutral',
-    icon: HalfCircleIcon,
-    className: STATUS_CLASS.WARNING,
-    labelKey: 'dashboard.status.progress'
-  },
-  [FACILITY_STATUS.COMPLETE]: {tone: 'success', icon: LuCheck, labelKey: 'dashboard.status.complete'},
-  [FACILITY_STATUS.ERRORS]: {tone: 'danger', icon: HalfCircleIcon, className: STATUS_CLASS.ERROR, labelKey: 'facilityDetails.errorsToFix'},
-  [FACILITY_STATUS.EDITING]: {
-    tone: 'neutral',
-    icon: HalfCircleIcon,
-    className: STATUS_CLASS.WARNING,
-    labelKey: 'facilityDetails.editing.status'
-  }
+/** The status chip: the task state whose mark it shows, and its label. `labelKey` is in the onboarding namespace; `{{count}}` is the error count. */
+export const FACILITY_STATUS_CHIP: Record<FacilityStatus, {status: TaskStatus; labelKey: string}> = {
+  [FACILITY_STATUS.READY]: {status: TASK_STATUS.NONE, labelKey: 'dashboard.status.ready'},
+  [FACILITY_STATUS.PROGRESS]: {status: TASK_STATUS.PROGRESS, labelKey: 'dashboard.status.progress'},
+  [FACILITY_STATUS.COMPLETE]: {status: TASK_STATUS.DONE, labelKey: 'dashboard.status.complete'},
+  [FACILITY_STATUS.ERRORS]: {status: TASK_STATUS.ERRORS, labelKey: 'facilityDetails.errorsToFix'},
+  [FACILITY_STATUS.EDITING]: {status: TASK_STATUS.PROGRESS, labelKey: 'facilityDetails.editing.status'}
 };
 
 /** Tasks that stay locked while Facility Details is incomplete, in dashboard order. Keys under `dashboard.tasks`. */

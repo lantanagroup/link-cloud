@@ -1,10 +1,8 @@
 import {useTranslation} from 'react-i18next';
-import {Button, Dialog, SupportIcon} from '../../../fields';
-import type {SupportKind} from '../../../fields';
-import {BUTTON_VARIANT} from '../../../shared/appConstants';
+import {Button, Dialog, Icon} from '../../../fields';
+import {EXPERT_ICON, EXPERTS, ICON_NAME, NEW_BUTTON_VARIANT} from '../../../shared/appConstants';
 
 const EXPERT_ICON_SIZE = 18;
-const EXPERT_KINDS: SupportKind[] = ['it', 'mapping', 'clinical'];
 
 export interface ExpertsDialogProps {
   open: boolean;
@@ -25,18 +23,18 @@ export function ExpertsDialog({open, onClose, onOpenHelp}: ExpertsDialogProps) {
         <>
           <Button
             label={t('facilityDetails.experts.moreInHelp')}
-            variant={BUTTON_VARIANT.TERTIARY}
-            iconLeft="help"
+            variant={NEW_BUTTON_VARIANT.TERTIARY}
+            iconLeft={ICON_NAME.HELP}
             iconRight={null}
             onClick={onOpenHelp}
           />
-          <Button label={t('facilityDetails.experts.gotIt')} variant={BUTTON_VARIANT.PRIMARY} iconLeft="close" iconRight={null} onClick={onClose} />
+          <Button label={t('facilityDetails.experts.gotIt')} variant={NEW_BUTTON_VARIANT.PRIMARY} iconLeft={ICON_NAME.CLOSE} iconRight={null} onClick={onClose} />
         </>
       }>
       <p>{t('facilityDetails.experts.intro')}</p>
-      {EXPERT_KINDS.map(kind => (
+      {EXPERTS.map(kind => (
         <div key={kind} className="nhsn-link__facility-expert">
-          <SupportIcon kind={kind} size={EXPERT_ICON_SIZE} />
+          <Icon name={EXPERT_ICON[kind]} size={EXPERT_ICON_SIZE} />
           <span>
             <b>{t(`facilityDetails.experts.${kind}`)}</b>: {t(`facilityDetails.experts.${kind}Body`)}
           </span>

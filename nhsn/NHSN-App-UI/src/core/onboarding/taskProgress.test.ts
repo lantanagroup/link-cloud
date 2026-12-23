@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import type {OnboardingTaskState} from '../api/contracts';
 import {STEP_ID} from '../shared/appConstants';
-import {attentionTasks, completedTasks, startedTasks, taskProgressOf, taskStatusFor, taskStepId} from './taskProgress';
+import {attentionTasks, completedTasks, recheckReasons, startedTasks, taskProgressOf, taskStatusFor, taskStepId} from './taskProgress';
 
 const STATES: OnboardingTaskState[] = [
   {key: 'Facility', status: 'Complete'},
@@ -12,11 +12,21 @@ const STATES: OnboardingTaskState[] = [
   {key: 'Identity', status: 'NeedsAttention'}
 ];
 
+describe('recheckReasons', () => {
+  it('maps each task reset for re-check to the task that changed', () => {
+    expect([...recheckReasons(STATES)]).toEqual([['hsloc', 'facility']]);
+  });
+
+  it('is empty while the task rows load', () => {
+    expect(recheckReasons(undefined).size).toBe(0);
+  });
+});
+
 describe('taskStatusFor', () => {
   it("is the Dashboard's status for the task", () => {
-    expect(taskStatusFor(STATES, true, 'facility')).toBe('complete');
+    expect(taskStatusFor(STATES, true, 'facility')).toBe('done');
     expect(taskStatusFor(STATES, true, 'server')).toBe('progress');
-    expect(taskStatusFor(STATES, true, 'hsloc')).toBe('na');
+    expect(taskStatusFor(STATES, true, 'hsloc')).toBe('locked');
   });
 
   it('shows a re-check or a failed check as needing attention once the task is available', () => {
@@ -30,8 +40,8 @@ describe('taskStatusFor', () => {
 
   it('locks a task by the Dashboard rules even when its row says Ready', () => {
     const allReady: OnboardingTaskState[] = [{key: 'Server', status: 'Ready'}];
-    expect(taskStatusFor(allReady, true, 'server')).toBe('na');
-    expect(taskStatusFor(allReady, false, 'facility')).toBe('na');
+    expect(taskStatusFor(allReady, true, 'server')).toBe('locked');
+    expect(taskStatusFor(allReady, false, 'facility')).toBe('locked');
   });
 
   it('is unknown while the task rows load', () => {

@@ -76,7 +76,8 @@ public sealed class ReportsController : Controller
             report.CanResubmit = FacilityViewRules.CanResubmit(
                 report.Status,
                 report.Deleted,
-                !flags.Reachable || flags.IsTest(report.FacilityId) || flags.IsMissing(report.FacilityId));
+                !flags.Reachable || flags.IsTest(report.FacilityId) || flags.IsMissing(report.FacilityId)
+                    || flags.IsDeleted(report.FacilityId));
         }
 
         ViewData["Title"] = "Reports";
@@ -129,6 +130,8 @@ public sealed class ReportsController : Controller
         if (result.Succeeded || Response.HasStarted)
             return new EmptyResult();
 
+        Response.ContentType = null;
+        Response.Headers.Remove("Content-Disposition");
         TempData["Error"] = result.Message;
         return RedirectToAction("Report", "Tenants", new { id = facilityId, reportId });
     }

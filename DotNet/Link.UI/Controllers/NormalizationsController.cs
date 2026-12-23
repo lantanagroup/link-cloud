@@ -107,10 +107,13 @@ public class NormalizationsController : AutomationTemplateController
         var source = await store.GetOperationByIdAsync(request.Id, ct);
         if (source == null) return NotFound();
 
+        var operations = await store.GetAllOperationsAsync(ct);
+        var cloneName = CloneNameRules.NextCloneName(source.Name, operations.Select(o => o.Name));
+
         var clone = new NormalizationOperationDefinition
         {
             Id = Guid.NewGuid(),
-            Name = $"{source.Name} (Copy)",
+            Name = cloneName,
             Description = source.Description,
             OperationType = source.OperationType,
             ResourceTypes = [..source.ResourceTypes],
@@ -256,10 +259,13 @@ public class NormalizationsController : AutomationTemplateController
         var source = await store.GetSequenceByIdAsync(request.Id, ct);
         if (source == null) return NotFound();
 
+        var sequences = await store.GetAllSequencesAsync(ct);
+        var cloneName = CloneNameRules.NextCloneName(source.Name, sequences.Select(s => s.Name));
+
         var clone = new NormalizationSequenceDefinition
         {
             Id = Guid.NewGuid(),
-            Name = $"{source.Name} (Copy)",
+            Name = cloneName,
             Description = source.Description,
             Entries = source.Entries.Select(e => new NormalizationSequenceEntry { OperationId = e.OperationId, Sequence = e.Sequence }).ToList(),
             IsSystem = false,
@@ -346,10 +352,13 @@ public class NormalizationsController : AutomationTemplateController
         if (source == null)
             return NotFound();
 
+        var suites = await store.GetAllSuitesAsync(ct);
+        var cloneName = CloneNameRules.NextCloneName(source.Name, suites.Select(s => s.Name));
+
         var clone = new NormalizationSuiteDefinition
         {
             Id = Guid.NewGuid(),
-            Name = $"{source.Name} (Copy)",
+            Name = cloneName,
             Description = source.Description,
             OperationIds = [.. source.OperationIds],
             SequenceIds = [.. source.SequenceIds],

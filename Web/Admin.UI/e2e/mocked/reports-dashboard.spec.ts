@@ -9,6 +9,8 @@ import { IPagedReportSchedule, IReportSchedule } from '../../src/app/interfaces/
 const RESTORE_BLOCKED = 'Reports deleted mid flight cannot be restored.';
 const RERUN_BLOCKED_SCRUBBED = 'This report cannot be rerun: its clinical data has been removed.';
 const RERUN_BLOCKED_PENDING = 'This report cannot be rerun: its clinical data is pending deletion.';
+const RERUN_BLOCKED_FACILITY_DELETED = 'This report cannot be rerun: its facility has been deleted.';
+const RERUN_BLOCKED_FACILITY_MISSING = 'This report cannot be rerun: its facility no longer exists.';
 
 function deletedReport(id: string, facilityId: string, status: string): IReportSchedule {
   return { ...reportSchedules[0], id, facilityId, status, isDeleted: true };
@@ -285,6 +287,58 @@ test('ticking Stuck only loads the list once', async ({ page, api }) => {
   expect(api.callsTo('GET', SUMMARIES).length - before).toBe(1);
 });
 
+// LEGLINK-1945: Stuck Since sorts like the other date columns.
+test('Stuck Since sorts in both directions and keeps the stuck filter', async ({ page, api }) => {
+  mockReports(api, { records: reportSchedules, metadata: { pageSize: 10, pageNumber: 2, totalCount: 109, totalPages: 11 } });
+
+  await page.goto('/reports?stuck=true');
+  const reports = new ReportsDashboardPage(page);
+  await reports.header.waitFor();
+  const stuckSince = reports.table.getByRole('columnheader', { name: 'Stuck Since' });
+
+  await reports.sortHeader('Stuck Since').click();
+
+  await expect.poll(() => lastQuery(api).get('sortBy')).toBe('StuckSince');
+  expect(lastQuery(api).get('sortOrder')).toBe('0'); // first click is ascending: stuck the longest first
+  expect(lastQuery(api).get('stuck')).toBe('true');
+  expect(lastQuery(api).get('pageNumber'), 'sorting resets paging').toBe('1');
+  await expect(stuckSince).toHaveAttribute('aria-sort', 'ascending');
+
+  await reports.sortHeader('Stuck Since').click();
+
+  await expect.poll(() => lastQuery(api).get('sortOrder')).toBe('1'); // most recently stuck first
+  expect(lastQuery(api).get('sortBy')).toBe('StuckSince');
+  expect(lastQuery(api).get('stuck')).toBe('true');
+  await expect(stuckSince).toHaveAttribute('aria-sort', 'descending');
+  await expect(page).toHaveURL(/\/reports\?stuck=true$/);
+});
+
+// The Stuck Since column goes away with the filter, and a list cannot stay ordered by a date nobody can see.
+test('leaving the stuck list returns a list sorted by Stuck Since to the default order', async ({ page, api }) => {
+  mockReports(api);
+
+  await page.goto('/reports?stuck=true');
+  const reports = new ReportsDashboardPage(page);
+  await reports.header.waitFor();
+  await reports.sortHeader('Stuck Since').click();
+  await expect.poll(() => lastQuery(api).get('sortBy')).toBe('StuckSince');
+  const before = api.callsTo('GET', SUMMARIES).length;
+
+  await reports.stuckOnlyCheckbox.uncheck();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBeNull();
+  expect(lastQuery(api).get('sortBy')).toBe('CreateDate');
+  expect(lastQuery(api).get('sortOrder')).toBe('1'); // 1 = descending
+  expect(api.callsTo('GET', SUMMARIES).length - before, 'the list loads once').toBe(1);
+
+  // Back on the stuck list, the column does not claim a sort that is no longer applied.
+  await reports.stuckOnlyCheckbox.check();
+
+  await expect.poll(() => lastQuery(api).get('stuck')).toBe('true');
+  expect(lastQuery(api).get('sortBy')).toBe('CreateDate');
+  await expect(reports.table.getByRole('columnheader', { name: 'Stuck Since' })).toHaveAttribute('aria-sort', 'none');
+});
+
 test('Clear All Filters shows only while filters are active and resets the query', async ({ page, api }) => {
   mockReports(api);
 
@@ -413,7 +467,9 @@ test('a report whose clinical data is going or gone says so and cannot be rerun'
   const scrubbed: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000031', facilityId: 'RetentionScrubbed', retentionStatus: 'Scrubbed' };
   const pending: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000032', facilityId: 'RetentionPending', retentionStatus: 'PendingDeletion' };
   const untouched: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000033', facilityId: 'RetentionNone', retentionStatus: 'None' };
-  mockReports(api, pagedReportSchedules([scrubbed, pending, untouched]));
+  // Tenant has all three facilities, so only the clinical data stands in the way of a rerun.
+  const facilities = [scrubbed, pending, untouched].map(r => ({ ...testFacilities[1], facilityId: r.facilityId }));
+  mockReports(api, pagedReportSchedules([scrubbed, pending, untouched]), facilities);
 
   const reports = new ReportsDashboardPage(page);
   await reports.goto();
@@ -439,4 +495,35 @@ test('a report whose clinical data is going or gone says so and cannot be rerun'
   await expect(wrapper).toHaveAttribute('aria-label', RERUN_BLOCKED_SCRUBBED);
   await wrapper.hover();
   await expect(page.locator('.mat-mdc-tooltip-surface')).toHaveText(RERUN_BLOCKED_SCRUBBED);
+});
+
+// A report restored on its own is no longer deleted, while its facility still is. Tenant refuses the rerun
+// with a 404, so the grid does not offer it.
+test('a report whose facility is deleted or gone says so and cannot be rerun', async ({ page, api }) => {
+  const underDeleted: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000051', facilityId: 'FacilityDeleted', isDeleted: false };
+  const underMissing: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000052', facilityId: 'FacilityMissing', isDeleted: false };
+  const underLive: IReportSchedule = { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000053', facilityId: 'FacilityLive', isDeleted: false };
+  mockReports(api, pagedReportSchedules([underDeleted, underMissing, underLive]), [
+    { ...testFacilities[1], facilityId: 'FacilityDeleted', isDeleted: true },
+    { ...testFacilities[1], facilityId: 'FacilityLive' },
+  ]);
+
+  const reports = new ReportsDashboardPage(page);
+  await reports.goto();
+
+  const deletedRow = reports.rows.filter({ hasText: 'FacilityDeleted' });
+  const missingRow = reports.rows.filter({ hasText: 'FacilityMissing' });
+  const liveRow = reports.rows.filter({ hasText: 'FacilityLive' });
+
+  await expect(deletedRow.getByRole('button', { name: RERUN_BLOCKED_FACILITY_DELETED })).toBeDisabled();
+  await expect(missingRow.getByRole('button', { name: RERUN_BLOCKED_FACILITY_MISSING })).toBeDisabled();
+  await expect(liveRow.getByRole('button', { name: /Rerun/ })).toBeEnabled();
+  await expect(liveRow.getByTestId('rerun-control')).not.toHaveAttribute('tabindex');
+
+  // The button is disabled, so the reason is on the wrapper, which a keyboard user can focus.
+  const wrapper = deletedRow.getByTestId('rerun-control');
+  await expect(wrapper).toHaveAttribute('tabindex', '0');
+  await expect(wrapper).toHaveAttribute('aria-label', RERUN_BLOCKED_FACILITY_DELETED);
+  await wrapper.hover();
+  await expect(page.locator('.mat-mdc-tooltip-surface')).toHaveText(RERUN_BLOCKED_FACILITY_DELETED);
 });

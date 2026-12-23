@@ -39,7 +39,7 @@ describe('ReportingPlanTable', () => {
 
   it('shows each month once, on its first measure, with one row per measure', async () => {
     renderTable(PLAN);
-    const grid = await screen.findByRole('grid');
+    const grid = await screen.findByRole('table');
 
     expect(within(grid).getAllByRole('row')).toHaveLength(5);
     expect(within(grid).getAllByText('Sep 2026')).toHaveLength(1);
@@ -48,7 +48,7 @@ describe('ReportingPlanTable', () => {
 
   it('labels Daily and Monthly, shows other frequencies as sent, and flags a missing one', async () => {
     renderTable(PLAN);
-    const grid = await screen.findByRole('grid');
+    const grid = await screen.findByRole('table');
 
     expect(within(grid).getByText('ACH Monthly')).toBeTruthy();
     expect(within(grid).getByText('ACH Daily')).toBeTruthy();
@@ -58,7 +58,7 @@ describe('ReportingPlanTable', () => {
 
   it('has no data rows for an empty plan', async () => {
     renderTable({rows: []});
-    const grid = await screen.findByRole('grid');
+    const grid = await screen.findByRole('table');
 
     expect(within(grid).getAllByRole('row')).toHaveLength(1);
   });

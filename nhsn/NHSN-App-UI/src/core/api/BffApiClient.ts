@@ -9,11 +9,14 @@ import type {
   AvailableMeasure,
   CensusListKey,
   CensusListResult,
+  CensusPullResponse,
+  CensusReviewAnswer,
   CommitResult,
   ConnectionResult,
+  ConnectionTestResponse,
+  EhrVendor,
   EncounterCode,
   EncounterCodeDetail,
-  EhrVendor,
   EncounterMapping,
   FhirConfig,
   HslocCode,
@@ -96,16 +99,13 @@ export class BffApiClient implements ApiClient {
 
   // ------------------------------------------------------------ onboarding tasks (Phase 2)
 
-  // The Server and Poi action routes below are not wired yet and reject without a request; the
-  // task read/save/completion, vendor and facility-name routes are served by NHSN-App-BFF.
-
   async getOnboardingTasks(): Promise<OnboardingTaskState[]> {
-    const {data} = await this.http.get<{tasks: OnboardingTaskState[]}>('/onboarding/tasks');
+    const {data} = await this.http.get<TasksResponse>('/onboarding/tasks');
     return data.tasks;
   }
 
   async getOnboardingTask<K extends OnboardingTaskKey>(task: K): Promise<OnboardingTaskDetail<K>> {
-    const {data} = await this.http.get<OnboardingTaskDetail<K>>(`/onboarding/tasks/${taskRoute(task)}`);
+    const {data} = await this.http.get<OnboardingTaskDetail<K>>(taskPath(task));
     return data;
   }
 
@@ -115,32 +115,41 @@ export class BffApiClient implements ApiClient {
     rowVersion: string | null,
     options?: {keepalive?: boolean}
   ): Promise<TaskSaved> {
-    const {data} = await this.http.put<TaskSaved>(`/onboarding/tasks/${taskRoute(task)}`, values, {
-      headers: rowVersion ? {'If-Match': `"${rowVersion}"`} : undefined,
+    const {data} = await this.http.put<TaskSaved>(taskPath(task), values, {
+      headers: ifMatch(rowVersion),
       keepalive: options?.keepalive
     });
     return data;
   }
 
-  testServerConnection(): Promise<never> {
-    return unavailable(UNAVAILABLE_ROUTE.SERVER_TEST_CONNECTION);
+  async testServerConnection(rowVersion: string | null): Promise<ConnectionTestResponse> {
+    const {data} = await this.http.post<ConnectionTestResponse>('/onboarding/tasks/server/test-connection', undefined, {
+      headers: ifMatch(rowVersion)
+    });
+    return data;
   }
 
-  pullCensus(): Promise<never> {
-    return unavailable(UNAVAILABLE_ROUTE.CENSUS_PULL);
+  async pullCensus(rowVersion: string | null): Promise<CensusPullResponse> {
+    const {data} = await this.http.post<CensusPullResponse>('/onboarding/tasks/poi/census-pull', undefined, {
+      headers: ifMatch(rowVersion)
+    });
+    return data;
   }
 
-  reviewCensus(): Promise<never> {
-    return unavailable(UNAVAILABLE_ROUTE.CENSUS_REVIEW);
+  async reviewCensus(answer: CensusReviewAnswer, rowVersion: string | null): Promise<TaskSaved> {
+    const {data} = await this.http.post<TaskSaved>('/onboarding/tasks/poi/census-review', {answer}, {
+      headers: ifMatch(rowVersion)
+    });
+    return data;
   }
 
   async completeOnboardingTask(task: ActionCompletedTaskKey): Promise<TaskSaved> {
-    const {data} = await this.http.post<TaskSaved>(`/onboarding/tasks/${taskRoute(task)}/completion`);
+    const {data} = await this.http.post<TaskSaved>(`${taskPath(task)}/completion`);
     return data;
   }
 
   async selectVendor(vendor: EhrVendor): Promise<OnboardingTaskState[]> {
-    const {data} = await this.http.put<{tasks: OnboardingTaskState[]}>('/onboarding/vendor', {vendor});
+    const {data} = await this.http.put<TasksResponse>('/onboarding/vendor', {vendor});
     return data.tasks;
   }
 
@@ -463,10 +472,23 @@ export class BffApiClient implements ApiClient {
 
 const BLOB_OPTIONS = {responseType: RESPONSE_TYPE.blob} as const;
 
+const IF_MATCH_HEADER = 'If-Match';
+
+/** The task list as the BFF wraps it, on GET /onboarding/tasks and PUT /onboarding/vendor. */
+interface TasksResponse {
+  tasks: OnboardingTaskState[];
+}
+
+function taskPath(task: OnboardingTaskKey): string {
+  return `/onboarding/tasks/${encodeURIComponent(task)}`;
+}
+
+/** The task's RowVersion as an If-Match header, left off before the task's first save. */
+function ifMatch(rowVersion: string | null): Record<string, string> | undefined {
+  return rowVersion === null ? undefined : {[IF_MATCH_HEADER]: `"${rowVersion}"`};
+}
+
 const UNAVAILABLE_ROUTE = {
-  SERVER_TEST_CONNECTION: 'POST /onboarding/tasks/server/test-connection',
-  CENSUS_PULL: 'POST /onboarding/tasks/poi/census-pull',
-  CENSUS_REVIEW: 'POST /onboarding/tasks/poi/census-review',
   MEASURES: 'GET /reference/measures',
   ENCOUNTER_WORKSHEET: 'GET /worksheets/encounter-mappings',
   HSLOC_WORKSHEET: 'GET /worksheets/hsloc-mappings'
@@ -478,11 +500,6 @@ export class BffEndpointUnavailableError extends Error {
     super(`NHSN-App-BFF does not serve ${route} yet.`);
     this.name = 'BffEndpointUnavailableError';
   }
-}
-
-/** The BFF's task routes are the lower-case task key: /onboarding/tasks/facility. */
-function taskRoute(task: string): string {
-  return task.toLowerCase();
 }
 
 function unavailable(route: string): Promise<never> {

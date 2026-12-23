@@ -1,5 +1,5 @@
-import type {SupportKind, TaskStatus} from '../../../fields';
-import {SUPPORT_KIND, TASK_KEY} from '../../../shared/appConstants';
+import type {TaskStatus} from '../../../fields';
+import {SUPPORT_KIND, TASK_KEY, TASK_STATUS, type SupportKind} from '../../../shared/appConstants';
 
 export const TASK_IDS = [
   TASK_KEY.FACILITY,
@@ -13,6 +13,10 @@ export const TASK_IDS = [
   TASK_KEY.STATUS
 ] as const;
 export type TaskId = (typeof TASK_IDS)[number];
+
+export function isTaskId(value: string): value is TaskId {
+  return (TASK_IDS as readonly string[]).includes(value);
+}
 
 export type DashboardStepNumber = 1 | 2 | 3;
 
@@ -31,13 +35,13 @@ export const DASHBOARD_STEPS: DashboardStepDef[] = [
 export const TASK_SUPPORT: Record<TaskId, SupportKind[]> = {
   facility: [],
   server: [SUPPORT_KIND.IT],
-  hsloc: [SUPPORT_KIND.IT, SUPPORT_KIND.MAPPING],
-  encounter: [SUPPORT_KIND.IT, SUPPORT_KIND.MAPPING],
+  hsloc: [SUPPORT_KIND.MAPPING],
+  encounter: [SUPPORT_KIND.MAPPING],
   poi: [SUPPORT_KIND.IT],
   identity: [SUPPORT_KIND.IT],
   mrn: [SUPPORT_KIND.IT, SUPPORT_KIND.MAPPING],
-  test: [],
-  status: []
+  test: [SUPPORT_KIND.CLINICAL],
+  status: [SUPPORT_KIND.CLINICAL]
 };
 
 export interface TaskProgress {
@@ -68,27 +72,34 @@ export function isTaskAvailable(task: TaskId, {ehrSelected, completed}: TaskProg
 
 export function taskStatus(task: TaskId, progress: TaskProgress): TaskStatus {
   if (progress.completed.has(task)) {
-    return 'complete';
+    return TASK_STATUS.DONE;
   }
   if (!isTaskAvailable(task, progress)) {
-    return 'na';
+    return TASK_STATUS.LOCKED;
   }
   if (progress.attention.has(task)) {
-    return 'attention';
+    return TASK_STATUS.ATTENTION;
   }
-  return progress.started.has(task) ? 'progress' : 'ready';
+  return progress.started.has(task) ? TASK_STATUS.PROGRESS : TASK_STATUS.NONE;
 }
 
-/** A task the user can open now: Ready, In Progress or Needs Attention. */
+/** A task the user can open now: Ready, In Progress, Errors to fix or Needs Attention. */
 export function isOpenStatus(status: TaskStatus | undefined): boolean {
-  return status === 'ready' || status === 'progress' || status === 'attention';
+  return status === TASK_STATUS.NONE || isStartedStatus(status);
 }
 
-/** The first open task (see isOpenStatus) in step order; undefined once everything is complete (AC-DSH-03). */
+/** An open task the user has already worked on. */
+export function isStartedStatus(status: TaskStatus | undefined): boolean {
+  return status === TASK_STATUS.PROGRESS || status === TASK_STATUS.ERRORS || status === TASK_STATUS.ATTENTION;
+}
+
+/** Where to resume, in step order: a task with something to fix, then one in progress, then the first Ready one; undefined once everything is complete. */
 export function nextTask(progress: TaskProgress): TaskId | undefined {
-  return TASK_IDS.find(task => isOpenStatus(taskStatus(task, progress)));
+  const statuses = TASK_IDS.map(task => ({task, status: taskStatus(task, progress)}));
+  const first = (...wanted: TaskStatus[]) => statuses.find(entry => wanted.includes(entry.status))?.task;
+  return first(TASK_STATUS.ATTENTION, TASK_STATUS.ERRORS) ?? first(TASK_STATUS.PROGRESS) ?? first(TASK_STATUS.NONE);
 }
 
 export function isStepLocked(step: DashboardStepDef, progress: TaskProgress): boolean {
-  return step.tasks.every(task => taskStatus(task, progress) === 'na');
+  return step.tasks.every(task => taskStatus(task, progress) === TASK_STATUS.LOCKED);
 }

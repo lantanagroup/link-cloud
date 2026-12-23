@@ -77,7 +77,11 @@ public static class ShellAccessGate
     /// Link.UI routes that Automation.UI served under /api. The Admin.BFF proxy is not one of them.
     /// </summary>
     public static bool IsNativeAutomationApi(PathString path) =>
-        path.StartsWithSegments("/api/runs") || path.StartsWithSegments("/api/api-health-runs");
+        path.StartsWithSegments("/api/runs")
+        || path.StartsWithSegments("/api/api-health-runs")
+        || path.StartsWithSegments("/api/ehr-systems")
+        || path.StartsWithSegments("/api/report-batches")
+        || path.StartsWithSegments("/api/report-batch-settings");
 
     /// <summary>
     /// Routes whose controller or action requires ApiBearerPolicy.
@@ -85,7 +89,10 @@ public static class ShellAccessGate
     /// </summary>
     public static bool IsBearerProtectedApi(PathString path) =>
         path.StartsWithSegments("/api/runs")
-        || path.StartsWithSegments("/api/api-health-runs/start-all-for-pipeline");
+        || path.StartsWithSegments("/api/api-health-runs/start-all-for-pipeline")
+        || path.StartsWithSegments("/api/ehr-systems")
+        || path.StartsWithSegments("/api/report-batches")
+        || path.StartsWithSegments("/api/report-batch-settings");
 
     /// <summary>
     /// Native automation API routes are closed unless bearer auth is enabled and the route

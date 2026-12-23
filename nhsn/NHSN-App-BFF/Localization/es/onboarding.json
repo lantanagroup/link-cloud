@@ -192,16 +192,8 @@
     }
   },
   "dashboard": {
-    "upload": {
-      "applied": "Hoja de trabajo aplicada",
-      "appliedItem": "Los valores reconocidos se aplicaron a {{tasks, list}}. Revíselos en cada tarea.",
-      "title": "Cargar hojas de trabajo técnicas completadas",
-      "body": "A medida que reciba documentos de su departamento de TI, puede cargarlos aquí para rellenar automáticamente la información de los pasos del proceso de incorporación. Puede seguir cargando hojas de trabajo a medida que las reciba. También tendrá la opción de cargarlas durante el proceso.",
-      "action": "Cargar hojas de trabajo completadas"
-    },
-    "title": "Panel de incorporación de dQM de NHSN",
-    "intro": "La incorporación se organiza en tres etapas: Detalles y conexiones del centro, Mapeo y configuración, y Prueba y validación. Aunque las etapas se apoyan una en otra, la incorporación es un proceso iterativo: es posible que deba volver a tareas anteriores a medida que reúne información de su equipo, prueba su configuración e identifica actualizaciones. Este panel le ayudará a seguir su progreso, entender qué está listo para completar y ver dónde puede hacer falta más información o apoyo.",
-    "stepsHeading": "Pasos de incorporación",
+    "title": "Panel de incorporación",
+    "intro": "Tres pasos. El paso 1 en orden, el paso 2 en cualquier orden y luego el paso 3. Su progreso se guarda a medida que avanza.",
     "stepLabel": "PASO {{step}}",
     "steps": {
       "1": {
@@ -214,13 +206,12 @@
         "title": "Prueba y validación"
       }
     },
-    "orderedNote": "Las tareas siguientes deben completarse en el orden indicado",
-    "anyOrderNote": "Las tareas siguientes pueden completarse en cualquier orden",
-    "locked": "Complete primero el paso anterior",
+    "orderedNote": "Complete en el orden indicado.",
+    "anyOrderNote": "Complete en cualquier orden.",
     "tasks": {
       "facility": "Detalles del centro",
       "server": "Configurar la conexión del servidor",
-      "hsloc": "Mapear códigos de ubicación",
+      "hsloc": "Mapear códigos de ubicación (HSLOC)",
       "encounter": "Mapear códigos de encuentro",
       "poi": "Configurar la lista de pacientes de interés",
       "identity": "Confirmar la identidad de su centro",
@@ -229,47 +220,132 @@
       "status": "Estado de los informes FHIR"
     },
     "requires": {
-      "facility": "Requiere: seleccionar su sistema de HCE",
-      "server": "Requiere: ingresar los detalles del centro",
-      "hsloc": "Requiere: Paso 1 completo",
-      "encounter": "Requiere: Paso 1 completo",
-      "poi": "Requiere: Paso 1 completo",
-      "identity": "Requiere: Paso 1 completo",
-      "mrn": "Requiere: Paso 1 completo",
-      "test": "Requiere: todas las tareas del Paso 2 completas",
-      "status": "Requiere: un informe de prueba generado"
+      "facility": "Se abre cuando se seleccione su sistema EHR",
+      "server": "Se abre cuando se complete Detalles del centro",
+      "hsloc": "Se abre cuando se complete el paso 1",
+      "encounter": "Se abre cuando se complete el paso 1",
+      "poi": "Se abre cuando se complete el paso 1",
+      "identity": "Se abre cuando se complete el paso 1",
+      "mrn": "Se abre cuando se complete el paso 1",
+      "test": "Se abre cuando se complete el paso 2",
+      "status": "Se abre cuando se genere un informe"
     },
     "status": {
-      "na": "No disponible",
+      "locked": "Bloqueado",
       "ready": "Listo",
       "progress": "En curso",
+      "errors": "Errores por corregir",
       "attention": "Requiere atención",
       "complete": "Completo"
     },
     "supportLegend": "Apoyo recomendado",
     "statusLegend": "Estado de la tarea",
     "learnMore": {
-      "experts": "Cómo identificar y trabajar con sus expertos",
       "worksheets": "Compartir y cargar hojas de trabajo"
     },
     "next": "Siguiente: {{task}}",
     "nextLabel": {
-      "facility": "Ingresar los detalles del centro",
-      "server": "Configurar la conexión del servidor",
-      "hsloc": "Comenzar el Paso 2 - Mapear códigos de ubicación",
-      "encounter": "Mapear códigos de encuentro",
-      "poi": "Configurar la lista de pacientes de interés",
-      "identity": "Confirmar la identidad de su centro",
-      "mrn": "Mapear reglas de MRN",
-      "test": "Comenzar el Paso 3 - Probar informes FHIR",
-      "status": "Estado de los informes FHIR"
+      "facility": "Detalles del centro. Confirme su centro y la zona horaria que NHSN usa para él.",
+      "server": "Configurar la conexión del servidor. Conecte NHSNLink al servidor FHIR de su EHR y luego pruébelo.",
+      "hsloc": "Mapear códigos de ubicación (HSLOC). Asigne cada área de atención de su EHR a un código de ubicación de los CDC (HSLOC).",
+      "encounter": "Mapear códigos de encuentro. Asigne cada código local de Encounter.type a un código estándar CPT o SNOMED.",
+      "poi": "Configurar la lista de pacientes de interés. Indique a NHSNLink qué listas de pacientes del EHR contienen a sus pacientes y luego revise el censo que obtiene de ellas.",
+      "identity": "Confirmar la identidad de su centro. Indique a NHSN cómo encontrar el centro al que pertenece cada paciente o encuentro, para que informe solo para su ID de organización de NHSN.",
+      "mrn": "Mapear reglas de MRN. Indique a NHSNLink cómo identificar el MRN utilizable entre los identificadores de sus pacientes.",
+      "test": "Probar informes FHIR. Seleccione las medidas, un rango de fechas y los ID de pacientes, y luego genere un informe con su configuración actual.",
+      "status": "Estado de los informes FHIR. Revise los informes que generó y confirme que uno genera datos correctos."
     },
-    "download": {
-      "title": "Descargar el paquete de incorporación de dQM de NHSN",
-      "body": "El proceso de incorporación requiere una cantidad considerable de información técnica, desde direcciones de servidor hasta el mapeo de HSLOC. Para ayudarle a coordinar la recopilación de esta información en su organización, descargue el paquete de instrucciones y hojas de trabajo técnicas para compartirlo con su departamento de TI y sus socios. Las hojas de trabajo completadas pueden cargarse para rellenar la información requerida. La descarga contendrá tres hojas de trabajo (CSV) en total y XX instrucciones adjuntas (PDF).",
-      "action": "Descargar el paquete de incorporación de dQM de NHSN"
+    "notAvailableYet": "Esto aún no está disponible en la aplicación.",
+    "stepCount": "{{complete}} de {{total}}",
+    "progress": "<number>{{complete}}</number><total>/{{total}}</total> tareas completadas",
+    "taskLink": "{{task}}, {{status}}",
+    "recheck": {
+      "facility": "Volver a revisar: cambió {{changed}}",
+      "server": "Volver a revisar: cambió el EHR. Pruebe de nuevo.",
+      "hsloc": "Volver a revisar: cambió {{changed}}",
+      "encounter": "Volver a revisar: cambió {{changed}}",
+      "poi": "Volver a revisar: cambió {{changed}}. Lea las listas de nuevo.",
+      "identity": "Volver a revisar: cambió {{changed}}",
+      "mrn": "Volver a revisar: pruebe sus reglas con el nuevo censo",
+      "test": "Volver a revisar: cambió {{changed}}. Genere un nuevo informe.",
+      "status": "Volver a revisar: marque como correcto un nuevo informe"
     },
-    "notAvailableYet": "Esto aún no está disponible en la aplicación."
+    "nextHeading": "Siguiente",
+    "resume": "Continúe donde lo dejó: {{task}}.",
+    "loading": "Cargando su progreso…",
+    "loadFailed": "No pudimos cargar su progreso",
+    "retry": "Reintentar",
+    "complete": {
+      "title": "Incorporación completa",
+      "body": "Todas las tareas están completas. Siga sus informes de prueba en Estado de informes FHIR.",
+      "action": "Seguir el progreso"
+    },
+    "lockedReason": {
+      "1": "Se abre cuando se seleccione su sistema EHR",
+      "2": "Se abre cuando se complete el paso 1",
+      "3": "Se abre cuando se complete el paso 2"
+    },
+    "experts": {
+      "it": "Requiere personal técnico de TI/EHR",
+      "mapping": "Requiere analista de mapeo de EHR",
+      "clinical": "Requiere analista de calidad de datos"
+    },
+    "nextAttention": "{{task}}: requiere atención.",
+    "nextRecheck": {
+      "facility": "{{task}} se debe volver a revisar: cambió {{changed}}.",
+      "server": "{{task}} se debe volver a revisar: cambió el EHR. Pruebe de nuevo.",
+      "hsloc": "{{task}} se debe volver a revisar: cambió {{changed}}.",
+      "encounter": "{{task}} se debe volver a revisar: cambió {{changed}}.",
+      "poi": "{{task}} se debe volver a revisar: cambió {{changed}}. Lea las listas de nuevo.",
+      "identity": "{{task}} se debe volver a revisar: cambió {{changed}}.",
+      "mrn": "{{task}} se debe volver a revisar: pruebe sus reglas con el nuevo censo.",
+      "test": "{{task}} se debe volver a revisar: cambió {{changed}}. Genere un nuevo informe.",
+      "status": "{{task}} se debe volver a revisar: marque como correcto un nuevo informe."
+    },
+    "summary": {
+      "facility": "Centro y zona horaria",
+      "facilityVendor": "{{vendor}}, {{zone}}",
+      "facilityZone": "{{zone}}",
+      "server": "Servidor FHIR y prueba de conexión",
+      "serverReady": "Listo para probar",
+      "serverTested": "Prueba superada el {{date, datetime(dateStyle: medium)}}",
+      "hsloc": "Asignaciones de códigos HSLOC",
+      "hslocMapped": "{{mapped}} de {{total}} asignados",
+      "encounter": "Códigos de Encounter.type a CPT/SNOMED",
+      "encounterCodes_one": "{{count}} código de Encounter.type",
+      "encounterCodes_other": "{{count}} códigos de Encounter.type",
+      "poi": "Seis ID de lista FHIR",
+      "poiIds": "{{count}} de {{total}} ID de lista",
+      "poiValid": "{{total}} listas encontradas · censo válido",
+      "identity": "¿Un centro o varios?",
+      "identityOne": "Un centro",
+      "identityOrgs_one": "{{count}} ID de organización",
+      "identityOrgs_other": "{{count}} ID de organización",
+      "identitySeveral": "Varios centros",
+      "mrn": "Reglas para identificar el MRN utilizable",
+      "mrnSet": "Reglas definidas",
+      "test": "Fechas y hasta 20 pacientes",
+      "status": "Después de generar un informe"
+    },
+    "packet": {
+      "title": "Instrucciones y hojas de trabajo técnicas",
+      "body": "Descargue el paquete de incorporación de dQM de NHSN para compartirlo con TI y sus socios; cargue las hojas de trabajo completadas para rellenar los campos.",
+      "learnMore": "Más información: cómo funciona",
+      "download": "Descargar",
+      "instructions": "Instrucciones",
+      "upload": "Cargar hojas de trabajo completadas",
+      "downloadFailed": "No se pudo descargar el paquete de incorporación. Inténtelo de nuevo."
+    },
+    "learn": {
+      "moreHelp": "Más en Ayuda",
+      "gotIt": "Entendido",
+      "worksheets": {
+        "workbook": "Hay un solo libro de trabajo para toda la incorporación, con una pestaña para cada tarea de los tres pasos. Cada botón Descargar le da el mismo libro completo.",
+        "share": "Envíelo a TI y a sus analistas. Cada persona completa las pestañas que conoce, y la primera pestaña indica quién completa cada una. Cárguelo desde cualquier página de tarea o desde Inicio; cada fila completa la tarea a la que pertenece.",
+        "review": "No se aplica nada hasta que usted lo revise: cada fila muestra si está lista, si es diferente de lo que tiene, si no cambió o si tiene un problema."
+      }
+    },
+    "legendLearnMore": "Más información: Quién puede ayudar"
   },
   "welcome": {
     "expect": {
@@ -329,10 +405,9 @@
     "experts": "Identifique a sus expertos",
     "tabs": {
       "faqs": "Preguntas frecuentes",
-      "hsloc": "Tabla de referencia de HSLOC",
-      "worksheets": "Hojas de trabajo e instrucciones"
+      "worksheets": "Hojas de trabajo e instrucciones",
+      "experts": "Sus expertos"
     },
-    "comingSoon": "Esta vista aún no está disponible.",
     "downloaded": "Se descargó {{name}}",
     "ticket": {
       "back": "Volver a las preguntas frecuentes",
@@ -353,6 +428,8 @@
       "descriptionPlaceholder": "¿Qué intentaba hacer y qué ocurrió? Incluya los mensajes de error.",
       "submit": "Enviar ticket",
       "another": "Crear otro ticket",
+      "notConnected": "El envío de tickets aún no está conectado.",
+      "submitFailed": "No se pudo enviar el ticket. Inténtelo de nuevo.",
       "submittedTitle": "Ticket {{number}} enviado",
       "submittedBody": "El soporte de NHSN le responderá a {{email}}. Su progreso de incorporación está guardado.",
       "toast": "Ticket de ServiceNow {{number}} enviado",
@@ -376,24 +453,36 @@
     },
     "faqs": {
       "1": {
-        "q": "Pregunta frecuente 1",
-        "a": "El contenido de la respuesta se proporcionará más adelante."
+        "q": "¿Tengo que ingresar alguna contraseña?",
+        "a": "No. La autorización se configura una sola vez en la HCE. La prueba de conexión en Configurar la conexión del servidor la verifica y, si falla, indica qué preguntar a TI."
       },
       "2": {
-        "q": "Pregunta frecuente 2",
-        "a": "El contenido de la respuesta se proporcionará más adelante."
+        "q": "¿Necesito a mi equipo de TI?",
+        "a": "No para empezar. Solo la dirección del servidor y la autorización del lado de la HCE vienen de su equipo de HCE. Si la prueba de conexión falla, su mensaje indica qué preguntarles."
       },
       "3": {
-        "q": "Pregunta frecuente 3",
-        "a": "El contenido de la respuesta se proporcionará más adelante."
+        "q": "¿Puedo hacer las tareas en cualquier orden?",
+        "a": "No en el paso 1: primero haga Detalles del centro y luego Configurar la conexión del servidor. El paso 2 se abre cuando el paso 1 está completo, y sus cuatro tareas se pueden hacer en cualquier orden. El paso 3 se abre cuando el paso 2 está completo."
       },
       "4": {
-        "q": "Pregunta frecuente 4",
-        "a": "El contenido de la respuesta se proporcionará más adelante."
+        "q": "¿Qué es una extracción del censo?",
+        "a": "NHSNLink lee sus seis listas de pacientes y muestra quién está en cada una. Usted confirma que los resultados son válidos en Configurar la lista de pacientes de interés, y puede tomar de ella los ID de pacientes para Mapear reglas de MRN y el informe de prueba."
       },
       "5": {
-        "q": "Pregunta frecuente 5",
-        "a": "El contenido de la respuesta se proporcionará más adelante."
+        "q": "¿Tengo que corregir cada mapeo “No encontrado” antes de terminar?",
+        "a": "No. Puede marcar el informe como exacto y terminar. Corregir los mapeos completa los informes futuros, y puede hacerlo en cualquier momento."
+      },
+      "6": {
+        "q": "¿Qué significa No elegible?",
+        "a": "El paciente no cumplió los criterios de la medida. Es un resultado válido, no un error."
+      },
+      "7": {
+        "q": "¿Por qué generar el informe otra vez después de un cambio?",
+        "a": "Un informe hecho antes de cambiar un mapeo ya no refleja su configuración, así que no cuenta."
+      },
+      "8": {
+        "q": "¿Puedo incorporar otro centro?",
+        "a": "La incorporación se hace una vez por centro. Para configurar otro centro, inicie sesión con la cuenta NHSN de ese centro."
       }
     },
     "guidance": {
@@ -409,7 +498,7 @@
         },
         "experts": {
           "title": "Convoque a sus expertos.",
-          "text": "Los íconos muestran qué tareas requieren personal técnico de TI/HCE o un analista de mapeo de HCE."
+          "text": "La sección “Quién puede ayudar” de cada tarea indica cuándo necesita personal técnico de TI/HCE o un analista de mapeo de HCE."
         },
         "worksheets": {
           "title": "Las hojas de trabajo son opcionales.",
@@ -418,6 +507,47 @@
       }
     },
     "faqsTitle": "Preguntas frecuentes",
+    "glossary": {
+      "title": "Glosario",
+      "terms": {
+        "fhir": {
+          "term": "FHIR",
+          "definition": "El estándar que su EHR usa para compartir datos. NHSNLink lo lee a través de su servidor FHIR."
+        },
+        "hsloc": {
+          "term": "HSLOC",
+          "definition": "Códigos de ubicación de los CDC que describen el tipo de cada área de atención."
+        },
+        "encounterType": {
+          "term": "Encounter.type",
+          "definition": "El campo de su EHR que indica qué tipo de visita fue."
+        },
+        "mrn": {
+          "term": "MRN",
+          "definition": "Número de historia clínica: el identificador del paciente con el que el personal busca."
+        },
+        "censusPull": {
+          "term": "Extracción de censo",
+          "definition": "Una lectura de sus listas de pacientes que muestra qué pacientes figuran en cada una."
+        },
+        "dqm": {
+          "term": "dQM",
+          "definition": "Medida de calidad digital, como ACH Mensual o ACH Diario."
+        },
+        "preQualification": {
+          "term": "Precalificación",
+          "definition": "La primera verificación de NHSN de que los datos de un paciente pueden evaluarse."
+        },
+        "acquisitionLog": {
+          "term": "Registro de adquisición",
+          "definition": "La lista de consultas FHIR que NHSNLink realizó para un informe."
+        },
+        "queryPlan": {
+          "term": "Plan de consultas",
+          "definition": "Las consultas que NHSNLink ejecuta para cada paciente, por fase."
+        }
+      }
+    },
     "stillNeedHelp": {
       "title": "¿Aún necesita ayuda?",
       "text": "Cree un ticket de ServiceNow y el soporte de NHSN le responderá por correo electrónico.",
@@ -431,127 +561,149 @@
     },
     "step": {
       "title": "Recursos del Paso {{step}}",
-      "guidanceSuffix": "A continuación se incluyen orientación y recursos para cada tarea.",
+      "goTo": "Ir a {{task}}",
+      "doneWhen": "Se completa cuando:",
+      "whoCanHelp": "Quién puede ayudar:",
+      "sectionTitle": "Ayuda para cada paso",
+      "chooseHint": "Seleccione un paso para ver en qué consiste, sus tareas y quién puede ayudar.",
+      "emptyHint": "Elija un paso para ver qué implica y quién puede ayudar.",
+      "listLabel": "Pasos de incorporación",
+      "overline_one": "Paso {{step}} · {{count}} tarea",
+      "overline_other": "Paso {{step}} · {{count}} tareas",
       "titles": {
         "1": "Detalles y conexiones del centro",
         "2": "Mapeo y configuración",
         "3": "Prueba y validación"
       },
       "descriptions": {
-        "1": "Las tareas siguientes deben completarse en el orden indicado",
-        "2": "Las tareas siguientes pueden completarse en cualquier orden",
-        "3": "Las tareas siguientes deben completarse en el orden indicado"
+        "1": "El paso 1 conecta NHSNLink con su EHR. Realice las dos tareas en orden: primero Detalles del centro (centro y zona horaria) y luego Configurar la conexión al servidor, donde ingresa la dirección del servidor FHIR y ejecuta la prueba de conexión.",
+        "2": "El paso 2 asigna los datos de su EHR a NHSN. Realice las cinco tareas en cualquier orden, incluida Confirmar la identidad de su centro. Cada una tiene una hoja de trabajo por si otra persona tiene los detalles.",
+        "3": "El paso 3 se realiza en orden: genere un informe en Probar informes FHIR, luego en Estado del informe FHIR revise cada paciente, marque el informe más reciente como preciso y seleccione Siguiente: Pasos de incorporación completados. Las asignaciones se pueden corregir después."
       },
-      "recommendedSupport": "Apoyo recomendado: {{experts}}",
-      "openTask": "Abrir tarea",
-      "downloadPacket": "Descargar el paquete de incorporación de dQM de NHSN",
       "packetFile": "Paquete de incorporación de dQM de NHSN (.zip)"
     },
     "tasks": {
       "facility": {
         "label": "Detalles del centro",
-        "tip": "Confirme la zona horaria detectada y revise el plan de informes de seis meses. Las correcciones del plan se realizan en la aplicación de NHSN y tardan de 7 a 10 días hábiles.",
-        "prereq": "Requiere: seleccionar su sistema de HCE"
+        "lead": "Confirme su centro y la zona horaria que NHSN usa para él.",
+        "done": "Los detalles del centro están confirmados y hay una zona horaria establecida.",
+        "who": "Usted, o cualquier persona que conozca la configuración del centro."
       },
       "server": {
-        "label": "Configurar la conexión del servidor",
-        "tip": "Comparta el paquete de incorporación con TI para habilitar la autenticación de NHSNLink y reunir los detalles del servidor FHIR; luego pruebe la conexión.",
-        "prereq": "Requiere: ingresar los detalles del centro",
-        "resource": "Descargar la hoja de trabajo de conexión del servidor",
-        "resourceFile": "Hoja de trabajo de conexión del servidor"
+        "label": "Configurar la conexión al servidor",
+        "lead": "Conecte NHSNLink al servidor FHIR de su EHR y luego pruébelo.",
+        "done": "La URL base del servidor FHIR y la configuración de adquisición son válidas y la conexión es correcta.",
+        "who": "Su equipo de EHR puede darle la dirección del servidor si no la tiene."
       },
       "hsloc": {
-        "label": "Mapear códigos de ubicación",
-        "tip": "Asigne cada ubicación de atención al paciente a un código HSLOC de NHSN. Use la tabla de referencia de HSLOC para encontrar el código correcto.",
-        "prereq": "Requiere: Paso 1 completo",
-        "resource": "Descargar la hoja de trabajo de mapeo de HSLOC",
-        "resourceFile": "Hoja de trabajo de mapeo de HSLOC"
+        "label": "Asignar códigos de ubicación",
+        "lead": "Asigne cada área de atención de su EHR a un código de ubicación del CDC (HSLOC).",
+        "done": "Cada asignación de código HSLOC tiene su código, un sistema y valor de Location.identifier y un código HSLOC.",
+        "who": "Cualquier persona que conozca sus áreas de atención; un analista de mapeo de EHR si los códigos no están claros."
       },
       "encounter": {
-        "label": "Mapear códigos de encuentro",
-        "tip": "Asigne sus códigos locales de Encounter.type a códigos CPT o SNOMED, agrupados por sistema de códigos.",
-        "prereq": "Requiere: Paso 1 completo",
-        "resource": "Descargar la hoja de trabajo de mapeo de encuentros",
-        "resourceFile": "Hoja de trabajo de mapeo de encuentros"
+        "label": "Asignar códigos de encuentro",
+        "lead": "Asigne cada código local de Encounter.type a un código CPT o SNOMED estándar.",
+        "done": "Cada sistema de códigos de Encounter.type está definido y cada código local de Encounter.type tiene un código CPT o SNOMED.",
+        "who": "Cualquier persona con acceso a los valores de Encounter.type de su EHR."
       },
       "poi": {
         "label": "Configurar la lista de pacientes de interés",
-        "tip": "TI crea las seis listas de pacientes en su HCE. Ingrese sus ID de lista FHIR, valide el censo y confirme los resultados.",
-        "prereq": "Requiere: Paso 1 completo",
-        "resource": "Descargar la hoja de trabajo de configuración de POI",
-        "resourceFile": "Hoja de trabajo de configuración de POI"
+        "lead": "Indique a NHSNLink qué listas de pacientes del EHR contienen a sus pacientes y luego revise el censo que obtiene de ellas.",
+        "done": "Seis ID de listas FHIR, una frecuencia de adquisición del censo, todas las listas encontradas y los resultados del censo confirmados como válidos.",
+        "who": "Quien haya creado las listas de pacientes en su EHR."
       },
       "identity": {
         "label": "Confirmar la identidad de su centro",
-        "tip": "Si su organización tiene varios centros, indique a NHSNLink cómo identificar el suyo mediante el ID de organización o una ruta FHIR personalizada.",
-        "prereq": "Requiere: Paso 1 completo",
-        "resource": "Descargar la hoja de trabajo de ID de organización",
-        "resourceFile": "Hoja de trabajo de ID de organización"
+        "lead": "Indique a NHSN cómo encontrar el centro al que pertenece cada paciente o encuentro, para que solo informe sobre su ID de organización de NHSN.",
+        "done": "La pregunta sobre el centro está respondida, con los ID de organización si hay más de un centro.",
+        "who": "Personal técnico de TI/EHR."
       },
       "mrn": {
-        "label": "Mapear reglas de MRN",
-        "tip": "Responda cómo se usan los MRN en su centro y luego cree reglas que identifiquen el MRN utilizable a partir de los identificadores FHIR.",
-        "prereq": "Requiere: Paso 1 completo"
+        "label": "Asignar reglas de MRN",
+        "lead": "Indique a NHSNLink cómo identificar el MRN utilizable entre los identificadores de sus pacientes.",
+        "done": "Todas las preguntas obligatorias están respondidas y al menos una regla identifica el MRN utilizable.",
+        "who": "Cualquier persona que sepa qué ID usa el personal para buscar en el EHR."
       },
       "test": {
         "label": "Probar informes FHIR",
-        "tip": "Genere un informe de prueba para un período de informe anterior con hasta 20 ID de paciente.",
-        "prereq": "Requiere: todas las tareas del Paso 2 completas",
-        "resource": "Descargar la plantilla CSV de ID de paciente",
-        "resourceFile": "Plantilla CSV de ID de paciente"
+        "lead": "Seleccione las medidas, un rango de fechas y los ID de pacientes, y luego genere un informe con su configuración actual.",
+        "done": "Se completó un informe generado con su configuración actual.",
+        "who": "Usted. Un analista de calidad de datos puede ayudar a elegir pacientes."
       },
       "status": {
-        "label": "Estado de los informes FHIR",
-        "tip": "Revise los informes generados, resuelva los problemas y confirme que al menos un informe es exacto.",
-        "prereq": "Requiere: un informe de prueba generado"
+        "label": "Estado del informe FHIR",
+        "lead": "Revise los informes que generó y confirme que uno genera datos precisos.",
+        "done": "El informe más reciente está marcado como preciso. Las asignaciones aún se pueden corregir después.",
+        "who": "Usted. Un analista clínico o de calidad de datos puede ayudar a evaluar los resultados."
       }
     },
     "expertsView": {
-      "intro": "Los íconos a lo largo de la incorporación indican qué tipo de experiencia técnica o clínica se recomienda para cada tarea.",
+      "title": "Cómo identificar a sus expertos y trabajar con ellos",
+      "intro": "La incorporación requiere que algunas personas hagan trabajos breves. Los íconos de cada tarea muestran quién suele ayudar.",
+      "outro": "Envíe a cada persona la hoja de trabajo de su tarea. Cuando se la devuelvan, cárguela en esa tarea y revise cada valor antes de aplicarlo.",
       "it": {
         "name": "Personal técnico de TI/HCE",
-        "tasks": "Configurar la conexión del servidor · Mapear códigos de ubicación · Mapear códigos de encuentro · Configurar la lista de pacientes de interés · Confirmar la identidad de su centro · Mapear reglas de MRN"
+        "role": "la URL base del servidor FHIR, la autenticación, los seis ID de listas FHIR, los ID de organización y los identificadores de pacientes."
       },
       "mapping": {
         "name": "Analista de mapeo de HCE",
-        "tasks": "Mapear códigos de ubicación · Mapear códigos de encuentro · Mapear reglas de MRN"
+        "role": "sus códigos de ubicación (para HSLOC) y los códigos de Encounter.type."
       },
       "clinical": {
         "name": "Analista clínico o de calidad de datos",
-        "tasks": "Validar la exactitud de los informes en Prueba y validación"
+        "role": "elegir pacientes de prueba y juzgar si el informe es exacto."
       }
-    },
-    "hslocView": {
-      "intro": "Códigos de ubicación del CDC (HSLOC) utilizados al mapear las áreas de atención al paciente de su centro. Los códigos ya asignados a una de sus ubicaciones están marcados.",
-      "searchLabel": "Buscar en la tabla de referencia de HSLOC",
-      "searchPlaceholder": "Buscar por código, ubicación o etiqueta del CDC",
-      "code": "Código",
-      "location": "Ubicación",
-      "cdcLabel": "Etiqueta del CDC",
-      "yourMapping": "Su mapeo",
-      "empty": "Ningún código HSLOC coincide con su búsqueda."
     },
     "worksheetsView": {
-      "intro": "Descargue y comparta las hojas de trabajo (CSV) con los expertos correspondientes y luego cargue los archivos completados para rellenar los campos relacionados.",
-      "download": "Descargar",
-      "items": {
-        "server": {
-          "name": "Hoja de trabajo de conexión del servidor (CSV)",
-          "desc": "Detalles del servidor FHIR y configuración de autenticación, para personal técnico de TI/HCE"
+      "intro": "Las hojas de trabajo permiten que otra persona complete los detalles. Cada valor se revisa antes de aplicarse.",
+      "steps": {
+        "download": {
+          "verb": "Descargue",
+          "text": "el libro de trabajo desde cualquier página de tarea, desde Inicio o desde abajo. Siempre incluye todas las tareas, una pestaña cada una."
         },
-        "mapping": {
-          "name": "Hoja de trabajo de mapeo de ubicaciones y encuentros (CSV)",
-          "desc": "Códigos de ubicación locales a HSLOC y códigos de Encounter.type a SNOMED/CPT"
+        "share": {
+          "verb": "Compártalo",
+          "text": "con quien tenga los detalles. Las listas desplegables mantienen los códigos en el formato correcto."
         },
-        "poi": {
-          "name": "Hoja de trabajo de pacientes de interés e ID de organización (CSV)",
-          "desc": "ID de lista FHIR para la gestión del censo y valores de ID de organización de NHSN"
-        },
-        "instructions": {
-          "name": "Instrucciones (PDF)",
-          "desc": "Instrucciones paso a paso para su sistema de HCE"
+        "upload": {
+          "verb": "Cargue",
+          "text": "el archivo completado desde cualquier página de tarea o desde Inicio. Revise cada fila y luego aplíquela. Las filas completan las tareas a las que pertenecen."
         }
-      }
+      },
+      "tableLabel": "Pestañas del libro de trabajo",
+      "tabColumn": "Pestaña",
+      "whoColumn": "Quién la completa",
+      "workbookTabs": {
+        "connection": {
+          "name": "Conexión al servidor",
+          "who": "Su equipo de EHR o el administrador de FHIR"
+        },
+        "locations": {
+          "name": "Códigos de ubicación",
+          "who": "Cualquier persona que conozca sus áreas de atención, o un analista de mapeo de EHR"
+        },
+        "encounters": {
+          "name": "Códigos de encuentro",
+          "who": "Cualquier persona con acceso a los valores de Encounter.type de su EHR"
+        },
+        "patientLists": {
+          "name": "Listas de pacientes",
+          "who": "Quien crea sus listas de pacientes"
+        },
+        "facility": {
+          "name": "Centro",
+          "who": "Su personal técnico de TI o EHR"
+        },
+        "mrn": {
+          "name": "Reglas de MRN",
+          "who": "Cualquier persona que sepa qué ID usa el personal para buscar en el EHR"
+        }
+      },
+      "downloadWorkbook": "Descargar el libro de trabajo",
+      "downloadFullWorkbook": "Descargar el libro de trabajo completo (.xlsx)",
+      "unavailable": "Aún no disponible.",
+      "csvNote": "También se aceptan archivos CSV con las columnas section, key, value, extra."
     }
   },
   "ehrModal": {

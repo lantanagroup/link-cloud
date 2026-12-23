@@ -1,0 +1,409 @@
+/* The Help panel's own layout. The shell around it is the shared side Dialog. */
+
+/* The tabs fill the Dialog's body edge to edge, under the Dialog's own header. The panel takes its full
+   height and the Dialog's body scrolls it, so the tabs scroll away with the content. */
+.nhsn-link__ds-dialog-body:has(> .nhsn-link__help-panel) {
+  padding: 0;
+}
+
+.nhsn-link__help-panel {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+
+.nhsn-link__help-tablist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+  margin: var(--s-5) var(--s-6) 0;
+  border-bottom: 1px solid var(--nhsn-border-soft);
+}
+
+.nhsn-link .nhsn-link__help-tab {
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 0 var(--s-3);
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  font-family: var(--nhsn-font);
+  font-size: var(--fs-label);
+  font-weight: 600;
+  color: var(--nhsn-ink-2);
+  cursor: pointer;
+}
+
+.nhsn-link .nhsn-link__help-tab:hover {
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link .nhsn-link__help-tab--selected,
+.nhsn-link .nhsn-link__help-tab--selected:hover {
+  border-bottom-color: var(--nhsn-primary);
+  color: var(--nhsn-primary);
+}
+
+.nhsn-link__help-tabpanel {
+  padding: var(--s-5) var(--s-6) var(--s-6);
+}
+
+@media (max-width: 640px) {
+  .nhsn-link__help-tablist {
+    margin-left: var(--s-4);
+    margin-right: var(--s-4);
+  }
+
+  .nhsn-link__help-tabpanel {
+    padding-left: var(--s-4);
+    padding-right: var(--s-4);
+  }
+}
+
+.nhsn-link__help-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  min-width: 0;
+}
+
+.nhsn-link__help-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Two classes, to beat the older `.nhsn-link h3` rule. */
+.nhsn-link .nhsn-link__help-heading {
+  margin: 0;
+  font: 600 var(--fs-body) / 24px var(--nhsn-font);
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link__help-tabpanel [tabindex='-1']:focus {
+  outline: none;
+}
+
+/* A section whose heading sits closer to the list under it. */
+.nhsn-link__help-section--flush {
+  gap: 0;
+}
+
+.nhsn-link .nhsn-link__help-section--flush > .nhsn-link__help-heading {
+  margin-bottom: var(--s-2);
+}
+
+.nhsn-link__help-heading + .nhsn-link__help-muted {
+  margin-top: -4px;
+}
+
+.nhsn-link__help-text,
+.nhsn-link__help-muted {
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: 22px;
+}
+
+.nhsn-link__help-text strong,
+.nhsn-link__help-numbered strong {
+  font-weight: 600;
+}
+
+.nhsn-link__help-muted {
+  font-size: var(--fs-small);
+  line-height: 21px;
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link__help-guidance {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nhsn-link__help-guidance li {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 10px;
+  align-items: start;
+  font-size: var(--fs-label);
+  line-height: 24px;
+}
+
+.nhsn-link__help-guidance svg {
+  margin-top: 2px;
+  color: var(--nhsn-primary);
+}
+
+/* The expert list, shared with the Dashboard's Learn more dialog: each glyph in a tinted circle, as the design draws it. */
+.nhsn-link .nhsn-link__help-experts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nhsn-link__help-section .nhsn-link__help-experts {
+  font-size: var(--fs-label);
+  line-height: 24px;
+}
+
+.nhsn-link__help-expert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+.nhsn-link__help-expert-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--s-8);
+  height: var(--s-8);
+  border-radius: 50%;
+  background: var(--nhsn-chip);
+  color: var(--nhsn-primary);
+}
+
+.nhsn-link__help-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.nhsn-link .nhsn-link__help-step-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 60px;
+  padding: 10px 14px;
+  border: 1px solid var(--nhsn-border-2);
+  border-radius: 10px;
+  background: var(--nhsn-surface);
+  color: var(--nhsn-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.15s;
+}
+
+.nhsn-link .nhsn-link__help-step-card:hover {
+  border-color: var(--nhsn-primary);
+  box-shadow: 0 4px 12px rgba(79, 84, 114, 0.16);
+  transform: translateY(-1px);
+}
+
+.nhsn-link .nhsn-link__help-step-card:focus-visible {
+  outline: var(--nhsn-focus-ring-width) solid var(--nhsn-focus-ring-color);
+  outline-offset: 2px;
+}
+
+.nhsn-link .nhsn-link__help-step-card--selected {
+  border-color: var(--nhsn-primary);
+  background: var(--nhsn-primary);
+  color: var(--nhsn-on-primary);
+  box-shadow: 0 4px 12px rgba(79, 84, 114, 0.25);
+}
+
+.nhsn-link__help-step-card--selected .nhsn-link__help-step-overline,
+.nhsn-link .nhsn-link__help-step-card--selected > svg {
+  color: var(--nhsn-on-primary);
+}
+
+.nhsn-link .nhsn-link__help-step-card--selected:focus-visible {
+  outline-color: var(--nhsn-focus-ring-color-accent);
+}
+
+.nhsn-link__help-step-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--nhsn-primary);
+  border-radius: 50%;
+  color: var(--nhsn-primary);
+  font-size: var(--fs-small);
+  font-weight: 700;
+}
+
+.nhsn-link__help-step-card--selected .nhsn-link__help-step-number {
+  border-color: var(--nhsn-surface);
+  background: var(--nhsn-surface);
+  color: var(--nhsn-primary);
+}
+
+.nhsn-link__help-step-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--fs-label);
+  line-height: 1.25;
+}
+
+.nhsn-link__help-step-overline {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link__help-step-card > svg {
+  flex: none;
+  color: var(--nhsn-primary);
+}
+
+.nhsn-link__help-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+
+.nhsn-link__help-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--s-4);
+  border: 1px solid var(--nhsn-border-soft);
+  border-radius: var(--r-md);
+  background: var(--nhsn-surface);
+}
+
+/* <strong> defaults to 700; the design uses semibold throughout the panel. */
+.nhsn-link__help-guidance strong,
+.nhsn-link__help-step-text strong {
+  font-weight: 600;
+}
+
+.nhsn-link__help-card-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* Worksheets: the numbered steps, the workbook's tabs and who fills each, and the downloads. */
+.nhsn-link__help-numbered {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+  font-size: var(--fs-small);
+  line-height: 22px;
+}
+
+.nhsn-link__help-tabs-list {
+  max-height: 210px;
+  overflow-y: auto;
+  border: 1px solid var(--nhsn-border-soft);
+  border-radius: var(--r-md);
+}
+
+.nhsn-link__help-tabs-list dl {
+  margin: 0;
+}
+
+.nhsn-link__help-tabs-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 2fr) 3fr;
+  gap: var(--s-4);
+  padding: 10px var(--s-4);
+  border-top: 1px solid var(--nhsn-border-soft);
+}
+
+.nhsn-link__help-tabs-row--head {
+  position: sticky;
+  top: 0;
+  border-top: 0;
+  background: var(--nhsn-chip);
+  font-size: var(--fs-small);
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link__help-tabs-row dt {
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.nhsn-link__help-tabs-row dd {
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: 22px;
+}
+
+.nhsn-link__help-downloads {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.nhsn-link__help-glossary {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.nhsn-link__help-glossary > div {
+  padding: 10px 0;
+  border-top: 1px solid var(--nhsn-border-soft);
+}
+
+.nhsn-link__help-glossary dt {
+  font-weight: 600;
+}
+
+.nhsn-link__help-glossary dd {
+  margin: 2px 0 0;
+  font-size: var(--fs-small);
+  line-height: 21px;
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link__help-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--s-3);
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+  background: var(--nhsn-chip);
+}
+
+.nhsn-link__help-facts dt {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+  color: var(--nhsn-muted);
+}
+
+.nhsn-link__help-facts dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nhsn-link .nhsn-link__help-step-card {
+    transition: none;
+  }
+
+  .nhsn-link .nhsn-link__help-step-card:hover {
+    transform: none;
+  }
+}

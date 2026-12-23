@@ -10,6 +10,7 @@ import {
   type SessionBlock
 } from './constants';
 import {getRoute, ROUTE_TABLE, routeTaskStatus, type GuardContext, type RouteDef, type RouteTable, type RouteTarget} from './routes';
+import {TASK_STATUS} from '../shared/appConstants';
 
 export type GuardDecision = {kind: typeof GUARD_DECISION.ALLOW} | {kind: typeof GUARD_DECISION.REDIRECT; to: RouteTarget; notice?: string};
 
@@ -63,7 +64,7 @@ export const lifecycleGuard: Guard = (route, _target, {user}) => {
  * rules as the Dashboard (taskStatusFor); while the task rows are unknown it allows, and the BFF decides.
  */
 export const availabilityGuard: Guard = (route, _target, context) => {
-  if (!route.task || routeTaskStatus(route.task, context) !== 'na') {
+  if (!route.task || routeTaskStatus(route.task, context) !== TASK_STATUS.LOCKED) {
     return ALLOW;
   }
   return {kind: GUARD_DECISION.REDIRECT, to: {id: ROUTE_ID.DASHBOARD}, notice: `onboarding:dashboard.requires.${route.task}`};

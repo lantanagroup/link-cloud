@@ -1501,6 +1501,7 @@
           "Azure.Storage.Blobs": "[12.29.0, )",
           "Confluent.Kafka": "[2.14.2, )",
           "Confluent.Kafka.Extensions.OpenTelemetry": "[0.4.0, )",
+          "LinkSdk": "[1.0.0, )",
           "MediatR": "[12.5.0, )",
           "Microsoft.VisualStudio.Azure.Containers.Tools.Targets": "[1.23.0, )",
           "Quartz": "[3.18.1, )",
