@@ -23,6 +23,16 @@ public interface RubricRepository extends JpaRepository<Rubric, String>, JpaSpec
             + "where v.rubricId = r.rubricId and v.status = :status)")
     Page<Rubric> findByVersionStatus(@Param("status") RubricVersionStatus status, Pageable pageable);
 
+    // the rubrics whose id is like :pattern and that have at least one version. The escape is
+    // RubricSpecifications.ESCAPE, so the pattern comes from RubricSpecifications.containsPattern
+    String ID_LIKE_WITH_VERSION = "from Rubric r where lower(r.rubricId) like :pattern escape '\\' "
+            + "and exists (select 1 from RubricVersion v where v.rubricId = r.rubricId)";
+
+    // one page of the ids of those rubrics, in id order. Only the id is read
+    @Query(value = "select r.rubricId " + ID_LIKE_WITH_VERSION + " order by r.rubricId",
+            countQuery = "select count(r) " + ID_LIKE_WITH_VERSION)
+    Page<String> findIdsLike(@Param("pattern") String pattern, Pageable pageable);
+
     // every owner a rubric has, for the list's owner filter. rubrics without one are left out
     @Query("select distinct r.owner from Rubric r where r.owner is not null and r.owner <> '' order by r.owner")
     List<String> findDistinctOwners();

@@ -32,12 +32,11 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
             + "from RubricVersion v where v.rubricId = :rubricId")
     List<RubricVersionKey> findKeysByRubricId(@Param("rubricId") String rubricId);
 
-    // the id and semver of every version whose rubric id is like the pattern, and nothing else: no definition JSON is
-    // read. One query whatever the number of rubrics found. The escape is RubricSpecifications.ESCAPE, so the pattern
-    // comes from RubricSpecifications.containsPattern
+    // the id and semver of every version of these rubrics, and nothing else: no definition JSON is read. Callers
+    // pass one page of ids (at most PageParams.MAX_SIZE), well inside SQL Server's limit of 2,100 parameters
     @Query("select new com.lantanagroup.link.validation.records.RubricVersionRef(v.rubricId, v.semver) "
-            + "from RubricVersion v where lower(v.rubricId) like :pattern escape '\\'")
-    List<RubricVersionRef> findRefsByRubricIdLike(@Param("pattern") String pattern);
+            + "from RubricVersion v where v.rubricId in :rubricIds")
+    List<RubricVersionRef> findRefsByRubricIdIn(@Param("rubricIds") Collection<String> rubricIds);
 
     Optional<RubricVersion> findByRubricIdAndSemver(String rubricId, String semver);
 

@@ -21,6 +21,7 @@ import com.lantanagroup.link.validation.exceptions.PayloadParseException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import com.lantanagroup.link.validation.models.CheckTestRequestDto;
 import com.lantanagroup.link.validation.models.CheckTestResultDto;
+import com.lantanagroup.link.validation.models.PageParams;
 import com.lantanagroup.link.validation.models.RubricDetailDto;
 import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
 import com.lantanagroup.link.validation.models.RubricIdVersionsDto;
@@ -220,6 +221,12 @@ public class RubricController {
         if (request == null) {
             return RubricSearchRequest.EMPTY;
         }
+        requireValidSearch(request);
+        return request;
+    }
+
+    // a search, or the page a search asks for, that breaks a rule is a 400 listing each rule it breaks
+    private void requireValidSearch(Object request) {
         var violations = validator.validate(request);
         if (!violations.isEmpty()) {
             throw new InvalidRubricRequestException(INVALID_SEARCH, violations.stream()
@@ -227,7 +234,6 @@ public class RubricController {
                     .sorted()
                     .toList());
         }
-        return request;
     }
 
     // Where in the body a value was rejected, e.g. "status[1]".
@@ -251,20 +257,29 @@ public class RubricController {
     }
 
     @Operation(summary = "Find rubric ids containing the search text, case ignored, each with the semver of every "
-            + "version it has (any status), newest first. Rubric ids are in alphabetical order and every match is "
-            + "returned. Spaces around the text are trimmed; it must then be " + RubricRegistryService.ID_SEARCH_MIN_LENGTH
-            + " to " + RubricRegistryService.ID_SEARCH_MAX_LENGTH + " characters")
+            + "version it has (any status), newest first. Paged by rubric id, in alphabetical order, as the rubric "
+            + "list is: page is zero-based (default 0, at most " + PageParams.MAX_PAGE + "), size defaults to "
+            + PageParams.DEFAULT_SIZE + " and is capped at " + PageParams.MAX_SIZE + ". Spaces around the text are "
+            + "trimmed; it must then be " + RubricRegistryService.ID_SEARCH_MIN_LENGTH + " to "
+            + RubricRegistryService.ID_SEARCH_MAX_LENGTH + " characters")
     @ApiResponses({
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "The rubrics found; "
-                    + "an empty list when none is"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "One page of the "
+                    + "rubrics found; empty content when none is, or when the page is past the last one"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "search is "
                     + "missing, or is shorter than " + RubricRegistryService.ID_SEARCH_MIN_LENGTH + " or longer than "
-                    + RubricRegistryService.ID_SEARCH_MAX_LENGTH + " characters once trimmed")
+                    + RubricRegistryService.ID_SEARCH_MAX_LENGTH + " characters once trimmed; or page is negative "
+                    + "or more than " + PageParams.MAX_PAGE + ", or size is less than 1 (errors lists each one); or "
+                    + "page or size is not a number")
     })
     @GetMapping("/$search-rubric-ids")
-    public ResponseEntity<ApiResponse<List<RubricIdVersionsDto>>> searchRubricIds(
-            @RequestParam(required = false) String search) {
-        return ResponseEntity.ok(ApiResponse.ok("Rubric ids fetched successfully", registry.searchRubricIds(search)));
+    public ResponseEntity<ApiResponse<PagedData<RubricIdVersionsDto>>> searchRubricIds(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        PageParams paging = new PageParams(page, size);
+        requireValidSearch(paging);
+        return ResponseEntity.ok(ApiResponse.ok("Rubric ids fetched successfully",
+                registry.searchRubricIds(search, paging)));
     }
 
     @Operation(summary = "How this service treats rubrics: the limits and values a definition must keep to, whether "

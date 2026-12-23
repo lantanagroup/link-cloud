@@ -18,12 +18,14 @@ import com.lantanagroup.link.validation.exceptions.RubricPreconditionFailedExcep
 import com.lantanagroup.link.validation.exceptions.RubricVersionConflictException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import com.lantanagroup.link.validation.models.CheckDto;
+import com.lantanagroup.link.validation.models.PageParams;
 import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
 import com.lantanagroup.link.validation.models.RubricIdVersionsDto;
 import com.lantanagroup.link.validation.models.RubricSearchRequest;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
 import com.lantanagroup.link.validation.models.Semver;
 import com.lantanagroup.link.validation.providers.RubricCacheService;
+import com.lantanagroup.link.validation.records.PagedData;
 import com.lantanagroup.link.validation.records.RubricSavePrecondition;
 import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.records.RubricSearchResult;
@@ -58,7 +60,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -547,16 +548,18 @@ public class RubricRegistryService {
     }
 
     /**
-     * The rubric ids that contain the text, case ignored, in order, each with every version it has, newest first.
-     * Versions of every status are included. Read in one query that reads no definition, so it holds for any number
-     * of rubrics found. A rubric with no versions is not found.
+     * One page of the rubric ids that contain the text, case ignored, in order, each with every version it has,
+     * newest first. Versions of every status are included. Paged by rubric id, so a rubric's versions are never split
+     * across pages. Two queries, neither reading a definition: the page of ids, then the versions of those ids only.
+     * A rubric with no versions is not found.
      *
      * @param search the text to find; spaces around it are trimmed
+     * @param paging the page asked for, already checked against the rules of {@link PageParams}
      * @throws InvalidRubricRequestException when the text is missing, or after trimming is shorter than
      *                                       {@link #ID_SEARCH_MIN_LENGTH} or longer than {@link #ID_SEARCH_MAX_LENGTH}
      */
     @Transactional(readOnly = true)
-    public List<RubricIdVersionsDto> searchRubricIds(String search) {
+    public PagedData<RubricIdVersionsDto> searchRubricIds(String search, PageParams paging) {
         String text = search != null ? search.strip() : "";
         if (text.length() < ID_SEARCH_MIN_LENGTH) {
             throw new InvalidRubricRequestException(
@@ -566,15 +569,16 @@ public class RubricRegistryService {
             throw new InvalidRubricRequestException(
                     "at most " + ID_SEARCH_MAX_LENGTH + " characters only");
         }
-        Map<String, List<String>> semversById = new TreeMap<>();
-        for (RubricVersionRef ref : rubricVersionRepository.findRefsByRubricIdLike(
-                RubricSpecifications.containsPattern(text))) {
-            semversById.computeIfAbsent(ref.rubricId(), id -> new ArrayList<>()).add(ref.semver());
+        Page<String> ids = rubricRepository.findIdsLike(RubricSpecifications.containsPattern(text),
+                PageRequest.of(paging.pageOrDefault(), paging.sizeOrDefault()));
+        Map<String, List<String>> semversById = new HashMap<>();
+        if (ids.hasContent()) {
+            for (RubricVersionRef ref : rubricVersionRepository.findRefsByRubricIdIn(ids.getContent())) {
+                semversById.computeIfAbsent(ref.rubricId(), id -> new ArrayList<>()).add(ref.semver());
+            }
         }
-        return semversById.entrySet().stream()
-                .map(e -> new RubricIdVersionsDto(e.getKey(),
-                        e.getValue().stream().sorted(Semver.valueComparator().reversed()).toList()))
-                .toList();
+        return PagedData.from(ids, id -> new RubricIdVersionsDto(id, semversById.getOrDefault(id, List.of()).stream()
+                .sorted(Semver.valueComparator().reversed()).toList()));
     }
 
     /** Every owner a rubric has, in order, for a filter to offer. */
