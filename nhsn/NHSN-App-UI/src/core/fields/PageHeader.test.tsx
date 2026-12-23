@@ -43,6 +43,19 @@ describe('PageHeader', () => {
     expect(screen.getByRole('button', {name: 'Home'})).toBeTruthy();
   });
 
+  it('shows its children in the row of "What finishes this task", before the toggle', () => {
+    render(
+      <PageHeader title="Facility Details" finish={{label: 'What finishes this task', content: <p>Done.</p>}}>
+        <span>You</span>
+      </PageHeader>
+    );
+
+    const tag = screen.getByText('You');
+    const toggle = screen.getByRole('button', {name: 'What finishes this task'});
+    expect(tag.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(tag.parentElement).toBe(toggle.parentElement);
+  });
+
   it('opens and closes "What finishes this task"', async () => {
     const user = userEvent.setup();
     render(<PageHeader title="Facility Details" finish={{label: 'What finishes this task', content: <p>Done when the time zone is set.</p>}} />);

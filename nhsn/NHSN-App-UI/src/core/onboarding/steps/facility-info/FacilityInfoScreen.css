@@ -103,6 +103,20 @@
   justify-self: start;
 }
 
+.nhsn-link__facility-who .nhsn-link__ds-chip {
+  gap: 6px;
+  padding: 3px 10px;
+  border: 1px solid var(--nhsn-border-soft);
+  background: var(--nhsn-surface);
+  color: var(--nhsn-ink-3, var(--nhsn-ink-2));
+  font: 600 13px/18px var(--nhsn-font);
+}
+
+.nhsn-link__facility-learn .nhsn-link__ds-button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .nhsn-link__facility-actions {
   display: flex;
   flex-wrap: wrap;

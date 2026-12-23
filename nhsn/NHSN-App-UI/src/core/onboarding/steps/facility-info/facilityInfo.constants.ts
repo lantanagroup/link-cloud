@@ -2,6 +2,10 @@ import type {ReportingPlan, ReportingPlanMeasure} from '../../../api/contracts';
 import type {TaskStatus} from '../../../fields';
 import {TASK_STATUS} from '../../../shared/appConstants';
 
+export const FACILITY_TASK = 'Facility';
+
+export const WHO_ICON_SIZE = 14;
+
 export const FACILITY_STATUS = {
   READY: 'ready',
   PROGRESS: 'progress',

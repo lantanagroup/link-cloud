@@ -804,6 +804,7 @@
     "doneWhen": "The facility details are confirmed and a time zone is set.",
     "whoCanHelpLabel": "Who can help",
     "whoCanHelp": "You, or anyone who knows the facility setup.",
+    "supportYou": "You",
     "learnMorePrefix": "Learn more:",
     "learnMoreExperts": "How to identify and work with your experts",
     "editing": {

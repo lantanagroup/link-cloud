@@ -55,6 +55,8 @@ export interface PageHeaderProps {
   aside?: ReactNode;
   /** The "What finishes this task" disclosure. */
   finish?: {label: string; content: ReactNode};
+  /** Shown in the disclosure's row, before its toggle, for example who does the task. */
+  children?: ReactNode;
 }
 
 /** A task or summary page's header: the sticky context bar, then the title block. */
@@ -70,7 +72,8 @@ export function PageHeader({
   status,
   description,
   aside,
-  finish
+  finish,
+  children
 }: PageHeaderProps) {
   const finishId = useId();
   const [finishOpen, setFinishOpen] = useState(false);
@@ -159,20 +162,27 @@ export function PageHeader({
       ) : (
         heading
       )}
-      {finish && (
+      {(finish || children) && (
         <div className="nhsn-link__ds-page-header-finish">
-          <button
-            type="button"
-            className="nhsn-link__ds-page-header-finish-toggle"
-            aria-expanded={finishOpen}
-            aria-controls={finishId}
-            onClick={() => setFinishOpen(!finishOpen)}>
-            <Icon name={ICON_NAME.FLAG} size={PAGE_HEADER_ICON_SIZE} />
-            {finish.label}
-          </button>
-          <div id={finishId} className="nhsn-link__ds-page-header-finish-body" hidden={!finishOpen}>
-            {finish.content}
+          <div className="nhsn-link__ds-page-header-finish-row">
+            {children}
+            {finish && (
+              <button
+                type="button"
+                className="nhsn-link__ds-page-header-finish-toggle"
+                aria-expanded={finishOpen}
+                aria-controls={finishId}
+                onClick={() => setFinishOpen(!finishOpen)}>
+                <Icon name={ICON_NAME.FLAG} size={PAGE_HEADER_ICON_SIZE} />
+                {finish.label}
+              </button>
+            )}
           </div>
+          {finish && (
+            <div id={finishId} className="nhsn-link__ds-page-header-finish-body" hidden={!finishOpen}>
+              {finish.content}
+            </div>
+          )}
         </div>
       )}
     </header>
