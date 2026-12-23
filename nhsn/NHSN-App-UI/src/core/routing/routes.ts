@@ -149,6 +149,11 @@ export function getRoute(id: RouteId, table: RouteTable = ROUTE_TABLE): RouteDef
   return route;
 }
 
+/** The route that opens a task's screen; undefined while the screen is not built. */
+export function routeForTask(task: TaskId): RouteId | undefined {
+  return ROUTES.find(route => route.task === task)?.id;
+}
+
 /** The route that renders an onboarding step; screens still navigate by step id. */
 export function routeForStep(stepId: StepId): RouteId | undefined {
   return ROUTES.find(route => route.step === stepId)?.id;

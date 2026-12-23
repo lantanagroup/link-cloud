@@ -51,6 +51,8 @@ export interface PageHeaderProps {
   status?: {status: TaskStatus; label: string};
   /** Already translated. */
   description?: string;
+  /** Beside the title and description, aligned to their foot, such as the Dashboard's progress. */
+  aside?: ReactNode;
   /** The "What finishes this task" disclosure. */
   finish?: {label: string; content: ReactNode};
 }
@@ -67,11 +69,21 @@ export function PageHeader({
   overline,
   status,
   description,
+  aside,
   finish
 }: PageHeaderProps) {
   const finishId = useId();
   const [finishOpen, setFinishOpen] = useState(false);
   const hasContext = context.length > 0 || savedLabel || contextActions;
+  const heading = (
+    <>
+      <div className="nhsn-link__ds-page-header-title-row">
+        <h1 className="nhsn-link__ds-page-header-title">{title}</h1>
+        {status && <Chip label={status.label} status={status.status} />}
+      </div>
+      {description && <p className="nhsn-link__ds-page-header-description">{description}</p>}
+    </>
+  );
 
   return (
     <header className="nhsn-link__ds-page-header">
@@ -139,11 +151,14 @@ export function PageHeader({
           {worksheetActions && <div className="nhsn-link__ds-page-header-worksheets">{worksheetActions}</div>}
         </div>
       )}
-      <div className="nhsn-link__ds-page-header-title-row">
-        <h1 className="nhsn-link__ds-page-header-title">{title}</h1>
-        {status && <Chip label={status.label} status={status.status} />}
-      </div>
-      {description && <p className="nhsn-link__ds-page-header-description">{description}</p>}
+      {aside ? (
+        <div className="nhsn-link__ds-page-header-main">
+          <div className="nhsn-link__ds-page-header-heading">{heading}</div>
+          {aside}
+        </div>
+      ) : (
+        heading
+      )}
       {finish && (
         <div className="nhsn-link__ds-page-header-finish">
           <button

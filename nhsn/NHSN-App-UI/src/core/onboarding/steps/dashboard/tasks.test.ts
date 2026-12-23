@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {DASHBOARD_STEPS, TASK_IDS, isOpenStatus, isStepLocked, isTaskAvailable, nextTask, taskStatus} from './tasks';
+import {DASHBOARD_STEPS, TASK_IDS, isOpenStatus, isStartedStatus, isStepLocked, isTaskAvailable, isTaskId, nextTask, taskStatus} from './tasks';
 import type {TaskId, TaskProgress} from './tasks';
 
 const STEP_1_TASKS: TaskId[] = ['facility', 'server'];
@@ -8,6 +8,14 @@ const STEP_2_TASKS: TaskId[] = ['hsloc', 'encounter', 'poi', 'identity', 'mrn'];
 function progress(completed: TaskId[] = [], started: TaskId[] = [], ehrSelected = true, attention: TaskId[] = []): TaskProgress {
   return {ehrSelected, completed: new Set(completed), started: new Set([...started, ...attention]), attention: new Set(attention)};
 }
+
+describe('isTaskId', () => {
+  it('accepts the nine task ids only', () => {
+    expect(TASK_IDS.every(isTaskId)).toBe(true);
+    expect(isTaskId('Facility')).toBe(false);
+    expect(isTaskId('')).toBe(false);
+  });
+});
 
 describe('isTaskAvailable', () => {
   it('opens Facility Details only once an EHR is chosen', () => {
@@ -59,13 +67,25 @@ describe('taskStatus', () => {
 });
 
 describe('isOpenStatus', () => {
-  it('opens ready, in-progress and needs-attention tasks only', () => {
+  it('opens ready, in-progress, errors-to-fix and needs-attention tasks only', () => {
     expect(isOpenStatus('none')).toBe(true);
     expect(isOpenStatus('progress')).toBe(true);
+    expect(isOpenStatus('errors')).toBe(true);
     expect(isOpenStatus('attention')).toBe(true);
     expect(isOpenStatus('locked')).toBe(false);
     expect(isOpenStatus('done')).toBe(false);
     expect(isOpenStatus(undefined)).toBe(false);
+  });
+});
+
+describe('isStartedStatus', () => {
+  it('counts in-progress, errors-to-fix and needs-attention tasks as started', () => {
+    expect(isStartedStatus('progress')).toBe(true);
+    expect(isStartedStatus('errors')).toBe(true);
+    expect(isStartedStatus('attention')).toBe(true);
+    expect(isStartedStatus('none')).toBe(false);
+    expect(isStartedStatus('done')).toBe(false);
+    expect(isStartedStatus('locked')).toBe(false);
   });
 });
 
@@ -82,6 +102,11 @@ describe('nextTask', () => {
 
   it('sends the user to a task that needs attention', () => {
     expect(nextTask(progress(['facility'], [], true, ['server']))).toBe('server');
+  });
+
+  it('resumes a started task before an earlier ready one, and a flagged task before both', () => {
+    expect(nextTask(progress(STEP_1_TASKS, ['mrn']))).toBe('mrn');
+    expect(nextTask(progress(STEP_1_TASKS, ['hsloc'], true, ['identity']))).toBe('identity');
   });
 
   it('is nothing once every task is complete', () => {

@@ -70,4 +70,11 @@ describe('PageHeader', () => {
     expect(overline.compareDocumentPosition(download) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(download.compareDocumentPosition(screen.getByRole('heading', {level: 1})) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
+
+  it('places the aside after the title and description in reading order', () => {
+    render(<PageHeader title="Onboarding Dashboard" description="Three steps." aside={<p>8/9 tasks complete</p>} />);
+    const description = screen.getByText('Three steps.');
+    expect(screen.getByRole('heading', {level: 1, name: 'Onboarding Dashboard'})).toBeTruthy();
+    expect(description.compareDocumentPosition(screen.getByText('8/9 tasks complete')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

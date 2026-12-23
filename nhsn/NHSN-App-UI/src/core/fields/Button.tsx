@@ -44,7 +44,7 @@ interface IconButton extends ButtonBase {
 }
 
 /**
- * A task in StepCard or TaskRail. A locked task is announced as disabled and does nothing, but
+ * A task in StepCard or TaskRail. A locked task is announced as disabled and never runs `onClick`, but
  * stays focusable so its reason can be read; the parent sets the look through `className`.
  */
 interface TaskButton extends ButtonBase {
@@ -52,6 +52,10 @@ interface TaskButton extends ButtonBase {
   className: string;
   /** Locked. */
   unavailable: boolean;
+  /** Runs instead of `onClick` while locked, for example to say what the task needs first. */
+  onUnavailableClick?: () => void;
+  /** Already translated. Replaces the visible text as the name, which it must begin with, for example "Map Location Codes, In Progress". */
+  ariaLabel?: string;
   /** Marks the task the page is showing. */
   current?: boolean;
   /** Replaces `label` as the content; `label` stays the fallback text. */
@@ -86,9 +90,10 @@ export function Button(props: ButtonProps) {
       <KendoButton
         {...shared}
         className={props.className}
+        aria-label={props.ariaLabel}
         aria-current={props.current ? 'page' : undefined}
         aria-disabled={props.unavailable || undefined}
-        onClick={() => !props.unavailable && onClick()}>
+        onClick={() => (props.unavailable ? props.onUnavailableClick?.() : onClick())}>
         {props.children ?? label}
       </KendoButton>
     );

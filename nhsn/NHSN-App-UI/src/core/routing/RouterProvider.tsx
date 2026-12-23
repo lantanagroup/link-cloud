@@ -1,11 +1,11 @@
 import React, {createContext, useCallback, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
-import {useQuery, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 import {useTranslation} from 'react-i18next';
-import {useApiClient} from '../api/ApiClientContext';
 import type {OnboardingTaskState, UserInfoResponse} from '../api/contracts';
 import {NHSNLoadingIndicator} from '../fields';
 import {useNotifications} from '../notifications/NotificationProvider';
 import {useStableCallback} from '../onboarding/StepChrome';
+import {useOnboardingTasks} from '../onboarding/useOnboardingTasks';
 import {ONBOARDING_TASKS_QUERY_KEY} from '../shared/appConstants';
 import {NAVIGATION_OUTCOME, NAVIGATION_SOURCE, ROUTE_ID, type NavigationOutcome, type NavigationSource} from './constants';
 import {resolve} from './guards';
@@ -82,7 +82,6 @@ export interface RouterProviderProps {
  */
 export function RouterProvider({baseUrl, history, user, onRouteChange, onDirtyChange, handleRef, children}: RouterProviderProps) {
   const {t} = useTranslation(['onboarding', 'common']);
-  const api = useApiClient();
   const queryClient = useQueryClient();
   const {notifyInfo} = useNotifications();
   const [route, setRoute] = useState<RouteTarget>();
@@ -94,11 +93,7 @@ export function RouterProvider({baseUrl, history, user, onRouteChange, onDirtyCh
   const leaveGuardRef = useRef<LeaveGuard | null>(null);
 
   const needsTasks = !user.isOnboarded || Boolean(user.capabilities?.onboardingRevisit);
-  const tasks = useQuery({
-    queryKey: ONBOARDING_TASKS_QUERY_KEY,
-    queryFn: () => api.getOnboardingTasks(),
-    enabled: needsTasks
-  });
+  const tasks = useOnboardingTasks(needsTasks);
   const ready = !needsTasks || !tasks.isPending;
 
   // Read from the cache, not render state: a task save writes it a macrotask before React re-renders.

@@ -19,13 +19,18 @@ describe('Icon with a status', () => {
     expect(container.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('draws a glyph for every state but In progress, which is a half-filled dot', () => {
+  it('draws a glyph for every state but In progress and Errors to fix, which are half-filled dots', () => {
     const glyphs = Object.values(TASK_STATUS).map(status => {
       const {container, unmount} = render(<Icon status={status} />);
       const hasGlyph = Boolean(container.querySelector('svg'));
       unmount();
       return [status, hasGlyph];
     });
-    expect(Object.fromEntries(glyphs)).toEqual({none: true, progress: false, done: true, attention: true, locked: true});
+    expect(Object.fromEntries(glyphs)).toEqual({none: true, progress: false, errors: false, done: true, attention: true, locked: true});
+  });
+
+  it('marks Errors to fix apart from In progress', () => {
+    const {container} = render(<Icon status={TASK_STATUS.ERRORS} />);
+    expect(container.firstElementChild?.className).toContain('nhsn-link__ds-status--errors');
   });
 });

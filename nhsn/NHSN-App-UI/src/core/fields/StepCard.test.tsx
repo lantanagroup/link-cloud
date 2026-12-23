@@ -2,59 +2,95 @@ import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
 import {StepCard} from './StepCard';
-import {TASK_STATUS} from '../shared/appConstants';
+import {ICON_NAME, TASK_STATUS} from '../shared/appConstants';
 
 const TASKS = [
-  {id: 'facility', label: 'Facility Details', status: TASK_STATUS.DONE, statusLabel: 'Complete'},
-  {id: 'server', label: 'Set Up Server Connection', status: TASK_STATUS.LOCKED, statusLabel: 'Needs Facility Details'}
+  {id: 'facility', label: 'Facility Details', linkLabel: 'Facility Details, Complete', status: TASK_STATUS.DONE},
+  {id: 'server', label: 'Set Up Server Connection', linkLabel: 'Set Up Server Connection, Locked', status: TASK_STATUS.LOCKED}
 ];
 
 describe('StepCard', () => {
-  it('is an article named by its title, each task described by its state', () => {
-    render(<StepCard stepLabel="STEP 1" title="Facility Details and Connections" countLabel="1 of 2 complete" tasks={TASKS} onTaskSelect={vi.fn()} />);
+  it('is an article named by its title, its tasks an ordered list each named with its state', () => {
+    render(<StepCard stepLabel="STEP 1" title="Facility Details and Connections" countLabel="1 of 2" tasks={TASKS} onTaskSelect={vi.fn()} />);
     expect(screen.getByRole('article', {name: 'Facility Details and Connections'})).toBeTruthy();
-    const task = screen.getByRole('button', {name: 'Facility Details'});
-    expect(document.getElementById(task.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Complete');
+    const list = screen.getByRole('list', {name: 'Facility Details and Connections'});
+    expect(list.tagName).toBe('OL');
+    expect(screen.getByRole('button', {name: 'Facility Details, Complete'}).textContent).toBe('Facility Details');
   });
 
-  it('opens an available task but not a locked one', async () => {
+  it('opens an available task but not a locked one, and reports the locked one', async () => {
     const user = userEvent.setup();
     const onTaskSelect = vi.fn();
-    render(<StepCard stepLabel="STEP 1" title="Facility Details and Connections" countLabel="1 of 2 complete" tasks={TASKS} onTaskSelect={onTaskSelect} />);
+    const onLockedTaskSelect = vi.fn();
+    render(
+      <StepCard
+        stepLabel="STEP 1"
+        title="Facility Details and Connections"
+        countLabel="1 of 2"
+        tasks={TASKS}
+        onTaskSelect={onTaskSelect}
+        onLockedTaskSelect={onLockedTaskSelect}
+      />
+    );
 
-    await user.click(screen.getByRole('button', {name: 'Facility Details'}));
-    await user.click(screen.getByRole('button', {name: 'Set Up Server Connection'}));
+    await user.click(screen.getByRole('button', {name: 'Facility Details, Complete'}));
+    await user.click(screen.getByRole('button', {name: 'Set Up Server Connection, Locked'}));
     expect(onTaskSelect).toHaveBeenCalledTimes(1);
     expect(onTaskSelect).toHaveBeenCalledWith('facility');
-    expect(screen.getByRole('button', {name: 'Set Up Server Connection'}).getAttribute('aria-disabled')).toBe('true');
+    expect(onLockedTaskSelect).toHaveBeenCalledWith('server');
+    expect(screen.getByRole('button', {name: 'Set Up Server Connection, Locked'}).getAttribute('aria-disabled')).toBe('true');
   });
 
   it('locks every task in a locked step', async () => {
     const user = userEvent.setup();
     const onTaskSelect = vi.fn();
-    render(<StepCard stepLabel="STEP 3" title="Testing" countLabel="0 of 1 complete" locked tasks={[TASKS[0]]} onTaskSelect={onTaskSelect} />);
-    await user.click(screen.getByRole('button', {name: 'Facility Details'}));
+    render(<StepCard stepLabel="STEP 3" title="Testing" countLabel="0 of 1" locked tasks={[TASKS[0]]} onTaskSelect={onTaskSelect} />);
+    await user.click(screen.getByRole('button', {name: 'Facility Details, Complete'}));
     expect(onTaskSelect).not.toHaveBeenCalled();
   });
 
-  it('reads out each task\'s state and shows its description beneath', () => {
+  it('shows a task\'s description beneath its name and describes the link with it', () => {
     render(
       <StepCard
         stepLabel="STEP 1"
         title="Facility Details and Connections"
         countLabel="0 of 1"
-        tasks={[{...TASKS[0], status: TASK_STATUS.NONE, statusLabel: 'Not started', description: 'Facility and time zone'}]}
+        tasks={[{...TASKS[1], description: 'Requires: Enter Facility Details'}]}
         onTaskSelect={vi.fn()}
       />
     );
-    const ids = (screen.getByRole('button', {name: 'Facility Details'}).getAttribute('aria-describedby') ?? '').split(' ');
-    expect(ids.map(id => document.getElementById(id)?.textContent)).toEqual(['Not started', 'Facility and time zone']);
+    const link = screen.getByRole('button', {name: 'Set Up Server Connection, Locked'});
+    expect(document.getElementById(link.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Requires: Enter Facility Details');
+  });
+
+  it('names each expert on a task, and dims them while the task is not available', () => {
+    const support = [{id: 'it', icon: ICON_NAME.INFO, label: 'Needs IT/EHR technical staff'}];
+    render(
+      <StepCard
+        stepLabel="STEP 1"
+        title="Facility Details and Connections"
+        countLabel="1 of 2"
+        tasks={[{...TASKS[0], support}, {...TASKS[1], support}]}
+        onTaskSelect={vi.fn()}
+      />
+    );
+    const [open, locked] = screen.getAllByRole('listitem');
+    expect(open.textContent).toContain('Needs IT/EHR technical staff');
+    expect(open.className).not.toContain('nhsn-link__ds-step-card-task--unavailable');
+    expect(locked.className).toContain('nhsn-link__ds-step-card-task--unavailable');
   });
 
   it('says why a locked step is locked', () => {
     render(<StepCard stepLabel="STEP 2" title="Mapping" countLabel="Locked" locked lockedReason="Opens when Step 1 is complete" tasks={[TASKS[1]]} onTaskSelect={vi.fn()} />);
     expect(screen.getByText('Opens when Step 1 is complete')).toBeTruthy();
     expect(screen.getByText('Locked')).toBeTruthy();
+  });
+
+  it('marks the count of a finished step with a check, and an unfinished one with nothing', () => {
+    const {container, rerender} = render(<StepCard stepLabel="STEP 1" title="Facility" countLabel="1 of 2" tasks={TASKS} onTaskSelect={vi.fn()} />);
+    expect(container.querySelector('.nhsn-link__ds-chip svg')).toBeNull();
+    rerender(<StepCard stepLabel="STEP 1" title="Facility" countLabel="2 of 2" complete tasks={TASKS} onTaskSelect={vi.fn()} />);
+    expect(container.querySelector('.nhsn-link__ds-chip svg')).not.toBeNull();
   });
 
   it('gives no reason while the step is open', () => {

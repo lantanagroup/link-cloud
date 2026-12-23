@@ -3546,6 +3546,11 @@ a.nhsn-link__report-results-link {
   background: linear-gradient(90deg, transparent 50%, var(--nhsn-warning-ink) 50%);
 }
 
+.nhsn-link__ds-status--errors .nhsn-link__ds-status-half {
+  border-color: var(--nhsn-danger);
+  background: linear-gradient(90deg, transparent 50%, var(--nhsn-danger) 50%);
+}
+
 /* In a chip the mark takes the chip's colour. */
 .nhsn-link__ds-chip .nhsn-link__ds-status {
   color: inherit;
@@ -4226,6 +4231,22 @@ a.nhsn-link__report-results-link {
   color: var(--nhsn-primary);
 }
 
+.nhsn-link__ds-page-header-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-4) var(--s-8);
+}
+
+.nhsn-link__ds-page-header-heading {
+  display: flex;
+  flex: 1 1 320px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
 .nhsn-link__ds-page-header-title-row {
   display: flex;
   flex-wrap: wrap;
@@ -4431,7 +4452,8 @@ a.nhsn-link__report-results-link {
   min-width: 0;
 }
 
-.nhsn-link__ds-step-card-link {
+/* Scoped under .nhsn-link to outrank the Kendo button theme, as the other Button kinds are. */
+.nhsn-link .nhsn-link__ds-step-card-link {
   padding: 0;
   border: 0;
   background: none;
@@ -4453,6 +4475,33 @@ a.nhsn-link__report-results-link {
   color: var(--nhsn-muted);
   text-decoration: none;
   cursor: default;
+}
+
+.nhsn-link__ds-step-card-task--next .nhsn-link__ds-step-card-link {
+  color: var(--nhsn-primary);
+}
+
+.nhsn-link__ds-step-card-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+}
+
+.nhsn-link__ds-step-card-support {
+  display: inline-flex;
+  gap: var(--s-1);
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link__ds-step-card-expert {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* Experts on a task that is not available yet are dimmed with it. */
+.nhsn-link__ds-step-card-task--unavailable .nhsn-link__ds-step-card-support {
+  opacity: 0.5;
 }
 
 .nhsn-link__ds-step-card-detail {

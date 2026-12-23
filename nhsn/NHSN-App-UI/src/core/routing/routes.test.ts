@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {STEP_ID} from '../shared/appConstants';
 import {ROUTE_ID, ROUTE_KIND} from './constants';
-import {getRoute, routeForStep, ROUTES, sameTarget} from './routes';
+import {getRoute, routeForStep, routeForTask, ROUTES, sameTarget} from './routes';
 
 describe('route table', () => {
   it('maps every onboarding step to exactly one route', () => {
@@ -9,6 +9,11 @@ describe('route table', () => {
     expect(routeForStep(STEP_ID.DASHBOARD)).toBe(ROUTE_ID.DASHBOARD);
     expect(routeForStep(STEP_ID.FACILITY_INFO)).toBe(ROUTE_ID.FACILITY);
     expect(routeForStep(STEP_ID.FHIR)).toBe(ROUTE_ID.SERVER);
+  });
+
+  it('finds the route of a task with a screen, and none for a task without one', () => {
+    expect(routeForTask('hsloc')).toBe(ROUTE_ID.HSLOC);
+    expect(routeForTask('status')).toBeUndefined();
   });
 
   it('gives every rendered route a title to announce and every redirect a target', () => {

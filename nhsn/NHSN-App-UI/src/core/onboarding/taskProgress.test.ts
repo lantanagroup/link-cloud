@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import type {OnboardingTaskState} from '../api/contracts';
 import {STEP_ID} from '../shared/appConstants';
-import {attentionTasks, completedTasks, startedTasks, taskProgressOf, taskStatusFor, taskStepId} from './taskProgress';
+import {attentionTasks, completedTasks, recheckReasons, startedTasks, taskProgressOf, taskStatusFor, taskStepId} from './taskProgress';
 
 const STATES: OnboardingTaskState[] = [
   {key: 'Facility', status: 'Complete'},
@@ -11,6 +11,16 @@ const STATES: OnboardingTaskState[] = [
   {key: 'Poi', status: 'NotAvailable'},
   {key: 'Identity', status: 'NeedsAttention'}
 ];
+
+describe('recheckReasons', () => {
+  it('maps each task reset for re-check to the task that changed', () => {
+    expect([...recheckReasons(STATES)]).toEqual([['hsloc', 'facility']]);
+  });
+
+  it('is empty while the task rows load', () => {
+    expect(recheckReasons(undefined).size).toBe(0);
+  });
+});
 
 describe('taskStatusFor', () => {
   it("is the Dashboard's status for the task", () => {
