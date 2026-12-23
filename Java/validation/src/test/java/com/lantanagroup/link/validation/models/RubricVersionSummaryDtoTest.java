@@ -27,7 +27,7 @@ class RubricVersionSummaryDtoTest {
                 .checksum("abc123")
                 .dimensionsJson("[\"CONFORMANCE\"]")
                 .applicableContextJson("{\"fhirResources\":[\"Patient\"]}")
-                .scoringPolicyJson("{\"type\":\"piqi-dimension-scorecard\",\"rollup\":\"worst-of\"}")
+                .scoringPolicyJson("{\"type\":\"piqi-dimension-status\",\"rollup\":\"worst-of\"}")
                 .createdAt(createdAt)
                 .createdBy("qa")
                 .build();
@@ -41,7 +41,7 @@ class RubricVersionSummaryDtoTest {
         assertThat(dto.getChecksum()).isEqualTo("abc123");
         assertThat(dto.getDimensions()).containsExactly(PiqiDimension.CONFORMANCE);
         assertThat(dto.getApplicableContext().path("fhirResources").get(0).asText()).isEqualTo("Patient");
-        assertThat(dto.getScoringPolicy().path("type").asText()).isEqualTo("piqi-dimension-scorecard");
+        assertThat(dto.getScoringPolicy().path("type").asText()).isEqualTo("piqi-dimension-status");
         assertThat(dto.getCreatedAt()).isEqualTo(createdAt);
         assertThat(dto.getCreatedBy()).isEqualTo("qa");
     }

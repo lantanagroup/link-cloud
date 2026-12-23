@@ -110,15 +110,14 @@ export class RubricService {
     );
   }
 
-  /** Rubrics to copy from whose id or title contains `search`, each with its versions. */
+  /** The first 20 rubrics to copy from whose id contains `search`, each with its versions. */
   searchCopySources(search: string): Observable<IRubricCopySource[]> {
-    // shortcut: static data until the search API exists; replace with a GET carrying `search`
-    const sources: IRubricCopySource[] = [
-      { rubricId: 'ach-monthly-medicationrequest-comprehensive', title: 'ACH Monthly MedicationRequest — Comprehensive', versions: ['1.1.0', '1.2.0'] },
-      { rubricId: 'test-test', title: 'Test rubric', versions: ['1.0.0'] }
-    ];
-    const term = search.trim().toLowerCase();
-    return of(sources.filter(source => `${source.rubricId} ${source.title ?? ''}`.toLowerCase().includes(term)));
+    // shortcut: always the first page of 20, all the copy picker shows; page further if the picker ever needs more
+    return this.http.get<IRubricApiResponse<IRubricCopySource[]>>(`${this.baseUrl}/$search-rubric-ids`,
+      { params: { search: search.trim(), page: 0, size: 20 } }).pipe(
+      map(response => response?.data ?? []),
+      catchError(RubricService.toApiError)
+    );
   }
 
   /** One version, with its full definition. */

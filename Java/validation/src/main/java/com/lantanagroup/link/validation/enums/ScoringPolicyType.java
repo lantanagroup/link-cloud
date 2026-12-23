@@ -5,11 +5,11 @@ import java.util.List;
 import java.util.Optional;
 
 public enum ScoringPolicyType {
-    PIQI_DIMENSION_SCORECARD("piqi-dimension-scorecard"),
-    PIQI_CHECK_SCORECARD("piqi-check-scorecard"),
+    PIQI_DIMENSION_SCORECARD("piqi-dimension-status"),
+    PIQI_CHECK_SCORECARD("piqi-check-status"),
     PIQI_PASS_FAIL("piqi-pass-fail"),
-    PIQI_NUMERIC_CHECK_SCORECARD("piqi-numeric-check-scorecard"),
-    PIQI_NUMERIC_DIMENSION_SCORECARD("piqi-numeric-dimension-scorecard");
+    PIQI_NUMERIC_CHECK_SCORECARD("piqi-check-score"),
+    PIQI_NUMERIC_DIMENSION_SCORECARD("piqi-dimension-score");
 
     private final String value;
 

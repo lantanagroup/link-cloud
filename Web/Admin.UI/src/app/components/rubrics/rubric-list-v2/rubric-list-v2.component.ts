@@ -2,8 +2,9 @@ import { DOCUMENT, DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit, ViewEncapsulation, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, of, Subscription } from 'rxjs';
+import { catchError, firstValueFrom, of, Subscription } from 'rxjs';
 
 import {
   IRubricSearchPage,
@@ -27,6 +28,10 @@ import { openRubricHistory } from '../rubric-history-dialog/rubric-history-dialo
 import { statusLabel } from '../rubric-display';
 import { dimensionName } from '../rubric-v2-shared/settings-labels';
 import { openInEditor } from '../rubric-editor/rubric-editor-state';
+import { openNewVersion } from '../rubric-edit-v2/new-version-dialog/new-version-dialog.component';
+import { nextVersion } from '../rubric-draft';
+import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
+import { showToast } from '../../core/toast/toast';
 
 export const STATUSES: RubricVersionStatus[] = ['DRAFT', 'PUBLISHED', 'RETIRED'];
 /** How long typing in the search waits before asking the API. */
@@ -155,6 +160,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   private searchTimer?: ReturnType<typeof setTimeout>;
   /** Each row's ⋯ menu, built once for what it depends on, so change detection does not rebuild every menu. */
   private readonly rowMenus = new Map<string, MenuSection<RowAction>[]>();
+  private readonly snackBar = inject(MatSnackBar);
 
   constructor(private rubricService: RubricService, private router: Router, private changeDetector: ChangeDetectorRef,
               private dialog: MatDialog) {
@@ -254,11 +260,6 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     return rubric.versions?.[0];
   }
 
-  /** The version the row's main action opens: the draft when there is one, otherwise the newest. */
-  primary(rubric: IRubricSearchResult): IRubricSearchVersion | undefined {
-    return rubric.versions?.find(version => version.status === 'DRAFT') ?? this.latest(rubric);
-  }
-
   isOpen(rubric: IRubricSearchResult): boolean {
     return rubric.rubricId in this.expanded
       ? this.expanded[rubric.rubricId]
@@ -353,7 +354,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   rowAction(action: RowAction, rubric: IRubricSearchResult, version: IRubricSearchVersion, isRubricRow: boolean): void {
     switch (action) {
       case 'newVersion':
-        void this.router.navigate(['/rubrics', rubric.rubricId, 'versions', 'new']);
+        void this.newVersion(rubric, version);
         break;
       case 'duplicate':
         this.duplicate(rubric, version);
@@ -364,6 +365,21 @@ export class RubricListV2Component implements OnInit, OnDestroy {
       case 'compare':
         void this.router.navigate(['/rubrics-v2', rubric.rubricId, 'compare'], { queryParams: { to: version.semver } });
         break;
+    }
+  }
+
+  /** The editor's "New version" popup, a draft copy of this version; once created, opens the draft. */
+  async newVersion(rubric: IRubricSearchResult, version: IRubricSearchVersion): Promise<void> {
+    const semvers = (rubric.versions ?? []).map(existing => existing.semver);
+    const created = await firstValueFrom(openNewVersion(this.dialog, {
+      rubricId: rubric.rubricId,
+      name: rubric.rubricTitle?.trim() || rubric.rubricId,
+      fromSemver: version.semver,
+      suggestedSemver: nextVersion(semvers.length ? semvers : [version.semver])
+    }));
+    if (created) {
+      showToast(this.snackBar, RUBRIC_V2_TEXT.newVersion.created(created));
+      void this.router.navigate(['/rubrics-v2', rubric.rubricId, 'versions', created]);
     }
   }
 

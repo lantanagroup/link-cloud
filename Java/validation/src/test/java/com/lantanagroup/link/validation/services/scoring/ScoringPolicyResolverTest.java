@@ -25,7 +25,7 @@ class ScoringPolicyResolverTest {
         config.getScoring().setRollup(RollupStrategy.MAJORITY);
 
         ScoringPolicyDto resolved = resolver.resolve(
-                "{\"type\":\"piqi-check-scorecard\",\"rollup\":\"best-of\"}");
+                "{\"type\":\"piqi-check-status\",\"rollup\":\"best-of\"}");
 
         assertEquals(RollupStrategy.BEST_OF, resolved.getRollup());
         assertEquals(ScoringPolicyType.PIQI_CHECK_SCORECARD, resolved.getType());
@@ -35,14 +35,14 @@ class ScoringPolicyResolverTest {
     void configurationFillsInARollupTheRubricDoesNotName() {
         config.getScoring().setRollup(RollupStrategy.MAJORITY);
 
-        ScoringPolicyDto resolved = resolver.resolve("{\"type\":\"piqi-check-scorecard\"}");
+        ScoringPolicyDto resolved = resolver.resolve("{\"type\":\"piqi-check-status\"}");
 
         assertEquals(RollupStrategy.MAJORITY, resolved.getRollup());
     }
 
     @Test
     void worstOfIsTheFallbackWhenNeitherNamesOne() {
-        ScoringPolicyDto resolved = resolver.resolve("{\"type\":\"piqi-check-scorecard\"}");
+        ScoringPolicyDto resolved = resolver.resolve("{\"type\":\"piqi-check-status\"}");
 
         assertEquals(RollupStrategy.WORST_OF, resolved.getRollup());
     }
@@ -61,7 +61,7 @@ class ScoringPolicyResolverTest {
         config.getScoring().setRollup(RollupStrategy.PASS_FAIL);
 
         ScoringPolicyDto resolved = resolver.resolve(
-                "{\"type\":\"piqi-dimension-scorecard\",\"rollup\":\"worst-of\"}");
+                "{\"type\":\"piqi-dimension-status\",\"rollup\":\"worst-of\"}");
 
         assertEquals(RollupStrategy.WORST_OF, resolved.getRollup());
     }

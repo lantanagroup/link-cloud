@@ -118,7 +118,7 @@ class RubricExecutionServiceNumericScoringTest {
     @Test
     @DisplayName("check type: 87.50, crashed E left out and INCONCLUSIVE, weights survive the cache, value persisted")
     void numericCheckScorecard() throws Exception {
-        ValidationResultEnvelope envelope = evaluate("{\"type\":\"piqi-numeric-check-scorecard\"}");
+        ValidationResultEnvelope envelope = evaluate("{\"type\":\"piqi-check-score\"}");
 
         assertThat(envelope.getStatus()).isEqualTo(RubricResultStatus.ACCEPTABLE_WITH_WARNINGS);
         assertThat(envelope.getScore().getValue()).isEqualByComparingTo("87.50");
@@ -147,7 +147,7 @@ class RubricExecutionServiceNumericScoringTest {
     @Test
     @DisplayName("dimension type: same value and verdict, grouped by dimension")
     void numericDimensionScorecard() throws Exception {
-        ValidationResultEnvelope envelope = evaluate("{\"type\":\"piqi-numeric-dimension-scorecard\"}");
+        ValidationResultEnvelope envelope = evaluate("{\"type\":\"piqi-dimension-score\"}");
 
         assertThat(envelope.getStatus()).isEqualTo(RubricResultStatus.ACCEPTABLE_WITH_WARNINGS);
         assertThat(envelope.getScore().getValue()).isEqualByComparingTo("87.50");
@@ -168,16 +168,16 @@ class RubricExecutionServiceNumericScoringTest {
     @DisplayName("thresholds and warningCredit from the stored policy are applied")
     void storedThresholdsApplied() throws Exception {
         // credit 0: (2 + 0 + 1) / 4 = 75.00; acceptable at 75
-        ValidationResultEnvelope envelope = evaluate("{\"type\":\"piqi-numeric-check-scorecard\","
+        ValidationResultEnvelope envelope = evaluate("{\"type\":\"piqi-check-score\","
                 + "\"thresholds\":{\"acceptable\":75,\"acceptableWithWarnings\":50},\"warningCredit\":0}");
         assertThat(envelope.getScore().getValue()).isEqualByComparingTo("75.00");
         assertThat(envelope.getStatus()).isEqualTo(RubricResultStatus.ACCEPTABLE);
     }
 
     @Test
-    @DisplayName("the same checks under piqi-check-scorecard are unchanged: the crash is UNACCEPTABLE, no value")
+    @DisplayName("the same checks under piqi-check-status are unchanged: the crash is UNACCEPTABLE, no value")
     void existingTypeUnchanged() throws Exception {
-        ValidationResultEnvelope envelope = evaluate("{\"type\":\"piqi-check-scorecard\",\"rollup\":\"worst-of\"}");
+        ValidationResultEnvelope envelope = evaluate("{\"type\":\"piqi-check-status\",\"rollup\":\"worst-of\"}");
         assertThat(envelope.getStatus()).isEqualTo(RubricResultStatus.UNACCEPTABLE);
         assertThat(envelope.getScore().getByCheck()).containsEntry("E", RubricResultStatus.UNACCEPTABLE);
         assertThat(envelope.getScore().getValue()).isNull();

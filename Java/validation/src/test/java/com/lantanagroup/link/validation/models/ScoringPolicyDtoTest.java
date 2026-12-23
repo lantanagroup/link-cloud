@@ -14,7 +14,7 @@ class ScoringPolicyDtoTest {
     @Test
     void fromParsesTypeAndRollup() {
         ScoringPolicyDto dto = ScoringPolicyDto.from(
-                "{\"type\":\"piqi-dimension-scorecard\",\"rollup\":\"worst-of\"}", objectMapper);
+                "{\"type\":\"piqi-dimension-status\",\"rollup\":\"worst-of\"}", objectMapper);
 
         assertThat(dto.getType()).isEqualTo(ScoringPolicyType.PIQI_DIMENSION_SCORECARD);
         assertThat(dto.getRollup()).isEqualTo(RollupStrategy.WORST_OF);
@@ -48,7 +48,7 @@ class ScoringPolicyDtoTest {
     void fromPreservesAbsentFieldsAsNullRatherThanDefaulting() {
         // Documented precedence: null here must fall through to config, then WORST_OF -- defaulting at
         // parse time would silently outrank the configuration fallback.
-        ScoringPolicyDto dto = ScoringPolicyDto.from("{\"type\":\"piqi-dimension-scorecard\"}", objectMapper);
+        ScoringPolicyDto dto = ScoringPolicyDto.from("{\"type\":\"piqi-dimension-status\"}", objectMapper);
 
         assertThat(dto.getType()).isEqualTo(ScoringPolicyType.PIQI_DIMENSION_SCORECARD);
         assertThat(dto.getRollup()).isNull();

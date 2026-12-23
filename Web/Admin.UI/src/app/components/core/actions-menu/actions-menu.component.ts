@@ -49,8 +49,9 @@ export type MenuSection<T extends string = string> = MenuItem<T>[];
         @for (item of group; track item.action) {
           <button mat-menu-item type="button" [class.danger]="item.danger" [class.primary]="item.primary" [disabled]="item.disabled"
                   (click)="action.emit(item.action)">
+            <!-- matMenuItemIcon puts the icon beside the label, in the item's row, not inside the label's box -->
             @if (item.icon) {
-              <svg class="menu-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+              <svg matMenuItemIcon class="menu-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 @switch (item.icon) {
                   @case ('add') { <rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8.5v7M8.5 12h7"/> }

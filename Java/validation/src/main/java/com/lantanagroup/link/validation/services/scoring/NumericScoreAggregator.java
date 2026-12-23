@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Scores the numeric policy types (piqi-numeric-check-scorecard, piqi-numeric-dimension-scorecard) from the
+ * Scores the numeric policy types (piqi-check-score, piqi-dimension-score) from the
  * check statuses that are already computed. It doesn't change findings or statuses.
  *
  * <pre>
@@ -93,7 +93,7 @@ public class NumericScoreAggregator {
     }
 
     private void groupByDimension(List<Scored> scored, ScoreCardDto.ScoreCardDtoBuilder card) {
-        // only dimensions that have an enabled check, same as piqi-dimension-scorecard
+        // only dimensions that have an enabled check, same as piqi-dimension-status
         Map<PiqiDimension, RubricResultStatus> byDimension = new EnumMap<>(PiqiDimension.class);
         Map<PiqiDimension, Integer> weightByDimension = new EnumMap<>(PiqiDimension.class);
         Map<PiqiDimension, BigDecimal> earnedByDimension = new EnumMap<>(PiqiDimension.class);
