@@ -8,7 +8,16 @@ import {TASK_STATUS} from '../shared/appConstants';
 const PROPS: TaskRailProps = {
   ariaLabel: 'Onboarding tasks',
   currentTaskId: 'facility',
-  progress: {title: 'Your progress', complete: 1, total: 3, label: 'tasks complete', summary: '1 in progress'},
+  progress: {
+    title: 'Your progress',
+    complete: 1,
+    total: 3,
+    label: 'tasks complete',
+    legend: [
+      {id: 'progress', count: 1, label: 'in progress'},
+      {id: 'locked', count: 1, label: 'locked'}
+    ]
+  },
   collapsed: false,
   onCollapsedChange: vi.fn(),
   collapseLabel: 'Collapse the task list',
@@ -43,10 +52,27 @@ describe('TaskRail', () => {
     expect(screen.getByRole('list', {name: 'Step 1 · Facility Details and Connections'})).toBeTruthy();
   });
 
-  it('heads its progress strip "Your progress" above the count of tasks complete', () => {
+  it('names its progress card "Your progress" for screen readers only, above the count of tasks complete', () => {
     render(<TaskRail {...PROPS} />);
     const title = screen.getByText('Your progress');
+    expect(title.className).toBe('nhsn-link__visually-hidden');
     expect(title.compareDocumentPosition(screen.getByText('tasks complete')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('lists each count under the bar with the number in bold', () => {
+    render(<TaskRail {...PROPS} />);
+    const item = screen.getByText((_, element) => element?.tagName === 'SPAN' && element.textContent === '1 in progress');
+    expect(item.querySelector('b')?.textContent).toBe('1');
+  });
+
+  it('shows why a task is locked when the rest of its step is open', () => {
+    const groups = PROPS.groups.map(group =>
+      group.id === 'step-1'
+        ? {...group, tasks: [group.tasks[0], {...group.tasks[1], status: TASK_STATUS.LOCKED, statusLabel: 'Opens when Facility Details is complete'}]}
+        : group
+    );
+    render(<TaskRail {...PROPS} groups={groups} />);
+    expect(screen.getByText('Opens when Facility Details is complete').className).toBe('nhsn-link__ds-task-rail-task-status');
   });
 
   it('moves to an open task but not a locked one', async () => {

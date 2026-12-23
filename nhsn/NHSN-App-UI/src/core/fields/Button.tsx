@@ -1,5 +1,6 @@
 import type {ReactNode} from 'react';
 import {Button as KendoButton} from '@progress/kendo-react-buttons';
+import './Button.css';
 import {Icon} from './Icon';
 import type {IconName} from './icons';
 import {NO_KENDO_THEME} from './fieldProps';

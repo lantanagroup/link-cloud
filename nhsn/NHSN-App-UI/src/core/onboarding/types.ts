@@ -1,6 +1,6 @@
 import type {EhrVendor, MrnIntake} from '../api/contracts';
 import {DASHBOARD_TAB, ONBOARDING_STEP_NUMBERS, STEP_ID} from '../shared/appConstants';
-import type {TaskId} from './steps/dashboard/tasks';
+import type {TaskId} from './taskSteps';
 import type {INVALID_CHARACTERS_CODE, REQUIRED_CODE, TASK_ERROR} from './tasks/taskCheck';
 
 /** A tab of the onboarding sub-nav: the dashboard or a numbered step. */

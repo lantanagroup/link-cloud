@@ -3,7 +3,7 @@ import {TASK_KEY, TASK_STATUS} from '../../../shared/appConstants';
 import {taskKeyOf} from '../../taskProgress';
 import {useOnboardingTaskDetails} from '../../useOnboardingTaskDetails';
 import {taskSummary, type TaskSummary} from './summary';
-import {TASK_IDS, taskStatus, type TaskId, type TaskProgress} from './tasks';
+import {TASK_IDS, taskStatus, type TaskId, type TaskProgress} from '../../taskSteps';
 
 /** The tasks whose line comes from their saved values; Test and Status say the same thing until a report exists. */
 const SUMMARY_TASKS: readonly TaskId[] = [

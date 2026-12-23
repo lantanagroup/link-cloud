@@ -7,14 +7,12 @@ import {useQuery} from '@tanstack/react-query';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from './api/ApiClientContext';
 import type {UserInfoResponse} from './api/contracts';
-import {ConfigurationScreen} from './ConfigurationScreen';
 import {NHSNLoadingIndicator} from './fields';
-import {Home} from './Home';
 import {HelpProvider, useHelp} from './help';
 import {FacilityInfoScreen} from './onboarding/steps/facility-info/FacilityInfoScreen';
 import {setAppLocale} from './localization/i18n';
-import {OnboardingHeader} from './onboarding/header/OnboardingHeader';
 import {SaveStatusProvider} from './onboarding/SaveStatusContext';
+import {TaskLayout} from './onboarding/taskLayout/TaskLayout';
 import {DashboardStep} from './onboarding/steps/dashboard/DashboardStep';
 import {ServerStep} from './onboarding/steps/server/ServerStep';
 import {WelcomeStep} from './onboarding/steps/welcome/WelcomeStep';
@@ -137,11 +135,12 @@ function SessionBlocked({block}: {block: string}) {
 
 function RouteOutlet({user}: {user: UserInfoResponse}) {
   const {t} = useTranslation('onboarding');
-  const {navigating} = useRouter();
+  const {route, navigating} = useRouter();
+  const screen = <RouteScreen user={user} />;
 
   return (
     <>
-      <RouteScreen user={user} />
+      {getRoute(route.id).kind === ROUTE_KIND.TASK ? <TaskLayout user={user}>{screen}</TaskLayout> : screen}
       {navigating && (
         <div className="nhsn-link__route-saving" aria-hidden="true">
           <NHSNLoadingIndicator />
@@ -165,36 +164,25 @@ function RouteScreen({user}: {user: UserInfoResponse}) {
       return (
         <TaskPage task={SERVER_TASK}>
           {({task, onSaved}) => (
-            <ServerStep
-              facilityId={user.facilityId ?? ''}
-              header={<OnboardingHeader user={user} />}
-              task={task}
-              onSaved={onSaved}
-              onMoreInHelp={() => help.open()}
-            />
+            <ServerStep facilityId={user.facilityId ?? ''} task={task} onSaved={onSaved} onMoreInHelp={() => help.open()} />
           )}
         </TaskPage>
       );
-    case ROUTE_ID.HOME:
-      return <Home userInfo={user} />;
-    case ROUTE_ID.CONFIGURATION:
-      return <ConfigurationScreen />;
     case ROUTE_ID.DASHBOARD:
       return <DashboardStep user={user} />;
     case ROUTE_ID.FACILITY:
       return <FacilityInfoScreen user={user} />;
     default:
-      return <Placeholder route={route} user={user} links={[{id: ROUTE_ID.DASHBOARD}]} />;
+      return <Placeholder route={route} links={[{id: ROUTE_ID.DASHBOARD}]} />;
   }
 }
 
-function Placeholder({route, user, links}: {route: RouteTarget; user: UserInfoResponse; links: readonly RouteTarget[]}) {
+function Placeholder({route, links}: {route: RouteTarget; links: readonly RouteTarget[]}) {
   const {t} = useTranslation(['onboarding', 'common']);
-  const {titleKey, kind} = getRoute(route.id);
+  const {titleKey} = getRoute(route.id);
 
   return (
     <div className="nhsn-link__panel">
-      {kind === ROUTE_KIND.TASK && <OnboardingHeader user={user} />}
       {titleKey && <h2>{t(titleKey)}</h2>}
       <p>{t('onboarding:messages.stepNotImplemented')}</p>
       <ul>

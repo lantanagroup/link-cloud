@@ -17,7 +17,6 @@ const REQUIRED_COMMON = [
   'actions.reload',
   'status.saving',
   'errors.unexpected',
-  'navigation.home',
   'navigation.onboarding',
   'navigation.facility',
   'app.linkTitle',

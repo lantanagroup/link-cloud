@@ -3,9 +3,6 @@ import type {ReactNode} from 'react';
 /** The line icons are drawn on the prototype's 24px grid. */
 const LINE_ICON_VIEW_BOX = '0 0 24 24';
 
-/** The expert glyphs are drawn on the prototype's 16px grid. */
-const EXPERT_ICON_VIEW_BOX = '0 0 16 16';
-
 interface IconShape {
   viewBox: string;
   body: ReactNode;
@@ -23,6 +20,7 @@ export const icons = {
   help: line('M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01'),
   alert: line('M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01'),
   arrowLeft: line('M19 12H5M11 18l-6-6 6-6'),
+  database: line('M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6'),
   building: line('M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20M8 7h4M8 11h4M8 15h4'),
   check: line('M20 6 9 17l-5-5'),
   circle: line('M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z'),
@@ -53,51 +51,9 @@ export const icons = {
       </>
     )
   },
-  expertMapping: {
-    viewBox: EXPERT_ICON_VIEW_BOX,
-    body: (
-      <>
-        <circle cx="4.2" cy="4.2" r="2.9" fill="none" stroke="currentColor" strokeWidth="1.2" />
-        <path d="m6.3 6.3 3 3" stroke="currentColor" strokeWidth="1.2" />
-        <circle cx="11.8" cy="11.8" r="3.6" fill="currentColor" />
-      </>
-    )
-  },
-  expertItEhr: {
-    viewBox: EXPERT_ICON_VIEW_BOX,
-    body: (
-      <>
-        <path
-          d="M8 .8v4.4M6.2 3.6 8 5.4l1.8-1.8M8 15.2v-4.4M6.2 12.4 8 10.6l1.8 1.8M.8 8h4.4M3.6 6.2 5.4 8 3.6 9.8M15.2 8h-4.4M12.4 6.2 10.6 8l1.8 1.8"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.2"
-        />
-        <circle cx="8" cy="8" r="1" fill="currentColor" />
-      </>
-    )
-  },
-  expertQuality: {
-    viewBox: EXPERT_ICON_VIEW_BOX,
-    body: (
-      <>
-        <g fill="none" stroke="currentColor" strokeWidth="1.1">
-          <path d="M2.5 2.5h11M2.5 2.5v11M2.5 9 7 7l1.5-4.5M7 7l4 2 2.5-6.5M2.5 13.5 6 11" />
-          <g className="nhsn-link__ds-icon-hollow">
-            <circle cx="2.5" cy="2.5" r="1.5" />
-            <circle cx="8.5" cy="2.5" r="1.5" />
-            <circle cx="2.5" cy="9" r="1.5" />
-          </g>
-        </g>
-        <g fill="currentColor">
-          <circle cx="13.5" cy="2.5" r="1.7" />
-          <circle cx="11" cy="9" r="1.7" />
-          <circle cx="2.5" cy="13.5" r="1.7" />
-          <circle cx="6.5" cy="11" r="1.4" />
-        </g>
-      </>
-    )
-  }
+  expertMapping: line('M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01'),
+  expertItEhr: line('M4 3h16v8H4zM4 13h16v8H4zM8 7h.01M8 17h.01'),
+  expertQuality: line('M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7 15h10')
 } satisfies Record<string, IconShape>;
 
 export type IconName = keyof typeof icons;

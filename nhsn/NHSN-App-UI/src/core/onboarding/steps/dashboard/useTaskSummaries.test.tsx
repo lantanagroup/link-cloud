@@ -5,7 +5,7 @@ import {describe, expect, it, vi} from 'vitest';
 import type {ApiClient} from '../../../api/ApiClient';
 import {ApiClientProvider} from '../../../api/ApiClientContext';
 import type {OnboardingTaskDetail, OnboardingTaskKey} from '../../../api/contracts';
-import type {TaskProgress} from './tasks';
+import type {TaskProgress} from '../../taskSteps';
 import {useTaskSummaries} from './useTaskSummaries';
 
 const STEP_1_STARTED: TaskProgress = {ehrSelected: true, completed: new Set(), started: new Set(['facility']), attention: new Set()};

@@ -6,11 +6,9 @@
   "navigation": {
     "title": "Navigation",
     "facility": "Facility",
-    "home": "Home",
     "facilityInformation": "Facility Information",
     "fhirServerInformation": "FHIR Server Information",
-    "onboarding": "Onboarding",
-    "configuration": "Configuration"
+    "onboarding": "Onboarding"
   },
   "actions": {
     "save": "Save",
@@ -35,31 +33,11 @@
     "chooseFile": "Choose File",
     "noFileChosen": "No file chosen"
   },
-  "commonBoolean": {
-    "yes": "Yes",
-    "no": "No"
-  },
   "state": {
     "loadingUserContext": "Loading NHSNLink user context...",
     "noUserContext": "No user context was returned.",
     "selectOrCreateProfile": "Select or create a test profile",
     "loadUserContextError": "Unable to load user context."
-  },
-  "home": {
-    "userContextTitle": "User context",
-    "facilityLabel": "Facility:",
-    "groupsLabel": "Groups:",
-    "accessStateLabel": "Access state:",
-    "facilityAdminLabel": "Facility admin:",
-    "onboardingLabel": "Onboarding:",
-    "notAssigned": "Not assigned",
-    "noGroupsProvided": "No groups provided",
-    "onboardingComplete": "Complete",
-    "onboardingInProgress": "In progress",
-    "frameworkStatusTitle": "Framework status",
-    "maintenanceModeDescription": "This framework foundation is in maintenance mode. As the facility configuration evolves, this area can surface the specific onboarding artifacts or settings that need to be reviewed or updated.",
-    "onboardingModeDescription": "This framework foundation is in onboarding mode. Future work will guide the user through initial facility onboarding, source-system coordination, and role-appropriate setup tasks.",
-    "availableNavigationTitle": "Available navigation from the BFF"
   },
   "notifications": {
     "close": "Close notification",

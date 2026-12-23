@@ -2,7 +2,7 @@ import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe, expect, it, vi} from 'vitest';
 import {RadioGroup} from './RadioGroup';
-import {RADIO_GROUP_VARIANT} from '../shared/appConstants';
+import {ICON_NAME, RADIO_GROUP_VARIANT} from '../shared/appConstants';
 
 const YES_NO = [
   {value: 'yes', label: 'Yes'},
@@ -38,6 +38,24 @@ describe('RadioGroup', () => {
     );
     const radio = screen.getByRole('radio', {name: 'Epic'});
     expect(document.getElementById(radio.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Most common');
+  });
+
+  it('shows a card\'s icon in a tile before its name, and keeps a hidden legend as the group\'s name', () => {
+    render(
+      <RadioGroup
+        legend="EHR system"
+        legendHidden
+        variant={RADIO_GROUP_VARIANT.CARDS}
+        options={[{value: 'epic', label: 'Epic', icon: ICON_NAME.DATABASE}]}
+        value={null}
+        onChange={vi.fn()}
+      />
+    );
+    expect(screen.getByRole('group', {name: 'EHR system'})).toBeTruthy();
+    expect(screen.getByText('EHR system').closest('legend')?.className).toBe('nhsn-link__visually-hidden');
+    const option = screen.getByRole('radio', {name: 'Epic'}).closest('.nhsn-link__ds-radio-option');
+    expect(option?.className).toContain('nhsn-link__ds-radio-option--icon');
+    expect(option?.querySelector('.nhsn-link__ds-radio-icon svg')).toBeTruthy();
   });
 
   it('links its error to the group', () => {

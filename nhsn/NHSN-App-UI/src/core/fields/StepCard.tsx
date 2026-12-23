@@ -14,6 +14,7 @@ import {
   STEP_CARD_ICON_SIZE,
   STEP_CARD_SUPPORT_ICON_SIZE
 } from '../shared/appConstants';
+import './StepCard.css';
 
 /** An expert who usually helps with a task, drawn as an icon after its name. */
 export interface StepCardSupport {
@@ -58,6 +59,7 @@ export interface StepCardProps {
   lockedReason?: string;
   /** Draws the line between task marks, for tasks done in order. */
   ordered?: boolean;
+  readOnly?: boolean;
   tasks: StepCardTask[];
   onTaskSelect: (taskId: string) => void;
   /** A locked task was selected; it does not open. */
@@ -75,6 +77,7 @@ export function StepCard({
   locked = false,
   lockedReason,
   ordered = false,
+  readOnly = false,
   tasks,
   onTaskSelect,
   onLockedTaskSelect
@@ -118,16 +121,23 @@ export function StepCard({
               <Icon status={task.status} />
               <span className="nhsn-link__ds-step-card-text">
                 <span className="nhsn-link__ds-step-card-name">
-                  <Button
-                    kind={BUTTON_KIND.TASK}
-                    className="nhsn-link__ds-step-card-link"
-                    label={task.label}
-                    ariaLabel={task.linkLabel}
-                    unavailable={unavailable}
-                    ariaDescribedBy={task.description && detailId}
-                    onClick={() => onTaskSelect(task.id)}
-                    onUnavailableClick={onLockedTaskSelect && (() => onLockedTaskSelect(task.id))}
-                  />
+                  {readOnly ? (
+                    <span className="nhsn-link__ds-step-card-label">
+                      <span aria-hidden="true">{task.label}</span>
+                      <span className="nhsn-link__visually-hidden">{task.linkLabel}</span>
+                    </span>
+                  ) : (
+                    <Button
+                      kind={BUTTON_KIND.TASK}
+                      className="nhsn-link__ds-step-card-link"
+                      label={task.label}
+                      ariaLabel={task.linkLabel}
+                      unavailable={unavailable}
+                      ariaDescribedBy={task.description && detailId}
+                      onClick={() => onTaskSelect(task.id)}
+                      onUnavailableClick={onLockedTaskSelect && (() => onLockedTaskSelect(task.id))}
+                    />
+                  )}
                   {task.support && task.support.length > 0 && (
                     <span className="nhsn-link__ds-step-card-support">
                       {task.support.map(expert => (

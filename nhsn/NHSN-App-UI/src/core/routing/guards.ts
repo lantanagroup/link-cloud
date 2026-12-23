@@ -3,7 +3,6 @@ import {
   GUARD_DECISION,
   MAX_REDIRECT_HOPS,
   REDIRECT_LOOP_MESSAGE,
-  ROUTE_AREA,
   ROUTE_ID,
   ROUTE_KIND,
   SESSION_BLOCK,
@@ -44,15 +43,12 @@ export function sessionGuard({loading, error, user}: SessionState): SessionBlock
   return undefined;
 }
 
-/** G2. Onboarding is a one-way door unless the facility may revisit it; tasks need an EHR first. */
+/**
+ * G2. Every task depends on the EHR system, so a task needs one chosen first. Nothing here depends on
+ * the onboarding status: the Dashboard stays the facility's home before and after completion, and a
+ * status change (Committing, CommitFailed) never moves the user off the screen they are on.
+ */
 export const lifecycleGuard: Guard = (route, _target, {user}) => {
-  if (route.area === ROUTE_AREA.APP && !user.isOnboarded) {
-    return {kind: GUARD_DECISION.REDIRECT, to: {id: ROUTE_ID.ROOT}};
-  }
-  const revisit = Boolean(user.capabilities?.onboardingRevisit);
-  if (route.area === ROUTE_AREA.ONBOARDING && user.isOnboarded && !revisit) {
-    return {kind: GUARD_DECISION.REDIRECT, to: {id: ROUTE_ID.HOME}};
-  }
   if (route.kind === ROUTE_KIND.TASK && !user.vendor) {
     return {kind: GUARD_DECISION.REDIRECT, to: {id: ROUTE_ID.DASHBOARD}};
   }

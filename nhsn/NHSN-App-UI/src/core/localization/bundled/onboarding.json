@@ -203,6 +203,13 @@
         "review": "Nothing is applied until you review it: each row shows whether it is ready, different from what you have, unchanged or has a problem."
       }
     },
+    "gate": {
+      "overline": "Before you start",
+      "title": "Select your EHR system",
+      "body": "Choose the EHR that holds your patient records. The fields, help and patient lists in every task depend on it. Then you’ll start with Facility Details.",
+      "start": "Start setup",
+      "saving": "Saving {{ehr}} as your EHR system…"
+    },
     "legendLearnMore": "Learn more: Who can help"
   },
   "page": {
@@ -575,6 +582,25 @@
     "summary": "Summary",
     "summaryLabel": "Configuration summary",
     "routeSaving": "Saving your changes before opening the next page"
+  },
+  "taskRail": {
+    "ariaLabel": "Onboarding tasks",
+    "collapse": "Collapse the task list",
+    "expand": "Expand the task list",
+    "progress": "Your progress",
+    "complete": "tasks complete",
+    "groupTitle": "Step {{step}} · {{title}}",
+    "groupCount": "{{complete}}/{{total}}",
+    "status": {
+      "none": "Not started"
+    },
+    "legend": {
+      "progress": "in progress",
+      "attention": "need attention",
+      "none": "not started",
+      "locked": "locked",
+      "allDone": "All done"
+    }
   },
   "facility": {
     "title": "Enter Facility Details",

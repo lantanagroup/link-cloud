@@ -33,6 +33,7 @@ vi.mock('../../../shared/saveBlob', () => ({saveBlob: stub.saveBlob}));
 vi.mock('../../useOnboardingTasks', () => ({useOnboardingTasks: () => ({...stub.query, refetch: stub.refetch})}));
 vi.mock('./useTaskSummaries', () => ({useTaskSummaries: () => stub.summaries}));
 vi.mock('../../header/OnboardingHeader', () => ({OnboardingHeader: () => null}));
+vi.mock('./DashboardEhrGate', () => ({DashboardEhrGate: () => <section aria-label="EHR gate" />}));
 
 const USER: UserInfoResponse = {
   accessState: 'Allowed',
@@ -129,6 +130,12 @@ describe('DashboardStep', () => {
     expect(screen.getByText((_, element) => element?.tagName === 'P' && element.textContent === '8/9 tasks complete')).toBeTruthy();
   });
 
+  it('leaves the task count out until a task is complete', () => {
+    loaded(states({Facility: 'InProgress'}));
+    render(<DashboardStep user={USER} />);
+    expect(screen.queryByText(/tasks complete/)).toBeNull();
+  });
+
   it('names each task link with its state, and opens an available task', async () => {
     loaded(states({...STEP_1_DONE, Hsloc: 'InProgress', Encounter: 'NeedsAttention'}));
     render(<DashboardStep user={USER} />);
@@ -211,6 +218,36 @@ describe('DashboardStep', () => {
     expect(screen.queryByRole('region', {name: 'Next'})).toBeNull();
     expect(screen.getByText('Onboarding complete')).toBeTruthy();
     expect(screen.getByRole('button', {name: 'Track Progress'})).toBeTruthy();
+  });
+
+  it('asks for the EHR system first when none is chosen, in place of the progress and the Next panel', () => {
+    loaded(states({}));
+    render(<DashboardStep user={{...USER, vendor: undefined}} />);
+    expect(screen.getByRole('region', {name: 'EHR gate'})).toBeTruthy();
+    expect(screen.queryByText(/tasks complete/)).toBeNull();
+    expect(screen.queryByRole('heading', {name: 'Next'})).toBeNull();
+  });
+
+  it('outlines Step 1 with Facility Details ready but not openable until the EHR system is chosen', () => {
+    loaded(states({}));
+    render(<DashboardStep user={{...USER, vendor: undefined}} />);
+    expect(screen.getByRole('article', {name: 'Facility Details and Connections'}).className).toContain('nhsn-link__ds-step-card--current');
+    expect(screen.getByText('Facility Details')).toBeTruthy();
+    expect(screen.queryByRole('button', {name: /^Facility Details/})).toBeNull();
+    expect(stub.navigate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the EHR question on screen after one is chosen, until the user moves on', () => {
+    loaded(states({}));
+    const {rerender} = render(<DashboardStep user={{...USER, vendor: undefined}} />);
+    rerender(<DashboardStep user={USER} />);
+    expect(screen.getByRole('region', {name: 'EHR gate'})).toBeTruthy();
+    expect(screen.queryByRole('heading', {name: 'Next'})).toBeNull();
+  });
+
+  it('does not ask for the EHR system once one is chosen', () => {
+    render(<DashboardStep user={USER} />);
+    expect(screen.queryByRole('region', {name: 'EHR gate'})).toBeNull();
   });
 
   it('shows the expert and status legends', () => {

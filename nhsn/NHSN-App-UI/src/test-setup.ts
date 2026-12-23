@@ -33,9 +33,7 @@ void i18n.use(initReactI18next).init({
         errors: {unexpected: 'Something went wrong.'},
         navigation: {
           facility: 'Facility',
-          home: 'Home',
-          onboarding: 'Onboarding',
-          configuration: 'Configuration'
+          onboarding: 'Onboarding'
         },
         app: {linkTitle: 'NHSNLink'},
         state: {loadingUserContext: 'Loading…', noUserContext: 'No user context'}

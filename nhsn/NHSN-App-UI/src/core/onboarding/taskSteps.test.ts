@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
-import {DASHBOARD_STEPS, TASK_IDS, isOpenStatus, isStartedStatus, isStepLocked, isTaskAvailable, isTaskId, nextTask, taskStatus} from './tasks';
-import type {TaskId, TaskProgress} from './tasks';
+import {DASHBOARD_STEPS, TASK_IDS, isOpenStatus, isStartedStatus, isStepLocked, isTaskAvailable, isTaskId, nextTask, taskStatus} from './taskSteps';
+import type {TaskId, TaskProgress} from './taskSteps';
 
 const STEP_1_TASKS: TaskId[] = ['facility', 'server'];
 const STEP_2_TASKS: TaskId[] = ['hsloc', 'encounter', 'poi', 'identity', 'mrn'];

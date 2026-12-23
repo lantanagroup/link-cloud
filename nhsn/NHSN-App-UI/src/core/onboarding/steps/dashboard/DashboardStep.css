@@ -10,6 +10,12 @@
   container-type: inline-size;
 }
 
+.nhsn-link .nhsn-link__dashboard,
+.nhsn-link .nhsn-link__dashboard * {
+  scrollbar-width: auto;
+  scrollbar-color: var(--nhsn-scrollbar-standard-thumb) var(--nhsn-scrollbar-standard-track);
+}
+
 .nhsn-link__dashboard-main {
   box-sizing: border-box;
   display: flex;
@@ -197,10 +203,7 @@
   border-width: 1.5px;
 }
 
-.nhsn-link__dashboard-legend :is(.nhsn-link__ds-status--attention, .nhsn-link__ds-status--locked) {
-  color: var(--nhsn-ink-2);
-}
-
+/* Complete is the step card's green disc, drawn smaller. */
 .nhsn-link__dashboard-legend .nhsn-link__ds-status--done {
   width: 15px;
   height: 15px;
@@ -209,6 +212,23 @@
 .nhsn-link__dashboard-legend .nhsn-link__ds-status--done svg {
   width: 9px;
   height: 9px;
+}
+
+/* Every legend icon, expert or state, gets the same slot so each label starts at the same distance from its icon. */
+.nhsn-link__dashboard-legend-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.5em;
+  height: 1.5em;
+}
+
+/* An expert's glyph sits in a small grey circle, as in the design. */
+.nhsn-link__dashboard-legend-icon--expert {
+  border-radius: 50%;
+  background: var(--nhsn-surface-2);
+  color: var(--nhsn-ink-2);
 }
 
 /* A rule between the experts and the states, as in the design. */
@@ -278,4 +298,57 @@
 
 .nhsn-link .nhsn-link__dashboard-learn > p {
   margin: 0;
+}
+
+.nhsn-link__dashboard-gate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 532px) auto;
+  align-items: center;
+  gap: var(--s-4) var(--nhsn-layout-gap);
+  padding: var(--s-4) var(--nhsn-banner-pad-x);
+  border: 1px solid var(--nhsn-border-soft);
+  border-radius: var(--r-xl);
+  background: var(--nhsn-surface);
+  box-shadow: inset 4px 0 0 var(--nhsn-primary);
+}
+
+.nhsn-link__dashboard-gate-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.nhsn-link .nhsn-link__dashboard-gate-overline {
+  margin: 0;
+  font: 600 var(--fs-sm) / 20px var(--nhsn-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link .nhsn-link__dashboard-gate-title {
+  margin: 0;
+  font: 700 var(--fs-title) / var(--lh-title) var(--nhsn-font);
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link .nhsn-link__dashboard-gate-body {
+  margin: 0;
+  font: 400 var(--fs-sm) / 20px var(--nhsn-font);
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link__dashboard-gate-status {
+  grid-column: 1 / -1;
+}
+
+@container (max-width: 1179px) {
+  .nhsn-link__dashboard-gate {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+
+  .nhsn-link__dashboard-gate-picker {
+    width: 100%;
+  }
 }
