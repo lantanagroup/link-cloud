@@ -82,7 +82,7 @@ class RubricControllerTest {
                   "title": "Demo Rubric",
                   "owner": "qa",
                   "dimensions": ["CONFORMANCE"],
-                  "scoringPolicy": { "type": "piqi-dimension-scorecard", "rollup": "worst-of" },
+                  "scoringPolicy": { "type": "piqi-dimension-status", "rollup": "worst-of" },
                   "checks": [
                     {
                       "id": "c1",
@@ -471,7 +471,7 @@ class RubricControllerTest {
                     dimensions:
                       - CONFORMANCE
                     scoringPolicy:
-                      type: piqi-dimension-scorecard
+                      type: piqi-dimension-status
                       rollup: worst-of
                     checks:
                       - id: c1

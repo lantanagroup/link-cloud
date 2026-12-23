@@ -72,7 +72,7 @@ class RubricExecutionServiceScoringPolicyTest {
                 .semver("1.0.0")
                 .status(RubricVersionStatus.PUBLISHED)
                 .checksum("abc")
-                .scoringPolicyJson("{\"type\":\"piqi-check-scorecard\",\"rollup\":\"worst-of\"}")
+                .scoringPolicyJson("{\"type\":\"piqi-check-status\",\"rollup\":\"worst-of\"}")
                 .build();
         RubricCheck check = RubricCheck.builder()
                 .checkId(100L)
@@ -123,7 +123,7 @@ class RubricExecutionServiceScoringPolicyTest {
                 .semver("1.0.0")
                 .status(RubricVersionStatus.PUBLISHED)
                 .checksum("abc")
-                .scoringPolicyJson("{\"type\":\"piqi-dimension-scorecard\",\"rollup\":\"worst-of\"}")
+                .scoringPolicyJson("{\"type\":\"piqi-dimension-status\",\"rollup\":\"worst-of\"}")
                 .build();
         RubricCheck check = RubricCheck.builder()
                 .checkId(100L)

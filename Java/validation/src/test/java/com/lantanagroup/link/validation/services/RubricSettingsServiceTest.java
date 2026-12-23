@@ -204,11 +204,11 @@ class RubricSettingsServiceTest {
         RubricSettingsDto settings = settings();
 
         assertThat(settings.getScoringPolicies()).containsExactly(
-                new ScoringPolicySetting("piqi-dimension-scorecard", true),
-                new ScoringPolicySetting("piqi-check-scorecard", true),
+                new ScoringPolicySetting("piqi-dimension-status", true),
+                new ScoringPolicySetting("piqi-check-status", true),
                 new ScoringPolicySetting("piqi-pass-fail", false),
-                new ScoringPolicySetting("piqi-numeric-check-scorecard", false),
-                new ScoringPolicySetting("piqi-numeric-dimension-scorecard", false));
+                new ScoringPolicySetting("piqi-check-score", false),
+                new ScoringPolicySetting("piqi-dimension-score", false));
         assertThat(settings.getRollups()).containsExactly("worst-of", "best-of", "pass-fail", "majority", "all-must-pass");
         assertThat(settings.getDimensions()).containsExactly(PiqiDimension.values());
         assertThat(settings.getSeverities()).containsExactly(Severity.values());

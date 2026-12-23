@@ -277,7 +277,7 @@ abstract class RubricSampleDataTestBase {
         if (title != null) n.put("title", title);
         if (owner != null) n.put("owner", owner);
         n.putArray("dimensions").add(dimension);
-        n.putObject("scoringPolicy").put("type", "piqi-dimension-scorecard").put("rollup", "worst-of");
+        n.putObject("scoringPolicy").put("type", "piqi-dimension-status").put("rollup", "worst-of");
         ObjectNode check = n.putArray("checks").addObject();
         check.put("id", "c1");
         check.put("type", "FHIRPATH");
