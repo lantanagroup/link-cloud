@@ -1164,6 +1164,71 @@ class RubricControllerManagementTest {
 
     // ---------------------------------------------------------------------------------------------
     @Nested
+    @DisplayName("POST /{rubricId}/versions/{semver}/$delete")
+    class SoftDeleteDraft {
+
+        @Test
+        @DisplayName("a draft -> 204 with no body, soft deleted and not deleted")
+        void softDeleted() throws Exception {
+            mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$delete"))
+                    .andExpect(status().isNoContent())
+                    .andExpect(content().string(""));
+
+            verify(registry).softDeleteDraft("piqi.core", "1.0.0", "anonymous", null);
+            verify(registry, never()).deleteDraft(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("If-Match carries the checksum of the draft the caller read, read as save reads it")
+        void ifMatch() throws Exception {
+            mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$delete").header(HttpHeaders.IF_MATCH, "W/\"abc123\""))
+                    .andExpect(status().isNoContent());
+
+            verify(registry).softDeleteDraft("piqi.core", "1.0.0", "anonymous", "abc123");
+        }
+
+        @Test
+        @DisplayName("a draft saved again since it was read -> 412")
+        void changedSinceRead() throws Exception {
+            doThrow(RubricPreconditionFailedException.changed("piqi.core", "1.0.0"))
+                    .when(registry).softDeleteDraft(any(), any(), any(), any());
+
+            mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$delete").header(HttpHeaders.IF_MATCH, "\"stale\""))
+                    .andExpect(status().isPreconditionFailed());
+        }
+
+        @Test
+        @DisplayName("a published or retired version -> 409")
+        void notADraft() throws Exception {
+            doThrow(new RubricLifecycleException("piqi.core", "1.0.0", RubricVersionStatus.RETIRED, "delete"))
+                    .when(registry).softDeleteDraft(any(), any(), any(), any());
+
+            mockMvc.perform(post(BASE + "/piqi.core/versions/1.0.0/$delete"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.detail").value("Cannot delete piqi.core v1.0.0: status is RETIRED"));
+        }
+
+        @Test
+        @DisplayName("unknown or already soft deleted version -> 404")
+        void notFound() throws Exception {
+            doThrow(new RubricVersionNotFoundException("piqi.core", "9.9.9"))
+                    .when(registry).softDeleteDraft(any(), any(), any(), any());
+
+            mockMvc.perform(post(BASE + "/piqi.core/versions/9.9.9/$delete")).andExpect(status().isNotFound());
+        }
+
+        @Test
+        @DisplayName("the existing DELETE still deletes, and does not soft delete")
+        void theExistingDeleteIsUnchanged() throws Exception {
+            mockMvc.perform(delete(BASE + "/piqi.core/versions/1.0.0")).andExpect(status().isNoContent());
+
+            verify(registry).deleteDraft("piqi.core", "1.0.0", "anonymous", null);
+            verify(registry, never()).softDeleteDraft(any(), any(), any(), any());
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    @Nested
     @DisplayName("GET /{rubricId}/versions/{semver}/$validate-id-semver")
     class ValidateIdAndSemver {
 

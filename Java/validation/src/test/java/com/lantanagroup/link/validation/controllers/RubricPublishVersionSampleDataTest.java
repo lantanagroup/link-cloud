@@ -83,7 +83,7 @@ class RubricPublishVersionSampleDataTest extends RubricSampleDataTestBase {
     }
 
     private void recordDryRun(String rubricId, String semver, RubricResultStatus status) {
-        Long versionId = versionRepository.findByRubricIdAndSemver(rubricId, semver).orElseThrow()
+        Long versionId = versionRepository.findByRubricIdAndSemverAndDeletedFalse(rubricId, semver).orElseThrow()
                 .getRubricVersionId();
         versionRepository.recordDryRun(versionId, status, OffsetDateTime.now());
         em.flush();

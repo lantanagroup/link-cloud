@@ -18,15 +18,32 @@ import java.util.Optional;
 @Repository
 public interface RubricRepository extends JpaRepository<Rubric, String>, JpaSpecificationExecutor<Rubric> {
 
-    // rubrics that have at least one version in the given status, paged like findAll
-    @Query("select r from Rubric r where exists (select 1 from RubricVersion v "
-            + "where v.rubricId = r.rubricId and v.status = :status)")
+    // A rubric whose versions are all soft deleted keeps its row, so a new version can reuse it, but it is not shown:
+    // the reads below find only rubrics with a live version. findById still finds every row.
+    // A live version of the rubric r; a query adds its own conditions on v after it
+    String LIVE_VERSION = "select 1 from RubricVersion v where v.rubricId = r.rubricId and v.deleted = false";
+
+    // rubrics that have at least one live version, paged like findAll
+    @Query("select r from Rubric r where exists (" + LIVE_VERSION + ")")
+    Page<Rubric> findWithLiveVersion(Pageable pageable);
+
+    // the rubric, while it has at least one live version
+    @Query("select r from Rubric r where r.rubricId = :rubricId and exists (" + LIVE_VERSION + ")")
+    Optional<Rubric> findWithLiveVersionById(@Param("rubricId") String rubricId);
+
+    // whether the rubric has at least one live version. Only reads whether one exists
+    @Query("select case when count(r) > 0 then true else false end from Rubric r "
+            + "where r.rubricId = :rubricId and exists (" + LIVE_VERSION + ")")
+    boolean existsWithLiveVersionById(@Param("rubricId") String rubricId);
+
+    // rubrics that have at least one live version in the given status, paged like findAll
+    @Query("select r from Rubric r where exists (" + LIVE_VERSION + " and v.status = :status)")
     Page<Rubric> findByVersionStatus(@Param("status") RubricVersionStatus status, Pageable pageable);
 
-    // the rubrics whose id is like :pattern and that have at least one version. The escape is
+    // the rubrics whose id is like :pattern and that have at least one live version. The escape is
     // RubricSpecifications.ESCAPE, so the pattern comes from RubricSpecifications.containsPattern
     String ID_LIKE_WITH_VERSION = "from Rubric r where lower(r.rubricId) like :pattern escape '\\' "
-            + "and exists (select 1 from RubricVersion v where v.rubricId = r.rubricId)";
+            + "and exists (" + LIVE_VERSION + ")";
 
     // one page of the ids of those rubrics, in id order. Only the id is read
     @Query(value = "select r.rubricId " + ID_LIKE_WITH_VERSION + " order by r.rubricId",

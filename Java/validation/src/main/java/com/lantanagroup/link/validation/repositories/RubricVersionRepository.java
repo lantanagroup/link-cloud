@@ -22,28 +22,33 @@ import java.util.Optional;
 public interface RubricVersionRepository extends JpaRepository<RubricVersion, Long>,
         JpaSpecificationExecutor<RubricVersion> {
 
-    // Semver ordering is semantic, not lexical — callers sort with Semver.versionComparator()
-    List<RubricVersion> findByRubricId(String rubricId);
+    // Every read below finds live versions only: a soft deleted version (deleted = true) is hidden from all of them.
+    // The exceptions say so.
 
-    List<RubricVersion> findByRubricIdAndStatus(String rubricId, RubricVersionStatus status);
+    // Semver ordering is semantic, not lexical — callers sort with Semver.versionComparator()
+    List<RubricVersion> findByRubricIdAndDeletedFalse(String rubricId);
+
+    List<RubricVersion> findByRubricIdAndStatusAndDeletedFalse(String rubricId, RubricVersionStatus status);
 
     // the semver and status of each version of a rubric, and nothing else: no definition JSON is read
     @Query("select new com.lantanagroup.link.validation.records.RubricVersionKey(v.semver, v.status) "
-            + "from RubricVersion v where v.rubricId = :rubricId")
+            + "from RubricVersion v where v.rubricId = :rubricId and v.deleted = false")
     List<RubricVersionKey> findKeysByRubricId(@Param("rubricId") String rubricId);
 
     // the id and semver of every version of these rubrics, and nothing else: no definition JSON is read. Callers
     // pass one page of ids (at most PageParams.MAX_SIZE), well inside SQL Server's limit of 2,100 parameters
     @Query("select new com.lantanagroup.link.validation.records.RubricVersionRef(v.rubricId, v.semver) "
-            + "from RubricVersion v where v.rubricId in :rubricIds")
+            + "from RubricVersion v where v.rubricId in :rubricIds and v.deleted = false")
     List<RubricVersionRef> findRefsByRubricIdIn(@Param("rubricIds") Collection<String> rubricIds);
 
-    Optional<RubricVersion> findByRubricIdAndSemver(String rubricId, String semver);
+    // at most one: (rubric_id, semver) is unique among live versions (uq_rv_rubric_semver_live)
+    Optional<RubricVersion> findByRubricIdAndSemverAndDeletedFalse(String rubricId, String semver);
 
     // Batch-load versions for a page of rubrics (avoids N+1 in the rubric list endpoint)
-    List<RubricVersion> findByRubricIdIn(Collection<String> rubricIds);
+    List<RubricVersion> findByRubricIdInAndDeletedFalse(Collection<String> rubricIds);
 
-    List<RubricVersion> findByRubricIdInAndStatus(Collection<String> rubricIds, RubricVersionStatus status);
+    List<RubricVersion> findByRubricIdInAndStatusAndDeletedFalse(Collection<String> rubricIds,
+                                                                RubricVersionStatus status);
 
     // only touch the dry-run columns, a full entity save could clobber a concurrent publish/retire
     @Transactional
@@ -60,9 +65,11 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
     @Transactional
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     // the checksum is guarded too, so the definition published is the one the caller checked (its dry run);
-    // a draft replaced in between changes the checksum and this touches nothing
+    // a draft replaced in between changes the checksum and this touches nothing. So is deleted: a draft soft deleted
+    // in between is not published
     @Query("update RubricVersion v set v.status = :target, v.publishedAt = :publishedAt, v.publishedBy = :publishedBy "
-            + "where v.rubricVersionId = :rubricVersionId and v.status = :expected and v.checksum = :checksum")
+            + "where v.rubricVersionId = :rubricVersionId and v.status = :expected and v.checksum = :checksum "
+            + "and v.deleted = false")
     int publishIfStatus(@Param("rubricVersionId") Long rubricVersionId,
                         @Param("expected") RubricVersionStatus expected,
                         @Param("checksum") String checksum,
@@ -76,7 +83,7 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
     // The dry run is cleared only when the definition changes; the CASE reads the row's checksum before the
     // update, so a dry run recorded since the caller's read survives a save that changes nothing.
     // updatedAt/updatedBy move the same way, only when the definition changes. createdBy is never touched: it
-    // stays whoever first registered the version.
+    // stays whoever first registered the version. A draft soft deleted since the caller's read is not written to.
     @Transactional
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update RubricVersion v set v.checksum = :checksum, v.definitionJson = :definitionJson, "
@@ -86,7 +93,7 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
             + "v.updatedBy = case when v.checksum = :checksum then v.updatedBy else :updatedBy end, "
             + "v.dryRunCompletedAt = case when v.checksum = :checksum then v.dryRunCompletedAt else null end, "
             + "v.dryRunStatus = case when v.checksum = :checksum then v.dryRunStatus else null end "
-            + "where v.rubricVersionId = :rubricVersionId and v.status = :draft "
+            + "where v.rubricVersionId = :rubricVersionId and v.status = :draft and v.deleted = false "
             + "and (:expectedChecksum is null or v.checksum = :expectedChecksum)")
     int replaceDraftIfUnchanged(@Param("rubricVersionId") Long rubricVersionId,
                                 @Param("draft") RubricVersionStatus draft,
@@ -102,11 +109,11 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
                                 @Param("updatedBy") String updatedBy);
 
     // same trick for retire: status <> RETIRED makes a double retire a no-op (0 rows) so we don't
-    // overwrite retiredAt/retiredBy or record a second event
+    // overwrite retiredAt/retiredBy or record a second event. a draft soft deleted in between is not retired
     @Transactional
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("update RubricVersion v set v.status = :retired, v.retiredAt = :retiredAt, v.retiredBy = :retiredBy "
-            + "where v.rubricVersionId = :rubricVersionId and v.status <> :retired")
+            + "where v.rubricVersionId = :rubricVersionId and v.status <> :retired and v.deleted = false")
     int retireIfNotRetired(@Param("rubricVersionId") Long rubricVersionId,
                            @Param("retired") RubricVersionStatus retired,
                            @Param("retiredAt") OffsetDateTime retiredAt,
@@ -129,10 +136,25 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
                                   @Param("expected") RubricVersionStatus expected,
                                   @Param("checksum") String checksum);
 
-    // versions per status, as [status, count] rows in one grouped query. a status with no versions has no row
-    @Query("select v.status, count(v) from RubricVersion v group by v.status")
+    // guarded soft delete of a draft, like the delete above: the status (and, when the caller sent If-Match, the
+    // checksum it read) is checked under the update's row lock, so a version published, retired, saved again or
+    // already soft deleted between the caller's read and here is left alone (0 rows)
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update RubricVersion v set v.deleted = true, v.deletedAt = :deletedAt, v.deletedBy = :deletedBy "
+            + "where v.rubricVersionId = :rubricVersionId and v.status = :expected and v.deleted = false "
+            + "and (:expectedChecksum is null or v.checksum = :expectedChecksum)")
+    int softDeleteIfStatus(@Param("rubricVersionId") Long rubricVersionId,
+                           @Param("expected") RubricVersionStatus expected,
+                           @Param("expectedChecksum") String expectedChecksum,
+                           @Param("deletedAt") OffsetDateTime deletedAt,
+                           @Param("deletedBy") String deletedBy);
+
+    // live versions per status, as [status, count] rows in one grouped query. a status with no versions has no row
+    @Query("select v.status, count(v) from RubricVersion v where v.deleted = false group by v.status")
     List<Object[]> countGroupedByStatus();
 
+    // every version row of the rubric, soft deleted ones included: they still refer to the rubric's row
     long countByRubricId(String rubricId);
 
     // a count, not entities, so it reads the database and not versions this transaction already loaded

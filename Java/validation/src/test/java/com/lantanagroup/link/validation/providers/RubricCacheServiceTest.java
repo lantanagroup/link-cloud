@@ -113,11 +113,11 @@ class RubricCacheServiceTest {
     }
 
     private void stubDb() {
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                 .thenReturn(Optional.of(version(RubricVersionStatus.PUBLISHED)));
         when(checkRepository.findByRubricVersionIdAndDeletedFalseOrderByOrdinalAsc(VERSION_ID))
                 .thenReturn(List.of(check()));
-        when(versionRepository.findByRubricIdAndStatus("piqi.core", RubricVersionStatus.PUBLISHED))
+        when(versionRepository.findByRubricIdAndStatusAndDeletedFalse("piqi.core", RubricVersionStatus.PUBLISHED))
                 .thenReturn(List.of(version(RubricVersionStatus.PUBLISHED)));
     }
 
@@ -131,7 +131,7 @@ class RubricCacheServiceTest {
 
         assertThat(first).isNotNull();
         assertThat(second).isEqualTo(first);
-        verify(versionRepository, times(1)).findByRubricIdAndSemver("piqi.core", "1.0.0");
+        verify(versionRepository, times(1)).findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0");
         verify(checkRepository, times(1)).findByRubricVersionIdAndDeletedFalseOrderByOrdinalAsc(VERSION_ID);
     }
 
@@ -147,8 +147,8 @@ class RubricCacheServiceTest {
         assertThat(viaCanonical).isEqualTo(viaLeadingZero);
         // one DB hit total: the canonical lookup, whose result serves both cache keys;
         // the raw "01.0.0" must never reach the repository
-        verify(versionRepository, times(1)).findByRubricIdAndSemver("piqi.core", "1.0.0");
-        verify(versionRepository, never()).findByRubricIdAndSemver("piqi.core", "01.0.0");
+        verify(versionRepository, times(1)).findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0");
+        verify(versionRepository, never()).findByRubricIdAndSemverAndDeletedFalse("piqi.core", "01.0.0");
     }
 
     @Test
@@ -160,7 +160,7 @@ class RubricCacheServiceTest {
         cacheService.evictVersion("piqi.core", "01.0.0"); // non-canonical arg must still clear it
         cacheService.getVersion("piqi.core", "1.0.0");    // cache miss -> a second DB hit
 
-        verify(versionRepository, times(2)).findByRubricIdAndSemver("piqi.core", "1.0.0");
+        verify(versionRepository, times(2)).findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0");
     }
 
     @Test
@@ -174,8 +174,8 @@ class RubricCacheServiceTest {
         cacheService.getVersion("piqi.core", "1.0.0");
         cacheService.getLatestPublishedSemver("piqi.core");
 
-        verify(versionRepository, times(2)).findByRubricIdAndSemver("piqi.core", "1.0.0");
-        verify(versionRepository, times(2)).findByRubricIdAndStatus("piqi.core", RubricVersionStatus.PUBLISHED);
+        verify(versionRepository, times(2)).findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0");
+        verify(versionRepository, times(2)).findByRubricIdAndStatusAndDeletedFalse("piqi.core", RubricVersionStatus.PUBLISHED);
     }
 
     @Test
@@ -193,7 +193,7 @@ class RubricCacheServiceTest {
             assertThat(cached(RubricCacheService.VERSION_CACHE, "piqi.core:1.0.0")).isTrue();
             assertThat(cached(RubricCacheService.LATEST_SEMVER_CACHE, "piqi.core")).isTrue();
             cacheService.getVersion("piqi.core", "1.0.0");
-            verify(versionRepository, times(1)).findByRubricIdAndSemver("piqi.core", "1.0.0");
+            verify(versionRepository, times(1)).findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0");
 
             List<TransactionSynchronization> synchronizations = TransactionSynchronizationManager.getSynchronizations();
             TransactionSynchronizationUtils.invokeAfterCommit(synchronizations);
@@ -205,7 +205,7 @@ class RubricCacheServiceTest {
         assertThat(cached(RubricCacheService.VERSION_CACHE, "piqi.core:1.0.0")).isFalse();
         assertThat(cached(RubricCacheService.LATEST_SEMVER_CACHE, "piqi.core")).isFalse();
         cacheService.getVersion("piqi.core", "1.0.0");
-        verify(versionRepository, times(2)).findByRubricIdAndSemver("piqi.core", "1.0.0");
+        verify(versionRepository, times(2)).findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0");
     }
 
     @Test
@@ -236,7 +236,7 @@ class RubricCacheServiceTest {
         // 1.9.0 was published AFTER 1.10.0 — e.g. a hotfix issued once 1.10.0 was rolled back — so
         // "latest" must be 1.9.0. This proves the pointer follows publishedAt, not semantic version
         // order, and guards the behaviour getLatestPublishedSemver now implements.
-        when(versionRepository.findByRubricIdAndStatus("piqi.core", RubricVersionStatus.PUBLISHED))
+        when(versionRepository.findByRubricIdAndStatusAndDeletedFalse("piqi.core", RubricVersionStatus.PUBLISHED))
                 .thenReturn(List.of(
                         RubricVersion.builder().rubricId("piqi.core").semver("1.10.0")
                                 .status(RubricVersionStatus.PUBLISHED).checksum("x")
@@ -247,7 +247,7 @@ class RubricCacheServiceTest {
 
         assertThat(cacheService.getLatestPublishedSemver("piqi.core")).isEqualTo("1.9.0");
         assertThat(cacheService.getLatestPublishedSemver("piqi.core")).isEqualTo("1.9.0");
-        verify(versionRepository, times(1)).findByRubricIdAndStatus("piqi.core", RubricVersionStatus.PUBLISHED);
+        verify(versionRepository, times(1)).findByRubricIdAndStatusAndDeletedFalse("piqi.core", RubricVersionStatus.PUBLISHED);
     }
 
     @Test
@@ -255,7 +255,7 @@ class RubricCacheServiceTest {
     void latestPublishedSemverToleratesMissingPublishedAt() {
         // A real PUBLISHED row always has publishedAt set, but a stale/hand-built row might not.
         // nullsFirst treats the missing value as oldest, so it never wins and never NPEs.
-        when(versionRepository.findByRubricIdAndStatus("piqi.core", RubricVersionStatus.PUBLISHED))
+        when(versionRepository.findByRubricIdAndStatusAndDeletedFalse("piqi.core", RubricVersionStatus.PUBLISHED))
                 .thenReturn(List.of(
                         RubricVersion.builder().rubricId("piqi.core").semver("1.0.0")
                                 .status(RubricVersionStatus.PUBLISHED).checksum("x").build(),
@@ -269,13 +269,13 @@ class RubricCacheServiceTest {
     @Test
     @DisplayName("not-found results are never cached, so a version registered after a miss is visible immediately")
     void nullResultsAreNotCached() {
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0")).thenReturn(Optional.empty());
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0")).thenReturn(Optional.empty());
 
         assertThat(cacheService.getVersion("piqi.core", "1.0.0")).isNull();
 
         stubDb();
         assertThat(cacheService.getVersion("piqi.core", "1.0.0")).isNotNull();
-        verify(versionRepository, times(2)).findByRubricIdAndSemver("piqi.core", "1.0.0");
+        verify(versionRepository, times(2)).findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0");
     }
 
     @Test

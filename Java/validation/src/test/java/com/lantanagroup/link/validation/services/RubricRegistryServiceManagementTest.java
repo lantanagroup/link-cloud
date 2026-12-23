@@ -49,7 +49,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * The registry behaviour the rubric management interface relies on: saves that refuse to replace work the
- * caller has not seen, checking a definition without saving it, deleting a draft, and check counts.
+ * caller has not seen, checking a definition without saving it, deleting and soft deleting a draft, and check counts.
  * {@link RubricRegistryServiceTest} covers register, publish and retire.
  */
 class RubricRegistryServiceManagementTest {
@@ -84,7 +84,7 @@ class RubricRegistryServiceManagementTest {
     }
 
     private void stubExisting(RubricVersion existing) {
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0")).thenReturn(Optional.ofNullable(existing));
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0")).thenReturn(Optional.ofNullable(existing));
     }
 
     private void stubSave() {
@@ -251,6 +251,22 @@ class RubricRegistryServiceManagementTest {
         }
 
         @Test
+        @DisplayName("the draft is soft deleted between the check and the write -> 412, as if it were deleted")
+        void lostRaceToSoftDelete() {
+            stubExisting(version(RubricVersionStatus.DRAFT));
+            stubSave();
+            when(versionRepository.replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
+            RubricVersion softDeleted = version(RubricVersionStatus.DRAFT);
+            softDeleted.setDeleted(true);
+            when(versionRepository.findById(1L)).thenReturn(Optional.of(softDeleted));
+
+            assertThatThrownBy(() -> service().registerVersion(payload(), "author", new RubricSavePrecondition("abc123", false)))
+                    .isInstanceOf(RubricPreconditionFailedException.class)
+                    .hasMessageContaining("no longer exists");
+            verify(versionRepository, never()).saveAndFlush(any());
+        }
+
+        @Test
         @DisplayName("an invalid definition is refused before the precondition is looked at")
         void validatesFirst() {
             doThrow(new InvalidRubricDefinitionException("Invalid rubric definition", List.of("checks: nope")))
@@ -308,7 +324,7 @@ class RubricRegistryServiceManagementTest {
         void reportsExisting() {
             RubricVersion existing = version(RubricVersionStatus.PUBLISHED);
             stubExisting(existing);
-            when(rubricRepository.existsById("piqi.core")).thenReturn(true);
+            when(rubricRepository.existsWithLiveVersionById("piqi.core")).thenReturn(true);
 
             RubricRegistryService.DefinitionPreview preview = service().preview(payload());
 
@@ -420,7 +436,7 @@ class RubricRegistryServiceManagementTest {
         @Test
         @DisplayName("published between the read and the delete -> refused with its real status, nothing recorded")
         void losesTheRaceToPublish() {
-            when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+            when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                     .thenReturn(Optional.of(version(RubricVersionStatus.DRAFT)))
                     .thenReturn(Optional.of(version(RubricVersionStatus.PUBLISHED)));
             when(versionRepository.deleteIfStatus(anyLong(), any())).thenReturn(0);
@@ -488,7 +504,7 @@ class RubricRegistryServiceManagementTest {
         @Test
         @DisplayName("published between the read and a conditional delete -> refused with its real status")
         void conditionalLosesTheRaceToPublish() {
-            when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+            when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                     .thenReturn(Optional.of(version(RubricVersionStatus.DRAFT)))
                     .thenReturn(Optional.of(version(RubricVersionStatus.PUBLISHED)));
             when(versionRepository.deleteIfStatusAndChecksum(anyLong(), any(), any())).thenReturn(0);
@@ -506,6 +522,165 @@ class RubricRegistryServiceManagementTest {
             when(versionRepository.countByRubricId("piqi.core")).thenReturn(1L);
 
             service().deleteDraft("piqi.core", "01.0.0", "author");
+
+            verify(cacheService).evictVersion("piqi.core", "1.0.0");
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------
+    @Nested
+    @DisplayName("softDeleteDraft")
+    class SoftDeleteDraft {
+
+        @Test
+        @DisplayName("a draft: the version is marked deleted with who, then its checks, and it is in the history")
+        void marksAndRecords() {
+            stubExisting(version(RubricVersionStatus.DRAFT));
+            when(versionRepository.softDeleteIfStatus(eq(1L), eq(RubricVersionStatus.DRAFT), isNull(), any(), eq("author")))
+                    .thenReturn(1);
+
+            service().softDeleteDraft("piqi.core", "1.0.0", "author", null);
+
+            // the version's guarded update decides; its checks are only marked once it has been
+            InOrder order = inOrder(versionRepository, checkRepository);
+            order.verify(versionRepository).softDeleteIfStatus(eq(1L), eq(RubricVersionStatus.DRAFT), isNull(), any(),
+                    eq("author"));
+            order.verify(checkRepository).softDeleteByRubricVersionId(1L);
+
+            ArgumentCaptor<RubricLifecycleEvent> event = ArgumentCaptor.forClass(RubricLifecycleEvent.class);
+            verify(eventRepository).save(event.capture());
+            assertThat(event.getValue().getAction()).isEqualTo(RubricLifecycleAction.DELETED);
+            assertThat(event.getValue().getRubricId()).isEqualTo("piqi.core");
+            assertThat(event.getValue().getSemver()).isEqualTo("1.0.0");
+            assertThat(event.getValue().getActor()).isEqualTo("author");
+            assertThat(event.getValue().getChecksum()).isEqualTo("abc123");
+            verify(cacheService).evictVersion("piqi.core", "1.0.0");
+
+            // nothing is removed: not the checks, not the version, not the rubric or its history
+            verify(checkRepository, never()).deleteByRubricVersionId(any());
+            verify(versionRepository, never()).deleteIfStatus(any(), any());
+            verify(versionRepository, never()).deleteIfStatusAndChecksum(any(), any(), any());
+            verify(rubricRepository, never()).deleteById(any());
+            verify(eventRepository, never()).deleteByRubricId(any());
+        }
+
+        @Test
+        @DisplayName("the rubric's last live version: the rubric keeps its row and history")
+        void lastVersionKeepsTheRubric() {
+            stubExisting(version(RubricVersionStatus.DRAFT));
+            when(versionRepository.softDeleteIfStatus(anyLong(), any(), any(), any(), any())).thenReturn(1);
+
+            service().softDeleteDraft("piqi.core", "1.0.0", "author", null);
+
+            verify(versionRepository, never()).countByRubricId(any());
+            verify(rubricRepository, never()).deleteById(any());
+            verify(eventRepository, never()).deleteByRubricId(any());
+            verify(eventRepository).save(any());
+        }
+
+        @Test
+        @DisplayName("a published or retired version is refused, and nothing is marked")
+        void refusesNonDrafts() {
+            for (RubricVersionStatus status : List.of(RubricVersionStatus.PUBLISHED, RubricVersionStatus.RETIRED)) {
+                stubExisting(version(status));
+
+                assertThatThrownBy(() -> service().softDeleteDraft("piqi.core", "1.0.0", "author", null))
+                        .isInstanceOf(RubricLifecycleException.class)
+                        .hasMessage("Cannot delete piqi.core v1.0.0: status is " + status);
+            }
+
+            verify(versionRepository, never()).softDeleteIfStatus(any(), any(), any(), any(), any());
+            verify(checkRepository, never()).softDeleteByRubricVersionId(any());
+            verifyNoInteractions(eventRepository, cacheService);
+        }
+
+        @Test
+        @DisplayName("no live version (unknown, or already soft deleted) -> not found")
+        void notFound() {
+            stubExisting(null);
+
+            assertThatThrownBy(() -> service().softDeleteDraft("piqi.core", "1.0.0", "author", null))
+                    .isInstanceOf(RubricVersionNotFoundException.class)
+                    .hasMessage("Rubric version not found: piqi.core 1.0.0");
+            verify(versionRepository, never()).softDeleteIfStatus(any(), any(), any(), any(), any());
+            verifyNoInteractions(eventRepository, cacheService);
+        }
+
+        @Test
+        @DisplayName("with the checksum the caller read: guarded on the stored checksum as well as the status")
+        void expectedChecksumMatches() {
+            stubExisting(version(RubricVersionStatus.DRAFT));
+            when(versionRepository.softDeleteIfStatus(eq(1L), eq(RubricVersionStatus.DRAFT), eq("abc123"), any(),
+                    eq("author"))).thenReturn(1);
+
+            service().softDeleteDraft("piqi.core", "1.0.0", "author", "ABC123");
+
+            verify(checkRepository).softDeleteByRubricVersionId(1L);
+            verify(eventRepository).save(any());
+        }
+
+        @Test
+        @DisplayName("saved again since the caller read it -> refused, and nothing is marked")
+        void expectedChecksumStale() {
+            stubExisting(version(RubricVersionStatus.DRAFT));
+
+            assertThatThrownBy(() -> service().softDeleteDraft("piqi.core", "1.0.0", "author", "stale"))
+                    .isInstanceOf(RubricPreconditionFailedException.class)
+                    .hasMessageContaining("has been changed since it was read");
+            verify(versionRepository, never()).softDeleteIfStatus(any(), any(), any(), any(), any());
+            verify(checkRepository, never()).softDeleteByRubricVersionId(any());
+            verifyNoInteractions(eventRepository, cacheService);
+        }
+
+        @Test
+        @DisplayName("published between the read and the soft delete -> refused with its real status")
+        void losesTheRaceToPublish() {
+            when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
+                    .thenReturn(Optional.of(version(RubricVersionStatus.DRAFT)))
+                    .thenReturn(Optional.of(version(RubricVersionStatus.PUBLISHED)));
+            when(versionRepository.softDeleteIfStatus(anyLong(), any(), any(), any(), any())).thenReturn(0);
+
+            assertThatThrownBy(() -> service().softDeleteDraft("piqi.core", "1.0.0", "author", null))
+                    .isInstanceOf(RubricLifecycleException.class)
+                    .hasMessageContaining("status is PUBLISHED");
+            verify(checkRepository, never()).softDeleteByRubricVersionId(any());
+            verifyNoInteractions(eventRepository, cacheService);
+        }
+
+        @Test
+        @DisplayName("deleted or soft deleted between the read and the soft delete -> not found")
+        void losesTheRaceToADelete() {
+            when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
+                    .thenReturn(Optional.of(version(RubricVersionStatus.DRAFT)))
+                    .thenReturn(Optional.empty());
+            when(versionRepository.softDeleteIfStatus(anyLong(), any(), any(), any(), any())).thenReturn(0);
+
+            assertThatThrownBy(() -> service().softDeleteDraft("piqi.core", "1.0.0", "author", null))
+                    .isInstanceOf(RubricVersionNotFoundException.class);
+            verify(checkRepository, never()).softDeleteByRubricVersionId(any());
+            verifyNoInteractions(eventRepository, cacheService);
+        }
+
+        @Test
+        @DisplayName("saved again between the read and a conditional soft delete -> refused as changed")
+        void losesTheRaceToASave() {
+            stubExisting(version(RubricVersionStatus.DRAFT));
+            when(versionRepository.softDeleteIfStatus(anyLong(), any(), any(), any(), any())).thenReturn(0);
+
+            assertThatThrownBy(() -> service().softDeleteDraft("piqi.core", "1.0.0", "author", "abc123"))
+                    .isInstanceOf(RubricPreconditionFailedException.class)
+                    .hasMessageContaining("has been changed since it was read");
+            verify(checkRepository, never()).softDeleteByRubricVersionId(any());
+            verifyNoInteractions(eventRepository, cacheService);
+        }
+
+        @Test
+        @DisplayName("the semver is put in canonical form before the version is looked up")
+        void normalizesSemver() {
+            stubExisting(version(RubricVersionStatus.DRAFT));
+            when(versionRepository.softDeleteIfStatus(anyLong(), any(), any(), any(), any())).thenReturn(1);
+
+            service().softDeleteDraft("piqi.core", "01.0.0", "author", null);
 
             verify(cacheService).evictVersion("piqi.core", "1.0.0");
         }

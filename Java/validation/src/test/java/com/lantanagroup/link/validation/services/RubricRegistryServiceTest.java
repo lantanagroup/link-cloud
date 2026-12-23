@@ -71,7 +71,7 @@ class RubricRegistryServiceTest {
     }
 
     private void stubVersion(RubricVersion version) {
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                 .thenReturn(Optional.of(version));
         when(versionRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         // atomic guarded transitions win by default (1 row affected)
@@ -84,7 +84,7 @@ class RubricRegistryServiceTest {
     @DisplayName("losing a concurrent registration race -> 409 conflict, not a raw integrity violation")
     void concurrentRegistrationTranslatesToConflict() {
         // pre-check sees no existing version, but the insert loses the race on uq_rv_rubric_semver
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0")).thenReturn(Optional.empty());
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0")).thenReturn(Optional.empty());
         when(rubricRepository.findById("piqi.core")).thenReturn(Optional.empty());
         when(rubricRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(versionRepository.saveAndFlush(any()))
@@ -135,7 +135,7 @@ class RubricRegistryServiceTest {
     void reRegisterDraftReplacesDefinitionAndChecks() {
         RubricVersion draft = draftVersion();
         Long originalId = draft.getRubricVersionId();
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                 .thenReturn(Optional.of(draft));
         stubRubricUpsert();
 
@@ -172,7 +172,7 @@ class RubricRegistryServiceTest {
     @DisplayName("re-registering a DRAFT records a REGISTERED lifecycle event again, with the new checksum")
     void reRegisterDraftRecordsLifecycleEvent() throws Exception {
         RubricVersion draft = draftVersion();
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                 .thenReturn(Optional.of(draft));
         stubRubricUpsert();
         RubricVersionPayloadDto payload = payloadWithCheck("c-new");
@@ -194,7 +194,7 @@ class RubricRegistryServiceTest {
         RubricVersion draft = draftVersion();
         draft.setDryRunCompletedAt(OffsetDateTime.now());
         draft.setDryRunStatus(RubricResultStatus.ACCEPTABLE);
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                 .thenReturn(Optional.of(draft));
         stubRubricUpsert();
 
@@ -213,7 +213,7 @@ class RubricRegistryServiceTest {
         OffsetDateTime dryRunAt = OffsetDateTime.now();
         draft.setDryRunCompletedAt(dryRunAt);
         draft.setDryRunStatus(RubricResultStatus.ACCEPTABLE);
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                 .thenReturn(Optional.of(draft));
         stubRubricUpsert();
 
@@ -231,7 +231,7 @@ class RubricRegistryServiceTest {
         draft.setChecksum(checksumOf(payload));
         OffsetDateTime updatedAt = OffsetDateTime.now().minusDays(1);
         draft.setUpdatedAt(updatedAt);
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                 .thenReturn(Optional.of(draft));
         stubRubricUpsert();
 
@@ -245,7 +245,7 @@ class RubricRegistryServiceTest {
     @Test
     @DisplayName("a first-time registration records the version's title, owner, creator and updater")
     void firstRegistrationRecordsTitleOwnerAndAudit() {
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0")).thenReturn(Optional.empty());
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0")).thenReturn(Optional.empty());
         when(rubricRepository.findById("piqi.core")).thenReturn(Optional.empty());
         when(rubricRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(versionRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -266,7 +266,7 @@ class RubricRegistryServiceTest {
     void reRegisterNonDraftIsRejected(RubricVersionStatus status) {
         RubricVersion version = draftVersion();
         version.setStatus(status);
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                 .thenReturn(Optional.of(version));
 
         assertThatThrownBy(() -> service().registerVersion(payloadWithCheck("c-new"), "qa"))
@@ -282,7 +282,7 @@ class RubricRegistryServiceTest {
     @Test
     @DisplayName("a first-time registration never deletes checks")
     void firstRegistrationDoesNotDeleteChecks() {
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0")).thenReturn(Optional.empty());
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0")).thenReturn(Optional.empty());
         when(rubricRepository.findById("piqi.core")).thenReturn(Optional.empty());
         when(rubricRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(versionRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -351,7 +351,7 @@ class RubricRegistryServiceTest {
     void publish_losesAtomicRace() {
         // read sees DRAFT and passes the guard, but the guarded UPDATE affects 0 rows because a
         // concurrent publish already flipped the row to PUBLISHED — the loser must 409, not double-publish
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                 .thenReturn(Optional.of(draftVersion()))
                 .thenReturn(Optional.of(versionOf("piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED)));
         when(versionRepository.publishIfStatus(any(), any(), any(), any(), any(), any())).thenReturn(0);
@@ -369,7 +369,7 @@ class RubricRegistryServiceTest {
         // UPDATE, which matches no row because the checksum moved on
         RubricVersion replaced = versionOf("piqi.core", "1.0.0", RubricVersionStatus.DRAFT);
         replaced.setChecksum("new-definition");
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                 .thenReturn(Optional.of(draftVersion()))
                 .thenReturn(Optional.of(replaced));
         when(versionRepository.publishIfStatus(any(), any(), any(), any(), any(), any())).thenReturn(0);
@@ -387,7 +387,7 @@ class RubricRegistryServiceTest {
     void retire_losesAtomicRace() {
         RubricVersion published = draftVersion();
         published.setStatus(RubricVersionStatus.PUBLISHED);
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                 .thenReturn(Optional.of(published))
                 .thenReturn(Optional.of(versionOf("piqi.core", "1.0.0", RubricVersionStatus.RETIRED)));
         when(versionRepository.retireIfNotRetired(any(), any(), any(), any())).thenReturn(0);
@@ -461,7 +461,7 @@ class RubricRegistryServiceTest {
     @Test
     @DisplayName("re-registering a DRAFT evicts its stale cached snapshot")
     void reRegisterDraft_evictsCache() {
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0"))
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                 .thenReturn(Optional.of(draftVersion()));
         stubRubricUpsert();
 
@@ -579,12 +579,12 @@ class RubricRegistryServiceTest {
     }
 
     @Test
-    @DisplayName("listRubrics without a status filter -> plain findAll")
+    @DisplayName("listRubrics without a status filter -> rubrics with a live version")
     void listRubrics_noFilter() {
         org.springframework.data.domain.Pageable pageable = org.springframework.data.domain.Pageable.ofSize(20);
         org.springframework.data.domain.Page<Rubric> page =
                 new org.springframework.data.domain.PageImpl<>(List.of(Rubric.builder().rubricId("piqi.core").title("t").build()));
-        when(rubricRepository.findAll(pageable)).thenReturn(page);
+        when(rubricRepository.findWithLiveVersion(pageable)).thenReturn(page);
 
         assertThat(service().listRubrics(null, pageable)).isSameAs(page);
         verify(rubricRepository, never()).findByVersionStatus(any(), any());
@@ -605,7 +605,7 @@ class RubricRegistryServiceTest {
     @Test
     @DisplayName("versionsByRubricId without a filter -> all versions, grouped and newest-first")
     void versionsByRubricId_noFilter() {
-        when(versionRepository.findByRubricIdIn(List.of("piqi.core"))).thenReturn(List.of(
+        when(versionRepository.findByRubricIdInAndDeletedFalse(List.of("piqi.core"))).thenReturn(List.of(
                 versionOf("piqi.core", "1.0.0", RubricVersionStatus.RETIRED),
                 versionOf("piqi.core", "1.10.0", RubricVersionStatus.PUBLISHED),
                 versionOf("piqi.core", "1.2.0", RubricVersionStatus.PUBLISHED)));
@@ -615,35 +615,35 @@ class RubricRegistryServiceTest {
         // semantic semver ordering: 1.10.0 is newer than 1.2.0
         assertThat(grouped.get("piqi.core")).extracting(RubricVersion::getSemver)
                 .containsExactly("1.10.0", "1.2.0", "1.0.0");
-        verify(versionRepository, never()).findByRubricIdInAndStatus(any(), any());
+        verify(versionRepository, never()).findByRubricIdInAndStatusAndDeletedFalse(any(), any());
     }
 
     @Test
     @DisplayName("versionsByRubricId with a status filter -> only that status is loaded")
     void versionsByRubricId_withFilter() {
-        when(versionRepository.findByRubricIdInAndStatus(List.of("piqi.core"), RubricVersionStatus.PUBLISHED))
+        when(versionRepository.findByRubricIdInAndStatusAndDeletedFalse(List.of("piqi.core"), RubricVersionStatus.PUBLISHED))
                 .thenReturn(List.of(versionOf("piqi.core", "1.2.0", RubricVersionStatus.PUBLISHED)));
 
         var grouped = service().versionsByRubricId(List.of("piqi.core"), RubricVersionStatus.PUBLISHED);
 
         assertThat(grouped.get("piqi.core")).hasSize(1);
         assertThat(grouped.get("piqi.core").get(0).getStatus()).isEqualTo(RubricVersionStatus.PUBLISHED);
-        verify(versionRepository, never()).findByRubricIdIn(any());
+        verify(versionRepository, never()).findByRubricIdInAndDeletedFalse(any());
     }
 
     @Test
     @DisplayName("versionsByRubricId with no rubric ids -> empty map, no query at all")
     void versionsByRubricId_emptyIds() {
         assertThat(service().versionsByRubricId(List.of(), RubricVersionStatus.PUBLISHED)).isEmpty();
-        verify(versionRepository, never()).findByRubricIdIn(any());
-        verify(versionRepository, never()).findByRubricIdInAndStatus(any(), any());
+        verify(versionRepository, never()).findByRubricIdInAndDeletedFalse(any());
+        verify(versionRepository, never()).findByRubricIdInAndStatusAndDeletedFalse(any(), any());
     }
 
     @Test
     @DisplayName("register canonicalizes a leading-zero semver before the pre-check and before storing")
     void register_normalizesSemver() {
         // the pre-check and the stored row must both use the canonical "1.2.0", never the raw "01.2.0"
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.2.0")).thenReturn(Optional.empty());
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.2.0")).thenReturn(Optional.empty());
         when(rubricRepository.findById("piqi.core")).thenReturn(Optional.empty());
         when(rubricRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(versionRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -660,19 +660,19 @@ class RubricRegistryServiceTest {
         RubricVersion result = service().registerVersion(payload, "qa");
 
         assertThat(result.getSemver()).isEqualTo("1.2.0");
-        verify(versionRepository).findByRubricIdAndSemver("piqi.core", "1.2.0");
+        verify(versionRepository).findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.2.0");
     }
 
     @Test
     @DisplayName("getVersion canonicalizes a leading-zero semver before the repository lookup")
     void getVersion_normalizesSemver() {
-        when(versionRepository.findByRubricIdAndSemver("piqi.core", "1.2.0"))
+        when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.2.0"))
                 .thenReturn(Optional.of(versionOf("piqi.core", "1.2.0", RubricVersionStatus.PUBLISHED)));
 
         RubricVersion result = service().getVersion("piqi.core", "01.2.0");
 
         assertThat(result.getSemver()).isEqualTo("1.2.0");
-        verify(versionRepository).findByRubricIdAndSemver("piqi.core", "1.2.0");
+        verify(versionRepository).findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.2.0");
     }
 }
 

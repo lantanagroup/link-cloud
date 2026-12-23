@@ -161,7 +161,12 @@ end;
 -- Unique constraints
 -- ---------------------------------------------------------------------------
 
+-- V20261223__Add_rubric_version_soft_delete.sql replaces this with uq_rv_rubric_semver_live, unique among live
+-- versions only. This script is re-applied on every deploy, so it must not bring the old rule back once that index
+-- is there: a soft deleted semver saved again would make it fail.
 if not exists (select 1 from sys.key_constraints where name = 'uq_rv_rubric_semver')
+   and not exists (select 1 from sys.indexes where name = 'uq_rv_rubric_semver_live'
+                   and object_id = object_id('rubric_version'))
 begin
     alter table rubric_version
         add constraint uq_rv_rubric_semver unique (rubric_id, semver);

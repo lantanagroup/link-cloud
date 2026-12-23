@@ -103,7 +103,7 @@ class RubricSearchRubricIdsSampleDataTest extends RubricSampleDataTestBase {
         JsonNode data = findIds("ach");
         for (JsonNode rubric : data) {
             String id = rubric.get("rubricId").asText();
-            List<String> stored = versionRepository.findByRubricId(id).stream().map(v -> v.getSemver()).toList();
+            List<String> stored = versionRepository.findByRubricIdAndDeletedFalse(id).stream().map(v -> v.getSemver()).toList();
             assertThat(versionsOf(data, id)).as(id).containsExactlyInAnyOrderElementsOf(stored);
         }
     }
@@ -223,7 +223,7 @@ class RubricSearchRubricIdsSampleDataTest extends RubricSampleDataTestBase {
             JsonNode content = pageOf("vit", page, 1).get("content");
             assertThat(content).hasSize(1);
             String id = content.get(0).get("rubricId").asText();
-            List<String> stored = versionRepository.findByRubricId(id).stream().map(v -> v.getSemver()).toList();
+            List<String> stored = versionRepository.findByRubricIdAndDeletedFalse(id).stream().map(v -> v.getSemver()).toList();
             assertThat(versionsOf(content, id)).as(id).containsExactlyInAnyOrderElementsOf(stored);
         }
         assertThat(versionsOf(pageOf(VITALS, 0, 1).get("content"), VITALS))

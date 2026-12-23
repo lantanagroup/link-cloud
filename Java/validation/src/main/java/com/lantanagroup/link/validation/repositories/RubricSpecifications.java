@@ -25,7 +25,8 @@ import java.util.function.Supplier;
  * type, and each filter that is not asked for is simply left out here.
  * <p>
  * Which rubrics are returned, which of their versions are shown, and the sort on the newest version update all
- * use the same conditions for a version to be listed (see {@link RubricSearch}), so the three always agree.
+ * use the same conditions for a version to be listed (see {@link RubricSearch}), so the three always agree. A soft
+ * deleted version is never listed, so a rubric whose versions are all soft deleted is never returned.
  */
 public final class RubricSpecifications {
 
@@ -42,14 +43,12 @@ public final class RubricSpecifications {
         return (root, query, builder) -> {
             List<Predicate> predicates = new ArrayList<>();
 
-            // a rubric always has a version (deleting its last one deletes it), so when no version is filtered
-            // out there is nothing to check
-            if (search.filtersVersions()) {
-                Subquery<Long> listed = query.subquery(Long.class);
-                Root<RubricVersion> version = listed.from(RubricVersion.class);
-                listed.select(version.get("rubricVersionId")).where(listedUnder(root, version, search, builder));
-                predicates.add(builder.exists(listed));
-            }
+            // checked even when the search filters no versions: a rubric whose versions are all soft deleted keeps
+            // its row, and has none to list
+            Subquery<Long> listed = query.subquery(Long.class);
+            Root<RubricVersion> version = listed.from(RubricVersion.class);
+            listed.select(version.get("rubricVersionId")).where(listedUnder(root, version, search, builder));
+            predicates.add(builder.exists(listed));
 
             if (search.owner() != null) {
                 predicates.add(builder.equal(root.get("owner"), search.owner()));
@@ -107,11 +106,12 @@ public final class RubricSpecifications {
         return predicates.toArray(Predicate[]::new);
     }
 
-    // status and dimension are each "any of"; the text is found in the version's rubric (rubricMatches) or in the
-    // version's own title or owner. rubricMatches is only built when there is text to find.
+    // the version is live; status and dimension are each "any of"; the text is found in the version's rubric
+    // (rubricMatches) or in the version's own title or owner. rubricMatches is only built when there is text to find.
     private static List<Predicate> versionFilters(Root<RubricVersion> version, RubricSearch search,
                                                   CriteriaBuilder builder, Supplier<Predicate> rubricMatches) {
         List<Predicate> predicates = new ArrayList<>();
+        predicates.add(builder.isFalse(version.get("deleted")));
         if (!search.statuses().isEmpty()) {
             predicates.add(version.get("status").in(search.statuses()));
         }

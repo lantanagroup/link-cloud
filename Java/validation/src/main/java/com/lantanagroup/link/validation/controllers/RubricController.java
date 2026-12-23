@@ -717,6 +717,28 @@ public class RubricController {
         return ResponseEntity.noContent().build();
     }
 
+    @Operation(summary = "Soft delete a version that is still a DRAFT. A PUBLISHED or RETIRED version cannot be "
+            + "deleted. The version and its checks keep their rows, marked deleted with when and by whom, but are "
+            + "hidden from every read from then on, and the semver can be saved again as a new version. A rubric "
+            + "whose versions are all soft deleted is hidden until a new version is saved. Optional precondition: "
+            + "If-Match with the checksum of the draft last read refuses the delete (412) when the draft has been "
+            + "saved again since")
+    @ApiResponses({
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "No live version under that semver: it never existed or is already deleted"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Version is PUBLISHED or RETIRED"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "412", description = "The If-Match precondition did not hold")
+    })
+    @PostMapping("/{rubricId}/versions/{semver}/$delete")
+    public ResponseEntity<Void> softDeleteDraft(
+            @PathVariable String rubricId,
+            @PathVariable String semver,
+            @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
+            Principal principal) {
+        registry.softDeleteDraft(rubricId, semver, actor(principal), precondition(ifMatch, null).expectedChecksum());
+        return ResponseEntity.noContent().build();
+    }
+
     @Operation(summary = "Lifecycle audit trail for a rubric")
     @GetMapping("/{rubricId}/events")
     public ResponseEntity<ApiResponse<List<RubricLifecycleEventDto>>> listEvents(@PathVariable String rubricId) {
