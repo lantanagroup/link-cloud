@@ -261,6 +261,13 @@ public sealed class FacilityTestIndex
         _knownIds is not null && !string.IsNullOrWhiteSpace(facilityId) && !_knownIds.Contains(facilityId.Trim());
 
     /// <summary>
+    /// True when Tenant answered a flag read and marked this facility soft-deleted. Its reports are deleted
+    /// with it, but one restored on its own is not, and Tenant refuses a rerun for it.
+    /// </summary>
+    public bool IsDeleted(string? facilityId) =>
+        !string.IsNullOrWhiteSpace(facilityId) && _rows.TryGetValue(facilityId.Trim(), out var flag) && flag.IsDeleted;
+
+    /// <summary>
     /// Org id and name when Tenant returned them. The facility id when the lookup missed or the org id is empty.
     /// </summary>
     public string Label(string? facilityId)

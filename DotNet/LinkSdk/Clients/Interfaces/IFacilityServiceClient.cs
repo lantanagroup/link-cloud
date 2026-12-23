@@ -42,7 +42,7 @@ public interface IFacilityServiceClient
     /// <summary>Facility page rows, including <see cref="FacilitySummary.IsTest"/>.</summary>
     Task<LinkApiResponse<List<FacilitySummary>>> GetFacilitySummariesAsync(string? search = null, bool includeDeleted = false, CancellationToken cancellationToken = default);
 
-    /// <summary>Test flag, NHSN org id, and name for the facility ids on one page.</summary>
+    /// <summary>Test flag, deleted flag, NHSN org id, and name for the facility ids on one page.</summary>
     Task<LinkApiResponse<List<FacilityFlag>>> GetFacilityFlagsAsync(FacilityFlagRequest request, CancellationToken cancellationToken = default);
 
     /// <summary>

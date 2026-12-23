@@ -45,10 +45,10 @@ public class EncounterMappingManagerUnitTests
         // "valid" so the existing create tests exercise their own scenarios; the validation-failure
         // tests below override these per case.
         _mockFhirQueryConfigRepo
-            .Setup(r => r.AnyAsync(It.IsAny<Expression<Func<FhirQueryConfiguration, bool>>>()))
+            .Setup(r => r.AnyAsync(It.IsAny<Expression<Func<FhirQueryConfiguration, bool>>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         _mockDataAcqLogRepo
-            .Setup(r => r.AnyAsync(It.IsAny<Expression<Func<DataAcquisitionLog, bool>>>()))
+            .Setup(r => r.AnyAsync(It.IsAny<Expression<Func<DataAcquisitionLog, bool>>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
 
         var options = new DbContextOptionsBuilder<DataAcquisitionDbContext>()
@@ -158,7 +158,7 @@ public class EncounterMappingManagerUnitTests
         var model = new CreateEncounterMappingModel { FacilityId = "blahblahblah", EncounterId = "Enc1", PatientId = "Pat1" };
 
         _mockFhirQueryConfigRepo
-            .Setup(r => r.AnyAsync(It.IsAny<Expression<Func<FhirQueryConfiguration, bool>>>()))
+            .Setup(r => r.AnyAsync(It.IsAny<Expression<Func<FhirQueryConfiguration, bool>>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         // Act
@@ -178,7 +178,7 @@ public class EncounterMappingManagerUnitTests
         var model = new CreateEncounterMappingModel { FacilityId = "Fac1", EncounterId = "Enc1", PatientId = "Pat-from-Fac2" };
 
         _mockDataAcqLogRepo
-            .Setup(r => r.AnyAsync(It.IsAny<Expression<Func<DataAcquisitionLog, bool>>>()))
+            .Setup(r => r.AnyAsync(It.IsAny<Expression<Func<DataAcquisitionLog, bool>>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
         // Act
@@ -203,10 +203,10 @@ public class EncounterMappingManagerUnitTests
         await _manager.CreateFromAcquisitionAsync(model);
 
         _mockFhirQueryConfigRepo.Verify(
-            r => r.AnyAsync(It.IsAny<Expression<Func<FhirQueryConfiguration, bool>>>()),
+            r => r.AnyAsync(It.IsAny<Expression<Func<FhirQueryConfiguration, bool>>>(), It.IsAny<CancellationToken>()),
             Times.Never);
         _mockDataAcqLogRepo.Verify(
-            r => r.AnyAsync(It.IsAny<Expression<Func<DataAcquisitionLog, bool>>>()),
+            r => r.AnyAsync(It.IsAny<Expression<Func<DataAcquisitionLog, bool>>>(), It.IsAny<CancellationToken>()),
             Times.Never);
         _mockMappingRepo.Verify(r => r.AddAsync(It.IsAny<EncounterMapping>(), It.IsAny<CancellationToken>()), Times.Once);
         _mockDatabase.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
@@ -395,7 +395,7 @@ public class EncounterMappingManagerUnitTests
             ModifiedDate = DateTime.UtcNow.AddDays(-1)
         };
 
-        _mockMappingRepo.Setup(r => r.GetAsync(1)).ReturnsAsync(existing);
+        _mockMappingRepo.Setup(r => r.GetAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
 
         var updateModel = new UpdateEncounterMappingModel { MappedToOrg = true };
 
@@ -406,7 +406,7 @@ public class EncounterMappingManagerUnitTests
         Assert.True(existing.MappedToOrg);
         Assert.True(existing.ModifiedDate > existing.CreateDate);
         _mockMappingRepo.Verify(r => r.Update(existing), Times.Once);
-        _mockDatabase.Verify(d => d.SaveChangesAsync(), Times.Once);
+        _mockDatabase.Verify(d => d.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -420,7 +420,7 @@ public class EncounterMappingManagerUnitTests
             ModifiedDate = DateTime.UtcNow.AddDays(-1)
         };
 
-        _mockMappingRepo.Setup(r => r.GetAsync(1)).ReturnsAsync(existing);
+        _mockMappingRepo.Setup(r => r.GetAsync(1, It.IsAny<CancellationToken>())).ReturnsAsync(existing);
 
         // Update with null OrganizationLocationMappingIds should NOT touch locations
         var updateModel = new UpdateEncounterMappingModel 
@@ -453,7 +453,7 @@ public class EncounterMappingManagerUnitTests
             new EncounterMapping { EncounterMappingId = 1, FacilityId = "Fac1", MappedToOrg = true }
         };
 
-        _mockMappingRepo.Setup(r => r.SearchAsync(It.IsAny<Expression<Func<EncounterMapping, bool>>>(), It.IsAny<string>(), It.IsAny<LantanaGroup.Link.Shared.Application.Enums.SortOrder?>(), It.IsAny<int>(), It.IsAny<int>()))
+        _mockMappingRepo.Setup(r => r.SearchAsync(It.IsAny<Expression<Func<EncounterMapping, bool>>>(), It.IsAny<string>(), It.IsAny<LantanaGroup.Link.Shared.Application.Enums.SortOrder?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((expectedResults, new LantanaGroup.Link.Shared.Application.Models.Responses.PaginationMetadata { TotalCount = 1, PageSize = 10, PageNumber = 1 }));
 
         // SearchAsync resolves each mapping's locations (for LocationId) via a follow-up query; this
@@ -468,6 +468,6 @@ public class EncounterMappingManagerUnitTests
         // Assert
         Assert.Single(result.Records);
         Assert.Equal("Fac1", result.Records.First().FacilityId);
-        _mockMappingRepo.Verify(r => r.SearchAsync(It.IsAny<Expression<Func<EncounterMapping, bool>>>(), It.IsAny<string>(), It.IsAny<LantanaGroup.Link.Shared.Application.Enums.SortOrder?>(), It.IsAny<int>(), It.IsAny<int>()), Times.Once);
+        _mockMappingRepo.Verify(r => r.SearchAsync(It.IsAny<Expression<Func<EncounterMapping, bool>>>(), It.IsAny<string>(), It.IsAny<LantanaGroup.Link.Shared.Application.Enums.SortOrder?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 }

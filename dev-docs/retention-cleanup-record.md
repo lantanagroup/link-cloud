@@ -50,8 +50,14 @@ Each entry is a `ServiceName`, the name the participant puts in `RetentionCheckC
 - `Cutoff`: the participant acts on the cleanup's cutoff and replies with one result per cleanup. It never
   holds back a report's `Scrubbed` state.
 
-When the key is not set, the list is `Report`, `MeasureEval`, `Validation` and `DataAcquisition`, all
-`Report`-scoped. In App Configuration a custom list is one pair of rows per entry:
+When the key is not set, the list is `Report`, `MeasureEval` and `Validation`, all `Report`-scoped.
+DataAcquisition does not answer `RetentionCheckRequested` yet, so it is not in the default list: a listed
+service that never answers keeps every cleanup open and blocks every later manual run. Until it joins, a
+cleanup can be `Completed`, and its reports `Scrubbed`, while DataAcquisition's logs for those reports still
+exist. Add it to the default list in the same change that adds its consumer. Older cleanups that list it and are
+still waiting for it then block manual runs again, until it answers them or someone closes them.
+
+In App Configuration a custom list is one pair of rows per entry:
 
 ```text
 Retention:Participants:0:ServiceName = Report
@@ -61,7 +67,7 @@ Retention:Participants:1:Scope       = Report
 ```
 
 Set the whole list or none of it. .NET merges list entries from different sources by index, so rows for
-indices 0 and 1 on top of a four-entry list elsewhere would leave entries 2 and 3 in place. That is why the
+indices 0 and 1 on top of a three-entry list elsewhere would leave entry 2 in place. That is why the
 default is in code and not in `appsettings.json`.
 
 The whole list is invalid when it is empty (including an empty JSON array), when an entry has no `ServiceName`
@@ -155,6 +161,9 @@ computes everything first: the reports with the window and cutoff that selected 
 It returns the cleanup id, the reports it took, the reports it skipped (missing, or no longer `None`) and the
 `RetentionCheckRequested` value to publish.
 
+Once the transaction has committed, a cleanup that will be requested gets its audit event; see
+[retention-audit.md](retention-audit.md).
+
 When `Retention:Participants` is invalid, it takes nothing. The cleanup is recorded `Failed` with the reason
 and the reports it would have covered, which stay at `None`, and there are no participants, no results and
 nothing to publish. When none of the requested reports is still `None`, no cleanup is recorded at all.
@@ -216,6 +225,9 @@ In one transaction, the manager:
 4. Recalculates `Status` (see *Status rules*), and sets `CompletedDateTime` the first time it is `Completed`.
 5. Moves each report from `PendingDeletion` to `Scrubbed` once every report-scoped participant has
    `Completed` it, whatever the rest of the cleanup is doing.
+
+After the transaction commits, every report whose outcome the completion settled or changed gets an audit
+event; see [retention-audit.md](retention-audit.md).
 
 A duplicate completion is applied like any other and changes nothing, so redelivery is harmless.
 `RecordsAffected` comes from the latest reply that changed the result, so a failure followed by a successful

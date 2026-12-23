@@ -34,13 +34,19 @@ public sealed class FacilityFlagRequest
 }
 
 /// <summary>
-/// Per-page facility lookup: the test flag, the NHSN org id, and the name.
-/// One row per facility id that exists. A missing id is absent from the list.
+/// Per-page facility lookup: the test flag, the deleted flag, the NHSN org id, and the name.
+/// One row per facility id that exists, soft-deleted facilities included. A missing id is absent from the list.
 /// </summary>
 public sealed class FacilityFlag
 {
     public string FacilityId { get; set; } = "";
     public bool IsTest { get; set; }
+
+    /// <summary>
+    /// True when the facility is soft-deleted. Its reports can outlive it, so a caller listing reports
+    /// still gets the row. An answer from a Tenant that predates this property reads as not deleted.
+    /// </summary>
+    public bool IsDeleted { get; set; }
 
     /// <summary>Stored NHSN org id. Null when the facility has none.</summary>
     public string? NhsnOrgId { get; set; }

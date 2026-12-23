@@ -12,7 +12,10 @@ namespace LantanaGroup.Link.DataAcquisition.Domain.Application.Services.Auth;
 /// </summary>
 public class FacilityAccessTokenCache
 {
+    private const double ExpirationMarginFraction = 0.1;
+
     private static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan MaxExpirationMargin = TimeSpan.FromSeconds(60);
 
     private readonly ICacheService _cacheService;
     private readonly IDistributedSemaphoreProvider _semaphoreProvider;
@@ -58,7 +61,7 @@ public class FacilityAccessTokenCache
             return null;
         }
 
-        var lifetime = TimeSpan.FromSeconds(token.ExpiresInSeconds);
+        var lifetime = GetCacheLifetime(TimeSpan.FromSeconds(token.ExpiresInSeconds));
 
         // Written before the token, so an invalidation never pairs the new token with an older minted-at time.
         await _cacheService.SetAsync(MintedAtKey(facilityId),
@@ -95,6 +98,16 @@ public class FacilityAccessTokenCache
         }
 
         await _cacheService.RemoveAsync(facilityId, cancellationToken);
+    }
+
+    /// <summary>
+    /// Ends the cache entry shortly before the token expires, so a token is never served too late to be used.
+    /// The margin scales down so that a short-lived token is still cached for most of its life.
+    /// </summary>
+    private static TimeSpan GetCacheLifetime(TimeSpan tokenLifetime)
+    {
+        var margin = tokenLifetime * ExpirationMarginFraction;
+        return tokenLifetime - (margin < MaxExpirationMargin ? margin : MaxExpirationMargin);
     }
 
     private static string MintedAtKey(string facilityId) => $"{facilityId}:access-token-minted-at";

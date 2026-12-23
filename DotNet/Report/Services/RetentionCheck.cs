@@ -2,8 +2,6 @@ using System.Diagnostics;
 using LantanaGroup.Link.Report.Application.Interfaces;
 using LantanaGroup.Link.Report.Application.Options;
 using LantanaGroup.Link.Report.Domain;
-using LantanaGroup.Link.Report.Domain.Enums;
-using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Report.Domain.Models;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Retention;
@@ -36,9 +34,7 @@ public class RetentionCheck : IRetentionCheckWorker
 
     private readonly RetentionCheckSettings _settings;
     private readonly IRetentionPendingResender _resender;
-    private readonly IRetentionEligibilityQuery _eligibilityQuery;
-    private readonly IRetentionCleanupManager _cleanupManager;
-    private readonly IRetentionCheckRequestedPublisher _publisher;
+    private readonly IRetentionCleanupRequester _requester;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<RetentionCheck> _logger;
 
@@ -47,17 +43,13 @@ public class RetentionCheck : IRetentionCheckWorker
     /// </summary>
     public RetentionCheck(RetentionCheckSettings settings,
                           IRetentionPendingResender resender,
-                          IRetentionEligibilityQuery eligibilityQuery,
-                          IRetentionCleanupManager cleanupManager,
-                          IRetentionCheckRequestedPublisher publisher,
+                          IRetentionCleanupRequester requester,
                           TimeProvider timeProvider,
                           ILogger<RetentionCheck> logger)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _resender = resender ?? throw new ArgumentNullException(nameof(resender));
-        _eligibilityQuery = eligibilityQuery ?? throw new ArgumentNullException(nameof(eligibilityQuery));
-        _cleanupManager = cleanupManager ?? throw new ArgumentNullException(nameof(cleanupManager));
-        _publisher = publisher ?? throw new ArgumentNullException(nameof(publisher));
+        _requester = requester ?? throw new ArgumentNullException(nameof(requester));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -94,10 +86,19 @@ public class RetentionCheck : IRetentionCheckWorker
         var cutoff = RetentionCutoff.From(_timeProvider.GetUtcNow(), window);
         activity?.SetTag("retention.cutoff", cutoff.ToString("O"));
 
-        var (cleanups, reports, skipped) = await RequestCleanupsAsync(runId, window, cutoff, cancellationToken);
+        var request = new RetentionRunRequest
+        {
+            RunId = runId,
+            Window = window,
+            CutoffDateTime = cutoff,
+            InitiatedBy = RetentionInitiatedBy.Scheduled,
+            InitiatedByUserId = SystemUser,
+            InitiatedByUserName = SystemUser
+        };
+        var outcome = await _requester.RequestAsync(request, cancellationToken, cancellationToken);
 
-        activity?.SetTag("retention.cleanups", cleanups);
-        activity?.SetTag("retention.reports", reports);
+        activity?.SetTag("retention.cleanups", outcome.CleanupCount);
+        activity?.SetTag("retention.reports", outcome.ReportCount);
 
         _logger.LogInformation(
             "Retention check for run {RunId} finished in {ElapsedMilliseconds} ms: cutoff {Cutoff:O} from window " +
@@ -107,9 +108,9 @@ public class RetentionCheck : IRetentionCheckWorker
             stopwatch.ElapsedMilliseconds,
             cutoff,
             _settings.WindowText.SanitizeForLog(),
-            cleanups,
-            reports,
-            skipped);
+            outcome.CleanupCount,
+            outcome.ReportCount,
+            outcome.SkippedReportCount);
     }
 
     // Re-sends come first so an unanswered request is not left waiting behind a large new backlog. New reports
@@ -131,117 +132,5 @@ public class RetentionCheck : IRetentionCheckWorker
                 "selected.",
                 runId);
         }
-    }
-
-    private async Task<(int Cleanups, int Reports, int Skipped)> RequestCleanupsAsync(
-        Guid runId,
-        RetentionWindow window,
-        DateTimeOffset cutoff,
-        CancellationToken cancellationToken)
-    {
-        var cleanups = 0;
-        var reports = 0;
-        var skipped = 0;
-        var seen = new HashSet<Guid>();
-
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var batch = await _eligibilityQuery.FindAsync(cutoff, _settings.MaxReportsPerCleanup, cancellationToken);
-            if (batch.Count == 0)
-            {
-                return (cleanups, reports, skipped);
-            }
-
-            // Every report in a batch leaves None or is recorded failed, which ends the run, so seeing one again
-            // means the loop would never end.
-            if (batch.Any(r => !seen.Add(r.ReportScheduleId)))
-            {
-                _logger.LogError(
-                    "Retention check for run {RunId} stopped: a report it had already handled was selected again, " +
-                    "so its retention status did not change.",
-                    runId);
-
-                return (cleanups, reports, skipped);
-            }
-
-            var creation = await _cleanupManager.CreateAsync(BuildRequest(runId, window, cutoff, batch),
-                                                             cancellationToken);
-            skipped += creation.SkippedReportScheduleIds.Count;
-
-            if (creation.Request is null)
-            {
-                if (creation.Status == RetentionCleanupStatus.Failed)
-                {
-                    // Every further batch would be recorded failed the same way, and its reports stay None.
-                    _logger.LogWarning(
-                        "Retention check for run {RunId} stopped after cleanup {RetentionCleanupId} was recorded " +
-                        "Failed without a request: {FailureReason}",
-                        runId,
-                        creation.RetentionCleanupId,
-                        creation.FailureReason.SanitizeForLog());
-
-                    return (cleanups, reports, skipped);
-                }
-
-                continue;
-            }
-
-            await PublishAsync(creation, cancellationToken);
-
-            cleanups++;
-            reports += creation.IncludedReportScheduleIds.Count;
-        }
-    }
-
-    private async Task PublishAsync(RetentionCleanupCreation creation, CancellationToken cancellationToken)
-    {
-        var retentionCleanupId = creation.RetentionCleanupId!.Value;
-
-        try
-        {
-            await _publisher.PublishAsync(creation.Request!, cancellationToken);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            _logger.LogError(ex,
-                "Retention cleanup {RetentionCleanupId} was recorded but its request could not be published; it " +
-                "stays unsent until it is re-sent.",
-                retentionCleanupId);
-
-            throw;
-        }
-
-        await _cleanupManager.RecordSentAsync(retentionCleanupId, _timeProvider.GetUtcNow(), cancellationToken);
-    }
-
-    private static RetentionCleanupRequest BuildRequest(Guid runId,
-                                                        RetentionWindow window,
-                                                        DateTimeOffset cutoff,
-                                                        IReadOnlyList<RetentionEligibleReport> batch)
-    {
-        return new RetentionCleanupRequest
-        {
-            RunId = runId,
-            InitiatedBy = RetentionInitiatedBy.Scheduled,
-            InitiatedByUserId = SystemUser,
-            InitiatedByUserName = SystemUser,
-            Mode = RetentionMode.Scrub,
-            CutoffDateTime = cutoff,
-            Reports = batch
-                .Select(r => new RetentionCleanupRequestReport
-                {
-                    ReportScheduleId = r.ReportScheduleId,
-                    FacilityId = r.FacilityId,
-                    RetentionWindow = new RetentionWindow
-                    {
-                        Unit = window.Unit,
-                        Count = window.Count
-                    },
-                    CutoffDateTime = cutoff
-                })
-                .ToList()
-        };
     }
 }
