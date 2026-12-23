@@ -1,8 +1,8 @@
 import {
-  LuFileSpreadsheet,
+  LuFileText,
+  LuList,
   LuRefreshCw,
-  LuSave,
-  LuUsers
+  LuUser
 } from 'react-icons/lu';
 import type {IconType} from 'react-icons';
 import type {AutoSavedTaskKey, OnboardingTaskKey, ReportingFrequency} from '../api/contracts';
@@ -10,13 +10,13 @@ import type {IconName} from '../fields/icons';
 import type {NotificationVariant} from '../notifications/NotificationProvider';
 
 export const GUIDANCE: ReadonlyArray<{key: string; icon: IconType}> = [
-  {key: 'saved', icon: LuSave},
+  {key: 'saved', icon: LuFileText},
   {key: 'revisit', icon: LuRefreshCw},
-  {key: 'experts', icon: LuUsers},
-  {key: 'worksheets', icon: LuFileSpreadsheet}
+  {key: 'experts', icon: LuUser},
+  {key: 'worksheets', icon: LuList}
 ];
 
-export const FAQ_IDS: readonly number[] = [1, 2, 3, 4, 5];
+export const FAQ_IDS: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8];
 
 export const HSLOC_REFERENCE = [
   {code: '1060-3', name: 'Medical Ward', label: 'IN:ACUTE:WARD:M'},
@@ -39,7 +39,7 @@ export type SupportKind = 'it' | 'mapping' | 'clinical';
 export type TaskKey = 'facility' | 'server' | 'hsloc' | 'encounter' | 'poi' | 'identity' | 'mrn' | 'test' | 'status';
 
 /** The Help drawer's tabs, in order; each is also its label's key under `help.tabs`. */
-export const HELP_TABS = ['faqs', 'hsloc', 'worksheets'] as const;
+export const HELP_TABS = ['faqs', 'worksheets', 'experts'] as const;
 
 export const HELP_STEP_TASKS: Record<number, TaskKey[]> = {
   1: ['facility', 'server'],
@@ -63,6 +63,13 @@ export const WELCOME_EXPECT_TOPICS = ['steps', 'visits'] as const;
 export const WELCOME_TEAM_TOPICS = ['worksheets', 'experts', 'faq'] as const;
 
 export const WELCOME_EXPERT_KINDS: SupportKind[] = ['mapping', 'it', 'clinical'];
+
+/** The glyph for each recommended expert. */
+export const EXPERT_ICON: Record<SupportKind, IconName> = {
+  mapping: 'expertMapping',
+  it: 'expertItEhr',
+  clinical: 'expertQuality'
+};
 
 export const STEP_ID = {
   WELCOME: 'welcome',
@@ -235,6 +242,7 @@ export const FIELD_NOTE_TONE = {NOTE: 'note', WARNING: 'warning', SUCCESS: 'succ
 
 export const TEXT_FIELD_TYPE = {
   TEXT: 'text',
+  EMAIL: 'email',
   DATE: 'date',
   TIME: 'time',
   SEARCH: 'search',

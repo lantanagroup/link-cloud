@@ -1,26 +1,22 @@
-import {useId, useState} from 'react';
+import {useId} from 'react';
 import {useTranslation} from 'react-i18next';
-import {Accordion, Button, Chip, Dialog, Link} from '../../../fields';
+import {Button, Chip, Link} from '../../../fields';
+import {HelpButton, useHelp} from '../../../help';
 import {ROUTE_ID} from '../../../routing/constants';
 import {useRouter} from '../../../routing/RouterProvider';
-import {
-  CHIP_TONE,
-  DIALOG_PLACEMENT,
-  WELCOME_EXPECT_TOPICS,
-  WELCOME_EXPERT_KINDS,
-  WELCOME_TEAM_TOPICS
-} from '../../../shared/appConstants';
-import type {IconName} from '../../../fields';
-import type {SupportKind} from '../../../shared/appConstants';
+import {CHIP_TONE, EXPERT_ICON, WELCOME_EXPECT_TOPICS, WELCOME_EXPERT_KINDS, WELCOME_TEAM_TOPICS} from '../../../shared/appConstants';
+import type {HelpTab} from '../../../shared/types';
 import './WelcomeStep.css';
 
-const HELP_FAQ_COUNT = 5;
 const EXPERT_ICON_SIZE = 16;
 
-const EXPERT_ICON: Record<SupportKind, IconName> = {
-  mapping: 'expertMapping',
-  it: 'expertItEhr',
-  clinical: 'expertQuality'
+type TeamTopic = (typeof WELCOME_TEAM_TOPICS)[number];
+
+/** Each Learn more chip opens the help drawer on the tab that covers its topic. */
+const TOPIC_TAB: Record<TeamTopic, HelpTab> = {
+  worksheets: 'worksheets',
+  experts: 'experts',
+  faq: 'faqs'
 };
 
 /** The flow's landing screen, on `/welcome`. */
@@ -28,28 +24,14 @@ export function WelcomeStep() {
   const {t} = useTranslation(['onboarding', 'common']);
   const {navigate} = useRouter();
   const headingId = useId();
-  const [helpOpen, setHelpOpen] = useState(false);
-
-  const openHelp = () => setHelpOpen(true);
-
-  const faqs = Array.from({length: HELP_FAQ_COUNT}, (_, index) => ({
-    title: t(`help.faqs.${index + 1}.q`),
-    content: <p>{t(`help.faqs.${index + 1}.a`)}</p>
-  }));
+  const help = useHelp();
 
   return (
     <div className="nhsn-link__welcome">
       <main className="nhsn-link__welcome-main" aria-labelledby={headingId}>
         <div className="nhsn-link__welcome-title-row">
           <h1 id={headingId}>{t('welcome.title')}</h1>
-          <Button
-            variant="tertiary"
-            size="sm"
-            iconLeft="help"
-            iconRight={null}
-            label={t('help.label')}
-            onClick={openHelp}
-          />
+          <HelpButton />
         </div>
 
         <section>
@@ -85,7 +67,11 @@ export function WelcomeStep() {
                   )}
                   <div className="nhsn-link__welcome-more">
                     <span className="nhsn-link__welcome-more-label">{t('welcome.learnMore')}</span>
-                    <Link label={link} onClick={openHelp} />
+                    <Link
+                      label={link}
+                      ariaLabel={t('welcome.learnMoreAbout', {topic: link})}
+                      onClick={() => help.open({view: TOPIC_TAB[topic]})}
+                    />
                   </div>
                 </section>
               );
@@ -100,15 +86,6 @@ export function WelcomeStep() {
           />
         </div>
       </main>
-
-      <Dialog
-        open={helpOpen}
-        title={t('help.region')}
-        closeLabel={t('common:actions.close')}
-        placement={DIALOG_PLACEMENT.SIDE}
-        onClose={() => setHelpOpen(false)}>
-        <Accordion items={faqs} />
-      </Dialog>
     </div>
   );
 }

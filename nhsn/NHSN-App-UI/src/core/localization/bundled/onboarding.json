@@ -45,6 +45,7 @@
       "clinical": "Needs Clinical or Data Quality Analyst"
     },
     "learnMore": "Learn more:",
+    "learnMoreAbout": "Learn more: {{topic}}",
     "getStarted": "Get Started"
   },
   "dashboard": {
@@ -157,11 +158,9 @@
     "experts": "Identify your experts",
     "tabs": {
       "faqs": "FAQs",
-      "hsloc": "HSLOC Reference Table",
-      "worksheets": "Worksheets and Instructions",
-      "encounter": "Encounter Codes Table"
+      "worksheets": "Worksheets and instructions",
+      "experts": "Your experts"
     },
-    "comingSoon": "This view is not available yet.",
     "downloaded": "Downloaded {{name}}",
     "ticket": {
       "back": "Back to FAQs",
@@ -182,6 +181,8 @@
       "descriptionPlaceholder": "What were you trying to do, and what happened? Include any error messages.",
       "submit": "Submit Ticket",
       "another": "Create Another Ticket",
+      "notConnected": "Ticket submission is not connected yet.",
+      "submitFailed": "The ticket could not be submitted. Try again.",
       "submittedTitle": "Ticket {{number}} submitted",
       "submittedBody": "NHSN support will follow up at {{email}}. Your onboarding progress is saved.",
       "toast": "ServiceNow ticket {{number}} submitted",
@@ -205,24 +206,36 @@
     },
     "faqs": {
       "1": {
-        "q": "FAQ 1",
-        "a": "Answer content to be provided."
+        "q": "Do I enter any passwords?",
+        "a": "No. Authorization is set up once in the EHR. The connection test on Set Up Server Connection checks it and says what to ask IT if it fails."
       },
       "2": {
-        "q": "FAQ 2",
-        "a": "Answer content to be provided."
+        "q": "Do I need my IT team?",
+        "a": "Not to start. Only the server address and the EHR-side authorization come from your EHR team. If the connection test fails, its message says what to ask them."
       },
       "3": {
-        "q": "FAQ 3",
-        "a": "Answer content to be provided."
+        "q": "Can I do tasks in any order?",
+        "a": "Not in step 1: do Facility Details first, then Set Up Server Connection. Step 2 opens when step 1 is complete, and its four tasks run in any order. Step 3 opens when step 2 is complete."
       },
       "4": {
-        "q": "FAQ 4",
-        "a": "Answer content to be provided."
+        "q": "What is a census pull?",
+        "a": "NHSNLink reads your six patient lists and shows who is on each one. You confirm the results are valid on Configure Patient of Interest List, and you can pull patient IDs from it for Map MRN Rules and the test report."
       },
       "5": {
-        "q": "FAQ 5",
-        "a": "Answer content to be provided."
+        "q": "Do I have to fix every “Not found” mapping before finishing?",
+        "a": "No. You can mark the report accurate and finish. Fixing mappings makes future reports complete, and you can do it at any time."
+      },
+      "6": {
+        "q": "What does Not eligible mean?",
+        "a": "The patient didn’t meet the measure criteria. It’s a valid result, not an error."
+      },
+      "7": {
+        "q": "Why generate the report again after a change?",
+        "a": "A report made before you change a mapping no longer reflects your setup, so it doesn’t count."
+      },
+      "8": {
+        "q": "Can I onboard another facility?",
+        "a": "Onboarding is done once per facility. To set up another facility, sign in with that facility’s NHSN account."
       }
     },
     "guidance": {
@@ -238,7 +251,7 @@
         },
         "experts": {
           "title": "Bring in your experts.",
-          "text": "Icons show which tasks need IT/EHR technical staff or an EHR Mapping Analyst."
+          "text": "Each task’s “Who can help” says when you need IT/EHR technical staff or an EHR mapping analyst."
         },
         "worksheets": {
           "title": "Worksheets are optional.",
@@ -247,6 +260,20 @@
       }
     },
     "faqsTitle": "FAQs",
+    "glossary": {
+      "title": "Glossary",
+      "terms": {
+        "fhir": {"term": "FHIR", "definition": "The standard your EHR uses to share data. NHSNLink reads it through your FHIR server."},
+        "hsloc": {"term": "HSLOC", "definition": "CDC location codes that describe the type of each care area."},
+        "encounterType": {"term": "Encounter.type", "definition": "The field in your EHR that says what kind of visit it was."},
+        "mrn": {"term": "MRN", "definition": "Medical record number: the patient ID staff search with."},
+        "censusPull": {"term": "Census pull", "definition": "A read of your patient lists that shows which patients are on each one."},
+        "dqm": {"term": "dQM", "definition": "Digital quality measure, such as ACH Monthly or ACH Daily."},
+        "preQualification": {"term": "Pre-qualification", "definition": "NHSN’s first check that a patient’s data can be evaluated."},
+        "acquisitionLog": {"term": "Acquisition log", "definition": "The list of FHIR queries NHSNLink made for a report."},
+        "queryPlan": {"term": "Query plan", "definition": "The queries NHSNLink runs for each patient, by phase."}
+      }
+    },
     "stillNeedHelp": {
       "title": "Still need help?",
       "text": "Create a ServiceNow ticket and NHSN support will follow up by email.",
@@ -260,153 +287,149 @@
     },
     "step": {
       "title": "Step {{step}} resources",
-      "guidanceSuffix": "Guidance and resources for each task are below.",
+      "goTo": "Go to {{task}}",
+      "doneWhen": "Done when:",
+      "whoCanHelp": "Who can help:",
+      "sectionTitle": "Help for each step",
+      "chooseHint": "Select a step to see what it involves, its tasks and who can help.",
+      "emptyHint": "Choose a step to see what it involves and who can help.",
+      "listLabel": "Onboarding steps",
+      "overline_one": "Step {{step}} · {{count}} task",
+      "overline_other": "Step {{step}} · {{count}} tasks",
       "titles": {
         "1": "Facility Details and Connections",
         "2": "Mapping and Configuration",
         "3": "Test and Validate"
       },
       "descriptions": {
-        "1": "The tasks below must be completed in the listed order",
-        "2": "The tasks below can be completed in any order",
-        "3": "The tasks below must be completed in the listed order"
+        "1": "Step 1 connects NHSNLink to your EHR. Do the two tasks in order: first Facility Details (facility and time zone), then Set Up Server Connection, where you enter the FHIR server address and run the connection test.",
+        "2": "Step 2 maps your EHR’s data to NHSN. Do the five tasks in any order, including Confirm Your Facility’s Identity. Each has a worksheet if someone else holds the details.",
+        "3": "Step 3 runs in order: generate a report on Test FHIR Reports, then on FHIR Report Status review each patient, mark the latest report accurate, then select Next: Onboarding Steps Complete. Mappings can still be fixed afterwards."
       },
-      "recommendedSupport": "Recommended support: {{experts}}",
-      "openTask": "Open Task",
-      "downloadPacket": "Download NHSN dQM Onboarding Packet",
       "packetFile": "NHSN dQM Onboarding Packet (.zip)"
     },
     "tasks": {
       "facility": {
         "label": "Facility Details",
-        "tip": "Confirm the detected time zone and review the six-month reporting plan. Plan corrections are made in the NHSN application and take 7–10 business days.",
-        "prereq": "Requires: select your EHR system"
+        "lead": "Confirm your facility and the time zone NHSN uses for it.",
+        "done": "The facility details are confirmed and a time zone is set.",
+        "who": "You, or anyone who knows the facility setup."
       },
       "server": {
         "label": "Set Up Server Connection",
-        "tip": "Share the onboarding packet with IT to enable NHSNLink authentication and collect the FHIR server details, then test the connection.",
-        "prereq": "Requires: Enter Facility Details",
-        "resource": "Download Server Connection Worksheet",
-        "resourceFile": "Server Connection Worksheet"
+        "lead": "Connect NHSNLink to your EHR’s FHIR server, then test it.",
+        "done": "The FHIR Server Base URL and Acquisition Settings are valid and the connection is successful.",
+        "who": "Your EHR team can give you the server address if you don’t have it."
       },
       "hsloc": {
         "label": "Map Location Codes",
-        "tip": "Map each patient-care location to an NHSN HSLOC code. Use the HSLOC reference table to find the right code.",
-        "prereq": "Requires: Step 1 complete",
-        "resource": "Download HSLOC Mapping Worksheet",
-        "resourceFile": "HSLOC Mapping Worksheet"
+        "lead": "Map each care area in your EHR to a CDC location code (HSLOC).",
+        "done": "Every HSLOC Code Mapping has Your Code, a Location.identifier system and value, and an HSLOC code.",
+        "who": "Anyone who knows your care areas; an EHR mapping analyst if codes are unclear."
       },
       "encounter": {
         "label": "Map Encounter Codes",
-        "tip": "Map your local Encounter.type codes to CPT or SNOMED codes, grouped by code system.",
-        "prereq": "Requires: Step 1 complete",
-        "resource": "Download Encounter Mapping Worksheet",
-        "resourceFile": "Encounter Mapping Worksheet"
+        "lead": "Map each local Encounter.type code to a standard CPT or SNOMED code.",
+        "done": "Every Encounter.type Code System is set and each local Encounter.type code has a CPT or SNOMED code.",
+        "who": "Anyone with access to your EHR’s Encounter.type values."
       },
       "poi": {
         "label": "Configure Patient of Interest List",
-        "tip": "IT creates the six patient lists in your EHR. Enter their FHIR List IDs, validate the census and confirm the results.",
-        "prereq": "Requires: Step 1 complete",
-        "resource": "Download POI Configuration Worksheet",
-        "resourceFile": "POI Configuration Worksheet"
+        "lead": "Tell NHSNLink which EHR patient lists hold your patients, then check the census it pulls from them.",
+        "done": "Six FHIR List IDs, a Census Acquisition Frequency, all lists located, and the census results confirmed valid.",
+        "who": "Whoever built the patient lists in your EHR."
       },
       "identity": {
         "label": "Confirm Your Facility’s Identity",
-        "tip": "If your organization has multiple facilities, tell NHSNLink how to identify yours by Org ID or a custom FHIR path.",
-        "prereq": "Requires: Step 1 complete",
-        "resource": "Download Org ID Worksheet",
-        "resourceFile": "Org ID Worksheet"
+        "lead": "Tell NHSN how to find the facility each patient or encounter belongs to, so you report for your NHSN Org ID only.",
+        "done": "The facility question is answered, with Org IDs if there is more than one facility.",
+        "who": "IT/EHR technical staff."
       },
       "mrn": {
         "label": "Map MRN Rules",
-        "tip": "Answer how MRNs are used at your facility, then build rules that identify the usable MRN from FHIR identifiers.",
-        "prereq": "Requires: Step 1 complete"
+        "lead": "Tell NHSNLink how to identify the usable MRN among your patient identifiers.",
+        "done": "Every required question is answered and at least one rule identifies the usable MRN.",
+        "who": "Anyone who knows which ID staff search with in the EHR."
       },
       "test": {
         "label": "Test FHIR Reports",
-        "tip": "Generate a test report for a past reporting period with up to 20 Patient IDs.",
-        "prereq": "Requires: all Step 2 tasks complete",
-        "resource": "Download Patient ID CSV Template",
-        "resourceFile": "Patient ID CSV Template"
+        "lead": "Select the measures, a date range and the patient IDs, then generate a report with your current setup.",
+        "done": "A report generated with your current setup is complete.",
+        "who": "You. A data quality analyst can help pick patients."
       },
       "status": {
         "label": "FHIR Report Status",
-        "tip": "Review generated reports, resolve issues and confirm at least one report is accurate.",
-        "prereq": "Requires: a generated test report"
+        "lead": "Review the reports you generated and confirm one is generating accurate data.",
+        "done": "The latest report is marked accurate. Mappings can still be fixed later.",
+        "who": "You. A clinical or data quality analyst can help judge the results."
       }
     },
     "expertsView": {
-      "intro": "Icons throughout onboarding indicate which type of technical or clinical expertise is recommended for each task.",
+      "title": "How to identify and work with your experts",
+      "intro": "Onboarding needs a few people for short pieces of work. The icons on each task show who usually helps.",
+      "outro": "Send each person the worksheet for their task. When it comes back, upload it on that task and review every value before it is applied.",
       "it": {
         "name": "IT/EHR technical staff",
-        "tasks": "Set Up Server Connection · Map Location Codes · Map Encounter Codes · Configure Patient of Interest List · Confirm Your Facility’s Identity · Map MRN Rules"
+        "role": "the FHIR Server Base URL, authentication, the six FHIR List IDs, Org IDs and patient identifiers."
       },
       "mapping": {
-        "name": "EHR Mapping Analyst",
-        "tasks": "Map Location Codes · Map Encounter Codes · Map MRN Rules"
+        "name": "EHR mapping analyst",
+        "role": "your location codes (for HSLOC) and Encounter.type codes."
       },
       "clinical": {
-        "name": "Clinical or Data Quality Analyst",
-        "tasks": "Validating report accuracy in Test and Validate"
+        "name": "Clinical or data quality analyst",
+        "role": "choosing test patients and judging whether the report is accurate."
       }
-    },
-    "hslocView": {
-      "intro": "CDC location codes (HSLOC) used when mapping your facility’s patient care areas. Codes already mapped to one of your locations are marked.",
-      "searchLabel": "Search HSLOC reference table",
-      "searchPlaceholder": "Search by code, location or CDC label",
-      "code": "Code",
-      "location": "Location",
-      "cdcLabel": "CDC Label",
-      "yourMapping": "Your Mapping",
-      "empty": "No HSLOC codes match your search.",
-      "mapped": "Mapped · {{codes}}",
-      "loading": "Loading HSLOC codes…",
-      "loadError": "The HSLOC reference table could not be loaded. Close this panel and open it again to retry."
     },
     "worksheetsView": {
-      "intro": "Download and share worksheets (CSV) with the appropriate experts, then upload the completed files to populate the related fields.",
-      "download": "Download",
-      "items": {
-        "server": {
-          "name": "Server Connection Worksheet (CSV)",
-          "desc": "FHIR server details and authentication setup — for IT/EHR technical staff"
+      "intro": "Worksheets let someone else fill in the details. Every value is reviewed before it’s applied.",
+      "steps": {
+        "download": {
+          "verb": "Download",
+          "text": "the workbook from any task page, from Home or below. It always has every task, one tab each."
         },
-        "mapping": {
-          "name": "Location & Encounter Mapping Worksheet (CSV)",
-          "desc": "Local location codes to HSLOC and Encounter.type codes to SNOMED/CPT"
+        "share": {
+          "verb": "Share",
+          "text": "it with whoever has the details. Drop-downs keep codes in the right format."
         },
-        "poi": {
-          "name": "Patients of Interest & Org ID Worksheet (CSV)",
-          "desc": "FHIR List IDs for census management and NHSN Org ID values"
-        },
-        "instructions": {
-          "name": "Instructions (PDF)",
-          "desc": "Step-by-step instructions for your EHR system"
+        "upload": {
+          "verb": "Upload",
+          "text": "the completed file from any task page or Home. Review each row, then apply. Rows fill in the tasks they belong to."
         }
-      }
-    },
-    "pager": {
-      "rowsPerPage": "Rows per page",
-      "info": "{0}–{1} of {2}",
-      "first": "First page",
-      "previous": "Previous page",
-      "next": "Next page",
-      "last": "Last page"
-    },
-    "encounterView": {
-      "intro": "CPT and SNOMED codes your Encounter.type codes can map to. Search by code or description (at least 3 characters), or show one code system.",
-      "searchLabel": "Search Encounter codes table",
-      "searchPlaceholder": "Search by code or description",
-      "systemLabel": "Code system",
-      "allSystems": "All code systems",
-      "system": "System",
-      "code": "Code",
-      "description": "Description",
-      "loading": "Loading Encounter codes…",
-      "loadError": "The Encounter codes table could not be loaded. Try again.",
-      "retry": "Try again",
-      "empty": "No Encounter codes match your search.",
-      "tooShort": "Type at least {{min}} characters to search."
+      },
+      "tableLabel": "Tabs in the workbook",
+      "tabColumn": "Tab",
+      "whoColumn": "Who fills it",
+      "workbookTabs": {
+        "connection": {
+          "name": "Server connection",
+          "who": "Your EHR team or FHIR administrator"
+        },
+        "locations": {
+          "name": "Location codes",
+          "who": "Anyone who knows your care areas, or an EHR mapping analyst"
+        },
+        "encounters": {
+          "name": "Encounter codes",
+          "who": "Anyone with access to your EHR’s Encounter.type values"
+        },
+        "patientLists": {
+          "name": "Patient lists",
+          "who": "Whoever builds your patient lists"
+        },
+        "facility": {
+          "name": "Facility",
+          "who": "Your IT or EHR technical staff"
+        },
+        "mrn": {
+          "name": "MRN rules",
+          "who": "Anyone who knows which ID staff search with in the EHR"
+        }
+      },
+      "downloadWorkbook": "Download the workbook",
+      "downloadFullWorkbook": "Download full workbook (.xlsx)",
+      "unavailable": "Not available yet.",
+      "csvNote": "CSV files with the columns section, key, value, extra are also accepted."
     }
   },
   "ehrModal": {

@@ -2840,7 +2840,7 @@ a.nhsn-link__report-results-link {
 /* The Help panel: full height at the right edge. */
 .nhsn-link__ds-dialog-panel--side {
   inset: 0 0 0 auto;
-  width: min(560px, 100vw);
+  width: min(580px, 100vw);
   height: 100vh;
   height: 100dvh;
   max-height: none;
@@ -2863,6 +2863,12 @@ a.nhsn-link__report-results-link {
 .nhsn-link .nhsn-link__ds-dialog-title {
   margin: 0;
   font: 700 20px/28px var(--nhsn-font);
+}
+
+/* The side panel's title is larger than a centred dialog's. */
+.nhsn-link .nhsn-link__ds-dialog-panel--side .nhsn-link__ds-dialog-title {
+  font-size: 22px;
+  line-height: 30px;
 }
 
 /* Focus is moved to the title on open; a ring there would read as a stray box. */

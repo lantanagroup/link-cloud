@@ -3,7 +3,7 @@ import {Button as KendoButton} from '@progress/kendo-react-buttons';
 import {Icon} from './Icon';
 import type {IconName} from './icons';
 import {NO_KENDO_THEME} from './fieldProps';
-import type {ButtonSize, ButtonVariant} from '../shared/appConstants';
+import type {ARIA_HAS_POPUP, ButtonSize, ButtonVariant} from '../shared/appConstants';
 import {
   BUTTON_KIND,
   NEW_BUTTON_SIZE,
@@ -21,6 +21,8 @@ interface ButtonBase {
   /** Set when the button shows and hides something. */
   ariaExpanded?: boolean;
   ariaDescribedBy?: string;
+  /** Set when the button opens a dialog. */
+  ariaHasPopup?: (typeof ARIA_HAS_POPUP)[keyof typeof ARIA_HAS_POPUP];
   onClick: () => void;
 }
 
@@ -60,13 +62,14 @@ export type ButtonProps = TextButton | IconButton | TaskButton;
 
 /** Every kind sits on the Kendo Button with its theme turned off, so the design classes set the look. */
 export function Button(props: ButtonProps) {
-  const {label, disabled = false, ariaExpanded, ariaDescribedBy, onClick} = props;
+  const {label, disabled = false, ariaExpanded, ariaDescribedBy, ariaHasPopup, onClick} = props;
   const shared = {
     type: 'button' as const,
     ...NO_KENDO_THEME,
     disabled,
     'aria-expanded': ariaExpanded,
     'aria-describedby': ariaDescribedBy,
+    'aria-haspopup': ariaHasPopup,
     onClick
   };
 
