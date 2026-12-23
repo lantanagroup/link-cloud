@@ -48,7 +48,7 @@ public class SubmitPayloadListenerLoopErrorTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_RecordCannotBeConsumed_DeadLettersItAndCommitsItsOwnOffset()
+    public async Task ExecuteAsync_RecordCannotBeConsumed_DeadLettersItAndCommitsPastIt()
     {
         using var consumer = new ScriptedConsumer<SubmitPayloadKey, SubmitPayloadValue>();
         var undeserializable = ScriptedConsumer<SubmitPayloadKey, SubmitPayloadValue>
@@ -60,7 +60,7 @@ public class SubmitPayloadListenerLoopErrorTests
         _deadLetter.Verify(handler => handler.HandleConsumeException(undeserializable, It.IsAny<string>()),
                            Times.Once);
         consumer.Mock.Verify(mock => mock.Commit(It.Is<IEnumerable<TopicPartitionOffset>>(
-                                                     offsets => offsets.Single().Offset.Value == 8)),
+                                                     offsets => offsets.Single().Offset.Value == 9)),
                              Times.Once);
         Assert.DoesNotContain(_logger.Entries, entry => entry.Level == LogLevel.Critical);
     }

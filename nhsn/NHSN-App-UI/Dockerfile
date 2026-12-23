@@ -12,5 +12,6 @@ COPY server ./server
 RUN npm install --prefix ./server --omit=dev
 COPY --from=build /app/dist ./dist
 
+USER node
 EXPOSE 8080
 CMD ["node", "server/main.js"]

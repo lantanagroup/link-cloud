@@ -27,6 +27,8 @@ FROM hapiproject/hapi:v5.6.0-distroless AS run
 WORKDIR /app
 COPY --from=build /app/hapi/target/hapi-*.jar extra-classes/link.jar
 COPY --from=build /app/hapi/target/dependencies/*.jar extra-classes/
+# The base image already runs as this user. Trivy reads only this file, so it is restated here.
+USER 65532:65532
 ENTRYPOINT [ \
     "java", \
     "--class-path", \

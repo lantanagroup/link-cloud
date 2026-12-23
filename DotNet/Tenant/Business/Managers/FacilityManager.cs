@@ -511,19 +511,20 @@ namespace LantanaGroup.Link.Tenant.Business.Managers
                 {
                     _logger.LogError(
                         "Incorrect Timezone format: {TimeZone} (Time zones should be in IANA format for example: America/Chicago)",
-                        facility.TimeZone);
+                        facility.TimeZone.SanitizeForLog());
                     throw new ApplicationException("Incorrect Timezone format: " + facility.TimeZone +
                                                    " (Time zones should be in IANA format for example: America/Chicago)");
                 }
             }
             catch (TimeZoneNotFoundException)
             {
-                _logger.LogError("The time zone ID '{TimeZone}' was not found on this system.", facility.TimeZone);
+                _logger.LogError("The time zone ID '{TimeZone}' was not found on this system.",
+                                 facility.TimeZone.SanitizeForLog());
                 throw new ApplicationException("Timezone Not Found: " + facility.TimeZone);
             }
             catch (InvalidTimeZoneException)
             {
-                _logger.LogError("Invalid Timezone: {TimeZone}", facility.TimeZone);
+                _logger.LogError("Invalid Timezone: {TimeZone}", facility.TimeZone.SanitizeForLog());
                 throw new ApplicationException("Invalid Timezone: " + facility.TimeZone);
             }
         }

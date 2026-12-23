@@ -3,6 +3,7 @@ using LantanaGroup.Link.Report.Application.Interfaces;
 using LantanaGroup.Link.Report.Application.Options;
 using LantanaGroup.Link.Report.Data;
 using LantanaGroup.Link.Report.Data.Entities;
+using LantanaGroup.Link.Report.Domain;
 using LantanaGroup.Link.Report.Domain.Enums;
 using LantanaGroup.Link.Report.Domain.Managers;
 using LantanaGroup.Link.Report.Domain.Models;
@@ -41,6 +42,7 @@ public class ManualRetentionRunTests
     private static readonly string[] Services = ["Report", "MeasureEval"];
 
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly RecordingRetentionAuditTrail _auditTrail = new();
 
     public ManualRetentionRunTests(ReportSqlServerIntegrationTestFixture fixture)
     {
@@ -76,6 +78,20 @@ public class ManualRetentionRunTests
             Assert.Equal("user-1", c.InitiatedByUserId);
             Assert.Equal("Pat Admin", c.InitiatedByUserName);
             Assert.Equal(now.AddDays(-1), c.CutoffDateTime);
+        });
+
+        // One request event per cleanup, in the name of the person who asked for the run.
+        var cleanupIds = cleanups.Select(c => c.Id.ToString()).ToHashSet();
+        var requested = _auditTrail.Written.Where(e => cleanupIds.Contains(e.CorrelationId!)).ToList();
+        Assert.Equal(3, requested.Count);
+        Assert.All(requested, e =>
+        {
+            Assert.Equal(AuditEventType.Create, e.Action);
+            Assert.Equal(RetentionAuditEvents.CleanupResource, e.Resource);
+            Assert.Equal("user-1", e.UserId);
+            Assert.Equal("Pat Admin", e.User);
+            Assert.Null(e.FacilityId);
+            Assert.Contains("requested: trigger Manual; mode Scrub;", e.Notes);
         });
     }
 
@@ -432,6 +448,7 @@ public class ManualRetentionRunTests
             new RetentionEligibilityQuery(context),
             new RetentionCleanupManager(context,
                                         participants ?? DefaultParticipants(),
+                                        _auditTrail,
                                         timeProvider,
                                         NullLogger<RetentionCleanupManager>.Instance),
             publisher,
@@ -467,6 +484,7 @@ public class ManualRetentionRunTests
         using var scope = _scopeFactory.CreateScope();
         var manager = new RetentionCleanupManager(Context(scope),
                                                   DefaultParticipants(),
+                                                  _auditTrail,
                                                   new FakeTimeProvider(now),
                                                   NullLogger<RetentionCleanupManager>.Instance);
 

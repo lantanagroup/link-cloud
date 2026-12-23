@@ -6,6 +6,7 @@ import com.lantanagroup.link.shared.config.KafkaRetryConfig;
 import com.lantanagroup.link.shared.kafka.AsyncListener;
 import com.lantanagroup.link.shared.exceptions.FhirParseException;
 import com.lantanagroup.link.shared.exceptions.ValidationException;
+import com.lantanagroup.link.shared.kafka.ConsumerAckMetrics;
 import com.lantanagroup.link.shared.kafka.Properties;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecoverer;
 import com.lantanagroup.link.shared.kafka.RetryTopicRecovererFactory;
@@ -22,7 +23,9 @@ import com.lantanagroup.link.validation.records.ValidationComplete;
 import com.lantanagroup.link.validation.services.RetentionCheckRequestedConsumer;
 import com.lantanagroup.link.validation.services.ShadowValidationConsumer;
 import com.lantanagroup.link.validation.services.ValidationStageFailurePublisher;
+import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.instrumentation.kafkaclients.v2_6.KafkaTelemetry;
+import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.TopicPartition;
@@ -317,10 +320,14 @@ public class KafkaConfig {
 
     @Bean
     @ConditionalOnProperty(prefix = "spring.kafka.retry", name = "disable-retry-consumer", havingValue = "false", matchIfMissing = true)
-    public RetryTopicConfiguration validationRetryTopics(@Qualifier("compressedKafkaTemplate") KafkaTemplate<String, Object> template) {
+    public RetryTopicConfiguration validationRetryTopics(
+            @Qualifier("compressedKafkaTemplate") KafkaTemplate<String, Object> template,
+            @Qualifier("retryListenerContainerFactory")
+            ConcurrentKafkaListenerContainerFactory<Object, Object> retryListenerContainerFactory) {
         return RetryTopicConfigurationBuilder
                 .newInstance()
                 .concurrency(1)
+                .listenerFactory(retryListenerContainerFactory)
                 .includeTopics(List.of(Topics.READY_FOR_VALIDATION, Topics.RETENTION_CHECK_REQUESTED))
                 .retryTopicSuffix("-Retry")
                 .dltSuffix("-Error")
@@ -339,10 +346,40 @@ public class KafkaConfig {
     }
 
     @Bean
+    public ConsumerAckMetrics consumerAckMetrics(OpenTelemetry openTelemetry) {
+        return new ConsumerAckMetrics(openTelemetry);
+    }
+
+    @Bean
     public ConcurrentKafkaListenerContainerFactory<Object, Object> manualAckListenerContainerFactory(
             ConsumerFactory<Object, Object> consumerFactory,
             @Qualifier("defaultErrorHandler") CommonErrorHandler errorHandler) {
+        return createManualAckFactory(consumerFactory, errorHandler);
+    }
 
+    /**
+     * For the -Retry listeners: one record per poll. The container holds a record that is not due yet and
+     * resubmits it later, and resubmitting makes spring-kafka forget every other offset still waiting for an
+     * async ack (GH-4879), so those acks are rejected. With one record there is no other offset to forget.
+     * Not configurable, because correctness depends on it. See measureeval/docs/kafka-retry-architecture.txt,
+     * section 9.
+     */
+    @Bean
+    public ConcurrentKafkaListenerContainerFactory<Object, Object> retryListenerContainerFactory(
+            ConsumerFactory<Object, Object> consumerFactory,
+            @Qualifier("defaultErrorHandler") CommonErrorHandler errorHandler) {
+        ConcurrentKafkaListenerContainerFactory<Object, Object> factory =
+                createManualAckFactory(consumerFactory, errorHandler);
+        // Must be set on each container: the factory does not copy its own kafkaConsumerProperties to them.
+        factory.setContainerCustomizer(container -> container.getContainerProperties()
+                .getKafkaConsumerProperties()
+                .setProperty(ConsumerConfig.MAX_POLL_RECORDS_CONFIG, "1"));
+        return factory;
+    }
+
+    private static ConcurrentKafkaListenerContainerFactory<Object, Object> createManualAckFactory(
+            ConsumerFactory<Object, Object> consumerFactory,
+            CommonErrorHandler errorHandler) {
         ConcurrentKafkaListenerContainerFactory<Object, Object> factory =
                 new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(consumerFactory);
