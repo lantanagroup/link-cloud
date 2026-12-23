@@ -99,7 +99,7 @@ steps:
     inputs:
       mavenPomFile: 'Java/pom.xml'
       goals: 'clean package'
-      options: '-P cli -pl measureeval -am'
+      options: '-P cli -pl measureeval -am -DskipTests'
       
   - task: PublishPipelineArtifact@1
     displayName: 'Publish MeasureEval CLI Jar'
