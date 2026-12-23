@@ -56,7 +56,7 @@ The base class owns the loop. A listener supplies three things:
 |--------|------------------------------|
 | `CreateConsumer()` | Build a new consumer (config, deserializers). The base class subscribes it to the topic and closes and disposes it when the loop ends. |
 | `ConsumeOnceAsync(consumer, token)` | One consume call and the handling of that message: its per-message catch blocks, its commit, and its routing to `-Retry` or `-Error`. |
-| `HandleLoopErrorAsync(consumer, exception, token)` (optional) | What to do with an exception that escaped `ConsumeOnceAsync`, such as dead-lettering a record that couldn't be deserialized and committing its offset. The default logs a Kafka client error at Error and consumes again, and stops the service on anything else. |
+| `HandleLoopErrorAsync(consumer, exception, token)` (optional) | What to do with an exception that escaped `ConsumeOnceAsync`, such as dead-lettering a record that couldn't be deserialized and committing past it. The default logs a Kafka client error at Error and consumes again, and stops the service on anything else. |
 
 ```csharp
 public class MyListener : KafkaListenerService<string, MyValue>
@@ -87,7 +87,8 @@ public class MyListener : KafkaListenerService<string, MyValue>
                                                  Exception exception,
                                                  CancellationToken token)
     {
-        // for example, dead-letter a ConsumeException's record and commit its offset
+        // for example, dead-letter a ConsumeException's record, then
+        // consumer.SafeCommitPastUnreadable(consumeException, _logger)
     }
 }
 ```
@@ -111,6 +112,28 @@ A failure to close the consumer is logged at Warning and doesn't hide why the lo
 `MissingTopicWaiter.DefaultRetryDelay`, 30 seconds.
 
 To run a listener in a test, call `StartAsync` and await `ExecuteTask`; no reflection is needed.
+
+## Committing past a record that can't be read
+
+Kafka treats a committed offset as the next record to read. After a listener sends an unreadable record to
+its `-Error` topic, it has to commit that record's offset **plus one**. Committing the record's own offset
+makes every restart and rebalance read it again and send another copy to `-Error`, until a good record
+arrives on the partition.
+
+Use `consumer.SafeCommitPastUnreadable(consumeException, logger)` (`KafkaConsumerCommitExtensions`) for this
+rather than building the offset in the listener. It looks at the error code, because a `ConsumeException`
+does not always mean a bad record:
+
+| Error | What the attached offset is | What is committed |
+|-------|-----------------------------|-------------------|
+| `Local_KeyDeserialization`, `Local_ValueDeserialization` | The unreadable record | Offset + 1 |
+| Anything else, such as a lost topic permission or a message too large to fetch | Usually the next record to read, which may be good | The offset unchanged |
+
+Checking that the exception has a record or a message does not tell the two apart: Confluent.Kafka attaches
+both to broker and fetch errors too.
+
+QueryDispatch's `PatientEventListener` calls `SafeCommit()` with no offset instead. That also moves past the
+record, because the client stores offset + 1 before it deserializes.
 
 ## How a waiting loop picks up a new topic
 

@@ -1,10 +1,12 @@
 package com.lantanagroup.link.shared.kafka;
 
+import com.lantanagroup.link.shared.utils.LogUtils;
 import jakarta.annotation.PreDestroy;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.listener.ConsumerRecordRecoverer;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.kafka.support.KafkaUtils;
@@ -24,6 +26,7 @@ public abstract class AbstractAsyncConsumer<K, T> {
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final ConsumerRecordRecoverer recoverer;
+    private volatile ConsumerAckMetrics ackMetrics;
 
     protected AbstractAsyncConsumer(ConsumerRecordRecoverer recoverer) {
         this.recoverer = recoverer;
@@ -31,6 +34,12 @@ public abstract class AbstractAsyncConsumer<K, T> {
 
     protected AbstractAsyncConsumer() {
         this.recoverer = null;
+    }
+
+    /** A setter rather than a constructor argument, so each consumer does not have to pass it through. */
+    @Autowired(required = false)
+    public void setAckMetrics(ConsumerAckMetrics ackMetrics) {
+        this.ackMetrics = ackMetrics;
     }
 
     protected void doConsume(ConsumerRecord<K, T> record, Acknowledgment ack) {
@@ -58,18 +67,33 @@ public abstract class AbstractAsyncConsumer<K, T> {
                 // intentionally dropped (no recoverer): the record is accounted for. With asyncAcks the
                 // acknowledgment is queued from this executor thread and the container commits it in
                 // offset order, not immediately. (Do not use nack() here — unsupported with asyncAcks.)
-                ack.acknowledge();
+                acknowledge(record, ack);
             } catch (Exception unrecovered) {
-                // process() failed AND recovery (or the ack itself) failed. Do NOT acknowledge: the
+                // process() failed AND recovery failed. Do NOT acknowledge: the
                 // missing ack pauses this partition, preserving the record (at-least-once, no loss) at
                 // the cost of a stalled partition until a restart or rebalance redelivers it — this log
                 // line is the operational signal for that condition.
-                logger.error("Failed to recover or acknowledge record from topic={} partition={} offset={}; leaving offset uncommitted for redelivery",
-                        record.topic(), record.partition(), record.offset(), unrecovered);
+                logger.error("Failed to recover record from topic={} partition={} offset={}; leaving offset uncommitted for redelivery",
+                        LogUtils.sanitize(record.topic()), record.partition(), record.offset(), unrecovered);
             } finally {
                 MDC.remove(MDC_KEY);
             }
         });
+    }
+
+    private void acknowledge(ConsumerRecord<K, T> record, Acknowledgment ack) {
+        try {
+            ack.acknowledge();
+        } catch (RuntimeException rejected) {
+            // The record is already processed; only its offset is not committed, so it may be processed again
+            // after a restart. See measureeval/docs/kafka-retry-architecture.txt, section 9.
+            logger.error("The container rejected the acknowledgment for topic={} partition={} offset={}; the record was handled but its offset is not committed",
+                    LogUtils.sanitize(record.topic()), record.partition(), record.offset(), rejected);
+            ConsumerAckMetrics metrics = ackMetrics;
+            if (metrics != null) {
+                metrics.ackRejected(record.topic());
+            }
+        }
     }
 
     protected abstract void process(ConsumerRecord<K, T> record) throws Exception;

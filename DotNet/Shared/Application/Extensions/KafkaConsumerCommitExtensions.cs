@@ -68,4 +68,31 @@ public static class KafkaConsumerCommitExtensions
             logger?.LogWarning(ex, "Kafka commit failed, will retry on next message. Reason: {Reason}", ex.Error.Reason);
         }
     }
+
+    /// <summary>
+    /// Commits past a record that could not be deserialized, so a restart or rebalance does not read it again.
+    /// Any other consume error commits the offset it reports. See dev-docs/kafka-listener-loops.md.
+    /// </summary>
+    public static void SafeCommitPastUnreadable<TKey, TValue>(
+        this IConsumer<TKey, TValue> consumer,
+        ConsumeException exception,
+        ILogger? logger = null)
+    {
+        if (exception.ConsumerRecord is not { } record)
+        {
+            return;
+        }
+
+        // A broker or fetch error reports the next offset to read, so moving past it could skip a good record.
+        var offset = IsUnreadable(exception)
+            ? new TopicPartitionOffset(record.TopicPartition, record.Offset + 1, record.LeaderEpoch)
+            : record.TopicPartitionOffset;
+
+        consumer.SafeCommit([offset], logger);
+    }
+
+    private static bool IsUnreadable(ConsumeException exception)
+    {
+        return exception.Error.Code is ErrorCode.Local_KeyDeserialization or ErrorCode.Local_ValueDeserialization;
+    }
 }

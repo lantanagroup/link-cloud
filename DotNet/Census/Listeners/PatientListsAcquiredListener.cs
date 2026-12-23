@@ -184,7 +184,7 @@ public class PatientListsAcquiredListener : KafkaListenerService<string, Patient
     }
 
     /// <summary>
-    /// Sends a record that could not be consumed to the error topic and commits its offset; logs anything else.
+    /// Sends a record that could not be consumed to the error topic and commits past it; logs anything else.
     /// </summary>
     protected override Task HandleLoopErrorAsync(IConsumer<string, PatientListMessage> consumer,
                                                  Exception exception,
@@ -210,9 +210,7 @@ public class PatientListsAcquiredListener : KafkaListenerService<string, Patient
 
         _nonTransientExceptionHandler.HandleConsumeException(consumeException, facilityId);
 
-        var offset = consumeException.ConsumerRecord?.TopicPartitionOffset;
-        var offsets = offset == null ? new List<TopicPartitionOffset>() : new List<TopicPartitionOffset> { offset };
-        consumer.SafeCommit(offsets, _logger);
+        consumer.SafeCommitPastUnreadable(consumeException, _logger);
         return Task.CompletedTask;
     }
 }
