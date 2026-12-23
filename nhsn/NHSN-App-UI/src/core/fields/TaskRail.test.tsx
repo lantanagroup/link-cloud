@@ -8,7 +8,7 @@ import {TASK_STATUS} from '../shared/appConstants';
 const PROPS: TaskRailProps = {
   ariaLabel: 'Onboarding tasks',
   currentTaskId: 'facility',
-  progress: {complete: 1, total: 3, label: 'tasks complete', summary: '1 in progress'},
+  progress: {title: 'Your progress', complete: 1, total: 3, label: 'tasks complete', summary: '1 in progress'},
   collapsed: false,
   onCollapsedChange: vi.fn(),
   collapseLabel: 'Collapse the task list',
@@ -41,6 +41,12 @@ describe('TaskRail', () => {
     expect(screen.getByRole('navigation', {name: 'Onboarding tasks'})).toBeTruthy();
     expect(screen.getByRole('button', {name: /Facility Details/}).getAttribute('aria-current')).toBe('page');
     expect(screen.getByRole('list', {name: 'Step 1 · Facility Details and Connections'})).toBeTruthy();
+  });
+
+  it('heads its progress strip "Your progress" above the count of tasks complete', () => {
+    render(<TaskRail {...PROPS} />);
+    const title = screen.getByText('Your progress');
+    expect(title.compareDocumentPosition(screen.getByText('tasks complete')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('moves to an open task but not a locked one', async () => {

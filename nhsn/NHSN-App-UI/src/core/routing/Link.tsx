@@ -8,6 +8,7 @@ export interface RouteLinkProps {
   to: RouteTarget;
   className?: string;
   activeClassName?: string;
+  ariaLabel?: string;
   children: ReactNode;
 }
 
@@ -27,7 +28,7 @@ function isPlainClick(event: MouseEvent<HTMLAnchorElement>): boolean {
  * A real `<a href>` to a route, so it can be opened in a new tab, copied and read as a link. A plain
  * click goes through `navigate()` and its guards instead of reloading the page.
  */
-export function RouteLink({to, className, activeClassName, children}: RouteLinkProps) {
+export function RouteLink({to, className, activeClassName, ariaLabel, children}: RouteLinkProps) {
   const {route, href, navigate} = useRouter();
   const current = sameTarget(to, route);
   const classes = [className, current ? activeClassName : undefined].filter(Boolean).join(' ');
@@ -43,7 +44,12 @@ export function RouteLink({to, className, activeClassName, children}: RouteLinkP
   };
 
   return (
-    <a href={href(to)} className={classes || undefined} aria-current={current ? 'page' : undefined} onClick={onClick}>
+    <a
+      href={href(to)}
+      className={classes || undefined}
+      aria-label={ariaLabel}
+      aria-current={current ? 'page' : undefined}
+      onClick={onClick}>
       {children}
     </a>
   );

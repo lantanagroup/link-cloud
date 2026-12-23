@@ -1,10 +1,6 @@
 import React, {FormEvent, useMemo, useState} from "react";
 import {useTranslation} from "react-i18next";
 import {AppRoot} from "../../core/AppRoot";
-import type {ApiClient} from "../../core/api/ApiClient";
-import {BffApiClient} from "../../core/api/BffApiClient";
-import {MockApiClient} from "../mocks/MockApiClient";
-import {TestAuthApiClient} from "../auth/TestAuthApiClient";
 import {TestUserProfile} from "../auth/models";
 import {Select, type SelectOption} from "../../core/fields";
 import {
@@ -15,8 +11,7 @@ import {
     saveProfiles,
 } from "../auth/test-user-storage";
 import "./harness.css";
-
-type HarnessMode = "mock" | "bff";
+import {useHarnessClient, type HarnessMode} from "./useHarnessClient";
 
 type EditorState = {
   id?: string;
@@ -72,20 +67,8 @@ export function FacilityHarness() {
     [profiles, activeId],
   );
 
-  // Memoized: built inline in JSX the client is rebuilt every render and
-  // re-renders every consumer.
-  const client = useMemo<ApiClient | null>(() => {
-    if (mode === "mock") {
-      return new MockApiClient(
-        activeProfile?.facilityId,
-        activeProfile?.facilityName,
-      );
-    }
-    if (!activeProfile) {
-      return null;
-    }
-    return new TestAuthApiClient(new BffApiClient("/api"), activeProfile);
-  }, [mode, activeProfile]);
+  const {client, appRevision, renameError, reloadApp, profileSaved} =
+    useHarnessClient(mode, activeProfile);
 
   const sortedProfiles = profiles;
 
@@ -111,6 +94,7 @@ export function FacilityHarness() {
     );
 
     persist(nextProfiles, profileId);
+    reloadApp();
   }
 
   function editProfile(profile: TestUserProfile) {
@@ -168,6 +152,10 @@ export function FacilityHarness() {
 
     persist(nextProfiles, nextProfile.id);
     clearEditor();
+    profileSaved(
+      profiles.find((profile) => profile.id === editor.id),
+      nextProfile,
+    );
   }
 
   return (
@@ -382,6 +370,11 @@ export function FacilityHarness() {
               <div className="shell__row">
                 <button type="submit">{t("actions.saveAndActivate")}</button>
               </div>
+              {renameError && (
+                <p className="shell__error" role="alert">
+                  {renameError}
+                </p>
+              )}
               {editor.id && (
                 <div className="shell__row">
                   <button type="button" onClick={clearEditor}>
@@ -396,7 +389,7 @@ export function FacilityHarness() {
 
       <div className="shell__content">
         {client ? (
-          <AppRoot client={client} baseUrl="/" />
+          <AppRoot key={appRevision} client={client} baseUrl="/" />
         ) : (
           <div className="shell__empty">
             <h2>{t("state.selectOrCreateProfile")}</h2>

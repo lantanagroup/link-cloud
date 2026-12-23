@@ -17,10 +17,10 @@ import {
   TASK_STATUS,
   type SupportKind
 } from '../../../shared/appConstants';
+import {OnboardingHeader} from '../../header/OnboardingHeader';
 import {recheckReasons, taskProgressOf} from '../../taskProgress';
 import {useOnboardingTasks} from '../../useOnboardingTasks';
 import {LEARN_TOPIC, LEGEND_STATUSES, STATUS_LABEL_KEY} from './constants';
-import {DashboardHeader} from './DashboardHeader';
 import {DashboardLegend} from './DashboardLegend';
 import {DashboardPacket} from './DashboardPacket';
 import {DashboardProgress} from './DashboardProgress';
@@ -187,7 +187,7 @@ export function DashboardStep({user}: DashboardStepProps) {
   return (
     <div className="nhsn-link__dashboard">
       <main className="nhsn-link__dashboard-main">
-        <DashboardHeader />
+        <OnboardingHeader user={user} />
         <PageHeader
           title={t('dashboard.title')}
           description={t('dashboard.intro')}

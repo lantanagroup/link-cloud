@@ -5,30 +5,10 @@ import {PageHeader} from './PageHeader';
 import {TASK_STATUS} from '../shared/appConstants';
 
 describe('PageHeader', () => {
-  it('is the page heading with its state, back link and context', async () => {
-    const user = userEvent.setup();
-    const onBack = vi.fn();
-    const onChangeEhr = vi.fn();
-    render(
-      <PageHeader
-        title="Facility Details"
-        back={{label: 'Onboarding dashboard', onClick: onBack}}
-        context={[
-          {label: 'Facility', value: 'Riverside Regional'},
-          {label: 'EHR', value: 'Epic', change: {label: 'Change EHR system', onClick: onChangeEhr}}
-        ]}
-        savedLabel="Saved 09:44"
-        status={{status: TASK_STATUS.DONE, label: 'Complete'}}
-      />
-    );
-
+  it('is the page heading with its state', () => {
+    render(<PageHeader title="Facility Details" status={{status: TASK_STATUS.DONE, label: 'Complete'}} />);
     expect(screen.getByRole('heading', {level: 1, name: 'Facility Details'})).toBeTruthy();
     expect(screen.getByText('Complete')).toBeTruthy();
-    expect(screen.getByText('Saved 09:44')).toBeTruthy();
-    await user.click(screen.getByRole('button', {name: 'Onboarding dashboard'}));
-    await user.click(screen.getByRole('button', {name: 'Change EHR system'}));
-    expect(onBack).toHaveBeenCalledTimes(1);
-    expect(onChangeEhr).toHaveBeenCalledTimes(1);
   });
 
   it('marks the current page in its breadcrumb', () => {

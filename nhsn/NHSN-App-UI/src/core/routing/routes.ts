@@ -123,6 +123,14 @@ export const ROUTES: readonly RouteDef[] = [
     step: STEP_ID.ENCOUNTER,
     task: TASK_KEY.ENCOUNTER
   },
+  {
+    id: ROUTE_ID.SUMMARY,
+    path: ROUTE_PATH.SUMMARY,
+    kind: ROUTE_KIND.PAGE,
+    area: ROUTE_AREA.ONBOARDING,
+    parent: ROUTE_ID.DASHBOARD,
+    titleKey: 'onboarding:steps.summary'
+  },
   {id: ROUTE_ID.HOME, path: ROUTE_PATH.HOME, kind: ROUTE_KIND.PAGE, area: ROUTE_AREA.APP, titleKey: 'common:navigation.home'},
   {
     id: ROUTE_ID.CONFIGURATION,

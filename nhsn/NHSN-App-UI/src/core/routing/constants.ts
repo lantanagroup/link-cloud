@@ -7,6 +7,7 @@ export const ROUTE_ID = {
   SERVER: 'server',
   HSLOC: 'hsloc',
   ENCOUNTER: 'encounter',
+  SUMMARY: 'summary',
   HOME: 'home',
   CONFIGURATION: 'configuration'
 } as const;
@@ -21,6 +22,7 @@ export const ROUTE_PATH = {
   SERVER: '/onboarding/server',
   HSLOC: '/onboarding/hsloc',
   ENCOUNTER: '/onboarding/encounter',
+  SUMMARY: '/onboarding/summary',
   HOME: '/home',
   CONFIGURATION: '/configuration'
 } as const;
