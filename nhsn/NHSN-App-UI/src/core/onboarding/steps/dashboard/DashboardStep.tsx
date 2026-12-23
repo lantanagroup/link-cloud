@@ -6,7 +6,6 @@ import {useHelp} from '../../../help';
 import type {StepCardTask, TaskStatus} from '../../../fields';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {routeForTask} from '../../../routing/routes';
-import {useRouter} from '../../../routing/RouterProvider';
 import {
   ALERT_TONE,
   EXPERT_ICON,
@@ -20,13 +19,15 @@ import {
 import {OnboardingHeader} from '../../header/OnboardingHeader';
 import {recheckReasons, taskProgressOf} from '../../taskProgress';
 import {useOnboardingTasks} from '../../useOnboardingTasks';
-import {LEARN_TOPIC, LEGEND_STATUSES, STATUS_LABEL_KEY} from './constants';
+import {useOpenTask} from '../../useOpenTask';
+import {DASHBOARD_STEPS, TASK_IDS, isStartedStatus, isStepLocked, isTaskId, nextTask, taskStatus, type TaskId} from '../../taskSteps';
+import {LEARN_TOPIC, LEGEND_STATUSES, STATUS_LABEL_KEY, TASK_SUPPORT} from './constants';
+import {DashboardEhrGate} from './DashboardEhrGate';
 import {DashboardLegend} from './DashboardLegend';
 import {DashboardPacket} from './DashboardPacket';
 import {DashboardProgress} from './DashboardProgress';
 import {LearnMoreDialog} from './LearnMoreDialog';
 import type {LearnTopic} from './types';
-import {DASHBOARD_STEPS, TASK_IDS, TASK_SUPPORT, isStartedStatus, isStepLocked, isTaskId, nextTask, taskStatus, type TaskId} from './tasks';
 import {useTaskSummaries} from './useTaskSummaries';
 import './DashboardStep.css';
 
@@ -37,29 +38,21 @@ export interface DashboardStepProps {
 /** The onboarding home, on `/onboarding`: every task in its step with its state, and where to go next. */
 export function DashboardStep({user}: DashboardStepProps) {
   const {t} = useTranslation(['onboarding', 'common']);
-  const {navigate} = useRouter();
   const {notifyInfo} = useNotifications();
+  const openTask = useOpenTask();
   const help = useHelp();
   const tasks = useOnboardingTasks();
   const nextHeadingId = useId();
   const unavailableId = useId();
   const [learnTopic, setLearnTopic] = useState<LearnTopic | null>(null);
+  const [gateOpen] = useState(() => !user.vendor);
 
-  const progress = tasks.data && taskProgressOf(tasks.data, Boolean(user.vendor));
+  const progress = tasks.data && taskProgressOf(tasks.data, gateOpen || Boolean(user.vendor));
   const rechecks = recheckReasons(tasks.data);
   const summaries = useTaskSummaries(progress);
   const reportStatusRoute = routeForTask(TASK_KEY.STATUS);
   const taskName = (task: TaskId) => t(`dashboard.tasks.${task}`);
   const expert = (kind: SupportKind) => ({id: kind, icon: EXPERT_ICON[kind], label: t(`dashboard.experts.${kind}`)});
-
-  const openTask = (task: TaskId) => {
-    const route = routeForTask(task);
-    if (route) {
-      void navigate({to: {id: route}});
-    } else {
-      notifyInfo(t('dashboard.notAvailableYet'));
-    }
-  };
 
   const taskNote = (task: TaskId, status: TaskStatus) => {
     if (status === TASK_STATUS.LOCKED) {
@@ -94,7 +87,7 @@ export function DashboardStep({user}: DashboardStepProps) {
     status,
     description: stepLocked ? undefined : taskNote(task, status),
     support: TASK_SUPPORT[task].map(expert),
-    next: task === next
+    next: !gateOpen && task === next
   });
 
   const renderProgress = () => {
@@ -126,7 +119,7 @@ export function DashboardStep({user}: DashboardStepProps) {
     const allComplete = progress.completed.size === TASK_IDS.length;
     return (
       <>
-        {next && (
+        {next && !gateOpen && (
           <section className="nhsn-link__dashboard-next" aria-labelledby={nextHeadingId}>
             <h2 id={nextHeadingId} className="nhsn-link__dashboard-next-heading">
               {t('dashboard.nextHeading')}
@@ -173,6 +166,7 @@ export function DashboardStep({user}: DashboardStepProps) {
                 locked={locked}
                 lockedReason={t(`dashboard.lockedReason.${def.step}`)}
                 ordered={def.ordered}
+                readOnly={gateOpen}
                 tasks={def.tasks.map((task, index) => cardTask(task, statuses[index], next, locked))}
                 onTaskSelect={id => isTaskId(id) && openTask(id)}
                 onLockedTaskSelect={id => isTaskId(id) && notifyInfo(t(`dashboard.requires.${id}`))}
@@ -191,8 +185,9 @@ export function DashboardStep({user}: DashboardStepProps) {
         <PageHeader
           title={t('dashboard.title')}
           description={t('dashboard.intro')}
-          aside={progress && <DashboardProgress complete={progress.completed.size} statuses={TASK_IDS.map(id => ({id, status: taskStatus(id, progress)}))} />}
+          aside={progress && !gateOpen && progress.completed.size > 0 && <DashboardProgress complete={progress.completed.size} statuses={TASK_IDS.map(id => ({id, status: taskStatus(id, progress)}))} />}
         />
+        {gateOpen && <DashboardEhrGate vendor={user.vendor} />}
         {renderProgress()}
         <DashboardLegend
           expertsLabel={t('dashboard.supportLegend')}

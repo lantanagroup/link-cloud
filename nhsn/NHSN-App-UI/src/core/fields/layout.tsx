@@ -124,6 +124,7 @@ export interface GroupFrameProps {
   id: string;
   /** Already translated. Names the group. */
   legend: string;
+  legendHidden?: boolean;
   required: boolean;
   optional?: string;
   /** A Tooltip shown beside the legend. */
@@ -135,7 +136,7 @@ export interface GroupFrameProps {
 }
 
 /** A fieldset and legend around a set of options (radios, chips), with the same hint and message as `FieldFrame`. */
-export function GroupFrame({id, legend, required, optional, info, hint, error, note, children}: GroupFrameProps) {
+export function GroupFrame({id, legend, legendHidden = false, required, optional, info, hint, error, note, children}: GroupFrameProps) {
   const hintId = `${id}${FIELD_ID_SUFFIX.HINT}`;
   const messageId = `${id}${FIELD_ID_SUFFIX.MESSAGE}`;
   const message = error ? {tone: null, text: error} : note;
@@ -145,7 +146,7 @@ export function GroupFrame({id, legend, required, optional, info, hint, error, n
       className="nhsn-link__ds-field"
       aria-invalid={Boolean(error) || undefined}
       aria-describedby={describedBy(Boolean(hint) && hintId, Boolean(message) && messageId)}>
-      <legend className="nhsn-link__ds-field-label-row">
+      <legend className={legendHidden ? 'nhsn-link__visually-hidden' : 'nhsn-link__ds-field-label-row'}>
         <span className="nhsn-link__ds-field-label">
           {legend}
           {required && <RequiredMark />}

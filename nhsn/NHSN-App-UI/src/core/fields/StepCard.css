@@ -1,0 +1,5 @@
+.nhsn-link .nhsn-link__ds-step-card-label {
+  font: 600 var(--fs-md) / var(--lh-md) var(--nhsn-font);
+  color: var(--nhsn-ink);
+  cursor: default;
+}

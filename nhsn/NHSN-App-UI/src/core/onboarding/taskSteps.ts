@@ -1,5 +1,5 @@
-import type {TaskStatus} from '../../../fields';
-import {SUPPORT_KIND, TASK_KEY, TASK_STATUS, type SupportKind} from '../../../shared/appConstants';
+import type {TaskStatus} from '../fields';
+import {TASK_KEY, TASK_STATUS} from '../shared/appConstants';
 
 export const TASK_IDS = [
   TASK_KEY.FACILITY,
@@ -31,18 +31,6 @@ export const DASHBOARD_STEPS: DashboardStepDef[] = [
   {step: 2, ordered: false, tasks: [TASK_KEY.HSLOC, TASK_KEY.ENCOUNTER, TASK_KEY.POI, TASK_KEY.IDENTITY, TASK_KEY.MRN]},
   {step: 3, ordered: true, tasks: [TASK_KEY.TEST, TASK_KEY.STATUS]}
 ];
-
-export const TASK_SUPPORT: Record<TaskId, SupportKind[]> = {
-  facility: [],
-  server: [SUPPORT_KIND.IT],
-  hsloc: [SUPPORT_KIND.MAPPING],
-  encounter: [SUPPORT_KIND.MAPPING],
-  poi: [SUPPORT_KIND.IT],
-  identity: [SUPPORT_KIND.IT],
-  mrn: [SUPPORT_KIND.IT, SUPPORT_KIND.MAPPING],
-  test: [SUPPORT_KIND.CLINICAL],
-  status: [SUPPORT_KIND.CLINICAL]
-};
 
 export interface TaskProgress {
   ehrSelected: boolean;

@@ -144,7 +144,7 @@ nothing). It contains:
 - **API layer**: `core/api/*` (`ApiClient`, `BffApiClient`, `contracts`, `http`, `referenceCache`).
 - **Design-system components**: `core/fields/*` (the design-system components plus `layout.tsx` and `fieldProps.ts`).
 - **Routing**: `core/routing/*` (routes, guards, history, host bridge, `RouterProvider`), with tests.
-- **Task foundation**: `core/onboarding/tasks/*`, `taskProgress.ts`, `steps/dashboard/tasks.ts`, with tests.
+- **Task foundation**: `core/onboarding/tasks/*`, `taskProgress.ts`, `taskSteps.ts`, with tests.
 - **Localization**: `core/localization/*` and bundled en-US JSON.
 - **Shell**: `shell/auth/*`, `shell/mocks/*`, `shell/localization/*`.
 
@@ -262,7 +262,7 @@ Complete values are written to Link and the task becomes *Complete* in the same 
 
 ### 5.4 Task status for display ✅
 
-`steps/dashboard/tasks.ts` and `taskProgress.ts` turn the BFF's `OnboardingTaskState[]` into the
+`taskSteps.ts` and `taskProgress.ts` turn the BFF's `OnboardingTaskState[]` into the
 design's statuses (`na` · `ready` · `progress` · `attention` · `complete`):
 
 - Step 1 is ordered: Facility (needs an EHR vendor), then Server.

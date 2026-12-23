@@ -1,7 +1,7 @@
 import type {OnboardingTaskKey, OnboardingTaskState, TaskDisplayStatus} from '../api/contracts';
 import type {TaskStatus} from '../fields';
 import {STEP_ID, TASK_DISPLAY_STATUS, TASK_KEY} from '../shared/appConstants';
-import {taskStatus, type TaskId, type TaskProgress} from './steps/dashboard/tasks';
+import {taskStatus, type TaskId, type TaskProgress} from './taskSteps';
 import type {StepId} from './types';
 
 const TASK_ID_BY_KEY: Record<OnboardingTaskKey, TaskId> = {

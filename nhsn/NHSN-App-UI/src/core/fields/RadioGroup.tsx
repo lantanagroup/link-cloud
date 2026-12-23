@@ -1,19 +1,24 @@
 import {useId} from 'react';
 import type {ReactNode} from 'react';
 import {RadioButton} from '@progress/kendo-react-inputs';
+import './RadioGroup.css';
+import {Icon} from './Icon';
+import type {IconName} from './icons';
 import {GroupFrame} from './layout';
 import type {FieldNote, Option, RadioGroupVariant} from '../shared/appConstants';
-import {RADIO_GROUP_VARIANT, FIELD_ID_SUFFIX, ID_SEPARATOR, RADIO_GROUP_VARIANT_CLASS} from '../shared/appConstants';
+import {RADIO_CARD_ICON_SIZE, RADIO_GROUP_VARIANT, FIELD_ID_SUFFIX, ID_SEPARATOR, RADIO_GROUP_VARIANT_CLASS} from '../shared/appConstants';
 
 export interface RadioOption extends Option {
   /** Already translated. A second line, shown on `cards` only. */
   description?: string;
+  icon?: IconName;
   disabled?: boolean;
 }
 
 export interface RadioGroupProps {
   /** Already translated. The question, which names the group. */
   legend: string;
+  legendHidden?: boolean;
   options: RadioOption[];
   /** `null` while unanswered; there is no default answer. */
   value: string | null;
@@ -33,6 +38,7 @@ export interface RadioGroupProps {
 /** The design's single choice (Yes / No, option cards), as native radios on the Kendo RadioButton. Arrow keys move between options. */
 export function RadioGroup({
   legend,
+  legendHidden,
   options,
   value,
   onChange,
@@ -47,13 +53,20 @@ export function RadioGroup({
   const id = useId();
 
   return (
-    <GroupFrame id={id} legend={legend} required={required} info={info} hint={hint} error={error} note={note}>
+    <GroupFrame id={id} legend={legend} legendHidden={legendHidden} required={required} info={info} hint={hint} error={error} note={note}>
       <div className={`nhsn-link__ds-radio-group ${RADIO_GROUP_VARIANT_CLASS[variant]}${error ? ' nhsn-link__ds-radio-group--error' : ''}`}>
         {options.map((option, index) => {
           const optionId = `${id}${ID_SEPARATOR}${index}`;
-          const showDescription = variant === RADIO_GROUP_VARIANT.CARDS && Boolean(option.description);
+          const cards = variant === RADIO_GROUP_VARIANT.CARDS;
+          const showDescription = cards && Boolean(option.description);
+          const icon = cards ? option.icon : undefined;
           return (
-            <div key={option.value} className="nhsn-link__ds-radio-option">
+            <div key={option.value} className={icon ? 'nhsn-link__ds-radio-option nhsn-link__ds-radio-option--icon' : 'nhsn-link__ds-radio-option'}>
+              {icon && (
+                <span className="nhsn-link__ds-radio-icon" aria-hidden="true">
+                  <Icon name={icon} size={RADIO_CARD_ICON_SIZE} />
+                </span>
+              )}
               <RadioButton
                 id={optionId}
                 name={id}
