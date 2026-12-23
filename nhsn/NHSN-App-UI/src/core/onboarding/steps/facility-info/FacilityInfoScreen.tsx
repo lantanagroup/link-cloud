@@ -6,7 +6,7 @@ import type {FacilityTaskValues, OnboardingTaskState, ReportingPlan, UserInfoRes
 import {LuArrowLeft, LuBuilding2, LuCheck, LuCircleHelp, LuInfo, LuPencil, LuRefreshCw} from 'react-icons/lu';
 import {Accordion, Alert, Badge, Button, Dialog, Drawer, InfoTip, Link, Select, StepActions} from '../../../fields';
 import {useNotifications} from '../../../notifications/NotificationProvider';
-import {ROUTE_ID} from '../../../routing/constants';
+import {NAVIGATION_OUTCOME, ROUTE_ID} from '../../../routing/constants';
 import type {HelpTab} from '../../../shared/types';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
 import {
@@ -23,8 +23,9 @@ import {hasFormatErrors, isCheckComplete} from '../../tasks/taskCheck';
 import {TaskPage} from '../../tasks/TaskPage';
 import {useTaskForm} from '../../tasks/useTaskForm';
 import {FACILITY_FIELD} from './validate';
+import {BlockedTaskList} from './BlockedTaskList';
 import {ExpertsDialog} from './ExpertsDialog';
-import {FACILITY_BLOCKED_TASKS, FACILITY_STATUS, FACILITY_STATUS_BADGE} from './facilityInfo.constants';
+import {buildSamplePlan, FACILITY_STATUS, FACILITY_STATUS_BADGE, isSamplePlanEnabled} from './facilityInfo.constants';
 import type {FacilityStatus} from './facilityInfo.constants';
 import {SaveChangesDialog} from './SaveChangesDialog';
 import {ReportingPlanTable} from './ReportingPlanTable';
@@ -37,8 +38,15 @@ type ExitDestination = typeof ROUTE_ID.DASHBOARD | typeof ROUTE_ID.SERVER;
 /** Facility Details (Step 1, task 1): the facility's time zone and the DMRP acknowledgement. */
 export function FacilityInfoScreen({user}: {user: UserInfoResponse}) {
   const api = useApiClient();
-  const timezones = useQuery({queryKey: [QUERY_KEYS.TIMEZONES], queryFn: () => api.getTimezones(), staleTime: Infinity});
-  const plan = useQuery({queryKey: [QUERY_KEYS.REPORTING_PLAN], queryFn: () => api.getReportingPlan()});
+  const timezones = useQuery({
+    queryKey: [QUERY_KEYS.TIMEZONES],
+    queryFn: () => api.getTimezones(),
+    staleTime: Infinity
+  });
+  const plan = useQuery({
+    queryKey: [QUERY_KEYS.REPORTING_PLAN],
+    queryFn: () => api.getReportingPlan()
+  });
 
   return (
     <TaskPage task={TASK}>
@@ -63,7 +71,12 @@ interface FacilityInfoFormProps {
   rowVersion: string | null;
   timezones: ReadonlyArray<{id: string; displayName: string}> | undefined;
   timezonesFailed: boolean;
-  plan: {data?: ReportingPlan; isPending: boolean; isError: boolean; refetch: () => unknown};
+  plan: {
+    data?: ReportingPlan;
+    isPending: boolean;
+    isError: boolean;
+    refetch: () => unknown;
+  };
   onReload: () => void;
 }
 
@@ -71,7 +84,7 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
   const {t} = useTranslation(['onboarding', 'common']);
   const api = useApiClient();
   const queryClient = useQueryClient();
-  const {navigate} = useRouter();
+  const {navigate, navigating} = useRouter();
   const {notifySuccess} = useNotifications();
   const [helpOpen, setHelpOpen] = useState(false);
   const remainId = useId();
@@ -86,7 +99,10 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
   // When the plan was approved on this page; the BFF keeps only the yes/no, so a reload has no time.
   const [approvedAt, setApprovedAt] = useState<Date | null>(null);
 
-  const tasks = useQuery({queryKey: ONBOARDING_TASKS_QUERY_KEY, queryFn: () => api.getOnboardingTasks()});
+  const tasks = useQuery({
+    queryKey: ONBOARDING_TASKS_QUERY_KEY,
+    queryFn: () => api.getOnboardingTasks()
+  });
   const savedStatus = tasks.data?.find(state => state.key === TASK)?.status;
 
   const form = useTaskForm({
@@ -117,20 +133,23 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
     preselected.current = true;
     const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (timezones.some(zone => zone.id === detected)) {
-      form.update(FACILITY_FIELD.timeZone, values => ({...values, timeZone: detected}));
+      form.update(FACILITY_FIELD.timeZone, values => ({
+        ...values,
+        timeZone: detected
+      }));
     }
   }, [timezones, form.values.timeZone, form.update]);
 
   const timeZone = form.field(FACILITY_FIELD.timeZone);
   const acknowledged = form.values.reportingPlanAcknowledged === true;
-  const editing =
-    Boolean(baseline) &&
-    ((form.values.timeZone ?? null) !== (baseline?.timeZone ?? null) || acknowledged !== (baseline?.reportingPlanAcknowledged === true));
-  const planRows = plan.data?.rows ?? [];
-  const planShown = planRows.length > 0;
+  const editing = Boolean(baseline) && (form.values.timeZone ?? null) !== (baseline?.timeZone ?? null);
+  // TEMPORARY, development builds only: a facility with no reporting plan sees a sample one, so onboarding can go on.
+  const planIsSample = isSamplePlanEnabled() && !plan.isPending && !plan.isError && (plan.data?.rows.length ?? 0) === 0;
+  const shownPlan = planIsSample ? buildSamplePlan(new Date()) : plan.data;
+  const planShown = (shownPlan?.rows.length ?? 0) > 0;
   const stuck = kind === AUTOSAVE_STATUS.conflict || kind === AUTOSAVE_STATUS.blocked;
   // Leaving saves first, so Next only needs the form to be complete, not the BFF to have said so yet.
-  const canContinue = isCheckComplete(form.check) && acknowledged;
+  const canContinue = isCheckComplete(form.check);
   const missingFields = form.check.missing;
   const errorCount = Object.keys(form.check.errors).length + (form.hasBlockingErrors && !hasFormatErrors(form.check) ? 1 : 0);
   const itemsLeft = missingFields.length + errorCount;
@@ -143,25 +162,19 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
         : form.values.timeZone || acknowledged || savedStatus === 'InProgress'
           ? FACILITY_STATUS.PROGRESS
           : FACILITY_STATUS.READY;
-  const remainingNote =
-    itemsLeft === 1 && missingFields.length === 1 ? t(`facilityDetails.remaining.${missingFields[0]}`) : undefined;
+  const remainingNote = itemsLeft === 1 && missingFields.length === 1 ? t(`facilityDetails.remaining.${missingFields[0]}`) : undefined;
   const showMe = () => {
     missingFields.forEach(path => form.touch(path));
-    const first = missingFields[0];
-    const target =
-      first === FACILITY_FIELD.reportingPlanAcknowledged
-        ? form.rootRef.current?.querySelector<HTMLElement>('.nhsn-link__facility-actions button')
-        : document.getElementById(timeZone.id);
-    target?.focus();
+    document.getElementById(timeZone.id)?.focus();
   };
   const setAcknowledged = (value: boolean) => {
     setApprovedAt(value ? new Date() : null);
-    form.update(FACILITY_FIELD.reportingPlanAcknowledged, values => ({...values, reportingPlanAcknowledged: value}));
+    form.update(FACILITY_FIELD.reportingPlanAcknowledged, values => ({
+      ...values,
+      reportingPlanAcknowledged: value
+    }));
   };
 
-  const blockedTaskNotes = FACILITY_BLOCKED_TASKS.map(task =>
-    t('facilityDetails.editing.blockedItem', {name: t(`dashboard.tasks.${task}`)})
-  );
   const goTo = (id: ExitDestination) => void navigate({to: {id}});
   const requestLeave = (id: ExitDestination) => (editing ? setLeaveTarget(id) : goTo(id));
 
@@ -171,10 +184,8 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
     }
     form.update(FACILITY_FIELD.timeZone, values => ({
       ...values,
-      timeZone: baseline.timeZone,
-      reportingPlanAcknowledged: baseline.reportingPlanAcknowledged
+      timeZone: baseline.timeZone
     }));
-    setApprovedAt(null);
   };
   const undoEdits = () => {
     restoreBaseline();
@@ -186,14 +197,18 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
     setLeaveTarget(null);
     notifySuccess(t('facilityDetails.editing.discarded'));
   };
-  const saveAndLeave = () => {
+  const saveAndLeave = async () => {
     const target = leaveTarget;
+    if (!target) {
+      return;
+    }
+    const outcome = await navigate({to: {id: target}});
     setLeaveTarget(null);
-    notifySuccess(
-      t(canContinue ? 'facilityDetails.editing.saved' : 'facilityDetails.editing.savedIncomplete', {task: t('dashboard.tasks.facility')})
-    );
-    if (target) {
-      goTo(target);
+    if (outcome === NAVIGATION_OUTCOME.COMMITTED) {
+      setBaseline(canContinue ? form.values : null);
+      notifySuccess(
+        t(canContinue ? 'facilityDetails.editing.saved' : 'facilityDetails.editing.savedIncomplete', {task: t('dashboard.tasks.facility')})
+      );
     }
   };
   // Leaves once the restored values are in the form, so the leave guard saves them and not the edit.
@@ -217,7 +232,9 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
             <Badge
               tone={FACILITY_STATUS_BADGE[status].tone}
               icon={FACILITY_STATUS_BADGE[status].icon}
-              label={t(FACILITY_STATUS_BADGE[status].labelKey, {count: errorCount})}
+              label={t(FACILITY_STATUS_BADGE[status].labelKey, {
+                count: errorCount
+              })}
             />
           </div>
           <p className="nhsn-link__facility-muted">{t('facilityDetails.subtitle')}</p>
@@ -253,7 +270,7 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
         </div>
 
         {stuck && (
-          <Alert tone="warning" title={t(AUTOSAVE_STATUS_LABEL_KEYS[kind])}>
+          <Alert maxWidth="100%" tone="warning" title={t(AUTOSAVE_STATUS_LABEL_KEYS[kind])}>
             {kind === AUTOSAVE_STATUS.conflict && (
               <Button label={t('tasks.autosave.reload')} variant={BUTTON_VARIANT.OUTLINE} iconRight={null} onClick={onReload} />
             )}
@@ -261,28 +278,39 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
         )}
         {form.showSummary && !stuck && (
           <div data-task-summary tabIndex={-1}>
-            <Alert tone="danger" title={t(AUTOSAVE_STATUS_LABEL_KEYS.invalid)} />
+            <Alert maxWidth="100%" tone="danger" title={t(AUTOSAVE_STATUS_LABEL_KEYS.invalid)} />
           </div>
         )}
 
         {editing && (
-          <Alert
-            tone="warning"
-            icon={LuPencil}
-            title={t('facilityDetails.editing.title')}
-            body={`${t('facilityDetails.editing.body')} ${
-              canContinue ? t('facilityDetails.editing.noImpact') : t('facilityDetails.editing.incomplete', {count: itemsLeft})
-            }`}
-            items={canContinue ? [] : blockedTaskNotes}>
-            <Button
-              label={t('facilityDetails.editing.undo')}
-              variant={BUTTON_VARIANT.OUTLINE}
-              size={BUTTON_SIZE.SM}
-              iconLeft={LuRefreshCw}
-              iconRight={null}
-              onClick={undoEdits}
-            />
-          </Alert>
+          <div className="nhsn-link__facility-editbn">
+            <Alert
+              maxWidth="100%"
+              tone="warning"
+              icon={LuPencil}
+              title={t('facilityDetails.editing.title')}
+              body={
+                <>
+                  <span className="nhsn-link__facility-editbn-text">{t('facilityDetails.editing.body')}</span>
+                  <b className="nhsn-link__facility-editbn-lead">
+                    {canContinue
+                      ? t('facilityDetails.editing.noImpact')
+                      : `${t('facilityDetails.editing.incomplete', {count: itemsLeft})} ${t('facilityDetails.editing.locked')}`}
+                  </b>
+                  {!canContinue && <BlockedTaskList />}
+                </>
+              }
+            >
+              <Button
+                label={t('facilityDetails.editing.undo')}
+                variant={BUTTON_VARIANT.OUTLINE}
+                size={BUTTON_SIZE.SM}
+                iconLeft={LuRefreshCw}
+                iconRight={null}
+                onClick={undoEdits}
+              />
+            </Alert>
+          </div>
         )}
 
         <section className="nhsn-link__facility-section">
@@ -301,7 +329,10 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
             id={timeZone.id}
             label={t('facilityDetails.timeZoneLabel')}
             placeholder={t('facility.timeZone.placeholder')}
-            options={(timezones ?? []).map(zone => ({value: zone.id, label: zone.displayName}))}
+            options={(timezones ?? []).map(zone => ({
+              value: zone.id,
+              label: zone.displayName
+            }))}
             value={timeZone.value ?? ''}
             onChange={timeZone.onCommit}
             onBlur={timeZone.onBlur}
@@ -321,14 +352,22 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
           </header>
 
           {plan.isError && (
-            <Alert tone="warning" title={t('facility.dmrp.unavailableTitle')}>
-              <Button label={t('facility.dmrp.retry')} variant={BUTTON_VARIANT.OUTLINE} iconRight={null} onClick={() => void plan.refetch()} />
+            <Alert maxWidth="100%" tone="warning" title={t('facility.dmrp.unavailableTitle')}>
+              <Button
+                label={t('facility.dmrp.retry')}
+                variant={BUTTON_VARIANT.OUTLINE}
+                iconRight={null}
+                onClick={() => void plan.refetch()}
+              />
             </Alert>
           )}
-          {!plan.isPending && !plan.isError && !planShown && (
-            <Alert tone="info" title={t('facility.dmrp.unavailableTitle')} body={t('facility.dmrp.unavailableBody')} />
+          {planIsSample && (
+            <Alert maxWidth="100%" tone="info" title={t('facility.dmrp.previewTitle')} body={t('facility.dmrp.previewBody')} />
           )}
-          {plan.data && planShown && <ReportingPlanTable plan={plan.data} />}
+          {!planIsSample && !plan.isPending && !plan.isError && !planShown && (
+            <Alert maxWidth="100%" tone="info" title={t('facility.dmrp.unavailableTitle')} body={t('facility.dmrp.unavailableBody')} />
+          )}
+          {shownPlan && planShown && <ReportingPlanTable plan={shownPlan} />}
 
           {acknowledged ? (
             <div className="nhsn-link__facility-approved" role="status">
@@ -377,6 +416,7 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
             variant={BUTTON_VARIANT.OUTLINE}
             iconLeft={LuArrowLeft}
             iconRight={null}
+            disabled={navigating}
             onClick={() => requestLeave(ROUTE_ID.DASHBOARD)}
           />
           <span className="nhsn-link__facility-grow" />
@@ -401,16 +441,17 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
               />
             </span>
           )}
-          <Button label={t('facility.next')} disabled={!canContinue} onClick={() => requestLeave(ROUTE_ID.SERVER)} />
+          <Button label={t('facility.next')} disabled={!canContinue || navigating} onClick={() => requestLeave(ROUTE_ID.SERVER)} />
         </StepActions>
       </main>
 
       <SaveChangesDialog
         open={leaveTarget !== null}
         complete={canContinue}
+        busy={navigating}
         onKeepEditing={() => setLeaveTarget(null)}
         onDiscard={discardAndLeave}
-        onSave={saveAndLeave}
+        onSave={() => void saveAndLeave()}
       />
       <ExpertsDialog
         open={expertsOpen}
@@ -425,7 +466,8 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
         title={t('help.region')}
         closeLabel={t('common:actions.close')}
         placement={DIALOG_PLACEMENT.SIDE}
-        onClose={() => setGeneralHelpOpen(false)}>
+        onClose={() => setGeneralHelpOpen(false)}
+      >
         <Drawer
           inline
           height="100%"
@@ -433,12 +475,18 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
           tabs={helpTabs}
           activeTab={helpTabs[HELP_TABS.indexOf(helpTab)]}
           onTabChange={tab => setHelpTab(HELP_TABS[helpTabs.indexOf(tab)] ?? 'faqs')}
-          faqs={helpFaqs}>
+          faqs={helpFaqs}
+        >
           {helpTab !== 'faqs' && <p>{t('help.comingSoon')}</p>}
         </Drawer>
       </Dialog>
 
-      <Dialog open={helpOpen} title={t('facilityDetails.helpTitle')} closeLabel={t('common:actions.close')} onClose={() => setHelpOpen(false)}>
+      <Dialog
+        open={helpOpen}
+        title={t('facilityDetails.helpTitle')}
+        closeLabel={t('common:actions.close')}
+        onClose={() => setHelpOpen(false)}
+      >
         <p>{t('facilityDetails.helpBody1')}</p>
         <p>{t('facilityDetails.helpBody2')}</p>
       </Dialog>

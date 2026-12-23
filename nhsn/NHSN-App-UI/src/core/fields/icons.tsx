@@ -92,7 +92,7 @@ export const icons = {
     body: (
       <>
         <circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
-        <path d="M8 1a7 7 0 0 1 0 14z" fill={`var(${ICON_FILL_VAR}, ${ICON_FILL_DEFAULT})`} />
+        <path d="M8 2a6 6 0 0 1 0 12z" fill={`var(${ICON_FILL_VAR}, ${ICON_FILL_DEFAULT})`} />
       </>
     )
   }

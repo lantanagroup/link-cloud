@@ -154,6 +154,13 @@
   font: 600 20px/28px var(--nhsn-font, inherit);
 }
 
+.nhsn-link__facility-plan-caption {
+  margin: 0 0 8px;
+  color: #5c5f73;
+  font-size: 14px;
+  line-height: 21px;
+}
+
 .nhsn-link__facility-card {
   display: flex;
   align-items: flex-start;
@@ -163,15 +170,103 @@
   background: #f3f5f8;
 }
 
+.nhsn-link__facility-card-text {
+  display: flex;
+  flex-direction: column;
+}
+
 .nhsn-link__facility-card-icon {
   flex: none;
   margin-top: 3px;
   color: #4b535c;
 }
 
-.nhsn-link__facility-card-text {
+.nhsn-link__facility .k-label {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.nhsn-link__facility .k-label svg {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 2px;
+}
+
+.nhsn-link__facility .nhsn-link__ds-alert.message-container.message-container--inline > .message-container__content {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.nhsn-link__facility .nhsn-link__ds-alert-icon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.nhsn-link__facility .nhsn-link__ds-alert-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.nhsn-link__facility .nhsn-link__ds-alert-title {
+  font-weight: 600;
+}
+
+.nhsn-link__facility-editbn .nhsn-link__ds-alert {
+  border: 1px solid #f4a37c;
+}
+
+.nhsn-link__facility-editbn .nhsn-link__ds-alert-icon {
+  color: #7a4a00;
+}
+
+.nhsn-link__facility-editbn-text {
+  display: block;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.nhsn-link__facility-editbn-lead {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.nhsn-link__facility-implist {
   display: flex;
   flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nhsn-link__facility-implist li {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.nhsn-link__facility-imptag {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #e4e7eb;
+  color: #4b535c;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: 0.02em;
+  text-align: center;
 }
 
 .nhsn-link__facility-actions {
@@ -247,6 +342,17 @@
 
 .nhsn-link__facility .k-grid tbody tr:has(.nhsn-link__facility-plan-first) > td {
   border-top: 1px solid #dce0e5;
+}
+
+@media (max-width: 640px) {
+  .nhsn-link__facility-implist li {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  .nhsn-link__facility-imptag {
+    justify-self: start;
+  }
 }
 
 @media (max-width: 960px) {

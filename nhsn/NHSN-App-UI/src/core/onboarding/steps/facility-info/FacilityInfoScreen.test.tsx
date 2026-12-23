@@ -42,6 +42,11 @@ const PLAN: ReportingPlan = {
   ]
 };
 
+async function changeTimeZone(name: RegExp) {
+  await userEvent.click((await screen.findAllByRole('combobox'))[0]);
+  await userEvent.click(await screen.findByRole('option', {name}));
+}
+
 function renderScreen(plan: ReportingPlan, completed = false) {
   const client = new MockApiClient();
   vi.spyOn(client, 'getReportingPlan').mockResolvedValue(plan);
@@ -50,10 +55,11 @@ function renderScreen(plan: ReportingPlan, completed = false) {
     vi.spyOn(client, 'getOnboardingTask').mockResolvedValue({
       key: 'Facility',
       status: 'Complete',
-      rowVersion: 'v1',
+      rowVersion: null,
       values: {timeZone: 'America/New_York', reportingPlanAcknowledged: true},
       evidence: {}
     });
+    vi.spyOn(client, 'saveOnboardingTask').mockResolvedValue({rowVersion: 'v2', tasks: [{key: 'Facility', status: 'InProgress'}]});
   }
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   render(
@@ -74,7 +80,10 @@ describe('FacilityInfoScreen', () => {
     i18n.addResourceBundle('en-US', 'onboarding', bundledOnboarding, true, true);
     i18n.addResourceBundle('en-US', 'common', bundledCommon, true, true);
   });
-  beforeEach(() => window.localStorage.clear());
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
 
   it('lays the screen out as the design does, with only what the design shows', async () => {
     renderScreen(PLAN);
@@ -82,6 +91,7 @@ describe('FacilityInfoScreen', () => {
     expect(await screen.findByRole('heading', {name: 'Facility Details', level: 1})).toBeTruthy();
     expect(screen.getByText('Confirm your facility and the time zone NHSN uses for it.')).toBeTruthy();
     expect(screen.getByText('XYZ Facility')).toBeTruthy();
+    expect(screen.getByText('Digital Measure Reporting Plan, next 6 months')).toBeTruthy();
     expect(screen.getByRole('heading', {name: 'Facility'})).toBeTruthy();
     expect(screen.getByRole('heading', {name: 'Your reporting plan'})).toBeTruthy();
     expect(screen.queryByText('Recommended support')).toBeNull();
@@ -154,11 +164,11 @@ describe('FacilityInfoScreen', () => {
 
   it('warns that a completed task is being edited, lists what locks, and undoes the edit', async () => {
     renderScreen(PLAN, true);
-    await userEvent.click(await screen.findByRole('button', {name: 'Withdraw approval'}));
+    await screen.findByText('Task complete');
+    await changeTimeZone(/America\/Chicago/);
 
     expect(await screen.findByText('You’re editing a completed task')).toBeTruthy();
-    expect(screen.getByText(/isn’t complete \(1 required item left\)/)).toBeTruthy();
-    expect(screen.getByText(/Blocked: Set Up Server Connection/)).toBeTruthy();
+    expect(screen.getByText(/No other task is affected\./)).toBeTruthy();
     expect(document.querySelector('.nhsn-link__ds-badge')!.textContent).toBe('Editing');
 
     await userEvent.click(screen.getByRole('button', {name: 'Undo my changes'}));
@@ -169,31 +179,34 @@ describe('FacilityInfoScreen', () => {
 
   it('asks to save or discard when leaving a completed task that was edited', async () => {
     renderScreen(PLAN, true);
-    await userEvent.click(await screen.findByRole('button', {name: 'Withdraw approval'}));
+    await screen.findByText('Task complete');
+    await changeTimeZone(/America\/Chicago/);
     await userEvent.click(screen.getByRole('button', {name: 'Previous'}));
 
     const dialog = await screen.findByRole('dialog', {name: 'Save changes to Facility Details?'});
     expect(within(dialog).getByText(/You changed a task that was complete/)).toBeTruthy();
-    expect(within(dialog).getByText('If you save:')).toBeTruthy();
+    expect(within(dialog).getByText('No other task is affected.')).toBeTruthy();
 
     await userEvent.click(within(dialog).getByRole('button', {name: 'Keep editing'}));
     await waitFor(() => expect(screen.queryByRole('dialog', {name: 'Save changes to Facility Details?'})).toBeNull());
     expect(screen.getByText('You’re editing a completed task')).toBeTruthy();
   });
 
-  it('saves the edit and leaves, saying the task is not complete', async () => {
+  it('saves the edit and leaves, saying it was saved', async () => {
     renderScreen(PLAN, true);
-    await userEvent.click(await screen.findByRole('button', {name: 'Withdraw approval'}));
+    await screen.findByText('Task complete');
+    await changeTimeZone(/America\/Chicago/);
     await userEvent.click(screen.getByRole('button', {name: 'Previous'}));
     await userEvent.click(await screen.findByRole('button', {name: 'Save changes'}));
 
-    expect(await screen.findByText('Facility Details saved, but it isn’t complete.')).toBeTruthy();
+    expect(await screen.findByText('Facility Details saved.')).toBeTruthy();
     await waitFor(() => expect(screen.queryByRole('dialog', {name: 'Save changes to Facility Details?'})).toBeNull());
   });
 
   it('discards the edit and leaves', async () => {
     renderScreen(PLAN, true);
-    await userEvent.click(await screen.findByRole('button', {name: 'Withdraw approval'}));
+    await screen.findByText('Task complete');
+    await changeTimeZone(/America\/Chicago/);
     await userEvent.click(screen.getByRole('button', {name: 'Previous'}));
     await userEvent.click(await screen.findByRole('button', {name: 'Discard changes'}));
 
@@ -224,10 +237,19 @@ describe('FacilityInfoScreen', () => {
     expect(document.activeElement).not.toBe(document.body);
   });
 
-  it('says the plan is not available, and keeps the acknowledgement locked, when there are no rows', async () => {
+  it('says the plan is not available, and locks the approval, in a production build', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
     renderScreen({rows: []});
     expect(await screen.findByText('Your reporting plan isn’t available yet')).toBeTruthy();
     expect((screen.getByRole('button', {name: 'Approve reporting plan'}) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole('grid')).toBeNull();
+    vi.unstubAllEnvs();
+  });
+
+  it('shows a sample plan, which can be approved, when the BFF returns no rows', async () => {
+    renderScreen({rows: []});
+    expect(await screen.findByText('Preview of your reporting plan')).toBeTruthy();
+    expect(await screen.findByRole('grid')).toBeTruthy();
+    expect((screen.getByRole('button', {name: 'Approve reporting plan'}) as HTMLButtonElement).disabled).toBe(false);
   });
 });

@@ -30,6 +30,7 @@ export function TaskPage<K extends AutoSavedTaskKey>({task, children}: TaskPageP
   const query = useQuery({
     queryKey: onboardingTaskQueryKey(task),
     queryFn: () => api.getOnboardingTask(task),
+    gcTime: 0,
     refetchOnWindowFocus: false
   });
 
