@@ -5,7 +5,7 @@ import {
   LuUser
 } from 'react-icons/lu';
 import type {IconType} from 'react-icons';
-import type {AutoSavedTaskKey, OnboardingTaskKey, ReportingFrequency} from '../api/contracts';
+import type {AutoSavedTaskKey, OnboardingTaskKey, ReportingFrequency, TaskDisplayStatus} from '../api/contracts';
 import type {IconName} from '../fields/icons';
 import type {NotificationVariant} from '../notifications/NotificationProvider';
 
@@ -226,10 +226,21 @@ export const STEP_TAB = {
   MAPPING: 2
 } as const;
 
-/** The design's five task states, shared by Chip, StepCard and TaskRail. */
+/** The BFF's task states, as the task list and each task's GET return them. */
+export const TASK_DISPLAY_STATUS = {
+  NOT_AVAILABLE: 'NotAvailable',
+  READY: 'Ready',
+  IN_PROGRESS: 'InProgress',
+  RECHECK: 'Recheck',
+  COMPLETE: 'Complete',
+  NEEDS_ATTENTION: 'NeedsAttention'
+} as const satisfies Record<string, TaskDisplayStatus>;
+
+/** The design's six task states, shared by Chip, StepCard and TaskRail. ERRORS is a started task with errors to fix. */
 export const TASK_STATUS = {
   NONE: 'none',
   PROGRESS: 'progress',
+  ERRORS: 'errors',
   DONE: 'done',
   ATTENTION: 'attention',
   LOCKED: 'locked'
@@ -294,7 +305,10 @@ export const ICON_NAME = {
   CHECK: 'check',
   CIRCLE: 'circle',
   CLOSE: 'close',
+  DOWNLOAD: 'download',
+  FILE: 'file',
   FLAG: 'flag',
+  HELP: 'help',
   INFO: 'info',
   LOADER: 'loader',
   LOCK: 'lock',
@@ -302,7 +316,8 @@ export const ICON_NAME = {
   OPEN_DRAWER: 'openDrawer',
   PANEL: 'panel',
   PLUS: 'plus',
-  SEARCH: 'search'
+  SEARCH: 'search',
+  UPLOAD: 'upload'
 } as const satisfies Record<string, IconName>;
 
 export const BUTTON_ICON_SIZE = 18;
@@ -396,12 +411,13 @@ export const STATUS_ICON_SIZE = 20;
 export const STATUS_ICON_CLASS: Record<TaskStatus, string> = {
   [TASK_STATUS.NONE]: 'nhsn-link__ds-status--none',
   [TASK_STATUS.PROGRESS]: 'nhsn-link__ds-status--progress',
+  [TASK_STATUS.ERRORS]: 'nhsn-link__ds-status--errors',
   [TASK_STATUS.DONE]: 'nhsn-link__ds-status--done',
   [TASK_STATUS.ATTENTION]: 'nhsn-link__ds-status--attention',
   [TASK_STATUS.LOCKED]: 'nhsn-link__ds-status--locked'
 };
 
-/** Each state's glyph; In progress draws a half-filled dot instead. */
+/** Each state's glyph; In progress and Errors to fix draw a half-filled dot instead. */
 export const STATUS_ICON_GLYPH: Partial<Record<TaskStatus, IconName>> = {
   [TASK_STATUS.NONE]: ICON_NAME.CIRCLE,
   [TASK_STATUS.DONE]: ICON_NAME.CHECK,
@@ -417,6 +433,9 @@ export const CHECKBOX_GROUP_TWO_COLUMN_MIN_OPTIONS = 6;
 
 export const STEP_CARD_ICON_SIZE = 14;
 
+/** An expert's glyph on a StepCard task row. */
+export const STEP_CARD_SUPPORT_ICON_SIZE = 14;
+
 export const CHIP_TONE_CLASS: Record<ChipTone, string> = {
   [CHIP_TONE.NEUTRAL]: 'nhsn-link__ds-chip--neutral',
   [CHIP_TONE.SUCCESS]: 'nhsn-link__ds-chip--success',
@@ -429,6 +448,7 @@ export const CHIP_TONE_CLASS: Record<ChipTone, string> = {
 export const TASK_STATUS_CHIP_TONE: Record<TaskStatus, ChipTone> = {
   [TASK_STATUS.NONE]: CHIP_TONE.NEUTRAL,
   [TASK_STATUS.PROGRESS]: CHIP_TONE.NEUTRAL,
+  [TASK_STATUS.ERRORS]: CHIP_TONE.DANGER,
   [TASK_STATUS.DONE]: CHIP_TONE.SUCCESS,
   [TASK_STATUS.ATTENTION]: CHIP_TONE.DANGER,
   [TASK_STATUS.LOCKED]: CHIP_TONE.LOCKED
@@ -474,6 +494,7 @@ export const DATA_TABLE_ROW_KEY = '__nhsnRowKey';
 export const TASK_RAIL_SEGMENT_CLASS: Record<TaskStatus, string> = {
   [TASK_STATUS.NONE]: 'nhsn-link__ds-task-rail-segment',
   [TASK_STATUS.PROGRESS]: 'nhsn-link__ds-task-rail-segment nhsn-link__ds-task-rail-segment--progress',
+  [TASK_STATUS.ERRORS]: 'nhsn-link__ds-task-rail-segment nhsn-link__ds-task-rail-segment--attention',
   [TASK_STATUS.DONE]: 'nhsn-link__ds-task-rail-segment nhsn-link__ds-task-rail-segment--done',
   [TASK_STATUS.ATTENTION]: 'nhsn-link__ds-task-rail-segment nhsn-link__ds-task-rail-segment--attention',
   [TASK_STATUS.LOCKED]: 'nhsn-link__ds-task-rail-segment'

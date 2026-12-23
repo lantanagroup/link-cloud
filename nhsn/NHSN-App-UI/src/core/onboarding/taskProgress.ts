@@ -1,6 +1,6 @@
 import type {OnboardingTaskKey, OnboardingTaskState, TaskDisplayStatus} from '../api/contracts';
 import type {TaskStatus} from '../fields';
-import {STEP_ID, TASK_KEY} from '../shared/appConstants';
+import {STEP_ID, TASK_DISPLAY_STATUS, TASK_KEY} from '../shared/appConstants';
 import {taskStatus, type TaskId, type TaskProgress} from './steps/dashboard/tasks';
 import type {StepId} from './types';
 
@@ -16,18 +16,29 @@ const TASK_ID_BY_KEY: Record<OnboardingTaskKey, TaskId> = {
   Status: 'status'
 };
 
+const TASK_KEY_BY_ID = Object.fromEntries(
+  Object.entries(TASK_ID_BY_KEY).map(([key, id]) => [id, key])
+) as Record<TaskId, OnboardingTaskKey>;
+
+/** The BFF's key for a Dashboard task, as the task routes take it. */
+export function taskKeyOf(task: TaskId): OnboardingTaskKey {
+  return TASK_KEY_BY_ID[task];
+}
+
 export function completedTasks(states: readonly OnboardingTaskState[] | undefined): Set<TaskId> {
-  return idsWith(states, status => status === 'Complete');
+  return idsWith(states, status => status === TASK_DISPLAY_STATUS.COMPLETE);
 }
 
 /** Saved at least once but not complete (a task reset for re-check or needing attention counts as started). */
 export function startedTasks(states: readonly OnboardingTaskState[] | undefined): Set<TaskId> {
-  return idsWith(states, status => status === 'InProgress' || status === 'Recheck' || status === 'NeedsAttention');
+  return idsWith(states, status =>
+    status === TASK_DISPLAY_STATUS.IN_PROGRESS || status === TASK_DISPLAY_STATUS.RECHECK || status === TASK_DISPLAY_STATUS.NEEDS_ATTENTION
+  );
 }
 
 /** Started tasks to show as Needs Attention: reset for re-check, or with a failed or out-of-date check. */
 export function attentionTasks(states: readonly OnboardingTaskState[] | undefined): Set<TaskId> {
-  return idsWith(states, status => status === 'Recheck' || status === 'NeedsAttention');
+  return idsWith(states, status => status === TASK_DISPLAY_STATUS.RECHECK || status === TASK_DISPLAY_STATUS.NEEDS_ATTENTION);
 }
 
 function idsWith(
@@ -35,6 +46,15 @@ function idsWith(
   matches: (status: TaskDisplayStatus) => boolean
 ): Set<TaskId> {
   return new Set((states ?? []).filter(state => matches(state.status)).map(state => TASK_ID_BY_KEY[state.key]));
+}
+
+/** Each task reset for re-check, with the task whose change reset it. */
+export function recheckReasons(states: readonly OnboardingTaskState[] | undefined): Map<TaskId, TaskId> {
+  return new Map(
+    (states ?? []).flatMap(state =>
+      state.status === TASK_DISPLAY_STATUS.RECHECK && state.recheckReason ? [[TASK_ID_BY_KEY[state.key], TASK_ID_BY_KEY[state.recheckReason]] as const] : []
+    )
+  );
 }
 
 /** What the Dashboard's rules read: the EHR choice, and which tasks are complete, started or need attention. */

@@ -49,9 +49,8 @@
     "getStarted": "Get Started"
   },
   "dashboard": {
-    "title": "NHSN dQM Onboarding Dashboard",
-    "intro": "Onboarding is organized into three stages: Facility Details and Connections, Mapping and Configuration, and Test and Validate. While the stages build on one another, onboarding is an iterative process—you may need to revisit earlier tasks as you gather information from your team, test your setup, and identify updates. This dashboard will help you track your progress, understand what is ready to complete, and see where additional information or support may be needed.",
-    "stepsHeading": "Onboarding steps",
+    "title": "Onboarding Dashboard",
+    "intro": "Three steps. Step 1 in order, Step 2 in any order, then Step 3. Your progress saves as you go.",
     "stepLabel": "STEP {{step}}",
     "steps": {
       "1": {
@@ -64,13 +63,12 @@
         "title": "Test and Validate"
       }
     },
-    "orderedNote": "The tasks below must be completed in the listed order",
-    "anyOrderNote": "The tasks below can be completed in any order",
-    "locked": "Complete previous step first",
+    "orderedNote": "Complete in the listed order.",
+    "anyOrderNote": "Complete in any order.",
     "tasks": {
       "facility": "Facility Details",
       "server": "Set Up Server Connection",
-      "hsloc": "Map Location Codes",
+      "hsloc": "Map Location Codes (HSLOC)",
       "encounter": "Map Encounter Codes",
       "poi": "Configure Patient of Interest List",
       "identity": "Confirm Your Facility’s Identity",
@@ -79,54 +77,132 @@
       "status": "FHIR Report Status"
     },
     "requires": {
-      "facility": "Requires: select your EHR system",
-      "server": "Requires: Enter Facility Details",
-      "hsloc": "Requires: Step 1 complete",
-      "encounter": "Requires: Step 1 complete",
-      "poi": "Requires: Step 1 complete",
-      "identity": "Requires: Step 1 complete",
-      "mrn": "Requires: Step 1 complete",
-      "test": "Requires: all Step 2 tasks complete",
-      "status": "Requires: a generated test report"
+      "facility": "Opens when your EHR system is selected",
+      "server": "Opens when Facility Details is complete",
+      "hsloc": "Opens when Step 1 is complete",
+      "encounter": "Opens when Step 1 is complete",
+      "poi": "Opens when Step 1 is complete",
+      "identity": "Opens when Step 1 is complete",
+      "mrn": "Opens when Step 1 is complete",
+      "test": "Opens when Step 2 is complete",
+      "status": "Opens when a report is generated"
     },
     "status": {
-      "na": "Not Available",
+      "locked": "Locked",
       "ready": "Ready",
-      "progress": "In Progress",
-      "attention": "Needs Attention",
+      "progress": "In progress",
+      "errors": "Errors to fix",
+      "attention": "Needs attention",
       "complete": "Complete"
     },
     "supportLegend": "Recommended support",
     "statusLegend": "Task status",
     "learnMore": {
-      "experts": "How to identify and work with your experts",
       "worksheets": "Sharing and Uploading Worksheets"
     },
     "next": "Next: {{task}}",
     "nextLabel": {
-      "facility": "Enter Facility Details",
-      "server": "Set Up Server Connection",
-      "hsloc": "Begin Step 2 - Map Location Codes",
-      "encounter": "Map Encounter Codes",
-      "poi": "Configure Patient of Interest List",
-      "identity": "Confirm Your Facility’s Identity",
-      "mrn": "Map MRN Rules",
-      "test": "Begin Step 3 - Test FHIR Reports",
-      "status": "FHIR Report Status"
+      "facility": "Facility Details. Confirm your facility and the time zone NHSN uses for it.",
+      "server": "Set Up Server Connection. Connect NHSNLink to your EHR’s FHIR server, then test it.",
+      "hsloc": "Map Location Codes (HSLOC). Map each care area in your EHR to a CDC location code (HSLOC).",
+      "encounter": "Map Encounter Codes. Map each local Encounter.type code to a standard CPT or SNOMED code.",
+      "poi": "Configure Patient of Interest List. Tell NHSNLink which EHR patient lists hold your patients, then check the census it pulls from them.",
+      "identity": "Confirm Your Facility’s Identity. Tell NHSN how to find the facility each patient or encounter belongs to, so you report for your NHSN Org ID only.",
+      "mrn": "Map MRN Rules. Tell NHSNLink how to identify the usable MRN among your patient identifiers.",
+      "test": "Test FHIR Reports. Select the measures, a date range and the patient IDs, then generate a report with your current setup.",
+      "status": "FHIR Report Status. Review the reports you generated and confirm one is generating accurate data."
     },
-    "download": {
-      "title": "Download NHSN dQM Onboarding Packet",
-      "body": "The onboarding process requires significant amount of technical information, from server addresses to HSLOC mapping. To help you coordinate gathering this information across your organization, download the packet of instructions and technical worksheets to share with your IT department and partners. The completed worksheets can be uploaded to fill in required information. The download will contain three total worksheets (CSVs) and XX accompanying instructions (PDFs).",
-      "action": "Download NHSN dQM Onboarding Packet"
+    "notAvailableYet": "This isn’t available in the app yet.",
+    "stepCount": "{{complete}} of {{total}}",
+    "progress": "<number>{{complete}}</number><total>/{{total}}</total> tasks complete",
+    "taskLink": "{{task}}, {{status}}",
+    "recheck": {
+      "facility": "Re-check: {{changed}} changed",
+      "server": "Re-check: EHR changed. Test again.",
+      "hsloc": "Re-check: {{changed}} changed",
+      "encounter": "Re-check: {{changed}} changed",
+      "poi": "Re-check: {{changed}} changed. Read the lists again.",
+      "identity": "Re-check: {{changed}} changed",
+      "mrn": "Re-check: test your rules on the new census",
+      "test": "Re-check: {{changed}} changed. Generate a new report.",
+      "status": "Re-check: mark a new report accurate"
     },
-    "upload": {
-      "title": "Upload Completed Technical Worksheets",
-      "body": "As you get documents from your IT department, you can upload them here to automatically fill in the information for steps in the onboarding process. You can continually upload worksheets as you receive them. You will also have the option to upload the worksheets as you go through the process.",
-      "action": "Upload Completed Worksheets",
-      "applied": "Worksheet applied",
-      "appliedItem": "Recognized values were applied to {{tasks, list}}. Review them in each task."
+    "nextHeading": "Next",
+    "resume": "Pick up where you left off: {{task}}.",
+    "loading": "Loading your progress…",
+    "loadFailed": "We couldn’t load your progress",
+    "retry": "Retry",
+    "complete": {
+      "title": "Onboarding complete",
+      "body": "Every task is complete. Follow your test reports in FHIR Report Status.",
+      "action": "Track Progress"
     },
-    "notAvailableYet": "This isn’t available in the app yet."
+    "lockedReason": {
+      "1": "Opens when your EHR system is selected",
+      "2": "Opens when Step 1 is complete",
+      "3": "Opens when Step 2 is complete"
+    },
+    "experts": {
+      "it": "Needs IT/EHR technical staff",
+      "mapping": "Needs EHR mapping analyst",
+      "clinical": "Needs data quality analyst"
+    },
+    "nextAttention": "{{task}}: needs attention.",
+    "nextRecheck": {
+      "facility": "{{task}} needs a re-check: {{changed}} changed.",
+      "server": "{{task}} needs a re-check: EHR changed. Test again.",
+      "hsloc": "{{task}} needs a re-check: {{changed}} changed.",
+      "encounter": "{{task}} needs a re-check: {{changed}} changed.",
+      "poi": "{{task}} needs a re-check: {{changed}} changed. Read the lists again.",
+      "identity": "{{task}} needs a re-check: {{changed}} changed.",
+      "mrn": "{{task}} needs a re-check: test your rules on the new census.",
+      "test": "{{task}} needs a re-check: {{changed}} changed. Generate a new report.",
+      "status": "{{task}} needs a re-check: mark a new report accurate."
+    },
+    "summary": {
+      "facility": "Facility and time zone",
+      "facilityVendor": "{{vendor}}, {{zone}}",
+      "facilityZone": "{{zone}}",
+      "server": "FHIR server and connection test",
+      "serverReady": "Ready to test",
+      "serverTested": "Test passed {{date, datetime(dateStyle: medium)}}",
+      "hsloc": "HSLOC Code Mappings",
+      "hslocMapped": "{{mapped}} of {{total}} mapped",
+      "encounter": "Encounter.type codes to CPT/SNOMED",
+      "encounterCodes_one": "{{count}} Encounter.type code",
+      "encounterCodes_other": "{{count}} Encounter.type codes",
+      "poi": "Six FHIR List IDs",
+      "poiIds": "{{count}} of {{total}} list IDs",
+      "poiValid": "{{total}} lists located · census valid",
+      "identity": "One facility or several?",
+      "identityOne": "One facility",
+      "identityOrgs_one": "{{count}} Org ID",
+      "identityOrgs_other": "{{count}} Org IDs",
+      "identitySeveral": "Several facilities",
+      "mrn": "Rules to identify the usable MRN",
+      "mrnSet": "Rules set",
+      "test": "Dates and up to 20 patients",
+      "status": "After a report is generated"
+    },
+    "packet": {
+      "title": "Instructions and Technical Worksheets",
+      "body": "Download the NHSN dQM Onboarding Packet to share with IT and partners; upload completed worksheets to fill in the fields.",
+      "learnMore": "Learn more: How it works",
+      "download": "Download",
+      "instructions": "Instructions",
+      "upload": "Upload completed worksheets",
+      "downloadFailed": "The onboarding packet couldn’t be downloaded. Try again."
+    },
+    "learn": {
+      "moreHelp": "More in Help",
+      "gotIt": "Got it",
+      "worksheets": {
+        "workbook": "There is one workbook for the whole onboarding, with a tab for each task in all three steps. Every Download button gives you the same complete workbook.",
+        "share": "Send it to IT and your analysts. Each person fills in the tabs they know, and the first tab says who fills which. Upload it from any task page or Home; each row fills in the task it belongs to.",
+        "review": "Nothing is applied until you review it: each row shows whether it is ready, different from what you have, unchanged or has a problem."
+      }
+    },
+    "legendLearnMore": "Learn more: Who can help"
   },
   "page": {
     "title": "Onboarding",
@@ -263,15 +339,42 @@
     "glossary": {
       "title": "Glossary",
       "terms": {
-        "fhir": {"term": "FHIR", "definition": "The standard your EHR uses to share data. NHSNLink reads it through your FHIR server."},
-        "hsloc": {"term": "HSLOC", "definition": "CDC location codes that describe the type of each care area."},
-        "encounterType": {"term": "Encounter.type", "definition": "The field in your EHR that says what kind of visit it was."},
-        "mrn": {"term": "MRN", "definition": "Medical record number: the patient ID staff search with."},
-        "censusPull": {"term": "Census pull", "definition": "A read of your patient lists that shows which patients are on each one."},
-        "dqm": {"term": "dQM", "definition": "Digital quality measure, such as ACH Monthly or ACH Daily."},
-        "preQualification": {"term": "Pre-qualification", "definition": "NHSN’s first check that a patient’s data can be evaluated."},
-        "acquisitionLog": {"term": "Acquisition log", "definition": "The list of FHIR queries NHSNLink made for a report."},
-        "queryPlan": {"term": "Query plan", "definition": "The queries NHSNLink runs for each patient, by phase."}
+        "fhir": {
+          "term": "FHIR",
+          "definition": "The standard your EHR uses to share data. NHSNLink reads it through your FHIR server."
+        },
+        "hsloc": {
+          "term": "HSLOC",
+          "definition": "CDC location codes that describe the type of each care area."
+        },
+        "encounterType": {
+          "term": "Encounter.type",
+          "definition": "The field in your EHR that says what kind of visit it was."
+        },
+        "mrn": {
+          "term": "MRN",
+          "definition": "Medical record number: the patient ID staff search with."
+        },
+        "censusPull": {
+          "term": "Census pull",
+          "definition": "A read of your patient lists that shows which patients are on each one."
+        },
+        "dqm": {
+          "term": "dQM",
+          "definition": "Digital quality measure, such as ACH Monthly or ACH Daily."
+        },
+        "preQualification": {
+          "term": "Pre-qualification",
+          "definition": "NHSN’s first check that a patient’s data can be evaluated."
+        },
+        "acquisitionLog": {
+          "term": "Acquisition log",
+          "definition": "The list of FHIR queries NHSNLink made for a report."
+        },
+        "queryPlan": {
+          "term": "Query plan",
+          "definition": "The queries NHSNLink runs for each patient, by phase."
+        }
       }
     },
     "stillNeedHelp": {

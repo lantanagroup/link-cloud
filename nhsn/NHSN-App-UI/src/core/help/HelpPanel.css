@@ -138,6 +138,39 @@
   color: var(--nhsn-primary);
 }
 
+/* The expert list, shared with the Dashboard's Learn more dialog: each glyph in a tinted circle, as the design draws it. */
+.nhsn-link .nhsn-link__help-experts {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nhsn-link__help-section .nhsn-link__help-experts {
+  font-size: var(--fs-label);
+  line-height: 24px;
+}
+
+.nhsn-link__help-expert {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-3);
+}
+
+.nhsn-link__help-expert-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--s-8);
+  height: var(--s-8);
+  border-radius: 50%;
+  background: var(--nhsn-chip);
+  color: var(--nhsn-primary);
+}
+
 .nhsn-link__help-steps {
   display: flex;
   flex-direction: column;

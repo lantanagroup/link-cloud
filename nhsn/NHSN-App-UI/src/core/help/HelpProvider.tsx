@@ -26,7 +26,10 @@ export function HelpProvider({onSubmitTicket, children}: HelpProviderProps) {
         setTarget({...DEFAULT_TARGET, ...next});
         setOpen(true);
       },
-      close: () => setOpen(false)
+      close: () => {
+        setOpen(false);
+        setTarget(current => ({...current, focusView: undefined}));
+      }
     }),
     []
   );
