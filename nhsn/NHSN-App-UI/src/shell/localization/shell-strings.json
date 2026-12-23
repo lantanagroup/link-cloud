@@ -7,6 +7,7 @@
     "issuerLabel": "Issuer",
     "keyIdLabel": "Key ID",
     "updateProfileTitle": "Update test profile",
+    "renameFailed": "The facility name couldn't be saved to the BFF, so the app still shows the stored name. Check the name has no < or > and is 100 characters or fewer, and that the profile has FACADMIN.",
     "createProfileTitle": "Create a lower-environment JWT test profile",
     "selectOrCreateDescription": "The standalone shell only initializes NHSNLink after a signed-JWT test profile has been selected. Use the shell controls on the left to configure the test identity, issuer, key id, and private key used by the lower-environment harness to sign the bearer token.",
     "form": {

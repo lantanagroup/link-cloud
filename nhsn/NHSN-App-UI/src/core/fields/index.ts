@@ -2,6 +2,7 @@ import '../nhsn-tokens.css';
 
 export * from './Accordion';
 export * from './Alert';
+export * from './AppHeader';
 export * from './Band';
 export * from './Button';
 export * from './Checkbox';

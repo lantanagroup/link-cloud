@@ -173,6 +173,14 @@ body {
   background: rgba(214, 44, 44, 0.34);
 }
 
+.shell__error {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid rgba(255, 143, 143, 0.45);
+  border-radius: 6px;
+  background: rgba(214, 44, 44, 0.22);
+}
+
 .shell__profile-meta {
   margin-top: 0.5rem;
   display: grid;

@@ -181,6 +181,10 @@
   border-top: 1px solid #dce0e5;
 }
 
+.nhsn-link__ds-table{
+  position: relative;
+}
+
 @media (max-width: 640px) {
   .nhsn-link__facility-implist li {
     grid-template-columns: 1fr;

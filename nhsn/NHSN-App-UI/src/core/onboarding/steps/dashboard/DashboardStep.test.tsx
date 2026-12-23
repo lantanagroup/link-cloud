@@ -32,6 +32,7 @@ vi.mock('../../../api/ApiClientContext', () => ({useApiClient: () => ({exportDra
 vi.mock('../../../shared/saveBlob', () => ({saveBlob: stub.saveBlob}));
 vi.mock('../../useOnboardingTasks', () => ({useOnboardingTasks: () => ({...stub.query, refetch: stub.refetch})}));
 vi.mock('./useTaskSummaries', () => ({useTaskSummaries: () => stub.summaries}));
+vi.mock('../../header/OnboardingHeader', () => ({OnboardingHeader: () => null}));
 
 const USER: UserInfoResponse = {
   accessState: 'Allowed',

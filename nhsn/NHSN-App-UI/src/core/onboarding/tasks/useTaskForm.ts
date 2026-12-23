@@ -2,6 +2,7 @@ import {useEffect, useId, useMemo, useRef, useState, type RefObject} from 'react
 import {useTranslation} from 'react-i18next';
 import type {AutoSavedTaskKey, OnboardingTaskState, TaskValuesByKey} from '../../api/contracts';
 import type {FieldErrors} from '../../api/http';
+import {useSaveStatus} from '../SaveStatusContext';
 import {useStableCallback} from '../StepChrome';
 import {AUTOSAVE_STATUS, taskErrorKey} from './constants';
 import {AUTO_SAVED_TASKS} from './registry';
@@ -82,6 +83,7 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
   screenErrors
 }: TaskFormOptions<K>): TaskForm<K> {
   const {t} = useTranslation(['onboarding']);
+  const {markSaved} = useSaveStatus();
   const definition = AUTO_SAVED_TASKS[task];
   const idPrefix = useId();
   const rootRef = useRef<HTMLElement>(null);
@@ -111,6 +113,7 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
     onSaved: tasks => {
       // The BFF accepted values that included every field it refused before.
       setServerErrors(previous => (Object.keys(previous).length === 0 ? previous : {}));
+      markSaved();
       onSaved(tasks);
     },
     backup: definition.backup,

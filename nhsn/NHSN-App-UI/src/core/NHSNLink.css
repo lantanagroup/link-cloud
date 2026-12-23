@@ -1486,6 +1486,29 @@
   font-size: 12.5px;
 }
 
+.nhsn-link__route-saving {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  background: var(--nhsn-scrim);
+  opacity: 0;
+  animation: nhsn-link__route-saving-in 150ms ease 300ms forwards;
+}
+
+@keyframes nhsn-link__route-saving-in {
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nhsn-link__route-saving {
+    animation-duration: 0s;
+  }
+}
+
 .nhsn-link__visually-hidden {
   position: absolute;
   width: 1px;
@@ -2751,6 +2774,7 @@ a.nhsn-link__report-results-link {
   font-family: var(--nhsn-font);
   font-weight: 600;
   white-space: nowrap;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -2975,7 +2999,7 @@ a.nhsn-link__report-results-link {
 .nhsn-link__ds-chip-option:has(input:focus-visible) .nhsn-link__ds-chip-face,
 .nhsn-link__ds-pager-button:focus-visible,
 .nhsn-link .nhsn-link__ds-pager .nhsn-link__ds-icon-button:focus-visible,
-:is(.nhsn-link__ds-page-header-back, .nhsn-link__ds-page-header-change, .nhsn-link__ds-page-header-finish-toggle):focus-visible,
+:is(.nhsn-link__ds-page-header-back, .nhsn-link__ds-app-header-back, .nhsn-link__ds-app-header-change, .nhsn-link__ds-page-header-finish-toggle):focus-visible,
 .nhsn-link__ds-step-card-link:focus-visible {
   outline: var(--nhsn-focus-ring-width) solid var(--nhsn-focus-ring-color);
   outline-offset: 2px;
@@ -4094,29 +4118,11 @@ a.nhsn-link__report-results-link {
   color: var(--nhsn-ink);
 }
 
-/* Sticky within the component's own scroll area; not fixed, as the app sits inside the host page. */
-.nhsn-link__ds-page-header-bar {
-  position: sticky;
-  top: var(--s-2);
-  z-index: 10;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-1) var(--s-6);
-  min-height: 64px;
-  margin-bottom: 6px;
-  padding: var(--s-2) var(--s-4) var(--s-2) var(--s-5);
-  border: 1px solid var(--nhsn-border-soft);
-  border-radius: var(--r-lg);
-  background: var(--nhsn-surface);
-  box-shadow: var(--nhsn-shadow-card);
-  font-size: var(--fs-label);
-  line-height: 22px;
-}
-
-.nhsn-link__ds-page-header-back {
+/* The breadcrumb's links and the app header's back link. */
+.nhsn-link__ds-page-header-back,
+.nhsn-link__ds-app-header-back {
   display: inline-flex;
+  text-decoration: none;
   align-items: center;
   gap: 6px;
   min-height: var(--control-h-sm);
@@ -4129,7 +4135,8 @@ a.nhsn-link__report-results-link {
   cursor: pointer;
 }
 
-.nhsn-link__ds-page-header-back:hover {
+.nhsn-link__ds-page-header-back:hover,
+.nhsn-link__ds-app-header-back:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -4152,8 +4159,7 @@ a.nhsn-link__report-results-link {
   color: var(--nhsn-muted);
 }
 
-.nhsn-link__ds-page-header-worksheets,
-.nhsn-link__ds-page-header-context-actions {
+.nhsn-link__ds-page-header-worksheets {
   display: flex;
   flex-wrap: wrap;
   gap: 0;
@@ -4166,63 +4172,6 @@ a.nhsn-link__report-results-link {
   align-items: center;
   justify-content: space-between;
   gap: var(--s-1) var(--s-4);
-}
-
-.nhsn-link__ds-page-header-context {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-1) var(--s-4);
-  color: var(--nhsn-ink-2);
-}
-
-.nhsn-link__ds-page-header-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1) var(--s-4);
-  margin: 0;
-}
-
-.nhsn-link__ds-page-header-fact {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.nhsn-link__ds-page-header-fact dd {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  margin: 0;
-  font-weight: 700;
-  color: var(--nhsn-ink);
-}
-
-.nhsn-link__ds-page-header-change {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 24px;
-  padding: 0;
-  margin-left: 2px;
-  border: 0;
-  background: none;
-  font: 400 var(--fs-sm) / 20px var(--nhsn-font);
-  color: var(--nhsn-primary);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.nhsn-link__ds-page-header-change:hover {
-  color: var(--nhsn-primary-hover);
-}
-
-.nhsn-link__ds-page-header-saved {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--fs-sm);
 }
 
 .nhsn-link .nhsn-link__ds-page-header-overline {
@@ -4586,6 +4535,14 @@ a.nhsn-link__report-results-link {
 .nhsn-link__ds-task-rail--collapsed .nhsn-link__ds-task-rail-progress {
   align-items: center;
   padding: var(--s-3) 0;
+}
+
+.nhsn-link .nhsn-link__ds-task-rail-title {
+  margin: 0;
+  font: 600 var(--fs-xs) / var(--lh-xs) var(--nhsn-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nhsn-na);
 }
 
 .nhsn-link .nhsn-link__ds-task-rail-count {
