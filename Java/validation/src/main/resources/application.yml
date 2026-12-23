@@ -74,6 +74,12 @@ spring:
         # Times go to and come from the database in UTC, whatever zone the server runs in.
         jdbc:
           time_zone: UTC
+          # Send saveAll() inserts in batches instead of one round trip per row: a patient's result,
+          # result_category and rubric_finding rows run into the thousands. Their sequence allocation
+          # sizes (50 to 100) already allow it. Was set only in the local and docker profiles.
+          batch_size: 100
+        order_inserts: true
+        order_updates: true
   datasource:
     hikari:
       data-source-properties:
@@ -246,6 +252,9 @@ vaas:
     max-pool-size: 8
     queue-capacity: 0
     keep-alive-seconds: 60
+    # Threads the rubric engine's FHIR validators spread a bundle's entries over (their own pool, not the
+    # JVM's common pool).
+    conformance-parallelism: 4
   bridge:
     enabled: false
     rubric-id: measure-report-submission-v1

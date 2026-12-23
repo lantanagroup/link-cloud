@@ -25,6 +25,7 @@ import org.apache.http.protocol.HttpContext;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -32,8 +33,10 @@ import org.springframework.context.annotation.Configuration;
 import javax.net.ssl.SSLException;
 import java.io.IOException;
 import java.util.List;
-import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 
 @Configuration
@@ -176,17 +179,37 @@ public class FhirConfig {
     }
 
     /**
+     * Threads the rubric engine's FHIR validators spread a bundle's entries over. Kept apart from the JVM's common
+     * pool, which has one thread fewer than the CPU count (a single thread on a 2-vCPU pod) and is shared with every
+     * parallel stream in the process, while these tasks block on remote terminology calls. The callers are
+     * check-pool threads, never threads of this pool, so a validation waiting on its entries cannot deadlock it.
+     */
+    @Bean(name = "conformanceValidationExecutor", destroyMethod = "shutdown")
+    public ExecutorService conformanceValidationExecutor(
+            @Value("${vaas.checks.conformance-parallelism:4}") int conformanceParallelism) {
+        int parallelism = Math.max(1, conformanceParallelism);
+        AtomicInteger threadIndex = new AtomicInteger();
+        logger.info("Rubric conformance validation runs on {} dedicated thread(s)", parallelism);
+        return Executors.newFixedThreadPool(parallelism, runnable -> {
+            Thread thread = new Thread(runnable, "rubric-conformance-" + threadIndex.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
+
+    /**
      * FHIR instance validator used by the rubric execution engine's FHIR-conformance check executor.
      */
     @Bean
-    public FhirValidator fhirValidator(FhirContext fhirContext, ValidationSupportChain validationSupportChain) {
+    public FhirValidator fhirValidator(FhirContext fhirContext, ValidationSupportChain validationSupportChain,
+            @Qualifier("conformanceValidationExecutor") ExecutorService conformanceValidationExecutor) {
         CachingValidationSupport cachingSupport = new CachingValidationSupport(validationSupportChain);
         FhirInstanceValidator instanceValidator = new FhirInstanceValidator(cachingSupport);
         instanceValidator.setAnyExtensionsAllowed(true);
         FhirValidator validator = fhirContext.newValidator();
         validator.registerValidatorModule(instanceValidator);
         validator.setConcurrentBundleValidation(true);
-        validator.setExecutorService(ForkJoinPool.commonPool());
+        validator.setExecutorService(conformanceValidationExecutor);
         return validator;
     }
 
