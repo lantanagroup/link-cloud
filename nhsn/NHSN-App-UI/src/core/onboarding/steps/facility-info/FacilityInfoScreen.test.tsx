@@ -91,7 +91,6 @@ describe('FacilityInfoScreen', () => {
     expect(await screen.findByRole('heading', {name: 'Facility Details', level: 1})).toBeTruthy();
     expect(screen.getByText('Confirm your facility and the time zone NHSN uses for it.')).toBeTruthy();
     expect(screen.getByText('XYZ Facility')).toBeTruthy();
-    expect(screen.getByText('Digital Measure Reporting Plan, next 6 months')).toBeTruthy();
     expect(screen.getByRole('heading', {name: 'Facility'})).toBeTruthy();
     expect(screen.getByRole('heading', {name: 'Your reporting plan'})).toBeTruthy();
     expect(screen.queryByText('Recommended support')).toBeNull();

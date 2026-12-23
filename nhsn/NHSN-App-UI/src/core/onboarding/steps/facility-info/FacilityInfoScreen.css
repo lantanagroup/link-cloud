@@ -154,13 +154,6 @@
   font: 600 20px/28px var(--nhsn-font, inherit);
 }
 
-.nhsn-link__facility-plan-caption {
-  margin: 0 0 8px;
-  color: #5c5f73;
-  font-size: 14px;
-  line-height: 21px;
-}
-
 .nhsn-link__facility-card {
   display: flex;
   align-items: flex-start;

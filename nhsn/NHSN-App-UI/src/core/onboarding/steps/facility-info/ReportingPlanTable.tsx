@@ -37,10 +37,5 @@ export function ReportingPlanTable({plan}: {plan: ReportingPlan}) {
     }));
   });
 
-  return (
-    <>
-      <p className="nhsn-link__facility-plan-caption">{t('facility.dmrp.caption')}</p>
-      <DataTable columns={columns} rows={rows} ariaLabel={t('facilityDetails.planHeading')} />
-    </>
-  );
+  return <DataTable columns={columns} rows={rows} ariaLabel={t('facilityDetails.planHeading')} />;
 }
