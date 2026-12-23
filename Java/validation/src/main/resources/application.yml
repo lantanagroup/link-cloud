@@ -184,7 +184,7 @@ link:
     # with a 503 that gives its size and the limit. It is checked when the service starts, before the file is read.
     sample-max-bytes: 10485760
     dry-run:
-      required-for-publish: false
+      required-for-publish: true
   validation-result-ignore-rules:
     - id: ignore_measureeval_measure_report_population_description_invalid_version
       description: Ignore known MeasureEval-generated MeasureReport population description extension version warnings
