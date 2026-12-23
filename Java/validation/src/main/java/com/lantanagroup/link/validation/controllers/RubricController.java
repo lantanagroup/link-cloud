@@ -397,14 +397,16 @@ public class RubricController {
                 .toList();
     }
 
-    @Operation(summary = "Get one version including its full definition and checks")
+    @Operation(summary = "Get one version including its full definition and checks, and the semver and status of "
+            + "every version of its rubric (rubricVersions, newest first)")
     @GetMapping("/{rubricId}/versions/{semver}")
     public ResponseEntity<ApiResponse<RubricVersionDetailDto>> getVersion(
             @PathVariable String rubricId,
             @PathVariable String semver) {
         RubricVersion version = registry.getVersion(rubricId, semver);
         RubricVersionDetailDto dto = RubricVersionDetailDto.from(version, registry.getRubric(version.getRubricId()),
-                registry.getChecks(version.getRubricVersionId()), objectMapper);
+                registry.getChecks(version.getRubricVersionId()), registry.listVersionKeys(version.getRubricId()),
+                objectMapper);
         return ResponseEntity.ok(ApiResponse.ok("Rubric version fetched successfully", dto));
     }
 

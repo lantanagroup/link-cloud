@@ -9,6 +9,7 @@ import com.lantanagroup.link.validation.entities.RubricCheck;
 import com.lantanagroup.link.validation.entities.RubricVersion;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.enums.RubricVersionStatus;
+import com.lantanagroup.link.validation.records.RubricVersionKey;
 import lombok.Builder;
 import lombok.Getter;
 
@@ -50,12 +51,24 @@ public class RubricVersionDetailDto {
     private JsonNode definition;
     @JsonIgnore
     private List<CheckDto> checks;
+    // the semver and status of every version of the rubric, this one included, newest first. Only on the read of
+    // one version; absent elsewhere.
+    private List<RubricVersionKey> rubricVersions;
 
     /**
      * @param rubric the version's rubric, for its current title and owner; null leaves them out
      */
     public static RubricVersionDetailDto from(RubricVersion version, Rubric rubric, List<RubricCheck> checks,
                                               ObjectMapper objectMapper) {
+        return from(version, rubric, checks, null, objectMapper);
+    }
+
+    /**
+     * @param rubric         the version's rubric, for its current title and owner; null leaves them out
+     * @param rubricVersions every version of the rubric with its status, newest first; null leaves them out
+     */
+    public static RubricVersionDetailDto from(RubricVersion version, Rubric rubric, List<RubricCheck> checks,
+                                              List<RubricVersionKey> rubricVersions, ObjectMapper objectMapper) {
         return RubricVersionDetailDto.builder()
                 .rubricVersionId(version.getRubricVersionId())
                 .rubricId(version.getRubricId())
@@ -79,6 +92,7 @@ public class RubricVersionDetailDto {
                 .dryRunStatus(version.getDryRunStatus())
                 .definition(RubricDetailDto.parseNode(version.getDefinitionJson(), objectMapper))
                 .checks(checks.stream().map(c -> toCheckDto(c, objectMapper)).toList())
+                .rubricVersions(rubricVersions)
                 .build();
     }
 

@@ -647,6 +647,16 @@ public class RubricRegistryService {
                 .orElseThrow(() -> new RubricVersionNotFoundException(rubricId, normalizedSemver));
     }
 
+    /**
+     * The semver and status of every version of a rubric, newest first. Only those two columns are read, not the
+     * versions' definitions. A rubric with no versions gives an empty list.
+     */
+    public List<RubricVersionKey> listVersionKeys(String rubricId) {
+        return rubricVersionRepository.findKeysByRubricId(rubricId).stream()
+                .sorted(Comparator.comparing(RubricVersionKey::semver, Semver.valueComparator()).reversed())
+                .toList();
+    }
+
     public Optional<RubricVersion> findVersion(String rubricId, String semver) {
         return rubricVersionRepository.findByRubricIdAndSemver(rubricId, Semver.normalize(semver));
     }
