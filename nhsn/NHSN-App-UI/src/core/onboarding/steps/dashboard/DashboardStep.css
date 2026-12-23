@@ -203,10 +203,7 @@
   border-width: 1.5px;
 }
 
-.nhsn-link__dashboard-legend :is(.nhsn-link__ds-status--attention, .nhsn-link__ds-status--locked) {
-  color: var(--nhsn-ink-2);
-}
-
+/* Complete is the step card's green disc, drawn smaller. */
 .nhsn-link__dashboard-legend .nhsn-link__ds-status--done {
   width: 15px;
   height: 15px;
@@ -215,6 +212,23 @@
 .nhsn-link__dashboard-legend .nhsn-link__ds-status--done svg {
   width: 9px;
   height: 9px;
+}
+
+/* Every legend icon, expert or state, gets the same slot so each label starts at the same distance from its icon. */
+.nhsn-link__dashboard-legend-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.5em;
+  height: 1.5em;
+}
+
+/* An expert's glyph sits in a small grey circle, as in the design. */
+.nhsn-link__dashboard-legend-icon--expert {
+  border-radius: 50%;
+  background: var(--nhsn-surface-2);
+  color: var(--nhsn-ink-2);
 }
 
 /* A rule between the experts and the states, as in the design. */

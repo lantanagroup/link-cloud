@@ -22,7 +22,9 @@ export function DashboardLegend({expertsLabel, experts, learnMoreLabel, onLearnM
       <ul className="nhsn-link__dashboard-legend-list" aria-label={expertsLabel}>
         {experts.map(expert => (
           <li key={expert.id} className="nhsn-link__dashboard-legend-item">
-            <Icon name={expert.icon} size={LEGEND_EXPERT_ICON_SIZE} />
+            <span className="nhsn-link__dashboard-legend-icon nhsn-link__dashboard-legend-icon--expert">
+              <Icon name={expert.icon} size={LEGEND_EXPERT_ICON_SIZE} />
+            </span>
             {expert.label}
           </li>
         ))}
@@ -33,7 +35,9 @@ export function DashboardLegend({expertsLabel, experts, learnMoreLabel, onLearnM
       <ul className="nhsn-link__dashboard-legend-list" aria-label={statusesLabel}>
         {statuses.map(({status, label}) => (
           <li key={status} className="nhsn-link__dashboard-legend-item">
-            <Icon status={status} size={LEGEND_STATUS_ICON_SIZE} />
+            <span className="nhsn-link__dashboard-legend-icon">
+              <Icon status={status} size={LEGEND_STATUS_ICON_SIZE} />
+            </span>
             {label}
           </li>
         ))}

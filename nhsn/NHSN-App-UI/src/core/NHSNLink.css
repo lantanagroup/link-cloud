@@ -2788,11 +2788,6 @@ a.nhsn-link__report-results-link {
   stroke-linejoin: round;
 }
 
-/* Open dots are filled with the page colour so the chart lines stop at their edge. */
-.nhsn-link__ds-icon-hollow {
-  fill: var(--nhsn-surface);
-}
-
 .nhsn-link .nhsn-link__ds-button,
 .nhsn-link .nhsn-link__ds-learn-more {
   display: inline-flex;
