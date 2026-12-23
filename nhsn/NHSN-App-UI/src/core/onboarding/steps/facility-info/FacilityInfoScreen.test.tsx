@@ -123,7 +123,7 @@ describe('FacilityInfoScreen', () => {
     expect(screen.getByText(/This counts as item 4 when you finish onboarding\./)).toBeTruthy();
   });
 
-  it('opens the experts dialog from the link, and More in Help opens the help panel over it', async () => {
+  it('opens the experts dialog from the link, and More in Help leaves it for the help panel', async () => {
     renderScreen(PLAN);
     await userEvent.click(await screen.findByText('What finishes this task'));
     await userEvent.click(screen.getByRole('button', {name: /How to identify and work with your experts/}));
@@ -135,11 +135,10 @@ describe('FacilityInfoScreen', () => {
 
     await userEvent.click(within(dialog).getByRole('button', {name: 'More in Help'}));
     expect((await screen.findAllByRole('dialog', {name: 'Help'})).length).toBeGreaterThan(0);
-    expect(screen.getByRole('dialog', {name: 'How to identify and work with your experts'})).toBeTruthy();
+    expect(screen.queryByRole('dialog', {name: 'How to identify and work with your experts'})).toBeNull();
 
     await userEvent.click(within(screen.getAllByRole('dialog', {name: 'Help'})[0]).getAllByRole('button', {name: 'Close'})[0]);
     await waitFor(() => expect(screen.queryAllByRole('dialog', {name: 'Help'})).toHaveLength(0));
-    expect(screen.getByRole('dialog', {name: 'How to identify and work with your experts'})).toBeTruthy();
   });
 
   it('closes the experts dialog with Got it', async () => {

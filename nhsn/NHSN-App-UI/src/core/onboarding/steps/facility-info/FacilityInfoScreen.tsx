@@ -3,7 +3,7 @@ import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../../api/ApiClientContext';
 import type {FacilityTaskValues, OnboardingTaskState, ReportingPlan, UserInfoResponse} from '../../../api/contracts';
-import {Accordion, Alert, Button, Chip, Dialog, Icon, Link, Select, Tooltip} from '../../../fields';
+import {Alert, Button, Dialog, Icon, Link, PageHeader, Section, Select, Tooltip} from '../../../fields';
 import {useHelp} from '../../../help';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {NAVIGATION_OUTCOME, ROUTE_ID} from '../../../routing/constants';
@@ -19,9 +19,11 @@ import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../task
 import {hasFormatErrors, isCheckComplete} from '../../tasks/taskCheck';
 import {TaskPage} from '../../tasks/TaskPage';
 import {useTaskForm} from '../../tasks/useTaskForm';
+import {LEARN_TOPIC} from '../dashboard/constants';
+import {LearnMoreDialog} from '../dashboard/LearnMoreDialog';
+import type {LearnTopic} from '../dashboard/types';
 import {FACILITY_FIELD} from './validate';
 import {BlockedTaskList} from './BlockedTaskList';
-import {ExpertsDialog} from './ExpertsDialog';
 import {buildSamplePlan, FACILITY_STATUS, FACILITY_STATUS_CHIP, isSamplePlanEnabled} from './facilityInfo.constants';
 import type {FacilityStatus} from './facilityInfo.constants';
 import {SaveChangesDialog} from './SaveChangesDialog';
@@ -85,7 +87,7 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
   const {notifySuccess} = useNotifications();
   const [helpOpen, setHelpOpen] = useState(false);
   const remainId = useId();
-  const [expertsOpen, setExpertsOpen] = useState(false);
+  const [learnTopic, setLearnTopic] = useState<LearnTopic | null>(null);
   const help = useHelp();
   const [approvedAt, setApprovedAt] = useState<Date | null>(null);
 
@@ -208,44 +210,31 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
   return (
     <div className="nhsn-link__facility" ref={form.rootRef as React.RefObject<HTMLDivElement>}>
       <main className="nhsn-link__facility-main">
-        <p className="nhsn-link__facility-step">
-          {t('dashboard.stepLabel', {step: 1})} — {t('dashboard.steps.1.title')}
-        </p>
-
-        <header className="nhsn-link__facility-head">
-          <div className="nhsn-link__facility-title">
-            <h1>{t('steps.facilityInfo')}</h1>
-            <Chip status={FACILITY_STATUS_CHIP[status].status} label={t(FACILITY_STATUS_CHIP[status].labelKey, {count: errorCount})} />
-          </div>
-          <p className="nhsn-link__facility-muted">{t('facilityDetails.subtitle')}</p>
-        </header>
-
-        <div className="nhsn-link__facility-meta">
-          <span className="nhsn-link__facility-tag">{t('facilityDetails.supportYou')}</span>
-          <Accordion
-            items={[
-              {
-                title: t('facilityDetails.whatFinishes'),
-                content: (
-                  <>
-                    <p>
-                      <b>{t('facilityDetails.doneWhenLabel')}</b> {t('facilityDetails.doneWhen')}
-                    </p>
-                    <p>
-                      <b>{t('facilityDetails.whoCanHelpLabel')}</b> {t('facilityDetails.whoCanHelp')}
-                    </p>
-                    <p>
-                      <Link
-                        label={`${t('facilityDetails.learnMorePrefix')} ${t('facilityDetails.learnMoreExperts')}`}
-                        onClick={() => setExpertsOpen(true)}
-                      />
-                    </p>
-                  </>
-                )
-              }
-            ]}
-          />
-        </div>
+        <PageHeader
+          overline={`${t('dashboard.stepLabel', {step: 1})} — ${t('dashboard.steps.1.title')}`}
+          title={t('steps.facilityInfo')}
+          status={{status: FACILITY_STATUS_CHIP[status].status, label: t(FACILITY_STATUS_CHIP[status].labelKey, {count: errorCount})}}
+          description={t('facilityDetails.subtitle')}
+          finish={{
+            label: t('facilityDetails.whatFinishes'),
+            content: (
+              <>
+                <p>
+                  <b>{t('facilityDetails.doneWhenLabel')}</b> {t('facilityDetails.doneWhen')}
+                </p>
+                <p>
+                  <b>{t('facilityDetails.whoCanHelpLabel')}</b> {t('facilityDetails.whoCanHelp')}
+                </p>
+                <p>
+                  <Link
+                    label={`${t('facilityDetails.learnMorePrefix')} ${t('facilityDetails.learnMoreExperts')}`}
+                    onClick={() => setLearnTopic(LEARN_TOPIC.EXPERTS)}
+                  />
+                </p>
+              </>
+            )
+          }}
+        />
 
         {stuck && (
           <Alert tone="warning" title={t(AUTOSAVE_STATUS_LABEL_KEYS[kind])}>
@@ -289,11 +278,7 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
           </div>
         )}
 
-        <section className="nhsn-link__facility-section">
-          <header>
-            <h2>{t('facilityDetails.facilityHeading')}</h2>
-            <p className="nhsn-link__facility-muted">{t('facilityDetails.facilitySubtitle')}</p>
-          </header>
+        <Section title={t('facilityDetails.facilityHeading')} description={t('facilityDetails.facilitySubtitle')}>
           <div className="nhsn-link__facility-card">
             <span className="nhsn-link__facility-card-icon">
               <Icon name={ICON_NAME.BUILDING} size={18} />
@@ -318,16 +303,12 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
             hint={t('facilityDetails.timeZoneHint')}
             required
           />
-        </section>
+        </Section>
 
-        <section className="nhsn-link__facility-section">
-          <header>
-            <h2>{t('facilityDetails.planHeading')}</h2>
-            <p className="nhsn-link__facility-muted">
-              {t('facilityDetails.planSubtitle')}{' '}
-              <Tooltip label={t('facilityDetails.planTipLabel')} text={t('facilityDetails.planTip')} />
-            </p>
-          </header>
+        <Section
+          title={t('facilityDetails.planHeading')}
+          description={t('facilityDetails.planSubtitle')}
+          info={<Tooltip label={t('facilityDetails.planTipLabel')} text={t('facilityDetails.planTip')} />}>
 
           {plan.isError && (
             <Alert tone="warning" title={t('facility.dmrp.unavailableTitle')}>
@@ -388,7 +369,7 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
               />
             </div>
           )}
-        </section>
+        </Section>
 
         <div className="nhsn-link__facility-footer" aria-busy={kind === AUTOSAVE_STATUS.saving || undefined}>
           <Button
@@ -433,10 +414,13 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
         onDiscard={discardAndLeave}
         onSave={() => void saveAndLeave()}
       />
-      <ExpertsDialog
-        open={expertsOpen}
-        onClose={() => setExpertsOpen(false)}
-        onOpenHelp={() => help.open({view: 'faqs', step: 1})}
+      <LearnMoreDialog
+        topic={learnTopic}
+        onClose={() => setLearnTopic(null)}
+        onMoreHelp={() => {
+          setLearnTopic(null);
+          help.open({step: 1});
+        }}
       />
 
       <Dialog

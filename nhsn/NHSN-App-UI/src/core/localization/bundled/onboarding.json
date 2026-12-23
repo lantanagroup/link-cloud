@@ -798,7 +798,6 @@
     }
   },
   "facilityDetails": {
-    "supportYou": "You",
     "subtitle": "Confirm your facility and the time zone NHSN uses for it.",
     "whatFinishes": "What finishes this task",
     "doneWhenLabel": "Done when",
@@ -838,19 +837,6 @@
       "count_other": "{{count}} required items left",
       "timeZone": "Select a time zone",
       "showMe": "Show me"
-    },
-    "experts": {
-      "title": "How to identify and work with your experts",
-      "intro": "Onboarding needs a few people for short pieces of work. The icons on each task show who usually helps.",
-      "it": "IT/EHR technical staff",
-      "itBody": "the FHIR Server Base URL, authentication, the six FHIR List IDs, Org IDs and patient identifiers.",
-      "mapping": "EHR mapping analyst",
-      "mappingBody": "your location codes (for HSLOC) and Encounter.type codes.",
-      "clinical": "Clinical or data quality analyst",
-      "clinicalBody": "choosing test patients and judging whether the report is accurate.",
-      "outro": "Send each person the worksheet for their task. When it comes back, upload it on that task and review every value before it is applied.",
-      "moreInHelp": "More in Help",
-      "gotIt": "Got it"
     },
     "facilityHeading": "Facility",
     "facilitySubtitle": "From the NHSN account you signed in with.",

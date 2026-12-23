@@ -40,113 +40,6 @@
   line-height: 21px;
 }
 
-.nhsn-link__facility-step {
-  font: 600 13px/18px var(--nhsn-font, inherit);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--nhsn-primary, #4f5472);
-}
-
-.nhsn-link__facility-head {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.nhsn-link__facility-title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-}
-
-.nhsn-link__facility-title h1 {
-  font: 700 30px/38px var(--nhsn-font, inherit);
-}
-
-.nhsn-link__facility-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 8px 18px;
-  font-size: 14px;
-}
-
-.nhsn-link__facility-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 10px;
-  border: 1px solid var(--nhsn-border-soft, #e3e4ec);
-  border-radius: 999px;
-  background: var(--nhsn-surface, #ffffff);
-  font: 600 13px/18px var(--nhsn-font, inherit);
-  color: #5c5f73;
-}
-
-.nhsn-link__facility-meta > div,
-.nhsn-link__facility-meta .nhsn-link__ds-accordion-item {
-  display: contents;
-}
-
-.nhsn-link__facility-meta .nhsn-link__ds-accordion-item::details-content {
-  flex: 0 0 100%;
-}
-
-.nhsn-link__facility-meta .nhsn-link__ds-accordion-summary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 26px;
-  gap: 8px;
-  font: 600 14px/21px var(--nhsn-font, inherit);
-}
-
-.nhsn-link__facility-meta .nhsn-link__ds-accordion-summary::before {
-  order: 1;
-  width: 7px;
-  height: 7px;
-  transform: rotate(45deg) translateY(-2px);
-}
-
-.nhsn-link__facility-meta .nhsn-link__ds-accordion-item[open] > .nhsn-link__ds-accordion-summary::before {
-  transform: rotate(-135deg) translateY(-1px);
-}
-
-.nhsn-link__facility-meta .nhsn-link__ds-accordion-content {
-  flex: 0 0 100%;
-  box-sizing: border-box;
-  gap: 4px;
-  padding: 12px 16px;
-  border-left: 3px solid var(--nhsn-ehr-option, #ececf6);
-  border-radius: 0 8px 8px 0;
-  background: var(--nhsn-surface, #ffffff);
-}
-
-.nhsn-link__facility-meta .nhsn-link__ds-accordion-content b {
-  margin-right: 4px;
-}
-
-.nhsn-link__facility-section {
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-  min-width: 0;
-  padding: 28px;
-  border: 1px solid var(--nhsn-border-soft, #e3e4ec);
-  border-radius: 16px;
-  background: var(--nhsn-surface, #ffffff);
-  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
-}
-
-.nhsn-link__facility-section > header {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.nhsn-link__facility-section h2 {
-  font: 600 20px/28px var(--nhsn-font, inherit);
-}
-
 .nhsn-link__facility-card {
   display: flex;
   align-items: flex-start;
@@ -206,17 +99,8 @@
   line-height: 21px;
 }
 
-.nhsn-link__facility-imptag {
-  display: inline-block;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: #e4e7eb;
-  color: #4b535c;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 18px;
-  letter-spacing: 0.02em;
-  text-align: center;
+.nhsn-link__facility-implist .nhsn-link__ds-chip {
+  justify-self: start;
 }
 
 .nhsn-link__facility-actions {
@@ -267,17 +151,6 @@
   flex: none;
 }
 
-.nhsn-link__facility-expert {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.nhsn-link__facility-expert > svg {
-  flex: none;
-  margin-top: 3px;
-}
-
 .nhsn-link__facility-remain {
   display: inline-flex;
   align-items: center;
@@ -299,10 +172,6 @@
     grid-template-columns: 1fr;
     gap: 2px;
   }
-
-  .nhsn-link__facility-imptag {
-    justify-self: start;
-  }
 }
 
 @media (max-width: 960px) {
@@ -310,7 +179,7 @@
     padding: 16px 16px 0;
   }
 
-  .nhsn-link__facility .nhsn-link__step-actions {
+  .nhsn-link__facility-footer {
     margin: 0 -16px;
     padding: 12px 16px;
   }
