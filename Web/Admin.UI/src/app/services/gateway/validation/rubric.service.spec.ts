@@ -131,6 +131,15 @@ describe('RubricService', () => {
     expect(received).toEqual(['lantana', 'lcg']);
   });
 
+  it('searchCopySources asks the service for the rubric ids matching the search', () => {
+    let received: unknown;
+
+    service.searchCopySources(' test ').subscribe(result => received = result);
+    http.expectOne(`${BASE}/$search-rubric-ids?search=test&page=0&size=20`).flush(envelope([{ rubricId: 'test-test', versions: ['1.0.0'] }]));
+
+    expect(received).toEqual([{ rubricId: 'test-test', versions: ['1.0.0'] }]);
+  });
+
   describe('getSettings', () => {
     it('asks once, however many ask', () => {
       const received: unknown[] = [];

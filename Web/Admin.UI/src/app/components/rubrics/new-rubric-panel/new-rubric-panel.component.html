@@ -6,24 +6,19 @@
         <li><span class="new-rubric-panel__step-number">2</span>Editor</li>
       </ol>
       <div class="new-rubric-panel__field new-rubric-panel__field--copy">
-        <label for="new-rubric-copy-search">Search rubrics</label>
+        <label for="new-rubric-copy-search">Rubric to copy</label>
         <input id="new-rubric-copy-search" class="new-rubric-panel__input" type="search" autocomplete="off" [(ngModel)]="copySearch"
-          (ngModelChange)="searchSources($event)" placeholder="Search by id or title" aria-describedby="new-rubric-copy-search-hint">
+          (ngModelChange)="searchSources($event)" [matAutocomplete]="copySourceList" placeholder="Search by rubric id"
+          aria-describedby="new-rubric-copy-search-hint">
+        <mat-autocomplete #copySourceList="matAutocomplete">
+          @for (source of copySources; track source.rubricId) { <mat-option [value]="source.rubricId">{{ source.rubricId }}</mat-option> }
+        </mat-autocomplete>
         <div class="new-rubric-panel__hint" id="new-rubric-copy-search-hint" aria-live="polite">
-          @if (copySearch.trim().length < minSearchLength) { Type at least {{ minSearchLength }} characters. }
+          @if (copySource) { Selected. }
+          @else if (copySearch.trim().length < minSearchLength) { Type at least {{ minSearchLength }} characters. }
           @else if (searchingSources) { Searching… }
-          @else { {{ copySources.length }} {{ copySources.length === 1 ? 'rubric' : 'rubrics' }} found. }
+          @else { {{ copySources.length }} {{ copySources.length === 1 ? 'rubric' : 'rubrics' }} found. Pick one from the list. }
         </div>
-      </div>
-      <div class="new-rubric-panel__field">
-        <label for="new-rubric-copy-source">Rubric to copy</label>
-        <select id="new-rubric-copy-source" class="new-rubric-panel__input" [disabled]="!copySources.length"
-          [ngModel]="copySource" (ngModelChange)="chooseSource($event)">
-          <option [ngValue]="null">Choose a rubric</option>
-          @for (source of copySources; track source.rubricId) {
-            <option [ngValue]="source">{{ source.title ? source.title + ' (' + source.rubricId + ')' : source.rubricId }}</option>
-          }
-        </select>
       </div>
       <div class="new-rubric-panel__field">
         <label for="new-rubric-copy-version">Version</label>
@@ -31,12 +26,6 @@
           <option value="">Choose a version</option>
           @for (version of copySource?.versions ?? []; track version) { <option [value]="version">v{{ version }}</option> }
         </select>
-      </div>
-      <div class="new-rubric-panel__field">
-        <label for="new-rubric-copy-name">New rubric name</label>
-        <input id="new-rubric-copy-name" class="new-rubric-panel__input" type="text" autocomplete="off" [(ngModel)]="copyName"
-          (ngModelChange)="copyError = null" placeholder="e.g. ACH Monthly MedicationRequest — Lite">
-        @if (copyName.trim()) { <div class="new-rubric-panel__hint">Id: {{ rubricIdFrom(copyName) || '—' }}</div> }
       </div>
       @if (copyError) { <div class="new-rubric-panel__error" role="alert">{{ copyError }}</div> }
     } @else if (!importOpen) {
@@ -71,7 +60,7 @@
     @if (copyOpen) {
       <button type="button" class="rubric-v2-button rubric-v2-button--small new-rubric-panel__back" (click)="copyOpen = false">&larr; Back</button>
       <button type="button" class="rubric-v2-button rubric-v2-button--primary new-rubric-panel__go"
-        [disabled]="copying || !copySource || !copyVersion || !copyName.trim()" (click)="copyDefinition()">
+        [disabled]="copying || !copySource || !copyVersion" (click)="copyDefinition()">
         {{ copying ? 'Opening…' : 'Copy and open editor' }}
       </button>
     } @else if (!importOpen) {

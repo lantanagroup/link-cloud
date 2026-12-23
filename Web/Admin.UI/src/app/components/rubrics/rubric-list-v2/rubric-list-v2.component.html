@@ -47,7 +47,7 @@
         <td class="rubric-list__date">{{ (isRubricRow ? rubric.updatedAt : version?.updatedAt) | date: 'd MMM y' }}</td>
       }
       @case ('status') {
-        <td>@if (version) { <rb-status-badge [status]="version.status" [retiredFrom]="version.retiredFrom" /> }</td>
+        <td>@if (version) { <rb-status-badge brief [status]="version.status" /> }</td>
       }
       @case ('rubricOwner') {
         <td>@if (isRubricRow && rubric.rubricOwner) { {{ rubric.rubricOwner }} } @else if (isRubricRow) { <span class="rubric-list__none">—</span> }</td>
@@ -60,7 +60,7 @@
       }
     }
   }
-  <td><ng-container *ngTemplateOutlet="actions; context: { rubric: rubric, version: isRubricRow ? primary(rubric) : version, isRubricRow: isRubricRow }"></ng-container></td>
+  <td><ng-container *ngTemplateOutlet="actions; context: { rubric: rubric, version: version, isRubricRow: isRubricRow }"></ng-container></td>
 </ng-template>
 
 <ng-template #actions let-rubric="rubric" let-version="version" let-isRubricRow="isRubricRow">
@@ -74,7 +74,7 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/></svg>View
         }
       </a>
-      <app-actions-menu compact [label]="'More actions for ' + (rubric.rubricTitle || rubric.rubricId) + ' v' + version.semver"
+      <app-actions-menu compact [label]="'More actions for ' + rubric.rubricId + ' v' + version.semver"
         [sections]="rowMenu(rubric, version)" (action)="rowAction($event, rubric, version, isRubricRow)" />
     </span>
   }
@@ -114,7 +114,7 @@
           </colgroup>
           <thead>
             <tr>
-              <ng-container *ngTemplateOutlet="sortHeader; context: { key: 'rubricTitle', label: fixedLabel('rubricTitle', 'Rubric') }"></ng-container>
+              <ng-container *ngTemplateOutlet="sortHeader; context: { key: 'rubricId', label: fixedLabel('rubricTitle', 'Rubric') }"></ng-container>
               @for (column of columns; track column.key) {
                 @switch (column.key) {
                   @case ('dimensions') {
@@ -161,14 +161,14 @@
                   <div class="rubric-list__rubric-cell">
                     @if (versionCount > 1) {
                       <button type="button" class="rubric-list__expand" [attr.aria-expanded]="open" (click)="toggle(rubric)"
-                        [attr.aria-label]="(open ? 'Hide' : 'Show') + ' versions of ' + (rubric.rubricTitle || rubric.rubricId)">
+                        [attr.aria-label]="(open ? 'Hide' : 'Show') + ' versions of ' + rubric.rubricId">
                         <ng-container *ngTemplateOutlet="chevron"></ng-container>
                       </button>
                     } @else {
                       <span class="rubric-list__expand-spacer"></span>
                     }
                     <div class="rubric-list__title-wrap">
-                      <div class="rubric-list__title" [title]="rubric.rubricTitle || rubric.rubricId">{{ rubric.rubricTitle || rubric.rubricId }}</div>
+                      <div class="rubric-list__title" [title]="rubric.rubricId">{{ rubric.rubricId }}</div>
                       <div class="rubric-list__meta">
                         @if (latestVersion) { <span class="rubric-list__semver">v{{ latestVersion.semver }}</span> }
                         @if (versionCount > 1) {

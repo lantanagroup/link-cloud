@@ -132,7 +132,6 @@ export interface IRubricSearchPage extends IRubricPage<IRubricSearchResult> {
 /** A rubric that can be copied, with the versions to copy from. */
 export interface IRubricCopySource {
   rubricId: string;
-  title?: string;
   versions: string[];
 }
 

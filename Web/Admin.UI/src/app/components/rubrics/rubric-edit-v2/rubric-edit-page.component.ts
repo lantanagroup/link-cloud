@@ -99,7 +99,11 @@ export class RubricEditPageComponent implements LeaveConfirmable {
         return;
       }
       // /rubrics-v2/-/new: a copy or an import handed over by the page that sent us here, or a blank rubric
-      this.store.loadNew(takeEditorDefinition() ?? newDefinition());
+      const definition = takeEditorDefinition() ?? newDefinition();
+      this.store.loadNew(definition);
+      if (!definition.id) {
+        afterNextRender(() => this.document.querySelector<HTMLInputElement>('#ov-id')?.focus(), { injector: this.injector });
+      }
       const notice = takeEditorNotice();
       if (notice) {
         showToast(this.snackBar, notice, 6000);

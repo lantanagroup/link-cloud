@@ -37,6 +37,14 @@ describe('StatusBadgeComponent', () => {
     expect(pill().textContent).toBe('Retired · was draft');
   });
 
+  it('says only "Retired" when brief', () => {
+    render('RETIRED', '2026-12-01');
+    fixture.componentRef.setInput('brief', true);
+    fixture.detectChanges();
+
+    expect(pill().textContent).toBe('Retired');
+  });
+
   it('takes what a retired version was retired from, when that is what the caller knows', () => {
     render('RETIRED');
     fixture.componentRef.setInput('retiredFrom', 'PUBLISHED');
