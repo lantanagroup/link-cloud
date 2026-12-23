@@ -106,7 +106,6 @@ describe('FacilityInfoScreen', () => {
 
     expect(screen.getByRole('button', {name: 'Approve reporting plan'})).toBeTruthy();
     expect(screen.getByRole('button', {name: 'What do I do if the plan is inaccurate?'})).toBeTruthy();
-    // Not in the design: the EHR system row, the PDF's DMRP intro and the acknowledgement checkbox.
     expect(screen.queryByText('EHR System:')).toBeNull();
     expect(screen.queryByText(/Confirm Your Digital Measure Reporting Plan/)).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();

@@ -5,9 +5,7 @@ import {BlockedTaskList} from './BlockedTaskList';
 
 export interface SaveChangesDialogProps {
   open: boolean;
-  /** Everything required is filled in, so saving affects no other task. */
   complete: boolean;
-  /** The save or the move is under way; the buttons wait for it. */
   busy: boolean;
   onKeepEditing: () => void;
   onDiscard: () => void;

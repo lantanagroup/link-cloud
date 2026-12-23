@@ -3,11 +3,9 @@
   box-sizing: border-box;
   height: 100%;
   padding: 24px 32px 0;
-  /* .nhsn-link is 100vh and hidden, so the screen scrolls itself. */
   overflow-y: auto;
 }
 
-/* The design's footer stays at the bottom of the view while the form scrolls. */
 .nhsn-link__facility-footer {
   display: flex;
   flex-wrap: wrap;

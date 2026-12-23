@@ -87,7 +87,6 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
   const remainId = useId();
   const [expertsOpen, setExpertsOpen] = useState(false);
   const help = useHelp();
-  // When the plan was approved on this page; the BFF keeps only the yes/no, so a reload has no time.
   const [approvedAt, setApprovedAt] = useState<Date | null>(null);
 
   const tasks = useQuery({
@@ -105,7 +104,6 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
   });
   const {kind} = form.autosave.status;
   useLeaveGuard(form.leave, isUnsaved(kind));
-  // The values the task had when it opened already complete; undefined until the task list has loaded.
   const [baseline, setBaseline] = useState<FacilityTaskValues | null | undefined>(undefined);
   const [leaveTarget, setLeaveTarget] = useState<ExitDestination | null>(null);
   const [discardedTarget, setDiscardedTarget] = useState<ExitDestination | null>(null);
@@ -115,7 +113,6 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
     }
   }, [baseline, tasks.data, savedStatus, initialValues]);
 
-  // Preselect the device's time zone once the list is in and nothing is chosen yet.
   const preselected = useRef(false);
   useEffect(() => {
     if (preselected.current || !timezones || form.values.timeZone) {
@@ -139,7 +136,6 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
   const shownPlan = planIsSample ? buildSamplePlan(new Date()) : plan.data;
   const planShown = (shownPlan?.rows.length ?? 0) > 0;
   const stuck = kind === AUTOSAVE_STATUS.conflict || kind === AUTOSAVE_STATUS.blocked;
-  // Leaving saves first, so Next only needs the form to be complete, not the BFF to have said so yet.
   const canContinue = isCheckComplete(form.check);
   const missingFields = form.check.missing;
   const errorCount = Object.keys(form.check.errors).length + (form.hasBlockingErrors && !hasFormatErrors(form.check) ? 1 : 0);
@@ -202,7 +198,6 @@ function FacilityInfoForm({user, initialValues, rowVersion, timezones, timezones
       );
     }
   };
-  // Leaves once the restored values are in the form, so the leave guard saves them and not the edit.
   useEffect(() => {
     if (discardedTarget && !editing) {
       setDiscardedTarget(null);
