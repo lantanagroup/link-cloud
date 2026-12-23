@@ -82,19 +82,27 @@ export function EhrDialog({current, onClose}: EhrDialogProps) {
   };
 
   return (
-    <Dialog
-      open
-      title={t('ehrModal.changeTitle')}
-      closeLabel={t('common:actions.close')}
-      onClose={onClose}
-      footer={<Button variant={BUTTON_VARIANT.TERTIARY} iconRight={null} label={t('common:actions.cancel')} onClick={onClose} />}>
-      <p className="nhsn-link__onboarding-header-text">{t('ehrModal.changeBody')}</p>
-      <p className="nhsn-link__onboarding-header-note">{t('ehrModal.changeRecheck')}</p>
-      {options()}
-      {change.isPending && <Toast tone={TOAST_TONE.SAVING} message={t('ehrModal.saving', {ehr: change.variables})} announce={false} />}
-      <p className="nhsn-link__visually-hidden" role="status">
-        {change.isPending ? t('ehrModal.saving', {ehr: change.variables}) : ''}
-      </p>
-    </Dialog>
+    <>
+      <Dialog
+        open
+        title={t('ehrModal.changeTitle')}
+        closeLabel={t('common:actions.close')}
+        onClose={onClose}
+        footer={<Button variant={BUTTON_VARIANT.TERTIARY} iconRight={null} label={t('common:actions.cancel')} onClick={onClose} />}>
+        <p className="nhsn-link__onboarding-header-text">{t('ehrModal.changeBody')}</p>
+        <p className="nhsn-link__onboarding-header-note">{t('ehrModal.changeRecheck')}</p>
+        {options()}
+        <p className="nhsn-link__visually-hidden" role="status">
+          {change.isPending ? t('ehrModal.saving', {ehr: change.variables}) : ''}
+        </p>
+      </Dialog>
+      {change.isPending && (
+        <div className="nhsn-link__toast-stack nhsn-link__toast-stack--fixed">
+          <div className="nhsn-link__toast-stack-item">
+            <Toast tone={TOAST_TONE.SAVING} message={t('ehrModal.saving', {ehr: change.variables})} announce={false} />
+          </div>
+        </div>
+      )}
+    </>
   );
 }

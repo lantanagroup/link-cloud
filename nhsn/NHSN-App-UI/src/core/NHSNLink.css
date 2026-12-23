@@ -4999,6 +4999,10 @@ a.nhsn-link__report-results-link {
   pointer-events: none;
 }
 
+.nhsn-link__toast-stack--fixed {
+  position: fixed;
+}
+
 .nhsn-link:has(.nhsn-link__task-footer-host) .nhsn-link__toast-stack {
   bottom: 100px;
 }
