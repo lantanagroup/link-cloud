@@ -1,6 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {BffApiClient} from './BffApiClient';
 import type {OnboardingTaskState, TaskSaved} from './contracts';
+import {HTTP_STATUS, isPreconditionFailed} from './http';
 
 const BASE = '/api/nhsn-app-bff';
 const TASKS: OnboardingTaskState[] = [{key: 'Facility', status: 'Ready'}];
@@ -76,6 +77,36 @@ describe('BffApiClient onboarding tasks', () => {
     await client.reviewCensus('Valid', 'AAAC');
     expect(lastRequest()).toMatchObject({url: `${BASE}/onboarding/tasks/poi/census-review`, method: 'POST'});
     expect(JSON.parse(lastRequest().body as string)).toEqual({answer: 'Valid'});
+  });
+
+  it('tests the connection without If-Match before the first save', async () => {
+    respond({...SAVED, result: {success: true}});
+
+    await new BffApiClient().testServerConnection(null);
+    expect(lastRequest().headers['If-Match']).toBeUndefined();
+    expect(lastRequest().body).toBeUndefined();
+  });
+
+  it('aborts the connection test request with the caller', async () => {
+    const run = new AbortController();
+    fetchMock.mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')));
+        })
+    );
+
+    const outcome = new BffApiClient().testServerConnection('AAAA', run.signal).catch((caught: unknown) => caught);
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    run.abort();
+    expect(await outcome).toMatchObject({name: 'AbortError'});
+  });
+
+  it('rejects a connection test with a precondition failure when another save came first', async () => {
+    respond({title: 'Precondition Failed'}, HTTP_STATUS.preconditionFailed);
+
+    const error = await new BffApiClient().testServerConnection('AAAA').catch((caught: unknown) => caught);
+    expect(isPreconditionFailed(error)).toBe(true);
   });
 
   it('completes an action-completed task', async () => {

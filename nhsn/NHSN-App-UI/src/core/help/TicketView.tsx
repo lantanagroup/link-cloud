@@ -5,7 +5,7 @@ import {useApiClient} from '../api/ApiClientContext';
 import {Alert, Button, Select, TextField} from '../fields';
 import type {SelectOption} from '../fields';
 import {useNotifications} from '../notifications/NotificationProvider';
-import {HELP_STEP_TASKS, I18N_NS_ONBOARDING, NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT, QUERY_KEYS, TEXT_FIELD_TYPE} from '../shared/appConstants';
+import {HELP_STEP_TASKS, I18N_NS_ONBOARDING, BUTTON_SIZE, BUTTON_VARIANT, QUERY_KEYS, TEXT_FIELD_TYPE} from '../shared/appConstants';
 import {
   focusOnMount,
   HELP_TEXT,
@@ -94,7 +94,7 @@ export function TicketView({draft, onSubmit}: TicketViewProps) {
         <div>
           <Button
             label={t(HELP_TEXT.ticketAnother)}
-            variant={NEW_BUTTON_VARIANT.SECONDARY}
+            variant={BUTTON_VARIANT.SECONDARY}
             iconRight={null}
             onClick={() => {
               setSubmitted(undefined);
@@ -183,7 +183,7 @@ export function TicketView({draft, onSubmit}: TicketViewProps) {
       <div>
         <Button
           label={t(HELP_TEXT.ticketSubmit)}
-          size={NEW_BUTTON_SIZE.MD}
+          size={BUTTON_SIZE.MD}
           iconRight={null}
           disabled={!onSubmit || sending}
           ariaDescribedBy={onSubmit ? undefined : notConnectedId}

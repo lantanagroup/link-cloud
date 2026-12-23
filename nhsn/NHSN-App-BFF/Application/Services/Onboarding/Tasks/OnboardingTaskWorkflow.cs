@@ -34,6 +34,7 @@ public sealed record OnboardingTaskWorkflow
 public sealed record ConnectionTestEvidence
 {
     public required bool Success { get; init; }
+    public string? Url { get; init; }
     public required string DataHash { get; init; }
     public required DateTime TestedOn { get; init; }
 }

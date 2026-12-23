@@ -1,7 +1,8 @@
 import {render, screen} from '@testing-library/react';
 import {describe, expect, it} from 'vitest';
 import {FieldError, FieldFrame, FieldMessage, GroupFrame, RequiredMark, fieldDescribedBy} from './layout';
-import {FIELD_NOTE_TONE} from '../shared/appConstants';
+import {FIELD_NOTE_ICON_SIZE, FIELD_NOTE_TONE, ICON_NAME} from '../shared/appConstants';
+import {Icon} from './Icon';
 
 describe('RequiredMark', () => {
   it('is an asterisk hidden from screen readers', () => {
@@ -24,6 +25,19 @@ describe('FieldMessage', () => {
     const {container: note} = render(<FieldMessage tone={FIELD_NOTE_TONE.NOTE} text="Optional." />);
     expect(error.firstElementChild?.className).toContain('nhsn-link__ds-field-message--error');
     expect(note.firstElementChild?.className).not.toContain('nhsn-link__ds-field-message--error');
+  });
+});
+
+describe('FieldMessage icon', () => {
+  const drawn = (container: HTMLElement) => container.querySelector('svg')?.innerHTML;
+
+  it('is the cross for an error and the triangle for a warning', () => {
+    const {container: error} = render(<FieldMessage tone={null} text="Enter a code." />);
+    const {container: warning} = render(<FieldMessage tone={FIELD_NOTE_TONE.WARNING} text="Check this." />);
+    const {container: cross} = render(<Icon name={ICON_NAME.CLOSE} size={FIELD_NOTE_ICON_SIZE} />);
+    const {container: triangle} = render(<Icon name={ICON_NAME.ALERT} size={FIELD_NOTE_ICON_SIZE} />);
+    expect(drawn(error)).toBe(drawn(cross));
+    expect(drawn(warning)).toBe(drawn(triangle));
   });
 });
 

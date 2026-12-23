@@ -6,7 +6,7 @@ export const MAX_CUSTOM_FHIR_PATH_LENGTH = 2048;
 export const MAX_URL_LENGTH = 2048;
 export const MAX_TASK_ROWS = 2000;
 
-export const MAX_CONCURRENT_REQUESTS_RANGE = {min: 1, max: 8} as const;
+export const MAX_CONCURRENT_REQUESTS_RANGE = {min: 1, max: 100} as const;
 export const MAX_RETRIES_RANGE = {min: 0, max: 10} as const;
 export const LAG_DAYS_MAX = 59;
 export const CENSUS_FREQUENCY_MINUTES_RANGE = {min: 5, max: 24 * 60} as const;
@@ -86,6 +86,8 @@ export function isValidLagSeconds(seconds: number): boolean {
 }
 
 const HTTP_SCHEME = /^https?:\/\//i;
+const INSECURE_SCHEME = /^http:\/\//i;
+const SERVER_PAGE = /[?#]|\/(Patient|Encounter|metadata|Location|Observation)(\/|$)/i;
 // A bracketed IPv6 host is the one place '[' and ']' are allowed, so it is set aside before the check.
 const IPV6_AUTHORITY = /^(https?:\/\/(?:[^@/?#]*@)?)\[[0-9A-Fa-f:.]+\]/i;
 // RFC 3986 needs these percent-encoded; .NET's IsWellFormedUriString rejects them unescaped.
@@ -126,4 +128,14 @@ export function isValidFhirServerUrl(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** UI-only: the BFF accepts it. */
+export function isInsecureUrl(value: string): boolean {
+  return INSECURE_SCHEME.test(value);
+}
+
+/** UI-only: the BFF accepts it. */
+export function isServerPageUrl(value: string): boolean {
+  return SERVER_PAGE.test(value);
 }

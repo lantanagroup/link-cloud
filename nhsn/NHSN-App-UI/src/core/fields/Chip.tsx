@@ -17,7 +17,7 @@ export type ChipProps = ChipRemove & {
   label: string;
   /** A task state: sets the tone and draws the state's mark. */
   status?: TaskStatus;
-  /** For a chip that is not a task state; ignored when `status` is set. */
+  /** Label override; with `status` it also overrides that state's tone. */
   tone?: ChipTone;
   /** Drawn before the label when there is no `status`. */
   icon?: IconName;
@@ -26,8 +26,8 @@ export type ChipProps = ChipRemove & {
 };
 
 /** The design's status chip, tag and removable selection. */
-export function Chip({label, status, tone = CHIP_TONE.NEUTRAL, icon, iconSize = CHIP_ICON_SIZE, onRemove, removeLabel}: ChipProps) {
-  const chipTone = status ? TASK_STATUS_CHIP_TONE[status] : tone;
+export function Chip({label, status, tone, icon, iconSize = CHIP_ICON_SIZE, onRemove, removeLabel}: ChipProps) {
+  const chipTone = tone ?? (status ? TASK_STATUS_CHIP_TONE[status] : CHIP_TONE.NEUTRAL);
 
   return (
     <span className={`nhsn-link__ds-chip ${CHIP_TONE_CLASS[chipTone]}`}>

@@ -1,0 +1,41 @@
+
+.nhsn-link .nhsn-link__editing .nhsn-link__ds-alert.message-container {
+  border: 1px solid var(--nhsn-warning-border);
+}
+
+.nhsn-link__editing .nhsn-link__ds-alert-main > span:not(.nhsn-link__ds-alert-title) {
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
+}
+
+.nhsn-link__editing :is(.nhsn-link__editing-lead, .nhsn-link__editing-list) {
+  margin: 6px 0 0;
+}
+
+.nhsn-link .nhsn-link__editing-lead {
+  font: 600 var(--fs-sm) / var(--lh-sm) var(--nhsn-font);
+}
+
+.nhsn-link__editing-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.nhsn-link__editing-list li {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+  font: 400 var(--fs-sm) / var(--lh-sm) var(--nhsn-font);
+}
+
+.nhsn-link__editing-list .nhsn-link__ds-chip {
+  justify-content: center;
+  padding: 1px var(--s-2);
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-xs);
+  letter-spacing: 0.02em;
+}

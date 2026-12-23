@@ -51,6 +51,7 @@ import type {
   UserInfoResponse,
   VendorProfile
 } from './contracts';
+import {IF_MATCH_HEADER, TASK_ACTION_ROUTE} from '../shared/appConstants';
 
 interface PageResponse<T> {
   records: T[];
@@ -122,9 +123,10 @@ export class BffApiClient implements ApiClient {
     return data;
   }
 
-  async testServerConnection(rowVersion: string | null): Promise<ConnectionTestResponse> {
-    const {data} = await this.http.post<ConnectionTestResponse>('/onboarding/tasks/server/test-connection', undefined, {
-      headers: ifMatch(rowVersion)
+  async testServerConnection(rowVersion: string | null, signal?: AbortSignal): Promise<ConnectionTestResponse> {
+    const {data} = await this.http.post<ConnectionTestResponse>(TASK_ACTION_ROUTE.SERVER_TEST_CONNECTION, undefined, {
+      headers: ifMatch(rowVersion),
+      signal
     });
     return data;
   }
@@ -471,8 +473,6 @@ export class BffApiClient implements ApiClient {
 }
 
 const BLOB_OPTIONS = {responseType: RESPONSE_TYPE.blob} as const;
-
-const IF_MATCH_HEADER = 'If-Match';
 
 /** The task list as the BFF wraps it, on GET /onboarding/tasks and PUT /onboarding/vendor. */
 interface TasksResponse {

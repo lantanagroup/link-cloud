@@ -19,16 +19,26 @@ export interface NotificationMessage {
   message: string;
   variant: NotificationVariant;
   autoDismiss: boolean;
+  action?: NotificationAction;
+}
+
+export interface NotificationAction {
+  label: string;
+  onAction: () => void;
 }
 
 interface NotificationContextValue {
-  notifySuccess: (message: string) => void;
+  notifySuccess: (message: string, action?: NotificationAction) => void;
   notifyError: (message: string) => void;
   notifyInfo: (message: string) => void;
   closeNotification: (id: string) => void;
+  dismissActions: () => void;
 }
 
 const NotificationContext = createContext<NotificationContextValue | null>(null);
+
+const TOAST_MS = 5000;
+const ACTION_TOAST_MS = 20000;
 
 export function NotificationProvider({ children }: PropsWithChildren) {
   const {t} = useTranslation('common');
@@ -51,24 +61,29 @@ export function NotificationProvider({ children }: PropsWithChildren) {
     };
   }, []);
 
-  const addNotification = useCallback((message: string, variant: NotificationVariant, autoDismiss: boolean) => {
+  const dismissActions = useCallback(() => {
+    setNotifications(current => current.filter(notification => !notification.action));
+  }, []);
+
+  const addNotification = useCallback((message: string, variant: NotificationVariant, autoDismiss: boolean, action?: NotificationAction) => {
     const id = crypto.randomUUID();
-    const notification: NotificationMessage = { id, message, variant, autoDismiss };
-    setNotifications(current => [...current, notification]);
+    const notification: NotificationMessage = { id, message, variant, autoDismiss, action };
+    setNotifications(current => [...(action ? current.filter(other => !other.action) : current), notification]);
 
     if (autoDismiss) {
       timers.current[id] = window.setTimeout(() => {
         closeNotification(id);
-      }, 5000);
+      }, action ? ACTION_TOAST_MS : TOAST_MS);
     }
   }, [closeNotification]);
 
   const contextValue = useMemo<NotificationContextValue>(() => ({
-    notifySuccess: (message: string) => addNotification(message, 'success', true),
+    notifySuccess: (message: string, action?: NotificationAction) => addNotification(message, 'success', true, action),
     notifyError: (message: string) => addNotification(message, 'error', true),
     notifyInfo: (message: string) => addNotification(message, 'info', true),
-    closeNotification
-  }), [addNotification, closeNotification]);
+    closeNotification,
+    dismissActions
+  }), [addNotification, closeNotification, dismissActions]);
 
   return (
     <NotificationContext.Provider value={contextValue}>
@@ -81,6 +96,14 @@ export function NotificationProvider({ children }: PropsWithChildren) {
               tone={NOTIFICATION_VARIANT_TONE[notification.variant]}
               onClose={() => closeNotification(notification.id)}
               announce={false}
+              actionLabel={notification.action?.label}
+              onAction={
+                notification.action &&
+                (() => {
+                  closeNotification(notification.id);
+                  notification.action?.onAction();
+                })
+              }
               dismissLabel={t('notifications.close')}
             />
           </div>

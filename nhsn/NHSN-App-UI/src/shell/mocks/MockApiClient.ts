@@ -4,25 +4,25 @@ import type {Operation} from '../../core/api/http';
 import type * as C from '../../core/api/contracts';
 import {ENCOUNTER_REFERENCE_CODES} from './fixtures/encounterReferenceCodes';
 import {MOCK_HSLOC_CODES} from './hslocCodes';
-import {HSLOC_REFERENCE} from '../../core/shared/appConstants';
+import {HSLOC_REFERENCE, ONBOARDING_TASK_KEYS, SERVER_TASK, TASK_COMPLETE, TASK_IN_PROGRESS} from '../../core/shared/appConstants';
 import {isValidFhirServerUrl} from '../../core/onboarding/tasks/rules';
+import {connectionKey} from '../../core/onboarding/steps/server/connection';
 import {HTTP_STATUS, HttpError} from '../../core/api/http';
+import {mockServerEvidence, mockServerStatus, type MockConnectionTest} from './serverTask';
 
 const DRAFT_KEY_PREFIX = 'nhsn-app-ui.mockDraft.';
 const LATENCY_MS = 120;
 const TASKS_KEY_PREFIX = 'nhsn-app-ui.mockTasks.';
 const FACILITY_NAME_KEY_PREFIX = 'nhsn-app-ui.mockFacilityName.';
-const TASK_KEYS: readonly C.OnboardingTaskKey[] = [
-  'Facility', 'Server', 'Hsloc', 'Encounter', 'Poi', 'Identity', 'Mrn', 'Test', 'Status'
-];
 const CENSUS_LIST_KEYS: readonly C.CensusListKey[] = [
   'admit-lt-24', 'admit-24-to-48', 'admit-gt-48', 'discharge-lt-24', 'discharge-24-to-48', 'discharge-gt-48'
 ];
 
 interface MockTaskRow {
   version: number;
-  status: 'InProgress' | 'Complete';
+  status: typeof TASK_COMPLETE | typeof TASK_IN_PROGRESS;
   values?: unknown;
+  connectionTest?: MockConnectionTest;
 }
 
 type MockTaskRows = Partial<Record<C.OnboardingTaskKey, MockTaskRow>>;
@@ -118,8 +118,9 @@ export class MockApiClient implements ApiClient {
   // ------------------------------------------------------------ onboarding tasks (Phase 2)
   //
   // Stores each task's values and a version counter, and honours If-Match so the auto-save's
-  // conflict path can be exercised. It does not re-implement completion, prerequisites or
-  // invalidation - those rules live only in the BFF - so a saved task stays In Progress until
+  // conflict path can be exercised. It does not re-implement prerequisites or invalidation - those
+  // rules live only in the BFF - and of completion only Server's (see serverTask.ts), so the screen's
+  // completed-task states can be reached offline. Any other saved task stays In Progress until
   // completeOnboardingTask, and every task without a row is Ready.
 
   private get tasksKey(): string {
@@ -179,7 +180,7 @@ export class MockApiClient implements ApiClient {
       status: state?.status ?? 'Ready',
       rowVersion: row ? mockRowVersion(row.version) : null,
       values: (row?.values ?? (task === 'Test' || task === 'Status' ? null : {})) as C.OnboardingTaskDetail<K>['values'],
-      evidence: {}
+      evidence: task === SERVER_TASK ? mockServerEvidence((row?.values ?? {}) as C.ServerTaskValues, row?.connectionTest) : {}
     };
   }
 
@@ -190,17 +191,26 @@ export class MockApiClient implements ApiClient {
   ): Promise<C.TaskSaved> {
     await tick();
     const row = this.requireVersion(task, rowVersion);
+    if (task === SERVER_TASK) {
+      const server = values as C.ServerTaskValues;
+      return this.writeTaskRow(task, {...bumped(row), values, status: mockServerStatus(server, row?.connectionTest)});
+    }
     return this.writeTaskRow(task, {...bumped(row), values});
   }
 
-  async testServerConnection(rowVersion: string | null): Promise<C.ConnectionTestResponse> {
+  async testServerConnection(rowVersion: string | null, signal?: AbortSignal): Promise<C.ConnectionTestResponse> {
     await tick();
-    const row = this.requireVersion('Server', rowVersion);
+    if (signal?.aborted) {
+      throw new DOMException('The connection test was cancelled.', 'AbortError');
+    }
+    const row = this.requireVersion(SERVER_TASK, rowVersion);
     const url = (row?.values as C.ServerTaskValues | undefined)?.fhirServerBaseUrl ?? '';
     const result: C.ConnectionResult = isValidFhirServerUrl(url)
       ? {success: true, messageKey: 'fhirServerInfo.messages.testSuccess', simulated: true}
       : {success: false, messageKey: 'fhirServerInfo.messages.invalidBaseUrl', simulated: true};
-    const saved = this.writeTaskRow('Server', bumped(row));
+    const values = (row?.values ?? {}) as C.ServerTaskValues;
+    const connectionTest: MockConnectionTest = {success: result.success, testedOn: new Date().toISOString(), valuesKey: connectionKey(values)};
+    const saved = this.writeTaskRow(SERVER_TASK, {...bumped(row), connectionTest, status: mockServerStatus(values, connectionTest)});
     return {...saved, result};
   }
 
@@ -221,7 +231,7 @@ export class MockApiClient implements ApiClient {
   async completeOnboardingTask(task: C.ActionCompletedTaskKey): Promise<C.TaskSaved> {
     await tick();
     const row = this.readTaskRows()[task];
-    return this.writeTaskRow(task, {...bumped(row), status: 'Complete'});
+    return this.writeTaskRow(task, {...bumped(row), status: TASK_COMPLETE});
   }
 
   // ------------------------------------------------------------ session
@@ -860,7 +870,7 @@ function patients(count: number): C.CensusPatient[] {
 
 // The next version of a task row: evidence actions change the row, so they move the version too.
 function bumped(row: MockTaskRow | undefined): MockTaskRow {
-  const current: MockTaskRow = row ?? {version: 0, status: 'InProgress'};
+  const current: MockTaskRow = row ?? {version: 0, status: TASK_IN_PROGRESS};
   return {...current, version: current.version + 1};
 }
 
@@ -869,7 +879,7 @@ function mockRowVersion(version: number): string {
 }
 
 function mockTaskStates(rows: MockTaskRows): C.OnboardingTaskState[] {
-  return TASK_KEYS.map(key => ({key, status: rows[key]?.status ?? 'Ready'}));
+  return ONBOARDING_TASK_KEYS.map(key => ({key, status: rows[key]?.status ?? 'Ready'}));
 }
 
 function tick(): Promise<void> {

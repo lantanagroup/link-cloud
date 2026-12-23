@@ -12,7 +12,7 @@ public static class FieldValidationRules
     public static bool IsSafeDisplayText(string value) => !UnsafeDisplayTextPattern.IsMatch(value);
 
     public const int MaxConcurrentRequestsMin = 1;
-    public const int MaxConcurrentRequestsCap = 8;
+    public const int MaxConcurrentRequestsCap = 100;
     public const int MaxRetriesMin = 0;
     public const int MaxRetriesCap = 10;
     public const int LagDaysMin = 0;

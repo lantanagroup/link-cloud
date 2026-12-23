@@ -1,7 +1,7 @@
 import './HelpPanel.css';
 import {useTranslation} from 'react-i18next';
 import {Button, Dialog} from '../fields';
-import {DIALOG_PLACEMENT, HELP_TABS, I18N_NS_ONBOARDING, NEW_BUTTON_SIZE, NEW_BUTTON_VARIANT} from '../shared/appConstants';
+import {DIALOG_PLACEMENT, HELP_TABS, I18N_NS_ONBOARDING, BUTTON_SIZE, BUTTON_VARIANT} from '../shared/appConstants';
 import {ExpertsView} from './ExpertsView';
 import {FaqView} from './FaqView';
 import {HELP_DEFAULT_TAB, HELP_TEXT, HELP_TICKET_VIEW} from './constants';
@@ -38,8 +38,8 @@ export function HelpPanel({open, target, onViewChange, ticketDraft, onClose, onS
             <div>
               <Button
                 label={t(HELP_TEXT.ticketBack)}
-                variant={NEW_BUTTON_VARIANT.TERTIARY}
-                size={NEW_BUTTON_SIZE.SM}
+                variant={BUTTON_VARIANT.TERTIARY}
+                size={BUTTON_SIZE.SM}
                 iconLeft="arrowLeft"
                 iconRight={null}
                 onClick={() => onViewChange(HELP_DEFAULT_TAB, true)}

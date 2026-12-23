@@ -79,8 +79,8 @@ export interface ApiClient {
     rowVersion: string | null,
     options?: {keepalive?: boolean}
   ): Promise<TaskSaved>;
-  /** Tests the saved Server Connection values. A failed test resolves with `result.success` false. */
-  testServerConnection(rowVersion: string | null): Promise<ConnectionTestResponse>;
+  /** A failed test resolves with `result.success` false; an aborted one is not recorded by the BFF. */
+  testServerConnection(rowVersion: string | null, signal?: AbortSignal): Promise<ConnectionTestResponse>;
   /** Pulls the census for the saved list ids. A list that can't be read resolves with `allListsFound` false. */
   pullCensus(rowVersion: string | null): Promise<CensusPullResponse>;
   /** The census accuracy sign-off, kept on the Poi task. A vendor change clears it (VENDOR_CHANGE_QUERY_KEYS). */

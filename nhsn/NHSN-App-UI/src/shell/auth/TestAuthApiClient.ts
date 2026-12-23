@@ -22,7 +22,7 @@ export class TestAuthApiClient implements ApiClient {
   getOnboardingTask: ApiClient['getOnboardingTask'] = task => this.inner.getOnboardingTask(task);
   saveOnboardingTask: ApiClient['saveOnboardingTask'] = (task, values, rowVersion, options) =>
     this.inner.saveOnboardingTask(task, values, rowVersion, options);
-  testServerConnection: ApiClient['testServerConnection'] = rowVersion => this.inner.testServerConnection(rowVersion);
+  testServerConnection: ApiClient['testServerConnection'] = (rowVersion, signal) => this.inner.testServerConnection(rowVersion, signal);
   pullCensus: ApiClient['pullCensus'] = rowVersion => this.inner.pullCensus(rowVersion);
   reviewCensus: ApiClient['reviewCensus'] = (answer, rowVersion) => this.inner.reviewCensus(answer, rowVersion);
   completeOnboardingTask: ApiClient['completeOnboardingTask'] = task => this.inner.completeOnboardingTask(task);

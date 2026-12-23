@@ -1,5 +1,5 @@
 import {useId} from 'react';
-import type {ReactNode} from 'react';
+import type {KeyboardEvent, ReactNode, WheelEvent} from 'react';
 import {NumericTextBox} from '@progress/kendo-react-inputs';
 import {Button} from './Button';
 import {FieldFrame, fieldDescribedBy} from './layout';
@@ -23,6 +23,7 @@ export interface NumberStepperProps {
   /** Already translated accessible name for the + button. */
   increaseLabel: string;
   required?: boolean;
+  optional?: string;
   hint?: string;
   /** Already resolved by the caller, which owns validation timing. */
   error?: string;
@@ -31,7 +32,10 @@ export interface NumberStepperProps {
   info?: ReactNode;
 }
 
-/** The design's stepper: − and + either side of a whole-number Kendo NumericTextBox. */
+/**
+ * The design's stepper: − and + either side of a whole-number Kendo NumericTextBox. A typed value can be
+ * out of range: Kendo's own `min`/`max` would silently correct it, so the caller could never show an error.
+ */
 export function NumberStepper({
   label,
   value,
@@ -44,6 +48,7 @@ export function NumberStepper({
   decreaseLabel,
   increaseLabel,
   required = true,
+  optional,
   hint,
   error,
   note,
@@ -51,23 +56,35 @@ export function NumberStepper({
 }: NumberStepperProps) {
   const id = useId();
   const hasValue = value !== '';
+  const atMin = hasValue && value <= min;
+  const atMax = hasValue && value >= max;
+  const clamp = (next: number) => Math.min(max, Math.max(min, next));
+
+  const stopAtLimit = (event: KeyboardEvent | WheelEvent, down: boolean, up: boolean) => {
+    if ((down && (atMin || !hasValue)) || (up && atMax)) {
+      event.stopPropagation();
+    }
+  };
 
   return (
-    <FieldFrame id={id} label={label} required={required} info={info} hint={hint} error={error} note={note}>
-      <div className={error ? 'nhsn-link__ds-stepper nhsn-link__ds-stepper--error' : 'nhsn-link__ds-stepper'}>
+    <FieldFrame id={id} label={label} required={required} optional={optional} info={info} hint={hint} error={error} note={note}>
+      <div
+        className={error ? 'nhsn-link__ds-stepper nhsn-link__ds-stepper--error' : 'nhsn-link__ds-stepper'}
+        onKeyDownCapture={event => stopAtLimit(event, event.key === 'ArrowDown', event.key === 'ArrowUp')}
+        onWheelCapture={event => stopAtLimit(event, event.deltaY > 0, event.deltaY < 0)}>
         <Button
           kind={BUTTON_KIND.ICON}
           icon={ICON_NAME.MINUS}
           label={decreaseLabel}
-          disabled={hasValue && value <= min}
-          onClick={() => onChange(hasValue ? Math.max(min, value - step) : min)}
+          disabled={atMin}
+          onClick={() => onChange(hasValue ? clamp(value - step) : min)}
         />
         <NumericTextBox
           id={id}
           className="nhsn-link__ds-stepper-input"
           value={hasValue ? value : null}
-          min={min}
-          max={max}
+          inputAttributes={{'aria-valuemin': min, 'aria-valuemax': max}}
+          rangeOnEnter={false}
           step={step}
           format={STEPPER_NUMBER_FORMAT}
           spinners={false}
@@ -82,8 +99,8 @@ export function NumberStepper({
           kind={BUTTON_KIND.ICON}
           icon={ICON_NAME.PLUS}
           label={increaseLabel}
-          disabled={hasValue && value >= max}
-          onClick={() => onChange(hasValue ? Math.min(max, value + step) : min)}
+          disabled={atMax}
+          onClick={() => onChange(hasValue ? clamp(value + step) : min)}
         />
       </div>
     </FieldFrame>

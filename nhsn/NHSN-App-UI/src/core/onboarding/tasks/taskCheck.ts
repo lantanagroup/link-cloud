@@ -6,6 +6,10 @@ export const REQUIRED_CODE = 'required';
 /** UI-only code for a facility name with <, > or hidden characters. The BFF sends invalidFormat for it. */
 export const INVALID_CHARACTERS_CODE = 'invalidCharacters';
 
+/** UI-only codes: the BFF accepts these URLs. */
+export const INSECURE_URL_CODE = 'insecureUrl';
+export const SERVER_PAGE_URL_CODE = 'serverPageUrl';
+
 /** Error codes, as the BFF names them (OnboardingTaskErrorCodes). */
 export const TASK_ERROR = {
   invalidFormat: 'invalidFormat',

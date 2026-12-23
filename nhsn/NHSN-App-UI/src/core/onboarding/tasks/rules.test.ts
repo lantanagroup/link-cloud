@@ -2,10 +2,12 @@ import {describe, expect, it} from 'vitest';
 import {
   censusFrequencyMinutes,
   isFhirId,
+  isInsecureUrl,
   isIntInRange,
   isPullTime,
   isPullTimeOrderValid,
   isSafeDisplayText,
+  isServerPageUrl,
   isValidFhirServerUrl,
   isValidLagSeconds,
   parseIsoDurationSeconds
@@ -46,6 +48,37 @@ describe('isValidFhirServerUrl', () => {
   ])('rejects %j (as the BFF does)', url => {
     expect(isValidFhirServerUrl(url)).toBe(false);
   });
+});
+
+describe('isInsecureUrl', () => {
+  it('flags an http:// address, whatever its case, and nothing else', () => {
+    expect(isInsecureUrl('http://fhir.example.org/R4')).toBe(true);
+    expect(isInsecureUrl('HTTP://fhir.example.org')).toBe(true);
+    expect(isInsecureUrl('https://fhir.example.org/R4')).toBe(false);
+    expect(isInsecureUrl('ftp://fhir.example.org')).toBe(false);
+  });
+});
+
+describe('isServerPageUrl', () => {
+  it.each([
+    'https://fhir.example.org/R4/Patient',
+    'https://fhir.example.org/R4/patient/123',
+    'https://fhir.example.org/R4/metadata',
+    'https://fhir.example.org/R4/Encounter/',
+    'https://fhir.example.org/R4/Location',
+    'https://fhir.example.org/R4/Observation',
+    'https://fhir.example.org/R4?_format=json',
+    'https://fhir.example.org/R4#top'
+  ])('flags %j as a page inside the server', url => {
+    expect(isServerPageUrl(url)).toBe(true);
+  });
+
+  it.each(['https://fhir.example.org/R4', 'https://fhir.example.org/api/FHIR/R4/', 'https://fhir.example.org/PatientAccess/R4'])(
+    'accepts the server root %j',
+    url => {
+      expect(isServerPageUrl(url)).toBe(false);
+    }
+  );
 });
 
 describe('durations', () => {

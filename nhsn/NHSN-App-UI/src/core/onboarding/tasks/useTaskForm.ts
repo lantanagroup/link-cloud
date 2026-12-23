@@ -1,16 +1,24 @@
-import {useEffect, useId, useMemo, useRef, useState, type RefObject} from 'react';
+import {useEffect, useId, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {AutoSavedTaskKey, OnboardingTaskState, TaskValuesByKey} from '../../api/contracts';
 import type {FieldErrors} from '../../api/http';
 import {useSaveStatus} from '../SaveStatusContext';
 import {useStableCallback} from '../StepChrome';
-import {AUTOSAVE_STATUS, taskErrorKey} from './constants';
+import {AUTOSAVE_STATUS, SHOWN_ERRORS_KEY_PREFIX, taskErrorKey} from './constants';
+import {SHOW_ISSUE_SCROLL, INVALID_FIELD_SELECTOR, TASK_SUMMARY_SELECTOR} from '../../shared/appConstants';
 import {AUTO_SAVED_TASKS} from './registry';
 import {hasFormatErrors, REQUIRED_CODE, type TaskCheck, type TaskErrors} from './taskCheck';
 import {useTaskAutosave, type TaskAutosave} from './useTaskAutosave';
 
 /** What a task with no client rules yet checks: nothing. The BFF checks every value on save. */
 const NO_CLIENT_CHECK: TaskCheck = {errors: {}, missing: []};
+
+interface ShownErrors {
+  touched: readonly string[];
+  showAll: boolean;
+}
+
+const NOTHING_SHOWN: ShownErrors = {touched: [], showAll: false};
 
 export interface TaskFormOptions<K extends AutoSavedTaskKey> {
   facilityId: string;
@@ -25,6 +33,8 @@ export interface TaskFormOptions<K extends AutoSavedTaskKey> {
    * the screen shows its own message for them.
    */
   screenErrors?: TaskErrors;
+  /** Undefined falls back to `tasks.errors.<code>`. */
+  errorMessage?: (path: string, code: string) => string | undefined;
 }
 
 /** Props for one top-level field; spread what the control takes and adapt the value. */
@@ -63,6 +73,7 @@ export interface TaskForm<K extends AutoSavedTaskKey> {
    * After a conflict or a refusal (412/409/403) nothing here can be saved, so leaving is allowed.
    */
   leave: () => Promise<boolean>;
+  showIssues: () => void;
   /** Back to the last saved values. */
   discard: () => void;
 }
@@ -80,16 +91,18 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
   initialValues,
   rowVersion,
   onSaved,
-  screenErrors
+  screenErrors,
+  errorMessage
 }: TaskFormOptions<K>): TaskForm<K> {
   const {t} = useTranslation(['onboarding']);
   const {markSaved} = useSaveStatus();
   const definition = AUTO_SAVED_TASKS[task];
   const idPrefix = useId();
   const rootRef = useRef<HTMLElement>(null);
+  const focusCursor = useRef(0);
 
   const [values, setValues] = useState(initialValues);
-  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
+  const [shown, setShown] = useSessionState(definition.backup ? `${SHOWN_ERRORS_KEY_PREFIX}${facilityId}:${task}` : null, NOTHING_SHOWN);
   const [serverErrors, setServerErrors] = useState<TaskErrors>({});
   const [attempted, setAttempted] = useState(false);
   const [leaveRefused, setLeaveRefused] = useState(false);
@@ -121,40 +134,42 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
     onRejected: (errors: FieldErrors) => setServerErrors(firstCodes(errors))
   });
 
+  const touch = useStableCallback((path: string) => {
+    setShown(previous => (previous.touched.includes(path) ? previous : {...previous, touched: [...previous.touched, path]}));
+  });
+
   // Values an earlier session didn't get saved; the hook reads them once, on its first render.
   const restoredApplied = useRef(false);
   useEffect(() => {
     if (autosave.restored && !restoredApplied.current) {
       restoredApplied.current = true;
       setValues(autosave.restored);
+      Object.keys(definition.validate?.(autosave.restored).errors ?? {}).forEach(touch);
     }
-  }, [autosave.restored]);
+  }, [autosave.restored, definition, touch]);
 
   useEffect(() => {
     if (focusRequest === 0) {
       return;
     }
-    const root = rootRef.current;
-    const target =
-      root?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? root?.querySelector<HTMLElement>('[data-task-summary]');
+    const target = nextInvalidTarget(rootRef.current, focusCursor.current++);
     target?.focus();
+    target?.scrollIntoView?.(SHOW_ISSUE_SCROLL);
   }, [focusRequest]);
 
   const isTouched = (path: string) =>
-    [...touched].some(visited => path === visited || path.startsWith(`${visited}.`) || path.startsWith(`${visited}[`));
+    shown.touched.some(visited => path === visited || path.startsWith(`${visited}.`) || path.startsWith(`${visited}[`));
+
+  const message = (path: string, code: string): string => errorMessage?.(path, code) ?? t(taskErrorKey(code));
 
   const error = (path: string): string | undefined => {
     const server = serverErrors[path];
     if (server) {
-      return t(taskErrorKey(server));
+      return message(path, server);
     }
     const code = check.errors[path] ?? (missing.has(path) ? REQUIRED_CODE : undefined);
-    return code && (attempted || isTouched(path)) ? t(taskErrorKey(code)) : undefined;
+    return code && (attempted || shown.showAll || isTouched(path)) ? message(path, code) : undefined;
   };
-
-  const touch = useStableCallback((path: string) => {
-    setTouched(previous => (previous.has(path) ? previous : new Set(previous).add(path)));
-  });
 
   const update = useStableCallback((path: string, change: (current: TaskValuesByKey[K]) => TaskValuesByKey[K]) => {
     setValues(change);
@@ -180,6 +195,7 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
   const leave = useStableCallback(async (): Promise<boolean> => {
     setAttempted(true);
     if (hasBlockingErrors) {
+      focusCursor.current = 0;
       setFocusRequest(request => request + 1);
       return false;
     }
@@ -195,9 +211,15 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
     return left;
   });
 
+  const showIssues = useStableCallback(() => {
+    setAttempted(true);
+    setShown(previous => ({...previous, showAll: true}));
+    setFocusRequest(request => request + 1);
+  });
+
   const discard = useStableCallback(() => {
     setValues(autosave.discard());
-    setTouched(new Set());
+    setShown(NOTHING_SHOWN);
     setServerErrors({});
     setAttempted(false);
     setLeaveRefused(false);
@@ -215,6 +237,7 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
     hasBlockingErrors,
     showSummary: (attempted && hasBlockingErrors) || leaveRefused,
     leave,
+    showIssues,
     discard
   };
 }
@@ -229,9 +252,48 @@ function firstCodes(errors: FieldErrors): TaskErrors {
   return result;
 }
 
+/** The `cursor`-th invalid field (wrapping), or the summary when none is marked. */
+function nextInvalidTarget(root: HTMLElement | null, cursor: number): HTMLElement | null | undefined {
+  const invalid = root?.querySelectorAll<HTMLElement>(INVALID_FIELD_SELECTOR) ?? [];
+  const field = invalid[cursor % Math.max(invalid.length, 1)];
+  return field?.querySelector<HTMLElement>('input') ?? field ?? root?.querySelector<HTMLElement>(TASK_SUMMARY_SELECTOR);
+}
+
 function withoutPath(errors: TaskErrors, path: string): TaskErrors {
   const remaining = Object.entries(errors).filter(
     ([key]) => key !== path && !key.startsWith(`${path}.`) && !key.startsWith(`${path}[`)
   );
   return remaining.length === Object.keys(errors).length ? errors : Object.fromEntries(remaining);
+}
+
+/** Kept in sessionStorage: never pass a value that can carry patient identifiers. */
+export function useSessionState<T>(key: string | null, initial: T): [T, Dispatch<SetStateAction<T>>] {
+  const [value, setValue] = useState<T>(() => read(key) ?? initial);
+  const written = useRef(value);
+
+  useEffect(() => {
+    if (key === null || written.current === value) {
+      return;
+    }
+    written.current = value;
+    try {
+      window.sessionStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // Quota or blocked storage.
+    }
+  }, [key, value]);
+
+  return [value, setValue];
+}
+
+function read<T>(key: string | null): T | null {
+  if (key === null) {
+    return null;
+  }
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : null;
+  } catch {
+    return null;
+  }
 }

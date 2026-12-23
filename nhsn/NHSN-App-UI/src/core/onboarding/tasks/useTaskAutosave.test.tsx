@@ -75,6 +75,20 @@ describe('useTaskAutosave', () => {
     expect(hook.result.current.status.kind).toBe(AUTOSAVE_STATUS.saved);
   });
 
+  it('savedValues() reports what the BFF accepted, not edits made while the save was in flight', async () => {
+    const {save, hook} = setup(URL_A);
+    let resolve: (value: TaskSaved) => void = () => undefined;
+    save.mockImplementation(() => new Promise(done => (resolve = done)));
+    expect(hook.result.current.savedValues()).toEqual(URL_A);
+
+    hook.rerender({values: URL_B});
+    await advance(AUTOSAVE_DEBOUNCE_MS);
+    hook.rerender({values: URL_C});
+    await act(async () => resolve(saved('v2')));
+
+    expect(hook.result.current.savedValues()).toEqual(URL_B);
+  });
+
   it('sends nothing when the values match what the BFF holds', async () => {
     const {save, hook} = setup(URL_A);
 

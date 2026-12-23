@@ -5,8 +5,8 @@ import {Checkbox} from './Checkbox';
 import {GroupFrame} from './layout';
 import type {FieldNote, Option} from '../shared/appConstants';
 import {
-  NEW_BUTTON_SIZE,
-  NEW_BUTTON_VARIANT,
+  BUTTON_SIZE,
+  BUTTON_VARIANT,
   CHECKBOX_GROUP_BULK_MIN_OPTIONS,
   CHECKBOX_GROUP_TWO_COLUMN_MIN_OPTIONS
 } from '../shared/appConstants';
@@ -82,13 +82,13 @@ export function CheckboxGroup({
         <div className="nhsn-link__ds-checkbox-group-bulk">
           <Button
             label={labels.selectAll}
-            variant={NEW_BUTTON_VARIANT.TERTIARY}
-            size={NEW_BUTTON_SIZE.SM}
+            variant={BUTTON_VARIANT.TERTIARY}
+            size={BUTTON_SIZE.SM}
             iconRight={null}
             onClick={selectAll}
           />
           {chosenCount > 0 && (
-            <Button label={labels.clear} variant={NEW_BUTTON_VARIANT.TERTIARY} size={NEW_BUTTON_SIZE.SM} iconRight={null} onClick={clear} />
+            <Button label={labels.clear} variant={BUTTON_VARIANT.TERTIARY} size={BUTTON_SIZE.SM} iconRight={null} onClick={clear} />
           )}
           <span className="nhsn-link__ds-checkbox-group-count" aria-live="polite">
             {labels.selectedCount(chosenCount, options.length)}

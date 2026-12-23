@@ -55,6 +55,7 @@ export interface TaskAutosave<K extends AutoSavedTaskKey> {
   leave: () => Promise<boolean>;
   /** Drops unsaved edits so nothing sends them, and returns the values the BFF last accepted. */
   discard: () => TaskValuesByKey[K];
+  savedValues: () => TaskValuesByKey[K];
 }
 
 interface StoredBackup {
@@ -306,12 +307,13 @@ export function useTaskAutosave<K extends AutoSavedTaskKey>({
     return !stopped.current && saveAllowed.current && !isUnsaved();
   });
 
+  const savedValues = useStableCallback((): TaskValuesByKey[K] => JSON.parse(accepted.current));
+
   const discard = useStableCallback((): TaskValuesByKey[K] => {
     window.clearTimeout(debounceTimer.current);
     window.clearTimeout(retryTimer.current);
     firstUnsavedAt.current = null;
-    // Parsed from what this hook itself serialized from values of this task's type.
-    const saved: TaskValuesByKey[K] = JSON.parse(accepted.current);
+    const saved = savedValues();
     latest.current = saved;
     removeBackup(backupKey);
     if (!stopped.current) {
@@ -320,7 +322,7 @@ export function useTaskAutosave<K extends AutoSavedTaskKey>({
     return saved;
   });
 
-  return {status, restored, backupDiscarded, saveNow, runEvidenceAction, leave, discard};
+  return {status, restored, backupDiscarded, saveNow, runEvidenceAction, leave, discard, savedValues};
 }
 
 function readBackup<V>(

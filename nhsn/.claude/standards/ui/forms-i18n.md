@@ -53,7 +53,7 @@ A task screen that saves its own values is built on the task foundation in `onbo
 * Add the task's definition to `AUTO_SAVED_TASKS` in `registry.ts` (title key, optional `validate`, `backup`). Never `switch` on a task key in shared code.
 * Set `backup: false` for a task whose values can hold patient identifiers (see `security.md`).
 * Copy lives in the bundled `onboarding.json`: `tasks.titles.<TaskKey>`, error copy under `tasks.errors.<code>` (looked up through `taskErrorKey`), and the screen's own keys. Add the same keys to the BFF's `Localization/{en-US,es}/onboarding.json`.
-* There is no shared loader component for a task's GET yet. If a screen needs one, add it under `onboarding/tasks/` rather than calling `getOnboardingTask` from the step, and say so in Open Items.
+* Load the task with `TaskPage` (`onboarding/tasks/TaskPage.tsx`), never by calling `getOnboardingTask` from the step. It reads the task fresh on every visit, mounts the screen only once that read resolves, and hands the screen the task, an `onSaved` that records the statuses a save returns, and a `reload` for a conflict.
 
 ---
 

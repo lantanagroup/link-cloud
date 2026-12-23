@@ -8,16 +8,16 @@ import {HttpError, HTTP_STATUS} from '../../api/http';
 import bundledOnboarding from '../../localization/bundled/onboarding.json';
 import {MockApiClient} from '../../../shell/mocks/MockApiClient';
 import {AUTOSAVE_DEBOUNCE_MS, AUTOSAVE_STATUS} from './constants';
-import {useTaskForm} from './useTaskForm';
+import {useSessionState, useTaskForm} from './useTaskForm';
 
 const SAVED: TaskSaved = {rowVersion: 'v2', tasks: [{key: 'Server', status: 'InProgress'}]};
 
-function setup(initialValues: ServerTaskValues = {}) {
+function setup(initialValues: ServerTaskValues = {}, errorMessage?: (path: string, code: string) => string | undefined) {
   const client = new MockApiClient();
   const save = vi.spyOn(client, 'saveOnboardingTask').mockResolvedValue(SAVED);
   const wrapper = ({children}: {children: ReactNode}) => <ApiClientProvider client={client}>{children}</ApiClientProvider>;
   const hook = renderHook(
-    () => useTaskForm({facilityId: 'FAC-1', task: 'Server', initialValues, rowVersion: 'v1', onSaved: vi.fn()}),
+    () => useTaskForm({facilityId: 'FAC-1', task: 'Server', initialValues, rowVersion: 'v1', onSaved: vi.fn(), errorMessage}),
     {wrapper}
   );
   return {save, hook};
@@ -97,6 +97,25 @@ describe('useTaskForm', () => {
     expect(hook.result.current.error('maxConcurrentRequests')).toBe('This field is required.');
   });
 
+  it('shows every missing value on "Show me", without leaving or saving', () => {
+    const {hook, save} = setup();
+
+    act(() => hook.result.current.showIssues());
+
+    expect(hook.result.current.error('fhirServerBaseUrl')).toBe('This field is required.');
+    expect(hook.result.current.error('maxConcurrentRequests')).toBe('This field is required.');
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("uses the screen's own message for a code where it gives one, and the shared one otherwise", () => {
+    const {hook} = setup({}, (path, code) => (path === 'fhirServerBaseUrl' && code === 'required' ? 'Enter the URL.' : undefined));
+
+    act(() => hook.result.current.showIssues());
+
+    expect(hook.result.current.error('fhirServerBaseUrl')).toBe('Enter the URL.');
+    expect(hook.result.current.error('maxConcurrentRequests')).toBe('This field is required.');
+  });
+
   it("shows the BFF's refusal on the field until that field is edited", async () => {
     const {save, hook} = setup();
     save.mockRejectedValueOnce(
@@ -114,6 +133,35 @@ describe('useTaskForm', () => {
     act(() => hook.result.current.field('fhirServerBaseUrl').onChange('https://fhir2.example.org'));
     expect(hook.result.current.field('fhirServerBaseUrl').error).toBeUndefined();
     expect(hook.result.current.hasBlockingErrors).toBe(false);
+  });
+
+  it('shows the errors of an earlier visit again when the task is reopened', () => {
+    const first = setup();
+    act(() => first.hook.result.current.field('fhirServerBaseUrl').onChange('https:/fhir.or'));
+    act(() => first.hook.result.current.field('fhirServerBaseUrl').onBlur());
+    first.hook.unmount();
+
+    const {hook} = setup();
+    expect(hook.result.current.values.fhirServerBaseUrl).toBe('https:/fhir.or');
+    expect(hook.result.current.field('fhirServerBaseUrl').error).toBeDefined();
+    expect(hook.result.current.error('maxConcurrentRequests')).toBeUndefined();
+    expect(hook.result.current.showSummary).toBe(false);
+  });
+
+  it('shows a restored bad value even if its field was never left', () => {
+    const first = setup();
+    act(() => first.hook.result.current.field('maxRetries').onChange(-9));
+    first.hook.unmount();
+
+    expect(setup().hook.result.current.field('maxRetries').error).toBeDefined();
+  });
+
+  it('still shows what is missing on reopening after "Show me"', () => {
+    const first = setup();
+    act(() => first.hook.result.current.showIssues());
+    first.hook.unmount();
+
+    expect(setup().hook.result.current.error('maxConcurrentRequests')).toBeDefined();
   });
 
   it('discards back to the last saved values', () => {
@@ -158,5 +206,33 @@ describe('useTaskForm', () => {
       left = await hook.result.current.leave();
     });
     expect(left).toBe(true);
+  });
+});
+
+const KEY = 'test-key';
+
+describe('useSessionState', () => {
+  beforeEach(() => window.sessionStorage.clear());
+
+  it('starts from the last value when mounted again', () => {
+    const first = renderHook(() => useSessionState<string[]>(KEY, []));
+    act(() => first.result.current[1](['url']));
+    first.unmount();
+
+    expect(renderHook(() => useSessionState<string[]>(KEY, [])).result.current[0]).toEqual(['url']);
+  });
+
+  it('keeps nothing without a key', () => {
+    const first = renderHook(() => useSessionState<string[]>(null, []));
+    act(() => first.result.current[1](['url']));
+
+    expect(first.result.current[0]).toEqual(['url']);
+    expect(window.sessionStorage.length).toBe(0);
+  });
+
+  it('starts from the initial value when the stored one cannot be read', () => {
+    window.sessionStorage.setItem(KEY, '{');
+
+    expect(renderHook(() => useSessionState<string[]>(KEY, [])).result.current[0]).toEqual([]);
   });
 });
