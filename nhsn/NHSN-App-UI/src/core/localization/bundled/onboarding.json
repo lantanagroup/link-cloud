@@ -424,7 +424,7 @@
         "label": "Facility Details",
         "lead": "Confirm your facility and the time zone NHSN uses for it.",
         "done": "The facility details are confirmed and a time zone is set.",
-        "who": "You, or anyone who knows the facility setup."
+        "who": "IT/EHR technical staff."
       },
       "server": {
         "label": "Set Up Server Connection",
@@ -945,8 +945,8 @@
     "doneWhenLabel": "Done when",
     "doneWhen": "The facility details are confirmed and a time zone is set.",
     "whoCanHelpLabel": "Who can help",
-    "whoCanHelp": "You, or anyone who knows the facility setup.",
-    "supportYou": "You",
+    "whoCanHelp": "IT/EHR technical staff.",
+    "supportYou": "IT/EHR technical staff",
     "learnMorePrefix": "Learn more:",
     "learnMoreExperts": "How to identify and work with your experts",
     "editing": {
