@@ -37,8 +37,8 @@ describe('route table', () => {
 
 describe('sameTarget', () => {
   it('compares ids and params', () => {
-    expect(sameTarget({id: ROUTE_ID.HOME}, {id: ROUTE_ID.HOME, params: {}})).toBe(true);
+    expect(sameTarget({id: ROUTE_ID.DASHBOARD}, {id: ROUTE_ID.DASHBOARD, params: {}})).toBe(true);
     expect(sameTarget({id: ROUTE_ID.STAGE, params: {n: '1'}}, {id: ROUTE_ID.STAGE, params: {n: '2'}})).toBe(false);
-    expect(sameTarget(undefined, {id: ROUTE_ID.HOME})).toBe(false);
+    expect(sameTarget(undefined, {id: ROUTE_ID.DASHBOARD})).toBe(false);
   });
 });

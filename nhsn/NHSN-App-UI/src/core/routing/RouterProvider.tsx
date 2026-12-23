@@ -92,9 +92,8 @@ export function RouterProvider({baseUrl, history, user, onRouteChange, onDirtyCh
   const lockRef = useRef(false);
   const leaveGuardRef = useRef<LeaveGuard | null>(null);
 
-  const needsTasks = !user.isOnboarded || Boolean(user.capabilities?.onboardingRevisit);
-  const tasks = useOnboardingTasks(needsTasks);
-  const ready = !needsTasks || !tasks.isPending;
+  const tasks = useOnboardingTasks();
+  const ready = !tasks.isPending;
 
   const readContext = useCallback(
     (): GuardContext => ({user, tasks: queryClient.getQueryData<OnboardingTaskState[]>(ONBOARDING_TASKS_QUERY_KEY)}),

@@ -1,10 +1,10 @@
 import type {OnboardingTaskState, UserInfoResponse} from '../api/contracts';
 import type {TaskStatus} from '../fields';
-import {isOpenStatus, type TaskId} from '../onboarding/steps/dashboard/tasks';
+import {isOpenStatus, type TaskId} from '../onboarding/taskSteps';
 import {taskStatusFor} from '../onboarding/taskProgress';
 import type {StepId} from '../onboarding/types';
-import {HELP_STEP_TASKS, ONBOARDING_STEP_NUMBERS, STEP_ID, TASK_KEY, TASK_STATUS} from '../shared/appConstants';
-import {ROUTE_AREA, ROUTE_ID, ROUTE_KIND, ROUTE_PARAM, ROUTE_PATH, type RouteArea, type RouteId, type RouteKind} from './constants';
+import {HELP_STEP_TASKS, ONBOARDING_STATUS, ONBOARDING_STEP_NUMBERS, STEP_ID, TASK_KEY, TASK_STATUS} from '../shared/appConstants';
+import {ROUTE_ID, ROUTE_KIND, ROUTE_PARAM, ROUTE_PATH, type RouteId, type RouteKind} from './constants';
 
 export interface RouteTarget {
   id: RouteId;
@@ -20,7 +20,6 @@ export interface RouteDef {
   id: RouteId;
   path: string;
   kind: RouteKind;
-  area: RouteArea;
   parent?: RouteId;
   titleKey?: string;
   step?: StepId;
@@ -35,14 +34,27 @@ export function routeTaskStatus(task: TaskId, {user, tasks}: GuardContext): Task
   return taskStatusFor(tasks, Boolean(user.vendor), task);
 }
 
-/** Welcome shows until the facility task has been started; after onboarding, the app's home. */
-function rootRedirect(_target: RouteTarget, context: GuardContext): RouteTarget {
-  if (context.user.isOnboarded) {
-    return {id: ROUTE_ID.HOME};
+/**
+ * Whether the facility has saved any onboarding progress. The BFF's `onboardingStatus` is the
+ * facility's own record: it leaves NotStarted on the first save, which is normally the EHR choice
+ * on the Dashboard. Without it (an older BFF), any saved EHR or started Facility task counts.
+ */
+export function hasStartedOnboarding({user, tasks}: GuardContext): boolean {
+  if (user.onboardingStatus) {
+    return user.onboardingStatus !== ONBOARDING_STATUS.NOT_STARTED;
   }
-  const facility = routeTaskStatus(TASK_KEY.FACILITY, context);
-  const started = facility === TASK_STATUS.PROGRESS || facility === TASK_STATUS.DONE;
-  return {id: started ? ROUTE_ID.DASHBOARD : ROUTE_ID.WELCOME};
+  const facility = routeTaskStatus(TASK_KEY.FACILITY, {user, tasks});
+  return Boolean(user.vendor) || facility === TASK_STATUS.PROGRESS || facility === TASK_STATUS.DONE;
+}
+
+/**
+ * Where the component lands when the URL names no screen (first load, login, the host page with no
+ * route): Welcome for a facility with no saved progress, the Dashboard for every other status,
+ * Complete, Committing and CommitFailed included. A URL that names a screen is honoured instead, so
+ * a refresh stays where the user was.
+ */
+function rootRedirect(_target: RouteTarget, context: GuardContext): RouteTarget {
+  return {id: hasStartedOnboarding(context) ? ROUTE_ID.DASHBOARD : ROUTE_ID.WELCOME};
 }
 
 /** The first open task in the stage that has a screen; the Dashboard when there is none. */
@@ -57,12 +69,11 @@ function stageRedirect(target: RouteTarget, context: GuardContext): RouteTarget 
 const STAGE_NUMBERS: readonly string[] = ONBOARDING_STEP_NUMBERS.map(String);
 
 export const ROUTES: readonly RouteDef[] = [
-  {id: ROUTE_ID.ROOT, path: ROUTE_PATH.ROOT, kind: ROUTE_KIND.REDIRECT, area: ROUTE_AREA.ONBOARDING, redirect: rootRedirect},
+  {id: ROUTE_ID.ROOT, path: ROUTE_PATH.ROOT, kind: ROUTE_KIND.REDIRECT, redirect: rootRedirect},
   {
     id: ROUTE_ID.WELCOME,
     path: ROUTE_PATH.WELCOME,
     kind: ROUTE_KIND.PAGE,
-    area: ROUTE_AREA.ONBOARDING,
     titleKey: 'onboarding:steps.welcome',
     step: STEP_ID.WELCOME
   },
@@ -70,7 +81,6 @@ export const ROUTES: readonly RouteDef[] = [
     id: ROUTE_ID.DASHBOARD,
     path: ROUTE_PATH.DASHBOARD,
     kind: ROUTE_KIND.PAGE,
-    area: ROUTE_AREA.ONBOARDING,
     titleKey: 'onboarding:steps.dashboard',
     step: STEP_ID.DASHBOARD
   },
@@ -78,7 +88,6 @@ export const ROUTES: readonly RouteDef[] = [
     id: ROUTE_ID.STAGE,
     path: ROUTE_PATH.STAGE,
     kind: ROUTE_KIND.REDIRECT,
-    area: ROUTE_AREA.ONBOARDING,
     parent: ROUTE_ID.DASHBOARD,
     params: {[ROUTE_PARAM.STAGE]: value => STAGE_NUMBERS.includes(value)},
     redirect: stageRedirect
@@ -87,7 +96,6 @@ export const ROUTES: readonly RouteDef[] = [
     id: ROUTE_ID.FACILITY,
     path: ROUTE_PATH.FACILITY,
     kind: ROUTE_KIND.TASK,
-    area: ROUTE_AREA.ONBOARDING,
     parent: ROUTE_ID.DASHBOARD,
     titleKey: 'onboarding:steps.facilityInfo',
     step: STEP_ID.FACILITY_INFO,
@@ -97,7 +105,6 @@ export const ROUTES: readonly RouteDef[] = [
     id: ROUTE_ID.SERVER,
     path: ROUTE_PATH.SERVER,
     kind: ROUTE_KIND.TASK,
-    area: ROUTE_AREA.ONBOARDING,
     parent: ROUTE_ID.DASHBOARD,
     titleKey: 'onboarding:steps.fhir',
     step: STEP_ID.FHIR,
@@ -107,7 +114,6 @@ export const ROUTES: readonly RouteDef[] = [
     id: ROUTE_ID.HSLOC,
     path: ROUTE_PATH.HSLOC,
     kind: ROUTE_KIND.TASK,
-    area: ROUTE_AREA.ONBOARDING,
     parent: ROUTE_ID.DASHBOARD,
     titleKey: 'onboarding:steps.hsloc',
     step: STEP_ID.HSLOC,
@@ -117,7 +123,6 @@ export const ROUTES: readonly RouteDef[] = [
     id: ROUTE_ID.ENCOUNTER,
     path: ROUTE_PATH.ENCOUNTER,
     kind: ROUTE_KIND.TASK,
-    area: ROUTE_AREA.ONBOARDING,
     parent: ROUTE_ID.DASHBOARD,
     titleKey: 'onboarding:steps.encounter',
     step: STEP_ID.ENCOUNTER,
@@ -127,17 +132,8 @@ export const ROUTES: readonly RouteDef[] = [
     id: ROUTE_ID.SUMMARY,
     path: ROUTE_PATH.SUMMARY,
     kind: ROUTE_KIND.PAGE,
-    area: ROUTE_AREA.ONBOARDING,
     parent: ROUTE_ID.DASHBOARD,
     titleKey: 'onboarding:steps.summary'
-  },
-  {id: ROUTE_ID.HOME, path: ROUTE_PATH.HOME, kind: ROUTE_KIND.PAGE, area: ROUTE_AREA.APP, titleKey: 'common:navigation.home'},
-  {
-    id: ROUTE_ID.CONFIGURATION,
-    path: ROUTE_PATH.CONFIGURATION,
-    kind: ROUTE_KIND.PAGE,
-    area: ROUTE_AREA.APP,
-    titleKey: 'common:navigation.configuration'
   }
 ];
 

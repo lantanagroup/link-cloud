@@ -1,7 +1,20 @@
 import type {TaskStatus} from '../../../fields';
-import {TASK_STATUS} from '../../../shared/appConstants';
+import {SUPPORT_KIND, TASK_STATUS, type SupportKind} from '../../../shared/appConstants';
 import {HELP_TEXT} from '../../../help/constants';
+import type {TaskId} from '../../taskSteps';
 import type {LearnContent, LearnTopic} from './types';
+
+export const TASK_SUPPORT: Record<TaskId, SupportKind[]> = {
+  facility: [],
+  server: [SUPPORT_KIND.IT],
+  hsloc: [SUPPORT_KIND.MAPPING],
+  encounter: [SUPPORT_KIND.MAPPING],
+  poi: [SUPPORT_KIND.IT],
+  identity: [SUPPORT_KIND.IT],
+  mrn: [SUPPORT_KIND.IT, SUPPORT_KIND.MAPPING],
+  test: [SUPPORT_KIND.CLINICAL],
+  status: [SUPPORT_KIND.CLINICAL]
+};
 
 /** Each task state's label, as the status legend and every task link name it. */
 export const STATUS_LABEL_KEY: Record<TaskStatus, string> = {

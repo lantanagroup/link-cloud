@@ -18,6 +18,12 @@ describe('StepCard', () => {
     expect(screen.getByRole('button', {name: 'Facility Details, Complete'}).textContent).toBe('Facility Details');
   });
 
+  it('shows its tasks as plain text, still named with their state, when read only', () => {
+    render(<StepCard stepLabel="STEP 1" title="Facility Details and Connections" countLabel="1 of 2" readOnly tasks={TASKS} onTaskSelect={vi.fn()} />);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByText('Facility Details, Complete')).toBeTruthy();
+  });
+
   it('opens an available task but not a locked one, and reports the locked one', async () => {
     const user = userEvent.setup();
     const onTaskSelect = vi.fn();

@@ -10,7 +10,7 @@ import type {
 } from '../../../api/contracts';
 import {TASK_DISPLAY_STATUS, TASK_KEY} from '../../../shared/appConstants';
 import {CENSUS_LIST_COUNT, CENSUS_REVIEW_VALID, IDENTITY_METHOD_MANAGING_ORG, TIME_ZONE_WORD_SEPARATOR} from './constants';
-import type {TaskId} from './tasks';
+import type {TaskId} from '../../taskSteps';
 
 /** The line under a task's name: a translation key and its values. */
 export interface TaskSummary {

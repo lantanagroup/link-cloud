@@ -4,10 +4,9 @@ import LanguageDetector from 'i18next-browser-languagedetector';
 import {initReactI18next} from 'react-i18next';
 import bundledCommon from './bundled/common.json';
 import bundledOnboarding from './bundled/onboarding.json';
-import bundledConfiguration from './bundled/configuration.json';
 
 const defaultLocale = 'en-US';
-const namespaces = ['common', 'onboarding', 'configuration'];
+const namespaces = ['common', 'onboarding'];
 
 /**
  * A bundled copy of en-US, shipped in the artifact.
@@ -27,8 +26,7 @@ const namespaces = ['common', 'onboarding', 'configuration'];
 const bundledResources = {
   [defaultLocale]: {
     common: bundledCommon,
-    onboarding: bundledOnboarding,
-    configuration: bundledConfiguration
+    onboarding: bundledOnboarding
   }
 };
 

@@ -1,4 +1,5 @@
 import {useId} from 'react';
+import './TaskRail.css';
 import {Button} from './Button';
 import type {TaskStatus} from '../shared/appConstants';
 import {Icon} from './Icon';
@@ -35,14 +36,19 @@ export interface TaskRailGroup {
   tasks: TaskRailTask[];
 }
 
+export interface TaskRailLegendItem {
+  id: string;
+  count?: number;
+  label: string;
+}
+
 export interface TaskRailProgress {
   title: string;
   complete: number;
   total: number;
   /** Already translated, for example "tasks complete". */
   label: string;
-  /** Already translated, for example "1 in progress". */
-  summary?: string;
+  legend: TaskRailLegendItem[];
 }
 
 export interface TaskRailProps {
@@ -87,7 +93,7 @@ export function TaskRail({
         onClick={() => onCollapsedChange(!collapsed)}
       />
       <div className="nhsn-link__ds-task-rail-progress">
-        <p className="nhsn-link__ds-task-rail-hideable nhsn-link__ds-task-rail-title">{progress.title}</p>
+        <p className="nhsn-link__visually-hidden">{progress.title}</p>
         <p className="nhsn-link__ds-task-rail-count">
           <b>{progress.complete}</b>
           <span className="nhsn-link__ds-task-rail-hideable">{`${COUNT_SEPARATOR}${progress.total} `}</span>
@@ -98,7 +104,15 @@ export function TaskRail({
             <i key={task.id} className={TASK_RAIL_SEGMENT_CLASS[task.status]} />
           ))}
         </div>
-        {progress.summary && <p className="nhsn-link__ds-task-rail-hideable nhsn-link__ds-task-rail-summary">{progress.summary}</p>}
+        {progress.legend.length > 0 && (
+          <p className="nhsn-link__ds-task-rail-hideable nhsn-link__ds-task-rail-legend">
+            {progress.legend.map(item => (
+              <span key={item.id}>
+                {item.count !== undefined && <b>{item.count}</b>} {item.label}
+              </span>
+            ))}
+          </p>
+        )}
       </div>
       {groups.map(group => (
         <div key={group.id} className="nhsn-link__ds-task-rail-group">
@@ -116,6 +130,7 @@ export function TaskRail({
             {group.tasks.map(task => {
               const current = task.id === currentTaskId;
               const locked = task.status === TASK_STATUS.LOCKED;
+              const statusHidden = locked && group.lockedReason !== undefined;
               return (
                 <li key={task.id}>
                   <Button
@@ -128,7 +143,7 @@ export function TaskRail({
                     <Icon status={task.status} />
                     <span className="nhsn-link__ds-task-rail-hideable nhsn-link__ds-task-rail-task-text">
                       <span className="nhsn-link__ds-task-rail-task-name">{task.label}</span>{' '}
-                      <span className={locked ? 'nhsn-link__visually-hidden' : 'nhsn-link__ds-task-rail-task-status'}>{task.statusLabel}</span>
+                      <span className={statusHidden ? 'nhsn-link__visually-hidden' : 'nhsn-link__ds-task-rail-task-status'}>{task.statusLabel}</span>
                     </span>
                   </Button>
                 </li>

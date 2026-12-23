@@ -7,9 +7,7 @@ export const ROUTE_ID = {
   SERVER: 'server',
   HSLOC: 'hsloc',
   ENCOUNTER: 'encounter',
-  SUMMARY: 'summary',
-  HOME: 'home',
-  CONFIGURATION: 'configuration'
+  SUMMARY: 'summary'
 } as const;
 export type RouteId = (typeof ROUTE_ID)[keyof typeof ROUTE_ID];
 
@@ -22,9 +20,7 @@ export const ROUTE_PATH = {
   SERVER: '/onboarding/server',
   HSLOC: '/onboarding/hsloc',
   ENCOUNTER: '/onboarding/encounter',
-  SUMMARY: '/onboarding/summary',
-  HOME: '/home',
-  CONFIGURATION: '/configuration'
+  SUMMARY: '/onboarding/summary'
 } as const;
 
 export const ROUTE_PARAM = {
@@ -37,12 +33,6 @@ export const ROUTE_KIND = {
   TASK: 'task'
 } as const;
 export type RouteKind = (typeof ROUTE_KIND)[keyof typeof ROUTE_KIND];
-
-export const ROUTE_AREA = {
-  ONBOARDING: 'onboarding',
-  APP: 'app'
-} as const;
-export type RouteArea = (typeof ROUTE_AREA)[keyof typeof ROUTE_AREA];
 
 export const NAVIGATION_SOURCE = {
   INITIAL: 'initial',

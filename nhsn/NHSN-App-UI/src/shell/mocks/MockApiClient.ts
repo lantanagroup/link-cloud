@@ -4,10 +4,11 @@ import type {Operation} from '../../core/api/http';
 import type * as C from '../../core/api/contracts';
 import {ENCOUNTER_REFERENCE_CODES} from './fixtures/encounterReferenceCodes';
 import {MOCK_HSLOC_CODES} from './hslocCodes';
-import {HSLOC_REFERENCE, ONBOARDING_TASK_KEYS, SERVER_TASK, TASK_COMPLETE, TASK_IN_PROGRESS} from '../../core/shared/appConstants';
+import {FACILITY_TASK, HSLOC_REFERENCE, ONBOARDING_TASK_KEYS, SERVER_TASK, TASK_COMPLETE, TASK_IN_PROGRESS} from '../../core/shared/appConstants';
 import {isValidFhirServerUrl} from '../../core/onboarding/tasks/rules';
 import {connectionKey} from '../../core/onboarding/steps/server/connection';
 import {HTTP_STATUS, HttpError} from '../../core/api/http';
+import {mockFacilityStatus} from './facilityTask';
 import {mockServerEvidence, mockServerStatus, type MockConnectionTest} from './serverTask';
 
 const DRAFT_KEY_PREFIX = 'nhsn-app-ui.mockDraft.';
@@ -195,6 +196,9 @@ export class MockApiClient implements ApiClient {
       const server = values as C.ServerTaskValues;
       return this.writeTaskRow(task, {...bumped(row), values, status: mockServerStatus(server, row?.connectionTest)});
     }
+    if (task === FACILITY_TASK) {
+      return this.writeTaskRow(task, {...bumped(row), values, status: mockFacilityStatus(values as C.FacilityTaskValues, this.storedVendor())});
+    }
     return this.writeTaskRow(task, {...bumped(row), values});
   }
 
@@ -238,6 +242,7 @@ export class MockApiClient implements ApiClient {
 
   async getUserInfo(): Promise<C.UserInfoResponse> {
     await tick();
+    const vendor = this.storedVendor();
     return {
       accessState: 'Allowed',
       email: 'facility.admin@example.invalid',
@@ -249,8 +254,8 @@ export class MockApiClient implements ApiClient {
       facilityName: window.localStorage.getItem(`${FACILITY_NAME_KEY_PREFIX}${this.facilityId}`) ?? this.facilityName,
       groups: ['FACADMIN'],
       availableNavigation: ['onboarding'],
-      vendor: this.storedVendor(),
-      onboardingStatus: 'InProgress',
+      vendor,
+      onboardingStatus: vendor ? 'InProgress' : 'NotStarted',
       capabilities: {
         patientListWithNames: false,
         fhirConnectionProbe: false,

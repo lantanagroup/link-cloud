@@ -1,8 +1,8 @@
 import {describe, expect, it} from 'vitest';
-import type {Capabilities, OnboardingTaskKey, OnboardingTaskState, TaskDisplayStatus, UserInfoResponse} from '../api/contracts';
-import {REDIRECT_LOOP_MESSAGE, ROUTE_AREA, ROUTE_ID, ROUTE_KIND, SESSION_BLOCK, type RouteId} from './constants';
+import type {OnboardingStatus, OnboardingTaskKey, OnboardingTaskState, TaskDisplayStatus, UserInfoResponse} from '../api/contracts';
+import {REDIRECT_LOOP_MESSAGE, ROUTE_ID, ROUTE_KIND, SESSION_BLOCK, type RouteId} from './constants';
 import {resolve, sessionGuard} from './guards';
-import {routeTable, type GuardContext} from './routes';
+import {hasStartedOnboarding, routeTable, type GuardContext} from './routes';
 
 const BASE_USER: UserInfoResponse = {
   accessState: 'Allowed',
@@ -16,14 +16,6 @@ const BASE_USER: UserInfoResponse = {
   availableNavigation: []
 };
 
-const REVISIT: Capabilities = {
-  patientListWithNames: false,
-  fhirConnectionProbe: false,
-  sftpFileListing: false,
-  onboardingRevisit: true,
-  hslocLocationDisplayUpdate: false
-};
-
 function tasks(statuses: Partial<Record<OnboardingTaskKey, TaskDisplayStatus>>): OnboardingTaskState[] {
   return Object.entries(statuses).map(([key, status]) => ({key: key as OnboardingTaskKey, status}));
 }
@@ -32,21 +24,32 @@ const STAGE_2: OnboardingTaskKey[] = ['Hsloc', 'Encounter', 'Poi', 'Identity', '
 const all = (status: TaskDisplayStatus, keys: OnboardingTaskKey[]) => Object.fromEntries(keys.map(key => [key, status]));
 
 const STATES: Record<string, GuardContext> = {
-  fresh: {user: BASE_USER, tasks: tasks({Facility: 'NotAvailable', Server: 'NotAvailable'})},
-  returning: {user: {...BASE_USER, vendor: 'Epic'}, tasks: tasks({Facility: 'InProgress', Server: 'NotAvailable'})},
+  fresh: {user: {...BASE_USER, onboardingStatus: 'NotStarted'}, tasks: tasks({Facility: 'NotAvailable', Server: 'NotAvailable'})},
+  returning: {
+    user: {...BASE_USER, vendor: 'Epic', onboardingStatus: 'InProgress'},
+    tasks: tasks({Facility: 'InProgress', Server: 'NotAvailable'})
+  },
   step1Done: {
-    user: {...BASE_USER, vendor: 'Epic'},
+    user: {...BASE_USER, vendor: 'Epic', onboardingStatus: 'InProgress'},
     tasks: tasks({Facility: 'Complete', Server: 'Complete', ...all('Ready', STAGE_2), Test: 'NotAvailable'})
   },
   steps12Done: {
-    user: {...BASE_USER, vendor: 'Epic'},
+    user: {...BASE_USER, vendor: 'Epic', onboardingStatus: 'InProgress'},
     tasks: tasks({Facility: 'Complete', Server: 'Complete', ...all('Complete', STAGE_2), Test: 'Ready'})
   },
-  allDone: {user: {...BASE_USER, vendor: 'Epic', isOnboarded: true}, tasks: tasks({Facility: 'Complete', Server: 'Complete'})}
+  allDone: {
+    user: {...BASE_USER, vendor: 'Epic', isOnboarded: true, onboardingStatus: 'Complete'},
+    tasks: tasks({Facility: 'Complete', Server: 'Complete', ...all('Complete', STAGE_2)})
+  }
 };
 
 const lands = (id: RouteId, context: GuardContext, params?: Record<string, string>) =>
   resolve(params ? {id, params} : {id}, context).target.id;
+
+const withStatus = (context: GuardContext, onboardingStatus: OnboardingStatus): GuardContext => ({
+  ...context,
+  user: {...context.user, onboardingStatus}
+});
 
 describe('resolve: where each route lands in each prototype state', () => {
   it.each<[string, RouteId, RouteId]>([
@@ -55,11 +58,10 @@ describe('resolve: where each route lands in each prototype state', () => {
     ['fresh', ROUTE_ID.DASHBOARD, ROUTE_ID.DASHBOARD],
     ['fresh', ROUTE_ID.FACILITY, ROUTE_ID.DASHBOARD],
     ['fresh', ROUTE_ID.SERVER, ROUTE_ID.DASHBOARD],
-    ['fresh', ROUTE_ID.HOME, ROUTE_ID.WELCOME],
     ['returning', ROUTE_ID.ROOT, ROUTE_ID.DASHBOARD],
+    ['returning', ROUTE_ID.WELCOME, ROUTE_ID.WELCOME],
     ['returning', ROUTE_ID.FACILITY, ROUTE_ID.FACILITY],
     ['returning', ROUTE_ID.SERVER, ROUTE_ID.DASHBOARD],
-    ['returning', ROUTE_ID.CONFIGURATION, ROUTE_ID.DASHBOARD],
     ['step1Done', ROUTE_ID.SERVER, ROUTE_ID.SERVER],
     ['step1Done', ROUTE_ID.FACILITY, ROUTE_ID.FACILITY],
     ['returning', ROUTE_ID.HSLOC, ROUTE_ID.DASHBOARD],
@@ -67,12 +69,52 @@ describe('resolve: where each route lands in each prototype state', () => {
     ['step1Done', ROUTE_ID.HSLOC, ROUTE_ID.HSLOC],
     ['step1Done', ROUTE_ID.ENCOUNTER, ROUTE_ID.ENCOUNTER],
     ['steps12Done', ROUTE_ID.ROOT, ROUTE_ID.DASHBOARD],
-    ['allDone', ROUTE_ID.ROOT, ROUTE_ID.HOME],
-    ['allDone', ROUTE_ID.DASHBOARD, ROUTE_ID.HOME],
-    ['allDone', ROUTE_ID.FACILITY, ROUTE_ID.HOME],
-    ['allDone', ROUTE_ID.CONFIGURATION, ROUTE_ID.CONFIGURATION]
+    ['allDone', ROUTE_ID.ROOT, ROUTE_ID.DASHBOARD],
+    ['allDone', ROUTE_ID.DASHBOARD, ROUTE_ID.DASHBOARD],
+    ['allDone', ROUTE_ID.FACILITY, ROUTE_ID.FACILITY],
+    ['allDone', ROUTE_ID.WELCOME, ROUTE_ID.WELCOME]
   ])('%s: %s lands on %s', (state, id, expected) => {
     expect(lands(id, STATES[state])).toBe(expected);
+  });
+});
+
+describe('resolve: landing follows the facility\'s onboarding status', () => {
+  it.each<[OnboardingStatus, RouteId]>([
+    ['NotStarted', ROUTE_ID.WELCOME],
+    ['InProgress', ROUTE_ID.DASHBOARD],
+    ['Complete', ROUTE_ID.DASHBOARD],
+    ['Committing', ROUTE_ID.DASHBOARD],
+    ['CommitFailed', ROUTE_ID.DASHBOARD]
+  ])('%s lands on %s', (status, expected) => {
+    expect(lands(ROUTE_ID.ROOT, withStatus(STATES.returning, status))).toBe(expected);
+  });
+
+  it('lands a NotStarted facility on Welcome even when its task rows say otherwise: the BFF status wins', () => {
+    expect(lands(ROUTE_ID.ROOT, withStatus(STATES.returning, 'NotStarted'))).toBe(ROUTE_ID.WELCOME);
+  });
+
+  it('keeps a submitting or failed facility on the screen its URL names', () => {
+    expect(lands(ROUTE_ID.FACILITY, withStatus(STATES.allDone, 'Committing'))).toBe(ROUTE_ID.FACILITY);
+    expect(lands(ROUTE_ID.SERVER, withStatus(STATES.allDone, 'CommitFailed'))).toBe(ROUTE_ID.SERVER);
+  });
+
+  it('opens Welcome by URL after onboarding has started', () => {
+    expect(resolve({id: ROUTE_ID.WELCOME}, STATES.returning)).toEqual({target: {id: ROUTE_ID.WELCOME}, redirected: false});
+  });
+});
+
+describe('hasStartedOnboarding', () => {
+  const noStatus = (context: GuardContext): GuardContext => ({...context, user: {...context.user, onboardingStatus: undefined}});
+
+  it('reads the BFF status when it is there', () => {
+    expect(hasStartedOnboarding(STATES.fresh)).toBe(false);
+    expect(hasStartedOnboarding(STATES.returning)).toBe(true);
+  });
+
+  it('falls back to a saved EHR or a started Facility task without a status', () => {
+    expect(hasStartedOnboarding(noStatus(STATES.fresh))).toBe(false);
+    expect(hasStartedOnboarding(noStatus(STATES.returning))).toBe(true);
+    expect(hasStartedOnboarding({user: {...BASE_USER, vendor: 'Epic'}})).toBe(true);
   });
 });
 
@@ -96,12 +138,6 @@ describe('resolve: guards', () => {
 
   it('leaves availability to the BFF while the task statuses are unknown', () => {
     expect(lands(ROUTE_ID.SERVER, {user: {...BASE_USER, vendor: 'Epic'}})).toBe(ROUTE_ID.SERVER);
-  });
-
-  it('lets an onboarded facility revisit onboarding with the capability', () => {
-    const revisiting = {...STATES.allDone, user: {...STATES.allDone.user, capabilities: REVISIT}};
-    expect(lands(ROUTE_ID.FACILITY, revisiting)).toBe(ROUTE_ID.FACILITY);
-    expect(lands(ROUTE_ID.ROOT, revisiting)).toBe(ROUTE_ID.HOME);
   });
 
   it('sends a stage to its first open task with a screen', () => {
@@ -128,7 +164,6 @@ describe('resolve: guards', () => {
         id: ROUTE_ID.ROOT,
         path: '/',
         kind: ROUTE_KIND.REDIRECT,
-        area: ROUTE_AREA.ONBOARDING,
         redirect: () => ({id: ROUTE_ID.ROOT})
       }
     ]);

@@ -5,7 +5,7 @@ import {
   LuUser
 } from 'react-icons/lu';
 import type {IconType} from 'react-icons';
-import type {AutoSavedTaskKey, OnboardingTaskKey, ReportingFrequency, TaskDisplayStatus} from '../api/contracts';
+import type {AutoSavedTaskKey, OnboardingStatus, OnboardingTaskKey, ReportingFrequency, TaskDisplayStatus} from '../api/contracts';
 import type {IconName} from '../fields/icons';
 import type {NotificationVariant} from '../notifications/NotificationProvider';
 
@@ -267,6 +267,15 @@ export const TASK_STATUS = {
   LOCKED: 'locked'
 } as const;
 
+/** The facility's onboarding lifecycle, as the BFF stores it and returns it on /userinfo. */
+export const ONBOARDING_STATUS = {
+  NOT_STARTED: 'NotStarted',
+  IN_PROGRESS: 'InProgress',
+  COMMITTING: 'Committing',
+  COMPLETE: 'Complete',
+  COMMIT_FAILED: 'CommitFailed'
+} as const satisfies Record<string, OnboardingStatus>;
+
 export const ALERT_TONE = {INFO: 'info', SUCCESS: 'success', WARNING: 'warning', DANGER: 'danger'} as const;
 
 /** A field's inline note under the control; an error is passed separately and wins. */
@@ -337,6 +346,7 @@ export const ICON_NAME = {
   EXPERT_MAPPING: 'expertMapping',
   EXPERT_QUALITY: 'expertQuality',
   CLOSE: 'close',
+  DATABASE: 'database',
   DOWNLOAD: 'download',
   FILE: 'file',
   FLAG: 'flag',
@@ -521,6 +531,8 @@ export const PAGE_HEADER_ICON_SIZE = 16;
 export const APP_HEADER_ICON_SIZE = 18;
 
 export const TASK_RAIL_ICON_SIZE = 20;
+
+export const RADIO_CARD_ICON_SIZE = 18;
 
 /** Pages either side of the current one in the DataTable pager. */
 export const PAGER_SPAN = 2;

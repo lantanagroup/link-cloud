@@ -43,8 +43,7 @@ describe('parse', () => {
     ['/nhsnlink/onboarding/server/', ROUTE_ID.SERVER],
     ['/nhsnlink/onboarding/hsloc', ROUTE_ID.HSLOC],
     ['/nhsnlink/onboarding/encounter', ROUTE_ID.ENCOUNTER],
-    ['/nhsnlink/home', ROUTE_ID.HOME],
-    ['/nhsnlink/configuration', ROUTE_ID.CONFIGURATION]
+    ['/nhsnlink/onboarding/summary', ROUTE_ID.SUMMARY]
   ])('parses %s', (pathname, id) => {
     expect(parse(pathname, BASE)).toEqual({id});
   });

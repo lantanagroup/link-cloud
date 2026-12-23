@@ -1,0 +1,7 @@
+.nhsn-link .nhsn-link__ds-button.k-button:disabled {
+  border-color: transparent;
+  background: var(--nhsn-border-soft);
+  color: var(--nhsn-ink-2);
+  opacity: 1;
+  cursor: not-allowed;
+}
