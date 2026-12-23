@@ -207,21 +207,30 @@ public class ReferenceResourceService : IReferenceResourceService
             if (requestedIds.Count == 0)
                 continue;
 
-            pendingReferenceIdsAdded += await GetOrCreateAndAppendAsync(
-                primaryLog,
-                parsedResourceType,
-                refConfig,
-                requestedIds,
-                new List<CreateResourceReferenceTypeModel>
-                {
-                    new CreateResourceReferenceTypeModel
+            try
+            {
+                pendingReferenceIdsAdded += await GetOrCreateAndAppendAsync(
+                    primaryLog,
+                    parsedResourceType,
+                    refConfig,
+                    requestedIds,
+                    new List<CreateResourceReferenceTypeModel>
                     {
-                        FacilityId = primaryLog.FacilityId,
-                        QueryPhase = primaryLog.QueryPhase.GetValueOrDefault(),
-                        ResourceType = resourceType,
-                    }
-                },
-                cancellationToken);
+                        new CreateResourceReferenceTypeModel
+                        {
+                            FacilityId = primaryLog.FacilityId,
+                            QueryPhase = primaryLog.QueryPhase.GetValueOrDefault(),
+                            ResourceType = resourceType,
+                        }
+                    },
+                    cancellationToken);
+            }
+            catch
+            {
+                // The caller still has to save the log's status on this context, without these failed inserts.
+                _dbContext.ChangeTracker.Clear();
+                throw;
+            }
         }
 
         return pendingReferenceIdsAdded;

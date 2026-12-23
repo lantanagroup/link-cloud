@@ -52,6 +52,7 @@ public class FhirApiService : IFhirApiService
     private readonly ILocationMappingService _locationMappingService;
     private readonly IAuthenticationRetrievalService? _authenticationRetrievalService;
     private readonly int _searchPageSize;
+    private readonly int _maxQueryStringLength;
 
     public FhirApiService(
         IReferenceResourcesManager referenceResourceManager,
@@ -73,6 +74,8 @@ public class FhirApiService : IFhirApiService
         _resourceCache = resourceCache;
         _locationMappingService = locationMappingService;
         _searchPageSize = fhirSearchSettings?.Value.ResolvePageSize() ?? FhirSearchSettings.DefaultPageSize;
+        _maxQueryStringLength = fhirSearchSettings?.Value.ResolveMaxQueryStringLength() ??
+                                FhirSearchSettings.DefaultMaxQueryStringLength;
     }
 
     #region Interface Implementation
@@ -218,9 +221,17 @@ public class FhirApiService : IFhirApiService
                 batchSize = int.MaxValue;
             }
             var resourceIdsToAcquire = fhirQuery.IdQueryParameterValues.ToList();
-            for (int batchStart = 0; batchStart < resourceIdsToAcquire.Count; batchStart += batchSize)
+            var queryLengthLimit = QueryStringLengthLimit(fhirQuery);
+            var maxIdsLength = queryLengthLimit == int.MaxValue
+                ? int.MaxValue
+                : queryLengthLimit - "_id=".Length;
+            var idBatches = FhirSearchLimits.ChunkByEncodedLength(resourceIdsToAcquire, batchSize, maxIdsLength);
+            WarnWhenSplitForLength(log,
+                                   resourceType,
+                                   idBatches.Count,
+                                   resourceIdsToAcquire.Chunk(batchSize).Count());
+            foreach (var batchIds in idBatches)
             {
-                var batchIds = resourceIdsToAcquire.Skip(batchStart).Take(batchSize);
                 var searchParams = BuildSearchParams([$"_id={string.Join(',', batchIds)}"]);
                 var ids = await ExecutePagingSearch(log, fhirQuery, searchParams, fhirQueryConfiguration, resourceType, referenceAccumulator, cancellationToken);
                 resourceIds.AddRange(ids);
@@ -229,7 +240,14 @@ public class FhirApiService : IFhirApiService
         }
         else
         {
-            var parameterBatches = FhirSearchLimits.SplitOversizedIdParameters(fhirQuery.QueryParameters);
+            var queryLengthLimit = QueryStringLengthLimit(fhirQuery);
+            var parameterBatches = FhirSearchLimits.SplitOversizedIdParameters(
+                fhirQuery.QueryParameters,
+                FhirSearchLimits.MaxIdsPerParameter,
+                queryLengthLimit == int.MaxValue ? 0 : queryLengthLimit);
+            var countOnlyBatches = FhirSearchLimits.SplitOversizedIdParameters(fhirQuery.QueryParameters,
+                                                                               FhirSearchLimits.MaxIdsPerParameter);
+            WarnWhenSplitForLength(log, resourceType, parameterBatches.Count, countOnlyBatches.Count);
             foreach (var batch in parameterBatches)
             {
                 var searchParams = BuildSearchParams(batch);
@@ -368,6 +386,9 @@ public class FhirApiService : IFhirApiService
                     log.FacilityId.SanitizeForLog(),
                     log.CorrelationId.SanitizeForLog(),
                     log.ReportTrackingId.SanitizeForLog());
+
+                // The next page can use a token minted since the search began, and a 401 must be able to discard it.
+                requestStartedUtc = DateTimeOffset.UtcNow;
             }
 
             return resourceIds;
@@ -390,8 +411,64 @@ public class FhirApiService : IFhirApiService
                                log.Id.SanitizeForLog(),
                                log.FacilityId.SanitizeForLog(),
                                note.SanitizeForLog());
-            throw new OpOutcomeException(note, ex);
+            throw new OpOutcomeException(note, ex, isSearch: true);
         }
+    }
+
+    /// <summary>
+    /// The longest query string the search parameters of <paramref name="fhirQuery"/> may use, after room for
+    /// the <c>_count</c> parameter that <see cref="ApplySearchPageSize"/> adds. A POST search sends its
+    /// parameters in the body, so it has no limit (<see cref="int.MaxValue"/>).
+    /// See dev-docs/data-acquisition-id-batching.md.
+    /// </summary>
+    private int QueryStringLengthLimit(FhirQueryModel fhirQuery)
+    {
+        if (fhirQuery.QueryType == FhirQueryType.SearchPost)
+        {
+            return int.MaxValue;
+        }
+
+        var hasCount = fhirQuery.QueryParameters?.Any(parameter =>
+            parameter.StartsWith("_count=", StringComparison.OrdinalIgnoreCase)) == true;
+        if (hasCount)
+        {
+            return _maxQueryStringLength;
+        }
+
+        // At least 1, because the splitter reads a limit below 1 as no limit.
+        var pageSize = fhirQuery.Paged is > 0 ? fhirQuery.Paged.Value : _searchPageSize;
+        return Math.Max(1, _maxQueryStringLength - $"&_count={pageSize}".Length);
+    }
+
+    /// <summary>
+    /// Adds a note to <paramref name="log"/> and logs a warning when the URL length limit made a GET search use more
+    /// requests than its count limit alone. The query works, but it belongs on SearchPost.
+    /// See dev-docs/data-acquisition-id-batching.md.
+    /// </summary>
+    private void WarnWhenSplitForLength(DataAcquisitionLogModel log,
+                                        ResourceType resourceType,
+                                        int requestCount,
+                                        int countOnlyRequestCount)
+    {
+        if (requestCount <= countOnlyRequestCount)
+        {
+            return;
+        }
+
+        addNoteToLog(log,
+                     $"[{DateTime.UtcNow}] The {resourceType} GET search was split into {requestCount} requests, " +
+                     $"because its ids did not fit in a query string of {_maxQueryStringLength} characters. " +
+                     "Use SearchPost for this query in the query plan.");
+        _logger.LogWarning(
+            "Log {LogId}: the {ResourceType} GET search was split into {RequestCount} requests to stay under the " +
+            "query string limit of {MaxQueryStringLength} characters. Use SearchPost for this query. " +
+            "facility={FacilityId} correlationId={CorrelationId}",
+            log.Id.SanitizeForLog(),
+            resourceType.SanitizeForLog(),
+            requestCount,
+            _maxQueryStringLength,
+            log.FacilityId.SanitizeForLog(),
+            log.CorrelationId.SanitizeForLog());
     }
 
     private async Task UpdateResourceMappingsAsync(
@@ -515,6 +592,8 @@ public class FhirApiService : IFhirApiService
                 typedResources,
                 resourceType,
                 cancellationToken);
+
+            AddAcquiredIdsToLog(log, typedResources);
         }
     }
 
@@ -559,6 +638,16 @@ public class FhirApiService : IFhirApiService
 
             accumulator.Add(identity.ResourceType, identity.Id);
         }
+    }
+
+    /// <summary>
+    /// Records resources that are in the cache on <paramref name="log"/>, so that they are handed over even when a
+    /// later type, page or batch fails for good. See dev-docs/data-acquisition-id-batching.md.
+    /// </summary>
+    private static void AddAcquiredIdsToLog(DataAcquisitionLogModel log, IReadOnlyCollection<Resource> resources)
+    {
+        log.ResourceAcquiredIds ??= new List<string>();
+        log.ResourceAcquiredIds.AddRange(resources.Select(resource => $"{resource.TypeName}/{resource.Id}"));
     }
 
     private void addNoteToLog(DataAcquisitionLogModel log, string note)

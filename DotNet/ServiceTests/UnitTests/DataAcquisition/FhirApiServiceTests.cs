@@ -1492,4 +1492,41 @@ public class FhirApiServiceTests
 
         Assert.Equal(HttpStatusCode.Unauthorized, ex.StatusCode);
     }
+
+    [Fact]
+    public async Task ExecuteSearch_UnauthorizedOnALaterPage_InvalidatesFromTheStartOfThatPage()
+    {
+        var auth = new Mock<IAuth>();
+        var authenticationRetrievalService = new Mock<IAuthenticationRetrievalService>();
+        authenticationRetrievalService
+            .Setup(x => x.GetAuthenticationService(It.IsAny<AuthenticationConfigurationModel>()))
+            .Returns(auth.Object);
+
+        DateTimeOffset firstPageReturnedUtc = default;
+
+        async IAsyncEnumerable<Bundle> UnauthorizedOnPageTwo()
+        {
+            await Task.Delay(20);
+            firstPageReturnedUtc = DateTimeOffset.UtcNow;
+            yield return new Bundle();
+            throw new FhirOperationException("Unauthorized", HttpStatusCode.Unauthorized);
+        }
+
+        var searchFhirCommand = new Mock<ISearchFhirCommand>();
+        searchFhirCommand.Setup(x => x.ExecuteAsync(It.IsAny<SearchFhirCommandRequest>(), It.IsAny<CancellationToken>()))
+            .Returns(UnauthorizedOnPageTwo());
+        var service = BuildAuthFailureService(
+            searchFhirCommand: searchFhirCommand,
+            authenticationRetrievalService: authenticationRetrievalService.Object);
+        var log = new DataAcquisitionLogModel { FacilityId = "123", CorrelationId = "c-1" };
+        var fhirQuery = new FhirQueryModel { IsReference = false };
+
+        await Assert.ThrowsAsync<OpOutcomeException>(async () =>
+            await service.ExecuteSearch(log, fhirQuery, EpicConfiguration(), ResourceType.Coverage));
+
+        auth.Verify(x => x.InvalidateAuthentication("123",
+                                                    It.Is<DateTimeOffset>(t => t >= firstPageReturnedUtc),
+                                                    It.IsAny<CancellationToken>()),
+                    Times.Once);
+    }
 }
