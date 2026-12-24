@@ -1,4 +1,4 @@
-import {useId} from 'react';
+import {useEffect, useId, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {EhrVendor} from '../../../api/contracts';
 import {Alert, Button, NHSNLoadingIndicator, RadioGroup, Toast} from '../../../fields';
@@ -17,6 +17,27 @@ export function DashboardEhrGate({vendor}: DashboardEhrGateProps) {
   const {profiles, select} = useSelectVendor();
   const openTask = useOpenTask();
   const saving = select.isPending ? select.variables : undefined;
+  const [picked, setPicked] = useState<EhrVendor | undefined>(vendor);
+  const [starting, setStarting] = useState(false);
+
+  useEffect(() => {
+    if (starting && vendor && vendor === picked) {
+      setStarting(false);
+      openTask(TASK_KEY.FACILITY);
+    }
+  }, [starting, vendor, picked, openTask]);
+
+  const start = () => {
+    if (!picked) {
+      return;
+    }
+    if (picked === vendor) {
+      openTask(TASK_KEY.FACILITY);
+      return;
+    }
+    setStarting(true);
+    select.mutate(picked, {onError: () => setStarting(false)});
+  };
 
   const picker = () => {
     if (profiles.isError) {
@@ -37,15 +58,10 @@ export function DashboardEhrGate({vendor}: DashboardEhrGateProps) {
         legend={t('ehrModal.optionsLegend')}
         legendHidden
         variant={RADIO_GROUP_VARIANT.CARDS}
-        value={saving ?? vendor ?? null}
+        value={saving ?? picked ?? null}
         disabled={select.isPending}
         options={profiles.data.map(profile => ({value: profile.vendor, label: profile.displayName, icon: ICON_NAME.DATABASE}))}
-        onChange={value => {
-          const picked = profiles.data.find(profile => profile.vendor === value);
-          if (picked && picked.vendor !== vendor) {
-            select.mutate(picked.vendor);
-          }
-        }}
+        onChange={value => setPicked(profiles.data.find(profile => profile.vendor === value)?.vendor)}
       />
     );
   };
@@ -66,13 +82,15 @@ export function DashboardEhrGate({vendor}: DashboardEhrGateProps) {
         iconLeft={ICON_NAME.ARROW_RIGHT}
         iconRight={null}
         label={t('dashboard.gate.start')}
-        disabled={!vendor || select.isPending}
-        ariaDescribedBy={vendor ? undefined : bodyId}
-        onClick={() => openTask(TASK_KEY.FACILITY)}
+        disabled={!picked || starting}
+        ariaDescribedBy={picked ? undefined : bodyId}
+        onClick={start}
       />
       {saving && (
-        <div className="nhsn-link__dashboard-gate-status">
-          <Toast tone={TOAST_TONE.SAVING} message={t('dashboard.gate.saving', {ehr: saving})} announce={false} />
+        <div className="nhsn-link__toast-stack nhsn-link__toast-stack--fixed">
+          <div className="nhsn-link__toast-stack-item">
+            <Toast tone={TOAST_TONE.SAVING} message={t('dashboard.gate.saving', {ehr: saving})} announce={false} />
+          </div>
         </div>
       )}
       <p className="nhsn-link__visually-hidden" role="status">

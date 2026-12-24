@@ -57,6 +57,14 @@ describe('TaskFooterHost', () => {
     expect(pageHandlers.onNext).toHaveBeenCalledTimes(1);
   });
 
+  it('names the one item left, locks Previous and marks the footer busy while the page saves', () => {
+    renderFooter({...SNAPSHOT, remaining: 1, remainingDetail: 'Select a time zone', previousDisabled: true, busy: true});
+
+    expect(screen.getByText(/1 required item left/).textContent).toBe('1 required item left: Select a time zone');
+    expect((screen.getByRole('button', {name: 'Previous'}) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('contentinfo').getAttribute('aria-busy')).toBe('true');
+  });
+
   it('counts what is left, points Next at it and offers Show me', async () => {
     const user = userEvent.setup();
     const {pageHandlers} = renderFooter({...SNAPSHOT, remaining: 1});

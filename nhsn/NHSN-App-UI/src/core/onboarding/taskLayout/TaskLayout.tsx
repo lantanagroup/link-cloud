@@ -5,6 +5,7 @@ import {TaskRail} from '../../fields';
 import {getRoute} from '../../routing/routes';
 import {useRouter} from '../../routing/RouterProvider';
 import {OnboardingHeader} from '../header/OnboardingHeader';
+import {TaskFooterHost} from '../TaskFooterHost';
 import {recheckReasons, taskProgressOf} from '../taskProgress';
 import {isTaskId} from '../taskSteps';
 import {useOnboardingTasks} from '../useOnboardingTasks';
@@ -47,7 +48,10 @@ export function TaskLayout({user, children}: TaskLayoutProps) {
               />
             </div>
           )}
-          <main className="nhsn-link__task-layout-main">{children}</main>
+          <main className="nhsn-link__task-layout-main">
+            {children}
+            <TaskFooterHost />
+          </main>
         </div>
       </div>
     </div>

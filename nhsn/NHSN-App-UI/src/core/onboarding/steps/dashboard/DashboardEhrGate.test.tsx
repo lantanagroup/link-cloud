@@ -18,18 +18,19 @@ vi.mock('../../../routing/RouterProvider', () => ({useRouter: () => router}));
 
 function renderGate(vendor?: EhrVendor, client = new MockApiClient()) {
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
-  render(
+  const tree = (current?: EhrVendor) => (
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={client}>
         <NotificationProvider>
           <SaveStatusProvider>
-            <DashboardEhrGate vendor={vendor} />
+            <DashboardEhrGate vendor={current} />
           </SaveStatusProvider>
         </NotificationProvider>
       </ApiClientProvider>
     </QueryClientProvider>
   );
-  return client;
+  const {rerender} = render(tree(vendor));
+  return (current?: EhrVendor) => rerender(tree(current));
 }
 
 beforeAll(() => {
@@ -55,20 +56,30 @@ describe('DashboardEhrGate', () => {
     expect(document.getElementById(start.getAttribute('aria-describedby') ?? '')?.textContent).toContain('Choose the EHR that holds your patient records');
   });
 
-  it('saves the EHR system as soon as one is chosen, saying so while it saves', async () => {
+  it('does not save the EHR system when one is picked, only when Start setup is clicked', async () => {
     const user = userEvent.setup();
     const client = new MockApiClient();
     let finish: () => void = () => undefined;
     const select = vi.spyOn(client, 'selectVendor').mockImplementation(() => new Promise(resolve => (finish = () => resolve([]))));
-    renderGate(undefined, client);
+    const update = renderGate(undefined, client);
 
     await user.click(await screen.findByRole('radio', {name: 'Epic'}));
+    expect(select).not.toHaveBeenCalled();
+    expect((screen.getByRole('radio', {name: 'Epic'}) as HTMLInputElement).checked).toBe(true);
+
+    await user.click(screen.getByRole('button', {name: 'Start setup'}));
     expect(select).toHaveBeenCalledWith('Epic');
     expect(screen.getAllByText('Saving Epic as your EHR system…').length).toBeGreaterThan(0);
+    expect(document.querySelector('.nhsn-link__toast-stack--fixed')).toBeTruthy();
     expect((screen.getByRole('radio', {name: 'Cerner'}) as HTMLInputElement).disabled).toBe(true);
+    expect(router.navigate).not.toHaveBeenCalled();
 
     finish();
     expect(await screen.findByText('EHR system set to Epic. Worksheets and instructions are tailored to Epic.')).toBeTruthy();
+    expect(router.navigate).not.toHaveBeenCalled();
+
+    update('Epic');
+    expect(router.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.FACILITY}});
   });
 
   it('starts with Facility Details once an EHR system is chosen', async () => {
@@ -87,6 +98,8 @@ describe('DashboardEhrGate', () => {
     renderGate('Epic', client);
 
     await user.click(await screen.findByRole('radio', {name: 'Epic'}));
+    await user.click(screen.getByRole('button', {name: 'Start setup'}));
     expect(select).not.toHaveBeenCalled();
+    expect(router.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.FACILITY}});
   });
 });

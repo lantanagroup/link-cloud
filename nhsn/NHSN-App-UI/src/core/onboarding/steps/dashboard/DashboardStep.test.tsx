@@ -245,6 +245,19 @@ describe('DashboardStep', () => {
     expect(screen.queryByRole('heading', {name: 'Next'})).toBeNull();
   });
 
+  it('keeps the worksheet download and upload locked until setup starts', async () => {
+    loaded(states({}));
+    render(<DashboardStep user={{...USER, vendor: undefined}} />);
+    const band = screen.getByRole('region', {name: 'Instructions and Technical Worksheets'});
+    for (const name of ['Download', 'Upload completed worksheets']) {
+      const button = within(band).getByRole('button', {name}) as HTMLButtonElement;
+      expect(button.disabled).toBe(true);
+      expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Select your EHR system and start setup to download or upload worksheets.');
+    }
+    await userEvent.click(within(band).getByRole('button', {name: 'Download'}));
+    expect(stub.exportDraft).not.toHaveBeenCalled();
+  });
+
   it('does not ask for the EHR system once one is chosen', () => {
     render(<DashboardStep user={USER} />);
     expect(screen.queryByRole('region', {name: 'EHR gate'})).toBeNull();

@@ -17,7 +17,7 @@ import {DashboardStep} from './onboarding/steps/dashboard/DashboardStep';
 import {HslocStep} from './onboarding/steps/hsloc/HslocStep';
 import {ServerStep} from './onboarding/steps/server/ServerStep';
 import {WelcomeStep} from './onboarding/steps/welcome/WelcomeStep';
-import {TaskFooterHost, TaskFooterProvider} from './onboarding/TaskFooterHost';
+import {TaskFooterProvider} from './onboarding/TaskFooterHost';
 import {TaskPage} from './onboarding/tasks/TaskPage';
 import {ROUTE_ID, ROUTE_KIND, ROUTING_MODE, SESSION_BLOCK, type RoutingMode} from './routing/constants';
 import {sessionGuard} from './routing/guards';
@@ -97,7 +97,6 @@ export function NHSNLink({
                   <div className="nhsn-link__shell-body">
                     <RouteOutlet user={userInfo.data} />
                   </div>
-                  <TaskFooterHost />
                 </div>
               </TaskFooterProvider>
             </HelpProvider>

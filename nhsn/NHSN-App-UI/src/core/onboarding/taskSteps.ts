@@ -1,3 +1,4 @@
+import type {TFunction} from 'i18next';
 import type {TaskStatus} from '../fields';
 import {TASK_KEY, TASK_STATUS} from '../shared/appConstants';
 
@@ -31,6 +32,15 @@ export const DASHBOARD_STEPS: DashboardStepDef[] = [
   {step: 2, ordered: false, tasks: [TASK_KEY.HSLOC, TASK_KEY.ENCOUNTER, TASK_KEY.POI, TASK_KEY.IDENTITY, TASK_KEY.MRN]},
   {step: 3, ordered: true, tasks: [TASK_KEY.TEST, TASK_KEY.STATUS]}
 ];
+
+export function taskStepOf(task: TaskId): DashboardStepDef {
+  return DASHBOARD_STEPS.find(def => def.tasks.includes(task)) ?? DASHBOARD_STEPS[0];
+}
+
+export function taskOverline(t: TFunction<'onboarding'>, task: TaskId): string {
+  const {step} = taskStepOf(task);
+  return t('tasks.page.overline', {step, title: t(`dashboard.steps.${step}.title`)});
+}
 
 export interface TaskProgress {
   ehrSelected: boolean;

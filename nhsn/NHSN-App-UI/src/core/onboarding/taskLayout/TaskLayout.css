@@ -19,8 +19,12 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--s-5);
-  padding: var(--s-6) var(--s-6) var(--s-16);
+  gap: var(--s-8);
+  padding: var(--s-6) var(--s-6) 0;
+}
+
+.nhsn-link__task-layout .nhsn-link__ds-app-header {
+  margin-bottom: var(--s-3);
 }
 
 .nhsn-link__task-layout-body {

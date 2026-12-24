@@ -130,6 +130,10 @@
   font: 600 var(--fs-md) / var(--lh-md) var(--nhsn-font);
 }
 
+.nhsn-link .nhsn-link__dashboard-next .nhsn-link__ds-button {
+  min-height: 42px;
+}
+
 /* ---------------------------------------------- Step cards */
 
 /* Three across, each as tall as the tallest; one column once the host is too narrow for three. */
@@ -247,7 +251,7 @@
   vertical-align: middle;
 }
 
-.nhsn-link .nhsn-link__dashboard-legend-learn .nhsn-link__ds-icon-button {
+.nhsn-link :is(.nhsn-link__dashboard-legend-learn, .nhsn-link__ds-band-description) .nhsn-link__ds-icon-button {
   display: inline-grid;
   place-items: center;
   width: 32px;
@@ -259,14 +263,15 @@
   background: transparent;
   color: var(--nhsn-primary);
   cursor: pointer;
+  transition: none;
 }
 
-.nhsn-link .nhsn-link__dashboard-legend-learn .nhsn-link__ds-icon-button:hover {
+.nhsn-link :is(.nhsn-link__dashboard-legend-learn, .nhsn-link__ds-band-description) .nhsn-link__ds-icon-button:hover {
   background: var(--nhsn-chip);
 }
 
-.nhsn-link .nhsn-link__dashboard-legend-learn .nhsn-link__ds-icon-button:focus-visible {
-  outline: var(--nhsn-focus-ring-width) solid var(--nhsn-focus-ring-color);
+.nhsn-link :is(.nhsn-link__dashboard-legend-learn, .nhsn-link__ds-band-description) .nhsn-link__ds-icon-button:focus-visible {
+  outline: 2px solid var(--nhsn-focus-ring-color);
   outline-offset: 1px;
 }
 
@@ -336,10 +341,6 @@
   margin: 0;
   font: 400 var(--fs-sm) / 20px var(--nhsn-font);
   color: var(--nhsn-ink-2);
-}
-
-.nhsn-link__dashboard-gate-status {
-  grid-column: 1 / -1;
 }
 
 @container (max-width: 1179px) {

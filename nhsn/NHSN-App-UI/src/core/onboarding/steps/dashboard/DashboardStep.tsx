@@ -126,7 +126,7 @@ export function DashboardStep({user}: DashboardStepProps) {
             </h2>
             <p className="nhsn-link__dashboard-next-text">{nextText(next, taskStatus(next, progress))}</p>
             <Button
-              variant={BUTTON_VARIANT.SECONDARY}
+              variant={BUTTON_VARIANT.INVERSE}
               iconLeft={ICON_NAME.ARROW_RIGHT}
               iconRight={null}
               label={t('common:actions.continue')}
@@ -197,7 +197,7 @@ export function DashboardStep({user}: DashboardStepProps) {
           statusesLabel={t('dashboard.statusLegend')}
           statuses={LEGEND_STATUSES.map(status => ({status, label: t(STATUS_LABEL_KEY[status])}))}
         />
-        <DashboardPacket onLearnMore={() => setLearnTopic(LEARN_TOPIC.WORKSHEETS)} />
+        <DashboardPacket locked={gateOpen} onLearnMore={() => setLearnTopic(LEARN_TOPIC.WORKSHEETS)} />
       </main>
       <LearnMoreDialog
         topic={learnTopic}

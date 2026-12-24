@@ -192,7 +192,8 @@
       "download": "Download",
       "instructions": "Instructions",
       "upload": "Upload completed worksheets",
-      "downloadFailed": "The onboarding packet couldn’t be downloaded. Try again."
+      "downloadFailed": "The onboarding packet couldn’t be downloaded. Try again.",
+      "locked": "Select your EHR system and start setup to download or upload worksheets."
     },
     "learn": {
       "moreHelp": "More in Help",

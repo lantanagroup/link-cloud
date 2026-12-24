@@ -1,17 +1,7 @@
 .nhsn-link__task-footer-host {
-  flex: none;
-  container-type: inline-size;
   position: sticky;
   bottom: 0;
   z-index: 5;
-  /* Matches the page's scrollbar gutter so both share one centre line. */
-  overflow: hidden;
-  scrollbar-gutter: stable;
-  padding: var(--s-3) 0 0;
-  --nhsn-task-footer-lap: calc(var(--s-3) + var(--r-lg));
-  margin-top: calc(-1 * var(--nhsn-task-footer-lap));
-  background: linear-gradient(transparent var(--nhsn-task-footer-lap), var(--nhsn-surface-2) 0);
-  pointer-events: none;
   font-family: var(--nhsn-font);
 }
 
@@ -21,13 +11,10 @@
   justify-content: space-between;
   gap: var(--s-2) var(--s-4);
   box-sizing: border-box;
-  width: min(100% - 2 * var(--nhsn-task-gutter), var(--nhsn-task-card-max));
-  margin: 0 auto;
   padding: 10px var(--s-5);
   border-radius: var(--r-lg) var(--r-lg) 0 0;
   background: var(--nhsn-surface);
   box-shadow: var(--nhsn-shadow-footer);
-  pointer-events: auto;
 }
 
 .nhsn-link__task-footer-status {
@@ -42,6 +29,10 @@
 
 .nhsn-link__task-footer-status > .nhsn-link__ds-button--link {
   margin-left: var(--s-1);
+}
+
+.nhsn-link__task-footer-detail {
+  font-weight: 400;
 }
 
 .nhsn-link__task-footer-status--done {
@@ -63,13 +54,6 @@
     flex-basis: 100%;
     order: -1;
     margin: 0;
-  }
-}
-
-@container (width < 1024px) {
-  .nhsn-link__task-footer {
-    width: auto;
-    margin: 0 var(--nhsn-task-gutter) 0 var(--s-4);
   }
 }
 

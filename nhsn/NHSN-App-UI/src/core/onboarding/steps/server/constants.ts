@@ -5,7 +5,6 @@ import {LAG_DAYS_MAX, MAX_CONCURRENT_REQUESTS_RANGE, MAX_RETRIES_RANGE} from '..
 import {INSECURE_URL_CODE, REQUIRED_CODE, SERVER_PAGE_URL_CODE, TASK_ERROR} from '../../tasks/taskCheck';
 import type {ErrorMessageKey, HeaderStatus, HeaderStatusInput} from './types';
 
-export const SERVER_STEP = 1;
 
 export const RECOMMENDED = {MAX_CONCURRENT: 5, MAX_RETRIES: 3} as const;
 

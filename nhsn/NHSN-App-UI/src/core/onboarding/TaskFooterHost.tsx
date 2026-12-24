@@ -13,6 +13,11 @@ export interface TaskFooterSnapshot {
   nextDisabled: boolean;
   /** 0 shows no message. */
   remaining: number;
+  /** Already translated. Names the one item left, after the count. */
+  remainingDetail?: string;
+  previousDisabled?: boolean;
+  /** True while the task is saving. */
+  busy?: boolean;
   pendingLabel: string | null;
   edited: boolean;
   doneLabel: string | null;
@@ -74,15 +79,16 @@ function useStore(): TaskFooterStore {
 
 export function useTaskFooter(snapshot: TaskFooterSnapshot, handlers: TaskFooterHandlers) {
   const store = useStore();
-  const {previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, pendingLabel, edited, doneLabel} = snapshot;
+  const {previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, remainingDetail, previousDisabled, busy, pendingLabel, edited, doneLabel} =
+    snapshot;
 
   useLayoutEffect(() => {
     store.handlers = handlers;
   });
 
   useLayoutEffect(() => {
-    store.set({previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, pendingLabel, edited, doneLabel});
-  }, [store, previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, pendingLabel, edited, doneLabel]);
+    store.set({previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, remainingDetail, previousDisabled, busy, pendingLabel, edited, doneLabel});
+  }, [store, previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, remainingDetail, previousDisabled, busy, pendingLabel, edited, doneLabel]);
 
   useLayoutEffect(
     () => () => {
@@ -103,13 +109,16 @@ export function TaskFooterHost() {
     return null;
   }
 
-  const {previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, pendingLabel, edited, doneLabel} = state;
+  const {previousLabel, nextLabel, nextShortLabel, nextDisabled, remaining, remainingDetail, previousDisabled, busy, pendingLabel, edited, doneLabel} = state;
   let status: ReactNode = null;
   if (remaining > 0) {
     status = (
       <p className="nhsn-link__task-footer-status" id={remainingId}>
         <Icon name={ICON_NAME.INFO} size={FIELD_NOTE_ICON_SIZE} />
-        <span>{t('tasks.page.remaining', {count: remaining})}</span>
+        <span>
+          {t('tasks.page.remaining', {count: remaining})}
+          {remainingDetail && <span className="nhsn-link__task-footer-detail">: {remainingDetail}</span>}
+        </span>
         <Button
           variant={BUTTON_VARIANT.LINK}
           size={BUTTON_SIZE.SM}
@@ -152,13 +161,14 @@ export function TaskFooterHost() {
 
   return (
     <div className="nhsn-link__task-footer-host">
-      <footer className="nhsn-link__task-footer" style={shortLabels}>
+      <footer className="nhsn-link__task-footer" style={shortLabels} aria-busy={busy || undefined}>
         {previousLabel && (
           <Button
             variant={BUTTON_VARIANT.SECONDARY}
             iconLeft={ICON_NAME.ARROW_LEFT}
             iconRight={null}
             label={previousLabel}
+            disabled={previousDisabled}
             onClick={() => store.handlers?.onPrevious()}
           />
         )}
