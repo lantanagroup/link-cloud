@@ -15,7 +15,7 @@ const rubric: IRubricDetail = {
 };
 const older: IRubricDefinition = {
   id: 'r', semver: '1.0.0', title: 'Rubric', dimensions: ['CONFORMANCE'],
-  scoringPolicy: { type: 'piqi-numeric-check-scorecard', thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 },
+  scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 },
   checks: [
     { id: 'same', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', parameters: { expression: 'a' } },
     { id: 'gone', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', parameters: { expression: 'b' } },

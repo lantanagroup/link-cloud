@@ -125,7 +125,7 @@ class RubricExecutionServiceNumericScoringTest {
         assertThat(envelope.getScore().getByCheck())
                 .containsEntry("A", RubricResultStatus.ACCEPTABLE)
                 .containsEntry("B", RubricResultStatus.ACCEPTABLE_WITH_WARNINGS)
-                .containsEntry("C", RubricResultStatus.ACCEPTABLE)
+                .containsEntry("C", RubricResultStatus.ACCEPTABLE_WITH_INFORMATION)
                 .containsEntry("D", RubricResultStatus.INCONCLUSIVE)
                 .containsEntry("E", RubricResultStatus.INCONCLUSIVE);
         assertThat(envelope.getScore().getBreakdown()).extracting(ScoreBreakdownEntryDto::getCheckId)
@@ -153,8 +153,9 @@ class RubricExecutionServiceNumericScoringTest {
         assertThat(envelope.getScore().getValue()).isEqualByComparingTo("87.50");
         assertThat(envelope.getScore().getByCheck()).isNull();
         assertThat(envelope.getScore().getByDimension())
-                .containsEntry(PiqiDimension.CONFORMANCE, RubricResultStatus.ACCEPTABLE)
-                .containsEntry(PiqiDimension.TERMINOLOGY, RubricResultStatus.ACCEPTABLE_WITH_WARNINGS)
+                .containsEntry(PiqiDimension.CONFORMANCE, RubricResultStatus.ACCEPTABLE_WITH_INFORMATION)
+                // B earns 0.5 of 1: 50.00, below 70
+                .containsEntry(PiqiDimension.TERMINOLOGY, RubricResultStatus.UNACCEPTABLE)
                 .containsEntry(PiqiDimension.COMPLETENESS, RubricResultStatus.INCONCLUSIVE);
         ScoreBreakdownEntryDto conformance = envelope.getScore().getBreakdown().stream()
                 .filter(r -> r.getDimension() == PiqiDimension.CONFORMANCE).findFirst().orElseThrow();
@@ -171,7 +172,7 @@ class RubricExecutionServiceNumericScoringTest {
         ValidationResultEnvelope envelope = evaluate("{\"type\":\"piqi-check-score\","
                 + "\"thresholds\":{\"acceptable\":75,\"acceptableWithWarnings\":50},\"warningCredit\":0}");
         assertThat(envelope.getScore().getValue()).isEqualByComparingTo("75.00");
-        assertThat(envelope.getStatus()).isEqualTo(RubricResultStatus.ACCEPTABLE);
+        assertThat(envelope.getStatus()).isEqualTo(RubricResultStatus.ACCEPTABLE_WITH_INFORMATION);
     }
 
     @Test

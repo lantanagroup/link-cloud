@@ -19,6 +19,7 @@ public final class ValidationVerdict {
     /** Rubric result statuses that count as a pass. */
     static final Set<RubricResultStatus> VALID_RUBRIC_STATUSES = Set.of(
             RubricResultStatus.ACCEPTABLE,
+            RubricResultStatus.ACCEPTABLE_WITH_INFORMATION,
             RubricResultStatus.ACCEPTABLE_WITH_WARNINGS,
             RubricResultStatus.INCONCLUSIVE
     );

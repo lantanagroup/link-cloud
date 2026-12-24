@@ -68,7 +68,6 @@ export class RubricEditPageComponent implements LeaveConfirmable {
   private readonly retireText = RUBRIC_V2_TEXT.retire;
   private readonly deleteText = RUBRIC_V2_TEXT.delete;
 
-  protected readonly headingIsId = computed(() => !this.store.draft()?.title?.trim());
   private readonly issuesOpen = signal(false);
   /** Check forms with edits not yet saved into the draft; the Checks card is there only once a draft has loaded. */
   private readonly unsavedChecks = computed(() => this.checksCard()?.unsavedChecks() ?? 0);
@@ -143,14 +142,6 @@ export class RubricEditPageComponent implements LeaveConfirmable {
     }
   }
 
-  /** The title typed in the heading; the Overview card's Title field shows the same draft value. */
-  setTitle(title: string): void {
-    const draft = this.store.draft();
-    if (draft) {
-      this.store.setDraft({ ...draft, title });
-    }
-  }
-
   /**
    * Save draft. What the service would refuse is caught here first and pointed at, rather than sent.
    * The first save of a new rubric opens it at its own address, unless the save is part of leaving the page
@@ -221,7 +212,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
    */
   private async resolveConflict(): Promise<boolean> {
     const version = this.store.version()!;
-    const name = this.store.draft()?.title?.trim() || version.rubricId;
+    const name = version.rubricId;
     const choice = await firstValueFrom(openSaveConflict(this.dialog, { name, semver: version.semver }));
     if (choice === 'overwrite') {
       return this.saveDraft(true);
@@ -264,12 +255,12 @@ export class RubricEditPageComponent implements LeaveConfirmable {
   }
 
   /**
-   * Retire, from the More menu: a draft is abandoned but kept for the record, a published version stops being used.
-   * The page stays on the version, now locked (as in the mockup). Unsaved edits are dropped, and the confirmation says so.
+   * Retire, from the More menu (published versions only): the version stops being used and is kept for the record.
+   * The page stays on the version, now shown as retired.
    */
   async retire(): Promise<void> {
     const version = this.store.version();
-    if (!version || this.store.isNew() || version.status === 'RETIRED' || this.store.busy()) {
+    if (!version || this.store.isNew() || version.status !== 'PUBLISHED' || this.store.busy()) {
       return;
     }
     const plan = planAction('retire', version.rubricId, version, this.store.rubric(), this.store.settings());
@@ -279,8 +270,8 @@ export class RubricEditPageComponent implements LeaveConfirmable {
     }
     if (!await this.confirmLifecycle({
       title: this.retireText.title(version.semver),
-      message: version.status === 'DRAFT' ? this.retireText.draft : this.retireText.published,
-      warnings: this.hasUnsavedWork() ? [...plan.warnings, RUBRIC_V2_TEXT.lifecycle.unsavedLost] : plan.warnings,
+      message: this.retireText.published,
+      warnings: plan.warnings,
       confirm: this.retireText.confirm,
       typeToConfirm: plan.typeToConfirm
     })) {
@@ -299,7 +290,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
       return;
     }
     const rubric = this.store.rubric();
-    const name = this.store.definition()?.title?.trim() || version.rubricId;
+    const name = version.rubricId;
     if (!await this.confirmLifecycle({
       title: this.deleteText.title(version.semver),
       message: deletingRemovesRubric(rubric) ? this.deleteText.onlyVersion(name) : this.deleteText.removed(name),
@@ -311,15 +302,11 @@ export class RubricEditPageComponent implements LeaveConfirmable {
     const outcome = await this.store.deleteDraft();
     switch (outcome.kind) {
       case 'done':
-        // the address of a deleted draft leads nowhere: it is replaced, so Back doesn't return to it
+        // back to the list, where the user picks what to do next; the address of a deleted draft leads
+        // nowhere, so it is replaced and Back doesn't return to it
         this.leaveWithoutAsking = true;
-        if (outcome.next) {
-          showToast(this.snackBar, this.deleteText.deleted(outcome.semver));
-          void this.router.navigate(['/rubrics-v2', version.rubricId, 'versions', outcome.next], { replaceUrl: true });
-        } else {
-          showToast(this.snackBar, this.deleteText.rubricDeleted(version.rubricId));
-          void this.router.navigate(['/rubrics-v2'], { replaceUrl: true });
-        }
+        showToast(this.snackBar, outcome.next ? this.deleteText.deleted(outcome.semver) : this.deleteText.rubricDeleted(version.rubricId));
+        void this.router.navigate(['/rubrics-v2'], { replaceUrl: true });
         return;
       case 'changed':
         showToast(this.snackBar, this.deleteText.changed, 8000);
@@ -429,7 +416,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
         throw new Error(RUBRIC_V2_TEXT.newVersion.noVersions);
       }
       const newest = semvers.reduce((a, b) => compareVersions(a, b) >= 0 ? a : b);
-      await this.createVersion({ rubricId, name: rubric.title?.trim() || rubricId, fromSemver: newest, suggestedSemver });
+      await this.createVersion({ rubricId, name: rubricId, fromSemver: newest, suggestedSemver });
     } catch (error) {
       showToast(this.snackBar, RUBRIC_V2_TEXT.newVersion.failed(error instanceof Error ? error.message : String(error)), 6000);
     }
@@ -444,7 +431,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
     const semvers = (this.store.rubric()?.versions ?? []).map(existing => existing.semver);
     void this.createVersion({
       rubricId: version.rubricId,
-      name: this.store.draft()?.title?.trim() || version.rubricId,
+      name: version.rubricId,
       fromSemver: version.semver,
       suggestedSemver: nextVersion(semvers.length ? semvers : [version.semver])
     });

@@ -5,7 +5,7 @@ describe('import into draft', () => {
   const draft = { id: 'piqi.patient', semver: '1.2.0' };
   const imported = (more: Partial<IRubricDefinition> = {}): IRubricDefinition => ({
     id: 'other.rubric', semver: '3.0.0', title: 'Imported', owner: 'qa', dimensions: ['COMPLETENESS'],
-    scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' },
+    scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' },
     checks: [{ id: 'has-name', type: 'COMPLETENESS', dimension: 'COMPLETENESS', severityOverride: 'WARNING', parameters: { expression: 'Patient.name.exists()' } }],
     ...more
   });
@@ -24,12 +24,12 @@ describe('import into draft', () => {
   it('lists what would need fixing in the editor\'s words, and nothing for a clean definition', () => {
     expect(importProblems(intoDraft(draft, imported()), null)).toEqual([]);
     const messages = importProblems(intoDraft(draft, imported({ dimensions: [], checks: [] })), null).map(issue => issue.message);
-    expect(messages).toContain('Select at least one dimension this checklist scores');
+    expect(messages).toContain('Select at least one dimension');
     expect(messages).toContain('Add at least one check');
   });
 
   it('does not ask a numeric scoring type for a roll-up', () => {
-    const numeric = imported({ scoringPolicy: { type: 'piqi-numeric-dimension-scorecard' } });
+    const numeric = imported({ scoringPolicy: { type: 'piqi-dimension-score' } });
     expect(importProblems(intoDraft(draft, numeric), null).map(issue => issue.field)).not.toContain('scoringPolicy.rollup');
   });
 

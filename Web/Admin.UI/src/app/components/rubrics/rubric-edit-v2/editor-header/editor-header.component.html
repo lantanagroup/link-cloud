@@ -2,18 +2,10 @@
   <div class="container">
     <p class="crumb"><a routerLink="/rubrics-v2">&larr; {{ text.allRubrics }}</a></p>
     <div class="head-row">
-      @if (editable()) {
-        <!-- A draft's title is edited right in the heading, and kept in step with the Title field of the Overview card. -->
-        <h1 class="title-wrap">
-          <input type="text" class="title-input" [class.is-id]="!title().trim()" [value]="title()" [placeholder]="rubricId()"
-                 [attr.maxlength]="maxTitle" [attr.aria-label]="text.titleLabel" [appFullTextTitle]="text.renameHint"
-                 (input)="titleChange.emit($any($event.target).value)" (keydown.enter)="$any($event.target).blur()">
-        </h1>
-      } @else {
-        <h1 [class.is-id]="headingIsId()" [title]="headingIsId() ? text.noTitleHint : ''">{{ heading() }}</h1>
-      }
+      <!-- The rubric id names the version here; its description is edited in the Overview card. -->
+      <h1 [class.is-placeholder]="!heading()">{{ heading() || text.newRubric }}</h1>
       <div class="actions">
-        <rb-status-badge [status]="status()" [publishedAt]="publishedAt()" />
+        <rb-status-badge [status]="status()" />
         <app-actions-menu [sections]="menuSections()" [label]="text.moreActions" (action)="action.emit($event)" />
         @if (status() === 'DRAFT') {
           <!-- With unsaved edits Save draft is the main action; with none there is nothing to save, and Publish is. -->

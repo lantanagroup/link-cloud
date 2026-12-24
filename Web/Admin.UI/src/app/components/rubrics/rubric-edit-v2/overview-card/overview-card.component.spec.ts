@@ -14,7 +14,7 @@ describe('OverviewCardComponent', () => {
     id: 'piqi.patient', semver: '1.2.0', title: 'Patient', owner: '',
     dimensions: ['CONFORMANCE', 'COMPLETENESS'],
     applicableContext: { fhirResources: ['Patient'], workflowTags: ['inpatient'] },
-    scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' },
+    scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' },
     checks: []
   };
 
@@ -35,7 +35,7 @@ describe('OverviewCardComponent', () => {
     create();
     expect((el().querySelector('#ov-id') as HTMLInputElement).disabled).toBeTrue();
     expect((el().querySelector('#ov-version') as HTMLInputElement).disabled).toBeTrue();
-    const title = el().querySelector('#ov-title') as HTMLInputElement;
+    const title = el().querySelector('#ov-title') as HTMLTextAreaElement;
     title.value = 'Patient basics';
     title.dispatchEvent(new Event('input'));
     expect(last().title).toBe('Patient basics');
@@ -82,7 +82,7 @@ describe('OverviewCardComponent', () => {
 
   it('shows the numeric settings for a numeric policy', () => {
     create({
-      definition: { ...definition, scoringPolicy: { type: 'piqi-numeric-check-scorecard', thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 } }
+      definition: { ...definition, scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 } }
     });
     expect(el().querySelector('rb-numeric-scoring')).not.toBeNull();
     expect(el().querySelectorAll('input[type=range]').length).toBe(2);
@@ -90,7 +90,7 @@ describe('OverviewCardComponent', () => {
 
   it('disables everything for a locked version, and lists only the scored dimensions', () => {
     create({ readOnly: true });
-    expect((el().querySelector('#ov-title') as HTMLInputElement).disabled).toBeTrue();
+    expect((el().querySelector('#ov-title') as HTMLTextAreaElement).disabled).toBeTrue();
     expect(el().querySelector('.tag-input')).toBeNull();
     expect(el().querySelector('app-multi-select')).toBeNull();
     expect(el().querySelector('.tag-off')).toBeNull();

@@ -1,4 +1,5 @@
 import { IRubricDefinition, RubricDefinitionFormat } from '../../../interfaces/validation/rubric.interface';
+import { SCORING_TYPES } from '../scoring-types';
 
 // A rubric definition brought in as text, pasted or from a file: shared by the New rubric panel's Import file and
 // the editor's Import into draft, so both accept the same files and read them the same way.
@@ -25,7 +26,7 @@ export const SAMPLE_DEFINITION: IRubricDefinition = {
   owner: 'qa',
   dimensions: ['CONFORMANCE', 'COMPLETENESS', 'TERMINOLOGY'],
   applicableContext: { fhirResources: ['Patient', 'Observation'], workflowTags: ['nhsn-dqm'] },
-  scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' },
+  scoringPolicy: { type: SCORING_TYPES.dimensionStatus, rollup: 'worst-of' },
   checks: [
     { id: 'conf-patient', type: 'FHIR_CONFORMANCE', dimension: 'CONFORMANCE', severityOverride: 'ERROR', ordinal: 0,
       parameters: { profiles: ['http://hl7.org/fhir/us/core/StructureDefinition/us-core-patient'] } },

@@ -22,7 +22,7 @@ const version: IRubricVersionDetail = {
     semver: '1.1.0',
     title: 'PIQI Core',
     dimensions: ['CONFORMANCE', 'TERMINOLOGY'],
-    scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' },
+    scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' },
     checks: [
       { id: 'second', type: 'VALUESET', dimension: 'TERMINOLOGY', severityOverride: 'WARNING', ordinal: 2, enabled: false,
         parameters: { path: 'Patient.gender', valueSet: 'http://vs' } },

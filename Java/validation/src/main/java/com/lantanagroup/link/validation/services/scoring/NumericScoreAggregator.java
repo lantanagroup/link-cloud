@@ -25,10 +25,13 @@ import java.util.Map;
  * check statuses that are already computed. It doesn't change findings or statuses.
  *
  * <pre>
- * credit = 1 ACCEPTABLE, warningCredit ACCEPTABLE_WITH_WARNINGS, 0 UNACCEPTABLE
+ * credit = 1 ACCEPTABLE and ACCEPTABLE_WITH_INFORMATION, warningCredit ACCEPTABLE_WITH_WARNINGS, 0 UNACCEPTABLE
  * score  = sum(weight x credit) / sum(weight) x 100, HALF_UP to 2 decimals
  * </pre>
  *
+ * The same thresholds turn a score into a status for the overall result and for each dimension. The overall score
+ * is always taken over all checks, not over the dimension scores.
+ * <p>
  * INCONCLUSIVE checks are left out of both sums, and so are checks whose executor threw
  * (check-execution-error). The other policy types still count those as UNACCEPTABLE.
  */
@@ -45,31 +48,20 @@ public class NumericScoreAggregator {
         BigDecimal warningCredit = orDefault(policy.getWarningCredit(), DEFAULT_WARNING_CREDIT);
 
         List<Scored> scored = checkResults.stream().map(r -> score(r, warningCredit)).toList();
-        BigDecimal total = BigDecimal.ZERO;
-        BigDecimal earned = BigDecimal.ZERO;
-        for (Scored s : scored) {
-            if (s.counted()) {
-                total = total.add(BigDecimal.valueOf(s.weight()));
-                earned = earned.add(s.earned());
-            }
-        }
+        Tally overall = new Tally();
+        scored.forEach(overall::add);
 
-        BigDecimal value = null;
-        RubricResultStatus interpretation;
-        if (total.signum() == 0) {
-            // nothing to score: ACCEPTABLE if there were no enabled checks (same as the other types),
-            // otherwise INCONCLUSIVE. value stays null rather than 0
-            interpretation = checkResults.isEmpty() ? RubricResultStatus.ACCEPTABLE : RubricResultStatus.INCONCLUSIVE;
-        } else {
-            value = earned.multiply(HUNDRED).divide(total, 2, RoundingMode.HALF_UP);
-            interpretation = statusOf(value, policy);
-        }
+        // nothing to score: ACCEPTABLE if there were no enabled checks (same as the other types),
+        // otherwise INCONCLUSIVE. value stays null rather than 0
+        RubricResultStatus interpretation = checkResults.isEmpty()
+                ? RubricResultStatus.ACCEPTABLE
+                : overall.status(policy);
 
         ScoreCardDto.ScoreCardDtoBuilder card = ScoreCardDto.builder()
                 .interpretation(interpretation)
-                .value(value);
+                .value(overall.score());
         if (policy.getType() == ScoringPolicyType.PIQI_NUMERIC_DIMENSION_SCORECARD) {
-            groupByDimension(scored, card);
+            groupByDimension(scored, policy, card);
         } else {
             groupByCheck(scored, card);
         }
@@ -92,11 +84,9 @@ public class NumericScoreAggregator {
         card.byCheck(byCheck).breakdown(breakdown);
     }
 
-    private void groupByDimension(List<Scored> scored, ScoreCardDto.ScoreCardDtoBuilder card) {
+    private void groupByDimension(List<Scored> scored, ScoringPolicyDto policy, ScoreCardDto.ScoreCardDtoBuilder card) {
         // only dimensions that have an enabled check, same as piqi-dimension-status
-        Map<PiqiDimension, RubricResultStatus> byDimension = new EnumMap<>(PiqiDimension.class);
-        Map<PiqiDimension, Integer> weightByDimension = new EnumMap<>(PiqiDimension.class);
-        Map<PiqiDimension, BigDecimal> earnedByDimension = new EnumMap<>(PiqiDimension.class);
+        Map<PiqiDimension, Tally> tallies = new EnumMap<>(PiqiDimension.class);
         for (Scored s : scored) {
             if (s.dimension() == null) {
                 // RubricDefinitionValidator refuses a check without a dimension, so only a row saved around it gets
@@ -105,20 +95,18 @@ public class NumericScoreAggregator {
                         + "dimension breakdown", LogUtils.sanitize(s.checkId()));
                 continue;
             }
-            byDimension.merge(s.dimension(), s.status(), NumericScoreAggregator::worse);
-            if (s.counted()) {
-                weightByDimension.merge(s.dimension(), s.weight(), Integer::sum);
-                earnedByDimension.merge(s.dimension(), s.earned(), BigDecimal::add);
-            }
+            tallies.computeIfAbsent(s.dimension(), d -> new Tally()).add(s);
         }
-        List<ScoreBreakdownEntryDto> breakdown = new ArrayList<>(byDimension.size());
-        byDimension.forEach((dimension, status) -> {
-            BigDecimal earned = earnedByDimension.get(dimension);
+        Map<PiqiDimension, RubricResultStatus> byDimension = new EnumMap<>(PiqiDimension.class);
+        List<ScoreBreakdownEntryDto> breakdown = new ArrayList<>(tallies.size());
+        tallies.forEach((dimension, tally) -> {
+            RubricResultStatus status = tally.status(policy);
+            byDimension.put(dimension, status);
             breakdown.add(ScoreBreakdownEntryDto.builder()
                     .dimension(dimension)
-                    .weight(weightByDimension.get(dimension))
+                    .weight(tally.counted() ? tally.weight : null)
                     .status(status)
-                    .earned(earned != null ? display(earned) : null)
+                    .earned(tally.counted() ? display(tally.earned) : null)
                     .build());
         });
         breakdown.sort(byLossThen(e -> e.getDimension().name()));
@@ -131,7 +119,7 @@ public class NumericScoreAggregator {
                 ? RubricResultStatus.INCONCLUSIVE
                 : r.getStatus();
         BigDecimal credit = switch (status) {
-            case ACCEPTABLE -> BigDecimal.ONE;
+            case ACCEPTABLE, ACCEPTABLE_WITH_INFORMATION -> BigDecimal.ONE;
             case ACCEPTABLE_WITH_WARNINGS -> warningCredit;
             case UNACCEPTABLE -> BigDecimal.ZERO;
             case INCONCLUSIVE -> null;
@@ -160,26 +148,6 @@ public class NumericScoreAggregator {
                 .thenComparing(id);
     }
 
-    // worst status wins, INCONCLUSIVE ignored (same as the dimension scorecard)
-    private static RubricResultStatus worse(RubricResultStatus current, RubricResultStatus candidate) {
-        if (current == RubricResultStatus.INCONCLUSIVE) {
-            return candidate;
-        }
-        if (candidate == RubricResultStatus.INCONCLUSIVE) {
-            return current;
-        }
-        return rank(candidate) > rank(current) ? candidate : current;
-    }
-
-    private static int rank(RubricResultStatus status) {
-        return switch (status) {
-            case INCONCLUSIVE -> -1;
-            case ACCEPTABLE -> 0;
-            case ACCEPTABLE_WITH_WARNINGS -> 1;
-            case UNACCEPTABLE -> 2;
-        };
-    }
-
     // keep at least one decimal so earned reads as points (2.0, 0.5, 0.25)
     private static BigDecimal display(BigDecimal earned) {
         BigDecimal stripped = earned.stripTrailingZeros();
@@ -194,6 +162,43 @@ public class NumericScoreAggregator {
                           RubricResultStatus status, BigDecimal earned) {
         boolean counted() {
             return earned != null;
+        }
+    }
+
+    /** Points of a group of checks: one dimension, or the whole rubric. Checks that don't count are skipped. */
+    private static final class Tally {
+        private int weight;
+        private BigDecimal earned = BigDecimal.ZERO;
+        private boolean anyInformation;
+
+        void add(Scored s) {
+            if (!s.counted()) {
+                return;
+            }
+            weight += s.weight();
+            earned = earned.add(s.earned());
+            anyInformation |= s.status() == RubricResultStatus.ACCEPTABLE_WITH_INFORMATION;
+        }
+
+        boolean counted() {
+            return weight > 0;
+        }
+
+        BigDecimal score() {
+            return counted()
+                    ? earned.multiply(HUNDRED).divide(BigDecimal.valueOf(weight), 2, RoundingMode.HALF_UP)
+                    : null;
+        }
+
+        RubricResultStatus status(ScoringPolicyDto policy) {
+            if (!counted()) {
+                return RubricResultStatus.INCONCLUSIVE;
+            }
+            RubricResultStatus status = statusOf(score(), policy);
+            // an ACCEPTABLE score still says when one of its checks has something to read
+            return status == RubricResultStatus.ACCEPTABLE && anyInformation
+                    ? RubricResultStatus.ACCEPTABLE_WITH_INFORMATION
+                    : status;
         }
     }
 }

@@ -52,7 +52,7 @@ describe('RubricEditPageComponent', () => {
 
     tick(300);
     fixture.detectChanges();
-    expect(((fixture.nativeElement as HTMLElement).querySelector('h1 input') as HTMLInputElement).value).toBe('Patient demographics');
+    expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent?.trim()).toBe('piqi.patient');
     expect(text()).toContain('Draft');
     expect(buttons()).toContain('Save draft');
     expect(buttons()).toContain('Publish version');
@@ -67,10 +67,11 @@ describe('RubricEditPageComponent', () => {
     expect(buttons()).not.toContain('Save draft');
   }));
 
-  it('says whether a retired version was ever published', fakeAsync(() => {
+  it('says only Retired for a retired version, not what it was retired from', fakeAsync(() => {
     create();
     open('piqi.patient', '1.0.0');
-    expect(text()).toContain('Retired · was published');
+    expect(text()).toContain('Retired');
+    expect(text()).not.toContain('was published');
   }));
 
   it('lists every check, and an off check says Off', fakeAsync(() => {
@@ -81,38 +82,34 @@ describe('RubricEditPageComponent', () => {
     expect(rows[4].textContent).toContain('Off');
   }));
 
-  it('shows the rubric id in the heading when there is no title', fakeAsync(() => {
+  it('shows the rubric id in the heading, not editable, with or without a title', fakeAsync(() => {
     create();
     open('piqi.labs', '0.1.0');
-    const heading = (fixture.nativeElement as HTMLElement).querySelector('h1 input') as HTMLInputElement;
-    expect(heading.value).toBe('');
-    expect(heading.placeholder).toBe('piqi.labs');
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('h1 input')).toBeNull();
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('piqi.labs');
   }));
 
-  it('keeps the heading and the Title field in step', fakeAsync(() => {
+  it('edits the description in the Overview card, in a multi-line box, leaving the heading alone', fakeAsync(() => {
     create();
     open('piqi.patient', '1.2.0');
     const el = fixture.nativeElement as HTMLElement;
-    const heading = el.querySelector('h1 input') as HTMLInputElement;
-    const title = el.querySelector('#ov-title') as HTMLInputElement;
-
-    heading.value = 'Renamed in the heading';
-    heading.dispatchEvent(new Event('input'));
+    const description = el.querySelector('#ov-title') as HTMLTextAreaElement;
+    expect(description.tagName).toBe('TEXTAREA');
+    description.value = 'Line one\nLine two';
+    description.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(title.value).toBe('Renamed in the heading');
-
-    title.value = 'Renamed in the card';
-    title.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
-    expect(heading.value).toBe('Renamed in the card');
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('piqi.patient');
+    expect(description.value).toBe('Line one\nLine two');
   }));
 
-  it('shows a locked version\'s title as plain text', fakeAsync(() => {
+  it('shows a locked version\'s rubric id as the heading', fakeAsync(() => {
     create();
     open('piqi.patient', '1.1.0');
     const el = fixture.nativeElement as HTMLElement;
     expect(el.querySelector('h1 input')).toBeNull();
-    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Patient demographics');
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('piqi.patient');
+    expect((el.querySelector('#ov-title') as HTMLTextAreaElement).disabled).toBeTrue();
   }));
 
   it('says when the version does not exist, without a Try again button', fakeAsync(() => {
@@ -212,7 +209,7 @@ describe('RubricEditPageComponent', () => {
     let api: FakeRubricEditorApi;
 
     function editTitle(value: string): void {
-      const title = (fixture.nativeElement as HTMLElement).querySelector('#ov-title') as HTMLInputElement;
+      const title = (fixture.nativeElement as HTMLElement).querySelector("#ov-title") as HTMLTextAreaElement;
       title.value = value;
       title.dispatchEvent(new Event('input'));
       fixture.detectChanges();
@@ -261,7 +258,7 @@ describe('RubricEditPageComponent', () => {
       tick(300);
       fixture.detectChanges();
       expect(document.querySelector('rb-save-conflict-dialog')?.textContent).toContain('This draft was changed by someone else');
-      expect(document.querySelector('rb-save-conflict-dialog')?.textContent).toContain('Patient basics v1.2.0');
+      expect(document.querySelector('rb-save-conflict-dialog')?.textContent).toContain('piqi.patient v1.2.0');
 
       spyOn(api, 'saveDraft').and.callThrough();
       dialogButton('Save mine anyway').click();
@@ -284,7 +281,7 @@ describe('RubricEditPageComponent', () => {
       tick(300);
       fixture.detectChanges();
       toasted('Reloaded the latest saved version. Your changes were discarded.');
-      expect(((fixture.nativeElement as HTMLElement).querySelector('#ov-title') as HTMLInputElement).value).toBe('Patient demographics');
+      expect(((fixture.nativeElement as HTMLElement).querySelector("#ov-title") as HTMLTextAreaElement).value).toBe('Patient demographics');
       expect(saveButton().disabled).toBeTrue();
       tick(500);
     }));
@@ -297,7 +294,7 @@ describe('RubricEditPageComponent', () => {
       .find(b => b.textContent?.trim() === label) as HTMLButtonElement).click();
 
     function editTitle(value: string): void {
-      const title = page().querySelector('#ov-title') as HTMLInputElement;
+      const title = page().querySelector("#ov-title") as HTMLTextAreaElement;
       title.value = value;
       title.dispatchEvent(new Event('input'));
       fixture.detectChanges();
@@ -515,14 +512,14 @@ describe('RubricEditPageComponent', () => {
       const draft = store.draft();
       store.setDraft({
         ...draft,
-        scoringPolicy: { type: 'piqi-numeric-check-scorecard', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 },
+        scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 },
         checks: draft.checks.map((check, index) => index === 0 ? { ...check, weight: 3 } : check)
       });
       fixture.detectChanges();
       saveButton().click();
       tick(300);
       const sent = (api.saveDraft as jasmine.Spy).calls.mostRecent().args[0] as IRubricDefinition;
-      expect(sent.scoringPolicy).toEqual({ type: 'piqi-numeric-check-scorecard', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 });
+      expect(sent.scoringPolicy).toEqual({ type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 });
       expect(sent.checks[0].weight).toBe(3);
       tick(500);
     }));
@@ -633,34 +630,31 @@ describe('RubricEditPageComponent', () => {
 
       confirm();
       toasted('v1.1.0 retired');
-      expect(text()).toContain('Retired · was published');
+      expect(text()).toContain('Retired');
+      expect(text()).not.toContain('was published');
       expect(navigate).not.toHaveBeenCalled();
     }));
 
-    it('Retire on a draft says it is kept for the record, and warns about unsaved edits', fakeAsync(() => {
+    it('offers a draft Delete but not Retire, and a published version Retire but not Delete', fakeAsync(() => {
+      const actionsOf = () => fixture.componentInstance['store'].menuSections().flat().map((item: { action: string }) => item.action);
       open('piqi.patient', '1.2.0');
-      const title = (fixture.nativeElement as HTMLElement).querySelector('#ov-title') as HTMLInputElement;
-      title.value = 'Not saved';
-      title.dispatchEvent(new Event('input'));
-      fixture.detectChanges();
-
+      expect(actionsOf()).toContain('delete');
+      expect(actionsOf()).not.toContain('retire');
+      spyOn(api, 'retire').and.callThrough();
       choose('retire');
-      expect(popup()?.textContent).toContain('The draft is kept for the record but can no longer be edited or published.');
-      expect(popup()?.textContent).toContain('Your unsaved changes to this draft will be lost.');
-      confirm();
-      expect(text()).toContain('Retired · was draft');
-      let answer: boolean | undefined;
-      void Promise.resolve(fixture.componentInstance.canLeave()).then(a => answer = a);
-      tick();
-      expect(answer).withContext('the dropped edits ask nothing on leaving').toBeTrue();
-      expect(document.querySelector('rb-leave-dialog')).toBeNull();
+      expect(popup()).toBeNull();
+      expect(api.retire).not.toHaveBeenCalled();
+
+      open('piqi.patient', '1.1.0');
+      expect(actionsOf()).toContain('retire');
+      expect(actionsOf()).not.toContain('delete');
     }));
 
     it('Cancel retires and deletes nothing', fakeAsync(() => {
       spyOn(api, 'retire').and.callThrough();
       spyOn(api, 'deleteDraft').and.callThrough();
-      open('piqi.patient', '1.2.0');
-      for (const action of ['retire', 'delete'] as const) {
+      for (const [semver, action] of [['1.1.0', 'retire'], ['1.2.0', 'delete']] as const) {
+        open('piqi.patient', semver);
         choose(action);
         (popup()!.querySelector('.cancel') as HTMLButtonElement).click();
         tick(500);
@@ -669,15 +663,15 @@ describe('RubricEditPageComponent', () => {
       expect(api.deleteDraft).not.toHaveBeenCalled();
     }));
 
-    it('Delete asks first, then opens the rubric\'s newest remaining version without asking to leave', fakeAsync(() => {
+    it('Delete asks first, then goes to the list without asking to leave', fakeAsync(() => {
       open('piqi.patient', '1.2.0');
       choose('delete');
       expect(popup()?.textContent).toContain('Delete draft v1.2.0?');
-      expect(popup()?.textContent).toContain('Patient demographics · The draft is permanently removed. Its entry in the history of changes is kept.');
+      expect(popup()?.textContent).toContain('piqi.patient · The draft is permanently removed. Its entry in the history of changes is kept.');
 
       confirm();
       toasted('v1.2.0 deleted');
-      expect(navigate).toHaveBeenCalledWith(['/rubrics-v2', 'piqi.patient', 'versions', '1.1.0'], { replaceUrl: true });
+      expect(navigate).toHaveBeenCalledWith(['/rubrics-v2'], { replaceUrl: true });
       let answer: boolean | undefined;
       void Promise.resolve(fixture.componentInstance.canLeave()).then(a => answer = a);
       tick();

@@ -3,11 +3,11 @@ import { editorMenuSections, RubricMenuSection } from './rubric-v2-actions';
 const actions = (sections: RubricMenuSection[]) => sections.map(section => section.map(item => item.action));
 
 describe('editorMenuSections', () => {
-  it('gives a draft all three groups, with Import, Retire and Delete', () => {
+  it('gives a draft all three groups, with Import and Delete but no Retire', () => {
     expect(actions(editorMenuSections({ status: 'DRAFT', versionCount: 2 }))).toEqual([
       ['history', 'compare'],
       ['import', 'export-yaml', 'export-json', 'copy'],
-      ['retire', 'delete']
+      ['delete']
     ]);
   });
 
@@ -36,6 +36,7 @@ describe('editorMenuSections', () => {
 
   it('marks only the actions that end a version as danger', () => {
     const danger = editorMenuSections({ status: 'DRAFT', versionCount: 2 }).flat().filter(i => i.danger).map(i => i.action);
-    expect(danger).toEqual(['retire', 'delete']);
+    expect(danger).toEqual(['delete']);
+    expect(editorMenuSections({ status: 'PUBLISHED', versionCount: 2 }).flat().filter(i => i.danger).map(i => i.action)).toEqual(['retire']);
   });
 });

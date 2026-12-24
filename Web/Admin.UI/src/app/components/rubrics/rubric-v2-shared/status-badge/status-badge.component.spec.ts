@@ -7,10 +7,9 @@ describe('StatusBadgeComponent', () => {
   let fixture: ComponentFixture<StatusBadgeComponent>;
   const pill = () => fixture.nativeElement.querySelector('app-status-pill') as HTMLElement;
 
-  const render = (status: RubricVersionStatus, publishedAt?: string) => {
+  const render = (status: RubricVersionStatus) => {
     fixture = TestBed.createComponent(StatusBadgeComponent);
     fixture.componentRef.setInput('status', status);
-    fixture.componentRef.setInput('publishedAt', publishedAt);
     fixture.detectChanges();
   };
 
@@ -21,37 +20,14 @@ describe('StatusBadgeComponent', () => {
   });
 
   it('shows a published version in the success tone', () => {
-    render('PUBLISHED', '2026-12-01');
+    render('PUBLISHED');
     expect(pill().textContent).toBe('Published');
     expect(pill().classList).toContain('tone-success');
   });
 
-  it('says a retired version was published, when it was', () => {
-    render('RETIRED', '2026-12-01');
-    expect(pill().textContent).toBe('Retired · was published');
-    expect(pill().classList).toContain('tone-neutral');
-  });
-
-  it('says a retired version was a draft, when it never was published', () => {
+  it('says only "Retired" for a retired version, never what it was retired from', () => {
     render('RETIRED');
-    expect(pill().textContent).toBe('Retired · was draft');
-  });
-
-  it('says only "Retired" when brief', () => {
-    render('RETIRED', '2026-12-01');
-    fixture.componentRef.setInput('brief', true);
-    fixture.detectChanges();
-
     expect(pill().textContent).toBe('Retired');
-  });
-
-  it('takes what a retired version was retired from, when that is what the caller knows', () => {
-    render('RETIRED');
-    fixture.componentRef.setInput('retiredFrom', 'PUBLISHED');
-    fixture.detectChanges();
-    expect(pill().textContent).toBe('Retired · was published');
-    fixture.componentRef.setInput('retiredFrom', 'DRAFT');
-    fixture.detectChanges();
-    expect(pill().textContent).toBe('Retired · was draft');
+    expect(pill().classList).toContain('tone-neutral');
   });
 });

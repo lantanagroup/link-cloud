@@ -1,5 +1,5 @@
 // The form look shared by the check editor and its parameter fields (V8 mockup: .field, .form-grid,
-// .switch, .tabs, .taginput, .tree). Each of the two components points styleUrls here.
+// .switch, .tabs, .tree). Each of the two components points styleUrls here.
 @use '../../rubric-v2-shared/tokens' as t;
 
 :host { display: block; font-family: t.$font; color: t.$ink; }
@@ -24,6 +24,7 @@
   &::placeholder { color: t.$ink-mute; }
 }
 textarea.control { height: auto; min-height: 60px; resize: vertical; line-height: 1.4; }
+textarea.control.mono { font: 14px ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
 
 .switch-row { display: flex; align-items: center; gap: 10px; min-height: 38px; font-size: 15px; font-weight: 600; color: t.$ink-soft; }
 .switch {
@@ -44,16 +45,6 @@ textarea.control { height: auto; min-height: 60px; resize: vertical; line-height
   &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
 }
 
-.taginput {
-  display: flex; flex-wrap: wrap; gap: 6px; padding: 7px; border: 1px solid t.$line-strong; border-radius: t.$radius-sm; background: t.$panel;
-  &.disabled { background: t.$tint; border-color: t.$line; }
-  input { flex: 1; min-width: 200px; border: none; outline: none; background: none; padding: 3px; font: 15px t.$font; color: t.$ink; }
-}
-.tag {
-  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 10px; border-radius: 999px; background: t.$primary-soft;
-  color: t.$primary-dark; font: 600 13.5px t.$font; overflow-wrap: anywhere;
-  button { border: none; background: none; color: inherit; padding: 0; font-size: 15px; line-height: 1; cursor: pointer; }
-}
 
 .tree { margin: 10px 0 0 16px; padding-left: 14px; border-left: 2px solid t.$line; }
 .node { padding: 10px; margin-bottom: 8px; border: 1px solid t.$line; border-radius: t.$radius-sm; background: t.$panel; }

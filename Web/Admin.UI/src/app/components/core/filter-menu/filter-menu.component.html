@@ -5,7 +5,7 @@
 </button>
 @if (open()) {
   <div class="filter-menu__backdrop" (click)="open.set(false)" (wheel)="open.set(false)"></div>
-  <div class="filter-menu__menu" role="dialog" [style.top.px]="place().top" [style.left.px]="place().left" [attr.aria-label]="'Filter by ' + label().toLowerCase()">
+  <div class="filter-menu__menu" role="dialog" (wheel)="$event.preventDefault()" [style.top.px]="place().top" [style.left.px]="place().left" [attr.aria-label]="'Filter by ' + label().toLowerCase()">
     <div class="filter-menu__heading">{{ heading() }}</div>
     @for (option of options(); track option.value) {
       <label class="filter-menu__option">

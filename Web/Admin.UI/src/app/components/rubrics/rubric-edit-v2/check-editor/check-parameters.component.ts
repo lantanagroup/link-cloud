@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, forwardRef, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, forwardRef, input, output, signal } from '@angular/core';
 
 import { IRubricCheck, IRubricCheckParameters, RubricCheckType } from '../../../../interfaces/validation/rubric.interface';
 import { FullTextTitleDirective } from '../../../core/full-text-title/full-text-title.directive';
@@ -58,6 +58,21 @@ export class CheckParametersComponent {
   protected readonly kind = computed(() => checkKind({ type: this.type(), parameters: this.parameters() }));
   protected readonly conditions = computed(() => this.params().checks ?? []);
   protected readonly profiles = computed(() => this.params().profiles ?? []);
+  /**
+   * The profiles box, one URL to a line. What was typed is kept while it still means the same list, so a new
+   * empty line or spaces being typed are not taken away; a list changed from outside shows one URL to a line.
+   */
+  private readonly profilesTyped = signal<string | null>(null);
+  protected readonly profilesText = computed(() => {
+    const typed = this.profilesTyped();
+    const list = this.profiles();
+    return typed !== null && sameList(profileLines(typed), list) ? typed : list.join('\n');
+  });
+  /**
+   * The service runs a terminology check with validateCodings on when the setting is missing, so the switch
+   * shows it on too.
+   */
+  protected readonly validateCodings = computed(() => this.params().validateCodings !== false);
   protected readonly canNest = computed(() => this.depth() < this.maxDepth());
   protected readonly customLocked = computed(() => this.readOnly() || !this.customEditable());
 
@@ -96,16 +111,10 @@ export class CheckParametersComponent {
       : defaultParameters('VALUESET'));
   }
 
-  protected addProfile(box: HTMLInputElement): void {
-    const url = box.value.trim();
-    if (url && !this.profiles().includes(url) && this.profiles().length < this.maxProfiles()) {
-      this.set('profiles', [...this.profiles(), url]);
-    }
-    box.value = '';
-  }
-
-  protected removeProfile(url: string): void {
-    this.set('profiles', this.profiles().filter(profile => profile !== url));
+  /** Every line is kept as typed, duplicates and all, so the check's problems can point them out. */
+  protected setProfiles(text: string): void {
+    this.profilesTyped.set(text);
+    this.set('profiles', profileLines(text));
   }
 
   protected addCondition(): void {
@@ -124,6 +133,15 @@ export class CheckParametersComponent {
   protected setConditionType(index: number, type: RubricCheckType): void {
     this.updateCondition(index, { type, parameters: defaultParameters(type) });
   }
+}
+
+/** The URLs in the profiles box: one to a line, blank lines and the spaces around each left out. */
+function profileLines(text: string): string[] {
+  return text.split(/\r?\n/).map(line => line.trim()).filter(line => line.length > 0);
+}
+
+function sameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((value, i) => value === b[i]);
 }
 
 /** The parameters each kind of check draws a field for, with its messages under it (see the template). */

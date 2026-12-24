@@ -16,6 +16,7 @@ import {
 import { RubricApiError } from '../../../../services/gateway/validation/rubric.service';
 import { DEFAULT_ROLLUPS, DEFAULT_SCORING_POLICIES, DEFAULT_SEVERITIES, nextVersion } from '../../rubric-draft';
 import type { RubricEditorApi } from './rubric-editor-api';
+import { SCORING_TYPES } from '../../scoring-types';
 
 /** How long the fake waits before answering, as a real request would. */
 const LATENCY_MS = 250;
@@ -38,7 +39,7 @@ function definition(id: string, semver: string, title: string, checks: IRubricCh
     id, semver, title, owner: 'Quality team',
     dimensions: ['CONFORMANCE', 'TERMINOLOGY', 'COMPLETENESS', 'PLAUSIBILITY'],
     applicableContext: { fhirResources: ['Patient'], workflowTags: ['inpatient'] },
-    scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' },
+    scoringPolicy: { type: SCORING_TYPES.dimensionStatus, rollup: 'worst-of' },
     checks
   };
 }

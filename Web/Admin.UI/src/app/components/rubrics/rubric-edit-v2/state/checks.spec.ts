@@ -6,7 +6,7 @@ describe('check helpers', () => {
     ({ id, type: 'FHIRPATH', dimension: 'PLAUSIBILITY', severityOverride: 'ERROR', parameters: { expression: 'true' } });
   const definition: IRubricDefinition = {
     id: 'a.b', semver: '1.0.0', dimensions: ['CONFORMANCE', 'COMPLETENESS', 'PLAUSIBILITY'],
-    scoringPolicy: { type: 'piqi-check-scorecard', rollup: 'worst-of' },
+    scoringPolicy: { type: 'piqi-check-status', rollup: 'worst-of' },
     checks: [expression('first'), expression('second')]
   };
 
@@ -68,7 +68,7 @@ describe('check helpers', () => {
     expect(weightProblem(2.5)).not.toBeNull();
     const heavy = { ...expression('third'), weight: 500 };
     expect(checkProblems(heavy, 2, definition, null)).toEqual([]);
-    const numeric = { ...definition, scoringPolicy: { type: 'piqi-numeric-check-scorecard' } };
+    const numeric = { ...definition, scoringPolicy: { type: 'piqi-check-score' } };
     expect(checkProblems(heavy, 2, numeric, null).map(problem => problem.field)).toEqual(['weight']);
   });
 

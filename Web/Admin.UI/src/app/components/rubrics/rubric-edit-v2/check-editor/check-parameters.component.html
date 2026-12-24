@@ -8,13 +8,13 @@
       <div class="hint">{{ text.expressionHint }}</div>
       @for (issue of issuesOf('expression'); track issue.message) { <p class="err">{{ issue.message }}</p> }
     </div>
+    <div class="field">
+      <label [for]="uid() + '-message'">{{ text.failureMessage }} <span class="opt">{{ text.optional }}</span></label>
+      <textarea class="control" rows="2" [id]="uid() + '-message'" placeholder="Patient has no name" [value]="params().failureMessage ?? ''"
+                [disabled]="readOnly()" (input)="set('failureMessage', $any($event.target).value)"></textarea>
+      <div class="hint">{{ text.failureMessageHint }}</div>
+    </div>
     <div class="grid">
-      <div class="field">
-        <label [for]="uid() + '-message'">{{ text.failureMessage }} <span class="opt">{{ text.optional }}</span></label>
-        <input appFullTextTitle class="control" type="text" [id]="uid() + '-message'" placeholder="Patient has no name" [value]="params().failureMessage ?? ''"
-               [disabled]="readOnly()" (input)="set('failureMessage', $any($event.target).value)">
-        <div class="hint">{{ text.failureMessageHint }}</div>
-      </div>
       <div class="field">
         <label [for]="uid() + '-code'">{{ text.code }} <span class="opt">{{ text.optional }}</span></label>
         <input appFullTextTitle class="control" type="text" [id]="uid() + '-code'" placeholder="PT-NAME-001" maxlength="128" [value]="params().code ?? ''"
@@ -28,16 +28,9 @@
   @case ('conformance') {
     <div class="field">
       <label [for]="uid() + '-profile'">{{ text.profiles }} <span class="opt">{{ text.optional }}</span></label>
-      <div class="taginput" [class.disabled]="readOnly()">
-        @for (profile of profiles(); track profile) {
-          <span class="tag">{{ profile }}@if (!readOnly()) {<button type="button" [attr.aria-label]="text.remove(profile)"
-                (click)="removeProfile(profile)">&times;</button>}</span>
-        }
-        @if (!readOnly() && profiles().length < maxProfiles()) {
-          <input #profileBox type="text" [id]="uid() + '-profile'" [placeholder]="text.profilesPlaceholder"
-                 (keydown.enter)="$event.preventDefault(); addProfile(profileBox)">
-        }
-      </div>
+      <textarea class="control mono" rows="3" spellcheck="false" [id]="uid() + '-profile'" [placeholder]="text.profilesPlaceholder"
+                [value]="profilesText()" [disabled]="readOnly()" [attr.aria-invalid]="issuesOf('profiles').length > 0"
+                (input)="setProfiles($any($event.target).value)"></textarea>
       <div class="hint">{{ text.profilesHint(maxProfiles()) }}</div>
       @for (issue of issuesOf('profiles'); track issue.message) { <p class="err">{{ issue.message }}</p> }
     </div>
@@ -46,8 +39,8 @@
   @case ('terminology') {
     <div class="field">
       <div class="switch-row">
-        <button type="button" class="switch" [class.on]="params().validateCodings" [attr.aria-pressed]="!!params().validateCodings"
-                [attr.aria-label]="text.validateCodings" [disabled]="readOnly()" (click)="set('validateCodings', !params().validateCodings)"></button>
+        <button type="button" class="switch" [class.on]="validateCodings()" [attr.aria-pressed]="validateCodings()"
+                [attr.aria-label]="text.validateCodings" [disabled]="readOnly()" (click)="set('validateCodings', !validateCodings())"></button>
         {{ text.validateCodings }}
       </div>
     </div>
@@ -96,13 +89,13 @@
       </div>
     </div>
     <div class="hint">{{ text.rangeHint }}</div>
+    <div class="field">
+      <label [for]="uid() + '-cmessage'">{{ text.failureMessage }} <span class="opt">{{ text.optional }}</span></label>
+      <textarea class="control" rows="2" [id]="uid() + '-cmessage'" [value]="params().failureMessage ?? ''" [disabled]="customLocked()"
+                (input)="set('failureMessage', $any($event.target).value)"></textarea>
+      <div class="hint">{{ text.failureMessageHint }}</div>
+    </div>
     <div class="grid">
-      <div class="field">
-        <label [for]="uid() + '-cmessage'">{{ text.failureMessage }} <span class="opt">{{ text.optional }}</span></label>
-        <input appFullTextTitle class="control" type="text" [id]="uid() + '-cmessage'" [value]="params().failureMessage ?? ''" [disabled]="customLocked()"
-               (input)="set('failureMessage', $any($event.target).value)">
-        <div class="hint">{{ text.failureMessageHint }}</div>
-      </div>
       <div class="field">
         <label [for]="uid() + '-ccode'">{{ text.code }} <span class="opt">{{ text.optional }}</span></label>
         <input appFullTextTitle class="control" type="text" [id]="uid() + '-ccode'" maxlength="128" [value]="params().code ?? ''" [disabled]="customLocked()"
@@ -160,8 +153,8 @@
       </div>
       <div class="field">
         <label [for]="uid() + '-failmsg'">{{ text.messageIfFails }} <span class="opt">{{ text.optional }}</span></label>
-        <input appFullTextTitle class="control" type="text" [id]="uid() + '-failmsg'" placeholder="Code is neither coded nor described"
-               [value]="params().failureMessage ?? ''" [disabled]="readOnly()" (input)="set('failureMessage', $any($event.target).value)">
+        <textarea class="control" rows="2" [id]="uid() + '-failmsg'" placeholder="Code is neither coded nor described"
+                  [value]="params().failureMessage ?? ''" [disabled]="readOnly()" (input)="set('failureMessage', $any($event.target).value)"></textarea>
       </div>
       <div class="field">
         <span class="label">{{ text.conditions(conditions().length, maxConditions(), depth(), maxDepth()) }}</span>

@@ -14,7 +14,7 @@ const version: IRubricVersionDetail = {
   checksum: 'abc',
   definition: {
     id: 'piqi.core', semver: '1.2.0', title: 'PIQI Core', dimensions: ['CONFORMANCE', 'TERMINOLOGY'],
-    scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' },
+    scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' },
     checks: [
       { id: 'name', type: 'FHIRPATH', dimension: 'CONFORMANCE', ordinal: 1, parameters: { expression: 'Patient.name.exists()' } },
       { id: 'gender', type: 'VALUESET', dimension: 'TERMINOLOGY', ordinal: 2, parameters: { path: 'Patient.gender', valueSet: 'http://vs' } },

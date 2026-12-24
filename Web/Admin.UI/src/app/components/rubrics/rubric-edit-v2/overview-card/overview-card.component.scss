@@ -1,9 +1,10 @@
 // The Overview card's own inputs; the card itself comes from ../editor-cards.scss.
 @use '../../rubric-v2-shared/tokens' as t;
 
-// First row (id, version, title, owner): bold labels above boxes. Below it, rows read as a sentence:
-// a plain grey label ("Applies to:") followed by its values (V8 mockup).
-.details { gap: 12px 14px; }
+// First row id, version, owner, and the description on a row of its own: bold labels above boxes. Below
+// them, rows read as a sentence: a plain grey label ("Applies to:") followed by its values (V8 mockup).
+.details { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 14px; }
+.detail.wide { grid-column: 1 / -1; }
 .detail { display: flex; flex-direction: column; min-width: 0; }
 .detail label { font-size: 14px; font-weight: 600; color: t.$ink-soft; margin-bottom: 5px; }
 .optional { font-weight: 400; color: t.$ink-mute; }
@@ -19,6 +20,7 @@
   box-sizing: border-box; width: 100%; height: 38px; padding: 0 11px; border: 1px solid t.$line-strong; border-radius: t.$radius;
   background: t.$panel; color: t.$ink; font: 15px t.$font;
   &.mono { font-family: ui-monospace, Consolas, monospace; font-size: 14.5px; }
+  &.text { height: auto; min-height: 64px; padding: 8px 11px; line-height: 1.45; resize: vertical; }
   &:focus { outline: none; border-color: t.$primary; box-shadow: 0 0 0 3px t.$primary-soft; }
   &:disabled { background: t.$tint; border-color: t.$line; color: t.$ink; }
   &.invalid { border-color: #a3324d; }
@@ -56,3 +58,4 @@
 .issue { margin: 6px 0 0; font-size: 14px; color: #a3324d; }
 .tags .muted { font-size: 14px; font-style: italic; }
 rb-numeric-scoring { margin-top: 14px; }
+.details { @media (max-width: 700px) { grid-template-columns: minmax(0, 1fr); } }

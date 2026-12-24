@@ -26,15 +26,46 @@ describe('CheckParametersComponent', () => {
     fixture.detectChanges();
   }
 
-  it('adds and removes required profiles', () => {
+  it('takes required profiles one to a line, keeping a blank line while typing', () => {
     create('FHIR_CONFORMANCE', { profiles: [] });
-    const box = el().querySelector('#p-profile') as HTMLInputElement;
-    box.value = 'http://example.org/StructureDefinition/x';
-    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    const box = el().querySelector('#p-profile') as HTMLTextAreaElement;
+    expect(box.tagName).toBe('TEXTAREA');
+    box.value = ' http://example.org/StructureDefinition/a \n\nhttp://example.org/StructureDefinition/b';
+    box.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(last().profiles).toEqual(['http://example.org/StructureDefinition/x']);
-    (el().querySelector('.tag button') as HTMLButtonElement).click();
+    expect(last().profiles).toEqual(['http://example.org/StructureDefinition/a', 'http://example.org/StructureDefinition/b']);
+
+    box.value = 'http://example.org/StructureDefinition/a\n';
+    box.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(last().profiles).toEqual(['http://example.org/StructureDefinition/a']);
+    expect(box.value).toBe('http://example.org/StructureDefinition/a\n');
+
+    box.value = '';
+    box.dispatchEvent(new Event('input'));
     expect(last().profiles).toEqual([]);
+  });
+
+  it('shows saved profiles one to a line', () => {
+    create('FHIR_CONFORMANCE', { profiles: ['http://x/a', 'http://x/b'] });
+    expect((el().querySelector('#p-profile') as HTMLTextAreaElement).value).toBe('http://x/a\nhttp://x/b');
+  });
+
+  it('writes the failure message in a multi-line box', () => {
+    create('FHIRPATH', { expression: 'Patient.name.exists()' });
+    const box = el().querySelector('#p-message') as HTMLTextAreaElement;
+    expect(box.tagName).toBe('TEXTAREA');
+    box.value = 'Line one\nLine two';
+    box.dispatchEvent(new Event('input'));
+    expect(last().failureMessage).toBe('Line one\nLine two');
+  });
+
+  it('shows Validate codings on when it is not set, as the service treats it', () => {
+    create('TERMINOLOGY', {});
+    const toggle = el().querySelector('.switch') as HTMLButtonElement;
+    expect(toggle.classList).toContain('on');
+    toggle.click();
+    expect(last().validateCodings).toBeFalse();
   });
 
   it('switches a value set to combined conditions and adds one', () => {

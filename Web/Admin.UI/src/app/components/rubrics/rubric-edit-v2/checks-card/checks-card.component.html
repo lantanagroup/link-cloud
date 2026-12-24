@@ -7,6 +7,8 @@
     <span class="spacer"></span>
     @if (checks().length) {
       <div class="bulk">
+        <app-search-popover [query]="query()" (queryChange)="query.set($event)" [matchCount]="visibleChecks().length" noun="check"
+          [label]="text.search" [placeholder]="text.searchPlaceholder" [hint]="text.searchHint"></app-search-popover>
         <button type="button" class="link" (click)="anyOpen() ? collapseAll() : expandAll()">{{ anyOpen() ? text.collapseAll : text.expandAll }}</button>
         <span class="vsep" aria-hidden="true"></span>
         <button type="button" class="link" (click)="toggleSelectAll()">{{ allSelected() ? text.deselectAll : text.selectAll }}</button>
@@ -35,15 +37,25 @@
     <div class="empty">{{ text.none }}</div>
   }
 
-  <div class="list" cdkDropList [cdkDropListDisabled]="readOnly()" (cdkDropListDropped)="reorder($event)">
+  @if (matching(); as shown) {
+    @if (!shown.size) {
+      <div class="empty">{{ text.noMatch(query().trim()) }} <button type="button" class="link" (click)="query.set('')">{{ text.clearSearch }}</button></div>
+    } @else if (!readOnly() && checks().length > 1) {
+      <p class="search-note">{{ text.clearToReorder }}</p>
+    }
+  }
+
+  <div class="list" cdkDropList [cdkDropListDisabled]="readOnly() || !!matching()" (cdkDropListDropped)="reorder($event)">
     @for (check of checks(); track check; let i = $index) {
-      @let entry = editors().get(check);
-      <rb-check-row cdkDrag [cdkDragDisabled]="readOnly() || !!entry?.open" [attr.data-check-index]="i"
-        [check]="check" [entry]="entry" [index]="i" [selected]="selected().has(check)" [readOnly]="readOnly()" [atLimit]="atLimit()"
-        [dimensions]="dimensions()" [numeric]="numeric()" [settings]="settings()"
-        [problems]="problemsFor(entry?.draft, i)" [issues]="rowIssues(i)" [serverIssues]="rowServerIssues(i)"
-        (toggleOpen)="toggle(check, i)" (toggleSelected)="toggleSelected(check)" (duplicate)="duplicate(i)" (remove)="confirmRemove([check])"
-        (edit)="edit(check, $event)" (saveCheck)="save(check, i)" (discard)="discard(check)" (addDimension)="addDimension($event)" />
+      @if (!matching() || matching()!.has(check)) {
+        @let entry = editors().get(check);
+        <rb-check-row cdkDrag [cdkDragDisabled]="readOnly() || !!matching() || !!entry?.open" [attr.data-check-index]="i"
+          [check]="check" [entry]="entry" [index]="i" [selected]="selected().has(check)" [readOnly]="readOnly()" [atLimit]="atLimit()"
+          [dimensions]="dimensions()" [numeric]="numeric()" [settings]="settings()"
+          [problems]="problemsFor(entry?.draft, i)" [issues]="rowIssues(i)" [serverIssues]="rowServerIssues(i)"
+          (toggleOpen)="toggle(check, i)" (toggleSelected)="toggleSelected(check)" (duplicate)="duplicate(i)" (remove)="confirmRemove([check])"
+          (edit)="edit(check, $event)" (saveCheck)="save(check, i)" (discard)="discard(check)" (addDimension)="addDimension($event)" />
+      }
     }
   </div>
 

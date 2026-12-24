@@ -11,7 +11,6 @@ import {
 } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
 import { SelectComponent, SelectOption } from '../../core/select/select.component';
-import { StatusPillComponent } from '../../core/status-pill/status-pill.component';
 import { StatusBadgeComponent } from '../rubric-v2-shared/status-badge/status-badge.component';
 import { actionLabel, statusLabel } from '../rubric-display';
 
@@ -22,7 +21,16 @@ export interface RubricHistoryDialogData {
   semver?: string;
 }
 
-const ACTIONS: RubricLifecycleAction[] = ['REGISTERED', 'PUBLISHED', 'RETIRED', 'DELETED'];
+const ACTIONS: RubricLifecycleAction[] = ['REGISTERED', 'PUBLISHED', 'RETIRED'];
+
+/**
+ * The history shows only versions that still exist: deletions, and every event of a deleted version, are left out.
+ * Without the rubric's versions only the deletions themselves can be told apart.
+ */
+export function withoutDeleted(events: IRubricLifecycleEvent[], versions?: Pick<IRubricVersionSummary, 'semver'>[]): IRubricLifecycleEvent[] {
+  const live = versions ? new Set(versions.map(version => version.semver)) : null;
+  return events.filter(event => event.action !== 'DELETED' && (!live || live.has(event.semver)));
+}
 
 /** The events of one version and of one kind; an empty choice keeps them all. */
 export function filterEvents(events: IRubricLifecycleEvent[], semver: string, action: string): IRubricLifecycleEvent[] {
@@ -44,7 +52,7 @@ export function historyActionLabel(action: RubricLifecycleAction): string {
 /** The "History of changes" popup: a rubric's lifecycle events, newest first, by version and kind of change. */
 @Component({
   selector: 'app-rubric-history-dialog',
-  imports: [DatePipe, MatDialogClose, SelectComponent, StatusBadgeComponent, StatusPillComponent],
+  imports: [DatePipe, MatDialogClose, SelectComponent, StatusBadgeComponent],
   templateUrl: './rubric-history-dialog.component.html',
   // Styled by styles/rubric-list.scss, loaded once for the application.
   encapsulation: ViewEncapsulation.None
@@ -73,8 +81,11 @@ export class RubricHistoryDialogComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.request = this.rubricService.getEvents(this.data.rubric.rubricId).subscribe({
       next: events => {
-        this.events = events;
-        this.versionOptions = [this.versionOptions[0], ...this.versions.map(semver => ({ value: semver, label: `v${semver} · ${this.versionStatus(semver)}` }))];
+        this.events = withoutDeleted(events, this.data.rubric.versions);
+        this.versionOptions = [this.versionOptions[0], ...this.versions.map(semver => {
+          const status = this.versionOf(semver)?.status;
+          return { value: semver, label: status ? `v${semver} · ${statusLabel(status)}` : `v${semver}` };
+        })];
         this.actionOptions = [this.actionOptions[0], ...this.actions.map(action => ({ value: action, label: historyActionLabel(action) }))];
         this.loading = false;
       },
@@ -103,13 +114,7 @@ export class RubricHistoryDialogComponent implements OnInit, OnDestroy {
     return ACTIONS.filter(action => this.events.some(event => event.action === action));
   }
 
-  /** What the version is now: its status, or Deleted when it is no longer there. */
-  versionStatus(semver: string): string {
-    const status = this.versionOf(semver)?.status;
-    return status ? statusLabel(status) : 'Deleted';
-  }
-
-  /** The version as the rubric lists it now; undefined when it has been deleted. */
+  /** The version as the rubric lists it now; undefined when the caller did not pass the rubric's versions. */
   versionOf(semver: string) {
     return this.data.rubric.versions?.find(version => version.semver === semver);
   }

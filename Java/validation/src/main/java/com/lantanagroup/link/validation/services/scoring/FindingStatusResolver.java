@@ -20,14 +20,15 @@ public class FindingStatusResolver {
             return RubricResultStatus.UNACCEPTABLE;
         }
         if (Boolean.TRUE.equals(acceptable)) {
-            return atLeastWarning(finding.effectiveSeverity())
+            // an acceptable error still shows as a warning; anything milder reads as its severity says
+            return finding.effectiveSeverity() == Severity.ERROR
                     ? RubricResultStatus.ACCEPTABLE_WITH_WARNINGS
-                    : RubricResultStatus.ACCEPTABLE;
+                    : bySeverityAlone(finding.effectiveSeverity());
         }
         return bySeverityAlone(finding.effectiveSeverity());
     }
 
-    /** The pre-override mapping, unchanged: an uncategorized error still fails. */
+    /** The mapping without a category decision: an uncategorized error still fails. */
     private RubricResultStatus bySeverityAlone(Severity severity) {
         if (severity == null) {
             return RubricResultStatus.ACCEPTABLE;
@@ -35,11 +36,7 @@ public class FindingStatusResolver {
         return switch (severity) {
             case ERROR -> RubricResultStatus.UNACCEPTABLE;
             case WARNING -> RubricResultStatus.ACCEPTABLE_WITH_WARNINGS;
-            case INFORMATION -> RubricResultStatus.ACCEPTABLE;
+            case INFORMATION -> RubricResultStatus.ACCEPTABLE_WITH_INFORMATION;
         };
-    }
-
-    private boolean atLeastWarning(Severity severity) {
-        return severity == Severity.WARNING || severity == Severity.ERROR;
     }
 }

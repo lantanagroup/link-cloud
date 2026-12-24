@@ -72,7 +72,7 @@ describe('rubric display', () => {
 
   describe('scoringLabel', () => {
     it('joins the policy and its roll-up', () => {
-      expect(scoringLabel({ type: 'piqi-dimension-scorecard', rollup: 'worst-of' })).toBe('Dimension scorecard, worst of');
+      expect(scoringLabel({ type: 'piqi-dimension-status', rollup: 'worst-of' })).toBe('Dimension status, worst of');
     });
 
     it('is the policy alone when there is no roll-up', () => {

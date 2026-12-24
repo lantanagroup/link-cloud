@@ -13,6 +13,7 @@ import com.lantanagroup.link.validation.services.scoring.NumericScoreAggregator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
@@ -53,14 +54,17 @@ public class ScoreAggregator {
         // disabled/skipped) is simply absent from the scorecard rather than reading as a silent
         // ACCEPTABLE. This needs no declared-dimensions metadata from the version — it derives the
         // scored dimensions from the checks that ran.
-        Map<PiqiDimension, RubricResultStatus> byDim = new EnumMap<>(PiqiDimension.class);
+        Map<PiqiDimension, List<RubricResultStatus>> checksByDim = new EnumMap<>(PiqiDimension.class);
         for (CheckExecutionResult result : checkResults) {
             PiqiDimension dimension = result.getDimension();
             if (dimension == null) {
                 continue;
             }
-            byDim.merge(dimension, result.getStatus(), this::worse);
+            checksByDim.computeIfAbsent(dimension, d -> new ArrayList<>()).add(result.getStatus());
         }
+        // The rubric's roll-up is used at both levels: checks into a dimension, then dimensions into the overall.
+        Map<PiqiDimension, RubricResultStatus> byDim = new EnumMap<>(PiqiDimension.class);
+        checksByDim.forEach((dimension, statuses) -> byDim.put(dimension, rollUp(statuses, rollup)));
         return ScoreCardDto.builder()
                 .interpretation(rollUp(byDim.values(), rollup))
                 .byDimension(byDim)
@@ -183,13 +187,20 @@ public class ScoreAggregator {
     }
 
     private RubricResultStatus majority(Collection<RubricResultStatus> statuses) {
+        // ACCEPTABLE and ACCEPTABLE_WITH_INFORMATION are both clean passes, so they count together. Counted apart
+        // they would split the vote and let a smaller number of failures win.
+        boolean anyInformation = statuses.contains(RubricResultStatus.ACCEPTABLE_WITH_INFORMATION);
         Map<RubricResultStatus, Long> counts = statuses.stream()
+                .map(s -> s == RubricResultStatus.ACCEPTABLE_WITH_INFORMATION ? RubricResultStatus.ACCEPTABLE : s)
                 .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()));
-        return counts.entrySet().stream()
+        RubricResultStatus winner = counts.entrySet().stream()
                 .max(Comparator.<Map.Entry<RubricResultStatus, Long>>comparingLong(Map.Entry::getValue)
                         .thenComparingInt(e -> severityRank(e.getKey())))
                 .map(Map.Entry::getKey)
                 .orElse(RubricResultStatus.ACCEPTABLE);
+        return winner == RubricResultStatus.ACCEPTABLE && anyInformation
+                ? RubricResultStatus.ACCEPTABLE_WITH_INFORMATION
+                : winner;
     }
 
     private static int severityRank(RubricResultStatus status) {
@@ -198,8 +209,9 @@ public class ScoreAggregator {
             // floor value is defensive so it can never outrank a conclusive status if one slips through.
             case INCONCLUSIVE -> -1;
             case ACCEPTABLE -> 0;
-            case ACCEPTABLE_WITH_WARNINGS -> 1;
-            case UNACCEPTABLE -> 2;
+            case ACCEPTABLE_WITH_INFORMATION -> 1;
+            case ACCEPTABLE_WITH_WARNINGS -> 2;
+            case UNACCEPTABLE -> 3;
         };
     }
 }

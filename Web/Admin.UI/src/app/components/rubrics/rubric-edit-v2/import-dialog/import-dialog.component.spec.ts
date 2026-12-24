@@ -17,10 +17,10 @@ describe('ImportDialogComponent', () => {
   const button = (label: string) =>
     Array.from(panel().querySelectorAll('button')).find(b => b.textContent?.trim() === label) as HTMLButtonElement;
   const draft: IRubricDefinition = {
-    id: 'piqi.patient', semver: '1.2.0', dimensions: ['CONFORMANCE'], scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' }, checks: []
+    id: 'piqi.patient', semver: '1.2.0', dimensions: ['CONFORMANCE'], scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' }, checks: []
   };
   const clean = {
-    id: 'other', semver: '2.0.0', title: 'Imported', dimensions: ['COMPLETENESS'], scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' },
+    id: 'other', semver: '2.0.0', title: 'Imported', dimensions: ['COMPLETENESS'], scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' },
     checks: [{ id: 'has-name', type: 'COMPLETENESS', dimension: 'COMPLETENESS', severityOverride: 'WARNING', parameters: { expression: 'Patient.name.exists()' } }]
   };
 
