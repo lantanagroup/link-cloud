@@ -10,8 +10,8 @@
 --
 -- What it does not do:
 --   - It deletes nothing and re-sends nothing. No clinical data is removed.
---   - It leaves the Pending results of every other service alone, DataAcquisition's included. They do not
---     refuse a manual run while that service is not in Retention:Participants.
+--   - It leaves the Pending results of every other service alone, DataAcquisition's included, unless
+--     @EveryService is 1. They do not refuse a manual run while that service is not in Retention:Participants.
 --   - It does not touch ReportSchedule. The reports in these cleanups stay PendingDeletion (downloads and
 --     reruns refused, never selected again) until the retry in LEGLINK-1217 exists.
 --   - It writes no audit events for the closed results.
@@ -28,8 +28,11 @@
 --   - Check Retention:Participants on the deployed Report service. The script assumes the default list, which
 --     applies when that key is not set: Report, MeasureEval and Validation. If the deployed list is different,
 --     change #Services below to match it. Otherwise the script leaves the other services' Pending results
---     open, and result 5 can return no rows while a manual run is still refused. While the configured list is
---     invalid, Report counts the Pending results of every service.
+--     open, and result 5 can return no rows while a manual run is still refused.
+--   - While the configured list is invalid, Report counts the Pending results of every service. Set
+--     @EveryService to 1 to close those as well, for example before a test that makes the list invalid on
+--     purpose. Cleanups created before DataAcquisition left the default list still have a Pending
+--     DataAcquisition result, which no service answers.
 --   - Pick a time with little retention activity, for the preview as well as for the commit. The preview runs
 --     the same updates and holds the same locks until it rolls back. Until the script ends, Report waits
 --     before it applies a retention completion to one of these cleanups, and it can wait before it records a
@@ -57,6 +60,7 @@ BEGIN
 END
 
 DECLARE @Apply     bit            = 0;                                          -- 0 = preview only, 1 = commit
+DECLARE @EveryService bit         = 0;                                          -- 1 = close every service's results
 DECLARE @OlderThan datetimeoffset = DATEADD(HOUR, -24, SYSDATETIMEOFFSET());    -- leave newer cleanups alone
 DECLARE @Now       datetimeoffset = SWITCHOFFSET(SYSDATETIMEOFFSET(), '+00:00');
 DECLARE @Prefix    nvarchar(200)  = N'Closed by hand on ' + CONVERT(nvarchar(10), @Now, 23) + N': ';
@@ -66,6 +70,13 @@ DECLARE @Prefix    nvarchar(200)  = N'Closed by hand on ' + CONVERT(nvarchar(10)
 -- deployed Report service; the list here is the default.
 CREATE TABLE #Services ([ServiceName] nvarchar(100) NOT NULL PRIMARY KEY);
 INSERT INTO #Services ([ServiceName]) VALUES (N'Report'), (N'MeasureEval'), (N'Validation');
+
+-- Every service that has a result, which is what Report counts while Retention:Participants is invalid.
+IF @EveryService = 1
+    INSERT INTO #Services ([ServiceName])
+    SELECT DISTINCT p.[ServiceName]
+    FROM [RetentionCleanupParticipant] p
+    WHERE NOT EXISTS (SELECT 1 FROM #Services sv WHERE sv.[ServiceName] = p.[ServiceName]);
 
 CREATE TABLE #Locked ([Id] uniqueidentifier NOT NULL PRIMARY KEY);
 CREATE TABLE #Stuck ([Id] uniqueidentifier NOT NULL PRIMARY KEY, [StatusBefore] nvarchar(50) NOT NULL);
@@ -193,8 +204,11 @@ DECLARE @Others nvarchar(max) =
              AND NOT EXISTS (SELECT 1 FROM #Services sv WHERE sv.[ServiceName] = p.[ServiceName])
            GROUP BY p.[ServiceName]) o);
 
-PRINT N'Result 5 covers only these services: ' + @Checked + N'. It is complete only if Retention:Participants '
-    + N'on the deployed Report service lists the same services.';
+IF @EveryService = 1
+    PRINT N'Result 5 covers every service that has a result: ' + @Checked + N'.';
+ELSE
+    PRINT N'Result 5 covers only these services: ' + @Checked + N'. It is complete only if '
+        + N'Retention:Participants on the deployed Report service lists the same services.';
 
 IF @Others IS NOT NULL
     PRINT N'Warning: Pending results also exist for ' + @Others + N'. They refuse a manual run if that service '
