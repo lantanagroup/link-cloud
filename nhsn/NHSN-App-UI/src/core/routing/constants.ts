@@ -7,6 +7,7 @@ export const ROUTE_ID = {
   SERVER: 'server',
   HSLOC: 'hsloc',
   ENCOUNTER: 'encounter',
+  POI: 'poi',
   SUMMARY: 'summary'
 } as const;
 export type RouteId = (typeof ROUTE_ID)[keyof typeof ROUTE_ID];
@@ -20,6 +21,7 @@ export const ROUTE_PATH = {
   SERVER: '/onboarding/server',
   HSLOC: '/onboarding/hsloc',
   ENCOUNTER: '/onboarding/encounter',
+  POI: '/onboarding/poi',
   SUMMARY: '/onboarding/summary'
 } as const;
 
