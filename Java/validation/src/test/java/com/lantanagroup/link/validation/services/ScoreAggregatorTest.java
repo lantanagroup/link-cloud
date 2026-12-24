@@ -199,6 +199,70 @@ class ScoreAggregatorTest {
         }
     }
 
+    @Test
+    @DisplayName("dimension + MAJORITY: the roll-up also decides each dimension, so 1 failure in 5 no longer fails it")
+    void rollupAppliesInsideEachDimension() {
+        List<CheckExecutionResult> checks = List.of(
+                dimResult(PiqiDimension.CONFORMANCE, RubricResultStatus.ACCEPTABLE),
+                dimResult(PiqiDimension.CONFORMANCE, RubricResultStatus.ACCEPTABLE),
+                dimResult(PiqiDimension.CONFORMANCE, RubricResultStatus.ACCEPTABLE),
+                dimResult(PiqiDimension.CONFORMANCE, RubricResultStatus.ACCEPTABLE),
+                dimResult(PiqiDimension.CONFORMANCE, RubricResultStatus.UNACCEPTABLE));
+
+        ScoreCardDto majority = aggregator.aggregate(checks,
+                policy(ScoringPolicyType.PIQI_DIMENSION_SCORECARD, RollupStrategy.MAJORITY));
+        assertThat(majority.getByDimension()).containsEntry(PiqiDimension.CONFORMANCE, RubricResultStatus.ACCEPTABLE);
+        assertThat(majority.getInterpretation()).isEqualTo(RubricResultStatus.ACCEPTABLE);
+
+        ScoreCardDto worstOf = aggregator.aggregate(checks,
+                policy(ScoringPolicyType.PIQI_DIMENSION_SCORECARD, RollupStrategy.WORST_OF));
+        assertThat(worstOf.getByDimension()).containsEntry(PiqiDimension.CONFORMANCE, RubricResultStatus.UNACCEPTABLE);
+        assertThat(worstOf.getInterpretation()).isEqualTo(RubricResultStatus.UNACCEPTABLE);
+    }
+
+    // ------------------------------------------------------------------
+    // ACCEPTABLE_WITH_INFORMATION
+    // ------------------------------------------------------------------
+
+    @Test
+    @DisplayName("information ranks between ACCEPTABLE and ACCEPTABLE_WITH_WARNINGS")
+    void informationRanksBetweenCleanAndWarnings() {
+        assertThat(dimScore(
+                dimResult(PiqiDimension.CONFORMANCE, RubricResultStatus.ACCEPTABLE),
+                dimResult(PiqiDimension.CONFORMANCE, RubricResultStatus.ACCEPTABLE_WITH_INFORMATION)).getInterpretation())
+                .isEqualTo(RubricResultStatus.ACCEPTABLE_WITH_INFORMATION);
+        assertThat(dimScore(
+                dimResult(PiqiDimension.CONFORMANCE, RubricResultStatus.ACCEPTABLE_WITH_INFORMATION),
+                dimResult(PiqiDimension.TERMINOLOGY, RubricResultStatus.ACCEPTABLE_WITH_WARNINGS)).getInterpretation())
+                .isEqualTo(RubricResultStatus.ACCEPTABLE_WITH_WARNINGS);
+    }
+
+    @Test
+    @DisplayName("MAJORITY counts clean and information passes together, so 2 + 2 passes beat 3 failures")
+    void majorityDoesNotSplitPasses() {
+        ScoreCardDto score = aggregator.aggregate(
+                List.of(checkResult("c1", RubricResultStatus.ACCEPTABLE),
+                        checkResult("c2", RubricResultStatus.ACCEPTABLE),
+                        checkResult("c3", RubricResultStatus.ACCEPTABLE_WITH_INFORMATION),
+                        checkResult("c4", RubricResultStatus.ACCEPTABLE_WITH_INFORMATION),
+                        checkResult("c5", RubricResultStatus.UNACCEPTABLE),
+                        checkResult("c6", RubricResultStatus.UNACCEPTABLE),
+                        checkResult("c7", RubricResultStatus.UNACCEPTABLE)),
+                policy(ScoringPolicyType.PIQI_CHECK_SCORECARD, RollupStrategy.MAJORITY));
+
+        assertThat(score.getInterpretation()).isEqualTo(RubricResultStatus.ACCEPTABLE_WITH_INFORMATION);
+    }
+
+    @Test
+    @DisplayName("pass-fail stays binary: information passes as plain ACCEPTABLE")
+    void passFailStaysBinaryWithInformation() {
+        ScoreCardDto score = aggregator.aggregate(
+                List.of(checkResult("c1", RubricResultStatus.ACCEPTABLE_WITH_INFORMATION)),
+                policy(ScoringPolicyType.PIQI_PASS_FAIL, null));
+
+        assertThat(score.getInterpretation()).isEqualTo(RubricResultStatus.ACCEPTABLE);
+    }
+
     // ------------------------------------------------------------------
     // PIQI_CHECK_SCORECARD
     // ------------------------------------------------------------------

@@ -41,7 +41,7 @@ class FindingStatusResolverTest {
             "false, INFORMATION, UNACCEPTABLE",
             "true,  ERROR,       ACCEPTABLE_WITH_WARNINGS",
             "true,  WARNING,     ACCEPTABLE_WITH_WARNINGS",
-            "true,  INFORMATION, ACCEPTABLE",
+            "true,  INFORMATION, ACCEPTABLE_WITH_INFORMATION",
     })
     void categorizedFindingsFollowAcceptableFirst(boolean acceptable, Severity severity, RubricResultStatus expected) {
         assertEquals(expected, resolver.statusOf(finding(severity, acceptable)));
@@ -51,7 +51,7 @@ class FindingStatusResolverTest {
     @CsvSource({
             "ERROR,       UNACCEPTABLE",
             "WARNING,     ACCEPTABLE_WITH_WARNINGS",
-            "INFORMATION, ACCEPTABLE",
+            "INFORMATION, ACCEPTABLE_WITH_INFORMATION",
     })
     void uncategorizedFindingsKeepThePreOverrideMapping(Severity severity, RubricResultStatus expected) {
         assertEquals(expected, resolver.statusOf(finding(severity, null)));

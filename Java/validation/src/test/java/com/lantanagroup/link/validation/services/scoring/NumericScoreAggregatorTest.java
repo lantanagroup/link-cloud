@@ -24,6 +24,7 @@ import static com.lantanagroup.link.validation.enums.PiqiDimension.COMPLETENESS;
 import static com.lantanagroup.link.validation.enums.PiqiDimension.CONFORMANCE;
 import static com.lantanagroup.link.validation.enums.PiqiDimension.TERMINOLOGY;
 import static com.lantanagroup.link.validation.enums.RubricResultStatus.ACCEPTABLE;
+import static com.lantanagroup.link.validation.enums.RubricResultStatus.ACCEPTABLE_WITH_INFORMATION;
 import static com.lantanagroup.link.validation.enums.RubricResultStatus.ACCEPTABLE_WITH_WARNINGS;
 import static com.lantanagroup.link.validation.enums.RubricResultStatus.INCONCLUSIVE;
 import static com.lantanagroup.link.validation.enums.RubricResultStatus.UNACCEPTABLE;
@@ -56,7 +57,7 @@ class NumericScoreAggregatorTest {
         return new ArrayList<>(List.of(
                 check("A", CONFORMANCE, 2, ACCEPTABLE),
                 check("B", TERMINOLOGY, 1, ACCEPTABLE_WITH_WARNINGS),
-                check("C", CONFORMANCE, 1, ACCEPTABLE),
+                check("C", CONFORMANCE, 1, ACCEPTABLE_WITH_INFORMATION),
                 check("D", COMPLETENESS, 1, INCONCLUSIVE)));
     }
 
@@ -97,7 +98,7 @@ class NumericScoreAggregatorTest {
         assertThat(card.getByCheck()).containsExactly(
                 java.util.Map.entry("A", ACCEPTABLE),
                 java.util.Map.entry("B", ACCEPTABLE_WITH_WARNINGS),
-                java.util.Map.entry("C", ACCEPTABLE),
+                java.util.Map.entry("C", ACCEPTABLE_WITH_INFORMATION),
                 java.util.Map.entry("D", INCONCLUSIVE));
         assertThat(card.getBreakdown()).extracting(ScoreBreakdownEntryDto::getCheckId).containsExactly("B", "A", "C", "D");
         assertThat(row(card, "A").getWeight()).isEqualTo(2);
@@ -117,8 +118,9 @@ class NumericScoreAggregatorTest {
 
         assertThat(card.getByCheck()).isNull();
         assertThat(card.getByDimension())
-                .containsEntry(CONFORMANCE, ACCEPTABLE)
-                .containsEntry(TERMINOLOGY, ACCEPTABLE_WITH_WARNINGS)
+                .containsEntry(CONFORMANCE, ACCEPTABLE_WITH_INFORMATION)
+                // 0.5 of 1 is 50.00, below 70
+                .containsEntry(TERMINOLOGY, UNACCEPTABLE)
                 .containsEntry(COMPLETENESS, INCONCLUSIVE)
                 .hasSize(3);
         assertThat(card.getBreakdown()).extracting(ScoreBreakdownEntryDto::getDimension)
@@ -142,6 +144,7 @@ class NumericScoreAggregatorTest {
         assertThat(card.getValue()).isEqualByComparingTo("62.50");
         assertThat(card.getInterpretation()).isEqualTo(UNACCEPTABLE);
         if (type == DIMENSION) {
+            // 2 of 3 is 66.67, below 70
             assertThat(card.getByDimension()).containsEntry(CONFORMANCE, UNACCEPTABLE);
             assertThat(row(card, CONFORMANCE).getWeight()).isEqualTo(3);
             assertThat(row(card, CONFORMANCE).getEarned()).isEqualByComparingTo("2.0");
@@ -175,13 +178,13 @@ class NumericScoreAggregatorTest {
 
     @ParameterizedTest
     @EnumSource(value = ScoringPolicyType.class, names = {"PIQI_NUMERIC_CHECK_SCORECARD", "PIQI_NUMERIC_DIMENSION_SCORECARD"})
-    @DisplayName("B ACCEPTABLE: 4 / 4 = 100.00, ACCEPTABLE; D being INCONCLUSIVE does not change that")
+    @DisplayName("B ACCEPTABLE: 4 / 4 = 100.00, ACCEPTABLE_WITH_INFORMATION because of C; D being INCONCLUSIVE does not change that")
     void bAcceptable(ScoringPolicyType type) {
         List<CheckExecutionResult> checks = example();
         checks.set(1, check("B", TERMINOLOGY, 1, ACCEPTABLE));
         ScoreCardDto card = score(checks, type);
         assertThat(card.getValue()).isEqualByComparingTo("100.00");
-        assertThat(card.getInterpretation()).isEqualTo(ACCEPTABLE);
+        assertThat(card.getInterpretation()).isEqualTo(ACCEPTABLE_WITH_INFORMATION);
     }
 
     @ParameterizedTest
@@ -195,6 +198,37 @@ class NumericScoreAggregatorTest {
         ScoreBreakdownEntryDto first = card.getBreakdown().get(0);
         assertThat(first.getEarned()).isEqualByComparingTo("0");
         assertThat(first.getWeight()).isEqualTo(3);
+    }
+
+    // ---- thresholds per dimension ------------------------------------------------------------------------------
+
+    @Test
+    @DisplayName("a dimension takes the thresholds on its own score: 99 of 100 is ACCEPTABLE despite one failed check")
+    void dimensionUsesThresholds() {
+        ScoreCardDto card = score(List.of(
+                check("c1", CONFORMANCE, 99, ACCEPTABLE), check("c2", CONFORMANCE, 1, UNACCEPTABLE),
+                check("t1", TERMINOLOGY, 8, ACCEPTABLE), check("t2", TERMINOLOGY, 2, UNACCEPTABLE),
+                check("m1", COMPLETENESS, 5, ACCEPTABLE), check("m2", COMPLETENESS, 5, UNACCEPTABLE)), DIMENSION);
+        assertThat(card.getByDimension())
+                .containsEntry(CONFORMANCE, ACCEPTABLE)
+                .containsEntry(TERMINOLOGY, ACCEPTABLE_WITH_WARNINGS)
+                .containsEntry(COMPLETENESS, UNACCEPTABLE);
+        assertThat(row(card, CONFORMANCE).getStatus()).isEqualTo(ACCEPTABLE);
+        // the overall score is over all checks (112 of 120), not the average of 99, 80 and 50
+        assertThat(card.getValue()).isEqualByComparingTo("93.33");
+        assertThat(card.getInterpretation()).isEqualTo(ACCEPTABLE);
+    }
+
+    @Test
+    @DisplayName("a dimension uses the rubric's own thresholds")
+    void dimensionUsesCustomThresholds() {
+        ScoringPolicyDto policy = ScoringPolicyDto.builder().type(DIMENSION)
+                .acceptableThreshold(new BigDecimal("60"))
+                .acceptableWithWarningsThreshold(new BigDecimal("40"))
+                .build();
+        ScoreCardDto card = aggregator.aggregate(List.of(
+                check("t1", TERMINOLOGY, 1, ACCEPTABLE), check("t2", TERMINOLOGY, 1, UNACCEPTABLE)), policy);
+        assertThat(card.getByDimension()).containsEntry(TERMINOLOGY, ACCEPTABLE_WITH_WARNINGS);
     }
 
     // ---- status rules ------------------------------------------------------------------------------------------
