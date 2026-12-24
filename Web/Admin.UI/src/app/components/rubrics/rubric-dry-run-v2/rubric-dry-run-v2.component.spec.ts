@@ -34,21 +34,21 @@ describe('dry run v2 scoring', () => {
   });
 
   it('lists the checks in the order they ran, then the ones turned off', () => {
-    const rows = checkRows(result, definition('piqi-dimension-scorecard'));
+    const rows = checkRows(result, definition('piqi-dimension-status'));
     expect(rows.map(row => row.id)).toEqual(['gender', 'name', 'birth', 'off']);
     expect(rows[3].ran).toBeFalse();
     expect(rows[1].findings).toBe(1);
   });
 
   it('works out the points of a numeric score by dimension, biggest loss first', () => {
-    const def = definition('piqi-numeric-dimension-scorecard', { warningCredit: 0.5 });
+    const def = definition('piqi-dimension-score', { warningCredit: 0.5 });
     const rows = scoreRows(result, def, checkRows(result, def));
     expect(rows.map(row => [row.label, row.earned, row.weight])).toEqual([['Completeness', 1.5, 5], ['Terminology', 5, 5]]);
     expect(rows[0].formula).toBe('name (3 × 0.5) + birth (2 × 0) = 1.5 points');
   });
 
   it('gives a status per check under the check scorecard, and no rows under pass or fail', () => {
-    const def = definition('piqi-check-scorecard', { rollup: 'worst-of' });
+    const def = definition('piqi-check-status', { rollup: 'worst-of' });
     expect(scoreRows(result, def, checkRows(result, def)).map(row => row.status))
       .toEqual(['UNACCEPTABLE', 'ACCEPTABLE_WITH_WARNINGS', 'ACCEPTABLE']);
     expect(scoreRows(result, definition('piqi-pass-fail'), [])).toEqual([]);
@@ -57,7 +57,7 @@ describe('dry run v2 scoring', () => {
 
 describe('RubricDryRunV2Component', () => {
   let fixture: ComponentFixture<RubricDryRunV2Component>;
-  const version = { rubricId: 'r', semver: '1.0.0', status: 'DRAFT', definition: definition('piqi-numeric-check-scorecard') } as IRubricVersionDetail;
+  const version = { rubricId: 'r', semver: '1.0.0', status: 'DRAFT', definition: definition('piqi-check-score') } as IRubricVersionDetail;
   const rubrics = jasmine.createSpyObj<RubricService>('RubricService', ['getVersion', 'dryRun']);
 
   beforeEach(() => {

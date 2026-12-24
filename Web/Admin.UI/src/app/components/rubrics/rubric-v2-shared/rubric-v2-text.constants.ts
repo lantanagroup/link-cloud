@@ -1,3 +1,4 @@
+import { SCORING_TYPES } from '../scoring-types';
 import type { RubricMenuAction } from './rubric-v2-actions';
 
 // The words on the V2 rubric screens, in one place so the list page, the editor and their tests use the same
@@ -214,11 +215,11 @@ export const RUBRIC_V2_TEXT = {
   },
   /** "Scored by" choices, as the V8 mockup words them. A type missing here is shown by its slug. */
   scoringTypes: {
-    'piqi-dimension-scorecard': { label: 'Dimension', description: 'Grade each dimension, then combine them' },
-    'piqi-check-scorecard': { label: 'Check', description: 'Grade each check, then combine them' },
-    'piqi-pass-fail': { label: 'Pass or fail', description: 'One pass or fail for the whole rubric' },
-    'piqi-numeric-dimension-scorecard': { label: 'Numeric, by dimension', description: 'A 0 to 100 score, broken down by dimension' },
-    'piqi-numeric-check-scorecard': { label: 'Numeric, by check', description: 'A 0 to 100 score, broken down by check' }
+    [SCORING_TYPES.dimensionStatus]: { label: 'Dimension', description: 'Grade each dimension, then combine them' },
+    [SCORING_TYPES.checkStatus]: { label: 'Check', description: 'Grade each check, then combine them' },
+    [SCORING_TYPES.passFail]: { label: 'Pass or fail', description: 'One pass or fail for the whole rubric' },
+    [SCORING_TYPES.dimensionScore]: { label: 'Numeric, by dimension', description: 'A 0 to 100 score, broken down by dimension' },
+    [SCORING_TYPES.checkScore]: { label: 'Numeric, by check', description: 'A 0 to 100 score, broken down by check' }
   } as Record<string, { label: string; description: string }>,
   /** "combined using" choices. */
   rollups: {

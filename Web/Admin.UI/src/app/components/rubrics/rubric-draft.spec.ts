@@ -31,7 +31,7 @@ function definition(overrides: Partial<IRubricDefinition> = {}): IRubricDefiniti
   return {
     id: 'piqi.core', semver: '1.0.0', title: 'PIQI Core', owner: 'lcg',
     dimensions: ['CONFORMANCE', 'TERMINOLOGY'],
-    scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' },
+    scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' },
     checks: [check()], ...overrides
   };
 }
@@ -146,7 +146,7 @@ describe('rubric draft', () => {
     it('drops the roll-up for a policy that has none, and keeps it for one that needs it', () => {
       expect(cleanDefinition(definition({ scoringPolicy: { type: 'piqi-pass-fail', rollup: 'worst-of' } })).scoringPolicy)
         .toEqual({ type: 'piqi-pass-fail' });
-      expect(cleanDefinition(definition()).scoringPolicy).toEqual({ type: 'piqi-dimension-scorecard', rollup: 'worst-of' });
+      expect(cleanDefinition(definition()).scoringPolicy).toEqual({ type: 'piqi-dimension-status', rollup: 'worst-of' });
     });
 
     it('numbers the checks by their place in the list, whatever they were numbered before', () => {
@@ -354,7 +354,7 @@ describe('rubric draft', () => {
     it('needs a dimension, a scoring policy, and a roll-up where the policy has one', () => {
       expect(fields(definition({ dimensions: [], checks: [] }))).toEqual(['|dimensions', '|checks']);
       expect(fields(definition({ scoringPolicy: { type: '' } }))).toEqual(['|scoringPolicy.type']);
-      expect(fields(definition({ scoringPolicy: { type: 'piqi-check-scorecard' } }))).toEqual(['|scoringPolicy.rollup']);
+      expect(fields(definition({ scoringPolicy: { type: 'piqi-check-status' } }))).toEqual(['|scoringPolicy.rollup']);
       expect(fields(definition({ scoringPolicy: { type: 'piqi-pass-fail' } }))).toEqual([]);
     });
 
@@ -563,6 +563,6 @@ describe('rubric draft', () => {
     const settings = { scoringPolicies: [{ type: 'new-policy', rollupRequired: false }] } as IRubricSettings;
     expect(rollupRequired('new-policy', settings)).toBeFalse();
     expect(rollupRequired('piqi-pass-fail')).toBeFalse();
-    expect(rollupRequired('piqi-check-scorecard')).toBeTrue();
+    expect(rollupRequired('piqi-check-status')).toBeTrue();
   });
 });

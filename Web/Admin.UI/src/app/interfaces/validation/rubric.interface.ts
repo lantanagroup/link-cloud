@@ -27,12 +27,12 @@ export interface IRubricPage<T> {
 }
 
 export interface IRubricScoringPolicy {
-  /** A slug such as `piqi-dimension-scorecard`. */
+  /** A slug such as `piqi-dimension-status`; the known ones are in components/rubrics/scoring-types.ts. */
   type: string;
   /** A slug such as `worst-of`. Absent for `piqi-pass-fail`. */
   rollup?: string;
   /**
-   * Numeric scoring only (`piqi-numeric-*`): the lowest 0-100 score for each outcome. Absent means the service's
+   * Numeric scoring only (`piqi-dimension-score`, `piqi-check-score`): the lowest 0-100 score for each outcome. Absent means the service's
    * defaults, 90 and 70.
    */
   thresholds?: { acceptable: number; acceptableWithWarnings: number };

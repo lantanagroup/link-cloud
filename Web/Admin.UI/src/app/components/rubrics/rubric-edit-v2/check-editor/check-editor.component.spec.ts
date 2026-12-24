@@ -13,7 +13,7 @@ describe('CheckEditorComponent', () => {
   const check: IRubricCheck = { id: 'c1', type: 'FHIRPATH', dimension: 'PLAUSIBILITY', severityOverride: 'ERROR', parameters: { expression: 'true' } };
   const definition: IRubricDefinition = {
     id: 'a.b', semver: '1.0.0', dimensions: ['CONFORMANCE', 'PLAUSIBILITY'],
-    scoringPolicy: { type: 'piqi-check-scorecard', rollup: 'worst-of' }, checks: [check]
+    scoringPolicy: { type: 'piqi-check-status', rollup: 'worst-of' }, checks: [check]
   };
 
   function create(inputs: Record<string, unknown> = {}): void {

@@ -1,15 +1,14 @@
 import { IRubricDefinition, IRubricScoringPolicy, IRubricSettings } from '../../../../interfaces/validation/rubric.interface';
 import { cleanDefinition, DEFAULT_ROLLUPS, DEFAULT_SCORING_POLICIES, normalizeDefinition, rollupRequired } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
+import { isNumericScoring, NUMERIC_SCORING_TYPES } from '../../scoring-types';
 
 // How the V2 editor handles a rubric's scoring policy, including the numeric types of the V8 mockup: thresholds and a
 // warning credit on the policy, and a weight on each top-level check. The service refuses those fields on the other
 // types, so they are sent only with a numeric type (toSaved).
 
-export const NUMERIC_SCORING_TYPES = ['piqi-numeric-dimension-scorecard', 'piqi-numeric-check-scorecard'];
+export { isNumericScoring, NUMERIC_SCORING_TYPES } from '../../scoring-types';
 export const NUMERIC_DEFAULTS = { acceptable: 90, acceptableWithWarnings: 70, warningCredit: 0.5 };
-
-export const isNumericScoring = (type?: string | null): boolean => !!type && type.startsWith('piqi-numeric-');
 
 /** The scoring types to offer: the service's, or when its settings could not be read, the known ones. */
 export function scoringTypes(settings: IRubricSettings | null | undefined): string[] {

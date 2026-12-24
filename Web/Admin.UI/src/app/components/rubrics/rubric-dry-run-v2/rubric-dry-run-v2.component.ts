@@ -18,6 +18,7 @@ import { RubricApiError, RubricService } from '../../../services/gateway/validat
 import { checkTypeLabel, dimensionLabel, isCheckEnabled, orderedChecks, resultLabel, rollupLabel, severityLabel } from '../rubric-display';
 import { readSample } from '../rubric-dry-run/rubric-dry-run.component';
 import { isNumericScoring, NUMERIC_DEFAULTS } from '../rubric-edit-v2/state/scoring';
+import { SCORING_TYPES, scoresByDimension } from '../scoring-types';
 import { loadFonts } from '../rubric-list-v2/rubric-list-v2.component';
 import { StatusBadgeComponent } from '../rubric-v2-shared/status-badge/status-badge.component';
 import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
@@ -92,7 +93,7 @@ const withService = (row: ScoreRow, entry?: IRubricScoreBreakdown): ScoreRow => 
 export function scoreRows(result: IRubricRunResult, definition: IRubricDefinition | null | undefined, checks: CheckRow[]): ScoreRow[] {
   const policy = definition?.scoringPolicy;
   const type = policy?.type ?? '';
-  if (type === 'piqi-pass-fail') {
+  if (type === SCORING_TYPES.passFail) {
     return [];
   }
   const numeric = isNumericScoring(type);
@@ -110,7 +111,7 @@ export function scoreRows(result: IRubricRunResult, definition: IRubricDefinitio
     };
   };
   const ran = checks.filter(check => check.ran);
-  const byDimension = type.endsWith('dimension-scorecard');
+  const byDimension = scoresByDimension(type);
   const rows = byDimension
     ? DIMENSION_ORDER.filter(dimension => ran.some(check => check.dimension === dimension)).map(dimension => {
       const members = ran.filter(check => check.dimension === dimension);
@@ -171,6 +172,7 @@ export class RubricDryRunV2Component {
   protected readonly title = computed(() => this.version()?.definition?.title || this.rubricId());
   protected readonly policy = computed(() => this.version()?.definition?.scoringPolicy);
   protected readonly numeric = computed(() => isNumericScoring(this.policy()?.type));
+  protected readonly byDimension = computed(() => scoresByDimension(this.policy()?.type));
   protected readonly sampleInfo = computed(() => readSample(this.input()).description ?? '');
   protected readonly sampleSize = computed(() => (this.input().length / 1024).toFixed(1));
 

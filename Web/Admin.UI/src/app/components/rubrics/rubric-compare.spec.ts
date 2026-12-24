@@ -38,14 +38,14 @@ describe('compareDefinitions', () => {
     const result = compareDefinitions(base, changed(definition => {
       definition.title = 'PIQI Core v2';
       definition.dimensions = ['CONFORMANCE', 'TERMINOLOGY'];
-      definition.scoringPolicy = { type: 'piqi-dimension-scorecard', rollup: 'worst-of' };
+      definition.scoringPolicy = { type: 'piqi-dimension-status', rollup: 'worst-of' };
       definition.applicableContext = { fhirResources: ['Patient', 'Encounter'] };
     }));
 
     expect(result.settings).toEqual([
       { label: 'Title', before: 'PIQI Core', after: 'PIQI Core v2' },
       { label: 'Dimensions', before: 'Conformance', after: 'Conformance, Terminology' },
-      { label: 'Scoring', before: 'Pass/fail', after: 'Dimension scorecard, worst of' },
+      { label: 'Scoring', before: 'Pass/fail', after: 'Dimension status, worst of' },
       { label: 'Resource types', before: '', after: 'Patient, Encounter' }
     ]);
     expect(result.identical).toBeFalse();

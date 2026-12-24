@@ -11,6 +11,7 @@ import {
   RubricSeverity,
   RubricVersionStatus
 } from '../../interfaces/validation/rubric.interface';
+import { SCORING_TYPES } from './scoring-types';
 
 // How the rubric screens word what the Validation service returns. One place, so the list, the rubric
 // page and the version page say the same thing for the same value.
@@ -61,9 +62,11 @@ const ACTION_LABELS: Record<RubricLifecycleAction, string> = {
 };
 
 const SCORING_LABELS: Record<string, string> = {
-  'piqi-dimension-scorecard': 'Dimension scorecard',
-  'piqi-check-scorecard': 'Check scorecard',
-  'piqi-pass-fail': 'Pass/fail'
+  [SCORING_TYPES.dimensionStatus]: 'Dimension status',
+  [SCORING_TYPES.checkStatus]: 'Check status',
+  [SCORING_TYPES.passFail]: 'Pass/fail',
+  [SCORING_TYPES.dimensionScore]: 'Dimension score',
+  [SCORING_TYPES.checkScore]: 'Check score'
 };
 
 const ROLLUP_LABELS: Record<string, string> = {
@@ -88,7 +91,7 @@ export const actionLabel = (action?: RubricLifecycleAction | null): string => la
 export const scoringTypeLabel = (type?: string | null): string => label(SCORING_LABELS, type);
 export const rollupLabel = (rollup?: string | null): string => label(ROLLUP_LABELS, rollup);
 
-/** "Dimension scorecard, worst of", or just the policy when it has no roll-up. */
+/** "Dimension status, worst of", or just the policy when it has no roll-up. */
 export function scoringLabel(policy?: IRubricScoringPolicy | null): string {
   if (!policy?.type) {
     return '';

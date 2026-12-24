@@ -40,7 +40,7 @@ describe('RubricEditorStore', () => {
     const loadId = store.loadId();
     store.importDefinition({
       id: 'other', semver: '9.0.0', title: 'Imported', dimensions: ['COMPLETENESS'],
-      scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' }, checks: []
+      scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' }, checks: []
     });
     expect(store.draft()?.id).toBe('piqi.patient');
     expect(store.draft()?.semver).toBe('1.2.0');
@@ -170,7 +170,7 @@ describe('RubricEditorStore', () => {
   it('does not ask a numeric policy for a roll-up', fakeAsync(() => {
     store.load('piqi.patient', '1.2.0');
     tick(300);
-    store.setDraft({ ...store.draft()!, scoringPolicy: { type: 'piqi-numeric-dimension-scorecard', thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 } });
+    store.setDraft({ ...store.draft()!, scoringPolicy: { type: 'piqi-dimension-score', thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 } });
     expect(store.issues().some(issue => issue.field === 'scoringPolicy.rollup')).toBeFalse();
   }));
 

@@ -104,7 +104,7 @@
           </div>
 
           @if (scoreRows().length) {
-            <h3 class="sub-h">{{ numeric() ? text.wherePoints : policy()?.type === 'piqi-dimension-scorecard' ? text.byDimension : text.byCheck }}</h3>
+            <h3 class="sub-h">{{ numeric() ? text.wherePoints : byDimension() ? text.byDimension : text.byCheck }}</h3>
             @for (row of scoreRows(); track row.label) {
               <div class="prow" [class.srow]="!numeric()" [class.off]="!row.counted">
                 <div class="pname"><b>{{ row.label }}</b>@if (row.checks.length > 1) { <small>{{ text.checkCount(row.checks.length) }}</small> }</div>
@@ -118,7 +118,7 @@
                   <div class="pval">{{ row.counted ? text.of(row.earned, row.weight) : text.notCounted }}</div>
                 } @else {
                   <div class="schecks">
-                    @if (row.checks.length > 1 || policy()?.type === 'piqi-dimension-scorecard') {
+                    @if (row.checks.length > 1 || byDimension()) {
                       @for (check of row.checks; track check.id) {
                         <span [title]="resultLabel(check.status)"><i [class]="'dot st-' + check.status" aria-hidden="true"></i>{{ check.id }}</span>
                       }

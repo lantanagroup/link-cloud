@@ -18,6 +18,7 @@ import { RubricApiError, RubricService } from '../../../services/gateway/validat
 import { RubricCheckEditorComponent } from '../rubric-check-editor/rubric-check-editor.component';
 import { EDITOR_NOTICE_STATE, takeEditorCopyFrom, takeEditorDefinition, takeEditorNotice } from './rubric-editor-state';
 import { checkSummary, checkTypeLabel, dimensionLabel, severityLabel } from '../rubric-display';
+import { SCORING_TYPES } from '../scoring-types';
 import {
   bumpVersion,
   cleanDefinition,
@@ -63,9 +64,9 @@ interface CheckEdit {
 }
 
 const SCORING_LABELS: Record<string, string> = {
-  'piqi-dimension-scorecard': 'Dimension scorecard',
-  'piqi-check-scorecard': 'Check scorecard',
-  'piqi-pass-fail': 'Pass/fail'
+  [SCORING_TYPES.dimensionStatus]: 'Dimension status',
+  [SCORING_TYPES.checkStatus]: 'Check status',
+  [SCORING_TYPES.passFail]: 'Pass/fail'
 };
 
 const ROLLUP_LABELS: Record<string, string> = {

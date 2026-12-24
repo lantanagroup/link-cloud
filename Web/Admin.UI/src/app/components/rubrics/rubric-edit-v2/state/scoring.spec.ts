@@ -2,28 +2,28 @@ import { IRubricDefinition } from '../../../../interfaces/validation/rubric.inte
 import { definitionKey, hasRollup, isNumericScoring, numericProblems, scoringTypes, toDraft, toSaved, withScoringType } from './scoring';
 
 describe('scoring helpers', () => {
-  const numeric = 'piqi-numeric-check-scorecard';
+  const numeric = 'piqi-check-score';
 
   it('offers the service\'s scoring types, or the known ones with numeric when its settings could not be read', () => {
     const settings = { scoringPolicies: [{ type: 'piqi-pass-fail', rollupRequired: false }, { type: numeric, rollupRequired: false }] };
     expect(scoringTypes(settings as never)).toEqual(['piqi-pass-fail', numeric]);
     expect(scoringTypes(null)).toContain(numeric);
-    expect(scoringTypes(null)).toContain('piqi-dimension-scorecard');
+    expect(scoringTypes(null)).toContain('piqi-dimension-status');
     expect(isNumericScoring(numeric)).toBeTrue();
     expect(isNumericScoring('piqi-pass-fail')).toBeFalse();
   });
 
   it('has a roll-up for the scorecards, not for pass-fail or numeric', () => {
-    expect(hasRollup('piqi-dimension-scorecard', null)).toBeTrue();
+    expect(hasRollup('piqi-dimension-status', null)).toBeTrue();
     expect(hasRollup('piqi-pass-fail', null)).toBeFalse();
     expect(hasRollup(numeric, null)).toBeFalse();
   });
 
   it('keeps only the fields the new type allows', () => {
-    const scorecard = { type: 'piqi-dimension-scorecard', rollup: 'best-of' };
-    expect(withScoringType(scorecard, 'piqi-check-scorecard', null)).toEqual({ type: 'piqi-check-scorecard', rollup: 'best-of' });
+    const scorecard = { type: 'piqi-dimension-status', rollup: 'best-of' };
+    expect(withScoringType(scorecard, 'piqi-check-status', null)).toEqual({ type: 'piqi-check-status', rollup: 'best-of' });
     expect(withScoringType(scorecard, 'piqi-pass-fail', null)).toEqual({ type: 'piqi-pass-fail' });
-    expect(withScoringType({ type: 'piqi-pass-fail' }, 'piqi-check-scorecard', null)).toEqual({ type: 'piqi-check-scorecard', rollup: 'worst-of' });
+    expect(withScoringType({ type: 'piqi-pass-fail' }, 'piqi-check-status', null)).toEqual({ type: 'piqi-check-status', rollup: 'worst-of' });
     expect(withScoringType(scorecard, numeric, null))
       .toEqual({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 });
   });
@@ -68,9 +68,9 @@ describe('scoring helpers', () => {
     it('leaves them out for the other types, which the service refuses them on', () => {
       const sent = toSaved({
         id: 'a.b', semver: '1.0.0', dimensions: ['CONFORMANCE'], checks: [check('c1', 5)],
-        scoringPolicy: { type: 'piqi-check-scorecard', rollup: 'worst-of', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 }
+        scoringPolicy: { type: 'piqi-check-status', rollup: 'worst-of', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 }
       });
-      expect(sent.scoringPolicy).toEqual({ type: 'piqi-check-scorecard', rollup: 'worst-of' });
+      expect(sent.scoringPolicy).toEqual({ type: 'piqi-check-status', rollup: 'worst-of' });
       expect('weight' in sent.checks[0]).toBeFalse();
     });
   });

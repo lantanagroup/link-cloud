@@ -8,6 +8,7 @@ import {
   RubricSeverity
 } from '../../interfaces/validation/rubric.interface';
 import { orderedChecks } from './rubric-display';
+import { SCORING_TYPES } from './scoring-types';
 
 // What the draft editor and the import know about a rubric definition without asking the service: how to
 // start one, how to number its next version, what the service will refuse, and how to send it. The service
@@ -19,10 +20,10 @@ import { orderedChecks } from './rubric-display';
 export const DEFAULT_DIMENSIONS: RubricDimension[] = ['CONFORMANCE', 'TERMINOLOGY', 'COMPLETENESS', 'PLAUSIBILITY', 'CURRENCY'];
 export const DEFAULT_SEVERITIES: RubricSeverity[] = ['ERROR', 'WARNING', 'INFORMATION'];
 export const DEFAULT_ROLLUPS = ['worst-of', 'best-of', 'pass-fail', 'majority', 'all-must-pass'];
-export const DEFAULT_SCORING_POLICIES = [
-  { type: 'piqi-dimension-scorecard', rollupRequired: true },
-  { type: 'piqi-check-scorecard', rollupRequired: true },
-  { type: 'piqi-pass-fail', rollupRequired: false }
+export const DEFAULT_SCORING_POLICIES: { type: string; rollupRequired: boolean }[] = [
+  { type: SCORING_TYPES.dimensionStatus, rollupRequired: true },
+  { type: SCORING_TYPES.checkStatus, rollupRequired: true },
+  { type: SCORING_TYPES.passFail, rollupRequired: false }
 ];
 
 /** The dimension a check of each type must use. A type that is absent may use any the rubric declares. */
@@ -142,7 +143,7 @@ export function newDefinition(): IRubricDefinition {
     title: '',
     owner: '',
     dimensions: ['CONFORMANCE'],
-    scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' },
+    scoringPolicy: { type: SCORING_TYPES.dimensionStatus, rollup: 'worst-of' },
     checks: []
   };
 }
@@ -473,7 +474,7 @@ export const RUBRIC_ISSUE_TEXT = {
   semverPattern: 'Use three numbers with dots, like 1.0.0',
   semverReserved: '0.0.0 is reserved',
   tooLong: (max: number) => `Must be ${max} characters or fewer`,
-  dimensionsRequired: 'Select at least one dimension this checklist scores',
+  dimensionsRequired: 'Select at least one dimension',
   scoringRequired: 'Pick how this rubric is scored',
   rollupRequired: 'Pick how results are combined',
   notAResource: (value: string) => `"${value}" isn't a FHIR R4 resource type`,

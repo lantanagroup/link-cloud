@@ -515,14 +515,14 @@ describe('RubricEditPageComponent', () => {
       const draft = store.draft();
       store.setDraft({
         ...draft,
-        scoringPolicy: { type: 'piqi-numeric-check-scorecard', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 },
+        scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 },
         checks: draft.checks.map((check, index) => index === 0 ? { ...check, weight: 3 } : check)
       });
       fixture.detectChanges();
       saveButton().click();
       tick(300);
       const sent = (api.saveDraft as jasmine.Spy).calls.mostRecent().args[0] as IRubricDefinition;
-      expect(sent.scoringPolicy).toEqual({ type: 'piqi-numeric-check-scorecard', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 });
+      expect(sent.scoringPolicy).toEqual({ type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 });
       expect(sent.checks[0].weight).toBe(3);
       tick(500);
     }));

@@ -27,7 +27,7 @@ describe('ChecksCardComponent', () => {
     ({ id, type: 'FHIRPATH', dimension: 'PLAUSIBILITY', severityOverride: 'ERROR', parameters: { expression: 'true' }, ...extra });
   const definition: IRubricDefinition = {
     id: 'a.b', semver: '1.0.0', dimensions: ['COMPLETENESS', 'PLAUSIBILITY'],
-    scoringPolicy: { type: 'piqi-check-scorecard', rollup: 'worst-of' },
+    scoringPolicy: { type: 'piqi-check-status', rollup: 'worst-of' },
     checks: [check('first'), check('second', { severityOverride: 'WARNING' }), check('third', { enabled: false })]
   };
 

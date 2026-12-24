@@ -17,7 +17,7 @@ import { RubricEditorComponent } from './rubric-editor.component';
 const stored: IRubricDefinition = {
   id: 'piqi.core', semver: '1.1.0', title: 'PIQI Core', owner: 'lcg',
   dimensions: ['CONFORMANCE', 'TERMINOLOGY'],
-  scoringPolicy: { type: 'piqi-dimension-scorecard', rollup: 'worst-of' },
+  scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of' },
   checks: [
     { id: 'first', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', ordinal: 1, enabled: true, parameters: { expression: 'Patient.name.exists()' } },
     { id: 'second', type: 'VALUESET', dimension: 'TERMINOLOGY', severityOverride: 'WARNING', ordinal: 2, enabled: true, parameters: { path: 'Patient.gender', valueSet: 'http://vs' } }
@@ -212,7 +212,7 @@ describe('RubricEditorComponent', () => {
       expect(component.needsRollup).toBeFalse();
       expect(component.definition.scoringPolicy.rollup).toBeUndefined();
 
-      component.definition.scoringPolicy.type = 'piqi-check-scorecard';
+      component.definition.scoringPolicy.type = 'piqi-check-status';
       component.onScoringPolicyChanged();
       expect(component.definition.scoringPolicy.rollup).toBe('worst-of');
     });
