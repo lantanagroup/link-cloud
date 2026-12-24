@@ -272,7 +272,6 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
             Tasks = saved.Tasks,
             AllListsFound = allListsFound,
             FailedListKey = failedListKey,
-            FailedListKeys = failedListKey is null ? [] : [failedListKey],
             Lists = pull.Lists
         };
     }

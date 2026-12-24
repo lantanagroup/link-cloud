@@ -79,8 +79,6 @@ public sealed record CensusPullResponse
     public required bool AllListsFound { get; init; }
     public string? FailedListKey { get; init; }
 
-    public IReadOnlyList<string> FailedListKeys { get; init; } = [];
-
     public required IReadOnlyList<CensusListSummary> Lists { get; init; }
 }
 
