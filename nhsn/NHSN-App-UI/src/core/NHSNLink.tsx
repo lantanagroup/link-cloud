@@ -14,6 +14,7 @@ import {setAppLocale} from './localization/i18n';
 import {SaveStatusProvider} from './onboarding/SaveStatusContext';
 import {TaskLayout} from './onboarding/taskLayout/TaskLayout';
 import {DashboardStep} from './onboarding/steps/dashboard/DashboardStep';
+import {EncounterStep} from './onboarding/steps/encounter/EncounterStep';
 import {ServerStep} from './onboarding/steps/server/ServerStep';
 import {WelcomeStep} from './onboarding/steps/welcome/WelcomeStep';
 import {TaskFooterHost, TaskFooterProvider} from './onboarding/TaskFooterHost';
@@ -25,7 +26,7 @@ import {RouteLink} from './routing/Link';
 import {normalizeBaseUrl} from './routing/paths';
 import {getRoute, type RouteTarget} from './routing/routes';
 import {RouterProvider, useRouter, type RouteChange, type RouterHandle} from './routing/RouterProvider';
-import {QUERY_KEYS, SERVER_TASK} from './shared/appConstants';
+import {ENCOUNTER_TASK, QUERY_KEYS, SERVER_TASK} from './shared/appConstants';
 
 export interface NHSNLinkProps {
   baseUrl?: string;
@@ -165,6 +166,14 @@ function RouteScreen({user}: {user: UserInfoResponse}) {
         <TaskPage task={SERVER_TASK}>
           {({task, onSaved}) => (
             <ServerStep facilityId={user.facilityId ?? ''} task={task} onSaved={onSaved} onMoreInHelp={() => help.open()} />
+          )}
+        </TaskPage>
+      );
+    case ROUTE_ID.ENCOUNTER:
+      return (
+        <TaskPage task={ENCOUNTER_TASK}>
+          {({task, onSaved}) => (
+            <EncounterStep facilityId={user.facilityId ?? ''} task={task} onSaved={onSaved} onMoreInHelp={() => help.open()} />
           )}
         </TaskPage>
       );

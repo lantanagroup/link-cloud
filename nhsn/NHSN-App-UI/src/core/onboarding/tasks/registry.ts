@@ -1,4 +1,5 @@
 import type {ActionCompletedTaskKey, AutoSavedTaskKey, OnboardingTaskKey, TaskValuesByKey} from '../../api/contracts';
+import {validateEncounter} from '../steps/encounter/validate';
 import {validateServer} from '../steps/server/validate';
 import {validateFacility} from '../steps/facility-info/validate';
 import type {TaskCheck} from './taskCheck';
@@ -26,7 +27,7 @@ export const AUTO_SAVED_TASKS: {[K in AutoSavedTaskKey]: AutoSavedTaskDefinition
   Facility: {titleKey: 'onboarding:tasks.titles.Facility', validate: validateFacility, backup: true},
   Server: {titleKey: 'onboarding:tasks.titles.Server', validate: validateServer, backup: true},
   Hsloc: {titleKey: 'onboarding:tasks.titles.Hsloc', backup: true},
-  Encounter: {titleKey: 'onboarding:tasks.titles.Encounter', backup: true},
+  Encounter: {titleKey: 'onboarding:tasks.titles.Encounter', validate: validateEncounter, backup: true},
   Poi: {titleKey: 'onboarding:tasks.titles.Poi', backup: true},
   Identity: {titleKey: 'onboarding:tasks.titles.Identity', backup: true},
   // Rules and observations carry patient ids.
