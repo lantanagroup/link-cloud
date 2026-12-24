@@ -1,5 +1,4 @@
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Infrastructure;
-using LantanaGroup.Link.Nhsn.App.Bff.Application.Models;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Exceptions;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link.Mappers;
@@ -93,71 +92,6 @@ internal sealed class PatientListGateway : IPatientListGateway
         var response = await _dataAcquisitionClient.DeleteFhirListConfigurationAsync(facilityId, cancellationToken);
         LinkResponseHandler.EnsureSuccess(response, ServiceName, nameof(DeleteConfigurationIfExistsAsync));
         _logger.LogInformation("Deleted FHIR List configuration for facility {FacilityId}.", facilityId.SanitizeForLog());
-    }
-
-    // Reads only the requested list from the EHR. An unknown key or an unconfigured list answers with
-    // no patients rather than an error.
-    public async Task<CensusListResult> QueryAsync(string facilityId, string listKey, CancellationToken cancellationToken = default) =>
-        await ReadListAsync(facilityId, listKey, cancellationToken)
-        ?? new CensusListResult { ListKey = listKey, PatientCount = 0, Patients = [] };
-
-    public async Task<Paged<CensusPatient>?> GetListPageAsync(string facilityId, string listKey, int page, int pageSize, CancellationToken cancellationToken = default)
-    {
-        if (!PatientListConfigurationMapper.TryGetStatusAndTimeFrame(listKey, out var status, out var timeFrame))
-        {
-            return null;
-        }
-
-        var response = await _dataAcquisitionClient.GetFhirListPatientsAsync(
-            facilityId, status, timeFrame, page, pageSize, all: false, cancellationToken);
-        var wire = ReadListPatients(response, facilityId, listKey, nameof(GetListPageAsync));
-        if (wire is null)
-        {
-            return null;
-        }
-
-        var patients = PatientListConfigurationMapper.ToCensusPatients(wire.Records);
-        return new Paged<CensusPatient>
-        {
-            Items = patients,
-            Page = page,
-            PageSize = pageSize,
-            TotalCount = (int)(wire.Metadata?.TotalCount ?? patients.Length)
-        };
-    }
-
-    public async Task<CensusListResult?> ReadListAsync(string facilityId, string listKey, CancellationToken cancellationToken = default)
-    {
-        if (!PatientListConfigurationMapper.TryGetStatusAndTimeFrame(listKey, out var status, out var timeFrame))
-        {
-            return null;
-        }
-
-        var response = await _dataAcquisitionClient.GetFhirListPatientsAsync(
-            facilityId, status, timeFrame, all: true, cancellationToken: cancellationToken);
-        var wire = ReadListPatients(response, facilityId, listKey, nameof(ReadListAsync));
-        if (wire is null)
-        {
-            return null;
-        }
-
-        var patients = PatientListConfigurationMapper.ToCensusPatients(wire.Records);
-        return new CensusListResult { ListKey = listKey, PatientCount = patients.Length, Patients = patients };
-    }
-
-    // 404 = the list is not configured (null). 424 = the EHR could not read this list; Data
-    // Acquisition's own detail is kept, and the key is known because only one list was asked for.
-    private static PatientListPageWire? ReadListPatients(LantanaGroup.Link.Sdk.ApiClient.LinkApiResponse response, string facilityId, string listKey, string operation)
-    {
-        if (response.StatusCode == StatusCodes.Status424FailedDependency)
-        {
-            throw new PatientListRetrievalFailedException(
-                facilityId,
-                LinkResponseHandler.ProblemDetail(response.RawBody) ?? "The patient list could not be read from the EHR.",
-                listKey);
-        }
-
-        return LinkResponseHandler.OptionalFromRawBody<PatientListPageWire>(response, ServiceName, operation);
     }
 
     // On a 424, re-throws naming which of the six keys the failing FhirId belongs to, so the caller

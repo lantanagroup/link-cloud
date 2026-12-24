@@ -53,22 +53,6 @@ internal sealed record EhrPatientListPatientWire
     public string? Name { get; init; }
 }
 
-// GET api/data-acquisition/{facilityId}/fhirQueryList/lists/{status}/{timeFrame}/patients.
-internal sealed record PatientListPageWire
-{
-    [JsonPropertyName("records")]
-    public List<EhrPatientListPatientWire> Records { get; init; } = [];
-
-    [JsonPropertyName("metadata")]
-    public PatientListPageMetadataWire? Metadata { get; init; }
-}
-
-internal sealed record PatientListPageMetadataWire
-{
-    [JsonPropertyName("totalCount")]
-    public long TotalCount { get; init; }
-}
-
 // Outbound shape for POST/PUT api/data/fhirQueryList — both bind the same FhirListConfigurationModel
 // server-side, so one payload type covers create and update.
 internal sealed class PatientListConfigurationPayload
@@ -133,16 +117,6 @@ internal static class PatientListConfigurationMapper
         }
 
         return source.EHRPatientLists.FirstOrDefault(list => list.Status == entry.Status && list.TimeFrame == entry.TimeFrame);
-    }
-
-    // The Data Acquisition status and time frame names behind one of the frontend's list keys; false
-    // when the key is unknown.
-    public static bool TryGetStatusAndTimeFrame(string listKey, out string status, out string timeFrame)
-    {
-        var entry = ListKeys.FirstOrDefault(candidate => candidate.Key == listKey);
-        status = entry.Status ?? string.Empty;
-        timeFrame = entry.TimeFrame ?? string.Empty;
-        return entry.Key is not null;
     }
 
     public static CensusPatient[] ToCensusPatients(IEnumerable<EhrPatientListPatientWire>? patients)
