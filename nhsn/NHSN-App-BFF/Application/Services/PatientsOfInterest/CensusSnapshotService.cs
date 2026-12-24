@@ -35,7 +35,7 @@ public sealed class CensusSnapshotService : ICensusSnapshotService
         IReadOnlyList<CensusListResult> lists;
         try
         {
-            lists = await _patientListGateway.QueryAllAsync(facilityId, cancellationToken);
+            lists = await ReadAsync(facilityId, cancellationToken);
         }
         catch (PatientListRetrievalFailedException ex)
         {
@@ -44,8 +44,6 @@ public sealed class CensusSnapshotService : ICensusSnapshotService
                 facilityId.SanitizeForLog(), (ex.ListKey ?? "<none>").SanitizeForLog(), HtmlInputSanitizer.SanitizeAndRemove(ex.Message));
             return new CensusPullOutcome { AllListsFound = false, FailedListKey = ex.ListKey, Lists = [] };
         }
-
-        Store(facilityId, lists);
 
         return new CensusPullOutcome
         {
@@ -76,6 +74,9 @@ public sealed class CensusSnapshotService : ICensusSnapshotService
     public Task<CensusListResult?> GetListAsync(string facilityId, string listKey, CancellationToken cancellationToken = default) =>
         FindListAsync(facilityId, listKey, cancellationToken);
 
+    public Task<IReadOnlyList<CensusListResult>> GetListsAsync(string facilityId, CancellationToken cancellationToken = default) =>
+        LoadAsync(facilityId, cancellationToken);
+
     public void Evict(string facilityId) => _cache.Remove(SnapshotKey(facilityId));
 
     private async Task<CensusListResult?> FindListAsync(string facilityId, string listKey, CancellationToken cancellationToken)
@@ -85,13 +86,25 @@ public sealed class CensusSnapshotService : ICensusSnapshotService
             return null;
         }
 
-        if (!_cache.TryGetValue(SnapshotKey(facilityId), out IReadOnlyList<CensusListResult>? lists) || lists is null)
+        var lists = await LoadAsync(facilityId, cancellationToken);
+        return lists.FirstOrDefault(list => list.ListKey == listKey);
+    }
+
+    private async Task<IReadOnlyList<CensusListResult>> LoadAsync(string facilityId, CancellationToken cancellationToken)
+    {
+        if (_cache.TryGetValue(SnapshotKey(facilityId), out IReadOnlyList<CensusListResult>? lists) && lists is not null)
         {
-            lists = await _patientListGateway.QueryAllAsync(facilityId, cancellationToken);
-            Store(facilityId, lists);
+            return lists;
         }
 
-        return lists.FirstOrDefault(list => list.ListKey == listKey);
+        return await ReadAsync(facilityId, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<CensusListResult>> ReadAsync(string facilityId, CancellationToken cancellationToken)
+    {
+        var lists = await _patientListGateway.QueryAllAsync(facilityId, cancellationToken);
+        Store(facilityId, lists);
+        return lists;
     }
 
     private void Store(string facilityId, IReadOnlyList<CensusListResult> lists) =>

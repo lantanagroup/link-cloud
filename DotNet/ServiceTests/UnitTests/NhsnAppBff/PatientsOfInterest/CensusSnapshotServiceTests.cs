@@ -208,6 +208,18 @@ public class CensusSnapshotServiceTests
         (await _service.GetListAsync(FacilityId, "not-a-list")).Should().BeNull();
     }
 
+    [Fact]
+    public async Task GetLists_ReturnsAllSixLists_AndSharesTheSnapshotWithPaging()
+    {
+        _gateway.Setup(g => g.QueryAllAsync(FacilityId, It.IsAny<CancellationToken>())).ReturnsAsync(SixLists());
+
+        var lists = await _service.GetListsAsync(FacilityId);
+        await _service.GetPageAsync(FacilityId, CensusListKeys.AdmitLt24, Query());
+
+        lists.Select(list => list.ListKey).Should().Equal(CensusListKeys.All);
+        _gateway.Verify(g => g.QueryAllAsync(FacilityId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private void SeedSnapshot(IReadOnlyList<CensusPatient> patients) =>
         _gateway.Setup(g => g.QueryAllAsync(FacilityId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(CensusListKeys.All
