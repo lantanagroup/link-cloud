@@ -30,7 +30,7 @@ class RubricSettingsServiceTest {
     private RubricSettingsDto settings() {
         when(definitionValidator.getMaxChecks()).thenReturn(150);
         return new RubricSettingsService(definitionValidator, new ApplicableContextValidator(FhirContext.forR4Cached()),
-                dryRunConfig, 4096, "bare-minimum-requirements", true, false).getSettings();
+                dryRunConfig, 4096, 8192, "bare-minimum-requirements", true, false).getSettings();
     }
 
     private static CheckTypeSetting type(RubricSettingsDto settings, CheckType type) {
@@ -42,7 +42,7 @@ class RubricSettingsServiceTest {
     void snapshotIsBuiltOnce() {
         when(definitionValidator.getMaxChecks()).thenReturn(150);
         RubricSettingsService service = new RubricSettingsService(definitionValidator,
-                new ApplicableContextValidator(FhirContext.forR4Cached()), dryRunConfig, 4096,
+                new ApplicableContextValidator(FhirContext.forR4Cached()), dryRunConfig, 4096, 8192,
                 "bare-minimum-requirements", true, false);
 
         RubricSettingsService.Snapshot first = service.snapshot();
@@ -67,6 +67,7 @@ class RubricSettingsServiceTest {
         assertThat(settings.isPipelineShadowEnabled()).isFalse();
         assertThat(settings.getMaxChecks()).isEqualTo(150);
         assertThat(settings.getMaxPayloadBytes()).isEqualTo(4096);
+        assertThat(settings.getTestChecksMaxPayloadBytes()).isEqualTo(8192);
     }
 
     @Test
@@ -174,7 +175,7 @@ class RubricSettingsServiceTest {
 
         assertThat(json.fieldNames()).toIterable().containsExactlyInAnyOrder("dryRunRequiredForPublish",
                 "pipelineRubricId", "pipelineEnabled", "pipelineShadowEnabled", "maxChecks", "maxPayloadBytes",
-                "maxProfiles", "maxCombinatorChecks", "maxCombinatorDepth", "maxApplicableContextEntries",
+                "testChecksMaxPayloadBytes", "maxProfiles", "maxCombinatorChecks", "maxCombinatorDepth", "maxApplicableContextEntries",
                 "idMinLength", "idMaxLength", "titleMaxLength", "ownerMaxLength", "checkTypes", "dimensions",
                 "dimensionDetails", "severities", "scoringPolicies", "rollups", "matchModes", "fhirResourceTypes",
                 "rubricListColumns");

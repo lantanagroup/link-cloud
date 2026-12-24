@@ -112,6 +112,8 @@ public class RubricController {
     // Writes a definition as YAML a person can read and this controller's strict reader takes back unchanged.
     private final YAMLMapper yamlWriter;
     private final int maxPayloadBytes;
+    // $test-checks can carry a whole FHIR resource, so it takes the sample's limit (see RubricPayloadLimitConfig)
+    private final long testChecksMaxPayloadBytes;
 
     public RubricController(RubricRegistryService registry,
                             RubricSettingsService settings,
@@ -119,7 +121,9 @@ public class RubricController {
                             RubricCheckTestService checkTests,
                             ObjectMapper objectMapper,
                             Validator validator,
-                            @Value("${link.rubric.max-payload-bytes:262144}") int maxPayloadBytes) {
+                            @Value("${link.rubric.max-payload-bytes:262144}") int maxPayloadBytes,
+                            @Value("${link.rubric.sample-max-bytes:" + RubricSampleService.DEFAULT_MAX_BYTES + "}")
+                            long testChecksMaxPayloadBytes) {
         this.registry = registry;
         this.settings = settings;
         this.samples = samples;
@@ -127,6 +131,7 @@ public class RubricController {
         this.objectMapper = objectMapper;
         this.validator = validator;
         this.maxPayloadBytes = maxPayloadBytes;
+        this.testChecksMaxPayloadBytes = testChecksMaxPayloadBytes;
         this.strictJsonMapper = objectMapper.copy()
                 .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         this.strictJsonMapper.getFactory().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
@@ -332,16 +337,20 @@ public class RubricController {
                 .body(ApiResponse.ok("Samples fetched successfully", new RawValue(sample.json())));
     }
 
-    @Operation(summary = "Try checks against the sample ($samples) without a rubric and return each check's result. "
+    @Operation(summary = "Try checks without a rubric and return each check's result: against the FHIR resource in "
+            + "bundle (the text of a JSON or YAML file) when it is sent, against the sample ($samples) otherwise. "
             + "The checks follow the rules of a rubric's checks and run exactly as in a rubric evaluation, category "
-            + "override included. Nothing is saved and nothing counts as a dry run. Disabled checks are not run")
+            + "override included, and are scored with scoringPolicy (required) as a dry run scores a rubric. "
+            + "Nothing is saved and nothing counts as a dry run. Disabled checks are not run")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "The body is not "
-                    + "valid JSON or is too large, there are no checks or more than maxChecks, or a check breaks a rule "
-                    + "(errors lists each one). Nothing is run"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "The sample is "
-                    + "not available, as GET $samples answers"),
+                    + "valid JSON or is larger than testChecksMaxPayloadBytes, there are no checks or more than "
+                    + "maxChecks, a check, scoringPolicy or a weight breaks a rule, or bundle is not a FHIR resource "
+                    + "that can be read (errors "
+                    + "lists each one). Nothing is run"),
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "No bundle was "
+                    + "sent and the sample is not available, as GET $samples answers"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "500", description = "The sample is "
                     + "not FHIR that can be parsed, or another server failure")
     })
@@ -349,14 +358,16 @@ public class RubricController {
     public ResponseEntity<ApiResponse<CheckTestResultDto>> testChecks(
             @RequestBody String rawBody,
             @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId) {
-        requireWithinPayloadLimit(rawBody);
+        requireWithinPayloadLimit(rawBody, testChecksMaxPayloadBytes);
         CheckTestRequestDto request = parseStrictly(rawBody, false, CheckTestRequestDto.class, "request", INVALID_CHECKS);
         // a body of just null reads as no request: it has no checks, which the checks' own rules refuse
         if (request != null) {
             validateBean(request, INVALID_CHECKS);
         }
         return ResponseEntity.ok(ApiResponse.ok("Checks tested",
-                checkTests.test(request != null ? request.getChecks() : null, correlationId)));
+                checkTests.test(request != null ? request.getChecks() : null,
+                        request != null ? request.getScoringPolicy() : null,
+                        request != null ? request.getBundle() : null, correlationId)));
     }
 
     // True when the If-None-Match header names the current ETag: any of the tags it lists, as a strong or weak tag or
@@ -491,7 +502,7 @@ public class RubricController {
     public ResponseEntity<ApiResponse<RubricValidationResultDto>> validateDefinition(
             @RequestBody String rawBody,
             @RequestHeader(value = HttpHeaders.CONTENT_TYPE, required = false) String contentType) {
-        requireWithinPayloadLimit(rawBody);
+        requireWithinPayloadLimit(rawBody, maxPayloadBytes);
 
         RubricVersionPayloadDto payload;
         try {
@@ -552,7 +563,7 @@ public class RubricController {
             @RequestHeader(value = HttpHeaders.IF_MATCH, required = false) String ifMatch,
             @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch,
             Principal principal) {
-        requireWithinPayloadLimit(rawBody);
+        requireWithinPayloadLimit(rawBody, maxPayloadBytes);
         RubricVersionPayloadDto payload = parsePayload(rawBody, isYaml(contentType));
         validatePayload(payload);
         if (!rubricId.equals(payload.getId())) {
@@ -598,10 +609,10 @@ public class RubricController {
     }
 
     // Secondary safeguard behind RubricPayloadLimitConfig for chunked requests without a Content-Length header.
-    private void requireWithinPayloadLimit(String rawBody) {
-        if (utf8ByteLength(rawBody) > maxPayloadBytes) {
+    private static void requireWithinPayloadLimit(String rawBody, long limit) {
+        if (utf8ByteLength(rawBody) > limit) {
             throw new PayloadParseException(
-                    "Rubric payload exceeds maximum size of " + maxPayloadBytes + " bytes", null);
+                    "Rubric payload exceeds maximum size of " + limit + " bytes", null);
         }
     }
 

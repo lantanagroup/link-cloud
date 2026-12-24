@@ -101,7 +101,7 @@ class RubricControllerSecurityTest {
                     new RubricIdSemverCheckDto.IdCheck("piqi.core", true, false),
                     new RubricIdSemverCheckDto.SemverCheck("1.0.0", true, false, null), "1.0.0"));
             mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0/$validate-id-semver")).andExpect(status().isOk());
-            when(checkTests.test(any(), any())).thenReturn(new CheckTestResultDto(null, List.of(),
+            when(checkTests.test(any(), any(), any(), any())).thenReturn(new CheckTestResultDto(null, null, null, null, null, null, List.of(),
                     new CheckTestResultDto.CheckCounts(1, 0, 0, 0, 0, 1)));
             mockMvc.perform(post(BASE + "/$test-checks")
                             .contentType(MediaType.APPLICATION_JSON).content(TEST_CHECKS))
@@ -137,7 +137,7 @@ class RubricControllerSecurityTest {
             verify(registry, never()).retire(any(), any(), any());
             verify(registry, never()).deleteDraft(any(), any(), any(), any());
             verify(registry, never()).checkIdAndSemver(any(), any());
-            verify(checkTests, never()).test(any(), any());
+            verify(checkTests, never()).test(any(), any(), any(), any());
         }
 
         @Test

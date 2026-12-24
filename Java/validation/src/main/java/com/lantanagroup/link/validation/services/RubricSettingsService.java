@@ -30,6 +30,7 @@ public class RubricSettingsService {
     private final ApplicableContextValidator applicableContextValidator;
     private final RubricDryRunConfig dryRunConfig;
     private final int maxPayloadBytes;
+    private final long testChecksMaxPayloadBytes;
     private final String pipelineRubricId;
     private final boolean pipelineEnabled;
     private final boolean pipelineShadowEnabled;
@@ -38,6 +39,8 @@ public class RubricSettingsService {
                                  ApplicableContextValidator applicableContextValidator,
                                  RubricDryRunConfig dryRunConfig,
                                  @Value("${link.rubric.max-payload-bytes:262144}") int maxPayloadBytes,
+                                 @Value("${link.rubric.sample-max-bytes:" + RubricSampleService.DEFAULT_MAX_BYTES + "}")
+                                 long testChecksMaxPayloadBytes,
                                  @Value("${vaas.bridge.rubric-id:measure-report-submission-v1}") String pipelineRubricId,
                                  @Value("${vaas.bridge.enabled:false}") boolean pipelineEnabled,
                                  @Value("${vaas.bridge.shadow-enabled:false}") boolean pipelineShadowEnabled) {
@@ -45,6 +48,7 @@ public class RubricSettingsService {
         this.applicableContextValidator = applicableContextValidator;
         this.dryRunConfig = dryRunConfig;
         this.maxPayloadBytes = maxPayloadBytes;
+        this.testChecksMaxPayloadBytes = testChecksMaxPayloadBytes;
         this.pipelineRubricId = pipelineRubricId;
         this.pipelineEnabled = pipelineEnabled;
         this.pipelineShadowEnabled = pipelineShadowEnabled;
@@ -88,6 +92,7 @@ public class RubricSettingsService {
                 .pipelineShadowEnabled(pipelineShadowEnabled)
                 .maxChecks(definitionValidator.getMaxChecks())
                 .maxPayloadBytes(maxPayloadBytes)
+                .testChecksMaxPayloadBytes(testChecksMaxPayloadBytes)
                 .maxProfiles(RubricDefinitionValidator.MAX_PROFILES)
                 .maxCombinatorChecks(RubricDefinitionValidator.MAX_COMBINATOR_CHECKS)
                 .maxCombinatorDepth(RubricDefinitionValidator.MAX_COMBINATOR_DEPTH)
