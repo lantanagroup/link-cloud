@@ -1,0 +1,88 @@
+/* The HSLOC task page: the same scrolling column as the other task screens. */
+.nhsn-link__hsloc {
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  background: var(--nhsn-surface-2);
+  font-family: var(--nhsn-font);
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link__hsloc-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-8);
+  box-sizing: border-box;
+  max-width: var(--nhsn-task-page-max);
+  min-height: 100%;
+  margin: 0 auto;
+  padding: var(--nhsn-task-gutter);
+}
+
+.nhsn-link__hsloc-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 28px;
+  font: 400 var(--fs-md) / var(--lh-md) var(--nhsn-font);
+}
+
+.nhsn-link__hsloc-add {
+  margin-top: var(--s-4);
+}
+
+.nhsn-link__hsloc-reference-count {
+  margin: var(--s-4) 0;
+  color: var(--nhsn-ink-2);
+}
+
+/* The design's remove action is the red trash icon. */
+.nhsn-link .nhsn-link__hsloc-remove .nhsn-link__ds-icon-button:not(:disabled) {
+  color: var(--nhsn-danger);
+}
+
+/* The heading's info button, as the design's learn-more icon: primary, 18px in a 32px circle, set apart from the title. */
+.nhsn-link .nhsn-link__hsloc .nhsn-link__ds-section-heading-row .nhsn-link__ds-tooltip {
+  margin-inline-start: var(--s-1);
+}
+
+.nhsn-link .nhsn-link__hsloc .nhsn-link__ds-section-heading-row .nhsn-link__ds-tooltip .nhsn-link__ds-icon-button {
+  width: 32px;
+  height: 32px;
+  margin: -6px 0;
+  color: var(--nhsn-primary);
+  cursor: pointer;
+}
+
+.nhsn-link .nhsn-link__hsloc .nhsn-link__ds-section-heading-row .nhsn-link__ds-tooltip .nhsn-link__ds-icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+/* The reference dialog's search and count stay pinned while the codes scroll under them. */
+.nhsn-link .nhsn-link__hsloc-reference-search {
+  position: sticky;
+  z-index: 1;
+  top: -20px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin-top: -20px;
+  padding-top: 20px;
+  padding-bottom: var(--s-2);
+  background: var(--nhsn-surface);
+}
+
+.nhsn-link .nhsn-link__hsloc-reference-search .nhsn-link__hsloc-reference-count {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .nhsn-link .nhsn-link__hsloc-reference-search {
+    top: -16px;
+    margin-top: -16px;
+    padding-top: 16px;
+  }
+}

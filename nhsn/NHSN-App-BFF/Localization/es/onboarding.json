@@ -203,9 +203,18 @@
     "experts": {
       "title": "Cómo identificar y trabajar con sus expertos",
       "intro": "La incorporación necesita a unas pocas personas para tareas breves. Los iconos de cada tarea muestran quién suele ayudar.",
-      "it": {"name": "Personal técnico de TI/EHR", "work": "la URL base del servidor FHIR, la autenticación, los seis ID de lista FHIR, los ID de organización y los identificadores de pacientes."},
-      "mapping": {"name": "Analista de mapeo de EHR", "work": "sus códigos de ubicación (para HSLOC) y los códigos de Encounter.type."},
-      "clinical": {"name": "Analista clínico o de calidad de datos", "work": "elegir pacientes de prueba y juzgar si el informe es exacto."},
+      "it": {
+        "name": "Personal técnico de TI/EHR",
+        "work": "la URL base del servidor FHIR, la autenticación, los seis ID de lista FHIR, los ID de organización y los identificadores de pacientes."
+      },
+      "mapping": {
+        "name": "Analista de mapeo de EHR",
+        "work": "sus códigos de ubicación (para HSLOC) y los códigos de Encounter.type."
+      },
+      "clinical": {
+        "name": "Analista clínico o de calidad de datos",
+        "work": "elegir pacientes de prueba y juzgar si el informe es exacto."
+      },
       "outro": "Envíe a cada persona la hoja de trabajo de su tarea. Cuando se la devuelva, cárguela en esa tarea y revise cada valor antes de aplicarlo.",
       "moreInHelp": "Más en Ayuda",
       "gotIt": "Entendido"
@@ -1006,6 +1015,58 @@
       "runTest": "Ejecute la prueba de conexión",
       "runTestToast": "Ejecute la prueba de conexión para completar esta tarea.",
       "complete": "Conexión probada. Tarea completa"
+    }
+  },
+  "mapLocationCodes": {
+    "errors": {
+      "mappingsRequired": "Agregue al menos una asignación para continuar con Asignar códigos de encuentro.",
+      "codeRequired": "Ingrese un código local.",
+      "codeDuplicate": "Este código ya está asignado.",
+      "systemRequired": "Ingrese el sistema del identificador.",
+      "valueRequired": "Ingrese el valor del identificador.",
+      "hslocRequired": "Elija un código HSLOC.",
+      "hslocInvalid": "Elija un código de la lista."
+    },
+    "title": "Asignar códigos de ubicación",
+    "lead": "Asigne cada área de atención de su EHR a un código de ubicación de los CDC (HSLOC).",
+    "previous": "Anterior",
+    "next": "Siguiente: Asignar códigos de encuentro",
+    "add": "Agregar asignación",
+    "viewReference": "Ver la tabla de referencia HSLOC",
+    "option": "{{code}} · {{name}}",
+    "codesLoadError": "No se pudieron cargar los códigos HSLOC. Inténtelo de nuevo.",
+    "loadingCodes": "Cargando códigos…",
+    "noResults": "Ningún código coincide con “{{search}}”",
+    "mappings": {
+      "title": "Asignaciones de códigos HSLOC",
+      "description": "Cada asignación necesita su propio sistema y valor de identificador de su EHR.",
+      "info": "Más información: códigos HSLOC",
+      "infoText": "Códigos de ubicación de los CDC que describen el tipo de cada área de atención.",
+      "empty": "Aún no hay asignaciones. Seleccione Agregar asignación para empezar.",
+      "cellLabel": "{{field}}, asignación {{n}}",
+      "removeRow": "Quitar la asignación {{n}} ({{code}})",
+      "pagesLabel": "Páginas de asignaciones HSLOC"
+    },
+    "fields": {
+      "code": "Su código (local)",
+      "identifierSystem": "Sistema de Location.identifier",
+      "identifierValue": "Valor de Location.identifier",
+      "hsloc": "Código HSLOC",
+      "hslocPlaceholder": "Escriba para buscar códigos HSLOC…",
+      "codePlaceholder": "Su código (local)"
+    },
+    "reference": {
+      "title": "Referencia HSLOC",
+      "close": "Cerrar",
+      "search": "Buscar códigos",
+      "searchPlaceholder": "Código o tipo de ubicación",
+      "count": "{{count}} de {{total}} códigos HSLOC",
+      "code": "Código",
+      "type": "Tipo de ubicación",
+      "empty": "Ningún código HSLOC coincide con su búsqueda.",
+      "loadFailed": "No se pudieron cargar los códigos HSLOC. Inténtelo de nuevo.",
+      "loading": "Cargando códigos…",
+      "pagesLabel": "Páginas de referencia HSLOC"
     }
   }
 }

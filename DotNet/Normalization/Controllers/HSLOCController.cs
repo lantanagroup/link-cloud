@@ -3,6 +3,8 @@ using LantanaGroup.Link.Normalization.Domain.Entities;
 using LantanaGroup.Link.Normalization.Domain.Managers;
 using LantanaGroup.Link.Normalization.Domain.Queries;
 using LantanaGroup.Link.Shared.Application.Filters;
+using LantanaGroup.Link.Shared.Application.Models.Requests;
+using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using Link.Authorization.Policies;
 using Microsoft.AspNetCore.Authorization;
@@ -34,6 +36,29 @@ namespace LantanaGroup.Link.Normalization.Controllers
             try
             {
                 return Ok(await _hslocQueries.GetAll(includeInactive, cancellationToken));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                return Problem(detail: exception.Message, statusCode: StatusCodes.Status500InternalServerError);
+            }
+        }
+
+        [HttpGet("search")]
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedConfigModel<HSLOC>))]
+        [ProducesResponseType(StatusCodes.Status500InternalServerError)]
+        public async Task<ActionResult<PagedConfigModel<HSLOC>>> Search(
+            string? search,
+            [FromQuery] PagingRequest paging,
+            bool includeInactive = false,
+            CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                return Ok(await _hslocQueries.Search(search?.Sanitize(), includeInactive, paging.PageNumber, paging.PageSize, cancellationToken));
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {

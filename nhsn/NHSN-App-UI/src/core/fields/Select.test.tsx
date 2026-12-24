@@ -39,4 +39,31 @@ describe('Select', () => {
     await user.click(within(listbox).getByText('America/Denver'));
     expect(onChange).toHaveBeenLastCalledWith('America/Denver');
   });
+
+  it('hands the typed text to onSearch and leaves the options unfiltered', async () => {
+    const user = userEvent.setup();
+    const onSearch = vi.fn();
+    render(<Select label="Location code" options={ZONES} value="" searchable onSearch={onSearch} onChange={vi.fn()} />);
+
+    await user.type(screen.getByRole('combobox', {name: 'Location code'}), 'den');
+    const listbox = await screen.findByRole('listbox');
+    expect(onSearch).toHaveBeenLastCalledWith('den');
+    expect(within(listbox).getByText('America/Chicago')).toBeTruthy();
+  });
+
+  it('opens its list in the component root, outside a scroll region that would clip it', async () => {
+    const user = userEvent.setup();
+    const {container} = render(
+      <div className="nhsn-link">
+        <section className="nhsn-link__ds-table-scroll">
+          <Select label="HSLOC code" options={ZONES} value="" searchable onChange={vi.fn()} />
+        </section>
+      </div>
+    );
+
+    await user.type(screen.getByRole('combobox', {name: 'HSLOC code'}), 'a');
+    const listbox = await screen.findByRole('listbox');
+    expect(container.querySelector('.nhsn-link')?.contains(listbox)).toBe(true);
+    expect(container.querySelector('.nhsn-link__ds-table-scroll')?.contains(listbox)).toBe(false);
+  });
 });

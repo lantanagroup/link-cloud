@@ -74,6 +74,11 @@ export interface TaskForm<K extends AutoSavedTaskKey> {
    */
   leave: () => Promise<boolean>;
   showIssues: () => void;
+  /**
+   * Keeps the errors on screen but shows none for fields that appear after it, such as a row just
+   * added, until they are left or the next leave attempt. Call it before adding the row.
+   */
+  keepShownErrors: () => void;
   /** Back to the last saved values. */
   discard: () => void;
 }
@@ -217,6 +222,15 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
     setFocusRequest(request => request + 1);
   });
 
+  const keepShownErrors = useStableCallback(() => {
+    if (!attempted && !shown.showAll) {
+      return;
+    }
+    const visible = [...Object.keys(serverErrors), ...Object.keys(check.errors), ...check.missing].filter(path => error(path) !== undefined);
+    setShown(previous => ({touched: [...new Set([...previous.touched, ...visible])], showAll: false}));
+    setAttempted(false);
+  });
+
   const discard = useStableCallback(() => {
     setValues(autosave.discard());
     setShown(NOTHING_SHOWN);
@@ -238,6 +252,7 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
     showSummary: (attempted && hasBlockingErrors) || leaveRefused,
     leave,
     showIssues,
+    keepShownErrors,
     discard
   };
 }

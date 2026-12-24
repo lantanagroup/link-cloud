@@ -117,5 +117,15 @@
     "opensInNewTab": "(opens in a new tab)",
     "table": "Table",
     "alert": "Alert:"
+  },
+  "pager": {
+    "range": "{{from}}–{{to}} of {{total}}",
+    "page": "Page {{page}}",
+    "previous": "Previous page",
+    "next": "Next page"
+  },
+  "mappingTable": {
+    "removed": "Mapping removed.",
+    "undo": "Undo"
   }
 }

@@ -117,5 +117,15 @@
     "opensInNewTab": "(se abre en una pestaña nueva)",
     "table": "Tabla",
     "alert": "Alerta:"
+  },
+  "pager": {
+    "range": "{{from}}–{{to}} de {{total}}",
+    "page": "Página {{page}}",
+    "previous": "Página anterior",
+    "next": "Página siguiente"
+  },
+  "mappingTable": {
+    "removed": "Asignación quitada.",
+    "undo": "Deshacer"
   }
 }

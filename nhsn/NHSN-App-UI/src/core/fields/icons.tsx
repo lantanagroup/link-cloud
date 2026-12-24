@@ -3,6 +3,9 @@ import type {ReactNode} from 'react';
 /** The line icons are drawn on the prototype's 24px grid. */
 const LINE_ICON_VIEW_BOX = '0 0 24 24';
 
+/** The expert role glyphs are drawn on the prototype's 16px grid. */
+const ROLE_ICON_VIEW_BOX = '0 0 16 16';
+
 interface IconShape {
   viewBox: string;
   body: ReactNode;
@@ -51,9 +54,57 @@ export const icons = {
       </>
     )
   },
-  expertMapping: line('M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8zM7.5 7.5h.01'),
-  expertItEhr: line('M4 3h16v8H4zM4 13h16v8H4zM8 7h.01M8 17h.01'),
-  expertQuality: line('M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3M7 15h10')
+  // The expert glyphs are the onboarding prototype's 16px role set (`ROLE_IC`: tag2, server2, beaker2).
+  expertMapping: {
+    viewBox: ROLE_ICON_VIEW_BOX,
+    body: (
+      <>
+        <circle cx="4.2" cy="4.2" r="2.9" fill="none" stroke="currentColor" strokeWidth="1.2" />
+        <path d="m6.3 6.3 3 3" stroke="currentColor" strokeWidth="1.2" />
+        <circle cx="11.8" cy="11.8" r="3.6" fill="currentColor" />
+      </>
+    )
+  },
+  expertItEhr: {
+    viewBox: ROLE_ICON_VIEW_BOX,
+    body: (
+      <>
+        <path
+          d="M8 .8v4.4M6.2 3.6 8 5.4l1.8-1.8M8 15.2v-4.4M6.2 12.4 8 10.6l1.8 1.8M.8 8h4.4M3.6 6.2 5.4 8 3.6 9.8M15.2 8h-4.4M12.4 6.2 10.6 8l1.8 1.8"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.2"
+        />
+        <circle cx="8" cy="8" r="1" fill="currentColor" />
+      </>
+    )
+  },
+  expertQuality: {
+    viewBox: ROLE_ICON_VIEW_BOX,
+    body: (
+      <>
+        <g fill="none" stroke="currentColor" strokeWidth="1.1">
+          <path d="M2.5 2.5h11M2.5 2.5v11M2.5 9 7 7l1.5-4.5M7 7l4 2 2.5-6.5M2.5 13.5 6 11" />
+          <g fill="var(--nhsn-surface)">
+            <circle cx="2.5" cy="2.5" r="1.5" />
+            <circle cx="8.5" cy="2.5" r="1.5" />
+            <circle cx="2.5" cy="9" r="1.5" />
+          </g>
+        </g>
+        <g fill="currentColor">
+          <circle cx="13.5" cy="2.5" r="1.7" />
+          <circle cx="11" cy="9" r="1.7" />
+          <circle cx="2.5" cy="13.5" r="1.7" />
+          <circle cx="6.5" cy="11" r="1.4" />
+        </g>
+      </>
+    )
+  },
+  // Added from the onboarding prototype (Lantana_onboarding 4.html), which uses them as well.
+  eye: line('M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z'),
+  mapPin: line('M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12zM12 6.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z'),
+  trash: line('M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'),
+  users: line('M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8')
 } satisfies Record<string, IconShape>;
 
 export type IconName = keyof typeof icons;

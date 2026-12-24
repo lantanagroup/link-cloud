@@ -318,6 +318,7 @@ export const VIZ_TONE = {
 
 export const FACILITY_TASK = 'Facility' as const;
 export const SERVER_TASK = 'Server' as const;
+export const HSLOC_TASK = 'Hsloc' as const;
 
 // ---- Internals of the shared components in `fields` (class maps, icon sizes, id suffixes). Screens do not use these. ----
 
@@ -362,7 +363,11 @@ export const ICON_NAME = {
   REFRESH: 'refresh',
   SEARCH: 'search',
   UPLOAD: 'upload',
-  USER: 'user'
+  USER: 'user',
+  EYE: 'eye',
+  MAP_PIN: 'mapPin',
+  TRASH: 'trash',
+  USERS: 'users'
 } as const satisfies Record<string, IconName>;
 
 export const BUTTON_ICON_SIZE = 18;
@@ -542,6 +547,17 @@ export const OPTION_KEY = 'value' satisfies keyof Option;
 export const OPTION_TEXT = 'label' satisfies keyof Option;
 
 export const PAGER_ICON_SIZE = 16;
+
+/** Pixels from the bottom of an open Select list at which its next page is asked for. */
+export const SELECT_SCROLL_END_THRESHOLD = 24;
+
+/** Rows per page of an editable mapping table (HSLOC, Encounter) and of a reference table. The POI census list keeps its own. */
+export const MAPPING_TABLE_PAGE_SIZE = 25;
+
+/** A Select's popup carries a class built from its generated id, so its own list's scroll can be told apart. */
+export const SELECT_POPUP_MARKER_PREFIX = 'nhsn-link__ds-select-popup--';
+/** Characters of a generated id that cannot appear in a class name. */
+export const SELECT_POPUP_MARKER_STRIP = /[^a-zA-Z0-9_-]/g;
 
 /** The field each DataTable row carries its stable key in, for the Kendo Grid. */
 export const DATA_TABLE_ROW_KEY = '__nhsnRowKey';
