@@ -41,3 +41,6 @@ export const FREQUENCY_MESSAGE_VALUES = {
 export function frequencyPartPath(part: (typeof FREQUENCY_PARTS)[number]): string {
   return `${POI_FIELD.FREQUENCY}.${part}`;
 }
+
+/** Matches no values: for a pull the BFF reports as out of date. */
+export const STALE_PULL_KEY = '';

@@ -28,3 +28,19 @@
   gap: 28px;
   font: 400 var(--fs-md) / var(--lh-md) var(--nhsn-font);
 }
+
+.nhsn-link__task-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font: 400 var(--fs-sm) / var(--lh-sm) var(--nhsn-font);
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link__task-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-4);
+}

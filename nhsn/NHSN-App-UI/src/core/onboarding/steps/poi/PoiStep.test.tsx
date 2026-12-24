@@ -5,7 +5,7 @@ import i18n from 'i18next';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {MockApiClient} from '../../../../shell/mocks/MockApiClient';
 import {ApiClientProvider} from '../../../api/ApiClientContext';
-import type {PoiTaskValues} from '../../../api/contracts';
+import type {CensusPullResponse, PoiTaskValues, TaskEvidence} from '../../../api/contracts';
 import bundledCommon from '../../../localization/bundled/common.json';
 import bundledOnboarding from '../../../localization/bundled/onboarding.json';
 import {NotificationProvider} from '../../../notifications/NotificationProvider';
@@ -29,7 +29,7 @@ const COMPLETE: PoiTaskValues = {
   acquisitionFrequency: 'PT1H0M'
 };
 
-function renderStep(values: PoiTaskValues = {}, client = new MockApiClient()) {
+function renderStep(values: PoiTaskValues = {}, client = new MockApiClient(), evidence: TaskEvidence = {}) {
   render(
     <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
       <ApiClientProvider client={client}>
@@ -38,7 +38,7 @@ function renderStep(values: PoiTaskValues = {}, client = new MockApiClient()) {
             <PoiStep
               facilityId="FAC-1"
               vendor="Epic"
-              task={{key: POI_TASK, status: 'InProgress', rowVersion: null, values, evidence: {}}}
+              task={{key: POI_TASK, status: 'InProgress', rowVersion: null, values, evidence}}
               onSaved={vi.fn()}
             />
             <TaskFooterHost />
@@ -63,6 +63,7 @@ describe('PoiStep', () => {
   beforeEach(() => {
     stub.navigate.mockClear();
     window.sessionStorage.clear();
+    window.localStorage.clear();
   });
 
   it('names the EHR and shows one labelled box per list, grouped as Admit and Discharge', () => {
@@ -192,6 +193,105 @@ describe('PoiStep', () => {
     await user.tab();
 
     expect(await screen.findByText('Use between 5 minutes and 24 hours in total.')).toBeTruthy();
+  });
+
+  describe('validating the census', () => {
+    const pulled = (counts: Array<number | null>, failedListKey?: CensusPullResponse['failedListKey']): CensusPullResponse => ({
+      rowVersion: 'v2',
+      tasks: [],
+      allListsFound: counts.every(count => count !== null),
+      failedListKey,
+      lists: CENSUS_LIST_KEYS.map((listKey, index) => ({
+        listKey,
+        found: counts[index] !== null,
+        patientCount: counts[index] ?? undefined
+      }))
+    });
+
+    const validate = (user: ReturnType<typeof userEvent.setup>, name = 'Validate Census Results') =>
+      user.click(screen.getByRole('button', {name}));
+
+    it('holds the button until every list id and the frequency are in, and says how many are missing', () => {
+      renderStep();
+
+      expect((screen.getByRole('button', {name: 'Validate Census Results'}) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByText('Complete 7 required items to validate.')).toBeTruthy();
+    });
+
+    it('reads the lists and reports when and how many patients', async () => {
+      const user = userEvent.setup();
+      renderStep(COMPLETE);
+
+      await validate(user);
+
+      expect(await screen.findByText(/^Read \d{1,2} \w{3}, \d{2}:\d{2}$/)).toBeTruthy();
+      expect(screen.getByText('18 patients across 6 of 6 lists.')).toBeTruthy();
+      expect(screen.getByRole('button', {name: 'Validate Census Results again'})).toBeTruthy();
+    });
+
+    it('names the list that was not found and marks its box', async () => {
+      const user = userEvent.setup();
+      const client = new MockApiClient();
+      vi.spyOn(client, 'pullCensus').mockResolvedValue(pulled([1, null, 1, 1, 1, 1], 'admit-24-to-48'));
+      renderStep(COMPLETE, client);
+
+      await validate(user);
+
+      expect(await screen.findByText("A list wasn't found")).toBeTruthy();
+      expect(screen.getByText(/couldn't find the Admit - Between 24 and 48 hours list/)).toBeTruthy();
+      expect(screen.getByText("Not located. This List ID wasn't found in your EHR.")).toBeTruthy();
+    });
+
+    it('warns about a list that came back empty', async () => {
+      const user = userEvent.setup();
+      const client = new MockApiClient();
+      vi.spyOn(client, 'pullCensus').mockResolvedValue(pulled([4, 0, 3, 3, 3, 3]));
+      renderStep(COMPLETE, client);
+
+      await validate(user);
+
+      expect(await screen.findByText('A list returned 0 patients')).toBeTruthy();
+      expect(screen.getAllByRole('listitem').map(item => item.textContent)).toContain('Admit - Between 24 and 48 hours');
+    });
+
+    it('says so when the lists could not be read at all', async () => {
+      const user = userEvent.setup();
+      const client = new MockApiClient();
+      vi.spyOn(client, 'pullCensus').mockRejectedValue(new Error('down'));
+      renderStep(COMPLETE, client);
+
+      await validate(user);
+
+      expect(await screen.findByText("NHSNLink couldn't read your lists")).toBeTruthy();
+    });
+
+    it('marks the result as changed once an id is edited, and clears the not-found mark', async () => {
+      const user = userEvent.setup();
+      const client = new MockApiClient();
+      vi.spyOn(client, 'pullCensus').mockResolvedValue(pulled([1, null, 1, 1, 1, 1], 'admit-24-to-48'));
+      renderStep(COMPLETE, client);
+      await validate(user);
+      await screen.findByText("A list wasn't found");
+
+      await user.type(box('Admit - Between 24 and 48 hours'), 'X');
+
+      expect(await screen.findByText('Changed since last validation')).toBeTruthy();
+      expect(screen.queryByText("Not located. This List ID wasn't found in your EHR.")).toBeNull();
+    });
+
+    it('shows an earlier pull the BFF still counts as current', () => {
+      renderStep(COMPLETE, new MockApiClient(), {censusPull: {allListsFound: true, pulledOn: '2026-12-11T09:44:00', isCurrent: true}});
+
+      expect(screen.getByText('Read 11 Dec, 09:44')).toBeTruthy();
+      expect(screen.getByText('All 6 lists were located.')).toBeTruthy();
+    });
+
+    it('shows an earlier pull the BFF calls out of date as changed since last validation', () => {
+      renderStep(COMPLETE, new MockApiClient(), {censusPull: {allListsFound: true, pulledOn: '2026-12-11T09:44:00', isCurrent: false}});
+
+      expect(screen.getByText('Changed since last validation')).toBeTruthy();
+      expect(screen.queryByText('All 6 lists were located.')).toBeNull();
+    });
   });
 
   it('goes back to Map Encounter Codes', async () => {

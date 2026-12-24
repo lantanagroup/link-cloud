@@ -1,18 +1,23 @@
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {useApiClient} from '../../../api/ApiClientContext';
 import type {CensusListKey, EhrVendor, OnboardingTaskDetail, OnboardingTaskState} from '../../../api/contracts';
 import {Alert, Chip, GroupFrame, Link, PageHeader, Section, TextField} from '../../../fields';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
 import {ALERT_TONE, CHIP_TONE, ICON_NAME, LINK_VARIANT} from '../../../shared/appConstants';
+import {useNotifications} from '../../../notifications/NotificationProvider';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved, TASK_STATUS_CHIP} from '../../tasks/constants';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
+import {isCheckComplete} from '../../tasks/taskCheck';
 import {useTaskForm} from '../../tasks/useTaskForm';
 import {FREQUENCY_MESSAGE_VALUES, frequencyPartPath, listIdPath, listKeysIn, POI_FIELD, POI_LIST_GROUPS, POI_STEP, POI_TASK} from './constants';
 import {poiErrorKey} from './errorMessage';
+import {CensusSection} from './CensusSection';
 import {FrequencyFields} from './FrequencyFields';
+import {initialPullOutcome, outcomeFromResponse, pullKey, type PullOutcome} from './censusPull';
 import {frequencyScreenErrors, type FrequencyDraft} from './frequency';
 import '../../tasks/TaskScreen.css';
 import './PoiStep.css';
@@ -34,6 +39,10 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
   const [taskStatus, setTaskStatus] = useState(task.status);
   const {labelKey: statusLabelKey, ...statusChip} = TASK_STATUS_CHIP[taskStatus];
   const [frequencyDraft, setFrequencyDraft] = useState<FrequencyDraft>({});
+  const client = useApiClient();
+  const {notifySuccess} = useNotifications();
+  const [lastPull, setLastPull] = useState<PullOutcome | null>(() => initialPullOutcome(task));
+  const [pulling, setPulling] = useState(false);
 
   const form = useTaskForm({
     facilityId,
@@ -56,6 +65,10 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
   const status = form.autosave.status.kind;
   useLeaveGuard(form.leave, isUnsaved(status));
   const issues = new Set([...Object.keys(form.check.errors), ...form.check.missing]).size;
+  const settled = status === AUTOSAVE_STATUS.saved || status === AUTOSAVE_STATUS.pending || status === AUTOSAVE_STATUS.saving;
+  const valuesKey = pullKey(form.values);
+  const pull = lastPull?.valuesKey === valuesKey ? lastPull : null;
+  const failedListKey = pull && !pull.allListsFound && !pull.requestFailed ? pull.failedListKey : undefined;
 
   const frequency = form.field(POI_FIELD.FREQUENCY);
 
@@ -66,6 +79,23 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
 
   const setListId = (key: CensusListKey, value: string) =>
     form.update(listIdPath(key), current => ({...current, patientListIds: {...current.patientListIds, [key]: value}}));
+
+  const runPull = async () => {
+    setPulling(true);
+    try {
+      const response = await form.autosave.runEvidenceAction(rowVersion => client.pullCensus(rowVersion));
+      if (response) {
+        setLastPull(outcomeFromResponse(response, valuesKey, new Date().toISOString()));
+        if (response.allListsFound) {
+          notifySuccess(t('poi.census.doneToast'));
+        }
+      }
+    } catch {
+      setLastPull({valuesKey, pulledOn: new Date().toISOString(), allListsFound: false, requestFailed: true});
+    } finally {
+      setPulling(false);
+    }
+  };
 
   const goTo = async (id: RouteId) => {
     if (await form.leave()) {
@@ -137,7 +167,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
                         label={t(`poi.lists.labels.${key}`)}
                         value={form.values.patientListIds?.[key] ?? ''}
                         placeholder={t('poi.lists.placeholder')}
-                        error={form.error(listIdPath(key))}
+                        error={form.error(listIdPath(key)) ?? (key === failedListKey ? t('poi.census.fieldNotFound') : undefined)}
                         onChange={value => setListId(key, value)}
                         onBlur={() => form.touch(listIdPath(key))}
                       />
@@ -155,6 +185,15 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
             onBlur={frequency.onBlur}
             error={frequency.error}
             partErrors={{hours: form.error(frequencyPartPath('hours')), minutes: form.error(frequencyPartPath('minutes'))}}
+          />
+
+          <CensusSection
+            outcome={lastPull}
+            current={pull !== null}
+            running={pulling}
+            canRun={isCheckComplete(form.check) && settled}
+            blockedReason={isCheckComplete(form.check) ? undefined : t('poi.census.hintMissing', {count: issues})}
+            onRun={() => void runPull()}
           />
         </main>
       </div>
