@@ -16,22 +16,25 @@ export interface TabsProps<T extends string> {
   tabs: Array<TabItem<T>>;
   activeTab: T;
   onTabChange: (tab: T) => void;
+  /** Vertical puts the tabs in a column beside the panel, moved with Up and Down. */
+  orientation?: 'horizontal' | 'vertical';
   /** Extra class on the outer element, for a screen that sets the tab list's margins. */
   className?: string;
   children: ReactNode;
 }
 
 /** A tab strip with the panel under it, with arrow, Home and End key navigation. */
-export function Tabs<T extends string>({ariaLabel, tabs, activeTab, onTabChange, className, children}: TabsProps<T>) {
+export function Tabs<T extends string>({ariaLabel, tabs, activeTab, onTabChange, orientation = 'horizontal', className, children}: TabsProps<T>) {
   const id = useId();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const panelId = `${id}-panel`;
 
   function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const last = tabs.length - 1;
+    const [nextKey, previousKey] = orientation === 'vertical' ? ['ArrowDown', 'ArrowUp'] : ['ArrowRight', 'ArrowLeft'];
     const targets: Record<string, number> = {
-      ArrowRight: index === last ? 0 : index + 1,
-      ArrowLeft: index === 0 ? last : index - 1,
+      [nextKey]: index === last ? 0 : index + 1,
+      [previousKey]: index === 0 ? last : index - 1,
       Home: 0,
       End: last
     };
@@ -45,8 +48,8 @@ export function Tabs<T extends string>({ariaLabel, tabs, activeTab, onTabChange,
   }
 
   return (
-    <div className={`nhsn-link__ds-tabs${className ? ` ${className}` : ''}`}>
-      <div role="tablist" aria-label={ariaLabel} className="nhsn-link__ds-tablist">
+    <div className={`nhsn-link__ds-tabs${orientation === 'vertical' ? ' nhsn-link__ds-tabs--vertical' : ''}${className ? ` ${className}` : ''}`}>
+      <div role="tablist" aria-label={ariaLabel} aria-orientation={orientation} className="nhsn-link__ds-tablist">
         {tabs.map((tab, index) => {
           const selected = tab.id === activeTab;
           return (

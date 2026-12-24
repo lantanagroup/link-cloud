@@ -46,3 +46,47 @@
 .nhsn-link__ds-tabpanel {
   padding-top: var(--s-4);
 }
+
+.nhsn-link__ds-tabs--vertical {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  border: 1px solid var(--nhsn-border-soft);
+  border-radius: var(--r-xl);
+  overflow: hidden;
+}
+
+.nhsn-link__ds-tabs--vertical .nhsn-link__ds-tablist {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: var(--s-2);
+  border-bottom: 0;
+  background: var(--nhsn-surface-2);
+}
+
+.nhsn-link .nhsn-link__ds-tabs--vertical .nhsn-link__ds-tab {
+  justify-content: space-between;
+  margin-bottom: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+}
+
+.nhsn-link .nhsn-link__ds-tabs--vertical .nhsn-link__ds-tab--selected,
+.nhsn-link .nhsn-link__ds-tabs--vertical .nhsn-link__ds-tab--selected:hover {
+  background: var(--nhsn-surface);
+}
+
+.nhsn-link__ds-tabs--vertical .nhsn-link__ds-tab-count {
+  font-weight: 600;
+}
+
+.nhsn-link__ds-tabs--vertical .nhsn-link__ds-tabpanel {
+  padding: 18px var(--s-5);
+}
+
+@media (max-width: 720px) {
+  .nhsn-link__ds-tabs--vertical {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

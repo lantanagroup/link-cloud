@@ -60,6 +60,21 @@ describe('Tabs', () => {
     expect(screen.getByRole('tab', {name: 'First 4', selected: true})).toBeTruthy();
   });
 
+  it('moves with Up and Down when the tabs are vertical', async () => {
+    const user = userEvent.setup();
+    render(
+      <Tabs ariaLabel="Lists" orientation="vertical" tabs={TABS} activeTab="a" onTabChange={() => undefined}>
+        <p>Panel</p>
+      </Tabs>
+    );
+
+    expect(screen.getByRole('tablist').getAttribute('aria-orientation')).toBe('vertical');
+    screen.getByRole('tab', {name: 'First 4'}).focus();
+    await user.keyboard('{ArrowDown}');
+
+    expect(document.activeElement).toBe(screen.getByRole('tab', {name: 'Second'}));
+  });
+
   it('keeps only the active tab in the tab order', () => {
     render(<Harness />);
 
