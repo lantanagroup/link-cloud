@@ -1714,7 +1714,6 @@
   pointer-events: auto;
 }
 
-
 .nhsn-link__chip-select-label .info-icon .tooltip-bubble {
   left: 0;
   transform: none;
@@ -2960,6 +2959,11 @@ a.nhsn-link__report-results-link {
   border-top: 1px solid var(--nhsn-border-soft);
 }
 
+.nhsn-link__ds-dialog-footer > .nhsn-link__ds-pager {
+  flex: 1;
+  padding-top: 0;
+}
+
 @media (max-width: 640px) {
   .nhsn-link__ds-dialog-head,
   .nhsn-link__ds-dialog-footer {
@@ -3245,22 +3249,18 @@ a.nhsn-link__report-results-link {
   color: var(--nhsn-ink-2);
 }
 
-.nhsn-link__ds-select-field .k-animation-container {
-  z-index: 20;
-}
-
-.nhsn-link__ds-select-field .k-list {
+.nhsn-link__ds-select-popup .k-list {
   border: 1px solid var(--nhsn-border);
   border-radius: var(--r-md);
   box-shadow: var(--nhsn-shadow-popup);
   font: 400 var(--fs-md) / var(--lh-md) var(--nhsn-font);
 }
 
-.nhsn-link__ds-select-field .k-list-item:is(.k-focus, :hover) {
+.nhsn-link__ds-select-popup .k-list-item:is(.k-focus, :hover) {
   background: var(--nhsn-ehr-option);
 }
 
-.nhsn-link__ds-select-field .k-list-item.k-selected {
+.nhsn-link__ds-select-popup .k-list-item.k-selected {
   background: var(--nhsn-primary);
   color: var(--nhsn-on-primary);
 }

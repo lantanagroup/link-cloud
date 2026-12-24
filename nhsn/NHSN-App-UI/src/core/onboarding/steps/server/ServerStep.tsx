@@ -3,7 +3,7 @@ import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../../api/ApiClientContext';
 import type {OnboardingTaskState, ServerTaskValues} from '../../../api/contracts';
 import {useTaskFooter} from '../../TaskFooterHost';
-import {Alert, Button, Chip, Link, PageHeader, Section, TextField, Tooltip} from '../../../fields';
+import {Alert, Chip, Link, PageHeader, Section, TextField, Tooltip} from '../../../fields';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
@@ -13,8 +13,6 @@ import {
   ICON_NAME,
   LINK_VARIANT,
   SHOW_ISSUE_SCROLL,
-  BUTTON_SIZE,
-  BUTTON_VARIANT,
   TASK_COMPLETE,
   SERVER_TASK
 } from '../../../shared/appConstants';
@@ -24,6 +22,7 @@ import {useSessionState, useTaskForm} from '../../tasks/useTaskForm';
 import {useRevertTask} from '../../tasks/TaskPage';
 import {EditingBanner} from '../../tasks/EditingBanner';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
+import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
 import {AcquisitionSection} from './AcquisitionSection';
 import {
   headerStatus,
@@ -237,26 +236,7 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onD
           })}
           status={{...chip, label: t(labelKey, {count: errorCount})}}
           description={t('server.lead')}
-          worksheetActions={
-            <>
-              <Button
-                label={t('tasks.page.downloadWorksheet')}
-                variant={BUTTON_VARIANT.TERTIARY}
-                size={BUTTON_SIZE.SM}
-                iconLeft={ICON_NAME.DOWNLOAD}
-                iconRight={null}
-                onClick={() => onDownloadWorksheet?.()}
-              />
-              <Button
-                label={t('tasks.page.uploadWorksheet')}
-                variant={BUTTON_VARIANT.TERTIARY}
-                size={BUTTON_SIZE.SM}
-                iconLeft={ICON_NAME.UPLOAD}
-                iconRight={null}
-                onClick={() => onUploadWorksheet?.()}
-              />
-            </>
-          }
+          worksheetActions={<TaskWorksheetActions onDownload={onDownloadWorksheet} onUpload={onUploadWorksheet} />}
           experts={<Chip tone={CHIP_TONE.EXPERT} icon={ICON_NAME.EXPERT_IT_EHR} label={t('server.supportIt')} />}
           finish={{
             label: t('tasks.finish.label'),

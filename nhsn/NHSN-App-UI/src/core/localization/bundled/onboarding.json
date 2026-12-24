@@ -648,7 +648,7 @@
       "body": "Reporting plan changes are made in the NHSN application, outside of onboarding. After you submit your correction, NHSN will review it and respond. The current expected response time is 7–10 business days. Your progress here is saved, so return to this task once your plan has been updated.",
       "openNhsn": "Go to NHSN Application",
       "openNhsnUnavailable": "The link to the NHSN application isn’t available in the app yet.",
-        "savedExit": "Progress saved. Return once NHSN has responded to your reporting plan correction."
+      "savedExit": "Progress saved. Return once NHSN has responded to your reporting plan correction."
     },
     "previous": "Previous",
     "next": "Next: Set Up Server Connection",
@@ -1015,6 +1015,15 @@
     }
   },
   "mapLocationCodes": {
+    "errors": {
+      "mappingsRequired": "Add at least one mapping to continue to Map Encounter Codes.",
+      "codeRequired": "Enter a local code.",
+      "codeDuplicate": "This code is already mapped.",
+      "systemRequired": "Enter the identifier system.",
+      "valueRequired": "Enter the identifier value.",
+      "hslocRequired": "Choose an HSLOC code.",
+      "hslocInvalid": "Choose a code from the list."
+    },
     "title": "Map Location Codes",
     "intro": "NHSN requires facilities map each patient care area in their facility to a CDC location code defined by NHSN (i.e., HSLOC) in order to report surveillance data collected from these areas. Information about CDC location mapping can be found in the HSLOC Reference Table. To support this, your IT department can gather your location codes as they appear in FHIR to HSLOC.",
     "learnMore": {
@@ -1034,14 +1043,22 @@
     "mappings": {
       "title": "HSLOC Code Mappings",
       "body": "Enter your facility's location codes and the HSLOC code each one maps to. Review your locations mapping and correct the data for any locations missing HSLOC.",
-      "rowLabel": "HSLOC mapping {{n}}"
+      "rowLabel": "HSLOC mapping {{n}}",
+      "description": "Each mapping needs its own identifier system and value from your EHR.",
+      "info": "Learn more: HSLOC codes",
+      "infoText": "CDC location codes that describe the type of each care area.",
+      "empty": "No mappings yet. Select Add Mapping to start.",
+      "cellLabel": "{{field}}, mapping {{n}}",
+      "removeRow": "Remove mapping {{n}} ({{code}})",
+      "pagesLabel": "HSLOC mapping pages"
     },
     "fields": {
-      "code": "Your Code",
+      "code": "Your (local) Code",
       "identifierSystem": "Location.identifier system",
       "identifierValue": "Location.identifier value",
-      "hsloc": "HSLOC code",
-      "hslocPlaceholder": "Select an HSLOC code..."
+      "hsloc": "HSLOC Code",
+      "hslocPlaceholder": "Type to search HSLOC codes…",
+      "codePlaceholder": "Your (local) Code"
     },
     "option": "{{code}} · {{name}}",
     "codesLoadError": "HSLOC codes could not be loaded. Close the list and open it again to retry.",
@@ -1051,14 +1068,29 @@
     "remove": "Remove",
     "removeRow": "Remove mapping {{n}}",
     "viewReference": "View HSLOC Reference Table",
-    "next": {
-      "prompt": "What’s next? Return to the dashboard to find your next task.",
-      "button": "Return to Dashboard"
-    },
+    "next": "Next: Map Encounter Codes",
     "autofill": {
       "title": "Autofill Information",
       "body": "Upload the worksheet completed by IT to autofill the information below.",
       "upload": "Upload Completed Worksheet"
+    },
+    "lead": "Map each care area in your EHR to a CDC location code (HSLOC).",
+    "previous": "Previous",
+    "reference": {
+      "title": "HSLOC reference",
+      "close": "Close",
+      "search": "Search codes",
+      "searchPlaceholder": "Code, description or CDC label",
+      "count": "{{count}} of {{total}} HSLOC codes",
+      "countAll": "{{total}} HSLOC codes",
+      "code": "Code",
+      "description": "Description",
+      "cdcLabel": "CDC label",
+      "mappedFrom": "Mapped from",
+      "empty": "No HSLOC codes match your search.",
+      "loadFailed": "HSLOC codes could not be loaded. Try again.",
+      "loading": "Loading codes…",
+      "pagesLabel": "HSLOC reference pages"
     }
   },
   "mapEncounterCodes": {

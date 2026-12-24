@@ -1,9 +1,4 @@
-import {
-  LuFileText,
-  LuList,
-  LuRefreshCw,
-  LuUser
-} from 'react-icons/lu';
+import {LuFileText, LuList, LuRefreshCw, LuUser} from 'react-icons/lu';
 import type {IconType} from 'react-icons';
 import type {AutoSavedTaskKey, OnboardingStatus, OnboardingTaskKey, ReportingFrequency, TaskDisplayStatus} from '../api/contracts';
 import type {IconName} from '../fields/icons';
@@ -114,7 +109,15 @@ export const INVALID_FIELD_SELECTOR = '.k-invalid, [aria-invalid="true"]:not(.k-
 export const TASK_SUMMARY_SELECTOR = '[data-task-summary]';
 
 export const ONBOARDING_TASK_KEYS: readonly OnboardingTaskKey[] = [
-  'Facility', 'Server', 'Hsloc', 'Encounter', 'Poi', 'Identity', 'Mrn', 'Test', 'Status'
+  'Facility',
+  'Server',
+  'Hsloc',
+  'Encounter',
+  'Poi',
+  'Identity',
+  'Mrn',
+  'Test',
+  'Status'
 ];
 
 export const VENDOR_RESET_TASKS: readonly OnboardingTaskKey[] = ['Poi', 'Mrn', 'Test', 'Status'];
@@ -153,7 +156,20 @@ export const MEASURE_TYPE_KEY: Partial<Record<ReportingFrequency, string>> = {
   Monthly: 'onboarding:facility.dmrp.types.monthly'
 };
 
-export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] as const;
+export const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December'
+] as const;
 
 export const PREVIEW_MEASURE_NAME = {
   ADULT_SEPSIS: 'Adult Sepsis Bacteria & Fungemia',
@@ -223,13 +239,7 @@ export const KEYBOARD_KEY = {ESCAPE: 'Escape', TAB: 'Tab'} as const;
 
 export const TABLE_SCOPE_COL = 'col';
 
-export const MOCK_APPLIED_TASKS = [
-  TASK_KEY.SERVER,
-  TASK_KEY.HSLOC,
-  TASK_KEY.ENCOUNTER,
-  TASK_KEY.POI,
-  TASK_KEY.IDENTITY
-] as const;
+export const MOCK_APPLIED_TASKS = [TASK_KEY.SERVER, TASK_KEY.HSLOC, TASK_KEY.ENCOUNTER, TASK_KEY.POI, TASK_KEY.IDENTITY] as const;
 
 export const NOTIFICATION_VARIANT_TONE: Record<NotificationVariant, ToastTone> = {
   success: 'default',
@@ -318,6 +328,7 @@ export const VIZ_TONE = {
 
 export const FACILITY_TASK = 'Facility' as const;
 export const SERVER_TASK = 'Server' as const;
+export const HSLOC_TASK = 'Hsloc' as const;
 
 // ---- Internals of the shared components in `fields` (class maps, icon sizes, id suffixes). Screens do not use these. ----
 
@@ -362,7 +373,11 @@ export const ICON_NAME = {
   REFRESH: 'refresh',
   SEARCH: 'search',
   UPLOAD: 'upload',
-  USER: 'user'
+  USER: 'user',
+  EYE: 'eye',
+  MAP_PIN: 'mapPin',
+  TRASH: 'trash',
+  USERS: 'users'
 } as const satisfies Record<string, IconName>;
 
 export const BUTTON_ICON_SIZE = 18;
@@ -542,6 +557,18 @@ export const OPTION_KEY = 'value' satisfies keyof Option;
 export const OPTION_TEXT = 'label' satisfies keyof Option;
 
 export const PAGER_ICON_SIZE = 16;
+
+export const SELECT_SCROLL_END_THRESHOLD = 24;
+
+export const MAPPING_TABLE_PAGE_SIZE = 25;
+
+export const SELECT_POPUP_MARKER_PREFIX = 'nhsn-link__ds-select-popup--';
+export const SELECT_POPUP_MARKER_STRIP = /[^a-zA-Z0-9_-]/g;
+export const SELECT_POPUP_CLASS = 'nhsn-link__ds-select-popup';
+export const SELECT_POPUP_ROOT_SELECTOR = '.nhsn-link';
+
+export const TABLE_ROW_SELECTOR = 'tbody tr';
+export const TEXT_INPUT_SELECTOR = 'input, textarea';
 
 /** The field each DataTable row carries its stable key in, for the Kendo Grid. */
 export const DATA_TABLE_ROW_KEY = '__nhsnRowKey';

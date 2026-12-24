@@ -298,14 +298,23 @@ public class NormalizationServiceClient : LinkApiClientBase, INormalizationServi
             .SetQueryParam("includeInactive", includeInactive)
             .GetAsync(cancellationToken: cancellationToken));
 
-    // Normalization does not serve this route yet: no request is sent.
     public Task<LinkApiResponse<PagedConfigModel<HslocCodeApiModel>>> SearchHslocCodesAsync(
         string? search = null,
         bool includeInactive = false,
         int pageNumber = 1,
         int pageSize = 10,
-        CancellationToken cancellationToken = default) =>
-        LinkApiNotImplemented.Response<PagedConfigModel<HslocCodeApiModel>>("GET", "normalization/HSLOC/search");
+        CancellationToken cancellationToken = default)
+    {
+        var request = Request("normalization/HSLOC/search")
+            .SetQueryParam("includeInactive", includeInactive)
+            .SetQueryParam("pageNumber", pageNumber)
+            .SetQueryParam("pageSize", pageSize);
+        if (!string.IsNullOrWhiteSpace(search))
+            request = request.SetQueryParam("search", search);
+
+        return SendAsync<PagedConfigModel<HslocCodeApiModel>>(() =>
+            request.GetAsync(cancellationToken: cancellationToken));
+    }
 
     public Task<LinkApiResponse> UpdateHslocCodesAsync(
         string oldVersion,

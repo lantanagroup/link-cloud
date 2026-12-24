@@ -74,6 +74,7 @@ export interface TaskForm<K extends AutoSavedTaskKey> {
    */
   leave: () => Promise<boolean>;
   showIssues: () => void;
+  keepShownErrors: () => void;
   /** Back to the last saved values. */
   discard: () => void;
 }
@@ -217,6 +218,17 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
     setFocusRequest(request => request + 1);
   });
 
+  const keepShownErrors = useStableCallback(() => {
+    if (!attempted && !shown.showAll) {
+      return;
+    }
+    const visible = [...Object.keys(serverErrors), ...Object.keys(check.errors), ...check.missing].filter(
+      path => error(path) !== undefined
+    );
+    setShown(previous => ({touched: [...new Set([...previous.touched, ...visible])], showAll: false}));
+    setAttempted(false);
+  });
+
   const discard = useStableCallback(() => {
     setValues(autosave.discard());
     setShown(NOTHING_SHOWN);
@@ -238,6 +250,7 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
     showSummary: (attempted && hasBlockingErrors) || leaveRefused,
     leave,
     showIssues,
+    keepShownErrors,
     discard
   };
 }
@@ -260,9 +273,7 @@ function nextInvalidTarget(root: HTMLElement | null, cursor: number): HTMLElemen
 }
 
 function withoutPath(errors: TaskErrors, path: string): TaskErrors {
-  const remaining = Object.entries(errors).filter(
-    ([key]) => key !== path && !key.startsWith(`${path}.`) && !key.startsWith(`${path}[`)
-  );
+  const remaining = Object.entries(errors).filter(([key]) => key !== path && !key.startsWith(`${path}.`) && !key.startsWith(`${path}[`));
   return remaining.length === Object.keys(errors).length ? errors : Object.fromEntries(remaining);
 }
 

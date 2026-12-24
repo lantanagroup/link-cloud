@@ -6,9 +6,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks.Handlers;
 
-// Map Location Codes: local location code to HSLOC rows, owned by Normalization once complete. A
-// half-filled row (one side blank) keeps the task Incomplete; two rows for the same local code are a
-// bad value, because Normalization keys a mapping by the local code.
+// Map Location Codes: local location code to HSLOC rows, owned by Normalization once complete.
 public sealed class HslocTaskHandler : OnboardingTaskHandler<HslocTaskValues>
 {
 
@@ -33,10 +31,10 @@ public sealed class HslocTaskHandler : OnboardingTaskHandler<HslocTaskValues>
             var sourceCode = validation.OptionalText(TaskValidation.RowField(NhsnAppConstants.Shared.Mappings, index, NhsnAppConstants.Hsloc.SourceCode), row.SourceCode);
             var hslocCode = validation.OptionalText(TaskValidation.RowField(NhsnAppConstants.Shared.Mappings, index, NhsnAppConstants.Hsloc.HslocCode), row.HslocCode);
             validation.OptionalText(TaskValidation.RowField(NhsnAppConstants.Shared.Mappings, index, NhsnAppConstants.Hsloc.SourceDisplay), row.SourceDisplay);
-            validation.OptionalText(TaskValidation.RowField(NhsnAppConstants.Shared.Mappings, index, NhsnAppConstants.Hsloc.IdentifierSystem), row.IdentifierSystem);
-            validation.OptionalText(TaskValidation.RowField(NhsnAppConstants.Shared.Mappings, index, NhsnAppConstants.Hsloc.IdentifierValue), row.IdentifierValue);
+            var identifierSystem = validation.OptionalText(TaskValidation.RowField(NhsnAppConstants.Shared.Mappings, index, NhsnAppConstants.Hsloc.IdentifierSystem), row.IdentifierSystem);
+            var identifierValue = validation.OptionalText(TaskValidation.RowField(NhsnAppConstants.Shared.Mappings, index, NhsnAppConstants.Hsloc.IdentifierValue), row.IdentifierValue);
 
-            if (sourceCode is null || hslocCode is null)
+            if (sourceCode is null || hslocCode is null || identifierSystem is null || identifierValue is null)
             {
                 validation.MarkMissing();
             }

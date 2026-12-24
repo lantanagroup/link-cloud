@@ -26,7 +26,7 @@
 .nhsn-link__task-layout-body {
   display: grid;
   grid-template-columns: var(--nhsn-task-rail-width) minmax(0, 1fr);
-  gap: var(--nhsn-layout-gap);
+  gap: var(--s-2);
   align-items: start;
 }
 
