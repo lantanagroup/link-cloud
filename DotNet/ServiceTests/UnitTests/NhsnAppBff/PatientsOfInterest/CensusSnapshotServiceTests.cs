@@ -9,6 +9,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Task = System.Threading.Tasks.Task;
 
 namespace UnitTests.NhsnAppBff.PatientsOfInterest;
 
@@ -214,7 +215,7 @@ public class CensusSnapshotServiceTests
                 .ToList());
 
     private static List<CensusPatient> Patients(int count) =>
-        Enumerable.Range(1, count).Select(index => new CensusPatient { Id = $"p{index}" }).ToList();
+        Enumerable.Range(1, count).Select(index => new CensusPatient { Id = $"p{index:D2}" }).ToList();
 
     private static CensusPatientQuery Query(int page = 1, int pageSize = 10, string? search = null, CensusPatientSort sortBy = CensusPatientSort.Id, bool descending = false) =>
         new() { Page = page, PageSize = pageSize, Search = search, SortBy = sortBy, Descending = descending };

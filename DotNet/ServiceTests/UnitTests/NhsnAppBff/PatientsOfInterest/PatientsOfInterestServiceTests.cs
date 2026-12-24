@@ -6,6 +6,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.PatientsOfInterest;
 using Microsoft.Extensions.Caching.Memory;
 using Moq;
+using Task = System.Threading.Tasks.Task;
 
 namespace UnitTests.NhsnAppBff.PatientsOfInterest;
 
