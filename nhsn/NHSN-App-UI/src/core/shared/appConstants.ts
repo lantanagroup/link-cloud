@@ -329,6 +329,7 @@ export const VIZ_TONE = {
 export const FACILITY_TASK = 'Facility' as const;
 export const SERVER_TASK = 'Server' as const;
 export const HSLOC_TASK = 'Hsloc' as const;
+export const ENCOUNTER_TASK = 'Encounter' as const;
 
 // ---- Internals of the shared components in `fields` (class maps, icon sizes, id suffixes). Screens do not use these. ----
 
