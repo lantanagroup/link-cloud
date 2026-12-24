@@ -11,6 +11,7 @@ import com.lantanagroup.link.validation.exceptions.RubricNotFoundException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionConflictException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import com.lantanagroup.link.validation.records.RubricSearch;
+import com.lantanagroup.link.validation.records.RubricVersionKey;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricCheckTestService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
@@ -772,9 +773,17 @@ class RubricControllerTest {
             when(registry.getRubric("piqi.core")).thenReturn(Rubric.builder()
                     .rubricId("piqi.core").title("Core").owner("Team B").build());
             when(registry.getChecks(any())).thenReturn(List.of());
+            when(registry.listVersionKeys("piqi.core")).thenReturn(List.of(
+                    new RubricVersionKey("1.1.0", RubricVersionStatus.DRAFT),
+                    new RubricVersionKey("1.0.0", RubricVersionStatus.PUBLISHED)));
             mockMvc.perform(get(BASE + "/piqi.core/versions/1.0.0"))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.message").value("Rubric version fetched successfully"))
+                    .andExpect(jsonPath("$.data.rubricVersions.length()").value(2))
+                    .andExpect(jsonPath("$.data.rubricVersions[0].semver").value("1.1.0"))
+                    .andExpect(jsonPath("$.data.rubricVersions[0].status").value("DRAFT"))
+                    .andExpect(jsonPath("$.data.rubricVersions[1].semver").value("1.0.0"))
+                    .andExpect(jsonPath("$.data.rubricVersions[1].status").value("PUBLISHED"))
                     .andExpect(jsonPath("$.data.semver").value("1.0.0"))
                     .andExpect(jsonPath("$.data.rubricTitle").value("Core"))
                     .andExpect(jsonPath("$.data.rubricOwner").value("Team B"))

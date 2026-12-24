@@ -18,22 +18,22 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.SequenceGenerator;
 import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
+// (rubric_id, semver) is unique among live versions only, so a soft deleted version's semver can be saved again. The
+// migration uses a filtered unique index (uq_rv_rubric_semver_live) rather than @UniqueConstraint, which JPA cannot
+// express with a filter.
 @Entity
-@Table(
-        name = "rubric_version",
-        uniqueConstraints = @UniqueConstraint(name = "uq_rv_rubric_semver", columnNames = {"rubric_id", "semver"})
-)
+@Table(name = "rubric_version")
 @Getter
 @Setter
 @NoArgsConstructor
@@ -77,6 +77,19 @@ public class RubricVersion {
 
     @Column(name = "retired_by", length = 128)
     private String retiredBy;
+
+    // Set when a DRAFT is soft deleted. A soft deleted version keeps its row and its checks (soft deleted with it), but
+    // is hidden from every read and from the pipeline, and its semver can be saved again as a new version.
+    // The default fills existing rows when Hibernate adds the column to a database the migration has not reached.
+    @ColumnDefault("0")
+    @Column(name = "is_deleted", nullable = false)
+    private boolean deleted;
+
+    @Column(name = "deleted_at")
+    private OffsetDateTime deletedAt;
+
+    @Column(name = "deleted_by", length = 128)
+    private String deletedBy;
 
     // Set when a $dry-run completes for this version. When
 // link.rubric.dry-run.required-for-publish is enabled, publish checks these fields.

@@ -94,7 +94,7 @@ abstract class RubricSampleDataTestBase {
 
     MockMvc mvc;
     RubricRegistryService registry;
-    // the dry-run gate on publish, off as in application.yml; a test turns it on with setRequiredForPublish(true)
+    // the dry-run gate on publish, off (the code default; application.yml turns it on); a test turns it on with setRequiredForPublish(true)
     RubricDryRunConfig dryRunConfig;
     // the rubric the pipeline validates against; a test names one and enables it to see retire refuse its last version
     PipelineRubricConfig pipelineConfig;

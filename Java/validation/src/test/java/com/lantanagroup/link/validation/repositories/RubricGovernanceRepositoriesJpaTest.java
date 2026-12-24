@@ -173,7 +173,7 @@ class RubricGovernanceRepositoriesJpaTest {
         persistVersion("piqi.core", "2.0.0", RubricVersionStatus.DRAFT);
         entityManager.clear();
 
-        assertThat(versionRepository.findByRubricId("piqi.core")).hasSize(2);
+        assertThat(versionRepository.findByRubricIdAndDeletedFalse("piqi.core")).hasSize(2);
     }
 
     @Test
@@ -183,7 +183,7 @@ class RubricGovernanceRepositoriesJpaTest {
         persistVersion("piqi.core", "2.0.0", RubricVersionStatus.DRAFT);
         entityManager.clear();
 
-        List<RubricVersion> published = versionRepository.findByRubricIdAndStatus("piqi.core", RubricVersionStatus.PUBLISHED);
+        List<RubricVersion> published = versionRepository.findByRubricIdAndStatusAndDeletedFalse("piqi.core", RubricVersionStatus.PUBLISHED);
 
         assertThat(published).extracting(RubricVersion::getSemver).containsExactly("1.0.0");
     }
@@ -194,8 +194,8 @@ class RubricGovernanceRepositoriesJpaTest {
         persistVersion("piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED);
         entityManager.clear();
 
-        assertThat(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0")).isPresent();
-        assertThat(versionRepository.findByRubricIdAndSemver("piqi.core", "9.9.9")).isEmpty();
+        assertThat(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0")).isPresent();
+        assertThat(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "9.9.9")).isEmpty();
     }
 
     @Test
@@ -206,7 +206,7 @@ class RubricGovernanceRepositoriesJpaTest {
         persistVersion("piqi.other", "1.0.0", RubricVersionStatus.DRAFT);
         entityManager.clear();
 
-        List<RubricVersion> versions = versionRepository.findByRubricIdIn(List.of("piqi.core", "piqi.other"));
+        List<RubricVersion> versions = versionRepository.findByRubricIdInAndDeletedFalse(List.of("piqi.core", "piqi.other"));
 
         assertThat(versions).extracting(RubricVersion::getRubricId)
                 .containsExactlyInAnyOrder("piqi.core", "piqi.other");
@@ -220,7 +220,7 @@ class RubricGovernanceRepositoriesJpaTest {
         persistVersion("piqi.other", "1.0.0", RubricVersionStatus.DRAFT);
         entityManager.clear();
 
-        List<RubricVersion> versions = versionRepository.findByRubricIdInAndStatus(
+        List<RubricVersion> versions = versionRepository.findByRubricIdInAndStatusAndDeletedFalse(
                 List.of("piqi.core", "piqi.other"), RubricVersionStatus.PUBLISHED);
 
         assertThat(versions).extracting(RubricVersion::getRubricId).containsExactly("piqi.core");

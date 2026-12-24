@@ -13,7 +13,9 @@ public interface RubricVersionSummaryQueries {
 
     /**
      * The versions the specification matches, without their definition JSON (see
-     * {@link RubricVersionRepository#SUMMARY_SELECT}). The results are not managed: for reading only.
+     * {@link RubricVersionRepository#SUMMARY_SELECT}). The results are not managed: for reading only. Soft deleted
+     * versions are not left out here: the specification must leave them out, as
+     * {@link RubricSpecifications#listedVersionsOf} does.
      */
     List<RubricVersion> findSummaries(Specification<RubricVersion> specification);
 }

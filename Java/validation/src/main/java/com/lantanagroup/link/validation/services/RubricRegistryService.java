@@ -18,12 +18,14 @@ import com.lantanagroup.link.validation.exceptions.RubricPreconditionFailedExcep
 import com.lantanagroup.link.validation.exceptions.RubricVersionConflictException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
 import com.lantanagroup.link.validation.models.CheckDto;
+import com.lantanagroup.link.validation.models.PageParams;
 import com.lantanagroup.link.validation.models.RubricIdSemverCheckDto;
 import com.lantanagroup.link.validation.models.RubricIdVersionsDto;
 import com.lantanagroup.link.validation.models.RubricSearchRequest;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
 import com.lantanagroup.link.validation.models.Semver;
 import com.lantanagroup.link.validation.providers.RubricCacheService;
+import com.lantanagroup.link.validation.records.PagedData;
 import com.lantanagroup.link.validation.records.RubricSavePrecondition;
 import com.lantanagroup.link.validation.records.RubricSearch;
 import com.lantanagroup.link.validation.records.RubricSearchResult;
@@ -58,7 +60,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -130,7 +131,7 @@ public class RubricRegistryService {
         // re-registering a DRAFT replaces it in place. published/retired versions are
         // immutable, callers have to bump the semver
         Optional<RubricVersion> existing =
-                rubricVersionRepository.findByRubricIdAndSemver(payload.getId(), payload.getSemver());
+                rubricVersionRepository.findByRubricIdAndSemverAndDeletedFalse(payload.getId(), payload.getSemver());
         if (existing.isPresent() && existing.get().getStatus() != RubricVersionStatus.DRAFT) {
             throw new RubricVersionConflictException(
                     payload.getId(), payload.getSemver(), existing.get().getStatus());
@@ -141,7 +142,7 @@ public class RubricRegistryService {
         // applicableContext, scoringPolicy) is version-scoped and lives on the
         // rubric_version row below. Refresh title/owner on each register so they track the newest
         // register instead of freezing at the first version.
-        String title = payload.getTitle() != null ? payload.getTitle() : payload.getId();
+        String title = rubricTitle(payload.getId(), payload.getTitle());
         Rubric rubric = rubricRepository.findById(payload.getId()).orElse(null);
         if (rubric == null) {
             rubric = rubricRepository.save(Rubric.builder()
@@ -150,6 +151,11 @@ public class RubricRegistryService {
                     .owner(payload.getOwner())
                     .build());
         } else {
+            if (existing.isEmpty() && !rubricRepository.existsWithLiveVersionById(rubric.getRubricId())) {
+                // every version it had was soft deleted, so it was hidden: it comes back as a new rubric would be
+                // created, dated by this save (the update moves updatedAt too)
+                rubric.setCreatedAt(DateTimeUtils.now());
+            }
             rubric.setTitle(title);
             rubric.setOwner(payload.getOwner());
             rubricRepository.save(rubric);
@@ -234,7 +240,7 @@ public class RubricRegistryService {
     @Transactional
     public RubricVersion publish(String rubricId, String semver, String publishedBy) {
         final String normalizedSemver = Semver.normalize(semver);
-        RubricVersion v = rubricVersionRepository.findByRubricIdAndSemver(rubricId, normalizedSemver)
+        RubricVersion v = rubricVersionRepository.findByRubricIdAndSemverAndDeletedFalse(rubricId, normalizedSemver)
                 .orElseThrow(() -> new RubricVersionNotFoundException(rubricId, normalizedSemver));
         if (v.getStatus() != RubricVersionStatus.DRAFT) {
             throw new RubricLifecycleException(rubricId, normalizedSemver, v.getStatus(), "publish");
@@ -256,7 +262,8 @@ public class RubricRegistryService {
                 v.getChecksum(), RubricVersionStatus.PUBLISHED, publishedAt, publishedBy);
         if (updated == 0) {
             // someone else transitioned or replaced it first — re-read so the 409 reports the real status
-            RubricVersion current = rubricVersionRepository.findByRubricIdAndSemver(rubricId, normalizedSemver)
+            RubricVersion current = rubricVersionRepository
+                    .findByRubricIdAndSemverAndDeletedFalse(rubricId, normalizedSemver)
                     .orElseThrow(() -> new RubricVersionNotFoundException(rubricId, normalizedSemver));
             if (current.getStatus() == RubricVersionStatus.DRAFT) {
                 throw RubricLifecycleException.changedWhilePublishing(rubricId, normalizedSemver);
@@ -284,7 +291,7 @@ public class RubricRegistryService {
         if (pipelineRubric) {
             rubricRepository.lockById(rubricId);
         }
-        RubricVersion v = rubricVersionRepository.findByRubricIdAndSemver(rubricId, normalizedSemver)
+        RubricVersion v = rubricVersionRepository.findByRubricIdAndSemverAndDeletedFalse(rubricId, normalizedSemver)
                 .orElseThrow(() -> new RubricVersionNotFoundException(rubricId, normalizedSemver));
         // drafts can be retired directly (abandoned without ever publishing), only
         // re-retiring is blocked so retiredAt/retiredBy and the audit trail stay intact
@@ -303,7 +310,8 @@ public class RubricRegistryService {
         int updated = rubricVersionRepository.retireIfNotRetired(
                 v.getRubricVersionId(), RubricVersionStatus.RETIRED, retiredAt, retiredBy);
         if (updated == 0) {
-            RubricVersion current = rubricVersionRepository.findByRubricIdAndSemver(rubricId, normalizedSemver)
+            RubricVersion current = rubricVersionRepository
+                    .findByRubricIdAndSemverAndDeletedFalse(rubricId, normalizedSemver)
                     .orElseThrow(() -> new RubricVersionNotFoundException(rubricId, normalizedSemver));
             throw new RubricLifecycleException(rubricId, normalizedSemver, current.getStatus(), "retire");
         }
@@ -337,15 +345,8 @@ public class RubricRegistryService {
     @Transactional
     public void deleteDraft(String rubricId, String semver, String deletedBy, String expectedChecksum) {
         final String normalizedSemver = Semver.normalize(semver);
-        RubricVersion v = rubricVersionRepository.findByRubricIdAndSemver(rubricId, normalizedSemver)
-                .orElseThrow(() -> new RubricVersionNotFoundException(rubricId, normalizedSemver));
-        if (v.getStatus() != RubricVersionStatus.DRAFT) {
-            throw new RubricLifecycleException(rubricId, normalizedSemver, v.getStatus(), "delete");
-        }
+        RubricVersion v = draftToDelete(rubricId, normalizedSemver, expectedChecksum);
         String checksum = v.getChecksum();
-        if (expectedChecksum != null && !expectedChecksum.equalsIgnoreCase(checksum)) {
-            throw RubricPreconditionFailedException.changed(rubricId, normalizedSemver);
-        }
         rubricCheckRepository.deleteByRubricVersionId(v.getRubricVersionId());
         // guarded like publish and retire: if it stopped being a DRAFT between our read and here, or was saved
         // again when the caller made that a condition, nothing is deleted, and throwing rolls the checks'
@@ -354,13 +355,7 @@ public class RubricRegistryService {
                 ? rubricVersionRepository.deleteIfStatusAndChecksum(v.getRubricVersionId(), RubricVersionStatus.DRAFT, checksum)
                 : rubricVersionRepository.deleteIfStatus(v.getRubricVersionId(), RubricVersionStatus.DRAFT);
         if (deleted == 0) {
-            RubricVersion current = rubricVersionRepository.findByRubricIdAndSemver(rubricId, normalizedSemver)
-                    .orElseThrow(() -> new RubricVersionNotFoundException(rubricId, normalizedSemver));
-            if (expectedChecksum != null && current.getStatus() == RubricVersionStatus.DRAFT) {
-                // still a draft, so only the checksum guard can have stopped it
-                throw RubricPreconditionFailedException.changed(rubricId, normalizedSemver);
-            }
-            throw new RubricLifecycleException(rubricId, normalizedSemver, current.getStatus(), "delete");
+            throw lostDeleteRace(rubricId, normalizedSemver, expectedChecksum);
         }
         boolean lastVersion = rubricVersionRepository.countByRubricId(rubricId) == 0;
         if (lastVersion) {
@@ -374,6 +369,86 @@ public class RubricRegistryService {
         logger.info("Deleted draft rubric {} v{} by {}{}",
                 LogUtils.sanitize(rubricId), LogUtils.sanitize(normalizedSemver), LogUtils.sanitize(deletedBy),
                 lastVersion ? " (its only version; the rubric was removed)" : "");
+    }
+
+    /**
+     * Soft deletes a version that is still a DRAFT, with its checks: both keep their rows, marked deleted, and the
+     * version records when and by whom. From then on the version is hidden from every read and from the pipeline,
+     * as if it had never been saved, and its semver can be saved again as a new version of the rubric. The rubric
+     * keeps its row and history even when this was its last live version; it is shown again once a new version is
+     * saved. The soft delete is recorded in the rubric's history. The rubric's title, owner and updatedAt are then
+     * taken from its live version saved most recently, so none of them still comes from the deleted one.
+     * <p>
+     * Given an expected checksum, only while the draft is still the one the caller read, as
+     * {@link #deleteDraft(String, String, String, String)} does.
+     *
+     * @throws RubricVersionNotFoundException     when there is no live version under that semver
+     * @throws RubricLifecycleException           when the version is not a DRAFT
+     * @throws RubricPreconditionFailedException  when the draft was saved again since the caller read it
+     */
+    @Transactional
+    public void softDeleteDraft(String rubricId, String semver, String deletedBy, String expectedChecksum) {
+        final String normalizedSemver = Semver.normalize(semver);
+        // the rubric's title, owner and updatedAt are taken again from its live versions below: with its row locked
+        // first, soft deletes of one rubric run one at a time, and each reads the versions the other left
+        rubricRepository.lockById(rubricId);
+        RubricVersion v = draftToDelete(rubricId, normalizedSemver, expectedChecksum);
+        String checksum = v.getChecksum();
+        // guarded like the delete: if it stopped being a live DRAFT between our read and here, or was saved again
+        // when the caller made that a condition, nothing is marked
+        int deleted = rubricVersionRepository.softDeleteIfStatus(v.getRubricVersionId(), RubricVersionStatus.DRAFT,
+                expectedChecksum != null ? checksum : null, DateTimeUtils.now(), deletedBy);
+        if (deleted == 0) {
+            throw lostDeleteRace(rubricId, normalizedSemver, expectedChecksum);
+        }
+        rubricCheckRepository.softDeleteByRubricVersionId(v.getRubricVersionId());
+        restoreRubricFromLiveVersions(rubricId);
+        recordEvent(rubricId, normalizedSemver, RubricLifecycleAction.DELETED, deletedBy, checksum);
+        rubricCacheService.evictVersion(rubricId, normalizedSemver);
+        logger.info("Soft deleted draft rubric {} v{} by {}",
+                LogUtils.sanitize(rubricId), LogUtils.sanitize(normalizedSemver), LogUtils.sanitize(deletedBy));
+    }
+
+    // a rubric is titled by its version's title, or by its id when the version has none
+    private static String rubricTitle(String rubricId, String versionTitle) {
+        return versionTitle != null ? versionTitle : rubricId;
+    }
+
+    // Sets the rubric's title, owner and updatedAt from its live version saved most recently. A rubric with no live
+    // version left is hidden, and keeps them until a save brings it back and sets them anew.
+    private void restoreRubricFromLiveVersions(String rubricId) {
+        rubricVersionRepository.findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc(rubricId)
+                .ifPresent(latest -> rubricRepository.updateTitleOwnerAndUpdatedAt(rubricId,
+                        rubricTitle(rubricId, latest.getTitle()), latest.getOwner(), latest.getUpdatedAt()));
+    }
+
+    // the live draft a delete or soft delete is asked for, refused unless it is a DRAFT and, given an expected
+    // checksum, still the one the caller read
+    private RubricVersion draftToDelete(String rubricId, String normalizedSemver, String expectedChecksum) {
+        RubricVersion v = rubricVersionRepository.findByRubricIdAndSemverAndDeletedFalse(rubricId, normalizedSemver)
+                .orElseThrow(() -> new RubricVersionNotFoundException(rubricId, normalizedSemver));
+        if (v.getStatus() != RubricVersionStatus.DRAFT) {
+            throw new RubricLifecycleException(rubricId, normalizedSemver, v.getStatus(), "delete");
+        }
+        if (expectedChecksum != null && !expectedChecksum.equalsIgnoreCase(v.getChecksum())) {
+            throw RubricPreconditionFailedException.changed(rubricId, normalizedSemver);
+        }
+        return v;
+    }
+
+    // why a guarded delete or soft delete touched nothing, read back after the fact: the draft is gone (404), was
+    // published or retired (409), or, when the caller made it a condition, was saved again (412)
+    private RuntimeException lostDeleteRace(String rubricId, String normalizedSemver, String expectedChecksum) {
+        Optional<RubricVersion> current =
+                rubricVersionRepository.findByRubricIdAndSemverAndDeletedFalse(rubricId, normalizedSemver);
+        if (current.isEmpty()) {
+            return new RubricVersionNotFoundException(rubricId, normalizedSemver);
+        }
+        if (expectedChecksum != null && current.get().getStatus() == RubricVersionStatus.DRAFT) {
+            // still a draft, so only the checksum guard can have stopped it
+            return RubricPreconditionFailedException.changed(rubricId, normalizedSemver);
+        }
+        return new RubricLifecycleException(rubricId, normalizedSemver, current.get().getStatus(), "delete");
     }
 
     /**
@@ -401,14 +476,15 @@ public class RubricRegistryService {
             return Optional.empty();
         }
         try {
-            return rubricVersionRepository.findByRubricIdAndSemver(payload.getId(), Semver.normalize(payload.getSemver()));
+            return rubricVersionRepository.findByRubricIdAndSemverAndDeletedFalse(payload.getId(),
+                    Semver.normalize(payload.getSemver()));
         } catch (IllegalArgumentException e) {
             return Optional.empty(); // not a semver, so no version can be registered under it
         }
     }
 
     public boolean rubricExists(String rubricId) {
-        return rubricId != null && !rubricId.isBlank() && rubricRepository.existsById(rubricId);
+        return rubricId != null && !rubricId.isBlank() && rubricRepository.existsWithLiveVersionById(rubricId);
     }
 
     /**
@@ -421,7 +497,7 @@ public class RubricRegistryService {
     @Transactional(readOnly = true)
     public RubricIdSemverCheckDto checkIdAndSemver(String rubricId, String semver) {
         boolean idValid = isValidRubricId(rubricId);
-        boolean idExists = idValid && rubricRepository.existsById(rubricId);
+        boolean idExists = idValid && rubricRepository.existsWithLiveVersionById(rubricId);
         // one query gives both whether the version is taken and the highest version. Only each version's semver and
         // status are read, not its definition
         List<RubricVersionKey> versions = idExists ? rubricVersionRepository.findKeysByRubricId(rubricId) : List.of();
@@ -566,16 +642,18 @@ public class RubricRegistryService {
     }
 
     /**
-     * The rubric ids that contain the text, case ignored, in order, each with every version it has, newest first.
-     * Versions of every status are included. Read in one query that reads no definition, so it holds for any number
-     * of rubrics found. A rubric with no versions is not found.
+     * One page of the rubric ids that contain the text, case ignored, in order, each with every version it has,
+     * newest first. Versions of every status are included. Paged by rubric id, so a rubric's versions are never split
+     * across pages. Two queries, neither reading a definition: the page of ids, then the versions of those ids only.
+     * A rubric with no versions is not found.
      *
      * @param search the text to find; spaces around it are trimmed
+     * @param paging the page asked for, already checked against the rules of {@link PageParams}
      * @throws InvalidRubricRequestException when the text is missing, or after trimming is shorter than
      *                                       {@link #ID_SEARCH_MIN_LENGTH} or longer than {@link #ID_SEARCH_MAX_LENGTH}
      */
     @Transactional(readOnly = true)
-    public List<RubricIdVersionsDto> searchRubricIds(String search) {
+    public PagedData<RubricIdVersionsDto> searchRubricIds(String search, PageParams paging) {
         String text = search != null ? search.strip() : "";
         if (text.length() < ID_SEARCH_MIN_LENGTH) {
             throw new InvalidRubricRequestException(
@@ -585,15 +663,16 @@ public class RubricRegistryService {
             throw new InvalidRubricRequestException(
                     "at most " + ID_SEARCH_MAX_LENGTH + " characters only");
         }
-        Map<String, List<String>> semversById = new TreeMap<>();
-        for (RubricVersionRef ref : rubricVersionRepository.findRefsByRubricIdLike(
-                RubricSpecifications.containsPattern(text))) {
-            semversById.computeIfAbsent(ref.rubricId(), id -> new ArrayList<>()).add(ref.semver());
+        Page<String> ids = rubricRepository.findIdsLike(RubricSpecifications.containsPattern(text),
+                PageRequest.of(paging.pageOrDefault(), paging.sizeOrDefault()));
+        Map<String, List<String>> semversById = new HashMap<>();
+        if (ids.hasContent()) {
+            for (RubricVersionRef ref : rubricVersionRepository.findRefsByRubricIdIn(ids.getContent())) {
+                semversById.computeIfAbsent(ref.rubricId(), id -> new ArrayList<>()).add(ref.semver());
+            }
         }
-        return semversById.entrySet().stream()
-                .map(e -> new RubricIdVersionsDto(e.getKey(),
-                        e.getValue().stream().sorted(Semver.valueComparator().reversed()).toList()))
-                .toList();
+        return PagedData.from(ids, id -> new RubricIdVersionsDto(id, semversById.getOrDefault(id, List.of()).stream()
+                .sorted(Semver.valueComparator().reversed()).toList()));
     }
 
     /** Every owner a rubric has, in order, for a filter to offer. */
@@ -612,15 +691,15 @@ public class RubricRegistryService {
     }
 
     // status filter is optional: when set, only rubrics having at least one version in
-    // that status come back
+    // that status come back. Either way a rubric whose versions are all soft deleted does not
     public Page<Rubric> listRubrics(RubricVersionStatus status, Pageable pageable) {
         return status != null
                 ? rubricRepository.findByVersionStatus(status, pageable)
-                : rubricRepository.findAll(pageable);
+                : rubricRepository.findWithLiveVersion(pageable);
     }
 
     public Rubric getRubric(String rubricId) {
-        return rubricRepository.findById(rubricId)
+        return rubricRepository.findWithLiveVersionById(rubricId)
                 .orElseThrow(() -> new RubricNotFoundException(rubricId));
     }
 
@@ -657,7 +736,7 @@ public class RubricRegistryService {
     }
 
     public List<RubricVersion> listVersions(String rubricId, RubricVersionStatus status) {
-        if (!rubricRepository.existsById(rubricId)) {
+        if (!rubricRepository.existsWithLiveVersionById(rubricId)) {
             throw new RubricNotFoundException(rubricId);
         }
         return versionSummaries(rubricId, status);
@@ -676,12 +755,22 @@ public class RubricRegistryService {
 
     public RubricVersion getVersion(String rubricId, String semver) {
         final String normalizedSemver = Semver.normalize(semver);
-        return rubricVersionRepository.findByRubricIdAndSemver(rubricId, normalizedSemver)
+        return rubricVersionRepository.findByRubricIdAndSemverAndDeletedFalse(rubricId, normalizedSemver)
                 .orElseThrow(() -> new RubricVersionNotFoundException(rubricId, normalizedSemver));
     }
 
+    /**
+     * The semver and status of every version of a rubric, newest first. Only those two columns are read, not the
+     * versions' definitions. A rubric with no versions gives an empty list.
+     */
+    public List<RubricVersionKey> listVersionKeys(String rubricId) {
+        return rubricVersionRepository.findKeysByRubricId(rubricId).stream()
+                .sorted(Comparator.comparing(RubricVersionKey::semver, Semver.valueComparator()).reversed())
+                .toList();
+    }
+
     public Optional<RubricVersion> findVersion(String rubricId, String semver) {
-        return rubricVersionRepository.findByRubricIdAndSemver(rubricId, Semver.normalize(semver));
+        return rubricVersionRepository.findByRubricIdAndSemverAndDeletedFalse(rubricId, Semver.normalize(semver));
     }
 
     public List<RubricCheck> getChecks(Long rubricVersionId) {
@@ -689,7 +778,7 @@ public class RubricRegistryService {
     }
 
     public List<RubricLifecycleEvent> listLifecycleEvents(String rubricId) {
-        if (!rubricRepository.existsById(rubricId)) {
+        if (!rubricRepository.existsWithLiveVersionById(rubricId)) {
             throw new RubricNotFoundException(rubricId);
         }
         return lifecycleEventRepository.findByRubricIdOrderByOccurredAtDesc(rubricId);
@@ -698,11 +787,12 @@ public class RubricRegistryService {
     // a precondition is checked after the PUBLISHED/RETIRED refusal, so by here an existing version is a DRAFT
     /**
      * Why a guarded draft replacement touched nothing, read back after the fact: the version was published or
-     * retired (409, as the check before the update reports it), deleted, or saved by someone else (412).
+     * retired (409, as the check before the update reports it), deleted or soft deleted, or saved by someone else
+     * (412).
      */
     private RuntimeException lostDraftRace(RubricVersionPayloadDto payload, Long versionId) {
         Optional<RubricVersion> current = rubricVersionRepository.findById(versionId);
-        if (current.isEmpty()) {
+        if (current.isEmpty() || current.get().isDeleted()) {
             return RubricPreconditionFailedException.missing(payload.getId(), payload.getSemver());
         }
         if (current.get().getStatus() != RubricVersionStatus.DRAFT) {

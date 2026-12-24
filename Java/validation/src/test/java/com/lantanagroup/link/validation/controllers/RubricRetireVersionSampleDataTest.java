@@ -142,7 +142,7 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
     @Test
     void aPublishedVersionKeepsItsDryRunWhenRetired() throws Exception {
         versionRepository.recordDryRun(
-                versionRepository.findByRubricIdAndSemver(CURRENCY_ONLY, "1.0.0").orElseThrow().getRubricVersionId(),
+                versionRepository.findByRubricIdAndSemverAndDeletedFalse(CURRENCY_ONLY, "1.0.0").orElseThrow().getRubricVersionId(),
                 RubricResultStatus.ACCEPTABLE_WITH_WARNINGS, OffsetDateTime.now());
         em.flush();
         em.clear();
