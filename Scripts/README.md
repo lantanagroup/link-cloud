@@ -48,6 +48,14 @@ subfolder and is summarised at the end.
 | `update_pr_coverage.py` | Reports test coverage restricted to the lines a PR changed. |
 | `download-swagger-specs.ps1 <version>` | Fetches each service's Swagger/OpenAPI document into `docs/domains/**/openapi.yml`. |
 
+### Data repairs
+
+Run these against a deployed database, with a SQL client such as `sqlcmd -i` or SSMS.
+
+| Script | Purpose |
+|---|---|
+| `close-stuck-retention-cleanups.sql` | Closes retention cleanups in `link-report` that still wait for a reply from Report, MeasureEval or Validation after 24 hours, so that a manual retention run is no longer refused with 409. Records their pending results as failed; deletes nothing and re-sends nothing. Previews and rolls back unless `@Apply` is set to `1`. See `dev-docs/retention-check.md`, *One run at a time*. |
+
 ### LINQPad utilities
 
 Run these in LINQPad; they prompt for a path rather than taking arguments.
