@@ -54,7 +54,7 @@ Run these against a deployed database, with a SQL client such as `sqlcmd -i` or 
 
 | Script | Purpose |
 |---|---|
-| `close-stuck-retention-cleanups.sql` | Closes retention cleanups in `link-report` that still wait for a reply from Report, MeasureEval or Validation after 24 hours, so that a manual retention run is no longer refused with 409. Records their pending results as failed; deletes nothing and re-sends nothing. Previews and rolls back unless `@Apply` is set to `1`. See `dev-docs/retention-check.md`, *One run at a time*. |
+| `close-stuck-retention-cleanups.sql` | Closes retention cleanups in `link-report` that still wait for a reply from Report, MeasureEval or Validation after 24 hours, so that a manual retention run is no longer refused with 409. Records their pending results as failed; deletes nothing and re-sends nothing. Previews and rolls back unless `@Apply` is set to `1`. Set `@EveryService` to `1` to close the pending results of every service, which is what blocks a manual run while `Retention:Participants` is invalid. See `dev-docs/retention-check.md`, *One run at a time*. |
 
 ### LINQPad utilities
 
