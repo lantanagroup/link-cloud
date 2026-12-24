@@ -113,9 +113,9 @@ export class RubricService {
   /** The first 20 rubrics to copy from whose id contains `search`, each with its versions. */
   searchCopySources(search: string): Observable<IRubricCopySource[]> {
     // shortcut: always the first page of 20, all the copy picker shows; page further if the picker ever needs more
-    return this.http.get<IRubricApiResponse<IRubricCopySource[]>>(`${this.baseUrl}/$search-rubric-ids`,
+    return this.http.get<IRubricApiResponse<IRubricPage<IRubricCopySource>>>(`${this.baseUrl}/$search-rubric-ids`,
       { params: { search: search.trim(), page: 0, size: 20 } }).pipe(
-      map(response => response?.data ?? []),
+      map(response => response?.data?.content ?? []),
       catchError(RubricService.toApiError)
     );
   }

@@ -27,7 +27,7 @@
     }
     @if (dimensionPopover === key) {
       <div class="rubric-list__backdrop" (click)="dimensionPopover = null" (wheel)="dimensionPopover = null"></div>
-      <div class="rubric-list__dimension-popover" role="dialog" [style.top.px]="popoverAt.top" [style.left.px]="popoverAt.left" aria-label="All dimensions">
+      <div class="rubric-list__dimension-popover" role="dialog" (wheel)="$event.preventDefault()" [style.top.px]="popoverAt.top" [style.left.px]="popoverAt.left" aria-label="All dimensions">
         <div class="rubric-list__menu-heading">All dimensions</div>
         <div class="rubric-list__dimension-list">
           @for (dimension of dimensions; track dimension) { <span class="rubric-list__dimension">{{ dimensionLabel(dimension) }}</span> }
@@ -90,7 +90,7 @@
       </div>
       <div class="rubric-list__actions">
         <app-search-popover [(query)]="search" (queryChange)="searchChanged()" [matchCount]="total" noun="rubric"
-          label="Search rubrics" placeholder="Search by id, title or owner"></app-search-popover>
+          label="Search rubrics" placeholder="Search by id or owner"></app-search-popover>
         <app-column-picker [columns]="listColumns" [fixed]="[fixedLabel('rubricTitle', 'Rubric'), fixedLabel('actions', 'Actions')]" [defaults]="defaultColumns"
           [(shown)]="shownColumns"></app-column-picker>
         <button type="button" class="rubric-v2-button rubric-v2-button--primary rubric-list__new" (click)="newRubricOpen = true">+ New rubric</button>

@@ -563,9 +563,9 @@ public class ReadyForValidationConsumer extends AbstractAsyncConsumer<ReadyForVa
     }
     /**
      * Determines the ValidationComplete validity gate. On the bridge path, the rubric status is used:
-     * ACCEPTABLE, ACCEPTABLE_WITH_WARNINGS, and INCONCLUSIVE pass; UNACCEPTABLE fails. This also avoids
-     * the legacy behavior where uncategorized findings could pass. Otherwise, validity uses the legacy
-     * category rollup.
+     * ACCEPTABLE, ACCEPTABLE_WITH_INFORMATION, ACCEPTABLE_WITH_WARNINGS, and INCONCLUSIVE pass; UNACCEPTABLE
+     * fails. This also avoids the legacy behavior where uncategorized findings could pass. Otherwise, validity
+     * uses the legacy category rollup.
      */
     boolean checkIsValid(List<Result> results, RubricResultStatus status) {
         if (bridgeEnabled && status != null) {

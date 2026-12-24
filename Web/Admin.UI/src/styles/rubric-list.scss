@@ -1,3 +1,5 @@
+@use '@angular/material' as mat;
+
 // The V2 rubric list (rubrics-v2) and its "New rubric" panel, from the "Rubric Governance" V2 mockup.
 //
 // Loaded once for the whole application, like styles/rubrics.scss, and not as the components' own
@@ -307,6 +309,26 @@ a.rubric-list__row-main {
   background: $panel url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b6e85' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;
 }
 .new-rubric-panel__hint { margin-top: 4px; font-size: 12.5px; color: $ink-mute; }
+// the rubric list under "Rubric to copy" (mat-autocomplete, drawn in the overlay): looks like the filter and ⋯ menus
+.new-rubric-panel__sources.mat-mdc-autocomplete-panel {
+  @include mat.autocomplete-overrides((
+    background-color: $panel,
+    container-shape: 12px,
+    container-elevation-shadow: $shadow-lg,
+  ));
+  @include mat.option-overrides((
+    label-text-font: $font,
+    label-text-size: 15px,
+    label-text-weight: 500,
+    label-text-color: $ink,
+    hover-state-layer-color: $tint,
+    focus-state-layer-color: $tint,
+    selected-state-layer-color: $primary-soft,
+    selected-state-label-text-color: $primary-dark,
+  ));
+  margin-top: 6px; padding: 6px; border: 1px solid $line;
+  .mat-mdc-option { min-height: 38px; padding: 0 10px; border-radius: 8px; }
+}
 
 // ---- new rubric panel: import file (the box is the core text-file-input, which carries its own styles) ----
 .new-rubric-panel__field--import { margin-top: 20px; --text-file-input-height: 280px; }

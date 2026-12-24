@@ -10,7 +10,7 @@
         <input id="new-rubric-copy-search" class="new-rubric-panel__input" type="search" autocomplete="off" [(ngModel)]="copySearch"
           (ngModelChange)="searchSources($event)" [matAutocomplete]="copySourceList" placeholder="Search by rubric id"
           aria-describedby="new-rubric-copy-search-hint">
-        <mat-autocomplete #copySourceList="matAutocomplete">
+        <mat-autocomplete #copySourceList="matAutocomplete" class="new-rubric-panel__sources">
           @for (source of copySources; track source.rubricId) { <mat-option [value]="source.rubricId">{{ source.rubricId }}</mat-option> }
         </mat-autocomplete>
         <div class="new-rubric-panel__hint" id="new-rubric-copy-search-hint" aria-live="polite">
