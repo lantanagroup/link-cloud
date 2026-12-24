@@ -318,6 +318,7 @@ export const VIZ_TONE = {
 
 export const FACILITY_TASK = 'Facility' as const;
 export const SERVER_TASK = 'Server' as const;
+export const ENCOUNTER_TASK = 'Encounter' as const;
 
 // ---- Internals of the shared components in `fields` (class maps, icon sizes, id suffixes). Screens do not use these. ----
 
@@ -361,6 +362,7 @@ export const ICON_NAME = {
   PLUS: 'plus',
   REFRESH: 'refresh',
   SEARCH: 'search',
+  TRASH: 'trash',
   UPLOAD: 'upload',
   USER: 'user'
 } as const satisfies Record<string, IconName>;
@@ -542,6 +544,14 @@ export const OPTION_KEY = 'value' satisfies keyof Option;
 export const OPTION_TEXT = 'label' satisfies keyof Option;
 
 export const PAGER_ICON_SIZE = 16;
+
+/** Pixels from the bottom of an open list at which its next page is asked for. */
+export const SELECT_SCROLL_END_THRESHOLD = 24;
+
+/** A popup list carries a class built from its field's generated id, so its own scroll can be told apart from other lists'. */
+export const SELECT_POPUP_MARKER_PREFIX = 'nhsn-link__ds-select-popup--';
+/** Characters of a generated id that cannot appear in a class name. */
+export const SELECT_POPUP_MARKER_STRIP = /[^a-zA-Z0-9_-]/g;
 
 /** The field each DataTable row carries its stable key in, for the Kendo Grid. */
 export const DATA_TABLE_ROW_KEY = '__nhsnRowKey';
