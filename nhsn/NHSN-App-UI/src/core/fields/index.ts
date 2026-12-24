@@ -25,6 +25,7 @@ export * from './Section';
 export * from './Select';
 export * from './TypeAhead';
 export * from './StepCard';
+export * from './Tabs';
 export * from './TaskRail';
 export * from './TextField';
 export * from './Toast';

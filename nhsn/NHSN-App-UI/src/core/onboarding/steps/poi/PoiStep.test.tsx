@@ -225,8 +225,94 @@ describe('PoiStep', () => {
       await validate(user);
 
       expect(await screen.findByText(/^Read \d{1,2} \w{3}, \d{2}:\d{2}$/)).toBeTruthy();
-      expect(screen.getByText('18 patients across 6 of 6 lists.')).toBeTruthy();
+      expect(screen.getByText('138 patients across 6 of 6 lists.')).toBeTruthy();
       expect(screen.getByRole('button', {name: 'Validate Census Results again'})).toBeTruthy();
+    });
+
+    it('shows the first list with its count and one page of patients, and the other tabs', async () => {
+      const user = userEvent.setup();
+      renderStep(COMPLETE);
+
+      await validate(user);
+
+      expect(await screen.findByRole('tab', {name: 'Admit <24 h 23', selected: true})).toBeTruthy();
+      expect(screen.getAllByRole('tab')).toHaveLength(CENSUS_LIST_KEYS.length);
+      expect(screen.getByRole('heading', {name: FIRST_LABEL, level: 3})).toBeTruthy();
+      expect(screen.getByText('FHIR List ID LIST-1 · 23 patients')).toBeTruthy();
+      expect(await screen.findByRole('columnheader', {name: 'FHIR Patient ID'})).toBeTruthy();
+      expect(screen.getByRole('columnheader', {name: 'Last name'})).toBeTruthy();
+      expect(screen.getByRole('columnheader', {name: 'First name'})).toBeTruthy();
+      expect(screen.getAllByRole('row')).toHaveLength(1 + 10);
+    });
+
+    it('moves to the next page and to another list with its own id', async () => {
+      const user = userEvent.setup();
+      const client = new MockApiClient();
+      const page = vi.spyOn(client, 'getPatientListPage');
+      renderStep(COMPLETE, client);
+      await validate(user);
+      await screen.findByRole('columnheader', {name: 'FHIR Patient ID'});
+
+      await user.click(screen.getByRole('button', {name: 'Page 2'}));
+      await waitFor(() => expect(page).toHaveBeenCalledWith('admit-lt-24', {page: 2, pageSize: 10, search: undefined}));
+
+      await user.click(screen.getByRole('tab', {name: /^Admit 24–48 h/}));
+      expect(await screen.findByText('FHIR List ID LIST-2 · 23 patients')).toBeTruthy();
+      expect(page).toHaveBeenLastCalledWith('admit-24-to-48', {page: 1, pageSize: 10, search: undefined});
+    });
+
+    it('says so for a list with no patients, with no table', async () => {
+      const user = userEvent.setup();
+      const client = new MockApiClient();
+      vi.spyOn(client, 'pullCensus').mockResolvedValue(pulled([0, 1, 1, 1, 1, 1]));
+      vi.spyOn(client, 'getPatientListPage').mockResolvedValue({items: [], page: 1, pageSize: 10, totalCount: 0});
+      renderStep(COMPLETE, client);
+
+      await validate(user);
+
+      expect(await screen.findByText('No patients in this list')).toBeTruthy();
+      expect(screen.queryByRole('columnheader', {name: 'FHIR Patient ID'})).toBeNull();
+    });
+
+    it('says the results may have expired when the patients cannot be loaded', async () => {
+      const user = userEvent.setup();
+      const client = new MockApiClient();
+      vi.spyOn(client, 'getPatientListPage').mockRejectedValue(new Error('424'));
+      renderStep(COMPLETE, client);
+
+      await validate(user);
+
+      expect(await screen.findByText("NHSNLink couldn't load these patients")).toBeTruthy();
+    });
+
+    it('shows no results when a list was not found', async () => {
+      const user = userEvent.setup();
+      const client = new MockApiClient();
+      vi.spyOn(client, 'pullCensus').mockResolvedValue(pulled([1, null, 1, 1, 1, 1], 'admit-24-to-48'));
+      renderStep(COMPLETE, client);
+
+      await validate(user);
+      await screen.findByText("A list wasn't found");
+
+      expect(screen.queryByRole('tablist')).toBeNull();
+    });
+
+    it('hides the results once an id is edited', async () => {
+      const user = userEvent.setup();
+      renderStep(COMPLETE);
+      await validate(user);
+      await screen.findByRole('tablist');
+
+      await user.type(box(FIRST_LABEL), 'X');
+
+      expect(await screen.findByText('Changed since last validation')).toBeTruthy();
+      expect(screen.queryByRole('tablist')).toBeNull();
+    });
+
+    it('shows the results of an earlier pull the BFF still counts as current', () => {
+      renderStep(COMPLETE, new MockApiClient(), {censusPull: {allListsFound: true, pulledOn: '2026-12-11T09:44:00', isCurrent: true}});
+
+      expect(screen.getByRole('tablist', {name: 'Patient lists'})).toBeTruthy();
     });
 
     it('names the list that was not found and marks its box', async () => {

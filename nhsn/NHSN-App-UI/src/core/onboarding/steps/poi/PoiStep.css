@@ -1,3 +1,15 @@
+.nhsn-link .nhsn-link__poi-results-heading {
+  margin: 0;
+  font: 600 var(--fs-body) / 24px var(--nhsn-font);
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link__poi-results-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
 .nhsn-link__poi-groups {
   display: flex;
   flex-direction: column;

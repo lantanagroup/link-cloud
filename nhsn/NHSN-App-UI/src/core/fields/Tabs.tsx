@@ -1,19 +1,28 @@
 import {useId, useRef} from 'react';
 import type {KeyboardEvent, ReactNode} from 'react';
-import type {HelpTab} from '../shared/types';
+import './Tabs.css';
 
-export interface HelpTabsProps {
+export interface TabItem<T extends string> {
+  id: T;
+  /** Already translated. */
+  label: string;
+  /** Shown after the label when known. */
+  count?: number;
+}
+
+export interface TabsProps<T extends string> {
   /** Already translated. Names the tab list. */
   ariaLabel: string;
-  /** Labels already translated. */
-  tabs: Array<{id: HelpTab; label: string}>;
-  activeTab: HelpTab;
-  onTabChange: (tab: HelpTab) => void;
+  tabs: Array<TabItem<T>>;
+  activeTab: T;
+  onTabChange: (tab: T) => void;
+  /** Extra class on the outer element, for a screen that sets the tab list's margins. */
+  className?: string;
   children: ReactNode;
 }
 
-/** The Help panel's tab strip and the panel under it, with arrow, Home and End key navigation. */
-export function HelpTabs({ariaLabel, tabs, activeTab, onTabChange, children}: HelpTabsProps) {
+/** A tab strip with the panel under it, with arrow, Home and End key navigation. */
+export function Tabs<T extends string>({ariaLabel, tabs, activeTab, onTabChange, className, children}: TabsProps<T>) {
   const id = useId();
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const panelId = `${id}-panel`;
@@ -36,8 +45,8 @@ export function HelpTabs({ariaLabel, tabs, activeTab, onTabChange, children}: He
   }
 
   return (
-    <div className="nhsn-link__help-panel">
-      <div role="tablist" aria-label={ariaLabel} className="nhsn-link__help-tablist">
+    <div className={`nhsn-link__ds-tabs${className ? ` ${className}` : ''}`}>
+      <div role="tablist" aria-label={ariaLabel} className="nhsn-link__ds-tablist">
         {tabs.map((tab, index) => {
           const selected = tab.id === activeTab;
           return (
@@ -52,15 +61,21 @@ export function HelpTabs({ariaLabel, tabs, activeTab, onTabChange, children}: He
               aria-selected={selected}
               aria-controls={panelId}
               tabIndex={selected ? 0 : -1}
-              className={`nhsn-link__help-tab${selected ? ' nhsn-link__help-tab--selected' : ''}`}
+              className={`nhsn-link__ds-tab${selected ? ' nhsn-link__ds-tab--selected' : ''}`}
               onClick={() => onTabChange(tab.id)}
               onKeyDown={event => handleKeyDown(event, index)}>
               {tab.label}
+              {tab.count !== undefined && (
+                <>
+                  {' '}
+                  <span className="nhsn-link__ds-tab-count">{tab.count}</span>
+                </>
+              )}
             </button>
           );
         })}
       </div>
-      <div role="tabpanel" id={panelId} aria-labelledby={`${id}-tab-${activeTab}`} className="nhsn-link__help-tabpanel">
+      <div role="tabpanel" id={panelId} aria-labelledby={`${id}-tab-${activeTab}`} className="nhsn-link__ds-tabpanel">
         {children}
       </div>
     </div>

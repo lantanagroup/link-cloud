@@ -1,3 +1,4 @@
+import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Alert, Button, Icon, Section} from '../../../fields';
 import {ALERT_TONE, BUTTON_VARIANT, FIELD_NOTE_ICON_SIZE, ICON_NAME} from '../../../shared/appConstants';
@@ -12,9 +13,10 @@ export interface CensusSectionProps {
   canRun: boolean;
   blockedReason?: string;
   onRun: () => void;
+  children?: ReactNode;
 }
 
-export function CensusSection({outcome, current, running, canRun, blockedReason, onRun}: CensusSectionProps) {
+export function CensusSection({outcome, current, running, canRun, blockedReason, onRun, children}: CensusSectionProps) {
   const {t, i18n} = useTranslation('onboarding');
   const showResult = !running && outcome !== null;
   const found = showResult && current && outcome.allListsFound;
@@ -75,6 +77,7 @@ export function CensusSection({outcome, current, running, canRun, blockedReason,
           </p>
         )}
       </div>
+      {children}
     </Section>
   );
 }

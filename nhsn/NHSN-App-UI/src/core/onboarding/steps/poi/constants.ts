@@ -4,6 +4,10 @@ import {CENSUS_FREQUENCY_MINUTES_RANGE} from '../../tasks/rules';
 
 export const MINUTES_PER_HOUR = 60;
 
+export const POI_RESULTS_PAGE_SIZE = 10;
+
+export const POI_RESULT_COLUMN = {ID: 'id', LAST_NAME: 'lastName', FIRST_NAME: 'firstName'} as const;
+
 export const POI_TASK = 'Poi' as const;
 
 export const POI_STEP = 2;

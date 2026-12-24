@@ -15,6 +15,7 @@ import {isCheckComplete} from '../../tasks/taskCheck';
 import {useTaskForm} from '../../tasks/useTaskForm';
 import {FREQUENCY_MESSAGE_VALUES, frequencyPartPath, listIdPath, listKeysIn, POI_FIELD, POI_LIST_GROUPS, POI_STEP, POI_TASK} from './constants';
 import {poiErrorKey} from './errorMessage';
+import {CensusResults} from './CensusResults';
 import {CensusSection} from './CensusSection';
 import {FrequencyFields} from './FrequencyFields';
 import {initialPullOutcome, outcomeFromResponse, pullKey, type PullOutcome} from './censusPull';
@@ -193,8 +194,11 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
             running={pulling}
             canRun={isCheckComplete(form.check) && settled}
             blockedReason={isCheckComplete(form.check) ? undefined : t('poi.census.hintMissing', {count: issues})}
-            onRun={() => void runPull()}
-          />
+            onRun={() => void runPull()}>
+            {pull?.allListsFound && !pulling && (
+              <CensusResults pulledOn={pull.pulledOn} counts={pull.counts} listIds={form.values.patientListIds ?? {}} />
+            )}
+          </CensusSection>
         </main>
       </div>
       <ExpertsDialog

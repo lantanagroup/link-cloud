@@ -1042,6 +1042,27 @@
       "hours": "Hours",
       "minutes": "Minutes"
     },
+    "results": {
+      "tabsLabel": "Patient lists",
+      "tabs": {
+        "admit-lt-24": "Admit <24 h",
+        "admit-24-to-48": "Admit 24–48 h",
+        "admit-gt-48": "Admit >48 h",
+        "discharge-lt-24": "Discharge <24 h",
+        "discharge-24-to-48": "Discharge 24–48 h",
+        "discharge-gt-48": "Discharge >48 h"
+      },
+      "listLine_one": "FHIR List ID {{id}} · {{count}} patient",
+      "listLine_other": "FHIR List ID {{id}} · {{count}} patients",
+      "listLineNoCount": "FHIR List ID {{id}}",
+      "pagesLabel": "Patients pages",
+      "columns": {"id": "FHIR Patient ID", "lastName": "Last name", "firstName": "First name"},
+      "loading": "Loading patients…",
+      "emptyList": "No patients in this list",
+      "emptyListBody": "The list was located, but it has no patients right now.",
+      "loadFailed": "NHSNLink couldn't load these patients",
+      "loadFailedBody": "The results may have expired. Validate the census again."
+    },
     "census": {
       "title": "Census results",
       "intro": "Read your six lists from your EHR to see who is on each one.",

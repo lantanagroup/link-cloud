@@ -83,6 +83,7 @@ export const QUERY_KEYS = {
   HSLOC_CODES: 'hslocCodes',
   HSLOC_MAPPINGS: 'hslocMappings',
   HSLOC_CODES_PAGE: 'hslocCodesPage',
+  CENSUS_PATIENTS: 'censusPatients',
   ONBOARDING_TASKS: 'onboardingTasks',
   ONBOARDING_TASK: 'onboardingTask',
   REPORT_ACKNOWLEDGEMENT: 'reportAcknowledgement',
