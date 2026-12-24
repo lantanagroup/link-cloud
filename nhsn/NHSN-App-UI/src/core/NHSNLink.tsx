@@ -16,6 +16,8 @@ import {TaskLayout} from './onboarding/taskLayout/TaskLayout';
 import {DashboardStep} from './onboarding/steps/dashboard/DashboardStep';
 import {HslocStep} from './onboarding/steps/hsloc/HslocStep';
 import {EncounterStep} from './onboarding/steps/encounter/EncounterStep';
+import {PoiStep} from './onboarding/steps/poi/PoiStep';
+import {POI_TASK} from './onboarding/steps/poi/constants';
 import {ServerStep} from './onboarding/steps/server/ServerStep';
 import {WelcomeStep} from './onboarding/steps/welcome/WelcomeStep';
 import {TaskFooterProvider} from './onboarding/TaskFooterHost';
@@ -182,6 +184,14 @@ function RouteScreen({user}: {user: UserInfoResponse}) {
         <TaskPage task={ENCOUNTER_TASK}>
           {({task, onSaved}) => (
             <EncounterStep facilityId={user.facilityId ?? ''} task={task} onSaved={onSaved} onMoreInHelp={() => help.open()} />
+          )}
+        </TaskPage>
+      );
+    case ROUTE_ID.POI:
+      return (
+        <TaskPage task={POI_TASK}>
+          {({task, onSaved}) => (
+            <PoiStep facilityId={user.facilityId ?? ''} vendor={user.vendor} task={task} onSaved={onSaved} onMoreInHelp={() => help.open()} />
           )}
         </TaskPage>
       );
