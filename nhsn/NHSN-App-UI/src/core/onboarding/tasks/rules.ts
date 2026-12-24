@@ -12,6 +12,7 @@ export const LAG_DAYS_MAX = 59;
 export const CENSUS_FREQUENCY_MINUTES_RANGE = {min: 5, max: 24 * 60} as const;
 export const FACILITY_NAME_MAX_LENGTH = 100;
 
+const SECURE_SYSTEM_URL = /^https:\/\/\S+$/i;
 const FHIR_ID = /^[A-Za-z0-9.-]{1,64}$/;
 const PULL_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CENSUS_FREQUENCY = /^PT(\d{1,4})H(\d{1,4})M$/;
@@ -24,6 +25,11 @@ const SECONDS_PER_DAY = 24 * 60 * 60;
 // XmlConvert.ToTimeSpan, which the BFF parses with, counts a year as 365 days and a month as 30.
 const DAYS_PER_YEAR = 365;
 const DAYS_PER_MONTH = 30;
+
+/** A code system address: https:// and no spaces. UI-only; the BFF takes any text. */
+export function isSecureSystemUrl(value: string): boolean {
+  return SECURE_SYSTEM_URL.test(value);
+}
 
 export function isFhirId(value: string): boolean {
   return FHIR_ID.test(value);
