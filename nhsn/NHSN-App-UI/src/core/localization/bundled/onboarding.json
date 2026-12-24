@@ -1042,6 +1042,33 @@
       "hours": "Hours",
       "minutes": "Minutes"
     },
+    "review": {
+      "legend": "Are the census results valid?",
+      "hint": "Compare the patients with your EHR's production data. Can't check yourself? Download all results above and share them with someone who can.",
+      "yes": "Yes, results are valid",
+      "yesHint": "The patients match the EHR",
+      "no": "No, results don't match",
+      "noHint": "See possible reasons",
+      "unavailable": "Available once every list is located.",
+      "confirmed": "Census results confirmed valid.",
+      "doneToast": "Census results confirmed valid.",
+      "mismatchTitle": "The results don't match your EHR",
+      "mismatchBody": "Fix the issue and validate again. Your other tasks aren't affected.",
+      "reasons": {
+        "serverUrl": "The FHIR Server URL is not configured correctly.",
+        "fetch": "An issue occurred while fetching the results."
+      },
+      "saveFailed": "NHSNLink couldn't save your answer. Try again."
+    },
+    "footer": {
+      "validate": "Validate the census",
+      "review": "Say whether the results are valid",
+      "complete": "Complete"
+    },
+    "edit": {
+      "validate": "validate the census again and confirm the results",
+      "undone": "Your changes were undone."
+    },
     "results": {
       "tabsLabel": "Patient lists",
       "tabs": {

@@ -225,10 +225,10 @@ export class MockApiClient implements ApiClient {
     return {...saved, allListsFound: true, lists};
   }
 
-  async reviewCensus(_answer: C.CensusReviewAnswer, rowVersion: string | null): Promise<C.TaskSaved> {
+  async reviewCensus(answer: C.CensusReviewAnswer, rowVersion: string | null): Promise<C.TaskSaved> {
     await tick();
     const row = this.requireVersion('Poi', rowVersion);
-    return this.writeTaskRow('Poi', bumped(row));
+    return this.writeTaskRow('Poi', {...bumped(row), status: answer === 'Valid' ? TASK_COMPLETE : TASK_IN_PROGRESS});
   }
 
   async completeOnboardingTask(task: C.ActionCompletedTaskKey): Promise<C.TaskSaved> {

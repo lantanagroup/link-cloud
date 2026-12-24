@@ -17,24 +17,24 @@ vi.mock('../../../routing/RouterProvider', () => ({
   useLeaveGuard: stub.leaveGuard
 }));
 
+const pulled = (counts: Array<number | null>, failedListKey?: CensusPullResponse['failedListKey']): CensusPullResponse => ({
+  rowVersion: 'v2',
+  tasks: [],
+  allListsFound: counts.every(count => count !== null),
+  failedListKey,
+  lists: CENSUS_LIST_KEYS.map((listKey, index) => ({
+    listKey,
+    found: counts[index] !== null,
+    patientCount: counts[index] ?? undefined
+  }))
+});
+
 describe('PoiStep census', () => {
   useCleanPoiStorage();
 
   beforeEach(() => stub.saveBlob.mockClear());
 
   describe('validating the census', () => {
-    const pulled = (counts: Array<number | null>, failedListKey?: CensusPullResponse['failedListKey']): CensusPullResponse => ({
-      rowVersion: 'v2',
-      tasks: [],
-      allListsFound: counts.every(count => count !== null),
-      failedListKey,
-      lists: CENSUS_LIST_KEYS.map((listKey, index) => ({
-        listKey,
-        found: counts[index] !== null,
-        patientCount: counts[index] ?? undefined
-      }))
-    });
-
     const validate = (user: ReturnType<typeof userEvent.setup>, name = 'Validate Census Results') =>
       user.click(screen.getByRole('button', {name}));
 
@@ -281,6 +281,106 @@ describe('PoiStep census', () => {
       renderStep(COMPLETE);
 
       expect(screen.queryByRole('button', {name: 'Download all results'})).toBeNull();
+    });
+  });
+  describe('confirming the results', () => {
+    const PULL = {allListsFound: true, pulledOn: '2026-12-11T09:44:00', isCurrent: true};
+    const radio = (name: string) => screen.getByRole('radio', {name: new RegExp(name)}) as HTMLInputElement;
+
+    const validated = async () => {
+      const user = userEvent.setup();
+      const client = new MockApiClient();
+      renderStep(COMPLETE, client);
+      await user.click(screen.getByRole('button', {name: 'Validate Census Results'}));
+      await screen.findByRole('tablist');
+      return {user, client};
+    };
+
+    it('asks nothing until the lists have been validated', () => {
+      renderStep(COMPLETE);
+
+      expect(screen.queryByRole('radio')).toBeNull();
+    });
+
+    it('holds the question back, and says why, when a list was not found', async () => {
+      const user = userEvent.setup();
+      const client = new MockApiClient();
+      vi.spyOn(client, 'pullCensus').mockResolvedValue(pulled([1, null, 1, 1, 1, 1], 'admit-24-to-48'));
+      renderStep(COMPLETE, client);
+
+      await user.click(screen.getByRole('button', {name: 'Validate Census Results'}));
+
+      expect(await screen.findByText('Available once every list is located.')).toBeTruthy();
+      expect(radio('Yes, results are valid').disabled).toBe(true);
+    });
+
+    it('saves "valid", confirms it and offers Complete in the footer', async () => {
+      const {user, client} = await validated();
+      const review = vi.spyOn(client, 'reviewCensus');
+
+      await user.click(radio('Yes, results are valid'));
+
+      await waitFor(() => expect(review).toHaveBeenCalledWith('Valid', expect.anything()));
+      expect(await screen.findAllByText('Census results confirmed valid.')).not.toHaveLength(0);
+      expect(screen.getAllByText('Complete').length).toBeGreaterThan(1);
+    });
+
+    it('saves "does not match" and lists the possible reasons', async () => {
+      const {user, client} = await validated();
+      const review = vi.spyOn(client, 'reviewCensus');
+
+      await user.click(radio("No, results don't match"));
+
+      await waitFor(() => expect(review).toHaveBeenCalledWith('DoesNotMatch', expect.anything()));
+      expect(await screen.findByText("The results don't match your EHR")).toBeTruthy();
+      expect(screen.getByText('The FHIR Server URL is not configured correctly.')).toBeTruthy();
+      expect(screen.queryByText('Complete')).toBeNull();
+    });
+
+    it('says so when the answer could not be saved', async () => {
+      const {user, client} = await validated();
+      vi.spyOn(client, 'reviewCensus').mockRejectedValue(new Error('down'));
+
+      await user.click(radio('Yes, results are valid'));
+
+      expect(await screen.findByText("NHSNLink couldn't save your answer. Try again.")).toBeTruthy();
+    });
+
+    it('forgets the answer when the lists are validated again', async () => {
+      const {user} = await validated();
+      await user.click(radio('Yes, results are valid'));
+      await screen.findAllByText('Census results confirmed valid.');
+
+      await user.click(screen.getByRole('button', {name: 'Validate Census Results again'}));
+
+      await waitFor(() => expect(radio('Yes, results are valid').checked).toBe(false));
+    });
+
+    it('shows the saved answer after a reload while it is current', () => {
+      renderStep(COMPLETE, new MockApiClient(), {censusPull: PULL, censusReview: {answer: 'Valid', reviewedOn: PULL.pulledOn, isCurrent: true}});
+
+      expect(radio('Yes, results are valid').checked).toBe(true);
+    });
+
+    it('does not show a saved answer the BFF calls out of date', () => {
+      renderStep(COMPLETE, new MockApiClient(), {censusPull: PULL, censusReview: {answer: 'Valid', reviewedOn: PULL.pulledOn, isCurrent: false}});
+
+      expect(radio('Yes, results are valid').checked).toBe(false);
+    });
+
+    it('tells the user they are editing a completed task, and undoes the edit', async () => {
+      const user = userEvent.setup();
+      renderPoi(new MockApiClient(), COMPLETE, {censusPull: PULL, censusReview: {answer: 'Valid', reviewedOn: PULL.pulledOn, isCurrent: true}}, 'Complete');
+      
+      await user.type(box(FIRST_LABEL), 'X');
+
+      expect(await screen.findByText('You’re editing a completed task')).toBeTruthy();
+      expect(screen.getByText('Validate the census')).toBeTruthy();
+
+      await user.click(screen.getByRole('button', {name: 'Undo my changes'}));
+
+      expect(box(FIRST_LABEL).value).toBe('LIST-1');
+      await waitFor(() => expect(screen.queryByText('You’re editing a completed task')).toBeNull());
     });
   });
 });
