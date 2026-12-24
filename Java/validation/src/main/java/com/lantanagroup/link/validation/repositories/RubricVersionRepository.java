@@ -20,7 +20,32 @@ import java.util.Optional;
 
 @Repository
 public interface RubricVersionRepository extends JpaRepository<RubricVersion, Long>,
-        JpaSpecificationExecutor<RubricVersion> {
+        JpaSpecificationExecutor<RubricVersion>, RubricVersionSummaryQueries {
+
+    /**
+     * Every column a version summary shows, which is all but definition_json (up to 256 KB a row, and read only by
+     * the single-version read, the export and the evaluation path). The result is not managed: for reading only.
+     * The summary reads below find live versions only, as the reads further down do: a soft deleted version is hidden.
+     */
+    String SUMMARY_SELECT = "select new com.lantanagroup.link.validation.entities.RubricVersion("
+            + "v.rubricVersionId, v.rubricId, v.semver, v.status, v.publishedAt, v.publishedBy, v.retiredAt, "
+            + "v.retiredBy, v.dryRunCompletedAt, v.dryRunStatus, v.title, v.owner, v.checksum, v.dimensionsJson, "
+            + "v.applicableContextJson, v.scoringPolicyJson, v.createdAt, v.createdBy, v.updatedAt, v.updatedBy) "
+            + "from RubricVersion v ";
+
+    @Query(SUMMARY_SELECT + "where v.rubricId = :rubricId and v.deleted = false")
+    List<RubricVersion> findSummariesByRubricId(@Param("rubricId") String rubricId);
+
+    @Query(SUMMARY_SELECT + "where v.rubricId = :rubricId and v.status = :status and v.deleted = false")
+    List<RubricVersion> findSummariesByRubricIdAndStatus(@Param("rubricId") String rubricId,
+                                                         @Param("status") RubricVersionStatus status);
+
+    @Query(SUMMARY_SELECT + "where v.rubricId in :rubricIds and v.deleted = false")
+    List<RubricVersion> findSummariesByRubricIdIn(@Param("rubricIds") Collection<String> rubricIds);
+
+    @Query(SUMMARY_SELECT + "where v.rubricId in :rubricIds and v.status = :status and v.deleted = false")
+    List<RubricVersion> findSummariesByRubricIdInAndStatus(@Param("rubricIds") Collection<String> rubricIds,
+                                                           @Param("status") RubricVersionStatus status);
 
     // Every read below finds live versions only: a soft deleted version (deleted = true) is hidden from all of them.
     // The exceptions say so.

@@ -38,6 +38,23 @@ class RubricSettingsServiceTest {
     }
 
     @Test
+    @DisplayName("the snapshot is built once: the same settings and ETag on every call, a quoted SHA-256")
+    void snapshotIsBuiltOnce() {
+        when(definitionValidator.getMaxChecks()).thenReturn(150);
+        RubricSettingsService service = new RubricSettingsService(definitionValidator,
+                new ApplicableContextValidator(FhirContext.forR4Cached()), dryRunConfig, 4096,
+                "bare-minimum-requirements", true, false);
+
+        RubricSettingsService.Snapshot first = service.snapshot();
+        RubricSettingsService.Snapshot second = service.snapshot();
+
+        assertThat(second).isSameAs(first);
+        assertThat(first.etag()).matches("\"[0-9a-f]{64}\"");
+        assertThat(first.settings().getMaxChecks()).isEqualTo(150);
+        org.mockito.Mockito.verify(definitionValidator, org.mockito.Mockito.times(1)).getMaxChecks();
+    }
+
+    @Test
     @DisplayName("carries the configured limits and pipeline settings")
     void configuredValues() {
         dryRunConfig.setRequiredForPublish(true);
@@ -187,11 +204,11 @@ class RubricSettingsServiceTest {
         RubricSettingsDto settings = settings();
 
         assertThat(settings.getScoringPolicies()).containsExactly(
-                new ScoringPolicySetting("piqi-dimension-scorecard", true),
-                new ScoringPolicySetting("piqi-check-scorecard", true),
+                new ScoringPolicySetting("piqi-dimension-status", true),
+                new ScoringPolicySetting("piqi-check-status", true),
                 new ScoringPolicySetting("piqi-pass-fail", false),
-                new ScoringPolicySetting("piqi-numeric-check-scorecard", false),
-                new ScoringPolicySetting("piqi-numeric-dimension-scorecard", false));
+                new ScoringPolicySetting("piqi-check-score", false),
+                new ScoringPolicySetting("piqi-dimension-score", false));
         assertThat(settings.getRollups()).containsExactly("worst-of", "best-of", "pass-fail", "majority", "all-must-pass");
         assertThat(settings.getDimensions()).containsExactly(PiqiDimension.values());
         assertThat(settings.getSeverities()).containsExactly(Severity.values());

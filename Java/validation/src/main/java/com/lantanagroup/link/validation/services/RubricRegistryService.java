@@ -103,6 +103,24 @@ public class RubricRegistryService {
     @Transactional
     public RubricVersion registerVersion(RubricVersionPayloadDto payload, String actor,
                                          RubricSavePrecondition precondition) {
+        return register(payload, actor, precondition).version();
+    }
+
+    /**
+     * What a register did: the version as saved, the rubric as the save left it (so the caller need not read it
+     * again), and whether it was created ({@code true}) or an existing
+     * draft was replaced in place ({@code false}). The controller answers 201 for the one and 200 for the other.
+     */
+    public record RegisteredVersion(RubricVersion version, Rubric rubric, boolean created) {
+    }
+
+    /**
+     * {@link #registerVersion(RubricVersionPayloadDto, String, RubricSavePrecondition)}, also saying whether the
+     * version was created or a draft replaced.
+     */
+    @Transactional
+    public RegisteredVersion register(RubricVersionPayloadDto payload, String actor,
+                                      RubricSavePrecondition precondition) {
         definitionValidator.validate(payload);
         // "01.2.3" and "1.2.3" are the same version — normalize before it's ever looked up or stored
         payload.setSemver(Semver.normalize(payload.getSemver()));
@@ -216,7 +234,7 @@ public class RubricRegistryService {
         logger.info("{} rubric {} v{} with {} checks (status=DRAFT)",
                 existing.isPresent() ? "Re-registered (draft replaced)" : "Registered",
                 LogUtils.sanitize(rubric.getRubricId()), LogUtils.sanitize(payload.getSemver()), checks.size());
-        return version;
+        return new RegisteredVersion(version, rubric, existing.isEmpty());
     }
 
     @Transactional
@@ -618,7 +636,8 @@ public class RubricRegistryService {
     public Map<String, List<RubricVersion>> listedVersionsByRubricId(Collection<String> rubricIds,
                                                                      RubricSearch search) {
         if (rubricIds.isEmpty()) return Map.of();
-        return groupNewestFirst(rubricVersionRepository.findAll(
+        // summaries: the search shows no definition, so none is read
+        return groupNewestFirst(rubricVersionRepository.findSummaries(
                 RubricSpecifications.listedVersionsOf(rubricIds, search)));
     }
 
@@ -685,8 +704,14 @@ public class RubricRegistryService {
     }
 
     public Optional<String> latestPublishedSemver(String rubricId) {
-        return rubricVersionRepository.findByRubricIdAndStatusAndDeletedFalse(rubricId, RubricVersionStatus.PUBLISHED)
-                .stream()
+        return latestPublishedSemver(rubricVersionRepository.findSummariesByRubricIdAndStatus(rubricId,
+                RubricVersionStatus.PUBLISHED));
+    }
+
+    /** The highest semver among the PUBLISHED versions in this list, for a caller that has them loaded already. */
+    public static Optional<String> latestPublishedSemver(Collection<RubricVersion> versions) {
+        return versions.stream()
+                .filter(v -> v.getStatus() == RubricVersionStatus.PUBLISHED)
                 .max(Semver.versionComparator())
                 .map(RubricVersion::getSemver);
     }
@@ -698,8 +723,8 @@ public class RubricRegistryService {
                                                                RubricVersionStatus status) {
         if (rubricIds.isEmpty()) return Map.of();
         List<RubricVersion> versions = status != null
-                ? rubricVersionRepository.findByRubricIdInAndStatusAndDeletedFalse(rubricIds, status)
-                : rubricVersionRepository.findByRubricIdInAndDeletedFalse(rubricIds);
+                ? rubricVersionRepository.findSummariesByRubricIdInAndStatus(rubricIds, status)
+                : rubricVersionRepository.findSummariesByRubricIdIn(rubricIds);
         return groupNewestFirst(versions);
     }
 
@@ -714,9 +739,17 @@ public class RubricRegistryService {
         if (!rubricRepository.existsWithLiveVersionById(rubricId)) {
             throw new RubricNotFoundException(rubricId);
         }
+        return versionSummaries(rubricId, status);
+    }
+
+    /**
+     * The versions of a rubric the caller has already found, newest semver first, without their definition JSON
+     * and without checking again that the rubric exists. Optional status filter.
+     */
+    public List<RubricVersion> versionSummaries(String rubricId, RubricVersionStatus status) {
         List<RubricVersion> versions = status != null
-                ? rubricVersionRepository.findByRubricIdAndStatusAndDeletedFalse(rubricId, status)
-                : rubricVersionRepository.findByRubricIdAndDeletedFalse(rubricId);
+                ? rubricVersionRepository.findSummariesByRubricIdAndStatus(rubricId, status)
+                : rubricVersionRepository.findSummariesByRubricId(rubricId);
         return versions.stream().sorted(Semver.versionComparator().reversed()).toList();
     }
 

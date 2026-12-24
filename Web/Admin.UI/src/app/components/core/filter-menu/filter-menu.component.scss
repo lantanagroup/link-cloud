@@ -23,9 +23,7 @@ button:focus-visible { outline: 2px solid #0b5394; outline-offset: 2px; }
 .filter-menu__backdrop { position: fixed; inset: 0; z-index: 40; }
 
 .filter-menu__menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: -6px;
+  position: fixed;
   z-index: 41;
   width: 250px;
   padding: 6px;

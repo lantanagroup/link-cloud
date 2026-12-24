@@ -106,6 +106,46 @@ class RubricManagementRepositoriesJpaTest {
     // ------------------------------------------------------------------
 
     @Test
+    @DisplayName("version summaries carry every column but the definition JSON, from each summary query")
+    void summariesLeaveOutTheDefinition() {
+        persistRubric("piqi.core", "PIQI Core", "qa");
+        RubricVersion saved = entityManager.persistAndFlush(RubricVersion.builder()
+                .rubricId("piqi.core").semver("1.0.0").status(RubricVersionStatus.PUBLISHED).checksum("abc")
+                .definitionJson("{\"id\":\"piqi.core\",\"big\":\"" + "x".repeat(10_000) + "\"}")
+                .dimensionsJson("[\"CONFORMANCE\"]").applicableContextJson("[]").scoringPolicyJson("{}")
+                .title("Version title").owner("Version owner").createdBy("creator").publishedBy("publisher")
+                .build());
+        persistVersion("piqi.core", "1.1.0", RubricVersionStatus.DRAFT);
+        entityManager.clear();
+
+        List<List<RubricVersion>> reads = List.of(
+                versionRepository.findSummariesByRubricId("piqi.core"),
+                versionRepository.findSummariesByRubricIdAndStatus("piqi.core", RubricVersionStatus.PUBLISHED),
+                versionRepository.findSummariesByRubricIdIn(List.of("piqi.core")),
+                versionRepository.findSummariesByRubricIdInAndStatus(List.of("piqi.core"), RubricVersionStatus.PUBLISHED),
+                versionRepository.findSummaries(RubricSpecifications.listedVersionsOf(List.of("piqi.core"),
+                        new RubricSearch(Set.of(RubricVersionStatus.PUBLISHED), null, null, null))));
+        for (List<RubricVersion> read : reads) {
+            RubricVersion v = read.stream().filter(r -> r.getSemver().equals("1.0.0")).findFirst().orElseThrow();
+            assertThat(v.getDefinitionJson()).isNull();
+            assertThat(v.getRubricVersionId()).isEqualTo(saved.getRubricVersionId());
+            assertThat(v.getStatus()).isEqualTo(RubricVersionStatus.PUBLISHED);
+            assertThat(v.getChecksum()).isEqualTo("abc");
+            assertThat(v.getDimensionsJson()).isEqualTo("[\"CONFORMANCE\"]");
+            assertThat(v.getApplicableContextJson()).isEqualTo("[]");
+            assertThat(v.getScoringPolicyJson()).isEqualTo("{}");
+            assertThat(v.getTitle()).isEqualTo("Version title");
+            assertThat(v.getOwner()).isEqualTo("Version owner");
+            assertThat(v.getCreatedBy()).isEqualTo("creator");
+            assertThat(v.getPublishedBy()).isEqualTo("publisher");
+            assertThat(v.getCreatedAt()).isNotNull();
+            assertThat(v.getUpdatedAt()).isNotNull();
+        }
+        assertThat(reads.get(0)).hasSize(2);
+        assertThat(reads.get(1)).hasSize(1);
+    }
+
+    @Test
     @DisplayName("no filters -> every rubric")
     void search_any() {
         persistThreeRubrics();
@@ -234,7 +274,8 @@ class RubricManagementRepositoriesJpaTest {
     }
 
     private List<String> listedSemvers(String rubricId, RubricSearch search) {
-        return versionRepository.findAll(RubricSpecifications.listedVersionsOf(List.of(rubricId), search)).stream()
+        // the projection the search runs, so these tests also prove its subqueries work through it
+        return versionRepository.findSummaries(RubricSpecifications.listedVersionsOf(List.of(rubricId), search)).stream()
                 .map(RubricVersion::getSemver).sorted().toList();
     }
 
@@ -582,6 +623,16 @@ class RubricManagementRepositoriesJpaTest {
         assertThat(versionRepository.findByRubricIdInAndStatusAndDeletedFalse(List.of("piqi.core"),
                 RubricVersionStatus.DRAFT)).extracting(RubricVersion::getSemver).containsExactly("1.2.0");
         assertThat(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.1.0")).isEmpty();
+        assertThat(versionRepository.findSummariesByRubricId("piqi.core"))
+                .extracting(RubricVersion::getSemver).containsExactlyInAnyOrder("1.0.0", "1.2.0");
+        assertThat(versionRepository.findSummariesByRubricIdAndStatus("piqi.core", RubricVersionStatus.DRAFT))
+                .extracting(RubricVersion::getSemver).containsExactly("1.2.0");
+        assertThat(versionRepository.findSummariesByRubricIdIn(List.of("piqi.core")))
+                .extracting(RubricVersion::getSemver).containsExactlyInAnyOrder("1.0.0", "1.2.0");
+        assertThat(versionRepository.findSummariesByRubricIdInAndStatus(List.of("piqi.core"),
+                RubricVersionStatus.DRAFT)).extracting(RubricVersion::getSemver).containsExactly("1.2.0");
+        assertThat(versionRepository.findSummaries(RubricSpecifications.listedVersionsOf(List.of("piqi.core"),
+                RubricSearch.ANY))).extracting(RubricVersion::getSemver).containsExactlyInAnyOrder("1.0.0", "1.2.0");
         assertThat(versionRepository.findKeysByRubricId("piqi.core"))
                 .extracting(k -> k.semver()).containsExactlyInAnyOrder("1.0.0", "1.2.0");
         assertThat(versionRepository.findRefsByRubricIdIn(List.of("piqi.core")))

@@ -162,7 +162,9 @@ $shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
 }
 .rubric-list__chevron { transition: transform .22s cubic-bezier(.2, 0, 0, 1); }
 .rubric-list__expand-spacer { width: 26px; flex: none; }
-.rubric-list__title { font-weight: 500; font-size: 16px; }
+// One line, cut with an ellipsis; the full title is in the tooltip.
+.rubric-list__title-wrap { min-width: 0; }
+.rubric-list__title { font-weight: 500; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rubric-list__meta { margin-top: 2px; }
 .rubric-list__semver {
   display: inline-block; padding: 0 8px; border-radius: 999px; border: 1px solid $tint-line; background: $tint;
@@ -175,14 +177,14 @@ $shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
 .rubric-list__tag { margin-left: 8px; font-size: 12.5px; font-weight: 600; color: $ink-mute; }
 .rubric-list__tag--live { color: #3f7a12; }
 
-.rubric-list__dimensions { position: relative; display: flex; flex-wrap: wrap; gap: 5px; }
+.rubric-list__dimensions { position: relative; display: flex; gap: 5px; }
 .rubric-list__dimension {
   padding: 3px 9px; border: none; border-radius: 6px; background: $primary-soft; color: $primary-dark;
   font-size: 12.5px; font-weight: 500; white-space: nowrap;
 }
 .rubric-list__dimension--more { background: $tint; color: $ink-mute; }
 .rubric-list__dimension-popover {
-  position: absolute; top: calc(100% + 6px); left: 0; z-index: 45; min-width: 220px; padding: 10px; display: flex;
+  position: fixed; z-index: 45; min-width: 220px; padding: 10px; display: flex;
   flex-direction: column; gap: 6px; background: $panel; border: 1px solid $line; border-radius: 8px; box-shadow: $shadow-md;
   .rubric-list__menu-heading { padding: 0; }
 }
@@ -191,18 +193,10 @@ $shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
 .rubric-list__date { font-size: 14px; color: $ink-mute; white-space: nowrap; }
 .rubric-list__none { color: $ink-mute; }
 
-.rubric-list__status {
-  display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 6px; font-size: 13.5px; font-weight: 500; white-space: nowrap;
-  &::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; }
-}
-.rubric-list__status--draft { background: #fff1ea; color: #b4521c; }
-.rubric-list__status--published { background: #eef5e4; color: #3f7a12; }
-.rubric-list__status--retired { background: $bg; color: $ink-mute; }
-
 .rubric-list__row-actions { display: inline-flex; align-items: center; gap: 8px; }
 // Named with the element too, so the link keeps these colours against the application's own link rules.
 a.rubric-list__row-main {
-  height: 36px; min-width: 88px; padding: 0 13px 0 11px; border: 1px solid $line; border-radius: 9px; background: #fff;
+  box-sizing: border-box; height: 36px; min-width: 88px; padding: 0 13px 0 11px; border: 1px solid $line; border-radius: 9px; background: #fff;
   color: $primary-dark; font-size: 14px; font-weight: 700; white-space: nowrap; text-decoration: none;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   &:hover { border-color: $primary; background: #eef3f9; color: $primary; }
@@ -314,35 +308,8 @@ a.rubric-list__row-main {
 }
 .new-rubric-panel__hint { margin-top: 4px; font-size: 12.5px; color: $ink-mute; }
 
-// ---- new rubric panel: import file ----
-.new-rubric-panel__definition {
-  display: block; width: 100%; box-sizing: border-box; min-height: 280px; padding: 12px; resize: vertical;
-  border: 1px solid $line-strong; border-radius: 8px; background: $panel; color: $ink;
-  font-family: $font; font-size: 14px; line-height: 1.55;
-  &:focus { outline: none; border-color: $primary; }
-  &[aria-invalid="true"] { border-color: $error; }
-}
-.new-rubric-panel__definition--drop { border: 1px dashed $primary; background: $tint; }
-.new-rubric-panel__field--import { margin-top: 20px; }
-.new-rubric-panel__import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.new-rubric-panel .new-rubric-panel__upload {
-  height: auto; min-height: 36px; padding: 0 14px; border-radius: 8px; border-color: $primary; background: $panel;
-  color: $primary; font-size: 15px;
-  &:hover { background: #eef3f9; }
-}
-// Hidden but still reachable from its label, which is the button people see.
-.new-rubric-panel__file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.new-rubric-panel__file:focus-visible + .new-rubric-panel__upload { outline: 2px solid $primary; outline-offset: 2px; }
-.new-rubric-panel__or { font-size: 14px; color: $ink-mute; }
-.new-rubric-panel__sample {
-  padding: 0; border: none; background: none; color: $primary; font-family: $font; font-size: 15px; font-weight: 600;
-  text-decoration: underline; text-underline-offset: 3px;
-  &:hover { color: $primary-dark; }
-}
-.new-rubric-panel__clear {
-  margin-left: auto; padding: 4px 2px; border: none; background: none; color: $ink-mute; font-family: $font; font-size: 15px; cursor: pointer;
-  &:hover { color: $error; }
-}
+// ---- new rubric panel: import file (the box is the core text-file-input, which carries its own styles) ----
+.new-rubric-panel__field--import { margin-top: 20px; --text-file-input-height: 280px; }
 
 // ---- history of changes popup (MatDialog) ----
 .cdk-overlay-pane.rubric-history-panel .mat-mdc-dialog-surface { border-radius: 14px; background: $panel; box-shadow: $shadow-lg; }
@@ -372,8 +339,8 @@ a.rubric-list__row-main {
 .rubric-history__day { margin-right: 6px; font-weight: 600; color: $ink; }
 .rubric-history__time { color: $ink-mute; }
 .rubric-history__what { display: flex; align-items: center; gap: 8px; white-space: nowrap; b { font-weight: 700; color: $ink; } }
-.rubric-history .rubric-history__status { padding: 1px 8px; font-size: 11.5px; }
-.rubric-history__status--deleted { background: #f1f1f4; color: #6b6f80; }
+// The shared status pill, smaller to fit the history's rows.
+.rubric-history .rubric-history__status app-status-pill, .rubric-history app-status-pill.rubric-history__status { padding: 1px 8px; font-size: 11.5px; }
 .rubric-history__icon {
   width: 24px; height: 24px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
 }

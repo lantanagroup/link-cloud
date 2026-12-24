@@ -1,7 +1,7 @@
-import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 import { RubricVersionStatus } from '../../../../interfaces/validation/rubric.interface';
+import { DateTimeComponent } from '../../../core/date-time/date-time.component';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { ReadinessItem } from '../state/rubric-editor.store';
 
@@ -13,7 +13,7 @@ import { ReadinessItem } from '../state/rubric-editor.store';
 @Component({
   selector: 'rb-side-rail',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DatePipe],
+  imports: [DateTimeComponent],
   templateUrl: './side-rail.component.html',
   styleUrl: './side-rail.component.scss'
 })

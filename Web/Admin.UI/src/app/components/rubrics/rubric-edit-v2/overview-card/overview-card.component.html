@@ -9,7 +9,7 @@
   <div class="details">
     <div class="detail">
       <label for="ov-id">{{ text.rubricId }}</label>
-      <input id="ov-id" class="input mono" [value]="definition().id" [disabled]="!newRubric()"
+      <input appFullTextTitle id="ov-id" class="input mono" [value]="definition().id" [disabled]="!newRubric()"
              [class.invalid]="issuesOf('id').length" (input)="setText('id', $any($event.target).value)" (blur)="idsLeft.emit()">
       @for (issue of issuesOf('id'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
     </div>
@@ -21,13 +21,13 @@
     </div>
     <div class="detail">
       <label for="ov-title">{{ text.titleField }} @if (!readOnly()) {<span class="optional">{{ text.optional }}</span>}</label>
-      <input id="ov-title" class="input" [attr.maxlength]="titleMax()" [value]="definition().title ?? ''" [placeholder]="readOnly() ? '' : text.titlePlaceholder"
+      <input appFullTextTitle id="ov-title" class="input" [attr.maxlength]="titleMax()" [value]="definition().title ?? ''" [placeholder]="readOnly() ? '' : text.titlePlaceholder"
              [disabled]="readOnly()" [class.invalid]="issuesOf('title').length" (input)="setText('title', $any($event.target).value)">
       @for (issue of issuesOf('title'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
     </div>
     <div class="detail">
       <label for="ov-owner">{{ text.owner }} @if (!readOnly()) {<span class="optional">{{ text.optional }}</span>}</label>
-      <input id="ov-owner" class="input" [attr.maxlength]="ownerMax()" [value]="definition().owner ?? ''" [placeholder]="readOnly() ? '' : text.ownerPlaceholder"
+      <input appFullTextTitle id="ov-owner" class="input" [attr.maxlength]="ownerMax()" [value]="definition().owner ?? ''" [placeholder]="readOnly() ? '' : text.ownerPlaceholder"
              [disabled]="readOnly()" [class.invalid]="issuesOf('owner').length" (input)="setText('owner', $any($event.target).value)">
       @for (issue of issuesOf('owner'); track issue.message) { <p class="issue">{{ issue.message }}</p> }
     </div>
@@ -35,7 +35,7 @@
 
   <div class="facts">
     <div class="fact">
-      <span class="fact-label" id="dims-label">{{ text.dimensions }} <span class="req" aria-hidden="true">*</span><span class="visually-hidden">{{ text.required }}</span>:</span>
+      <span class="fact-label" id="dims-label">{{ text.dimensions }} <span class="req" aria-hidden="true">*</span><span class="cdk-visually-hidden">{{ text.required }}</span>:</span>
       <div>
         @if (readOnly()) {
           @if (selectedDimensions().length) {
@@ -107,11 +107,11 @@
       <span class="fact-label" id="scored-label">{{ text.scoredBy }}:</span>
       <div>
         <div class="scoring">
-          <app-pill-select [options]="scoringOptions()" [value]="policy().type" [ariaLabel]="text.scoredBy" [disabled]="readOnly()"
+          <app-select appearance="pill" [options]="scoringOptions()" [value]="policy().type" [ariaLabel]="text.scoredBy" [disabled]="readOnly()"
                            (valueChange)="setScoringType($event)" />
           @if (showRollup()) {
             <span class="join">{{ text.combinedUsing }}</span>
-            <app-pill-select [options]="rollupOptions()" [value]="policy().rollup" [ariaLabel]="text.combinedUsing" [disabled]="readOnly()"
+            <app-select appearance="pill" [options]="rollupOptions()" [value]="policy().rollup" [ariaLabel]="text.combinedUsing" [disabled]="readOnly()"
                              (valueChange)="setRollup($event)" />
           }
         </div>

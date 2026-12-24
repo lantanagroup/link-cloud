@@ -36,7 +36,7 @@ describe('CheckEditorComponent', () => {
   function choose(selector: string, label: string): void {
     (el().querySelector(selector) as HTMLButtonElement).click();
     fixture.detectChanges();
-    const items = Array.from(document.querySelectorAll('.app-select-panel [mat-menu-item]')) as HTMLButtonElement[];
+    const items = Array.from(document.querySelectorAll('.cdk-overlay-container [role=option]')) as HTMLElement[];
     // an option shows its name, and under it the service's description when there is one
     items.find(item => item.querySelector('.option-label')?.textContent?.trim() === label)!.click();
     fixture.detectChanges();
@@ -49,7 +49,7 @@ describe('CheckEditorComponent', () => {
     ] } });
     (el().querySelector('#t-type') as HTMLButtonElement).click();
     fixture.detectChanges();
-    const items = Array.from(document.querySelectorAll('.app-select-panel [mat-menu-item]'));
+    const items = Array.from(document.querySelectorAll('.cdk-overlay-container [role=option]'));
     expect(items.map(item => item.querySelector('.option-label')?.textContent?.trim())).toEqual(['FHIRPath', 'Value set']);
     expect(items[1].querySelector('small')?.textContent?.trim()).toBe('Checks that a code is in a value set.');
   });

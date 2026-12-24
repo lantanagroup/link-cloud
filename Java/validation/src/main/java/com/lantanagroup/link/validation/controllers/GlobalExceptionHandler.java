@@ -6,6 +6,7 @@ import com.lantanagroup.link.shared.utils.LogUtils;
 import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionException;
 import com.lantanagroup.link.validation.exceptions.InvalidRubricRequestException;
 import com.lantanagroup.link.validation.exceptions.PayloadParseException;
+import com.lantanagroup.link.validation.exceptions.RubricCheckTestBusyException;
 import com.lantanagroup.link.validation.exceptions.RubricDryRunRequiredException;
 import com.lantanagroup.link.validation.exceptions.RubricInUseException;
 import com.lantanagroup.link.validation.exceptions.RubricLifecycleException;
@@ -83,6 +84,12 @@ public class GlobalExceptionHandler extends ApiExceptionHandler {
     @ExceptionHandler(RubricSampleUnavailableException.class)
     public ResponseEntity<Object> handleSampleUnavailable(RubricSampleUnavailableException ex) {
         logger.warn("The rubric sample was asked for and is not available: {}", LogUtils.sanitize(ex.getMessage()));
+        return ApiProblems.response(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), null);
+    }
+
+    @ExceptionHandler(RubricCheckTestBusyException.class)
+    public ResponseEntity<Object> handleCheckTestBusy(RubricCheckTestBusyException ex) {
+        logger.warn("A test of checks was refused: {}", LogUtils.sanitize(ex.getMessage()));
         return ApiProblems.response(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage(), null);
     }
 

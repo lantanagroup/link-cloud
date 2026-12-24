@@ -1,0 +1,55 @@
+// Colours, font and height come from custom properties, so a page can match its own look without reaching in;
+// the fallbacks are the V2 rubric mockup's.
+:host {
+  --_accent: var(--text-file-input-accent, #0b5394);
+  --_accent-hover: var(--text-file-input-accent-hover, #064173);
+  --_accent-soft: var(--text-file-input-accent-soft, #eef3f9);
+  --_ink: var(--text-file-input-ink, #0d0d12);
+  --_ink-soft: var(--text-file-input-ink-soft, #2a2c3a);
+  --_ink-mute: var(--text-file-input-ink-mute, #6b6e85);
+  --_line: var(--text-file-input-line, #c9cad6);
+  --_tint: var(--text-file-input-tint, #f0f0f7);
+  --_error: var(--text-file-input-error, #b8566a);
+  --_font: var(--text-file-input-font, Figtree, -apple-system, "Segoe UI", sans-serif);
+  display: block;
+  font-family: var(--_font);
+}
+
+.label { display: block; margin-bottom: 5px; font-size: 13.5px; font-weight: 600; color: var(--_ink-soft); }
+
+.box {
+  display: block; box-sizing: border-box; width: 100%; min-height: var(--text-file-input-height, 240px); padding: 12px; resize: vertical;
+  border: 1px solid var(--_line); border-radius: 8px; background: #fff; color: var(--_ink);
+  font-family: var(--_font); font-size: 14px; line-height: 1.55;
+  &:focus { outline: none; border-color: var(--_accent); }
+  &[aria-invalid="true"] { border-color: var(--_error); }
+  &.drag-over { border: 1px dashed var(--_accent); background: var(--_tint); }
+}
+
+.error { margin: 4px 0 0; font-size: 12.5px; font-weight: 600; color: var(--_error); }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+
+button {
+  font-family: var(--_font); font-size: 15px; cursor: pointer;
+  &:focus-visible { outline: 2px solid var(--_accent); outline-offset: 2px; }
+}
+
+.upload {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px;
+  border: 1px solid var(--_accent); border-radius: 8px; background: #fff; color: var(--_accent); font-weight: 600;
+  &:hover { background: var(--_accent-soft); }
+}
+
+.or { font-size: 14px; color: var(--_ink-mute); }
+
+.sample {
+  padding: 0; border: 0; background: none; color: var(--_accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px;
+  &:hover { color: var(--_accent-hover); }
+}
+
+.clear {
+  margin-left: auto; padding: 4px 2px; border: 0; background: none; color: var(--_ink-mute);
+  &:hover:not(:disabled) { color: var(--_error); }
+  &:disabled { opacity: .5; cursor: default; }
+}

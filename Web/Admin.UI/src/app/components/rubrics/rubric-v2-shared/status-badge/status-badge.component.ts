@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { booleanAttribute, ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 
 import { RubricVersionStatus } from '../../../../interfaces/validation/rubric.interface';
 import { StatusPillComponent, StatusPillTone } from '../../../core/status-pill/status-pill.component';
@@ -26,9 +26,14 @@ export class StatusBadgeComponent {
   readonly status = input.required<RubricVersionStatus>();
   /** When the version was published, if ever; decides "was published" or "was draft" for a retired one. */
   readonly publishedAt = input<string | undefined>();
+  /** What a retired version was retired from, for callers that know that instead of publishedAt. */
+  readonly retiredFrom = input<RubricVersionStatus | undefined>();
+  /** Only the status, never what a retired version was: for the rubric list. */
+  readonly brief = input(false, { transform: booleanAttribute });
 
   protected readonly tone = computed(() => TONES[this.status()]);
   protected readonly label = computed(() => statusLabel(this.status()));
-  protected readonly detail = computed(() => this.status() !== 'RETIRED' ? undefined
-    : this.publishedAt() ? RUBRIC_V2_TEXT.status.wasPublished : RUBRIC_V2_TEXT.status.wasDraft);
+  protected readonly detail = computed(() => this.brief() || this.status() !== 'RETIRED' ? undefined
+    : (this.retiredFrom() ? this.retiredFrom() === 'PUBLISHED' : !!this.publishedAt())
+      ? RUBRIC_V2_TEXT.status.wasPublished : RUBRIC_V2_TEXT.status.wasDraft);
 }

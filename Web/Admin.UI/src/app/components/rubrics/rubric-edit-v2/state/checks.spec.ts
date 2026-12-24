@@ -1,5 +1,5 @@
 import { IRubricCheck, IRubricDefinition } from '../../../../interfaces/validation/rubric.interface';
-import { checkChanged, checkProblems, checkTypes, duplicateCheck, startCheck, weightProblem, withCheckType } from './checks';
+import { checkChanged, checkProblems, checkTypes, duplicateCheck, matchModes, startCheck, weightProblem, withCheckType } from './checks';
 
 describe('check helpers', () => {
   const expression = (id: string): IRubricCheck =>
@@ -14,6 +14,19 @@ describe('check helpers', () => {
     expect(checkTypes(null)).toContain('TERMINOLOGY');
     const settings = { checkTypes: [{ type: 'VALUESET', supported: true }, { type: 'FHIRPATH', supported: true }, { type: 'CUSTOM', supported: false }] } as never;
     expect(checkTypes(settings)).toEqual(['FHIRPATH', 'VALUESET']);
+  });
+
+  it('offers custom checks last, once the service has a plug-in loaded', () => {
+    const settings = { checkTypes: [{ type: 'CUSTOM', supported: true }, { type: 'FHIRPATH', supported: true }] } as never;
+    expect(checkTypes(settings)).toEqual(['FHIRPATH', 'CUSTOM']);
+    expect(checkTypes(null)).not.toContain('CUSTOM');
+    expect(withCheckType(expression('x'), 'CUSTOM', ['CONFORMANCE'], settings).parameters).toEqual({ customCheckId: '', path: '' });
+  });
+
+  it('offers the match modes the service lists, ANY first, and keeps one it has no words for', () => {
+    expect(matchModes(null)).toEqual(['ANY', 'ALL']);
+    expect(matchModes({ matchModes: ['ALL', 'ANY'] } as never)).toEqual(['ANY', 'ALL']);
+    expect(matchModes({ matchModes: ['ALL', 'NONE'] } as never)).toEqual(['ALL', 'NONE']);
   });
 
   it('starts a check with a type whose dimension the rubric scores', () => {

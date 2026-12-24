@@ -74,10 +74,10 @@ describe('OverviewCardComponent', () => {
 
   it('shows "combined using" for a scorecard only', () => {
     create();
-    expect(el().querySelectorAll('app-pill-select').length).toBe(2);
+    expect(el().querySelectorAll('app-select[appearance=pill]').length).toBe(2);
     fixture.componentRef.setInput('definition', { ...definition, scoringPolicy: { type: 'piqi-pass-fail' } });
     fixture.detectChanges();
-    expect(el().querySelectorAll('app-pill-select').length).toBe(1);
+    expect(el().querySelectorAll('app-select[appearance=pill]').length).toBe(1);
   });
 
   it('shows the numeric settings for a numeric policy', () => {
@@ -95,6 +95,6 @@ describe('OverviewCardComponent', () => {
     expect(el().querySelector('app-multi-select')).toBeNull();
     expect(el().querySelector('.tag-off')).toBeNull();
     expect(el().querySelectorAll('.tag-x').length).toBe(0);
-    expect((el().querySelector('app-pill-select button') as HTMLButtonElement).disabled).toBeTrue();
+    expect((el().querySelector('app-select[appearance=pill] button') as HTMLButtonElement).disabled).toBeTrue();
   });
 });

@@ -496,7 +496,7 @@ public class ReadyForValidationConsumerTest {
         // Wire a real CategorizationService backed by the shipped categories.json so this exercises the
         // actual message -> inactive_code category -> persistence path for an inactive-code finding.
         CategoryRepository categoryRepository = mock(CategoryRepository.class);
-        when(categoryRepository.findAll()).thenReturn(CategoryFixtures.loadShippedCategories());
+        when(categoryRepository.findAllWithRules()).thenReturn(CategoryFixtures.loadShippedCategories());
         CategorizationService realCategorizationService = new CategorizationService(
                 new ObjectMapper(), categoryRepository, mock(CategoryRuleRepository.class), resultRepository);
 

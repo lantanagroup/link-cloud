@@ -5,6 +5,7 @@ import {
   cleanDefinition,
   cloneDefinition,
   compareVersions,
+  customChecksSupported,
   findIssues,
   issuesFor,
   issuesForCheck,
@@ -39,6 +40,38 @@ const fields = (d: IRubricDefinition, settings?: IRubricSettings | null) =>
   findIssues(d, settings).map(issue => `${issue.checkIndex ?? ''}|${issue.field}`);
 
 describe('rubric draft', () => {
+  describe('custom checks', () => {
+    const pluginsLoaded = { checkTypes: [{ type: 'CUSTOM', supported: true, parameters: ['customCheckId', 'className', 'path', 'min', 'max', 'code', 'failureMessage'] }] } as never;
+    const custom = (parameters: Record<string, unknown>) => check({ id: 'range', type: 'CUSTOM', dimension: 'CONFORMANCE', parameters });
+    const messages = (parameters: Record<string, unknown>) =>
+      findIssues(definition({ checks: [custom(parameters)] }), pluginsLoaded, { customChecks: true }).map(issue => `${issue.field}|${issue.message}`);
+
+    it('can be edited only by a form that asks to, while the service lists CUSTOM as supported', () => {
+      expect(customChecksSupported(null)).toBeFalse();
+      expect(customChecksSupported({ checkTypes: [{ type: 'CUSTOM', supported: false }] } as never)).toBeFalse();
+      expect(customChecksSupported(pluginsLoaded)).toBeTrue();
+      expect(readOnlyReason(custom({}))).toBe('Custom checks cannot be edited here.');
+      expect(readOnlyReason(custom({}), true)).toBeNull();
+    });
+
+    it('are left to the service when the form does not edit them, as V1 does', () => {
+      expect(findIssues(definition({ checks: [custom({})] }), pluginsLoaded)).toEqual([]);
+    });
+
+    it('need a plug-in id, numbers for the range, and the range the right way round', () => {
+      expect(messages({ customCheckId: '' })).toEqual(['parameters.customCheckId|Plug-in id is required']);
+      expect(messages({ customCheckId: 'numeric-range', path: 'Observation.value', min: 10, max: 5 }))
+        .toEqual(['parameters.max|Maximum can\'t be less than minimum']);
+      expect(messages({ customCheckId: 'numeric-range', min: Number.NaN })).toEqual(['parameters.min|Must be a number']);
+      expect(messages({ customCheckId: 'future-date', path: 'Patient.birthDate' })).toEqual([]);
+    });
+
+    it('are saved with every setting the plug-in reads, trimmed, and without the ones left empty', () => {
+      const saved = cleanDefinition(definition({ checks: [custom({ customCheckId: ' numeric-range ', path: '', min: 0, max: undefined, unit: 'mmHg' })] }));
+      expect(saved.checks[0].parameters).toEqual({ customCheckId: 'numeric-range', min: 0, unit: 'mmHg' });
+    });
+  });
+
   describe('checkKind and readOnlyReason', () => {
     it('tells the kinds of check apart', () => {
       expect(checkKind(check())).toBe('expression');
@@ -385,6 +418,64 @@ describe('rubric draft', () => {
         '0|parameters.checks[1].parameters.valueSet',
         '0|parameters.checks[2].id'
       ]);
+    });
+
+    describe('in the mockup\'s words', () => {
+      const messages = (d: IRubricDefinition, settings?: IRubricSettings | null) => findIssues(d, settings).map(issue => issue.message);
+      const settings = {
+        idMinLength: 4, idMaxLength: 10, matchModes: ['ALL', 'ANY'],
+        checkTypes: [
+          { type: 'VALUESET', dimension: 'TERMINOLOGY', parameters: ['checks', 'matchMode', 'path', 'valueSet', 'system', 'code', 'failureMessage'], supported: true, label: 'Value set' },
+          { type: 'FHIRPATH', dimension: null, parameters: ['expression', 'failureMessage', 'code'], supported: true, label: 'FHIRPath' }
+        ],
+        dimensionDetails: [{ code: 'TERMINOLOGY', label: 'Terminology' }, { code: 'PLAUSIBILITY', label: 'Plausibility' }]
+      } as unknown as IRubricSettings;
+
+      it('says exactly what is wrong with an id', () => {
+        expect(messages(definition({ id: '' }))).toEqual(['Rubric id is required']);
+        expect(messages(definition({ id: 'Has-Caps' }))).toEqual(['Only lowercase letters, numbers, dots and hyphens']);
+        expect(messages(definition({ id: 'sampl-' }))).toEqual(["Can't start or end with a dot or hyphen"]);
+        expect(messages(definition({ id: 'two--hyphens' }))).toEqual(['Use one dot or hyphen between words']);
+        expect(messages(definition({ id: 'ab' }))).toEqual(['Must be 3 to 128 characters']);
+      });
+
+      it('takes the id length limits from the service', () => {
+        expect(messages(definition({ id: 'abc' }), settings)).toEqual(['Must be 4 to 10 characters']);
+        expect(messages(definition({ id: 'abcd' }), settings)).toEqual([]);
+      });
+
+      it('names the first check that already uses an id', () => {
+        expect(messages(definition({ checks: [check(), check()] })))
+          .toEqual(['Check id must be different. "c1" is already used by check #1']);
+      });
+
+      it('names a pinned dimension by the service\'s labels', () => {
+        expect(messages(definition({ checks: [check({ type: 'VALUESET', dimension: 'CONFORMANCE', parameters: { path: 'p', valueSet: 'http://vs' } })] }), settings))
+          .toEqual(['Value set checks always score Terminology']);
+        expect(messages(definition({ checks: [check({ dimension: 'PLAUSIBILITY' })] }), settings))
+          .toEqual(["Plausibility isn't one of this checklist's dimensions"]);
+      });
+
+      it('catches brackets and quotes left open in an expression', () => {
+        const withExpression = (expression: string) => messages(definition({ checks: [check({ parameters: { expression } })] }));
+        expect(withExpression('Patient.name.where(use = \'official\'')).toEqual(['Expression has unbalanced brackets or quotes']);
+        expect(withExpression('Patient.name.where(text = \'it\\\'s (fine\')')).toEqual([]);
+        expect(withExpression('Observation.code.coding[0].exists()')).toEqual([]);
+      });
+
+      it('names the condition a problem is in, and refuses a match mode the service does not know', () => {
+        const combined = definition({ checks: [check({ id: 'combo', type: 'VALUESET', dimension: 'TERMINOLOGY',
+          parameters: { matchMode: 'SOME' as never, checks: [{ id: 'has-text', type: 'FHIRPATH', parameters: {} }] } })] });
+        expect(messages(combined, settings)).toEqual([
+          'Match mode must be ALL or ANY',
+          'Condition 1 (has-text): A FHIRPath expression is required'
+        ]);
+      });
+
+      it('refuses a setting the service does not accept for the type', () => {
+        expect(messages(definition({ checks: [check({ parameters: { expression: 'true', profiles: ['http://p'] } })] }), settings))
+          .toEqual(['Setting "profiles" isn\'t allowed for this check type']);
+      });
     });
 
     it('leaves a check the form cannot edit to the service', () => {

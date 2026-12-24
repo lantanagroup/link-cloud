@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.services.execution.executors;
 
+import java.util.Locale;
 import ca.uhn.fhir.validation.FhirValidator;
 import ca.uhn.fhir.validation.SingleValidationMessage;
 import ca.uhn.fhir.validation.ValidationOptions;
@@ -40,20 +41,25 @@ public class FhirConformanceCheckExecutor implements CheckExecutor {
 
     @Override
     public List<RawFinding> execute(RubricCheck check, ExecutionContext context) {
-        ValidationOptions options = new ValidationOptions();
+        List<String> profiles = new ArrayList<>();
         if (check.getParametersJson() != null) {
             try {
                 JsonNode params = objectMapper.readTree(check.getParametersJson());
-                JsonNode profiles = params.path("profiles");
-                if (profiles.isArray()) {
-                    profiles.forEach(p -> options.addProfile(p.asText()));
+                JsonNode profileNodes = params.path("profiles");
+                if (profileNodes.isArray()) {
+                    profileNodes.forEach(p -> profiles.add(p.asText()));
                 }
             } catch (IOException e) {
                 log.warn("Failed to parse FHIR_CONFORMANCE parameters for check {}: {}", check.getCheckLocalId(), e.getMessage());
             }
         }
 
-        ValidationResult result = fhirValidator.validateWithResult(context.getResource(), options);
+        // HAPI validates the whole bundle, and its output depends only on the bundle and the profile list.
+        // Checks of one evaluation that name the same profiles share one validation instead of each running
+        // their own; checks naming different profiles still validate separately.
+        ValidationResult result = context.memoize(
+                List.copyOf(profiles),
+                () -> validate(context, profiles));
         List<SingleValidationMessage> messages = result.getMessages();
         log.debug("HAPI validation (rubric engine) returned {} messages for check {}", messages.size(), check.getCheckLocalId());
 
@@ -101,6 +107,12 @@ public class FhirConformanceCheckExecutor implements CheckExecutor {
         return findings;
     }
 
+    private ValidationResult validate(ExecutionContext context, List<String> profiles) {
+        ValidationOptions options = new ValidationOptions();
+        profiles.forEach(options::addProfile);
+        return fhirValidator.validateWithResult(context.getResource(), options);
+    }
+
     /**
      * Whether a validation message describes a terminology binding that could not actually be
      * evaluated. A direct resolution/expansion failure always qualifies; a membership failure qualifies
@@ -126,7 +138,7 @@ public class FhirConformanceCheckExecutor implements CheckExecutor {
 
     private static boolean isTerminologyMessage(SingleValidationMessage msg) {
         String messageId = msg.getMessageId();
-        return messageId != null && messageId.toLowerCase().contains("terminology");
+        return messageId != null && messageId.toLowerCase(Locale.ROOT).contains("terminology");
     }
 
     /**

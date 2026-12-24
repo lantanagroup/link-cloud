@@ -186,6 +186,24 @@ class CategoryInitializationJpaTest {
     }
 
     @Test
+    void findAllWithRulesReturnsEachCategoryOnceWithItsRules() throws IOException {
+        categorizationService.initializeCategories();
+        testEntityManager.flush();
+        testEntityManager.clear();
+
+        List<Category> withRules = categoryRepository.findAllWithRules();
+        Set<String> expectedIds = categoryRepository.findAll().stream()
+                .map(Category::getId)
+                .collect(Collectors.toSet());
+
+        assertEquals(expectedIds.size(), withRules.size(), "distinct must collapse the join rows");
+        assertEquals(expectedIds, withRules.stream().map(Category::getId).collect(Collectors.toSet()));
+        for (Category category : withRules) {
+            assertNotNull(category.getLatestRule(), "no rule loaded for category: " + category.getId());
+        }
+    }
+
+    @Test
     void reimportUpdatesFieldsOnAnAlreadyPersistedCategory() {
         String id = "unknown_code_system";
         CategorySnapshot original = snapshot(id, "Original title", "Original guidance", CategorySeverity.WARNING);

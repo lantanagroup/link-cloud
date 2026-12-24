@@ -6,6 +6,7 @@ import {
   IRubricDetail,
   IRubricIdSemverCheck,
   IRubricSettings,
+  IRubricValidationResult,
   IRubricVersionDetail,
   IRubricVersionSummary,
   RubricDefinitionFormat
@@ -35,6 +36,11 @@ export class HttpRubricEditorApi implements RubricEditorApi {
     return this.rubrics.exportDefinition(rubricId, semver, format);
   }
 
+  readDefinition(text: string, format: RubricDefinitionFormat): Observable<IRubricValidationResult> {
+    // $validate reads YAML or JSON and saves nothing; the browser needs no YAML reader of its own
+    return this.rubrics.validateText(text, format);
+  }
+
   saveDraft(definition: IRubricDefinition, expectedChecksum: string | null, mustNotExist = false): Observable<IRubricVersionSummary> {
     return this.rubrics.saveDraft(definition, { ...(expectedChecksum ? { expectedChecksum } : {}), mustNotExist });
   }
@@ -45,5 +51,13 @@ export class HttpRubricEditorApi implements RubricEditorApi {
 
   publish(rubricId: string, semver: string): Observable<IRubricVersionSummary> {
     return this.rubrics.publish(rubricId, semver);
+  }
+
+  retire(rubricId: string, semver: string): Observable<IRubricVersionSummary> {
+    return this.rubrics.retire(rubricId, semver);
+  }
+
+  deleteDraft(rubricId: string, semver: string, expectedChecksum: string | null): Observable<void> {
+    return this.rubrics.deleteDraft(rubricId, semver, expectedChecksum ?? undefined);
   }
 }

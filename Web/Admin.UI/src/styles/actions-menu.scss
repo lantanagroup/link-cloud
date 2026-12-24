@@ -41,6 +41,13 @@
   .mat-mdc-menu-item { min-height: 0; padding-top: 9px; padding-bottom: 9px; border-radius: 8px; }
   .mat-divider { margin-left: 4px; margin-right: 4px; }
 
+  .menu-icon { flex: none; margin-right: 10px; vertical-align: -3px; color: #6b6e85; }
+  .mat-mdc-menu-item:hover .menu-icon, .mat-mdc-menu-item:focus-visible .menu-icon { color: #0b5394; }
+
+  // The main thing to do from here, in the brand colour.
+  .primary { @include mat.menu-overrides((item-label-text-color: #064173)); .menu-icon { color: #0b5394; } }
+  .danger .menu-icon, .danger:hover .menu-icon { color: #b8566a; }
+
   // Retire and Delete: the muted red, with a faint red hover.
   .danger {
     @include mat.menu-overrides((

@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.services.scoring;
 
+import com.lantanagroup.link.shared.utils.LogUtils;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.enums.ScoringPolicyType;
@@ -7,6 +8,8 @@ import com.lantanagroup.link.validation.models.ScoreBreakdownEntryDto;
 import com.lantanagroup.link.validation.models.ScoreCardDto;
 import com.lantanagroup.link.validation.models.ScoringPolicyDto;
 import com.lantanagroup.link.validation.services.execution.CheckExecutionResult;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -18,7 +21,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Scores the numeric policy types (piqi-numeric-check-scorecard, piqi-numeric-dimension-scorecard) from the
+ * Scores the numeric policy types (piqi-check-score, piqi-dimension-score) from the
  * check statuses that are already computed. It doesn't change findings or statuses.
  *
  * <pre>
@@ -30,6 +33,7 @@ import java.util.Map;
  * (check-execution-error). The other policy types still count those as UNACCEPTABLE.
  */
 public class NumericScoreAggregator {
+    private static final Logger logger = LoggerFactory.getLogger(NumericScoreAggregator.class);
 
     public static final BigDecimal DEFAULT_ACCEPTABLE = BigDecimal.valueOf(90);
     public static final BigDecimal DEFAULT_ACCEPTABLE_WITH_WARNINGS = BigDecimal.valueOf(70);
@@ -89,12 +93,16 @@ public class NumericScoreAggregator {
     }
 
     private void groupByDimension(List<Scored> scored, ScoreCardDto.ScoreCardDtoBuilder card) {
-        // only dimensions that have an enabled check, same as piqi-dimension-scorecard
+        // only dimensions that have an enabled check, same as piqi-dimension-status
         Map<PiqiDimension, RubricResultStatus> byDimension = new EnumMap<>(PiqiDimension.class);
         Map<PiqiDimension, Integer> weightByDimension = new EnumMap<>(PiqiDimension.class);
         Map<PiqiDimension, BigDecimal> earnedByDimension = new EnumMap<>(PiqiDimension.class);
         for (Scored s : scored) {
             if (s.dimension() == null) {
+                // RubricDefinitionValidator refuses a check without a dimension, so only a row saved around it gets
+                // here. It still counts toward the total but has no breakdown row: say so instead of hiding it.
+                logger.warn("Check {} has no dimension; it counts toward the total score but appears in no "
+                        + "dimension breakdown", LogUtils.sanitize(s.checkId()));
                 continue;
             }
             byDimension.merge(s.dimension(), s.status(), NumericScoreAggregator::worse);

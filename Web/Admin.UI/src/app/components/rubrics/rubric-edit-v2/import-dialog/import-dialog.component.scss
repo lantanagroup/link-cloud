@@ -1,0 +1,11 @@
+@use '../../rubric-v2-shared/tokens' as t;
+
+.problems {
+  margin: 14px 0 0; padding: 14px 16px; border: 1px solid t.$danger-line; border-radius: t.$radius-md; background: t.$danger-soft; font-size: 14px;
+  b { color: t.$danger-ink; }
+  ul { margin: 8px 0 0; padding: 0; list-style: none; }
+  li { margin: 4px 0; overflow-wrap: anywhere; }
+  .where { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: t.$ink-mute; }
+  .note { margin: 6px 0 0; color: t.$ink-mute; }
+}
+.actions { margin-top: 18px; }

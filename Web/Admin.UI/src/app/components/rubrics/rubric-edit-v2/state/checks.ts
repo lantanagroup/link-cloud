@@ -7,7 +7,10 @@ import {
   RubricDimension,
   RubricSeverity
 } from '../../../../interfaces/validation/rubric.interface';
-import { checkKind, DEFAULT_SEVERITIES, findIssues, FORM_CHECK_TYPES, issuesForCheck, requiredDimension, RubricIssue } from '../../rubric-draft';
+import {
+  checkKind, customChecksSupported, DEFAULT_SEVERITIES, findIssues, FORM_CHECK_TYPES, issuesForCheck, IssueOptions, requiredDimension,
+  RubricIssue
+} from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { isNumericScoring } from './scoring';
 
@@ -18,10 +21,33 @@ import { isNumericScoring } from './scoring';
 export const DEFAULT_MAX_DEPTH = 5;
 const MAX_DUPLICATE_SUFFIX = 99;
 
-/** The check types to offer: those the service says it can run, in the form's order. */
+/**
+ * The check types to offer: those the service says it can run, in the form's order. CUSTOM comes last, and only
+ * while the service lists it as supported (it does once a plug-in is loaded); without settings it is not offered.
+ */
 export function checkTypes(settings: IRubricSettings | null | undefined): RubricCheckType[] {
   const supported = settings?.checkTypes?.filter(type => type.supported).map(type => type.type);
-  return supported?.length ? FORM_CHECK_TYPES.filter(type => supported.includes(type)) : FORM_CHECK_TYPES;
+  if (!supported?.length) {
+    return FORM_CHECK_TYPES;
+  }
+  const offered = FORM_CHECK_TYPES.filter(type => supported.includes(type));
+  return customChecksSupported(settings) ? [...offered, 'CUSTOM'] : offered;
+}
+
+/** What V2 asks of findIssues: it has fields for custom checks, so it judges them while the service can run one. */
+export function issueOptions(settings: IRubricSettings | null | undefined): IssueOptions {
+  return { customChecks: customChecksSupported(settings) };
+}
+
+const DEFAULT_MATCH_MODES = ['ANY', 'ALL'];
+
+/**
+ * How a value-set check may combine its conditions: the service's list, ANY first as in the mockup (it is also
+ * what the service assumes when a check names none). A mode the form has no words for is still offered.
+ */
+export function matchModes(settings: IRubricSettings | null | undefined): string[] {
+  const listed = settings?.matchModes?.length ? settings.matchModes : DEFAULT_MATCH_MODES;
+  return [...DEFAULT_MATCH_MODES.filter(mode => listed.includes(mode)), ...listed.filter(mode => !DEFAULT_MATCH_MODES.includes(mode))];
 }
 
 export function severities(settings: IRubricSettings | null | undefined): RubricSeverity[] {
@@ -39,6 +65,8 @@ export function defaultParameters(type: RubricCheckType): IRubricCheckParameters
       return { profiles: [] };
     case 'terminology':
       return { validateCodings: false };
+    case 'custom':
+      return { customCheckId: '', path: '' };
     default:
       return {};
   }
@@ -94,7 +122,7 @@ export function isDuplicateId(problem: RubricIssue): boolean {
 export function checkProblems(draft: IRubricCheck, index: number, definition: IRubricDefinition, settings: IRubricSettings | null | undefined): RubricIssue[] {
   const checks = [...definition.checks];
   checks.splice(index, index < checks.length ? 1 : 0, draft);
-  const problems = issuesForCheck(findIssues({ ...definition, checks }, settings), index).filter(issue => !isDuplicateId(issue));
+  const problems = issuesForCheck(findIssues({ ...definition, checks }, settings, issueOptions(settings)), index).filter(issue => !isDuplicateId(issue));
   const id = draft.id.trim();
   if (id && checks.some((other, at) => at !== index && other.id.trim() === id)) {
     problems.push({ path: `checks[${id}]`, message: `${DUPLICATE_ID_TEXT} "${id}".`, field: 'id', checkIndex: index });

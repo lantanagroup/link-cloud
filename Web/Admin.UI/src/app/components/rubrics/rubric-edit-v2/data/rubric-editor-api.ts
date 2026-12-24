@@ -6,6 +6,7 @@ import {
   IRubricDetail,
   IRubricIdSemverCheck,
   IRubricSettings,
+  IRubricValidationResult,
   IRubricVersionDetail,
   IRubricVersionSummary,
   RubricDefinitionFormat
@@ -29,6 +30,11 @@ export interface RubricEditorApi {
   /** The version's definition as a file, for Export and Copy to clipboard. */
   exportDefinition(rubricId: string, semver: string, format: RubricDefinitionFormat): Observable<string>;
   /**
+   * Reads a pasted or uploaded definition (YAML or JSON) without saving anything, for Import into draft. The answer
+   * carries the definition whenever the text could be read, valid or not, and the service's problems with it.
+   */
+  readDefinition(text: string, format: RubricDefinitionFormat): Observable<IRubricValidationResult>;
+  /**
    * Saves a draft in place. Given the checksum of the draft as it was read, a draft saved by someone else since
    * then is kept, and this fails with status 412; without it (Save mine anyway) the draft is replaced whatever it
    * holds. 400 with `errors` when the definition is refused, 409 when the version is published or retired.
@@ -43,6 +49,16 @@ export interface RubricEditorApi {
    * while it was being published.
    */
   publish(rubricId: string, semver: string): Observable<IRubricVersionSummary>;
+  /**
+   * Retires a draft (abandoned, kept for the record) or a published version. 409 when it is already retired, or when it
+   * is the only published version of the rubric the reporting pipeline validates against.
+   */
+  retire(rubricId: string, semver: string): Observable<IRubricVersionSummary>;
+  /**
+   * Deletes a draft; a rubric's only version takes the rubric with it. Given the checksum the draft was read with, a
+   * draft saved again since is kept and this fails with 412. 409 when the version is no longer a draft.
+   */
+  deleteDraft(rubricId: string, semver: string, expectedChecksum: string | null): Observable<void>;
 }
 
 /** The editor's API. Provided at the root as the real service; tests provide FakeRubricEditorApi instead. */

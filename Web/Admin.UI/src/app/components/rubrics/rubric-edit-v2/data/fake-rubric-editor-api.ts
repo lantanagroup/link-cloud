@@ -7,6 +7,7 @@ import {
   IRubricDetail,
   IRubricIdSemverCheck,
   IRubricSettings,
+  IRubricValidationResult,
   IRubricVersionDetail,
   IRubricVersionSummary,
   RubricDefinitionFormat,
@@ -145,6 +146,19 @@ export class FakeRubricEditorApi implements RubricEditorApi {
     return this.answer(format === 'json' ? json : `# fake export: JSON shown, the service returns YAML\n${json}`);
   }
 
+  /** The mock reads JSON only; the real service reads YAML too. */
+  readDefinition(text: string): Observable<IRubricValidationResult> {
+    try {
+      const definition = JSON.parse(text) as IRubricDefinition;
+      if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+        return this.answer({ valid: false, errors: ['The text is not a rubric definition.'] });
+      }
+      return this.answer({ valid: true, errors: [], definition });
+    } catch (error) {
+      return this.answer({ valid: false, errors: [`The text could not be read: ${(error as Error).message}`] });
+    }
+  }
+
   saveDraft(definition: IRubricDefinition, expectedChecksum: string | null, mustNotExist = false): Observable<IRubricVersionSummary> {
     const found = this.versions.find(v => v.rubricId === definition.id && v.semver === definition.semver);
     if (mustNotExist) {
@@ -207,6 +221,39 @@ export class FakeRubricEditorApi implements RubricEditorApi {
     found.publishedAt = new Date().toISOString();
     found.publishedBy = 'tester';
     return this.answer(summary(structuredClone(found)));
+  }
+
+  /** As the service: a draft or a published version; never one already retired. */
+  retire(rubricId: string, semver: string): Observable<IRubricVersionSummary> {
+    const found = this.versions.find(v => v.rubricId === rubricId && v.semver === semver);
+    if (!found) {
+      return this.notFound(`Version ${semver} of rubric ${rubricId} was not found.`);
+    }
+    if (found.status === 'RETIRED') {
+      return throwError(() => new RubricApiError(`Version ${semver} is already retired.`, 409));
+    }
+    found.retiredFrom = found.status;
+    found.status = 'RETIRED';
+    found.retiredAt = new Date().toISOString();
+    found.retiredBy = 'tester';
+    return this.answer(summary(structuredClone(found)));
+  }
+
+  /** As the service: a draft only, kept when it was saved again since `expectedChecksum` was read. */
+  deleteDraft(rubricId: string, semver: string, expectedChecksum: string | null): Observable<void> {
+    const index = this.versions.findIndex(v => v.rubricId === rubricId && v.semver === semver);
+    if (index < 0) {
+      return this.notFound(`Version ${semver} of rubric ${rubricId} was not found.`);
+    }
+    const found = this.versions[index];
+    if (found.status !== 'DRAFT') {
+      return throwError(() => new RubricApiError(`Version ${semver} is ${found.status} and cannot be deleted.`, 409));
+    }
+    if (expectedChecksum && expectedChecksum !== found.checksum) {
+      return throwError(() => new RubricApiError('The draft was changed since it was read.', 412));
+    }
+    this.versions.splice(index, 1);
+    return this.answer(undefined);
   }
 
   /** As if a dry run of the version's current definition had completed, so publishing can be tried. */

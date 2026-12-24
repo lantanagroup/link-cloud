@@ -90,6 +90,8 @@ export interface IRubricSummary {
 export interface IRubricSearchRequest {
   status?: RubricVersionStatus[];
   dimension?: RubricDimension[];
+  /** Rubrics with any of these owners. */
+  owner?: string[];
   /** Text in the id, title or owner of the rubric or its version. */
   search?: string;
   /** Zero-based. */
@@ -130,7 +132,6 @@ export interface IRubricSearchPage extends IRubricPage<IRubricSearchResult> {
 /** A rubric that can be copied, with the versions to copy from. */
 export interface IRubricCopySource {
   rubricId: string;
-  title?: string;
   versions: string[];
 }
 
@@ -172,6 +173,11 @@ export interface IRubricCheckParameters {
   // VALUESET, combined
   matchMode?: 'ANY' | 'ALL';
   checks?: IRubricCheck[];
+  // CUSTOM: the plug-in to run, by id; path, min and max are read by plug-ins that need them
+  customCheckId?: string;
+  className?: string;
+  min?: number;
+  max?: number;
   // shared
   failureMessage?: string;
   code?: string;
@@ -257,6 +263,8 @@ export interface IRubricListColumnSetting {
   isSortable: boolean;
   /** True when the user may hide it. */
   isOptional: boolean;
+  /** Whether the list starts with it shown; taken as true when the service does not say. */
+  isDefaultSelected?: boolean;
 }
 
 export interface IRubricScoringPolicySetting {

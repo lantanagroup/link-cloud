@@ -8,12 +8,13 @@ import {
   RubricDimension,
   RubricSeverity
 } from '../../../../interfaces/validation/rubric.interface';
+import { FullTextTitleDirective } from '../../../core/full-text-title/full-text-title.directive';
 import { SelectComponent } from '../../../core/select/select.component';
 import { severityLabel } from '../../rubric-display';
-import { checkKind, issuesFor, requiredDimension, RubricIssue } from '../../rubric-draft';
+import { checkKind, customChecksSupported, issuesFor, requiredDimension, RubricIssue } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { checkTypeOption, dimensionName, dimensionOption } from '../../rubric-v2-shared/settings-labels';
-import { checkTypes, DEFAULT_MAX_DEPTH, severities, withCheckType } from '../state/checks';
+import { checkTypes, DEFAULT_MAX_DEPTH, matchModes, severities, withCheckType } from '../state/checks';
 import { CheckParametersComponent, shownByParameters } from './check-parameters.component';
 
 /**
@@ -24,7 +25,7 @@ import { CheckParametersComponent, shownByParameters } from './check-parameters.
 @Component({
   selector: 'rb-check-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CheckParametersComponent, SelectComponent],
+  imports: [CheckParametersComponent, FullTextTitleDirective, SelectComponent],
   templateUrl: './check-editor.component.html',
   styleUrls: ['./check-form.scss', './check-editor.component.scss']
 })
@@ -78,6 +79,8 @@ export class CheckEditorComponent {
   protected readonly maxDepth = computed(() => this.settings()?.maxCombinatorDepth || DEFAULT_MAX_DEPTH);
   protected readonly maxConditions = computed(() => this.settings()?.maxCombinatorChecks || 20);
   protected readonly maxProfiles = computed(() => this.settings()?.maxProfiles || 20);
+  protected readonly matchModes = computed(() => matchModes(this.settings()));
+  protected readonly customEditable = computed(() => customChecksSupported(this.settings()));
   /** The problems shown, once tried; "the rubric does not include" is shown with its own Add button instead. */
   protected readonly shown = computed(() => this.showProblems()
     ? this.problems().filter(problem => !(problem.field === 'dimension' && this.missingDimension()))

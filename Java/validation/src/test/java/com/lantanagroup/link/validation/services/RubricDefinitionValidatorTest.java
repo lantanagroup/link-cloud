@@ -68,7 +68,7 @@ class RubricDefinitionValidatorTest {
                 .id("piqi.core")
                 .semver("1.0.0")
                 .dimensions(List.of(PiqiDimension.values()))
-                .scoringPolicy(params("{\"type\":\"piqi-dimension-scorecard\",\"rollup\":\"worst-of\"}"))
+                .scoringPolicy(params("{\"type\":\"piqi-dimension-status\",\"rollup\":\"worst-of\"}"))
                 .checks(List.of(checks));
     }
 
@@ -127,7 +127,7 @@ class RubricDefinitionValidatorTest {
     void validPolicyAndContext() {
         var p = payload(check("c1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
                 .parameters(params("{\"expression\":\"Patient.name.exists()\"}")).build())
-                .scoringPolicy(params("{\"type\":\"piqi-dimension-scorecard\",\"rollup\":\"worst-of\"}"))
+                .scoringPolicy(params("{\"type\":\"piqi-dimension-status\",\"rollup\":\"worst-of\"}"))
                 .applicableContext(params("{\"fhirResources\":[\"Bundle\",\"Patient\"],\"workflowTags\":[\"submission\"]}"))
                 .build();
         assertThatCode(() -> validator.validate(p)).doesNotThrowAnyException();

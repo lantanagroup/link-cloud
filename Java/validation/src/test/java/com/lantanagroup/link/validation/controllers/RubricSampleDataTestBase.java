@@ -277,7 +277,7 @@ abstract class RubricSampleDataTestBase {
         if (title != null) n.put("title", title);
         if (owner != null) n.put("owner", owner);
         n.putArray("dimensions").add(dimension);
-        n.putObject("scoringPolicy").put("type", "piqi-dimension-scorecard").put("rollup", "worst-of");
+        n.putObject("scoringPolicy").put("type", "piqi-dimension-status").put("rollup", "worst-of");
         ObjectNode check = n.putArray("checks").addObject();
         check.put("id", "c1");
         check.put("type", "FHIRPATH");
@@ -296,9 +296,10 @@ abstract class RubricSampleDataTestBase {
     void save(String rubricId, String body, MediaType type, String actor) throws Exception {
         MvcResult r = mvc.perform(post(BASE + "/" + rubricId + "/versions").contentType(type).content(body)
                 .principal(() -> actor)).andReturn();
+        // 201 when the save created the version, 200 when it replaced a draft already there
         assertThat(r.getResponse().getStatus())
                 .as("saving %s: %s", rubricId, r.getResponse().getContentAsString())
-                .isEqualTo(201);
+                .isIn(200, 201);
     }
 
     MvcResult searchRaw(String body) throws Exception {
