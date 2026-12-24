@@ -2,12 +2,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
-import { IRubricDefinition, IRubricRunResult, IRubricVersionDetail } from '../../../interfaces/validation/rubric.interface';
+import { IRubricDefinition, IRubricFinding, IRubricRunResult, IRubricVersionDetail } from '../../../interfaces/validation/rubric.interface';
 import { RubricService } from '../../../services/gateway/validation/rubric.service';
 import { By } from '@angular/platform-browser';
 import { MatDialog } from '@angular/material/dialog';
 import { MatTooltip } from '@angular/material/tooltip';
-import { checkOutcome, checkRows, checkStatus, dimensionRows, RubricDryRunV2Component, scoreRows } from './rubric-dry-run-v2.component';
+import { CheckRow, checkOutcome, checkRows, checkStatus, creditOf, dimensionRows, RubricDryRunV2Component, scoreRows } from './rubric-dry-run-v2.component';
 
 const definition = (type: string, extra: object = {}): IRubricDefinition => ({
   id: 'r', semver: '1.0.0', dimensions: ['COMPLETENESS', 'TERMINOLOGY'], scoringPolicy: { type, ...extra },
@@ -34,6 +34,13 @@ describe('dry run v2 scoring', () => {
     expect(checkStatus('name', result.findings!)).toBe('ACCEPTABLE_WITH_WARNINGS');
     expect(checkStatus('gender', result.findings!)).toBe('ACCEPTABLE');
     expect(checkStatus('gender', [], { gender: 'INCONCLUSIVE' })).toBe('INCONCLUSIVE');
+  });
+
+  it('passes a check whose worst finding is information, with full credit', () => {
+    const info = [{ checkId: 'gender', severity: 'INFORMATION' } as IRubricFinding];
+    expect(checkStatus('gender', info)).toBe('ACCEPTABLE_WITH_INFORMATION');
+    expect(creditOf('ACCEPTABLE_WITH_INFORMATION', 0.5)).toBe(1);
+    expect(checkOutcome({ ran: true, status: 'ACCEPTABLE_WITH_INFORMATION' } as CheckRow)).toBe('success');
   });
 
   it('lists the checks in the order they ran, then the ones turned off', () => {

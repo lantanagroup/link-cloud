@@ -59,10 +59,11 @@ h2 { margin: 0; font-family: t.$heading-font; font-size: 18px; font-weight: 600;
 // statuses
 .interp { display: inline-flex; padding: 6px 14px; border-radius: 999px; font-weight: 700; font-size: 14px; &.sm { padding: 4px 12px; font-size: 13px; } }
 .interp.st-ACCEPTABLE { background: t.$success-soft; color: t.$success-ink; }
+.interp.st-ACCEPTABLE_WITH_INFORMATION { background: #C0E9FF; color: #030E44; }
 .interp.st-ACCEPTABLE_WITH_WARNINGS { background: #fdf0e1; color: #b4621b; }
 .interp.st-UNACCEPTABLE { background: t.$danger-soft; color: t.$danger-ink; }
 .interp.st-INCONCLUSIVE { background: t.$tint; color: t.$ink-soft; }
-.arc.st-ACCEPTABLE { stroke: $green; }
+.arc.st-ACCEPTABLE, .arc.st-ACCEPTABLE_WITH_INFORMATION { stroke: $green; }
 .arc.st-ACCEPTABLE_WITH_WARNINGS { stroke: $orange; }
 .arc.st-UNACCEPTABLE { stroke: $red; }
 

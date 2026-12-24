@@ -1,7 +1,7 @@
 // The Validation service's rubric registry (api/validation/rubrics), as it serializes it.
 
 export type RubricVersionStatus = 'DRAFT' | 'PUBLISHED' | 'RETIRED';
-export type RubricResultStatus = 'ACCEPTABLE' | 'ACCEPTABLE_WITH_WARNINGS' | 'UNACCEPTABLE' | 'INCONCLUSIVE';
+export type RubricResultStatus = 'ACCEPTABLE' | 'ACCEPTABLE_WITH_INFORMATION' | 'ACCEPTABLE_WITH_WARNINGS' | 'UNACCEPTABLE' | 'INCONCLUSIVE';
 export type RubricDimension = 'CONFORMANCE' | 'TERMINOLOGY' | 'COMPLETENESS' | 'PLAUSIBILITY' | 'CURRENCY';
 export type RubricCheckType =
   'FHIR_CONFORMANCE' | 'TERMINOLOGY' | 'FHIRPATH' | 'VALUESET' | 'PLAUSIBILITY' | 'COMPLETENESS' | 'CURRENCY' | 'CUSTOM';

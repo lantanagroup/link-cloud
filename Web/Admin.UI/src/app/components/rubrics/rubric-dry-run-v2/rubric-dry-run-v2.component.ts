@@ -26,7 +26,7 @@ import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
 import { BAD_SAMPLE, GOOD_SAMPLE } from './dry-run-samples';
 
 const DIMENSION_ORDER: RubricDimension[] = ['CONFORMANCE', 'TERMINOLOGY', 'COMPLETENESS', 'PLAUSIBILITY', 'CURRENCY'];
-const RANK: Record<RubricResultStatus, number> = { INCONCLUSIVE: -1, ACCEPTABLE: 0, ACCEPTABLE_WITH_WARNINGS: 1, UNACCEPTABLE: 2 };
+const RANK: Record<RubricResultStatus, number> = { INCONCLUSIVE: -1, ACCEPTABLE: 0, ACCEPTABLE_WITH_INFORMATION: 1, ACCEPTABLE_WITH_WARNINGS: 2, UNACCEPTABLE: 3 };
 
 /** One check of the run, for the Checks table and the score rows. */
 export interface CheckRow {
@@ -70,14 +70,16 @@ export function checkOutcome(check: CheckRow): CheckOutcome {
 
 /**
  * A check's status. The check scorecard says it; otherwise the worst severity it found decides, as the
- * service scores it: an error is unacceptable, a warning acceptable with warnings, nothing found acceptable.
+ * service scores it: an error is unacceptable, a warning acceptable with warnings, information acceptable with
+ * information, nothing found acceptable.
  */
 export function checkStatus(id: string, findings: IRubricFinding[], byCheck?: Record<string, RubricResultStatus>): RubricResultStatus {
   if (byCheck?.[id]) {
     return byCheck[id];
   }
   const mine = findings.filter(finding => finding.checkId === id).map(finding => finding.severity);
-  return mine.includes('ERROR') ? 'UNACCEPTABLE' : mine.includes('WARNING') ? 'ACCEPTABLE_WITH_WARNINGS' : 'ACCEPTABLE';
+  return mine.includes('ERROR') ? 'UNACCEPTABLE' : mine.includes('WARNING') ? 'ACCEPTABLE_WITH_WARNINGS'
+    : mine.includes('INFORMATION') ? 'ACCEPTABLE_WITH_INFORMATION' : 'ACCEPTABLE';
 }
 
 export function checkRows(result: IRubricRunResult, definition?: IRubricDefinition | null): CheckRow[] {
@@ -102,7 +104,7 @@ const round = (value: number): number => Math.round(value * 100) / 100;
 
 /** The credit a status earns under numeric scoring; null when it is not counted. */
 export function creditOf(status: RubricResultStatus, warningCredit?: number | null): number | null {
-  return status === 'ACCEPTABLE' ? 1 : status === 'ACCEPTABLE_WITH_WARNINGS' ? warningCredit ?? NUMERIC_DEFAULTS.warningCredit
+  return status === 'ACCEPTABLE' || status === 'ACCEPTABLE_WITH_INFORMATION' ? 1 : status === 'ACCEPTABLE_WITH_WARNINGS' ? warningCredit ?? NUMERIC_DEFAULTS.warningCredit
     : status === 'UNACCEPTABLE' ? 0 : null;
 }
 
