@@ -269,7 +269,7 @@ describe('HslocStep', () => {
         name: 'HSLOC reference'
       });
 
-      expect(await within(dialog).findByText(`${MOCK_HSLOC_CODES.length} of ${MOCK_HSLOC_CODES.length} HSLOC codes`)).toBeTruthy();
+      expect(await within(dialog).findByText(`${MOCK_HSLOC_CODES.length} HSLOC codes`)).toBeTruthy();
       const pager = within(dialog).getByRole('navigation', {
         name: 'HSLOC reference pages'
       });
@@ -306,6 +306,21 @@ describe('HslocStep', () => {
       );
       const code = await within(dialog).findByText('1060-3');
       expect(code.tagName).toBe('STRONG');
+    });
+
+    it('shows the description, CDC label and the local codes mapped to each code', async () => {
+      const user = userEvent.setup();
+      renderStep([mapping(1), mapping(2)]);
+
+      await user.click(screen.getByRole('button', {name: 'View HSLOC Reference Table'}));
+      const dialog = await screen.findByRole('dialog', {name: 'HSLOC reference'});
+      await user.type(within(dialog).getByRole('textbox', {name: 'Search codes'}), '1060-3');
+
+      const headers = within(dialog)
+        .getAllByRole('columnheader')
+        .map(header => header.textContent?.trim());
+      expect(headers).toEqual(['Code', 'Description', 'CDC label', 'Mapped from']);
+      expect(await within(dialog).findByText('W1, W2')).toBeTruthy();
     });
 
     it('does not load codes while closed', () => {

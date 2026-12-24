@@ -23,7 +23,16 @@ import {rowField} from '../../tasks/taskCheck';
 import {useTaskForm} from '../../tasks/useTaskForm';
 import {firstIssueRow, useMappingTable} from '../../tasks/useMappingTable';
 import {useNotifications} from '../../../notifications/NotificationProvider';
-import {HSLOC_COLUMN, HSLOC_MAPPINGS, HSLOC_ROW_FIELD, HSLOC_STEP} from './constants';
+import {
+  HSLOC_COLUMN,
+  HSLOC_COLUMN_WIDTH,
+  HSLOC_MAPPINGS,
+  HSLOC_PICKER_ID_PREFIX,
+  HSLOC_ROW_FIELD,
+  HSLOC_ROW_ID_PREFIX,
+  HSLOC_ROW_KEY,
+  HSLOC_STEP
+} from './constants';
 import {hslocErrorKey} from './errorMessage';
 import {HslocCodePicker} from './HslocCodePicker';
 import {HslocReferenceDialog} from './HslocReferenceDialog';
@@ -31,7 +40,6 @@ import './HslocStep.css';
 
 type RowField = (typeof HSLOC_ROW_FIELD)[keyof typeof HSLOC_ROW_FIELD];
 
-/** The text cells of a row, in column order; the HSLOC code has its own picker. */
 const TEXT_CELLS: ReadonlyArray<{field: RowField; labelKey: string}> = [
   {field: HSLOC_ROW_FIELD.CODE, labelKey: 'mapLocationCodes.fields.code'},
   {
@@ -44,13 +52,9 @@ const TEXT_CELLS: ReadonlyArray<{field: RowField; labelKey: string}> = [
   }
 ];
 
-/** A row nothing has been typed or chosen in yet. */
 function isBlank(row: HslocTaskRow): boolean {
   return Object.values(HSLOC_ROW_FIELD).every(field => !row[field]?.trim());
 }
-
-/** Keys the DataTable row by; not sent to the BFF. */
-const ROW_KEY = 'rowKey';
 
 export interface HslocStepProps {
   facilityId: string;
@@ -68,7 +72,6 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
   const [expertsOpen, setExpertsOpen] = useState(false);
   const {notifySuccess} = useNotifications();
   const tableRef = useRef<HTMLDivElement>(null);
-  // A blank row says what it needs only after Next; adding, removing or undoing quiets it again.
   const [blankRowsChecked, setBlankRowsChecked] = useState(false);
   const form = useTaskForm({
     facilityId,
@@ -84,20 +87,27 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
   const status = form.autosave.status.kind;
   useLeaveGuard(form.leave, isUnsaved(status));
 
-  // The table starts empty; Add Mapping adds the first row, and any row can be removed.
   const mappings = useMemo(() => form.values.mappings ?? [], [form.values.mappings]);
-  // Shown after Next with no mappings: step 3 needs at least one, the earlier steps don't.
   const mappingsError = form.error(HSLOC_MAPPINGS);
-  // Rows carry no id of their own, so each gets a key for as long as the screen is open.
   const nextRowId = useRef(0);
-  const newRowId = () => `row-${nextRowId.current++}`;
+  const newRowId = () => `${HSLOC_ROW_ID_PREFIX}${nextRowId.current++}`;
   const [rowIds, setRowIds] = useState<string[]>(() => mappings.map(newRowId));
 
   const table = useMappingTable({rows: mappings, tableRef});
-  const usedCodes = useMemo(() => new Set(mappings.map(row => row.hslocCode).filter((code): code is string => Boolean(code))), [mappings]);
+  const mappedFrom = useMemo(() => {
+    const sources = new Map<string, string[]>();
+    mappings.forEach(row => {
+      const code = row.hslocCode?.trim();
+      const source = row.sourceCode?.trim();
+      if (code && source) {
+        sources.set(code, [...(sources.get(code) ?? []), source]);
+      }
+    });
+    return sources;
+  }, [mappings]);
   const issues = new Set([...Object.keys(form.check.errors), ...form.check.missing]).size;
   const pagerLabels = usePagerLabels(t('mapLocationCodes.mappings.pagesLabel'));
-  const getRowKey = useCallback((row: DataTableRow) => String(row[ROW_KEY]), []);
+  const getRowKey = useCallback((row: DataTableRow) => String(row[HSLOC_ROW_KEY]), []);
 
   const replaceRows = (path: string, change: (rows: HslocTaskRow[]) => HslocTaskRow[]) =>
     form.update(path, current => ({
@@ -105,14 +115,12 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
       mappings: change(current.mappings ?? [])
     }));
 
-  // Errors are kept by row index, so a blank row would otherwise show what a removed row was missing.
   const rowError = (index: number, field: RowField) =>
     isBlank(mappings[index]) && !blankRowsChecked ? undefined : form.error(rowField(HSLOC_MAPPINGS, index, field));
 
   const setCell = (index: number, field: RowField, value: string) =>
     replaceRows(`${HSLOC_MAPPINGS}[${index}]`, rows => rows.map((row, at) => (at === index ? {...row, [field]: value} : row)));
 
-  // Added at the end, never re-sorted; the new row's page is shown and its first field focused.
   const addRow = () => {
     form.keepShownErrors();
     setBlankRowsChecked(false);
@@ -144,7 +152,7 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
     const cellLabel = (labelKey: string) => t('mapLocationCodes.mappings.cellLabel', {field: t(labelKey), n});
     const path = (field: RowField) => rowField(HSLOC_MAPPINGS, index, field);
     return {
-      [ROW_KEY]: rowIds[index],
+      [HSLOC_ROW_KEY]: rowIds[index],
       ...Object.fromEntries(
         TEXT_CELLS.map(({field, labelKey}) => [
           field,
@@ -162,7 +170,7 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
       ),
       [HSLOC_COLUMN.HSLOC]: (
         <HslocCodePicker
-          id={`hsloc-${rowIds[index]}`}
+          id={`${HSLOC_PICKER_ID_PREFIX}${rowIds[index]}`}
           label={cellLabel('mapLocationCodes.fields.hsloc')}
           value={row.hslocCode ?? ''}
           error={rowError(index, HSLOC_ROW_FIELD.HSLOC)}
@@ -210,7 +218,6 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
           void goTo(ROUTE_ID.ENCOUNTER);
           return;
         }
-        // Errors show on every row, and the first one is brought into view and focused.
         setBlankRowsChecked(true);
         form.showIssues();
         if (mappings.length > 0) {
@@ -279,7 +286,7 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
                   {
                     key: HSLOC_COLUMN.CODE,
                     label: t('mapLocationCodes.fields.code'),
-                    width: '18%'
+                    width: HSLOC_COLUMN_WIDTH.CODE
                   },
                   {
                     key: HSLOC_COLUMN.SYSTEM,
@@ -288,17 +295,17 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
                   {
                     key: HSLOC_COLUMN.VALUE,
                     label: t('mapLocationCodes.fields.identifierValue'),
-                    width: '20%'
+                    width: HSLOC_COLUMN_WIDTH.VALUE
                   },
                   {
                     key: HSLOC_COLUMN.HSLOC,
                     label: t('mapLocationCodes.fields.hsloc'),
-                    width: '26%'
+                    width: HSLOC_COLUMN_WIDTH.HSLOC
                   },
                   {
                     key: HSLOC_COLUMN.REMOVE,
                     label: t('mapLocationCodes.remove'),
-                    width: '72px'
+                    width: HSLOC_COLUMN_WIDTH.REMOVE
                   }
                 ]}
                 rows={rows}
@@ -328,7 +335,7 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
         </main>
       </div>
 
-      <HslocReferenceDialog open={referenceOpen} usedCodes={usedCodes} onClose={() => setReferenceOpen(false)} />
+      <HslocReferenceDialog open={referenceOpen} mappedFrom={mappedFrom} onClose={() => setReferenceOpen(false)} />
       <ExpertsDialog
         open={expertsOpen}
         onClose={() => setExpertsOpen(false)}

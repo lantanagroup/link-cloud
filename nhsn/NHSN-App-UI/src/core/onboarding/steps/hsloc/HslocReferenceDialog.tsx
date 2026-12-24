@@ -5,48 +5,49 @@ import {useApiClient} from '../../../api/ApiClientContext';
 import type {PageRequest} from '../../../api/contracts';
 import {ALERT_TONE, QUERY_KEYS} from '../../../shared/appConstants';
 import {usePagerLabels} from '../../../shared/usePagerLabels';
-import {HSLOC_REFERENCE_PAGE_SIZE} from './constants';
+import {
+  HSLOC_MAPPED_FROM_SEPARATOR,
+  HSLOC_QUERY_SCOPE,
+  HSLOC_REFERENCE_CODE_WIDTH,
+  HSLOC_REFERENCE_COLUMN,
+  HSLOC_REFERENCE_PAGE_SIZE,
+  HSLOC_REFERENCE_ROW_KEY
+} from './constants';
 import {useSearchPage} from '../../../shared/useServerPaging';
 
-const REFERENCE_KEY = [QUERY_KEYS.HSLOC_CODES_PAGE, 'reference'] as const;
-
-const REFERENCE_COLUMN = {CODE: 'code', TYPE: 'type'} as const;
-
-/** The row's plain code, since the CODE cell may hold markup. */
-const ROW_KEY = 'codeKey';
+const REFERENCE_KEY = [QUERY_KEYS.HSLOC_CODES_PAGE, HSLOC_QUERY_SCOPE.REFERENCE] as const;
 
 export interface HslocReferenceDialogProps {
   open: boolean;
-  /** Codes already chosen in a mapping; shown bold, as in the design. */
-  usedCodes: ReadonlySet<string>;
+  mappedFrom: ReadonlyMap<string, readonly string[]>;
   onClose: () => void;
 }
 
-/** The HSLOC Reference Table: search the whole vocabulary, a server page at a time. */
-export function HslocReferenceDialog({open, usedCodes, onClose}: HslocReferenceDialogProps) {
+export function HslocReferenceDialog({open, mappedFrom, onClose}: HslocReferenceDialogProps) {
   const {t} = useTranslation('onboarding');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const api = useApiClient();
   const fetchPage = (request: PageRequest & {search?: string}) => api.getHslocCodesPage(request);
   const codes = useSearchPage(REFERENCE_KEY, fetchPage, search, page, HSLOC_REFERENCE_PAGE_SIZE, open);
-  // The whole vocabulary's size, for "4 of 112 HSLOC codes"; the same request as an unsearched first page.
   const all = useSearchPage(REFERENCE_KEY, fetchPage, '', 1, HSLOC_REFERENCE_PAGE_SIZE, open);
   const pagerLabels = usePagerLabels(t('mapLocationCodes.reference.pagesLabel'));
-  const getRowKey = useCallback((row: DataTableRow) => String(row[ROW_KEY]), []);
+  const getRowKey = useCallback((row: DataTableRow) => String(row[HSLOC_REFERENCE_ROW_KEY]), []);
 
   const rows = useMemo<DataTableRow[]>(
     () =>
       (codes.data?.items ?? []).map(code => {
-        const label = code.cdcLabel ?? code.display;
-        const used = usedCodes.has(code.code);
+        const sources = mappedFrom.get(code.code) ?? [];
+        const cell = (text: string) => (sources.length > 0 ? <strong>{text}</strong> : text);
         return {
-          [ROW_KEY]: code.code,
-          [REFERENCE_COLUMN.CODE]: used ? <strong>{code.code}</strong> : code.code,
-          [REFERENCE_COLUMN.TYPE]: used ? <strong>{label}</strong> : label
+          [HSLOC_REFERENCE_ROW_KEY]: code.code,
+          [HSLOC_REFERENCE_COLUMN.CODE]: cell(code.code),
+          [HSLOC_REFERENCE_COLUMN.DESCRIPTION]: cell(code.display),
+          [HSLOC_REFERENCE_COLUMN.CDC_LABEL]: cell(code.cdcLabel ?? ''),
+          [HSLOC_REFERENCE_COLUMN.MAPPED_FROM]: cell(sources.join(HSLOC_MAPPED_FROM_SEPARATOR))
         };
       }),
-    [codes.data, usedCodes]
+    [codes.data, mappedFrom]
   );
 
   const changeSearch = (value: string) => {
@@ -60,7 +61,6 @@ export function HslocReferenceDialog({open, usedCodes, onClose}: HslocReferenceD
   };
 
   const totalCount = codes.data?.totalCount ?? 0;
-  // In the Dialog's footer, so the pager stays in view while the codes scroll; hidden when one page holds them all.
   const pager =
     !codes.isError && totalCount > HSLOC_REFERENCE_PAGE_SIZE ? (
       <Pager page={page} pageSize={HSLOC_REFERENCE_PAGE_SIZE} totalCount={totalCount} onPageChange={setPage} labels={pagerLabels} />
@@ -73,7 +73,6 @@ export function HslocReferenceDialog({open, usedCodes, onClose}: HslocReferenceD
       closeLabel={t('mapLocationCodes.reference.close')}
       footer={pager}
       onClose={close}>
-      {/* Pinned above the table, so the search and the count stay in view while the codes scroll. */}
       <div className="nhsn-link__hsloc-reference-search">
         <TextField
           label={t('mapLocationCodes.reference.search')}
@@ -84,34 +83,46 @@ export function HslocReferenceDialog({open, usedCodes, onClose}: HslocReferenceD
         />
         {!codes.isError && (
           <p className="nhsn-link__hsloc-reference-count" role="status">
-            {codes.data
-              ? t('mapLocationCodes.reference.count', {
-                  count: codes.data.totalCount,
-                  total: all.data?.totalCount ?? codes.data.totalCount
-                })
-              : t('mapLocationCodes.reference.loading')}
+            {!codes.data
+              ? t('mapLocationCodes.reference.loading')
+              : search.trim()
+                ? t('mapLocationCodes.reference.count', {
+                    count: codes.data.totalCount,
+                    total: all.data?.totalCount ?? codes.data.totalCount
+                  })
+                : t('mapLocationCodes.reference.countAll', {total: codes.data.totalCount})}
           </p>
         )}
       </div>
       {codes.isError ? (
         <Alert tone={ALERT_TONE.DANGER} title={t('mapLocationCodes.reference.loadFailed')} />
       ) : (
-        <DataTable
-          columns={[
-            {
-              key: REFERENCE_COLUMN.CODE,
-              label: t('mapLocationCodes.reference.code'),
-              width: '120px'
-            },
-            {
-              key: REFERENCE_COLUMN.TYPE,
-              label: t('mapLocationCodes.reference.type')
-            }
-          ]}
-          rows={rows}
-          getRowKey={getRowKey}
-          emptyLabel={t('mapLocationCodes.reference.empty')}
-        />
+        <div className="nhsn-link__hsloc-reference-table">
+          <DataTable
+            columns={[
+              {
+                key: HSLOC_REFERENCE_COLUMN.CODE,
+                label: t('mapLocationCodes.reference.code'),
+                width: HSLOC_REFERENCE_CODE_WIDTH
+              },
+              {
+                key: HSLOC_REFERENCE_COLUMN.DESCRIPTION,
+                label: t('mapLocationCodes.reference.description')
+              },
+              {
+                key: HSLOC_REFERENCE_COLUMN.CDC_LABEL,
+                label: t('mapLocationCodes.reference.cdcLabel')
+              },
+              {
+                key: HSLOC_REFERENCE_COLUMN.MAPPED_FROM,
+                label: t('mapLocationCodes.reference.mappedFrom')
+              }
+            ]}
+            rows={rows}
+            getRowKey={getRowKey}
+            emptyLabel={t('mapLocationCodes.reference.empty')}
+          />
+        </div>
       )}
     </Dialog>
   );

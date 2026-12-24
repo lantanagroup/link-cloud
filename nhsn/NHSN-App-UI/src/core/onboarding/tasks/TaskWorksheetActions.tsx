@@ -7,7 +7,6 @@ export interface TaskWorksheetActionsProps {
   onUpload?: () => void;
 }
 
-/** A task page header's "Download worksheet" and "Upload worksheet" buttons. */
 export function TaskWorksheetActions({onDownload, onUpload}: TaskWorksheetActionsProps) {
   const {t} = useTranslation('onboarding');
 

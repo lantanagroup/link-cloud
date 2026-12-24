@@ -7,8 +7,10 @@ import {
   FIELD_ID_SUFFIX,
   OPTION_KEY,
   OPTION_TEXT,
+  SELECT_POPUP_CLASS,
   SELECT_POPUP_MARKER_PREFIX,
   SELECT_POPUP_MARKER_STRIP,
+  SELECT_POPUP_ROOT_SELECTOR,
   SELECT_SCROLL_END_THRESHOLD
 } from '../shared/appConstants';
 
@@ -30,12 +32,7 @@ export interface SelectProps<T extends string = string> {
   placeholder?: string;
   /** Type to filter: the list opens as you type, as for the HSLOC and code fields. */
   searchable?: boolean;
-  /**
-   * With `searchable`: the caller filters, for example on the server, and `options` are already the
-   * matches. Called with the typed text; the list is not filtered again here.
-   */
   onSearch?: (text: string) => void;
-  /** Called when the open list is scrolled to its end, so the caller can load the next page of `options`. */
   onScrollEnd?: () => void;
   required?: boolean;
   hint?: string;
@@ -48,11 +45,7 @@ export interface SelectProps<T extends string = string> {
   hideLabel?: boolean;
 }
 
-/**
- * The design's select, on the Kendo DropDownList, or the ComboBox when `searchable`.
- * The popup opens in the component root, not in `document.body`, so the embed styles reach it,
- * and not in the field, so a table's scroll region around the field does not clip it.
- */
+/** The design's select, on the Kendo DropDownList, or the ComboBox when `searchable`. */
 export function Select<T extends string = string>({
   id: idProp,
   label,
@@ -75,7 +68,7 @@ export function Select<T extends string = string>({
   const generatedId = useId();
   const id = idProp ?? generatedId;
   const [field, setField] = useState<HTMLDivElement | null>(null);
-  const popupContainer = useMemo(() => field?.closest<HTMLElement>('.nhsn-link') ?? field, [field]);
+  const popupContainer = useMemo(() => field?.closest<HTMLElement>(SELECT_POPUP_ROOT_SELECTOR) ?? field, [field]);
   const popupMarker = `${SELECT_POPUP_MARKER_PREFIX}${generatedId.replace(SELECT_POPUP_MARKER_STRIP, '')}`;
   const [filter, setFilter] = useState('');
   const selected = options.find(option => option.value === value) ?? null;
@@ -84,7 +77,6 @@ export function Select<T extends string = string>({
     return needle && !onSearch ? options.filter(option => option.label.toLowerCase().includes(needle)) : options;
   }, [options, filter, onSearch]);
 
-  // The root holds every Select's popup, so the marker picks out this one's list.
   useEffect(() => {
     if (!popupContainer || !onScrollEnd) {
       return;
@@ -119,7 +111,7 @@ export function Select<T extends string = string>({
     valid: !error,
     ariaLabelledBy: `${id}${FIELD_ID_SUFFIX.LABEL}`,
     ariaDescribedBy: fieldDescribedBy(id, {hint, error, note}),
-    popupSettings: popupContainer ? {appendTo: popupContainer, popupClass: `nhsn-link__ds-select-popup ${popupMarker}`} : undefined,
+    popupSettings: popupContainer ? {appendTo: popupContainer, popupClass: `${SELECT_POPUP_CLASS} ${popupMarker}`} : undefined,
     onBlur: () => onBlur?.()
   };
 

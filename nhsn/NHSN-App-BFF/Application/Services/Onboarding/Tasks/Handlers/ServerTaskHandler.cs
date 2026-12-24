@@ -10,10 +10,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Domain.Exceptions;
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks.Handlers;
 
 // Set Up Server Connection: Data Acquisition's FHIR configuration and Query Dispatch's lag, written
-// through FacilityAdministrationService exactly as Phase 1's fhir step does. The IT-authentication
-// tick stays in the BFF but no longer gates completion: the screen has no such control, and the
-// design's "Done when" is valid values plus a passing connection test for these exact values,
-// which OnboardingTaskEvidence checks, not this handler.
+// through FacilityAdministrationService exactly as Phase 1's fhir step does.
 public sealed class ServerTaskHandler : OnboardingTaskHandler<ServerTaskValues>
 {
 

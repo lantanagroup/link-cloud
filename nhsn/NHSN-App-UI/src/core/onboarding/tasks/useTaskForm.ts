@@ -74,10 +74,6 @@ export interface TaskForm<K extends AutoSavedTaskKey> {
    */
   leave: () => Promise<boolean>;
   showIssues: () => void;
-  /**
-   * Keeps the errors on screen but shows none for fields that appear after it, such as a row just
-   * added, until they are left or the next leave attempt. Call it before adding the row.
-   */
   keepShownErrors: () => void;
   /** Back to the last saved values. */
   discard: () => void;
@@ -226,7 +222,9 @@ export function useTaskForm<K extends AutoSavedTaskKey>({
     if (!attempted && !shown.showAll) {
       return;
     }
-    const visible = [...Object.keys(serverErrors), ...Object.keys(check.errors), ...check.missing].filter(path => error(path) !== undefined);
+    const visible = [...Object.keys(serverErrors), ...Object.keys(check.errors), ...check.missing].filter(
+      path => error(path) !== undefined
+    );
     setShown(previous => ({touched: [...new Set([...previous.touched, ...visible])], showAll: false}));
     setAttempted(false);
   });
@@ -275,9 +273,7 @@ function nextInvalidTarget(root: HTMLElement | null, cursor: number): HTMLElemen
 }
 
 function withoutPath(errors: TaskErrors, path: string): TaskErrors {
-  const remaining = Object.entries(errors).filter(
-    ([key]) => key !== path && !key.startsWith(`${path}.`) && !key.startsWith(`${path}[`)
-  );
+  const remaining = Object.entries(errors).filter(([key]) => key !== path && !key.startsWith(`${path}.`) && !key.startsWith(`${path}[`));
   return remaining.length === Object.keys(errors).length ? errors : Object.fromEntries(remaining);
 }
 

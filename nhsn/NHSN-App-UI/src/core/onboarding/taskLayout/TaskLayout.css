@@ -26,7 +26,6 @@
 .nhsn-link__task-layout-body {
   display: grid;
   grid-template-columns: var(--nhsn-task-rail-width) minmax(0, 1fr);
-  /* Narrow, because each task page already starts with its own gutter. */
   gap: var(--s-2);
   align-items: start;
 }

@@ -3,7 +3,6 @@ import type {ReactNode} from 'react';
 /** The line icons are drawn on the prototype's 24px grid. */
 const LINE_ICON_VIEW_BOX = '0 0 24 24';
 
-/** The expert role glyphs are drawn on the prototype's 16px grid. */
 const ROLE_ICON_VIEW_BOX = '0 0 16 16';
 
 interface IconShape {
@@ -23,7 +22,9 @@ export const icons = {
   help: line('M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01'),
   alert: line('M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01'),
   arrowLeft: line('M19 12H5M11 18l-6-6 6-6'),
-  database: line('M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6'),
+  database: line(
+    'M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3zM4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6'
+  ),
   building: line('M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M2 21h20M8 7h4M8 11h4M8 15h4'),
   check: line('M20 6 9 17l-5-5'),
   circle: line('M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z'),
@@ -54,7 +55,6 @@ export const icons = {
       </>
     )
   },
-  // The expert glyphs are the onboarding prototype's 16px role set (`ROLE_IC`: tag2, server2, beaker2).
   expertMapping: {
     viewBox: ROLE_ICON_VIEW_BOX,
     body: (
@@ -100,7 +100,6 @@ export const icons = {
       </>
     )
   },
-  // Added from the onboarding prototype (Lantana_onboarding 4.html), which uses them as well.
   eye: line('M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6z'),
   mapPin: line('M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12zM12 6.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5z'),
   trash: line('M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'),

@@ -6,10 +6,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks.Handlers;
 
-// Map Location Codes: local location code to HSLOC rows, owned by Normalization once complete. A
-// row needs its local code, Location.identifier system and value, and HSLOC code; a half-filled row
-// keeps the task Incomplete; two rows for the same local code are a
-// bad value, because Normalization keys a mapping by the local code.
+// Map Location Codes: local location code to HSLOC rows, owned by Normalization once complete.
 public sealed class HslocTaskHandler : OnboardingTaskHandler<HslocTaskValues>
 {
 

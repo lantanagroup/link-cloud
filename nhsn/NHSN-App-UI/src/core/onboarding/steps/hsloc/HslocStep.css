@@ -1,4 +1,3 @@
-/* The HSLOC task page: the same scrolling column as the other task screens. */
 .nhsn-link__hsloc {
   position: relative;
   box-sizing: border-box;
@@ -38,12 +37,10 @@
   color: var(--nhsn-ink-2);
 }
 
-/* The design's remove action is the red trash icon. */
 .nhsn-link .nhsn-link__hsloc-remove .nhsn-link__ds-icon-button:not(:disabled) {
   color: var(--nhsn-danger);
 }
 
-/* The heading's info button, as the design's learn-more icon: primary, 18px in a 32px circle, set apart from the title. */
 .nhsn-link .nhsn-link__hsloc .nhsn-link__ds-section-heading-row .nhsn-link__ds-tooltip {
   margin-inline-start: var(--s-1);
 }
@@ -61,7 +58,6 @@
   height: 18px;
 }
 
-/* The reference dialog's search and count stay pinned while the codes scroll under them. */
 .nhsn-link .nhsn-link__hsloc-reference-search {
   position: sticky;
   z-index: 1;
@@ -85,4 +81,12 @@
     margin-top: -16px;
     padding-top: 16px;
   }
+}
+
+.nhsn-link .nhsn-link__hsloc-reference-search .nhsn-link__hsloc-reference-count {
+  font: 400 var(--fs-sm) / var(--lh-sm) var(--nhsn-font);
+}
+
+.nhsn-link .nhsn-link__hsloc-reference-table .nhsn-link__ds-table .k-grid .k-table-td {
+  font: 400 var(--fs-sm) / var(--lh-sm) var(--nhsn-font);
 }
