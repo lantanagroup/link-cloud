@@ -1,12 +1,14 @@
 import {describe, expect, it} from 'vitest';
 import {RECHECK, STALE_TEST_KEY} from './constants';
 import type {ServerStepProps} from './types';
-import {changedFields, connectionKey, initialOutcome, recheckReason} from './connection';
+import i18n from 'i18next';
+import bundledOnboarding from '../../../localization/bundled/onboarding.json';
+import {changedFields, connectionErrorReport, connectionKey, formatTestedAt, initialOutcome, recheckReason} from './connection';
 import {SERVER_TASK} from '../../../shared/appConstants';
 
 const URL = 'https://fhir.example.org/R4';
 
-function task(connectionTest?: {success: boolean; testedOn: string; isCurrent: boolean}): ServerStepProps['task'] {
+function task(connectionTest?: {success: boolean; testedOn: string; isCurrent: boolean; detail?: string}): ServerStepProps['task'] {
   return {
     key: SERVER_TASK,
     status: 'InProgress',
@@ -43,6 +45,35 @@ describe('initialOutcome', () => {
       testedOn: '2026-12-18T09:00:00Z',
       success: true
     });
+  });
+
+  it('keeps the server message of a failed test, current or not', () => {
+    const detail = 'The FHIR server at https://fhir.example.org/R4/metadata responded with HTTP 401 (Unauthorized).';
+    expect(initialOutcome(task({success: false, testedOn: '2026-12-18T09:00:00Z', isCurrent: true, detail}))?.detail).toBe(detail);
+    expect(initialOutcome(task({success: false, testedOn: '2026-12-18T09:00:00Z', isCurrent: false, detail}))?.detail).toBe(detail);
+  });
+});
+
+describe('connectionErrorReport', () => {
+  const t = () => {
+    i18n.addResourceBundle('en-US', 'onboarding', bundledOnboarding, true, true);
+    return i18n.getFixedT('en-US', 'onboarding');
+  };
+  const failed = {valuesKey: 'a', url: URL, testedOn: '2026-12-18T09:00:00Z', success: false};
+
+  it('lists the base URL, the outcome and the server message', () => {
+    const report = connectionErrorReport({...failed, detail: 'Timed out after 30 seconds.'}, t(), 'en-US');
+    expect(report.split('\n')).toEqual([
+      'NHSNLink server connection test',
+      `Tested at: ${formatTestedAt(failed.testedOn, 'en-US')}`,
+      `FHIR Server Base URL: ${URL}`,
+      'Outcome: Connection Failed',
+      'Details: Timed out after 30 seconds.'
+    ]);
+  });
+
+  it('says no details were returned when there is no server message', () => {
+    expect(connectionErrorReport(failed, t(), 'en-US')).toContain('Details: none returned by the server');
   });
 });
 

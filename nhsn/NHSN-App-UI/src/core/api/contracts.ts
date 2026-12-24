@@ -503,6 +503,7 @@ export interface TaskSaved {
 
 export interface ConnectionTestSummary {
   success: boolean;
+  detail?: string;
   testedOn: string;
   isCurrent: boolean;
 }

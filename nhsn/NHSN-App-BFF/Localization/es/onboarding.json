@@ -944,6 +944,7 @@
       "invalidUrl": "NHSNLink no pudo usar esta URL base. Verifíquela con TI e inténtelo de nuevo.",
       "requestFailed": "No se pudo ejecutar la prueba de conexión. Inténtelo de nuevo.",
       "downloadErrors": "Descargar mensajes de error",
+      "serverMessage": "Mensaje del servidor:",
       "errorFile": {
         "heading": "Prueba de conexión del servidor de NHSNLink",
         "testedAt": "Probado a las: {{time}}",

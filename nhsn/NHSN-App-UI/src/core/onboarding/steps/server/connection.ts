@@ -1,6 +1,7 @@
+import type {TFunction} from 'i18next';
 import type {ServerTaskValues} from '../../../api/contracts';
 import type {ConnectionOutcome, RecheckReason, ServerStepProps} from './types';
-import {RECHECK, SERVER_FIELD, STALE_TEST_KEY} from './constants';
+import {RECHECK, SERVER_FIELD, STALE_TEST_KEY, TESTED_AT_ENGLISH_LOCALE, TESTED_AT_FORMAT} from './constants';
 
 const VALUE_FIELDS = Object.values(SERVER_FIELD);
 
@@ -19,9 +20,26 @@ export function initialOutcome(task: ServerStepProps['task']): ConnectionOutcome
         valuesKey: connectionKey(task.values),
         url: task.values.fhirServerBaseUrl,
         testedOn: test.testedOn,
-        success: test.success
+        success: test.success,
+        detail: test.detail
       }
-    : {valuesKey: STALE_TEST_KEY, testedOn: test.testedOn, success: test.success};
+    : {valuesKey: STALE_TEST_KEY, testedOn: test.testedOn, success: test.success, detail: test.detail};
+}
+
+export function formatTestedAt(testedOn: string, language: string): string {
+  const locale = language.startsWith('en') ? TESTED_AT_ENGLISH_LOCALE : language;
+  return new Intl.DateTimeFormat(locale, TESTED_AT_FORMAT).format(new Date(testedOn));
+}
+
+export function connectionErrorReport(outcome: ConnectionOutcome, t: TFunction<'onboarding'>, language: string): string {
+  const plain = {interpolation: {escapeValue: false}};
+  return [
+    t('server.test.errorFile.heading'),
+    t('server.test.errorFile.testedAt', {time: formatTestedAt(outcome.testedOn, language), ...plain}),
+    t('server.test.errorFile.baseUrl', {url: outcome.url ?? '', ...plain}),
+    t('server.test.errorFile.outcome'),
+    outcome.detail ? t('server.test.errorFile.detail', {detail: outcome.detail, ...plain}) : t('server.test.errorFile.noDetail')
+  ].join('\n');
 }
 
 export function changedFields(values: ServerTaskValues, completed: ServerTaskValues): Array<keyof ServerTaskValues> {

@@ -131,6 +131,7 @@ export const DASHBOARD_TAB = 'dashboard';
 
 export const FHIR_PACKET_FILE = 'NHSN-dQM-Onboarding-Packet.zip';
 export const FHIR_ERRORS_FILE = 'NHSN-Server-Connection-Errors.txt';
+export const TEXT_FILE_TYPE = 'text/plain;charset=utf-8';
 export const FHIR_SPEC_URL = 'https://www.hl7.org/fhir/R4/index.html';
 
 export const WORKSHEET_IMPORT_ACCEPT = '.xlsx,.xls';

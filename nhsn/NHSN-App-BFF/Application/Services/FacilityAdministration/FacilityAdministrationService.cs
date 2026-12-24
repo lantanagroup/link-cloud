@@ -198,7 +198,8 @@ public class FacilityAdministrationService : IFacilityAdministrationService
         return new ConnectionResult
         {
             Success = probe.IsConnected,
-            MessageKey = probe.IsConnected ? "fhirServerInfo.messages.testSuccess" : "fhirServerInfo.messages.testFailure"
+            MessageKey = probe.IsConnected ? "fhirServerInfo.messages.testSuccess" : "fhirServerInfo.messages.testFailure",
+            Detail = probe.Detail
         };
     }
 

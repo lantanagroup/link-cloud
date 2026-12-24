@@ -162,7 +162,7 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onD
         return client.testServerConnection(rowVersion, run.signal);
       });
       if (response) {
-        setLastTest({...tested(), success: response.result.success, messageKey: response.result.messageKey});
+        setLastTest({...tested(), success: response.result.success, messageKey: response.result.messageKey, detail: response.result.detail});
         if (response.result.success) {
           notifySuccess(t('server.test.passedToast'));
         } else {

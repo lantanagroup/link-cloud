@@ -45,6 +45,7 @@ public sealed record TaskEvidence
 public sealed record ConnectionTestSummary
 {
     public required bool Success { get; init; }
+    public string? Detail { get; init; }
     public required DateTime TestedOn { get; init; }
     public required bool IsCurrent { get; init; }
 }

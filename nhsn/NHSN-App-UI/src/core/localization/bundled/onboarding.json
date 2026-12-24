@@ -753,6 +753,7 @@
       "invalidUrl": "NHSNLink couldn’t use this base URL. Check it with IT and try again.",
       "requestFailed": "The connection test couldn’t be run. Try again.",
       "downloadErrors": "Download Error Messages",
+      "serverMessage": "Server message:",
       "errorFile": {
         "heading": "NHSNLink server connection test",
         "testedAt": "Tested at: {{time}}",

@@ -39,6 +39,7 @@ export interface ConnectionOutcome {
   testedOn: string;
   success: boolean;
   messageKey?: string;
+  detail?: string;
   requestFailed?: boolean;
 }
 
