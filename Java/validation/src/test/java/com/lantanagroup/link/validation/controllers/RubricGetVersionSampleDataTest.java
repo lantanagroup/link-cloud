@@ -137,7 +137,7 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
         JsonNode d = getVersionOk(DEVICE, "1.0.0");
         assertThat(d.fieldNames()).toIterable().containsExactlyInAnyOrder(
                 "rubricVersionId", "rubricId", "rubricTitle", "rubricOwner", "semver", "status", "title", "owner",
-                "checksum", "createdAt", "createdBy", "updatedAt", "updatedBy", "definition");
+                "checksum", "createdAt", "createdBy", "updatedAt", "updatedBy", "definition", "rubricVersions");
     }
 
     @Test
@@ -146,7 +146,88 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
         getVersionOk(DEVICE, "1.0.0").fieldNames().forEachRemaining(order::add);
         assertThat(order).containsExactly("rubricVersionId", "rubricId", "rubricTitle", "rubricOwner", "semver",
                 "status", "title", "owner", "checksum", "createdAt", "createdBy", "updatedAt", "updatedBy",
-                "definition");
+                "definition", "rubricVersions");
+    }
+
+    // ---------------------------------------------------------------- rubricVersions
+
+    /** "semver:STATUS" of each entry of rubricVersions, in the order returned. */
+    private static List<String> rubricVersions(JsonNode d) {
+        List<String> out = new ArrayList<>();
+        d.get("rubricVersions").forEach(v -> out.add(v.get("semver").asText() + ":" + v.get("status").asText()));
+        return out;
+    }
+
+    @Test
+    void rubricVersionsListsEveryVersionWithItsStatusNewestFirst() throws Exception {
+        assertThat(rubricVersions(getVersionOk(VITALS, "2.0.0")))
+                .containsExactly("2.1.0:DRAFT", "2.0.0:PUBLISHED", "1.0.0:RETIRED");
+        assertThat(rubricVersions(getVersionOk(CONDITION, "1.0.0")))
+                .containsExactly("1.1.0:RETIRED", "1.0.0:PUBLISHED");
+    }
+
+    @Test
+    void rubricVersionsIsTheSameWhicheverVersionIsRead() throws Exception {
+        JsonNode expected = getVersionOk(VITALS, "2.1.0").get("rubricVersions");
+        assertThat(getVersionOk(VITALS, "2.0.0").get("rubricVersions")).isEqualTo(expected);
+        assertThat(getVersionOk(VITALS, "1.0.0").get("rubricVersions")).isEqualTo(expected);
+    }
+
+    @Test
+    void rubricVersionsIncludesTheVersionBeingRead() throws Exception {
+        JsonNode d = getVersionOk(VITALS, "1.0.0");
+        assertThat(rubricVersions(d)).contains(d.get("semver").asText() + ":" + d.get("status").asText());
+    }
+
+    @Test
+    void rubricVersionsOrdersSemversByNumberNotAsText() throws Exception {
+        List<String> semvers = new ArrayList<>();
+        getVersionOk(SEMVER_ORDER, "1.2.0").get("rubricVersions").forEach(v -> semvers.add(v.get("semver").asText()));
+        assertThat(semvers).containsExactly("2.0.0", "1.10.0", "1.9.0", "1.2.0");
+    }
+
+    @Test
+    void aRubricWithOneVersionListsOnlyIt() throws Exception {
+        assertThat(rubricVersions(getVersionOk(DEVICE, "1.0.0"))).containsExactly("1.0.0:DRAFT");
+    }
+
+    @Test
+    void eachRubricVersionsEntryHasOnlySemverAndStatus() throws Exception {
+        for (JsonNode v : getVersionOk(VITALS, "2.0.0").get("rubricVersions")) {
+            assertThat(v.fieldNames()).toIterable().containsExactly("semver", "status");
+        }
+    }
+
+    @Test
+    void rubricVersionsReflectsANewDraftAndALaterPublishAndRetire() throws Exception {
+        save(DEVICE, json(variant(SAMPLE_TREE.get(DEVICE), "1.1.0", "Device next", "o", null)),
+                MediaType.APPLICATION_JSON, "loader");
+        assertThat(rubricVersions(getVersionOk(DEVICE, "1.0.0"))).containsExactly("1.1.0:DRAFT", "1.0.0:DRAFT");
+
+        registry.publish(DEVICE, "1.0.0", "publisher");
+        registry.retire(DEVICE, "1.1.0", "retirer");
+        em.flush();
+        em.clear();
+        assertThat(rubricVersions(getVersionOk(DEVICE, "1.0.0")))
+                .containsExactly("1.1.0:RETIRED", "1.0.0:PUBLISHED");
+    }
+
+    @Test
+    void rubricVersionsDoesNotIncludeVersionsOfOtherRubrics() throws Exception {
+        // device-comprehensive is a prefix of no other id, but vitals and condition both have more versions
+        assertThat(rubricVersions(getVersionOk(DEVICE, "1.0.0"))).hasSize(1);
+        assertThat(rubricVersions(getVersionOk(ENCOUNTER, "1.1.0"))).containsExactly("1.1.0:PUBLISHED");
+    }
+
+    @Test
+    void rubricVersionsAgreesWithTheVersionsSearchListsForEveryRubric() throws Exception {
+        JsonNode data = searchOk("{\"size\":100}");
+        for (JsonNode r : data.get("content")) {
+            String id = r.get("rubricId").asText();
+            String anySemver = r.get("versions").get(0).get("semver").asText();
+            List<String> listed = rubricVersions(getVersionOk(id, anySemver));
+            assertThat(listed).as(id).containsExactlyInAnyOrderElementsOf(versions(data, id));
+        }
     }
 
     @Test

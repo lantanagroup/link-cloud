@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -22,7 +23,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 /**
  * {@code GET /rubrics/$search-rubric-ids}, checked on the sample rubrics: what is found (rubric id only, case
  * ignored, typed text never a pattern), every version in every status newest first, the order of the ids, trimming,
- * and every 400.
+ * paging (by rubric id, with the rules of the rubric list) and every 400.
  */
 @DataJpaTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:rubricsampledata;MODE=MSSQLServer;DB_CLOSE_DELAY=-1",
@@ -102,7 +103,7 @@ class RubricSearchRubricIdsSampleDataTest extends RubricSampleDataTestBase {
         JsonNode data = findIds("ach");
         for (JsonNode rubric : data) {
             String id = rubric.get("rubricId").asText();
-            List<String> stored = versionRepository.findByRubricId(id).stream().map(v -> v.getSemver()).toList();
+            List<String> stored = versionRepository.findByRubricIdAndDeletedFalse(id).stream().map(v -> v.getSemver()).toList();
             assertThat(versionsOf(data, id)).as(id).containsExactlyInAnyOrderElementsOf(stored);
         }
     }
@@ -175,16 +176,171 @@ class RubricSearchRubricIdsSampleDataTest extends RubricSampleDataTestBase {
         }
     }
 
+    // ---------------------------------------------------------------- paging
+
+    @Test
+    void withoutPageOrSizeTheFirstPageOfTwentyIsReturned() throws Exception {
+        List<String> all = seedPagingRubrics();
+
+        JsonNode data = pageOf(PAGING, null, null);
+        assertThat(data.get("page").asInt()).isZero();
+        assertThat(data.get("size").asInt()).isEqualTo(20);
+        assertThat(data.get("totalElements").asInt()).isEqualTo(all.size());
+        assertThat(data.get("totalPages").asInt()).isEqualTo((all.size() + 19) / 20);
+        assertThat(foundIds(data.get("content"))).containsExactlyElementsOf(all.subList(0, 20));
+    }
+
+    @Test
+    void thePageShapeIsTheRubricListOne() throws Exception {
+        assertThat(pageOf("tie", null, null).fieldNames()).toIterable()
+                .containsExactly("content", "page", "size", "totalElements", "totalPages");
+    }
+
+    @ParameterizedTest(name = "pages of {0} together give every match once, in order")
+    @ValueSource(ints = {1, 2, 3, 5, 7, 20})
+    void walkingThePagesGivesEveryMatchOnceInOrder(int size) throws Exception {
+        List<String> all = seedPagingRubrics();
+        JsonNode first = pageOf(PAGING, 0, size);
+        int totalPages = first.get("totalPages").asInt();
+        assertThat(totalPages).isEqualTo((all.size() + size - 1) / size);
+
+        List<String> walked = new ArrayList<>();
+        for (int page = 0; page < totalPages; page++) {
+            JsonNode data = pageOf(PAGING, page, size);
+            assertThat(data.get("page").asInt()).isEqualTo(page);
+            assertThat(data.get("totalElements").asInt()).isEqualTo(all.size());
+            assertThat(data.get("content").size()).isLessThanOrEqualTo(size);
+            walked.addAll(foundIds(data.get("content")));
+        }
+        assertThat(walked).containsExactlyElementsOf(all);
+    }
+
+    @Test
+    void aRubricsVersionsAreNeverSplitAcrossPages() throws Exception {
+        // one rubric a page: each still carries every version it has
+        List<String> all = idsContaining("vit");
+        for (int page = 0; page < all.size(); page++) {
+            JsonNode content = pageOf("vit", page, 1).get("content");
+            assertThat(content).hasSize(1);
+            String id = content.get(0).get("rubricId").asText();
+            List<String> stored = versionRepository.findByRubricIdAndDeletedFalse(id).stream().map(v -> v.getSemver()).toList();
+            assertThat(versionsOf(content, id)).as(id).containsExactlyInAnyOrderElementsOf(stored);
+        }
+        assertThat(versionsOf(pageOf(VITALS, 0, 1).get("content"), VITALS))
+                .containsExactly("2.1.0", "2.0.0", "1.0.0");
+    }
+
+    @Test
+    void aPagePastTheLastIsEmptyButKeepsTheTotals() throws Exception {
+        int total = idsContaining("tie").size();
+        JsonNode data = pageOf("tie", 50, 20);
+        assertThat(data.get("content")).isEmpty();
+        assertThat(data.get("page").asInt()).isEqualTo(50);
+        assertThat(data.get("totalElements").asInt()).isEqualTo(total);
+        assertThat(data.get("totalPages").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void nothingFoundIsAnEmptyPage() throws Exception {
+        JsonNode data = pageOf("no-such-rubric", null, null);
+        assertThat(data.get("content")).isEmpty();
+        assertThat(data.get("totalElements").asInt()).isZero();
+        assertThat(data.get("totalPages").asInt()).isZero();
+    }
+
+    @ParameterizedTest(name = "size {0} is capped at 100")
+    @ValueSource(ints = {101, 500, Integer.MAX_VALUE})
+    void aSizeAboveOneHundredIsCapped(int size) throws Exception {
+        List<String> all = seedPagingRubrics();
+        JsonNode data = pageOf(PAGING, 0, size);
+        assertThat(data.get("size").asInt()).isEqualTo(100);
+        assertThat(foundIds(data.get("content"))).containsExactlyElementsOf(all);
+    }
+
+    @Test
+    void theLargestPageIsAccepted() throws Exception {
+        assertThat(pageOf("tie", 10_000, 1).get("content")).isEmpty();
+    }
+
+    @ParameterizedTest(name = "page {0} is a 400 that names page")
+    @ValueSource(ints = {-1, -100, 10_001, Integer.MIN_VALUE})
+    void aPageOutOfRangeIsA400(int page) throws Exception {
+        JsonNode problem = refused(get(PATH).param("search", "tie").param("page", String.valueOf(page)));
+        assertThat(problem.get("detail").asText()).isEqualTo(INVALID_SEARCH);
+        assertThat(problem.get("errors")).hasSize(1);
+        assertThat(problem.get("errors").get(0).asText()).startsWith("page: ");
+    }
+
+    @ParameterizedTest(name = "size {0} is a 400 that names size")
+    @ValueSource(ints = {0, -1, Integer.MIN_VALUE})
+    void aSizeBelowOneIsA400(int size) throws Exception {
+        JsonNode problem = refused(get(PATH).param("search", "tie").param("size", String.valueOf(size)));
+        assertThat(problem.get("detail").asText()).isEqualTo(INVALID_SEARCH);
+        assertThat(problem.get("errors")).hasSize(1);
+        assertThat(problem.get("errors").get(0).asText()).startsWith("size: ");
+    }
+
+    @Test
+    void aBadPageAndABadSizeAreBothListed() throws Exception {
+        JsonNode problem = refused(get(PATH).param("search", "tie").param("page", "-1").param("size", "0"));
+        assertThat(problem.get("errors")).hasSize(2);
+    }
+
+    @ParameterizedTest(name = "{0}=abc is a 400 that names it")
+    @ValueSource(strings = {"page", "size"})
+    void aPageOrSizeThatIsNotANumberIsA400(String name) throws Exception {
+        assertThat(refused(get(PATH).param("search", "tie").param(name, "abc")).get("detail").asText())
+                .isEqualTo("Invalid value for parameter '" + name + "'");
+    }
+
+    @Test
+    void theSearchTextIsStillCheckedWhenPagingIsGiven() throws Exception {
+        assertThat(refused(get(PATH).param("search", "ti").param("page", "0").param("size", "5"))
+                .get("detail").asText()).isEqualTo(TOO_SHORT);
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    private static final String INVALID_SEARCH = "Invalid rubric search request";
+    private static final String PAGING = "paging";
+    private static final int PAGING_RUBRICS = 25;
+
+    // more rubrics than one default page holds, all found by PAGING and nothing else; their ids, in order
+    private List<String> seedPagingRubrics() throws Exception {
+        List<String> ids = new ArrayList<>();
+        for (int i = 1; i <= PAGING_RUBRICS; i++) {
+            String id = String.format("paging-%02d", i);
+            save(id, json(synthetic(id, "1.0.0", "Paging " + i, "o", "CONFORMANCE")), MediaType.APPLICATION_JSON,
+                    "loader");
+            ids.add(id);
+        }
+        assertThat(idsContaining(PAGING)).as("no sample rubric is found by " + PAGING).isEmpty();
+        return ids;
+    }
+
+    // one page of what the text finds; a null page or size is left out of the request
+    private JsonNode pageOf(String text, Integer page, Integer size) throws Exception {
+        MockHttpServletRequestBuilder request = get(PATH).param("search", text);
+        if (page != null) {
+            request.param("page", String.valueOf(page));
+        }
+        if (size != null) {
+            request.param("size", String.valueOf(size));
+        }
+        MvcResult r = call(request);
+        assertThat(r.getResponse().getStatus()).as(r.getResponse().getContentAsString()).isEqualTo(200);
+        return JSON.readTree(r.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("data");
+    }
 
     private MvcResult call(MockHttpServletRequestBuilder request) throws Exception {
         return mvc.perform(request).andReturn();
     }
 
+    // every rubric the text finds: the first page at the largest size, which holds every seeded rubric
     private JsonNode findIds(String text) throws Exception {
-        MvcResult r = call(get(PATH).param("search", text));
-        assertThat(r.getResponse().getStatus()).as(r.getResponse().getContentAsString()).isEqualTo(200);
-        return JSON.readTree(r.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("data");
+        JsonNode data = pageOf(text, 0, 100);
+        assertThat(data.get("totalPages").asInt()).isLessThanOrEqualTo(1);
+        return data.get("content");
     }
 
     private JsonNode refused(MockHttpServletRequestBuilder request) throws Exception {

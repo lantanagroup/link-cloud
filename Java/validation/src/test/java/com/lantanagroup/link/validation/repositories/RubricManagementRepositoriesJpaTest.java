@@ -33,7 +33,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * The queries behind the rubric management interface, run for real: the list's search, the owners, check
- * counts, and the deletes behind deleting a draft. Same H2 setup as {@link RubricGovernanceRepositoriesJpaTest}.
+ * counts, the deletes behind deleting a draft, and the soft delete with the reads that skip what it marks. Same H2
+ * setup as {@link RubricGovernanceRepositoriesJpaTest}.
  */
 @DataJpaTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:rubricmanagement;MODE=MSSQLServer;DB_CLOSE_DELAY=-1",
@@ -368,6 +369,67 @@ class RubricManagementRepositoriesJpaTest {
         assertThat(rubricRepository.findDistinctOwners()).containsExactly("Lantana", "lcg");
     }
 
+    @Test
+    @DisplayName("owners leave out the rubrics without a live version: no versions, or only soft deleted ones")
+    void findDistinctOwners_onlyRubricsWithALiveVersion() {
+        persistRubric("live-rubric", "Live", "live-owner");
+        persistVersion("live-rubric", "1.0.0", RubricVersionStatus.DRAFT);
+        persistSoftDeleted("live-rubric", "2.0.0");
+        persistRubric("gone-rubric", "Gone", "gone-owner");
+        persistSoftDeleted("gone-rubric", "1.0.0");
+        persistRubric("empty-rubric", "Empty", "empty-owner");
+        entityManager.clear();
+
+        assertThat(rubricRepository.findDistinctOwners()).containsExactly("live-owner");
+    }
+
+    @Test
+    @DisplayName("the live version saved most recently: the latest updatedAt, never a soft deleted one")
+    void latestLiveVersion() {
+        persistVitalsAndLabs();
+        assertThat(versionRepository.findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc(
+                "vitals-check")).get().extracting(RubricVersion::getSemver).isEqualTo("2.0.0");
+
+        RubricVersion newest = versionRepository.findByRubricIdAndSemverAndDeletedFalse("vitals-check", "2.0.0")
+                .orElseThrow();
+        versionRepository.softDeleteIfStatus(newest.getRubricVersionId(), RubricVersionStatus.DRAFT, null, T3, "deleter");
+
+        assertThat(versionRepository.findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc(
+                "vitals-check")).get().extracting(RubricVersion::getSemver).isEqualTo("1.0.0");
+        assertThat(versionRepository.findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc(
+                "no-such-rubric")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("the live version saved most recently: on a tie of updatedAt, the newest row")
+    void latestLiveVersion_tieGoesToTheNewestRow() {
+        persistRubric("tied", "Tied", "qa");
+        persistVersion("tied", "1.0.0", RubricVersionStatus.DRAFT, "First", "qa", "[\"CONFORMANCE\"]", T1);
+        persistVersion("tied", "2.0.0", RubricVersionStatus.DRAFT, "Second", "qa", "[\"CONFORMANCE\"]", T1);
+        entityManager.clear();
+
+        assertThat(versionRepository.findFirstByRubricIdAndDeletedFalseOrderByUpdatedAtDescRubricVersionIdDesc("tied"))
+                .get().extracting(RubricVersion::getSemver).isEqualTo("2.0.0");
+    }
+
+    @Test
+    @DisplayName("updateTitleOwnerAndUpdatedAt sets the values given, updatedAt included, and leaves createdAt")
+    void updateTitleOwnerAndUpdatedAt() {
+        persistRubric("piqi.core", "PIQI Core", "qa");
+        persistRubric("other", "Other", "qa");
+        OffsetDateTime createdAt = rubricRepository.findById("piqi.core").orElseThrow().getCreatedAt();
+        entityManager.clear();
+
+        assertThat(rubricRepository.updateTitleOwnerAndUpdatedAt("piqi.core", "Older", null, T1)).isEqualTo(1);
+
+        Rubric updated = rubricRepository.findById("piqi.core").orElseThrow();
+        assertThat(updated.getTitle()).isEqualTo("Older");
+        assertThat(updated.getOwner()).isNull();
+        assertThat(updated.getUpdatedAt()).isAtSameInstantAs(T1);
+        assertThat(updated.getCreatedAt()).isAtSameInstantAs(createdAt);
+        assertThat(rubricRepository.findById("other").orElseThrow().getTitle()).isEqualTo("Other");
+    }
+
     // ------------------------------------------------------------------
     // Check counts
     // ------------------------------------------------------------------
@@ -426,7 +488,7 @@ class RubricManagementRepositoriesJpaTest {
         RubricVersion draft = persistVersion("piqi.core", "1.1.0", RubricVersionStatus.DRAFT);
 
         assertThat(versionRepository.deleteIfStatus(draft.getRubricVersionId(), RubricVersionStatus.DRAFT)).isEqualTo(1);
-        assertThat(versionRepository.findByRubricIdAndSemver("piqi.core", "1.1.0")).isEmpty();
+        assertThat(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.1.0")).isEmpty();
         assertThat(versionRepository.countByRubricId("piqi.core")).isZero();
     }
 
@@ -437,7 +499,7 @@ class RubricManagementRepositoriesJpaTest {
         RubricVersion published = persistVersion("piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED);
 
         assertThat(versionRepository.deleteIfStatus(published.getRubricVersionId(), RubricVersionStatus.DRAFT)).isZero();
-        assertThat(versionRepository.findByRubricIdAndSemver("piqi.core", "1.0.0")).isPresent();
+        assertThat(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0")).isPresent();
         assertThat(versionRepository.countByRubricId("piqi.core")).isEqualTo(1);
     }
 
@@ -449,11 +511,162 @@ class RubricManagementRepositoriesJpaTest {
 
         assertThat(versionRepository.deleteIfStatusAndChecksum(
                 draft.getRubricVersionId(), RubricVersionStatus.DRAFT, "saved-since")).isZero();
-        assertThat(versionRepository.findByRubricIdAndSemver("piqi.core", "1.1.0")).isPresent();
+        assertThat(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.1.0")).isPresent();
 
         assertThat(versionRepository.deleteIfStatusAndChecksum(
                 draft.getRubricVersionId(), RubricVersionStatus.DRAFT, "checksum-1.1.0")).isEqualTo(1);
-        assertThat(versionRepository.findByRubricIdAndSemver("piqi.core", "1.1.0")).isEmpty();
+        assertThat(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.1.0")).isEmpty();
+    }
+
+    // ---- soft delete ----------------------------------------------------------------------------------------------
+
+    private RubricVersion persistSoftDeleted(String rubricId, String semver) {
+        RubricVersion version = persistVersion(rubricId, semver, RubricVersionStatus.DRAFT);
+        assertThat(versionRepository.softDeleteIfStatus(version.getRubricVersionId(), RubricVersionStatus.DRAFT, null,
+                OffsetDateTime.parse("2026-12-01T10:00:00Z"), "deleter")).isEqualTo(1);
+        entityManager.clear();
+        return version;
+    }
+
+    @Test
+    @DisplayName("softDeleteIfStatus marks a live draft deleted, with when and who, exactly once")
+    void softDeleteIfStatus_marksOnce() {
+        persistRubric("piqi.core", "PIQI Core", "qa");
+        RubricVersion draft = persistVersion("piqi.core", "1.1.0", RubricVersionStatus.DRAFT);
+        OffsetDateTime at = OffsetDateTime.parse("2026-12-01T10:00:00Z");
+
+        assertThat(versionRepository.softDeleteIfStatus(draft.getRubricVersionId(), RubricVersionStatus.DRAFT, null,
+                at, "deleter")).isEqualTo(1);
+        assertThat(versionRepository.softDeleteIfStatus(draft.getRubricVersionId(), RubricVersionStatus.DRAFT, null,
+                at.plusHours(1), "again")).isZero();
+
+        RubricVersion row = versionRepository.findById(draft.getRubricVersionId()).orElseThrow();
+        assertThat(row.isDeleted()).isTrue();
+        assertThat(row.getDeletedAt().toInstant()).isEqualTo(at.toInstant());
+        assertThat(row.getDeletedBy()).isEqualTo("deleter");
+        assertThat(row.getStatus()).isEqualTo(RubricVersionStatus.DRAFT);
+    }
+
+    @Test
+    @DisplayName("softDeleteIfStatus leaves a version in another status alone")
+    void softDeleteIfStatus_guardsTheStatus() {
+        persistRubric("piqi.core", "PIQI Core", "qa");
+        RubricVersion published = persistVersion("piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED);
+
+        assertThat(versionRepository.softDeleteIfStatus(published.getRubricVersionId(), RubricVersionStatus.DRAFT,
+                null, OffsetDateTime.now(), "deleter")).isZero();
+        assertThat(versionRepository.findById(published.getRubricVersionId()).orElseThrow().isDeleted()).isFalse();
+    }
+
+    @Test
+    @DisplayName("softDeleteIfStatus with a checksum marks a draft only while it holds that checksum")
+    void softDeleteIfStatus_guardsTheChecksum() {
+        persistRubric("piqi.core", "PIQI Core", "qa");
+        RubricVersion draft = persistVersion("piqi.core", "1.1.0", RubricVersionStatus.DRAFT);
+
+        assertThat(versionRepository.softDeleteIfStatus(draft.getRubricVersionId(), RubricVersionStatus.DRAFT,
+                "saved-since", OffsetDateTime.now(), "deleter")).isZero();
+        assertThat(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.1.0")).isPresent();
+
+        assertThat(versionRepository.softDeleteIfStatus(draft.getRubricVersionId(), RubricVersionStatus.DRAFT,
+                "checksum-1.1.0", OffsetDateTime.now(), "deleter")).isEqualTo(1);
+        assertThat(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.1.0")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a soft deleted draft is not published, retired or replaced by a guarded update")
+    void guardedUpdatesSkipASoftDeletedDraft() {
+        persistRubric("piqi.core", "PIQI Core", "qa");
+        RubricVersion deleted = persistSoftDeleted("piqi.core", "1.1.0");
+        Long id = deleted.getRubricVersionId();
+
+        assertThat(versionRepository.publishIfStatus(id, RubricVersionStatus.DRAFT, "checksum-1.1.0",
+                RubricVersionStatus.PUBLISHED, OffsetDateTime.now(), "publisher")).isZero();
+        assertThat(versionRepository.retireIfNotRetired(id, RubricVersionStatus.RETIRED, OffsetDateTime.now(),
+                "retirer")).isZero();
+        assertThat(versionRepository.replaceDraftIfUnchanged(id, RubricVersionStatus.DRAFT, null, "new", "{}", null,
+                null, null, "t", "o", OffsetDateTime.now(), "saver")).isZero();
+
+        RubricVersion row = versionRepository.findById(id).orElseThrow();
+        assertThat(row.getStatus()).isEqualTo(RubricVersionStatus.DRAFT);
+        assertThat(row.getChecksum()).isEqualTo("checksum-1.1.0");
+    }
+
+    @Test
+    @DisplayName("a soft deleted semver can be stored again, as a second row beside the soft deleted one")
+    void aSoftDeletedSemverCanBeStoredAgain() {
+        persistRubric("piqi.core", "PIQI Core", "qa");
+        RubricVersion deleted = persistSoftDeleted("piqi.core", "1.0.0");
+
+        RubricVersion again = persistVersion("piqi.core", "1.0.0", RubricVersionStatus.DRAFT);
+        entityManager.clear();
+
+        assertThat(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
+                .get().extracting(RubricVersion::getRubricVersionId).isEqualTo(again.getRubricVersionId());
+        assertThat(versionRepository.findById(deleted.getRubricVersionId()).orElseThrow().isDeleted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("every version read skips soft deleted versions; countByRubricId counts every row")
+    void versionReadsSkipSoftDeleted() {
+        persistRubric("piqi.core", "PIQI Core", "qa");
+        persistVersion("piqi.core", "1.0.0", RubricVersionStatus.PUBLISHED);
+        persistVersion("piqi.core", "1.2.0", RubricVersionStatus.DRAFT);
+        persistSoftDeleted("piqi.core", "1.1.0");
+
+        assertThat(versionRepository.findByRubricIdAndDeletedFalse("piqi.core"))
+                .extracting(RubricVersion::getSemver).containsExactlyInAnyOrder("1.0.0", "1.2.0");
+        assertThat(versionRepository.findByRubricIdAndStatusAndDeletedFalse("piqi.core", RubricVersionStatus.DRAFT))
+                .extracting(RubricVersion::getSemver).containsExactly("1.2.0");
+        assertThat(versionRepository.findByRubricIdInAndDeletedFalse(List.of("piqi.core")))
+                .extracting(RubricVersion::getSemver).containsExactlyInAnyOrder("1.0.0", "1.2.0");
+        assertThat(versionRepository.findByRubricIdInAndStatusAndDeletedFalse(List.of("piqi.core"),
+                RubricVersionStatus.DRAFT)).extracting(RubricVersion::getSemver).containsExactly("1.2.0");
+        assertThat(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.1.0")).isEmpty();
+        assertThat(versionRepository.findSummariesByRubricId("piqi.core"))
+                .extracting(RubricVersion::getSemver).containsExactlyInAnyOrder("1.0.0", "1.2.0");
+        assertThat(versionRepository.findSummariesByRubricIdAndStatus("piqi.core", RubricVersionStatus.DRAFT))
+                .extracting(RubricVersion::getSemver).containsExactly("1.2.0");
+        assertThat(versionRepository.findSummariesByRubricIdIn(List.of("piqi.core")))
+                .extracting(RubricVersion::getSemver).containsExactlyInAnyOrder("1.0.0", "1.2.0");
+        assertThat(versionRepository.findSummariesByRubricIdInAndStatus(List.of("piqi.core"),
+                RubricVersionStatus.DRAFT)).extracting(RubricVersion::getSemver).containsExactly("1.2.0");
+        assertThat(versionRepository.findSummaries(RubricSpecifications.listedVersionsOf(List.of("piqi.core"),
+                RubricSearch.ANY))).extracting(RubricVersion::getSemver).containsExactlyInAnyOrder("1.0.0", "1.2.0");
+        assertThat(versionRepository.findKeysByRubricId("piqi.core"))
+                .extracting(k -> k.semver()).containsExactlyInAnyOrder("1.0.0", "1.2.0");
+        assertThat(versionRepository.findRefsByRubricIdIn(List.of("piqi.core")))
+                .extracting(r -> r.semver()).containsExactlyInAnyOrder("1.0.0", "1.2.0");
+        Map<Object, Long> counts = new HashMap<>();
+        versionRepository.countGroupedByStatus().forEach(row -> counts.put(row[0], ((Number) row[1]).longValue()));
+        assertThat(counts).containsEntry(RubricVersionStatus.DRAFT, 1L).containsEntry(RubricVersionStatus.PUBLISHED, 1L);
+        // the soft deleted row still refers to the rubric
+        assertThat(versionRepository.countByRubricId("piqi.core")).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("a rubric whose versions are all soft deleted keeps its row but is not found by the rubric reads")
+    void rubricReadsSkipARubricWithOnlySoftDeletedVersions() {
+        persistRubric("gone-rubric", "Gone", "qa");
+        persistSoftDeleted("gone-rubric", "1.0.0");
+        persistRubric("live-rubric", "Live", "qa");
+        persistVersion("live-rubric", "1.0.0", RubricVersionStatus.DRAFT);
+        persistSoftDeleted("live-rubric", "2.0.0");
+        entityManager.clear();
+
+        assertThat(rubricRepository.findById("gone-rubric")).isPresent();
+        assertThat(rubricRepository.existsWithLiveVersionById("gone-rubric")).isFalse();
+        assertThat(rubricRepository.existsWithLiveVersionById("live-rubric")).isTrue();
+        assertThat(rubricRepository.existsWithLiveVersionById("no-such-rubric")).isFalse();
+        assertThat(rubricRepository.findWithLiveVersionById("gone-rubric")).isEmpty();
+        assertThat(rubricRepository.findWithLiveVersionById("live-rubric")).isPresent();
+        assertThat(rubricRepository.findWithLiveVersion(PageRequest.of(0, 10)))
+                .extracting(Rubric::getRubricId).containsExactly("live-rubric");
+        assertThat(rubricRepository.findByVersionStatus(RubricVersionStatus.DRAFT, PageRequest.of(0, 10)))
+                .extracting(Rubric::getRubricId).containsExactly("live-rubric");
+        assertThat(rubricRepository.findIdsLike("%rubric%", PageRequest.of(0, 10)).getContent())
+                .containsExactly("live-rubric");
+        assertThat(search(RubricSearch.ANY)).containsExactly("live-rubric");
     }
 
     @Test

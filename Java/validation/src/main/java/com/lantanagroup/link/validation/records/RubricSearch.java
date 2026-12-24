@@ -41,13 +41,6 @@ public record RubricSearch(Set<RubricVersionStatus> statuses, Set<PiqiDimension>
         this(status == null ? Set.of() : Set.of(status), Set.of(), search, owner);
     }
 
-    /**
-     * Whether only some versions are listed. When false, every version of a returned rubric is listed.
-     */
-    public boolean filtersVersions() {
-        return !statuses.isEmpty() || !dimensions.isEmpty() || search != null;
-    }
-
     // an immutable set in the enum's own order, so the SQL built from it is the same every time
     private static <E extends Enum<E>> Set<E> copyOf(Collection<E> values, Class<E> type) {
         if (values == null || values.isEmpty()) {

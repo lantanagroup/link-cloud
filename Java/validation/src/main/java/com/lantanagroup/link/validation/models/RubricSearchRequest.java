@@ -36,10 +36,11 @@ public record RubricSearchRequest(
     public static final int MAX_FILTER_VALUES = 20;
     public static final int MAX_SEARCH_LENGTH = 256;
     public static final int MAX_SORT_LENGTH = 64;
-    public static final int MAX_PAGE = 10_000;
+    // paged by the same rules as every paged rubric read
+    public static final int MAX_PAGE = PageParams.MAX_PAGE;
 
-    public static final int DEFAULT_SIZE = 20;
-    public static final int MAX_SIZE = 100;
+    public static final int DEFAULT_SIZE = PageParams.DEFAULT_SIZE;
+    public static final int MAX_SIZE = PageParams.MAX_SIZE;
     public static final String DEFAULT_SORT = "updatedAt,desc";
 
     public static final RubricSearchRequest EMPTY = new RubricSearchRequest(null, null, null, null, null, null);
@@ -57,12 +58,12 @@ public record RubricSearchRequest(
     }
 
     public int pageOrDefault() {
-        return page == null ? 0 : page;
+        return new PageParams(page, size).pageOrDefault();
     }
 
     /** The page size to use: the default when none was given, never more than {@link #MAX_SIZE}. */
     public int sizeOrDefault() {
-        return size == null ? DEFAULT_SIZE : Math.min(size, MAX_SIZE);
+        return new PageParams(page, size).sizeOrDefault();
     }
 
     public String sortOrDefault() {

@@ -44,7 +44,7 @@ public class RubricCacheService {
             key = "#rubricId + ':' + T(com.lantanagroup.link.validation.models.Semver).normalize(#semver)",
             unless = "#result == null")
     public RubricVersionSnapshot getVersion(String rubricId, String semver) {
-        return rubricVersionRepository.findByRubricIdAndSemver(rubricId, Semver.normalize(semver))
+        return rubricVersionRepository.findByRubricIdAndSemverAndDeletedFalse(rubricId, Semver.normalize(semver))
                 .map(v -> RubricVersionSnapshot.from(v,
                         rubricCheckRepository.findByRubricVersionIdAndDeletedFalseOrderByOrdinalAsc(
                                 v.getRubricVersionId())))
@@ -58,7 +58,7 @@ public class RubricCacheService {
     public String getLatestPublishedSemver(String rubricId) {
         // A PUBLISHED row normally has publishedAt set, but nullsFirst treats malformed or stale rows
 // as oldest instead of failing with an NPE.
-        return rubricVersionRepository.findByRubricIdAndStatus(rubricId, RubricVersionStatus.PUBLISHED)
+        return rubricVersionRepository.findByRubricIdAndStatusAndDeletedFalse(rubricId, RubricVersionStatus.PUBLISHED)
                 .stream()
                 .max(Comparator.comparing(RubricVersion::getPublishedAt, Comparator.nullsFirst(Comparator.naturalOrder())))
                 .map(RubricVersion::getSemver)

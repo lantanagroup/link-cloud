@@ -45,7 +45,7 @@ class RubricRegistryServiceIdSemverCheckTest {
             new RubricDryRunConfig(), mock(RubricCacheService.class), new PipelineRubricConfig());
 
     private void rubricWith(String... semvers) {
-        when(rubricRepository.existsById(ID)).thenReturn(true);
+        when(rubricRepository.existsWithLiveVersionById(ID)).thenReturn(true);
         when(versionRepository.findKeysByRubricId(ID)).thenReturn(Arrays.stream(semvers)
                 .map(s -> new RubricVersionKey(s, RubricVersionStatus.DRAFT))
                 .toList());
@@ -104,7 +104,7 @@ class RubricRegistryServiceIdSemverCheckTest {
 
         service.checkIdAndSemver(ID, "1.0.0");
 
-        verify(rubricRepository).existsById(ID);
+        verify(rubricRepository).existsWithLiveVersionById(ID);
         verify(versionRepository).findKeysByRubricId(ID);
         verifyNoMoreInteractions(rubricRepository, versionRepository);
     }
@@ -112,7 +112,7 @@ class RubricRegistryServiceIdSemverCheckTest {
     @Test
     @DisplayName("a rubric that does not exist: its versions are not queried")
     void noVersionQueryForAMissingRubric() {
-        when(rubricRepository.existsById(ID)).thenReturn(false);
+        when(rubricRepository.existsWithLiveVersionById(ID)).thenReturn(false);
 
         RubricIdSemverCheckDto check = service.checkIdAndSemver(ID, "1.0.0");
 
