@@ -16,7 +16,7 @@ import {
 } from '../../../shared/appConstants';
 import {usePagerLabels} from '../../../shared/usePagerLabels';
 import {useTaskFooter} from '../../TaskFooterHost';
-import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
+import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved, TASK_STATUS_CHIP} from '../../tasks/constants';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
 import {rowField} from '../../tasks/taskCheck';
@@ -72,13 +72,21 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
   const [expertsOpen, setExpertsOpen] = useState(false);
   const {notifySuccess} = useNotifications();
   const tableRef = useRef<HTMLDivElement>(null);
+  const [taskStatus, setTaskStatus] = useState(task.status);
+  const {labelKey: statusLabelKey, ...statusChip} = TASK_STATUS_CHIP[taskStatus];
   const [blankRowsChecked, setBlankRowsChecked] = useState(false);
   const form = useTaskForm({
     facilityId,
     task: HSLOC_TASK,
     initialValues: task.values,
     rowVersion: task.rowVersion,
-    onSaved,
+    onSaved: tasks => {
+      const saved = tasks.find(state => state.key === HSLOC_TASK);
+      if (saved) {
+        setTaskStatus(saved.status);
+      }
+      onSaved(tasks);
+    },
     errorMessage: (path, code) => {
       const key = hslocErrorKey(path, code);
       return key && t(key);
@@ -238,6 +246,7 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
             title: t(`dashboard.steps.${HSLOC_STEP}.title`)
           })}
           description={t('mapLocationCodes.lead')}
+          status={{...statusChip, label: t(statusLabelKey)}}
           worksheetActions={<TaskWorksheetActions onDownload={onDownloadWorksheet} onUpload={onUploadWorksheet} />}
           experts={<Chip tone={CHIP_TONE.EXPERT} icon={ICON_NAME.EXPERT_MAPPING} label={t('help.expertsView.mapping.name')} />}
           finish={{
