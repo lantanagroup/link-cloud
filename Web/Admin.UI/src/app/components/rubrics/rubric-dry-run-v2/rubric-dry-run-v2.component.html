@@ -1,20 +1,3 @@
-<ng-template #pagerTpl let-total="total" let-page="page" let-noun="noun" let-set="set">
-  @let p = pager(total, page);
-  <div class="pager" role="navigation" [attr.aria-label]="noun">
-    <span>{{ text.range(p.from, p.to, total, noun) }}</span>
-    <div class="pager-r">
-      <label class="pager-size">{{ text.rowsPerPage }}
-        <select [value]="page.size" (change)="set({ index: 0, size: +$any($event.target).value })">
-          @for (size of pageSizes; track size) { <option [value]="size" [selected]="size === page.size">{{ size }}</option> }
-        </select>
-      </label>
-      <button type="button" class="pg-btn" [disabled]="p.page <= 1" [attr.aria-label]="text.previous" (click)="set({ index: page.index - 1, size: page.size })">‹</button>
-      <span class="pg-of">{{ text.pageOf(p.page, p.pages) }}</span>
-      <button type="button" class="pg-btn" [disabled]="p.page >= p.pages" [attr.aria-label]="text.next" (click)="set({ index: page.index + 1, size: page.size })">›</button>
-    </div>
-  </div>
-</ng-template>
-
 <div class="rdr">
   <div class="container">
     <header class="head">
@@ -70,147 +53,127 @@
       @if (result(); as run) {
         <section id="rdr-result" class="card" aria-labelledby="rdr-result-h">
           <div class="card-head"><h2 id="rdr-result-h">{{ text.result }}</h2></div>
-          <div class="res">
-            @if (numeric()) {
-              @let g = gauge();
-              <svg class="gauge" viewBox="0 0 160 160" role="img" [attr.aria-label]="g.value === undefined ? resultLabel(interpretation()) : (g.value | number: '1.1-1') + ' ' + text.outOf100">
-                <circle cx="80" cy="80" r="62" fill="none" stroke="#eceef5" stroke-width="14" />
-                @if (g.value) {
-                  <circle cx="80" cy="80" r="62" fill="none" [attr.class]="'arc st-' + interpretation()" stroke-width="14" stroke-linecap="butt"
-                          [attr.stroke-dasharray]="g.dash" transform="rotate(-90 80 80)" />
-                }
-                <line [attr.x1]="g.acceptable.x1" [attr.y1]="g.acceptable.y1" [attr.x2]="g.acceptable.x2" [attr.y2]="g.acceptable.y2" class="tick ok" />
-                <line [attr.x1]="g.withWarnings.x1" [attr.y1]="g.withWarnings.y1" [attr.x2]="g.withWarnings.x2" [attr.y2]="g.withWarnings.y2" class="tick warn" />
-                <text x="80" y="82" text-anchor="middle" class="g-val">{{ g.value === undefined ? '—' : (g.value | number: '1.1-1') }}</text>
-                <text x="80" y="104" text-anchor="middle" class="g-sub">{{ text.outOf100 }}</text>
-              </svg>
-            }
-            <div class="res-main">
-              <span class="interp" [class]="'interp st-' + interpretation()">{{ resultLabel(interpretation()) }}</span>
-              @if (numeric() && run.score?.value !== undefined) {
-                <div class="fwrap">
-                  <div class="fdef">{{ text.scoreFormula }}</div>
-                  <div class="formula">{{ totals().earned }} ÷ {{ totals().weight }} × 100 = {{ run.score?.value | number: '1.1-1' }}</div>
-                  <div class="mute">{{ text.possibleNote }}</div>
-                </div>
-              } @else if (!numeric() && scoreRows().length) {
-                <div class="formula">{{ text.combinedUsing }}: {{ rollup() }}</div>
+          <div class="res" [class.split]="byDimension()">
+            <div class="verdict" [class.boxed]="byDimension()">
+              @if (numeric()) {
+                @let g = gauge();
+                <svg class="gauge" viewBox="0 0 160 160" role="img" [attr.aria-label]="g.value === undefined ? resultLabel(interpretation()) : (g.value | number: '1.2-2') + ' ' + text.outOf100">
+                  <circle cx="80" cy="80" r="62" fill="none" stroke="#eceef5" stroke-width="14" />
+                  @if (g.value) {
+                    <circle cx="80" cy="80" r="62" fill="none" [attr.class]="'arc st-' + interpretation()" stroke-width="14" stroke-linecap="butt"
+                            [attr.stroke-dasharray]="g.dash" transform="rotate(-90 80 80)" />
+                  }
+                  <line [attr.x1]="g.acceptable.x1" [attr.y1]="g.acceptable.y1" [attr.x2]="g.acceptable.x2" [attr.y2]="g.acceptable.y2" class="tick ok" />
+                  <line [attr.x1]="g.withWarnings.x1" [attr.y1]="g.withWarnings.y1" [attr.x2]="g.withWarnings.x2" [attr.y2]="g.withWarnings.y2" class="tick warn" />
+                  <text x="80" y="82" text-anchor="middle" class="g-val">{{ g.value === undefined ? '—' : (g.value | number: '1.2-2') }}</text>
+                  <text x="80" y="104" text-anchor="middle" class="g-sub">{{ text.outOf100 }}</text>
+                </svg>
               }
-              <div class="mute">{{ text.counts(run.summary?.errorCount ?? 0, run.summary?.warningCount ?? 0, run.summary?.informationCount ?? 0) }}
-                @if (run.trace?.durationMs !== undefined) { · {{ run.trace?.durationMs | number }} ms }
-                @if (sampleInfo()) { · {{ sampleInfo() }} }
+              <div class="res-main">
+                <span [class]="'interp st-' + interpretation()">{{ resultLabel(interpretation()) }}</span>
+                @if (numeric()) {
+                  @if (run.score?.value !== undefined) {
+                    <div class="fdef">{{ text.scoreFormula }}</div>
+                    <div class="formula">{{ totals().earned }} ÷ {{ totals().weight }} × 100 = {{ run.score?.value | number: '1.2-2' }}</div>
+                    <div class="mute">{{ text.possibleNote }}</div>
+                  }
+                } @else {
+                  @if (!passFail()) { <div class="formula">{{ text.combinedUsing }}: {{ rollup() }}</div> }
+                  <p class="info">{{ rollupInfo() }}</p>
+                }
               </div>
             </div>
-          </div>
-
-          @if (scoreRows().length) {
-            <h3 class="sub-h">{{ numeric() ? text.wherePoints : byDimension() ? text.byDimension : text.byCheck }}</h3>
-            @for (row of scoreRows(); track row.label) {
-              <div class="prow" [class.srow]="!numeric()" [class.off]="!row.counted">
-                <div class="pname"><b>{{ row.label }}</b>@if (row.checks.length > 1) { <small>{{ text.checkCount(row.checks.length) }}</small> }</div>
-                @if (numeric()) {
-                  <div>
-                    <div class="bar" [class.bar-off]="!row.counted">
-                      @if (row.counted) { <span [class]="'fill st-' + row.status" [style.width.%]="row.weight ? row.earned / row.weight * 100 : 0"></span> }
-                    </div>
-                    <div class="pf">{{ row.formula }}</div>
-                  </div>
-                  <div class="pval">{{ row.counted ? text.of(row.earned, row.weight) : text.notCounted }}</div>
-                } @else {
-                  <div class="schecks">
-                    @if (row.checks.length > 1 || byDimension()) {
-                      @for (check of row.checks; track check.id) {
-                        <span [title]="resultLabel(check.status)"><i [class]="'dot st-' + check.status" aria-hidden="true"></i>{{ check.id }}</span>
-                      }
-                    } @else { <span>{{ dimensionLabel(row.checks[0].dimension) }}</span> }
-                  </div>
-                  <div class="pval"><span [class]="'interp sm st-' + row.status">{{ resultLabel(row.status) }}</span></div>
-                }
+            @if (byDimension()) {
+              <div class="table-wrap dims">
+                <table>
+                  <colgroup><col style="width:34%"><col style="width:30%"><col style="width:36%"></colgroup>
+                  <thead><tr><th>{{ text.dimension }}</th><th class="c">{{ text.checkCount }}</th><th>{{ numeric() ? text.scoring : text.verdict }}</th></tr></thead>
+                  <tbody>
+                    @for (d of dimensionRows(); track d.dimension) {
+                      <tr>
+                        <td>{{ dimensionLabel(d.dimension) }}</td>
+                        <td class="c">{{ d.checks }}</td>
+                        <td>
+                          @if (numeric()) { @if (d.percent === undefined) { — } @else { <b>{{ d.percent | number: '1.2-2' }}%</b> } }
+                          @else if (d.status && d.checks) { <span [class]="'interp sm st-' + d.status">{{ resultLabel(d.status) }}</span> }
+                          @else { — }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
               </div>
             }
-          }
+          </div>
         </section>
 
         <section id="rdr-findings" class="card" aria-labelledby="rdr-findings-h">
-          <div class="card-head">
-            <h2 id="rdr-findings-h">{{ text.findings }} <span class="count">{{ findings().length | number }}</span></h2>
-            @if (findings().length) {
-              <div class="filters" role="group" [attr.aria-label]="text.findings">
-                @if (hasFilter()) { <button type="button" class="link" (click)="clearFilters()">{{ text.clearFilters }}</button> }
-                <select [attr.aria-label]="text.check" [value]="checkFilter()" (change)="setFilter('check', $any($event.target).value)">
-                  <option value="">{{ text.allChecks }}</option>
-                  @for (id of findingChecks(); track id) { <option [value]="id" [selected]="id === checkFilter()">{{ id }}</option> }
-                </select>
-                <select [attr.aria-label]="text.severity" [value]="severityFilter()" (change)="setFilter('severity', $any($event.target).value)">
-                  <option value="">{{ text.allSeverities }}</option>
-                  @for (s of findingSeverities(); track s) { <option [value]="s" [selected]="s === severityFilter()">{{ severityLabel(s) }}</option> }
-                </select>
-                <select [attr.aria-label]="text.dimension" [value]="dimensionFilter()" (change)="setFilter('dimension', $any($event.target).value)">
-                  <option value="">{{ text.allDimensions }}</option>
-                  @for (d of findingDimensions(); track d) { <option [value]="d" [selected]="d === dimensionFilter()">{{ dimensionLabel(d) }}</option> }
-                </select>
-              </div>
-            }
-          </div>
-          @if (!findings().length) {
-            <p class="mute">{{ text.noFindings }}</p>
-          } @else {
-            <div class="table-wrap">
-              <table>
-                <colgroup><col style="width:20%"><col style="width:130px"><col style="width:130px"><col><col style="width:24%"></colgroup>
-                <thead><tr><th>{{ text.check }}</th><th>{{ text.severity }}</th><th>{{ text.dimension }}</th><th>{{ text.message }}</th><th>{{ text.location }}</th></tr></thead>
-                <tbody>
-                  @for (f of shownFindings(); track $index) {
-                    <tr>
-                      <td class="mono">{{ f.checkId }}</td>
-                      <td><span [class]="'sev sev-' + f.severity">{{ severityLabel(f.severity) }}</span></td>
-                      <td>{{ dimensionLabel(f.dimension) }}</td>
-                      <td>{{ f.message }}@if (f.code) { <div class="mute mono">{{ f.code }}</div> }</td>
-                      <td class="mono">{{ f.location || '—' }}</td>
-                    </tr>
-                  } @empty {
-                    <tr class="empty"><td colspan="5">{{ text.noMatch }} <button type="button" class="link" (click)="clearFilters()">{{ text.clearFilters }}</button></td></tr>
-                  }
-                </tbody>
-              </table>
-              <ng-container *ngTemplateOutlet="pagerTpl; context: { total: matching().length, page: findingsPage(), noun: 'findings', set: findingsPage.set }" />
+          <div class="card-head"><h2 id="rdr-findings-h">{{ text.findings }} <span class="count">{{ findings().length | number }}</span></h2></div>
+          <div class="bar-row">
+            <div class="tabs" role="group" [attr.aria-label]="text.outcome">
+              @for (t of tabs(); track t.key) {
+                <button type="button" [class.on]="tab() === t.key" [attr.aria-pressed]="tab() === t.key" (click)="setTab(t.key)">{{ t.label }}</button>
+              }
             </div>
-          }
-        </section>
-
-        <section class="card" aria-labelledby="rdr-checks-h">
-          <div class="card-head"><div><h2 id="rdr-checks-h">{{ text.checks }} <span class="count">{{ checks().length }}</span></h2><p class="mute">{{ text.checksNote }}</p></div></div>
-          <div class="tabs" role="tablist">
-            @for (t of tabs(); track t.key) {
-              <button type="button" role="tab" [class.on]="tab() === t.key" [attr.aria-selected]="tab() === t.key" (click)="setTab(t.key)">{{ t.label }}</button>
-            }
+            <div class="filters" role="group" [attr.aria-label]="text.findings">
+              @if (hasFilter()) { <button type="button" class="link" (click)="clearFilters()">{{ text.clear }}</button> }
+              <input type="search" class="search" [placeholder]="text.search" [attr.aria-label]="text.search" autocomplete="off"
+                     [value]="query()" (input)="setQuery($any($event.target).value)">
+              <select [attr.aria-label]="text.dimension" [value]="dimensionFilter()" (change)="setDimension($any($event.target).value)">
+                <option value="">{{ text.allDimensions }}</option>
+                @for (d of checkDimensions(); track d) { <option [value]="d" [selected]="d === dimensionFilter()">{{ dimensionLabel(d) }}</option> }
+              </select>
+            </div>
           </div>
           <div class="table-wrap">
             <table>
-              <colgroup><col><col style="width:150px"><col style="width:170px"><col style="width:100px"><col style="width:100px"></colgroup>
-              <thead><tr><th>{{ text.check }}</th><th>{{ text.dimension }}</th><th>{{ text.outcome }}</th><th class="num">{{ text.findings }}</th><th class="num">{{ text.time }}</th></tr></thead>
+              <colgroup>
+                <col><col style="width:16%"><col style="width:14%"><col style="width:11%"><col style="width:10%">
+                @if (numeric()) { <col style="width:10%"> }
+              </colgroup>
+              <thead><tr>
+                <th>{{ text.check }}</th><th>{{ text.dimension }}</th><th>{{ text.outcome }}</th><th class="c">{{ text.findings }}</th><th class="num">{{ text.time }}</th>
+                @if (numeric()) { <th class="num">{{ text.score }}</th> }
+              </tr></thead>
               <tbody>
                 @for (c of shownChecks(); track c.id) {
+                  @let o = outcomeOf(c);
                   <tr>
-                    <td><div class="mono">{{ c.id }}</div><div class="mute">{{ checkTypeLabel($any(c.type)) }}</div></td>
+                    <td class="mono">{{ c.id }}</td>
                     <td>{{ dimensionLabel(c.dimension) }}</td>
-                    <td>
-                      @if (!c.ran) { <span class="out o-skip">{{ text.notRun }}</span> }
-                      @else if (c.findings) { <span class="out o-fail">✕ {{ text.foundProblems }}</span> }
-                      @else { <span class="out o-pass">✓ {{ text.nothingFound }}</span> }
-                    </td>
-                    <td class="num">
-                      @if (c.findings) { <button type="button" class="link fn" (click)="showFindingsOf(c.id)">{{ c.findings | number }}</button> }
+                    <td><span [class]="'out o-' + o">@switch (o) { @case ('error') { ✕ } @case ('warning') { ⚠ } @case ('success') { ✓ } } {{ text.outcomes[o] }}</span></td>
+                    <td class="c">
+                      @if (c.findings) { <button type="button" class="fn" [attr.aria-label]="text.showFindings(c.findings, c.id)" (click)="openFindings(c)">{{ c.findings | number }}</button> }
                       @else { {{ c.ran ? 0 : '—' }} }
                     </td>
                     <td class="num">{{ timeOf(c.durationMs) }}</td>
+                    @if (numeric()) {
+                      @let s = scoreOf(c);
+                      <td class="num"><span class="score" tabindex="0" [matTooltip]="s.tip" matTooltipPosition="above">{{ s.value }}</span></td>
+                    }
                   </tr>
                 } @empty {
-                  <tr class="empty"><td colspan="5">{{ text.nothingHere }}</td></tr>
+                  <tr class="empty"><td [attr.colspan]="numeric() ? 6 : 5">
+                    @if (hasFilter()) { {{ text.noMatch }} <button type="button" class="link" (click)="clearFilters()">{{ text.clear }}</button> }
+                    @else { {{ text.nothingHere }} }
+                  </td></tr>
                 }
               </tbody>
             </table>
-            <ng-container *ngTemplateOutlet="pagerTpl; context: { total: tabChecks().length, page: checksPage(), noun: 'checks', set: checksPage.set }" />
+            @let p = pager();
+            <div class="pager" role="navigation" [attr.aria-label]="text.check">
+              <span>{{ text.range(p.from, p.to, p.total, 'checks') }}</span>
+              <div class="pager-r">
+                <label class="pager-size">{{ text.rowsPerPage }}
+                  <select [value]="page().size" (change)="page.set({ index: 0, size: +$any($event.target).value })">
+                    @for (size of pageSizes; track size) { <option [value]="size" [selected]="size === page().size">{{ size }}</option> }
+                  </select>
+                </label>
+                <button type="button" class="pg-btn" [disabled]="p.page <= 1" [attr.aria-label]="text.previous" (click)="page.set({ index: page().index - 1, size: page().size })">‹</button>
+                <span class="pg-of">{{ text.pageOf(p.page, p.pages) }}</span>
+                <button type="button" class="pg-btn" [disabled]="p.page >= p.pages" [attr.aria-label]="text.next" (click)="page.set({ index: page().index + 1, size: page().size })">›</button>
+              </div>
+            </div>
           </div>
         </section>
       } @else if (!running()) {
@@ -219,3 +182,26 @@
     }
   </div>
 </div>
+
+<ng-template #findingsPopup let-data>
+  <div class="popup">
+    <h2>{{ data.check.id }}</h2>
+    <p class="mute">{{ dimensionLabel(data.check.dimension) }} · {{ text.findingCount(data.findings.length) }}</p>
+    <div class="table-wrap popup-scroll" tabindex="0" role="region" [attr.aria-label]="text.findingsFor(data.check.id)">
+      <table>
+        <colgroup><col style="width:56px"><col><col style="width:38%"></colgroup>
+        <thead><tr><th>{{ text.no }}</th><th>{{ text.message }}</th><th>{{ text.location }}</th></tr></thead>
+        <tbody>
+          @for (f of data.findings; track $index) {
+            <tr>
+              <td>{{ $index + 1 }}</td>
+              <td>{{ f.message }}@if (f.code) { <div class="mute mono">{{ f.code }}</div> }</td>
+              <td class="mono">{{ f.location || '—' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="popup-actions"><button type="button" class="btn primary" (click)="closeFindings()">{{ text.close }}</button></div>
+  </div>
+</ng-template>

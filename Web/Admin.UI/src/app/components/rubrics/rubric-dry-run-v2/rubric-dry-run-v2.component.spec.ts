@@ -4,7 +4,10 @@ import { of } from 'rxjs';
 
 import { IRubricDefinition, IRubricRunResult, IRubricVersionDetail } from '../../../interfaces/validation/rubric.interface';
 import { RubricService } from '../../../services/gateway/validation/rubric.service';
-import { checkRows, checkStatus, RubricDryRunV2Component, scoreRows } from './rubric-dry-run-v2.component';
+import { By } from '@angular/platform-browser';
+import { MatDialog } from '@angular/material/dialog';
+import { MatTooltip } from '@angular/material/tooltip';
+import { checkOutcome, checkRows, checkStatus, dimensionRows, RubricDryRunV2Component, scoreRows } from './rubric-dry-run-v2.component';
 
 const definition = (type: string, extra: object = {}): IRubricDefinition => ({
   id: 'r', semver: '1.0.0', dimensions: ['COMPLETENESS', 'TERMINOLOGY'], scoringPolicy: { type, ...extra },
@@ -40,17 +43,24 @@ describe('dry run v2 scoring', () => {
     expect(rows[1].findings).toBe(1);
   });
 
-  it('works out the points of a numeric score by dimension, biggest loss first', () => {
+  it('works out the points of a numeric score by dimension, and a row for all five dimensions', () => {
     const def = definition('piqi-dimension-score', { warningCredit: 0.5 });
     const rows = scoreRows(result, def, checkRows(result, def));
-    expect(rows.map(row => [row.label, row.earned, row.weight])).toEqual([['Completeness', 1.5, 5], ['Terminology', 5, 5]]);
-    expect(rows[0].formula).toBe('name (3 × 0.5) + birth (2 × 0) = 1.5 points');
+    expect(rows.map(row => [row.label, row.earned, row.weight])).toEqual([['TERMINOLOGY', 5, 5], ['COMPLETENESS', 1.5, 5]]);
+    const dims = dimensionRows(rows, checkRows(result, def));
+    expect(dims.length).toBe(5);
+    expect(dims.find(d => d.dimension === 'COMPLETENESS')).toEqual(jasmine.objectContaining({ checks: 2, percent: 30 }));
+    expect(dims.find(d => d.dimension === 'CURRENCY')).toEqual(jasmine.objectContaining({ checks: 0, percent: undefined }));
+  });
+
+  it('groups each check by how it came out', () => {
+    expect(checkRows(result, definition('piqi-dimension-status')).map(checkOutcome)).toEqual(['success', 'warning', 'error', 'skipped']);
   });
 
   it('gives a status per check under the check scorecard, and no rows under pass or fail', () => {
     const def = definition('piqi-check-status', { rollup: 'worst-of' });
     expect(scoreRows(result, def, checkRows(result, def)).map(row => row.status))
-      .toEqual(['UNACCEPTABLE', 'ACCEPTABLE_WITH_WARNINGS', 'ACCEPTABLE']);
+      .toEqual(['ACCEPTABLE', 'ACCEPTABLE_WITH_WARNINGS', 'UNACCEPTABLE']);
     expect(scoreRows(result, definition('piqi-pass-fail'), [])).toEqual([]);
   });
 });
@@ -72,14 +82,30 @@ describe('RubricDryRunV2Component', () => {
     fixture.detectChanges();
   });
 
-  it('runs the sample and shows the score, the findings and the checks', () => {
+  it('runs the sample and shows the score and one table of the checks, opening on the errors', () => {
     (fixture.nativeElement.querySelector('.run-row .btn') as HTMLButtonElement).click();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(rubrics.dryRun).toHaveBeenCalledWith('r', '1.0.0', jasmine.objectContaining({ resourceType: 'Bundle' }));
-    expect(el.querySelector('.g-val')?.textContent).toContain('65.0');
+    expect(el.querySelector('.g-val')?.textContent).toContain('65.00');
     expect(el.querySelector('#rdr-findings .count')?.textContent).toContain('2');
+    expect(el.querySelector('.tabs .on')?.textContent).toContain('Errors (1)');
     expect(el.textContent).toContain('All (4)');
+    // numeric scoring: a Score column, its working out on hover
+    const score = fixture.debugElement.query(By.css('.score'));
+    expect(score.nativeElement.textContent.trim()).toBe('0%');
+    expect(score.injector.get(MatTooltip).message).toBe('Unacceptable earns 0 credit. Weight 2 × 0 = 0 of 2 points.');
+  });
+
+  it('opens what a check found in a popup', () => {
+    (fixture.nativeElement.querySelector('.run-row .btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (fixture.nativeElement.querySelector('.fn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const popup = document.querySelector('.popup');
+    expect(popup?.querySelector('h2')?.textContent).toContain('birth');
+    expect(popup?.querySelectorAll('tbody tr').length).toBe(1);
+    TestBed.inject(MatDialog).closeAll();
   });
 
   it('says what is wrong with a sample that is not JSON, without running it', () => {

@@ -1,6 +1,8 @@
-import { DecimalPipe, DOCUMENT, NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { DecimalPipe, DOCUMENT } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal, TemplateRef, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatDialog } from '@angular/material/dialog';
+import { MatTooltip } from '@angular/material/tooltip';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, of, Subscription, switchMap, tap } from 'rxjs';
 
@@ -11,11 +13,10 @@ import {
   IRubricScoreBreakdown,
   IRubricVersionDetail,
   RubricDimension,
-  RubricResultStatus,
-  RubricSeverity
+  RubricResultStatus
 } from '../../../interfaces/validation/rubric.interface';
 import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
-import { checkTypeLabel, dimensionLabel, isCheckEnabled, orderedChecks, resultLabel, rollupLabel, severityLabel } from '../rubric-display';
+import { dimensionLabel, isCheckEnabled, orderedChecks, resultLabel, rollupLabel } from '../rubric-display';
 import { readSample } from '../rubric-dry-run/rubric-dry-run.component';
 import { isNumericScoring, NUMERIC_DEFAULTS } from '../rubric-edit-v2/state/scoring';
 import { SCORING_TYPES, scoresByDimension } from '../scoring-types';
@@ -40,7 +41,7 @@ export interface CheckRow {
   durationMs?: number;
 }
 
-/** A row of the score: a dimension or a check, with its status, and for numeric scoring its points. */
+/** A row of the score: a dimension (its key) or a check (its id), with its status and, for numeric scoring, its points. */
 export interface ScoreRow {
   label: string;
   checks: CheckRow[];
@@ -48,8 +49,23 @@ export interface ScoreRow {
   counted: boolean;
   weight: number;
   earned: number;
-  /** Numeric only: "a (3 × 1) + b (2 × 0.5) = 4 points". */
-  formula?: string;
+}
+
+/** A dimension of the result table: how many checks it has and its score (numeric) or verdict (status). */
+export interface DimensionRow {
+  dimension: RubricDimension;
+  checks: number;
+  /** Numeric: points earned ÷ possible × 100; undefined when none of its checks gave an answer. */
+  percent?: number;
+  status?: RubricResultStatus;
+}
+
+/** How a check came out, which groups it in the Findings table. */
+export type CheckOutcome = 'error' | 'warning' | 'success' | 'skipped';
+
+export function checkOutcome(check: CheckRow): CheckOutcome {
+  return !check.ran || check.status === 'INCONCLUSIVE' ? 'skipped'
+    : check.status === 'UNACCEPTABLE' ? 'error' : check.status === 'ACCEPTABLE_WITH_WARNINGS' ? 'warning' : 'success';
 }
 
 /**
@@ -84,72 +100,77 @@ export function checkRows(result: IRubricRunResult, definition?: IRubricDefiniti
 
 const round = (value: number): number => Math.round(value * 100) / 100;
 
+/** The credit a status earns under numeric scoring; null when it is not counted. */
+export function creditOf(status: RubricResultStatus, warningCredit?: number | null): number | null {
+  return status === 'ACCEPTABLE' ? 1 : status === 'ACCEPTABLE_WITH_WARNINGS' ? warningCredit ?? NUMERIC_DEFAULTS.warningCredit
+    : status === 'UNACCEPTABLE' ? 0 : null;
+}
+
 /** The service's own numbers for a row win over the ones worked out here, which only explain them. */
 const withService = (row: ScoreRow, entry?: IRubricScoreBreakdown): ScoreRow => !entry ? row : {
   ...row, status: entry.status, counted: entry.earned != null, earned: entry.earned ?? 0, weight: entry.weight ?? row.weight
 };
 
-/** The rows of the score. Numeric scoring gets points and a formula; the others a status per dimension or check. */
+/** The rows of the score: a dimension or a check each, with its status and, for numeric scoring, its points. */
 export function scoreRows(result: IRubricRunResult, definition: IRubricDefinition | null | undefined, checks: CheckRow[]): ScoreRow[] {
   const policy = definition?.scoringPolicy;
   const type = policy?.type ?? '';
   if (type === SCORING_TYPES.passFail) {
     return [];
   }
-  const numeric = isNumericScoring(type);
-  const credit = (status: RubricResultStatus): number | null => status === 'ACCEPTABLE' ? 1
-    : status === 'ACCEPTABLE_WITH_WARNINGS' ? policy?.warningCredit ?? NUMERIC_DEFAULTS.warningCredit
-      : status === 'UNACCEPTABLE' ? 0 : null;
   const row = (label: string, members: CheckRow[], status: RubricResultStatus): ScoreRow => {
-    const counted = members.filter(check => credit(check.status) !== null);
-    const earned = round(counted.reduce((sum, check) => sum + check.weight * (credit(check.status) ?? 0), 0));
+    const counted = members.filter(check => creditOf(check.status, policy?.warningCredit) !== null);
     return {
-      label, checks: members, status, counted: counted.length > 0, earned,
-      weight: counted.reduce((sum, check) => sum + check.weight, 0),
-      formula: !numeric ? undefined : !counted.length ? RUBRIC_V2_TEXT.dryRun.inconclusiveNote
-        : counted.map(check => `${check.id} (${check.weight} × ${credit(check.status)})`).join(' + ') + ` = ${RUBRIC_V2_TEXT.dryRun.points(earned)}`
+      label, checks: members, status, counted: counted.length > 0,
+      earned: round(counted.reduce((sum, check) => sum + check.weight * (creditOf(check.status, policy?.warningCredit) ?? 0), 0)),
+      weight: counted.reduce((sum, check) => sum + check.weight, 0)
     };
   };
   const ran = checks.filter(check => check.ran);
-  const byDimension = scoresByDimension(type);
-  const rows = byDimension
+  return scoresByDimension(type)
     ? DIMENSION_ORDER.filter(dimension => ran.some(check => check.dimension === dimension)).map(dimension => {
       const members = ran.filter(check => check.dimension === dimension);
       const worst = members.map(check => check.status).reduce((a, b) => RANK[b] > RANK[a] ? b : a, 'INCONCLUSIVE' as RubricResultStatus);
-      return withService(row(dimensionLabel(dimension), members, result.score?.byDimension?.[dimension] ?? worst),
+      return withService(row(dimension, members, result.score?.byDimension?.[dimension] ?? worst),
         result.score?.breakdown?.find(entry => entry.dimension === dimension));
     })
     : ran.map(check => withService(row(check.id, [check], check.status), result.score?.breakdown?.find(entry => entry.checkId === check.id)));
-  // biggest loss first, inconclusive last, as the service sorts its breakdown
-  return rows.sort((a, b) => Number(b.counted) - Number(a.counted)
-    || (numeric ? (b.weight - b.earned) - (a.weight - a.earned) : RANK[b.status] - RANK[a.status])
-    || a.label.localeCompare(b.label));
 }
 
-type CheckTab = 'all' | 'fail' | 'pass' | 'skipped';
+/** All five dimensions, in order, for the result table of the dimension scorecards. */
+export function dimensionRows(rows: ScoreRow[], checks: CheckRow[]): DimensionRow[] {
+  return DIMENSION_ORDER.map(dimension => {
+    const row = rows.find(r => r.label === dimension);
+    return {
+      dimension, checks: checks.filter(check => check.ran && check.dimension === dimension).length, status: row?.status,
+      percent: row?.counted && row.weight ? round(row.earned / row.weight * 100) : undefined
+    };
+  });
+}
+
+const OUTCOMES: CheckOutcome[] = ['error', 'warning', 'success', 'skipped'];
 
 /**
- * The V2 dry run page (V8 mockup): runs a saved version against a sample, a FHIR resource or Bundle, and
- * shows the score, the findings and every check. Nothing but the outcome and its time is kept, on the version.
+ * The V2 dry run page: runs a saved version against a sample, a FHIR resource or Bundle, and shows the result
+ * and one table of every check; what a check found opens in a popup. Nothing but the outcome and its time is kept.
  */
 @Component({
   selector: 'app-rubric-dry-run-v2',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DecimalPipe, NgTemplateOutlet, RouterLink, StatusBadgeComponent],
+  imports: [DecimalPipe, MatTooltip, RouterLink, StatusBadgeComponent],
   templateUrl: './rubric-dry-run-v2.component.html',
   styleUrl: './rubric-dry-run-v2.component.scss'
 })
 export class RubricDryRunV2Component {
   private readonly rubrics = inject(RubricService);
+  private readonly dialog = inject(MatDialog);
   private readonly document = inject(DOCUMENT);
+  private readonly findingsPopup = viewChild.required<TemplateRef<{ check: CheckRow; findings: IRubricFinding[] }>>('findingsPopup');
 
   protected readonly text = RUBRIC_V2_TEXT.dryRun;
-  protected readonly severities: RubricSeverity[] = ['ERROR', 'WARNING', 'INFORMATION'];
   protected readonly pageSizes = [10, 20, 50];
   protected readonly dimensionLabel = dimensionLabel;
-  protected readonly severityLabel = severityLabel;
   protected readonly resultLabel = resultLabel;
-  protected readonly checkTypeLabel = checkTypeLabel;
 
   protected readonly rubricId = signal('');
   protected readonly semver = signal('');
@@ -162,17 +183,16 @@ export class RubricDryRunV2Component {
   protected readonly failure = signal<string | null>(null);
   protected readonly result = signal<IRubricRunResult | null>(null);
 
-  protected readonly checkFilter = signal('');
-  protected readonly severityFilter = signal('');
+  protected readonly query = signal('');
   protected readonly dimensionFilter = signal('');
-  protected readonly findingsPage = signal({ index: 0, size: 20 });
-  protected readonly tab = signal<CheckTab>('all');
-  protected readonly checksPage = signal({ index: 0, size: 20 });
+  protected readonly tab = signal<CheckOutcome | 'all'>('all');
+  protected readonly page = signal({ index: 0, size: 20 });
 
   protected readonly title = computed(() => this.version()?.definition?.title || this.rubricId());
   protected readonly policy = computed(() => this.version()?.definition?.scoringPolicy);
   protected readonly numeric = computed(() => isNumericScoring(this.policy()?.type));
   protected readonly byDimension = computed(() => scoresByDimension(this.policy()?.type));
+  protected readonly passFail = computed(() => this.policy()?.type === SCORING_TYPES.passFail);
   protected readonly sampleInfo = computed(() => readSample(this.input()).description ?? '');
   protected readonly sampleSize = computed(() => (this.input().length / 1024).toFixed(1));
 
@@ -184,8 +204,10 @@ export class RubricDryRunV2Component {
     const result = this.result();
     return result ? scoreRows(result, this.version()?.definition, this.checks()) : [];
   });
+  protected readonly dimensionRows = computed(() => this.byDimension() ? dimensionRows(this.scoreRows(), this.checks()) : []);
   protected readonly interpretation = computed(() => this.result()?.score?.interpretation ?? this.result()?.status ?? 'INCONCLUSIVE');
   protected readonly rollup = computed(() => rollupLabel(this.policy()?.rollup));
+  protected readonly rollupInfo = computed(() => this.text.rollupInfo(this.passFail() ? 'pass-fail' : this.policy()?.rollup, this.byDimension()));
   protected readonly totals = computed(() => {
     const counted = this.scoreRows().filter(row => row.counted);
     return { earned: round(counted.reduce((s, r) => s + r.earned, 0)), weight: counted.reduce((s, r) => s + r.weight, 0) };
@@ -206,24 +228,26 @@ export class RubricDryRunV2Component {
   });
 
   protected readonly findings = computed(() => this.result()?.findings ?? []);
-  protected readonly findingChecks = computed(() => [...new Set(this.findings().map(finding => finding.checkId))]);
-  protected readonly findingDimensions = computed(() => DIMENSION_ORDER.filter(d => this.findings().some(f => f.dimension === d)));
-  protected readonly findingSeverities = computed(() => this.severities.filter(s => this.findings().some(f => f.severity === s)));
-  protected readonly hasFilter = computed(() => !!(this.checkFilter() || this.severityFilter() || this.dimensionFilter()));
-  protected readonly matching = computed(() => this.findings().filter(finding =>
-    (!this.checkFilter() || finding.checkId === this.checkFilter())
-    && (!this.severityFilter() || finding.severity === this.severityFilter())
-    && (!this.dimensionFilter() || finding.dimension === this.dimensionFilter())));
-  protected readonly shownFindings = computed(() => this.slice(this.matching(), this.findingsPage()));
-
-  protected readonly tabs = computed(() => {
-    const checks = this.checks();
-    const count = (tab: CheckTab) => checks.filter(check => this.inTab(check, tab)).length;
-    return ([['all', this.text.tabAll], ['fail', this.text.tabFail], ['pass', this.text.tabPass], ['skipped', this.text.tabSkipped]] as const)
-      .map(([key, label]) => ({ key, label: label(count(key)) }));
+  protected readonly checkDimensions = computed(() => DIMENSION_ORDER.filter(d => this.checks().some(c => c.dimension === d)));
+  protected readonly hasFilter = computed(() => !!(this.query().trim() || this.dimensionFilter()));
+  /** The checks the search and the dimension leave, before the outcome tab. */
+  private readonly filtered = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    return this.checks().filter(check => (!this.dimensionFilter() || check.dimension === this.dimensionFilter())
+      && (!q || [check.id, ...this.findingsOf(check.id).flatMap(f => [f.message, f.location, f.code])].some(s => s?.toLowerCase().includes(q))));
   });
-  protected readonly tabChecks = computed(() => this.checks().filter(check => this.inTab(check, this.tab())));
-  protected readonly shownChecks = computed(() => this.slice(this.tabChecks(), this.checksPage()));
+  protected readonly tabs = computed(() => [...OUTCOMES, 'all' as const].map(key => ({
+    key, label: this.text.tab[key](key === 'all' ? this.filtered().length : this.filtered().filter(c => checkOutcome(c) === key).length)
+  })));
+  protected readonly tabChecks = computed(() => this.filtered().filter(check => this.tab() === 'all' || checkOutcome(check) === this.tab()));
+  protected readonly shownChecks = computed(() => {
+    const page = this.page();
+    return this.tabChecks().slice(page.index * page.size, (page.index + 1) * page.size);
+  });
+  protected readonly pager = computed(() => {
+    const total = this.tabChecks().length, { index, size } = this.page();
+    return { total, pages: Math.max(1, Math.ceil(total / size)), from: total ? index * size + 1 : 0, to: Math.min((index + 1) * size, total), page: index + 1 };
+  });
 
   private run?: Subscription;
 
@@ -301,9 +325,10 @@ export class RubricDryRunV2Component {
       next: result => {
         this.running.set(false);
         this.result.set(result);
-        this.clearFilters();
-        this.tab.set('all');
-        this.checksPage.update(page => ({ ...page, index: 0 }));
+        this.query.set('');
+        this.dimensionFilter.set('');
+        // open on the worst group that has something in it
+        this.setTab(OUTCOMES.slice(0, 2).find(o => this.checks().some(c => checkOutcome(c) === o)) ?? 'all');
         setTimeout(() => this.document.getElementById('rdr-result')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
       },
       error: (error: RubricApiError) => {
@@ -313,45 +338,59 @@ export class RubricDryRunV2Component {
     });
   }
 
-  protected setFilter(filter: 'check' | 'severity' | 'dimension', value: string): void {
-    ({ check: this.checkFilter, severity: this.severityFilter, dimension: this.dimensionFilter })[filter].set(value);
-    this.findingsPage.update(page => ({ ...page, index: 0 }));
+  protected setQuery(value: string): void {
+    this.query.set(value);
+    this.firstPage();
+  }
+
+  protected setDimension(value: string): void {
+    this.dimensionFilter.set(value);
+    this.firstPage();
   }
 
   protected clearFilters(): void {
-    this.checkFilter.set('');
-    this.severityFilter.set('');
+    this.query.set('');
     this.dimensionFilter.set('');
-    this.findingsPage.update(page => ({ ...page, index: 0 }));
+    this.firstPage();
   }
 
-  protected setTab(tab: CheckTab): void {
+  protected setTab(tab: CheckOutcome | 'all'): void {
     this.tab.set(tab);
-    this.checksPage.update(page => ({ ...page, index: 0 }));
+    this.firstPage();
   }
 
-  /** From the Checks table to what one check found. */
-  protected showFindingsOf(id: string): void {
-    this.clearFilters();
-    this.checkFilter.set(id);
-    this.document.getElementById('rdr-findings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  protected findingsOf(id: string): IRubricFinding[] {
+    return this.findings().filter(finding => finding.checkId === id);
   }
 
-  protected pager(total: number, page: { index: number; size: number }) {
-    const pages = Math.max(1, Math.ceil(total / page.size));
-    const from = total ? page.index * page.size + 1 : 0;
-    return { pages, from, to: Math.min((page.index + 1) * page.size, total), page: page.index + 1 };
+  /** What one check found: its messages and locations, in a popup. */
+  protected openFindings(check: CheckRow): void {
+    this.dialog.open(this.findingsPopup(), {
+      data: { check, findings: this.findingsOf(check.id) }, width: '920px', maxWidth: '92vw', ariaLabel: this.text.findingsFor(check.id),
+      panelClass: 'app-confirm-dialog-panel', backdropClass: 'app-confirm-dialog-backdrop'
+    });
   }
+
+  protected closeFindings(): void {
+    this.dialog.closeAll();
+  }
+
+  /** Numeric scoring: the share of its weight a check earned, and the hover text that works it out. */
+  protected scoreOf(check: CheckRow): { value: string; tip: string } {
+    const credit = check.ran ? creditOf(check.status, this.policy()?.warningCredit) : null;
+    if (credit === null) {
+      return { value: '—', tip: check.ran ? this.text.scoreInconclusive : this.text.notRun };
+    }
+    return { value: `${round(credit * 100)}%`, tip: this.text.scoreTip(resultLabel(check.status), check.weight, credit, round(check.weight * credit)) };
+  }
+
+  protected outcomeOf = checkOutcome;
 
   protected timeOf(ms?: number): string {
     return ms === undefined ? '—' : ms < 0.1 ? '<0.1 ms' : ms < 10 ? `${ms.toFixed(1)} ms` : `${Math.round(ms)} ms`;
   }
 
-  private inTab(check: CheckRow, tab: CheckTab): boolean {
-    return tab === 'all' || (tab === 'skipped' ? !check.ran : check.ran && (tab === 'fail') === check.findings > 0);
-  }
-
-  private slice<T>(list: T[], page: { index: number; size: number }): T[] {
-    return list.slice(page.index * page.size, (page.index + 1) * page.size);
+  private firstPage(): void {
+    this.page.update(page => ({ ...page, index: 0 }));
   }
 }
