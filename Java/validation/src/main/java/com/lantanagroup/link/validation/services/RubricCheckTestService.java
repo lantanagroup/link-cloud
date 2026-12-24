@@ -1,7 +1,6 @@
 package com.lantanagroup.link.validation.services;
 
 import java.util.Locale;
-import ca.uhn.fhir.context.FhirContext;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -13,6 +12,7 @@ import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionException;
+import com.lantanagroup.link.validation.exceptions.InvalidRubricRequestException;
 import com.lantanagroup.link.validation.exceptions.RubricSampleUnavailableException;
 import com.lantanagroup.link.validation.models.CheckDto;
 import com.lantanagroup.link.validation.models.CheckTestResultDto;
@@ -21,6 +21,7 @@ import com.lantanagroup.link.validation.models.CheckTestResultDto.CheckResult;
 import com.lantanagroup.link.validation.models.CheckTestResultDto.ChildResult;
 import com.lantanagroup.link.validation.models.CheckTestResultDto.Finding;
 import com.lantanagroup.link.validation.models.ExecutionContext;
+import com.lantanagroup.link.validation.models.ScoringPolicyDto;
 import com.lantanagroup.link.validation.services.execution.CheckRun;
 import com.lantanagroup.link.validation.services.execution.EvaluatedFinding;
 import com.lantanagroup.link.validation.exceptions.RubricCheckTestBusyException;
@@ -47,12 +48,14 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Tries checks against the sample ({@link RubricSampleService}) without a rubric: the checks are not saved, no result
- * is kept, and nothing is recorded as a dry run.
+ * Tries checks without a rubric against a FHIR resource the caller sends or, when it sends none, against the sample
+ * ({@link RubricSampleService}); {@link CheckTestInputReader} reads either. The checks are not saved, no result is
+ * kept, and nothing is recorded as a dry run.
  *
  * <p>The checks are held to the same rules as the checks of a rubric ({@link RubricDefinitionValidator#validateChecks})
  * and run by the same code as every evaluation ({@link RubricExecutionService#runChecks}), category override
- * included, so a check does here what it would do in a rubric. Each check's outcome comes from the status scoring
+ * included, so a check does here what it would do in a rubric. The checks that ran are then scored with the scoring
+ * policy sent, as an evaluation scores a rubric's ({@link ResultEnvelopeAssembler#score}). Each check's outcome comes from the status scoring
  * gives it, except that a check that failed while running is an error.
  *
  * <p>A VALUESET check in combinator mode runs its child checks itself and reports one combined result. To show each
@@ -74,7 +77,8 @@ public class RubricCheckTestService {
     private final RubricDefinitionValidator definitionValidator;
     private final RubricExecutionService executionService;
     private final RubricSampleService sampleService;
-    private final FhirContext fhirContext;
+    private final CheckTestInputReader inputReader;
+    private final ResultEnvelopeAssembler envelopeAssembler;
     private final ObjectMapper objectMapper;
     // Tests of checks run here and nowhere else: never on the request thread, never on the check pool the Kafka
     // pipeline uses. No queue: when every thread is busy a test is refused at once (503) rather than waiting.
@@ -90,9 +94,10 @@ public class RubricCheckTestService {
     public RubricCheckTestService(RubricDefinitionValidator definitionValidator,
                                   RubricExecutionService executionService,
                                   RubricSampleService sampleService,
-                                  FhirContext fhirContext,
+                                  CheckTestInputReader inputReader,
+                                  ResultEnvelopeAssembler envelopeAssembler,
                                   ObjectMapper objectMapper) {
-        this(definitionValidator, executionService, sampleService, fhirContext, objectMapper,
+        this(definitionValidator, executionService, sampleService, inputReader, envelopeAssembler, objectMapper,
                 DEFAULT_MAX_CONCURRENT, DEFAULT_TIMEOUT_SECONDS);
     }
 
@@ -100,7 +105,8 @@ public class RubricCheckTestService {
     public RubricCheckTestService(RubricDefinitionValidator definitionValidator,
                                   RubricExecutionService executionService,
                                   RubricSampleService sampleService,
-                                  FhirContext fhirContext,
+                                  CheckTestInputReader inputReader,
+                                  ResultEnvelopeAssembler envelopeAssembler,
                                   ObjectMapper objectMapper,
                                   @Value("${link.rubric.test-checks.max-concurrent:" + DEFAULT_MAX_CONCURRENT + "}")
                                   int maxConcurrent,
@@ -109,7 +115,8 @@ public class RubricCheckTestService {
         this.definitionValidator = definitionValidator;
         this.executionService = executionService;
         this.sampleService = sampleService;
-        this.fhirContext = fhirContext;
+        this.inputReader = inputReader;
+        this.envelopeAssembler = envelopeAssembler;
         this.objectMapper = objectMapper;
         if (maxConcurrent < 1) {
             throw new IllegalArgumentException("link.rubric.test-checks.max-concurrent must be at least 1");
@@ -132,34 +139,32 @@ public class RubricCheckTestService {
         testPool.shutdownNow();
     }
 
-    /**
-     * The check as the executors take it, without its weight. Weight is used only for the numeric score, which a
-     * test of checks does not have, so it is cleared here rather than read; that keeps a weight a saved
-     * rubric would refuse (2.5, say) from failing a test. Saving, the dry run and real validation still read and
-     * check it.
-     */
-    private RubricCheck toUnscoredCheck(CheckDto check) {
-        // a copy without the weight: the caller's check is left as it was sent
-        CheckDto unscored = check.toBuilder().weight(null).build();
-        return unscored.toCheck(null, writeJson(unscored.getParameters()));
+    /** The check as the executors take it, weight included: numeric scoring reads it. */
+    private RubricCheck toCheck(CheckDto check) {
+        return check.toCheck(null, writeJson(check.getParameters()));
     }
 
     /**
-     * Runs the enabled checks against the sample. A check's {@code weight} is ignored: it only feeds the numeric
-     * score, and checks tested on their own are not scored.
+     * Runs the enabled checks against the resource sent or, when none is sent, the sample, and scores them with the
+     * scoring policy, as a dry run scores a rubric.
      *
-     * @throws InvalidRubricDefinitionException when a check breaks a rule; nothing is run then
-     * @throws RubricSampleUnavailableException when the sample is not available
+     * @param scoringPolicy the policy to score with, as a rubric definition gives it; held to a save's rules, and
+     *                      the checks' weights with it
+     * @param bundle the text of a JSON or YAML file holding the FHIR resource to test against; null to use the
+     *               sample. Read on the test's own thread, within its time limit, even when no check is enabled.
+     * @throws InvalidRubricDefinitionException when a check, the policy or a weight breaks a rule; nothing is run then
+     * @throws InvalidRubricRequestException    when the resource sent cannot be used; nothing is run then
+     * @throws RubricSampleUnavailableException when no resource is sent and the sample is not available
      * @throws RubricCheckTestBusyException when as many tests as are allowed at once are running, or this one did
      *                                      not finish within link.rubric.test-checks.timeout-seconds
      * @throws IllegalStateException when the sample is not FHIR, which is a server problem
      */
-    public CheckTestResultDto test(List<CheckDto> checks, String correlationId) {
+    public CheckTestResultDto test(List<CheckDto> checks, JsonNode scoringPolicy, String bundle, String correlationId) {
         // refused before taking a thread: a request that breaks a rule is a 400 even when the service is busy
-        definitionValidator.validateChecks(checks);
+        definitionValidator.validateChecks(checks, scoringPolicy);
         Future<CheckTestResultDto> future;
         try {
-            future = testPool.submit(() -> run(checks, correlationId));
+            future = testPool.submit(() -> run(checks, scoringPolicy, bundle, correlationId));
         } catch (RejectedExecutionException e) {
             throw new RubricCheckTestBusyException("As many tests of checks as the service runs at once are "
                     + "running; try again shortly");
@@ -186,24 +191,33 @@ public class RubricCheckTestService {
         }
     }
 
-    private CheckTestResultDto run(List<CheckDto> checks, String correlationId) {
+    private CheckTestResultDto run(List<CheckDto> checks, JsonNode scoringPolicy, String bundle, String correlationId) {
         long startNanos = System.nanoTime();
+        // read even when no check is enabled, so a file that cannot be used is always reported
+        IBaseResource sent = bundle != null ? inputReader.readSent(bundle) : null;
 
         List<RubricCheck> enabled = checks.stream()
                 .filter(CheckDto::isEnabled)
-                .map(this::toUnscoredCheck)
+                .map(this::toCheck)
                 .toList();
 
         List<CheckResult> results = new ArrayList<>(enabled.size());
+        // nothing ran, nothing to score: left out rather than the ACCEPTABLE an empty scorecard reads as
+        ResultEnvelopeAssembler.Scored scored = null;
         if (!enabled.isEmpty()) {
-            ExecutionContext ctx = executionService.newContext(sample(), correlationId);
-            for (CheckRun run : executionService.runChecksSequentially(enabled, ctx)) {
+            ExecutionContext ctx = executionService.newContext(sent != null ? sent : sample(), correlationId);
+            List<CheckRun> runs = executionService.runChecksSequentially(enabled, ctx);
+            for (CheckRun run : runs) {
                 RubricCheck check = run.check();
                 CheckTestOutcome outcome = outcomeOf(run);
                 results.add(new CheckResult(check.getCheckLocalId(), check.getType(), check.getDimension(),
                         check.getSeverityOverride(), outcome, noteOf(run, outcome), millis(run), findingsOf(run),
                         children(check, ctx)));
             }
+            // scored from the top-level runs only: a combinator's children are shown, not scored, as in a rubric
+            RubricExecutionService.CollectedRuns collected = RubricExecutionService.collect(runs);
+            scored = envelopeAssembler.score(ScoringPolicyDto.from(scoringPolicy), collected.findings(),
+                    collected.checkResults());
         }
 
         Map<CheckTestOutcome, Integer> counts = new EnumMap<>(CheckTestOutcome.class);
@@ -213,12 +227,18 @@ public class RubricCheckTestService {
                 counts.getOrDefault(CheckTestOutcome.SKIPPED, 0), counts.getOrDefault(CheckTestOutcome.ERROR, 0),
                 checks.size() - enabled.size());
 
-        log.info("Tested {} check(s) against the rubric sample (correlation id {}): {} pass, {} fail, {} skipped, "
-                        + "{} error, {} disabled, in {} ms",
-                checkCounts.total(), LogUtils.sanitize(correlationId), checkCounts.pass(), checkCounts.fail(),
+        log.info("Tested {} check(s) against {} (correlation id {}): {} pass, {} fail, {} skipped, "
+                        + "{} error, {} disabled, in {} ms; scored {}",
+                checkCounts.total(), sent != null ? "the resource sent" : "the rubric sample",
+                LogUtils.sanitize(correlationId), checkCounts.pass(), checkCounts.fail(),
                 checkCounts.skipped(), checkCounts.error(), checkCounts.disabled(),
-                (System.nanoTime() - startNanos) / 1_000_000);
-        return new CheckTestResultDto(correlationId, results, checkCounts);
+                (System.nanoTime() - startNanos) / 1_000_000,
+                scored != null ? scored.score().getInterpretation() : "nothing, no check ran");
+        if (scored == null) {
+            return new CheckTestResultDto(correlationId, null, null, null, null, null, results, checkCounts);
+        }
+        return new CheckTestResultDto(correlationId, scored.score().getInterpretation(), scored.policy().getType(),
+                scored.rollup(), scored.score(), scored.summary(), results, checkCounts);
     }
 
     // Parsed once (the sample does not change after startup; its hash is checked in case it ever does), and each
@@ -230,24 +250,14 @@ public class RubricCheckTestService {
         RubricSampleService.Sample sample = sampleService.get();
         ParsedSample current = parsed;
         if (current == null || !current.sha256().equals(sample.sha256())) {
-            current = new ParsedSample(sample.sha256(), parse(sample.json()));
+            current = new ParsedSample(sample.sha256(), inputReader.readSample(sample.json()));
             parsed = current;
         }
         if (current.resource() instanceof Resource resource) {
             return resource.copy();
         }
         // not an R4 resource, which has no copy(): parse it for this test
-        return parse(sample.json());
-    }
-
-    private IBaseResource parse(String json) {
-        try {
-            return fhirContext.newJsonParser().parseResource(json);
-        } catch (RuntimeException e) {
-            // the parser's message can quote the sample, which is patient data: only the kind of failure is kept
-            throw new IllegalStateException("The rubric sample is not FHIR that can be parsed ("
-                    + e.getClass().getSimpleName() + ")");
-        }
+        return inputReader.readSample(sample.json());
     }
 
     /**

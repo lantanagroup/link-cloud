@@ -194,6 +194,8 @@ link:
     sample-default: sample-bundle.json
     # The largest sample, in bytes, the sample endpoint sends: 10 MB. A larger one, configured or bundled, is refused
     # with a 503 that gives its size and the limit. It is checked when the service starts, before the file is read.
+    # Also the largest request POST $test-checks takes, as it can carry a FHIR resource of its own to test against;
+    # every other rubric route keeps max-payload-bytes.
     sample-max-bytes: 10485760
     dry-run:
       required-for-publish: true

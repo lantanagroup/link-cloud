@@ -127,23 +127,26 @@ public class RubricDefinitionValidator {
     }
 
     /**
-     * Checks a list of checks that is not part of a rubric, with the rules each check of a rubric must meet: how many
-     * there may be, ids and ordinals unique, the fields each check needs, the dimension its type must use, and its
-     * parameters. The rules that only make sense for a whole rubric are not applied: the dimensions it declares, at
-     * least one check enabled, and no two checks with the same definition.
+     * Checks a list of checks that is not part of a rubric, and the scoring policy to score them with, with the rules
+     * a rubric's checks and policy must meet: how many checks there may be, ids and ordinals unique, the fields each
+     * check needs, the dimension its type must use, its parameters, the policy, and the weights the policy allows.
+     * The rules that only make sense for a whole rubric are not applied: the dimensions it declares, at least one
+     * check enabled, and no two checks with the same definition.
      *
-     * @throws InvalidRubricDefinitionException listing every rule broken
+     * @throws InvalidRubricDefinitionException listing every rule broken, the policy's with the checks'
      */
-    public void validateChecks(List<CheckDto> checks) {
+    public void validateChecks(List<CheckDto> checks, JsonNode scoringPolicy) {
         List<String> errors = new ArrayList<>();
         if (checks == null || checks.isEmpty()) {
             errors.add("checks: at least one check is required");
-            throw new InvalidRubricDefinitionException(INVALID_CHECKS, errors);
+        } else {
+            if (checks.size() > maxChecks) {
+                errors.add("checks: at most " + maxChecks + " checks are allowed (got " + checks.size() + ")");
+            }
+            validateEachCheck(checks, null, null, errors);
         }
-        if (checks.size() > maxChecks) {
-            errors.add("checks: at most " + maxChecks + " checks are allowed (got " + checks.size() + ")");
-        }
-        validateEachCheck(checks, null, null, errors);
+        scoringPolicyValidator.validate(scoringPolicy, errors);
+        scoringPolicyValidator.validateWeights(scoringPolicy, checks, errors);
         if (!errors.isEmpty()) {
             throw new InvalidRubricDefinitionException(INVALID_CHECKS, errors);
         }

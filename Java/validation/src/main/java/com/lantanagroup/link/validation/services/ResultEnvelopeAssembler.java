@@ -5,6 +5,7 @@ import com.lantanagroup.link.validation.configs.ValidationPolicyConfig;
 import com.lantanagroup.link.validation.entities.RubricFinding;
 import com.lantanagroup.link.validation.entities.RubricResult;
 import com.lantanagroup.link.validation.entities.RubricVersion;
+import com.lantanagroup.link.validation.enums.RollupStrategy;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.*;
 import com.lantanagroup.link.validation.services.execution.CheckExecutionResult;
@@ -48,16 +49,10 @@ public class ResultEnvelopeAssembler {
                 : Math.round(checkDurationsMs.values().stream().filter(Objects::nonNull)
                         .mapToDouble(Double::doubleValue).sum() * 100) / 100.0;
 
-        ScoringPolicyDto scoringPolicy = scoringPolicyResolver.resolve(version.getScoringPolicyJson());
-        ScoreCardDto score = scoreAggregator.aggregate(checkResults, scoringPolicy);
-
-        // Summary counts stay on the pre-override severities so the summary reconciles with what
-        // the checks actually emitted; the override's effect shows in the score and per finding.
-        SummaryDto summary = SummaryDto.builder()
-                .errorCount(countBy(evaluated, Severity.ERROR))
-                .warningCount(countBy(evaluated, Severity.WARNING))
-                .informationCount(countBy(evaluated, Severity.INFORMATION))
-                .build();
+        Scored scored = score(ScoringPolicyDto.from(version.getScoringPolicyJson(), objectMapper), evaluated, checkResults);
+        ScoringPolicyDto scoringPolicy = scored.policy();
+        ScoreCardDto score = scored.score();
+        SummaryDto summary = scored.summary();
 
         ValidationPolicyConfig.Response responseConfig = policyConfig.getResponse();
 
@@ -89,11 +84,7 @@ public class ResultEnvelopeAssembler {
                 .rubricVersion(version.getSemver())
                 .rubricVersionHash(version.getChecksum())
                 .scoringPolicyType(scoringPolicy.getType())
-                // PASS_FAIL and the numeric types have no rollup (see ScoreAggregator.aggregatePassFail); omit it
-                // rather than report the rollup ScoringPolicyResolver defaults in for other types.
-                .scoringPolicyRollup(scoringPolicy.getType().isRollupRequired()
-                        ? scoringPolicy.getRollup()
-                        : null)
+                .scoringPolicyRollup(scored.rollup())
                 .subject(ctx.getSubject())
                 .status(score.getInterpretation())
                 .score(score)
@@ -134,6 +125,43 @@ public class ResultEnvelopeAssembler {
                 .build();
 
         return new AssembleOutput(envelope, resultEntity, findingEntities);
+    }
+
+    /**
+     * What a scoring policy makes of checks' results: the verdict and score card, and the counts of their findings.
+     * An evaluation of a rubric and a test of checks both report these.
+     *
+     * @param policy       the policy as the rubric or the request gives it; the configured defaults fill in what it
+     *                     leaves out
+     * @param evaluated    every finding of the checks that ran
+     * @param checkResults one per top-level check that ran
+     */
+    public Scored score(ScoringPolicyDto policy, List<EvaluatedFinding> evaluated,
+                        List<CheckExecutionResult> checkResults) {
+        ScoringPolicyDto resolved = scoringPolicyResolver.resolve(policy);
+        ScoreCardDto score = scoreAggregator.aggregate(checkResults, resolved);
+        // Summary counts stay on the pre-override severities so the summary reconciles with what
+        // the checks actually emitted; the override's effect shows in the score and per finding.
+        SummaryDto summary = SummaryDto.builder()
+                .errorCount(countBy(evaluated, Severity.ERROR))
+                .warningCount(countBy(evaluated, Severity.WARNING))
+                .informationCount(countBy(evaluated, Severity.INFORMATION))
+                .build();
+        return new Scored(resolved, score, summary);
+    }
+
+    /**
+     * @param policy the policy applied, with the configured defaults filled in
+     */
+    public record Scored(ScoringPolicyDto policy, ScoreCardDto score, SummaryDto summary) {
+
+        /**
+         * The rollup to report: PASS_FAIL and the numeric types have none (see ScoreAggregator.aggregatePassFail),
+         * so it is left out rather than the one ScoringPolicyResolver defaults in for other types.
+         */
+        public RollupStrategy rollup() {
+            return policy.getType().isRollupRequired() ? policy.getRollup() : null;
+        }
     }
 
     private FindingDto toDto(EvaluatedFinding f, RawFinding r,

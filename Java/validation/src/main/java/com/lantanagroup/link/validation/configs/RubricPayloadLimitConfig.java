@@ -1,6 +1,7 @@
 package com.lantanagroup.link.validation.configs;
 
 import com.lantanagroup.link.validation.exceptions.PayloadParseException;
+import com.lantanagroup.link.validation.services.RubricSampleService;
 import jakarta.servlet.Filter;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
@@ -14,6 +15,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import org.springframework.web.util.UrlPathHelper;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -22,7 +24,10 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Rejects oversized rubric payloads before they are buffered into memory. Two layers: the
+ * Rejects oversized rubric payloads before they are buffered into memory. The limit is
+ * link.rubric.max-payload-bytes, except for {@link #TEST_CHECKS_PATH}, whose request can carry a whole FHIR
+ * resource to test against: it takes up to link.rubric.sample-max-bytes, the size of the largest stored sample.
+ * Two layers: the
  * interceptor fast-rejects from the declared Content-Length, and the filter wraps the request
  * so the cap is enforced while the body streams in — which also covers chunked uploads that
  * carry no Content-Length. Both layers throw {@link PayloadParseException} during dispatch,
@@ -31,16 +36,33 @@ import java.nio.charset.StandardCharsets;
 @Configuration
 public class RubricPayloadLimitConfig implements WebMvcConfigurer {
 
-    private final int maxPayloadBytes;
+    /** The route of $test-checks, which takes the larger limit. */
+    public static final String TEST_CHECKS_PATH = "/api/validation/rubrics/$test-checks";
 
-    public RubricPayloadLimitConfig(@Value("${link.rubric.max-payload-bytes:262144}") int maxPayloadBytes) {
+    private final int maxPayloadBytes;
+    private final long testChecksMaxPayloadBytes;
+
+    public RubricPayloadLimitConfig(@Value("${link.rubric.max-payload-bytes:262144}") int maxPayloadBytes,
+                                    @Value("${link.rubric.sample-max-bytes:" + RubricSampleService.DEFAULT_MAX_BYTES + "}")
+                                    long testChecksMaxPayloadBytes) {
         this.maxPayloadBytes = maxPayloadBytes;
+        this.testChecksMaxPayloadBytes = testChecksMaxPayloadBytes;
     }
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new DeclaredLengthInterceptor(maxPayloadBytes))
-                .addPathPatterns("/api/validation/rubrics/**");
+                .addPathPatterns("/api/validation/rubrics/**")
+                .excludePathPatterns(TEST_CHECKS_PATH);
+        registry.addInterceptor(new DeclaredLengthInterceptor(testChecksMaxPayloadBytes))
+                .addPathPatterns(TEST_CHECKS_PATH);
+    }
+
+    /** The limit for a request: the larger one for {@link #TEST_CHECKS_PATH}, the usual one for any other route. */
+    long limitFor(HttpServletRequest request) {
+        return TEST_CHECKS_PATH.equals(UrlPathHelper.defaultInstance.getPathWithinApplication(request))
+                ? testChecksMaxPayloadBytes
+                : maxPayloadBytes;
     }
 
     @Bean
@@ -48,7 +70,7 @@ public class RubricPayloadLimitConfig implements WebMvcConfigurer {
         FilterRegistrationBean<Filter> registration = new FilterRegistrationBean<>();
         registration.setFilter((request, response, chain) -> {
             if (request instanceof HttpServletRequest http) {
-                chain.doFilter(new SizeLimitingRequestWrapper(http, maxPayloadBytes), response);
+                chain.doFilter(new SizeLimitingRequestWrapper(http, limitFor(http)), response);
             } else {
                 chain.doFilter(request, response);
             }
@@ -59,9 +81,9 @@ public class RubricPayloadLimitConfig implements WebMvcConfigurer {
 
     public static class DeclaredLengthInterceptor implements HandlerInterceptor {
 
-        private final int maxPayloadBytes;
+        private final long maxPayloadBytes;
 
-        public DeclaredLengthInterceptor(int maxPayloadBytes) {
+        public DeclaredLengthInterceptor(long maxPayloadBytes) {
             this.maxPayloadBytes = maxPayloadBytes;
         }
 

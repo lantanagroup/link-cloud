@@ -28,6 +28,8 @@ public class RubricSettingsDto {
 
     private int maxChecks;
     private int maxPayloadBytes;
+    // the largest $test-checks request, which can carry a FHIR resource to test against (link.rubric.sample-max-bytes)
+    private long testChecksMaxPayloadBytes;
     private int maxProfiles;
     private int maxCombinatorChecks;
     private int maxCombinatorDepth;

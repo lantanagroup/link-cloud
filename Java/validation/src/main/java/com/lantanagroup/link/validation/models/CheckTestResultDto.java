@@ -4,19 +4,31 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.lantanagroup.link.validation.enums.CheckTestOutcome;
 import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
+import com.lantanagroup.link.validation.enums.RollupStrategy;
+import com.lantanagroup.link.validation.enums.RubricResultStatus;
+import com.lantanagroup.link.validation.enums.ScoringPolicyType;
 import com.lantanagroup.link.validation.enums.Severity;
 
 import java.util.List;
 
 /**
- * What trying checks against the sample came to.
+ * What trying checks came to. The scoring fields are those of a dry run ({@link ValidationResultEnvelope}), with the
+ * same names and values; all of them are null when no check ran.
  *
- * @param correlationId the X-Correlation-Id the request carried, if any
- * @param results       one per check that ran, in the order the request listed them; disabled checks are not listed
- * @param checkCounts   how many top-level checks there were, by outcome
+ * @param correlationId       the X-Correlation-Id the request carried, if any
+ * @param status              the scoring policy's verdict on the checks that ran
+ * @param scoringPolicyType   the policy applied
+ * @param scoringPolicyRollup its rollup; null for the types that have none
+ * @param score               the score card the policy made
+ * @param summary             the findings of the checks that ran, counted by the severity the checks gave them
+ * @param results             one per check that ran, in the order the request listed them; disabled checks are not
+ *                            listed
+ * @param checkCounts         how many top-level checks there were, by outcome
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record CheckTestResultDto(String correlationId, List<CheckResult> results, CheckCounts checkCounts) {
+public record CheckTestResultDto(String correlationId, RubricResultStatus status, ScoringPolicyType scoringPolicyType,
+                                 RollupStrategy scoringPolicyRollup, ScoreCardDto score, SummaryDto summary,
+                                 List<CheckResult> results, CheckCounts checkCounts) {
 
     /**
      * One check's result.

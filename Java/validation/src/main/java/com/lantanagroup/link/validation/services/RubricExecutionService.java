@@ -132,24 +132,10 @@ public class RubricExecutionService {
 
         List<CheckRun> runs = runChecks(enabled, ctx);
 
-        // all findings in check order, each check's status (every check, pass or fail) so check-based scoring
-        // policies can score, and each check's duration
-        List<EvaluatedFinding> evaluated = new ArrayList<>();
-        List<CheckExecutionResult> checkResults = new ArrayList<>(runs.size());
-        Map<String, Double> checkDurations = new LinkedHashMap<>();
-        for (CheckRun run : runs) {
-            evaluated.addAll(run.findings());
-            checkResults.add(CheckExecutionResult.builder()
-                    .checkLocalId(run.check().getCheckLocalId())
-                    .dimension(run.check().getDimension())
-                    .status(run.status())
-                    // weight and executionError are only used by numeric scoring
-                    .weight(run.check().getWeight() != null ? run.check().getWeight() : 1)
-                    .executionError(run.findings().stream()
-                            .anyMatch(f -> CHECK_EXECUTION_ERROR.equals(f.raw().getCode())))
-                    .build());
-            checkDurations.put(run.check().getCheckLocalId(), run.durationMs());
-        }
+        CollectedRuns collected = collect(runs);
+        List<EvaluatedFinding> evaluated = collected.findings();
+        List<CheckExecutionResult> checkResults = collected.checkResults();
+        Map<String, Double> checkDurations = collected.checkDurations();
 
         OffsetDateTime completedAt = DateTimeUtils.now();
         ResultEnvelopeAssembler.AssembleOutput out =
@@ -181,6 +167,36 @@ public class RubricExecutionService {
                     version.getRubricId(), version.getSemver(), out.resultEntity().getStatus());
         }
         return out.envelope();
+    }
+
+    /**
+     * Runs of checks as scoring takes them: all findings in check order, each check's status (every check, pass or
+     * fail) so check-based scoring policies can score, and each check's duration. An evaluation of a rubric and a
+     * test of checks score from this.
+     */
+    public static CollectedRuns collect(List<CheckRun> runs) {
+        List<EvaluatedFinding> evaluated = new ArrayList<>();
+        List<CheckExecutionResult> checkResults = new ArrayList<>(runs.size());
+        Map<String, Double> checkDurations = new LinkedHashMap<>();
+        for (CheckRun run : runs) {
+            evaluated.addAll(run.findings());
+            checkResults.add(CheckExecutionResult.builder()
+                    .checkLocalId(run.check().getCheckLocalId())
+                    .dimension(run.check().getDimension())
+                    .status(run.status())
+                    // weight and executionError are only used by numeric scoring
+                    .weight(run.check().getWeight() != null ? run.check().getWeight() : 1)
+                    .executionError(run.findings().stream()
+                            .anyMatch(f -> CHECK_EXECUTION_ERROR.equals(f.raw().getCode())))
+                    .build());
+            checkDurations.put(run.check().getCheckLocalId(), run.durationMs());
+        }
+        return new CollectedRuns(evaluated, checkResults, checkDurations);
+    }
+
+    /** See {@link #collect}. */
+    public record CollectedRuns(List<EvaluatedFinding> findings, List<CheckExecutionResult> checkResults,
+                                Map<String, Double> checkDurations) {
     }
 
     /**
