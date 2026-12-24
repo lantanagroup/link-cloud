@@ -31,6 +31,7 @@ import type {
   MrnIntake,
   MrnIntakeOptions,
   Paged,
+  CensusPatientQuery,
   PageRequest,
   PatientIdentifier,
   PatientPipeline,
@@ -120,7 +121,11 @@ export interface ApiClient {
   queryPatientList(key: CensusListKey): Promise<CensusListResult>;
   /** All six lists in one call. Preferred over calling queryPatientList six times. */
   queryPatientLists(): Promise<CensusListResult[]>;
-  getPatientListPage(key: CensusListKey, page: PageRequest): Promise<Paged<CensusPatient>>;
+  getPatientListPage(key: CensusListKey, query: CensusPatientQuery): Promise<Paged<CensusPatient>>;
+  /** One list as a CSV file. */
+  exportPatientList(key: CensusListKey): Promise<Blob>;
+  /** All six lists as one zip of CSV files. */
+  exportAllPatientLists(): Promise<Blob>;
   listSftpFiles(): Promise<SftpFile[]>;
   testSftpConnection(config: SftpConfig): Promise<ConnectionResult>;
   /** Write-only: forwarded to Data Acquisition, never persisted here, never read back. */

@@ -10,6 +10,19 @@
   gap: var(--s-3);
 }
 
+.nhsn-link__poi-results-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.nhsn-link__poi-results-tools > :first-child {
+  flex: 1 1 240px;
+  max-width: 420px;
+}
+
 .nhsn-link__poi-groups {
   display: flex;
   flex-direction: column;

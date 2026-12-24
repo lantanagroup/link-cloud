@@ -148,3 +148,36 @@ describe('BffApiClient patients of interest', () => {
     expect(lastRequest()).toMatchObject({url: `${BASE}/patients-of-interest/lists/admit-24-to-48/patients?page=2&pageSize=10`, method: 'GET'});
   });
 });
+
+describe('BffApiClient patient lists, filtered and exported', () => {
+  beforeEach(() => vi.stubGlobal('fetch', fetchMock));
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it('sends the filter and the sort with the page', async () => {
+    respond({items: [], page: 1, pageSize: 10, totalCount: 0});
+
+    await new BffApiClient().getPatientListPage('admit-lt-24', {page: 1, pageSize: 10, search: 'Jane', sortBy: 'LastName', descending: true});
+
+    expect(lastRequest().url).toBe(`${BASE}/patients-of-interest/lists/admit-lt-24/patients?page=1&pageSize=10&search=Jane&sortBy=LastName&descending=true`);
+  });
+
+  it('downloads one list as a file', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('id,last,first', {status: 200}));
+
+    const blob = await new BffApiClient().exportPatientList('discharge-gt-48');
+
+    expect(await blob.text()).toBe('id,last,first');
+    expect(lastRequest()).toMatchObject({url: `${BASE}/patients-of-interest/lists/discharge-gt-48/export`, method: 'GET'});
+  });
+
+  it('downloads all the lists as one file', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('zip', {status: 200}));
+
+    await new BffApiClient().exportAllPatientLists();
+
+    expect(lastRequest().url).toBe(`${BASE}/patients-of-interest/lists/export`);
+  });
+});

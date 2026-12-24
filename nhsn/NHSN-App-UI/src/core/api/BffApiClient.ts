@@ -31,6 +31,7 @@ import type {
   OnboardingTaskKey,
   OnboardingTaskState,
   Paged,
+  CensusPatientQuery,
   PageRequest,
   PatientIdentifier,
   PatientPipeline,
@@ -273,11 +274,28 @@ export class BffApiClient implements ApiClient {
     return data;
   }
 
-  async getPatientListPage(key: CensusListKey, {page, pageSize}: PageRequest): Promise<Paged<CensusPatient>> {
+  async getPatientListPage(key: CensusListKey, {page, pageSize, search, sortBy, descending}: CensusPatientQuery): Promise<Paged<CensusPatient>> {
     const query = new URLSearchParams({page: String(page), pageSize: String(pageSize)});
+    if (search) {
+      query.set('search', search);
+    }
+    if (sortBy) {
+      query.set('sortBy', sortBy);
+      query.set('descending', String(Boolean(descending)));
+    }
     const {data} = await this.http.get<Paged<CensusPatient>>(
       `${PATIENTS_OF_INTEREST_ROUTE}/lists/${encodeURIComponent(key)}/patients?${query}`
     );
+    return data;
+  }
+
+  async exportPatientList(key: CensusListKey): Promise<Blob> {
+    const {data} = await this.http.get<Blob>(`${PATIENTS_OF_INTEREST_ROUTE}/lists/${encodeURIComponent(key)}/export`, BLOB_OPTIONS);
+    return data;
+  }
+
+  async exportAllPatientLists(): Promise<Blob> {
+    const {data} = await this.http.get<Blob>(`${PATIENTS_OF_INTEREST_ROUTE}/lists/export`, BLOB_OPTIONS);
     return data;
   }
 

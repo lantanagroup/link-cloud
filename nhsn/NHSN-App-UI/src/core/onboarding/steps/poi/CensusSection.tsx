@@ -4,6 +4,7 @@ import {Alert, Button, Icon, Section} from '../../../fields';
 import {ALERT_TONE, BUTTON_VARIANT, FIELD_NOTE_ICON_SIZE, ICON_NAME} from '../../../shared/appConstants';
 import {CENSUS_LIST_KEYS} from '../../../shared/censusConstants';
 import {formatTimestamp} from '../../../shared/formatTimestamp';
+import {CensusDownloadButton} from './CensusDownloadButton';
 import {emptyListKeys, totalPatients, type PullOutcome} from './censusPull';
 
 export interface CensusSectionProps {
@@ -26,7 +27,7 @@ export function CensusSection({outcome, current, running, canRun, blockedReason,
   const listCount = CENSUS_LIST_KEYS.length;
 
   return (
-    <Section title={t('poi.census.title')} description={t('poi.census.intro')}>
+    <Section title={t('poi.census.title')} description={t('poi.census.intro')} action={found ? <CensusDownloadButton /> : undefined}>
       {found && (
         <Alert
           tone={ALERT_TONE.SUCCESS}
