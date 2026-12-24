@@ -35,7 +35,7 @@ describe('OverviewCardComponent', () => {
     create();
     expect((el().querySelector('#ov-id') as HTMLInputElement).disabled).toBeTrue();
     expect((el().querySelector('#ov-version') as HTMLInputElement).disabled).toBeTrue();
-    const title = el().querySelector('#ov-title') as HTMLInputElement;
+    const title = el().querySelector('#ov-title') as HTMLTextAreaElement;
     title.value = 'Patient basics';
     title.dispatchEvent(new Event('input'));
     expect(last().title).toBe('Patient basics');
@@ -90,7 +90,7 @@ describe('OverviewCardComponent', () => {
 
   it('disables everything for a locked version, and lists only the scored dimensions', () => {
     create({ readOnly: true });
-    expect((el().querySelector('#ov-title') as HTMLInputElement).disabled).toBeTrue();
+    expect((el().querySelector('#ov-title') as HTMLTextAreaElement).disabled).toBeTrue();
     expect(el().querySelector('.tag-input')).toBeNull();
     expect(el().querySelector('app-multi-select')).toBeNull();
     expect(el().querySelector('.tag-off')).toBeNull();

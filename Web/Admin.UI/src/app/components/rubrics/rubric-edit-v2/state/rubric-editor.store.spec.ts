@@ -27,7 +27,7 @@ describe('RubricEditorStore', () => {
     expect(store.status()).toBe('DRAFT');
     expect(store.readOnly()).toBeFalse();
     expect(store.checksum()).toContain('1.2.0');
-    expect(store.heading()).toBe('Patient demographics');
+    expect(store.heading()).toBe('piqi.patient');
     expect(store.checks().map(c => c.ordinal)).toEqual([1, 2, 3, 4, 5]);
     expect(store.versionCount()).toBe(3);
     expect(store.menuSections().length).toBe(3);
@@ -64,7 +64,7 @@ describe('RubricEditorStore', () => {
     expect(store.readOnly()).toBeTrue();
   }));
 
-  it('falls back to the rubric id when the version has no title', fakeAsync(() => {
+  it('shows the rubric id as the heading, with or without a title', fakeAsync(() => {
     store.load('piqi.labs', '0.1.0');
     tick(300);
     expect(store.heading()).toBe('piqi.labs');
@@ -105,7 +105,7 @@ describe('RubricEditorStore', () => {
 
     store.setDraft({ ...saved, title: 'Patient basics' });
     expect(store.dirty()).toBeTrue();
-    expect(store.heading()).toBe('Patient basics');
+    expect(store.heading()).toBe('piqi.patient');
 
     store.setDraft({ ...saved, title: 'Patient demographics' });
     expect(store.dirty()).toBeFalse();
@@ -185,7 +185,7 @@ describe('RubricEditorStore', () => {
     expect(store.readOnly()).toBeFalse();
     expect(store.dirty()).toBeTrue();
     expect(store.menuSections()).toEqual([]);
-    expect(store.heading()).toBe(copy.title!);
+    expect(store.heading()).toBe('piqi.patient-copy');
 
     spyOn(api, 'saveDraft').and.callThrough();
     let outcome: unknown;
@@ -436,21 +436,16 @@ describe('RubricEditorStore', () => {
       expect(getVersion).not.toHaveBeenCalled();
     }));
 
-    it('retires a draft and drops its unsaved edits, so the locked page shows what was saved', fakeAsync(() => {
+    it('will not retire a draft: a draft is deleted instead', fakeAsync(() => {
       store.load('piqi.patient', '1.2.0');
       tick(300);
-      const loads = store.loadId();
-      store.setDraft({ ...store.draft()!, title: 'Not saved' });
-      expect(store.dirty()).toBeTrue();
-
-      void store.retire();
+      const retire = spyOn(api, 'retire').and.callThrough();
+      let outcome: unknown;
+      void store.retire().then(o => outcome = o);
       tick(300);
-      expect(store.status()).toBe('RETIRED');
-      expect(store.version()?.retiredFrom).toBe('DRAFT');
-      expect(store.readOnly()).toBeTrue();
-      expect(store.draft()?.title).toBe('Patient demographics');
-      expect(store.dirty()).toBeFalse();
-      expect(store.loadId()).withContext('open check forms are dropped').toBe(loads + 1);
+      expect(outcome).toEqual({ kind: 'failed', message: 'Only a published version can be retired.' });
+      expect(retire).not.toHaveBeenCalled();
+      expect(store.status()).toBe('DRAFT');
     }));
 
     it('reports the service\'s refusal and loads the version again', fakeAsync(() => {

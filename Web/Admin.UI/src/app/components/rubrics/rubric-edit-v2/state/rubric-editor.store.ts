@@ -137,8 +137,8 @@ export class RubricEditorStore {
     const draft = this.draft();
     return draft && !this.readOnly() ? numericProblems(draft.scoringPolicy) : [];
   });
-  /** The heading follows the title as it is typed; with no title it is the rubric id, as in the mockup. */
-  readonly heading = computed(() => this.draft()?.title?.trim() || this.draft()?.id || this.version()?.rubricId || '');
+  /** The editor's heading: the rubric id, as typed for a new rubric. */
+  readonly heading = computed(() => (this.draft()?.id ?? this.version()?.rubricId ?? '').trim());
   /** In run order: the draft keeps its checks in the order they run, and saving numbers them by position. */
   readonly checks = computed(() => this.draft()?.checks ?? []);
 
@@ -303,24 +303,13 @@ export class RubricEditorStore {
     return this.act(version, this.api.publish(version.rubricId, version.semver), summary => this.applyLifecycle(summary));
   }
 
-  /**
-   * Retires a draft (abandoned, kept for the record) or a published version. The working copy goes back to the saved
-   * definition, which is what the retired version holds: unsaved edits are dropped, as the confirmation said.
-   */
+  /** Retires a published version: it stops being used for validation and is kept for the record. Drafts are deleted instead. */
   retire(): Promise<LifecycleOutcome> {
     const version = this.version();
-    if (!version || this.isNew() || version.status === 'RETIRED' || this.busy()) {
-      return Promise.resolve({ kind: 'failed', message: 'This version cannot be retired.' });
+    if (!version || this.isNew() || version.status !== 'PUBLISHED' || this.busy()) {
+      return Promise.resolve({ kind: 'failed', message: 'Only a published version can be retired.' });
     }
-    return this.act(version, this.api.retire(version.rubricId, version.semver), summary => {
-      this.applyLifecycle(summary);
-      const saved = this.version()?.definition;
-      const draft = saved ? toDraft(saved) : null;
-      this.draftState.set(draft);
-      this.savedKey.set(draft ? definitionKey(draft) : null);
-      // drops check forms held open, as a load does
-      this.loads.update(n => n + 1);
-    });
+    return this.act(version, this.api.retire(version.rubricId, version.semver), summary => this.applyLifecycle(summary));
   }
 
   /**

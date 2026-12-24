@@ -189,4 +189,69 @@ describe('ChecksCardComponent', () => {
     expect(button('Deselect all')).toBeTruthy();
     expect(button('Delete (3)').disabled).toBeFalse();
   });
+
+  describe('search', () => {
+    const search = (value: string) => {
+      if (!el().querySelector('.search-popover__panel')) {
+        (el().querySelector('.search-popover__toggle') as HTMLButtonElement).click();
+        fixture.detectChanges();
+      }
+      typeInto('.search-popover__panel input', value);
+    };
+    const shownIds = () => rows().map(row => row.getAttribute('data-check-index'));
+
+    beforeEach(() => {
+      create();
+      fixture.componentRef.setInput('definition', {
+        ...definition, checks: [check('first'), check('second', { severityOverride: 'WARNING', parameters: { expression: 'Patient.birthDate.exists()' } }), check('third')]
+      });
+      fixture.detectChanges();
+    });
+
+    it('keeps the checks whose id matches, whatever the case, and nothing else', () => {
+      (el().querySelector('.search-popover__toggle') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect((el().querySelector('.search-popover__panel input') as HTMLInputElement).placeholder).toBe('Search by check id');
+      expect(el().querySelector('.search-popover__meta')?.textContent).toContain('Type to filter the checks');
+      search('SECOND');
+      expect(shownIds()).toEqual(['1']);
+      search('ir');
+      expect(shownIds()).toEqual(['0', '2']);
+      expect(el().querySelector('.search-popover__meta')?.textContent).toContain('2 checks match');
+      search('warning'); // its severity, not its id
+      expect(rows().length).toBe(0);
+      search('birthdate'); // its settings, not its id
+      expect(rows().length).toBe(0);
+      expect(emitted.length).toBe(0);
+    });
+
+    it('says when nothing matches, with a way to clear the search', () => {
+      search('nothing-like-this');
+      expect(rows().length).toBe(0);
+      expect(el().querySelector('.empty')?.textContent).toContain('No checks match "nothing-like-this".');
+      (el().querySelector('.empty button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(rows().length).toBe(3);
+    });
+
+    it('turns off reordering while searching, and says so', () => {
+      search('first');
+      expect(el().querySelector('.search-note')?.textContent).toContain('Clear the search to reorder checks.');
+      search('');
+      expect(el().querySelector('.search-note')).toBeNull();
+    });
+
+    it('selects, deletes and expands only the checks it shows', () => {
+      search('second');
+      button('Select all').click();
+      fixture.detectChanges();
+      button('Delete (1)').click();
+      expect(last().checks.map(c => c.id)).toEqual(['first', 'third']);
+
+      search('third');
+      button('Expand all').click();
+      search('');
+      expect(rows().map(row => row.classList.contains('open'))).toEqual([false, true]);
+    });
+  });
 });

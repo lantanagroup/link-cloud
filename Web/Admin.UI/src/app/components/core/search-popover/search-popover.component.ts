@@ -17,6 +17,8 @@ export class SearchPopoverComponent {
   readonly noun = input('result');
   readonly label = input('Search');
   readonly placeholder = input('Search');
+  /** Shown under the box until something is typed. */
+  readonly hint = input('Type to filter the table');
 
   readonly open = signal(false);
   readonly matchText = computed(() => {

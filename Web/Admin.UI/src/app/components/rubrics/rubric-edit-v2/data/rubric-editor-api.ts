@@ -50,7 +50,7 @@ export interface RubricEditorApi {
    */
   publish(rubricId: string, semver: string): Observable<IRubricVersionSummary>;
   /**
-   * Retires a draft (abandoned, kept for the record) or a published version. 409 when it is already retired, or when it
+   * Retires a published version (drafts are deleted, never retired). 409 when it is already retired, or when it
    * is the only published version of the rubric the reporting pipeline validates against.
    */
   retire(rubricId: string, semver: string): Observable<IRubricVersionSummary>;

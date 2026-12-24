@@ -2,17 +2,11 @@
   @if (store.version(); as version) {
     <rb-editor-header
       [heading]="store.heading()"
-      [headingIsId]="headingIsId()"
       [status]="version.status"
-      [publishedAt]="version.publishedAt"
       [menuSections]="store.menuSections()"
       [dirty]="store.dirty()"
       [canPublish]="store.canPublish()"
       [busy]="store.busy()"
-      [editable]="!store.readOnly()"
-      [title]="store.draft()?.title ?? ''"
-      [rubricId]="store.draft()?.id ?? version.rubricId"
-      (titleChange)="setTitle($event)"
       (action)="onAction($event)"
       (saveDraft)="saveDraft()"
       (publish)="publish()"

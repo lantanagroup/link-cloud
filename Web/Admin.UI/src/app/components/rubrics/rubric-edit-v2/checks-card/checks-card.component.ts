@@ -10,6 +10,7 @@ import {
   RubricDimension
 } from '../../../../interfaces/validation/rubric.interface';
 import { openConfirm } from '../../../core/confirm-dialog/confirm-dialog.component';
+import { SearchPopoverComponent } from '../../../core/search-popover/search-popover.component';
 import { showToast } from '../../../core/toast/toast';
 import { DEFAULT_DIMENSIONS, RubricIssue } from '../../rubric-draft';
 import { dimensionName } from '../../rubric-v2-shared/settings-labels';
@@ -37,7 +38,7 @@ const NO_ISSUES: RubricIssue[] = [];
 @Component({
   selector: 'rb-checks-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CdkDropList, CdkDrag, CheckRowComponent],
+  imports: [CdkDropList, CdkDrag, CheckRowComponent, SearchPopoverComponent],
   templateUrl: './checks-card.component.html',
   styleUrls: ['../editor-cards.scss', './checks-card.component.scss']
 })
@@ -63,6 +64,8 @@ export class ChecksCardComponent {
   protected readonly text = RUBRIC_V2_TEXT.checks;
   protected readonly editors = signal<ReadonlyMap<CheckKey, OpenCheck>>(new Map());
   protected readonly selected = signal<ReadonlySet<IRubricCheck>>(new Set());
+  /** The search over the checks, on this page only: it hides rows, and never changes the draft. */
+  protected readonly query = signal('');
 
   protected readonly checks = computed(() => this.definition().checks);
   /** Kept as the same array while the dimensions do not change, so typing a title re-renders no row. */
@@ -85,9 +88,25 @@ export class ChecksCardComponent {
     }
     return count;
   });
+  /** The saved checks whose id holds every word of the search, whatever the case; null while there is no search. */
+  protected readonly matching = computed<ReadonlySet<IRubricCheck> | null>(() => {
+    const words = this.query().trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) {
+      return null;
+    }
+    return new Set(this.checks().filter(check => {
+      const id = check.id.toLowerCase();
+      return words.every(word => id.includes(word));
+    }));
+  });
+  /** The saved checks on screen: all of them, or the ones the search keeps. Bulk actions work on these. */
+  protected readonly visibleChecks = computed(() => {
+    const matching = this.matching();
+    return matching ? this.checks().filter(check => matching.has(check)) : this.checks();
+  });
   protected readonly anyOpen = computed(() => [...this.editors().values()].some(entry => entry.open));
-  protected readonly selectedCount = computed(() => this.checks().reduce((n, check) => n + (this.selected().has(check) ? 1 : 0), 0));
-  protected readonly allSelected = computed(() => this.checks().length > 0 && this.selectedCount() === this.checks().length);
+  protected readonly selectedCount = computed(() => this.visibleChecks().reduce((n, check) => n + (this.selected().has(check) ? 1 : 0), 0));
+  protected readonly allSelected = computed(() => this.visibleChecks().length > 0 && this.selectedCount() === this.visibleChecks().length);
   protected readonly maxChecks = computed(() => this.settings()?.maxChecks || DEFAULT_MAX_CHECKS);
   protected readonly atLimit = computed(() => this.checks().length + this.newRows().length >= this.maxChecks());
   /** "Turned on: 2 errors, 3 warnings", from the saved checks. */
@@ -129,6 +148,7 @@ export class ChecksCardComponent {
       untracked(() => {
         this.editors.set(new Map());
         this.selected.set(new Set());
+        this.query.set('');
       });
     });
   }
@@ -169,6 +189,9 @@ export class ChecksCardComponent {
     if (!check) {
       return;
     }
+    if (this.matching() && !this.matching()!.has(check)) {
+      this.query.set(''); // the search would hide the check asked for
+    }
     const entry = this.editors().get(check) ?? this.opened(check, index);
     this.patch(check, { ...entry, open: true, tried: true });
     afterNextRender(() => this.host.nativeElement.querySelector(`[data-check-index="${index}"]`)
@@ -188,7 +211,11 @@ export class ChecksCardComponent {
 
   protected expandAll(): void {
     const next = new Map(this.editors());
+    const shown = this.matching();
     this.checks().forEach((check, index) => {
+      if (shown && !shown.has(check)) {
+        return;
+      }
       const entry = next.get(check);
       if (!entry?.open) {
         next.set(check, entry ? { ...entry, open: true } : this.opened(check, index));
@@ -299,11 +326,14 @@ export class ChecksCardComponent {
   }
 
   protected toggleSelectAll(): void {
-    this.selected.set(this.allSelected() ? new Set() : new Set(this.checks()));
+    const visible = this.visibleChecks();
+    const next = new Set(this.selected());
+    visible.forEach(check => this.allSelected() ? next.delete(check) : next.add(check));
+    this.selected.set(next);
   }
 
   protected removeSelected(): void {
-    this.confirmRemove(this.checks().filter(check => this.selected().has(check)));
+    this.confirmRemove(this.visibleChecks().filter(check => this.selected().has(check)));
   }
 
   /** Asks first, then removes the checks from the draft, with their open copies and selection. */

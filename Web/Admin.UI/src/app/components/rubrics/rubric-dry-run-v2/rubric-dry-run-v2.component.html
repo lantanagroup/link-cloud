@@ -27,7 +27,7 @@
       </nav>
       <div class="title-row">
         <h1>{{ text.title }}</h1>
-        @if (version(); as v) { <rb-status-badge [status]="v.status" [publishedAt]="v.publishedAt" /> }
+        @if (version(); as v) { <rb-status-badge [status]="v.status" /> }
         <span class="grow"></span>
         <a class="btn" [routerLink]="['/rubrics-v2', rubricId(), 'versions', semver()]">&larr; {{ text.back }}</a>
       </div>

@@ -18,17 +18,11 @@ export const RUBRIC_MENU_LABELS: Record<RubricMenuAction, string> = {
 };
 
 export const RUBRIC_V2_TEXT = {
-  status: {
-    /** After "Retired": what the version was before it was retired. */
-    wasPublished: 'was published',
-    wasDraft: 'was draft'
-  },
   header: {
     allRubrics: 'All rubrics',
     moreActions: 'More actions',
-    noTitleHint: 'No title yet, so the rubric id is shown.',
-    titleLabel: 'Rubric title',
-    renameHint: 'Click to rename',
+    /** The heading of a new rubric before its id is typed. */
+    newRubric: 'New rubric',
     saveDraft: 'Save draft',
     nothingToSave: 'No changes to save',
     publish: 'Publish version',
@@ -55,7 +49,7 @@ export const RUBRIC_V2_TEXT = {
       fields: {
         id: 'Rubric id',
         semver: 'Version',
-        title: 'Title',
+        title: 'Description',
         owner: 'Owner',
         dimensions: 'Dimensions',
         applicableContext: 'Applies to',
@@ -160,7 +154,6 @@ export const RUBRIC_V2_TEXT = {
   },
   retire: {
     title: (semver: string) => `Retire v${semver}?`,
-    draft: 'The draft is kept for the record but can no longer be edited or published. This can\'t be undone.',
     published: 'It stops being used for new validation runs and is kept for the record. This can\'t be undone.',
     confirm: 'Retire',
     retired: (semver: string) => `v${semver} retired`,
@@ -185,11 +178,12 @@ export const RUBRIC_V2_TEXT = {
     title: 'Overview',
     rubricId: 'Rubric id',
     version: 'Version',
-    titleField: 'Title',
+    /** The rubric's title, shown and edited as its description. */
+    titleField: 'Description',
     required: '(required)',
     owner: 'Owner',
     optional: '(optional)',
-    titlePlaceholder: 'e.g. ACH Monthly Requirements',
+    titlePlaceholder: 'What this rubric checks, and for whom',
     ownerPlaceholder: 'Team or person responsible',
     dimensions: 'This checklist scores',
     noDimensions: 'none selected',
@@ -352,6 +346,12 @@ export const RUBRIC_V2_TEXT = {
     warnings: (n: number) => `${n} warning${n === 1 ? '' : 's'}`,
     infos: (n: number) => `${n} info`,
     none: 'No checks yet. Add one to get started.',
+    search: 'Search checks',
+    searchPlaceholder: 'Search by check id',
+    searchHint: 'Type to filter the checks',
+    noMatch: (query: string) => `No checks match "${query}".`,
+    clearSearch: 'Clear search',
+    clearToReorder: 'Clear the search to reorder checks.',
     addCheck: 'Add a check',
     limitReached: (max: number) => `Limit of ${max} checks reached`,
     newCheck: 'New check',
@@ -388,7 +388,7 @@ export const RUBRIC_V2_TEXT = {
     pinnedDimension: 'Set by the check type.',
     dimensionMissing: (name: string) => `${name} isn't one of this rubric's dimensions yet.`,
     addDimension: (name: string) => `Add ${name} to the rubric`,
-    severity: 'Severity override',
+    severity: 'Severity',
     weight: 'Weight',
     weightHint: '1 to 100',
     weightOffHint: 'Set "Scored by" to Numeric to use weight.',
@@ -417,8 +417,8 @@ export const RUBRIC_V2_TEXT = {
     // parameters, by type
     optional: '(optional)',
     profiles: 'Required profiles',
-    profilesPlaceholder: 'Paste a profile URL and press Enter',
-    profilesHint: (max: number) => `Leave empty to use each resource's declared or base profile. Up to ${max}, full URLs, optional |version.`,
+    profilesPlaceholder: 'One profile URL to a line',
+    profilesHint: (max: number) => `One URL to a line. Leave empty to use each resource's declared or base profile. Up to ${max}, full URLs, optional |version.`,
     expression: 'Check (FHIRPath)',
     expressionHint: 'Must be true. A false or empty result creates a finding.',
     failureMessage: 'Failure message',

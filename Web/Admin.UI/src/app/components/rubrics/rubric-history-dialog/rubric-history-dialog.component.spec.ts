@@ -1,5 +1,5 @@
 import { IRubricLifecycleEvent } from '../../../interfaces/validation/rubric.interface';
-import { dayLabel, filterEvents } from './rubric-history-dialog.component';
+import { dayLabel, filterEvents, withoutDeleted } from './rubric-history-dialog.component';
 
 const event = (eventId: string, semver: string, action: IRubricLifecycleEvent['action']): IRubricLifecycleEvent =>
   ({ eventId, semver, action, occurredAt: '2026-12-01T10:00:00Z' });
@@ -15,6 +15,12 @@ describe('rubric history dialog', () => {
     expect(filterEvents(events, '1.0.0', '').map(e => e.eventId)).toEqual(['a', 'b']);
     expect(filterEvents(events, '', 'REGISTERED').map(e => e.eventId)).toEqual(['a', 'c']);
     expect(filterEvents(events, '1.1.0', 'PUBLISHED')).toEqual([]);
+  });
+
+  it('leaves out deletions and every event of a deleted version', () => {
+    const all = [...events, event('d', '1.1.0', 'DELETED'), event('e', '1.2.0', 'REGISTERED')];
+    expect(withoutDeleted(all, [{ semver: '1.0.0' }, { semver: '1.2.0' }]).map(e => e.eventId)).toEqual(['a', 'b', 'e']);
+    expect(withoutDeleted(all).map(e => e.eventId)).toEqual(['a', 'b', 'c', 'e']);
   });
 
   it('calls a time today or yesterday by that name, in local time', () => {

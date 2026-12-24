@@ -181,11 +181,9 @@ describe('rubric lifecycle', () => {
       expect(plan.typeToConfirm).toBe('piqi.core');
     });
 
-    it('lets a draft be retired, kept for the record, as the service allows', () => {
-      const plan = planAction('retire', 'piqi.core', draft, rubric, settings({ pipelineRubricId: 'piqi.core' }));
-      expect(plan.blocked).toBeNull();
-      expect(plan.warnings).toEqual([]);
-      expect(plan.consequences).toEqual(['The draft is kept for the record but can no longer be edited or published.']);
+    it('is blocked for a draft, which is deleted instead', () => {
+      expect(planAction('retire', 'piqi.core', draft, rubric, settings()).blocked)
+        .toBe('Only a published version can be retired. Delete the draft instead.');
     });
 
     it('is blocked for a version already retired', () => {
