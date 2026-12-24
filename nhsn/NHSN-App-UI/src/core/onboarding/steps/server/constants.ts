@@ -1,9 +1,7 @@
 import type {OnboardingTaskKey} from '../../../api/contracts';
-import {CHIP_TONE, TASK_IN_PROGRESS, TASK_STATUS} from '../../../shared/appConstants';
-import {TASK_STATUS_CHIP} from '../../tasks/constants';
 import {LAG_DAYS_MAX, MAX_CONCURRENT_REQUESTS_RANGE, MAX_RETRIES_RANGE} from '../../tasks/rules';
 import {INSECURE_URL_CODE, REQUIRED_CODE, SERVER_PAGE_URL_CODE, TASK_ERROR} from '../../tasks/taskCheck';
-import type {ErrorMessageKey, HeaderStatus, HeaderStatusInput} from './types';
+import type {ErrorMessageKey} from './types';
 
 
 export const RECOMMENDED = {MAX_CONCURRENT: 5, MAX_RETRIES: 3} as const;
@@ -99,16 +97,4 @@ const SERVER_ERROR_MESSAGES: Record<string, Partial<Record<string, ErrorMessageK
 
 export function serverErrorMessage(path: string, code: string): ErrorMessageKey | undefined {
   return SERVER_ERROR_MESSAGES[path]?.[code];
-}
-
-export function headerStatus({taskStatus, edited, ready, errorCount}: HeaderStatusInput): HeaderStatus {
-  if (edited) {
-    return ready
-      ? {status: TASK_STATUS.PROGRESS, labelKey: 'tasks.status.editing'}
-      : {status: TASK_STATUS.ATTENTION, labelKey: 'dashboard.status.attention'};
-  }
-  if (taskStatus === TASK_IN_PROGRESS && errorCount > 0) {
-    return {status: TASK_STATUS.PROGRESS, labelKey: 'tasks.status.errorsToFix', tone: CHIP_TONE.DANGER};
-  }
-  return TASK_STATUS_CHIP[taskStatus];
 }

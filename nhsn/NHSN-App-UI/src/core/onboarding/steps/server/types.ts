@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
-import type {OnboardingTaskDetail, OnboardingTaskState, ServerTaskValues, TaskDisplayStatus} from '../../../api/contracts';
+import type {OnboardingTaskDetail, OnboardingTaskState, ServerTaskValues} from '../../../api/contracts';
 import type {FieldBinding} from '../../tasks/useTaskForm';
-import type {ChipTone, SERVER_TASK, TaskStatus} from '../../../shared/appConstants';
+import type {SERVER_TASK} from '../../../shared/appConstants';
 import type {LAG_PARTS, PULL_WINDOW, RECHECK} from './constants';
 
 export type LagPart = (typeof LAG_PARTS)[number];
@@ -13,19 +13,6 @@ export type LagDraft = Partial<Record<LagPart, number | ''>>;
 export interface ErrorMessageKey {
   key: string;
   values?: Record<string, number>;
-}
-
-export interface HeaderStatus {
-  status: TaskStatus;
-  labelKey: string;
-  tone?: ChipTone;
-}
-
-export interface HeaderStatusInput {
-  taskStatus: TaskDisplayStatus;
-  edited: boolean;
-  ready: boolean;
-  errorCount: number;
 }
 
 export type PullWindowState = (typeof PULL_WINDOW)[keyof typeof PULL_WINDOW];
