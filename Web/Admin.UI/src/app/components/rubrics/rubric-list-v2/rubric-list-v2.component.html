@@ -27,7 +27,7 @@
     }
     @if (dimensionPopover === key) {
       <div class="rubric-list__backdrop" (click)="dimensionPopover = null" (wheel)="dimensionPopover = null"></div>
-      <div class="rubric-list__dimension-popover" role="dialog" [style.top.px]="popoverAt.top" [style.left.px]="popoverAt.left" aria-label="All dimensions">
+      <div class="rubric-list__dimension-popover" role="dialog" (wheel)="$event.preventDefault()" [style.top.px]="popoverAt.top" [style.left.px]="popoverAt.left" aria-label="All dimensions">
         <div class="rubric-list__menu-heading">All dimensions</div>
         <div class="rubric-list__dimension-list">
           @for (dimension of dimensions; track dimension) { <span class="rubric-list__dimension">{{ dimensionLabel(dimension) }}</span> }
