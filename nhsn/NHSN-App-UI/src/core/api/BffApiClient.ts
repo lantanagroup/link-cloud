@@ -9,6 +9,7 @@ import type {
   AvailableMeasure,
   CensusListKey,
   CensusListResult,
+  CensusPatient,
   CensusPullResponse,
   CensusReviewAnswer,
   CommitResult,
@@ -51,7 +52,7 @@ import type {
   UserInfoResponse,
   VendorProfile
 } from './contracts';
-import {IF_MATCH_HEADER, TASK_ACTION_ROUTE} from '../shared/appConstants';
+import {IF_MATCH_HEADER, PATIENTS_OF_INTEREST_ROUTE, TASK_ACTION_ROUTE} from '../shared/appConstants';
 
 interface PageResponse<T> {
   records: T[];
@@ -269,6 +270,14 @@ export class BffApiClient implements ApiClient {
 
   async queryPatientLists(): Promise<CensusListResult[]> {
     const {data} = await this.http.get<CensusListResult[]>('/patients-of-interest/list-queries');
+    return data;
+  }
+
+  async getPatientListPage(key: CensusListKey, {page, pageSize}: PageRequest): Promise<Paged<CensusPatient>> {
+    const query = new URLSearchParams({page: String(page), pageSize: String(pageSize)});
+    const {data} = await this.http.get<Paged<CensusPatient>>(
+      `${PATIENTS_OF_INTEREST_ROUTE}/lists/${encodeURIComponent(key)}/patients?${query}`
+    );
     return data;
   }
 

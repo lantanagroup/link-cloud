@@ -132,3 +132,19 @@ describe('BffApiClient onboarding tasks', () => {
     expect(JSON.parse(lastRequest().body as string)).toEqual({facilityName: 'St Mary North'});
   });
 });
+
+describe('BffApiClient patients of interest', () => {
+  beforeEach(() => vi.stubGlobal('fetch', fetchMock));
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it('reads one page of one list, with the split names', async () => {
+    const page = {items: [{id: 'p1', name: 'Smith, Jane', lastName: 'Smith', firstName: 'Jane'}], page: 2, pageSize: 10, totalCount: 11};
+    respond(page);
+
+    await expect(new BffApiClient().getPatientListPage('admit-24-to-48', {page: 2, pageSize: 10})).resolves.toEqual(page);
+    expect(lastRequest()).toMatchObject({url: `${BASE}/patients-of-interest/lists/admit-24-to-48/patients?page=2&pageSize=10`, method: 'GET'});
+  });
+});
