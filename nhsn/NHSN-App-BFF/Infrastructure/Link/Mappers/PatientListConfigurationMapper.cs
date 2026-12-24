@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.VendorProfiles;
+using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link.Mappers;
 
@@ -185,8 +186,35 @@ internal static class PatientListConfigurationMapper
     {
         return patients?
             .Where(patient => !string.IsNullOrWhiteSpace(patient.Id))
-            .Select(patient => new CensusPatient { Id = patient.Id!, Name = patient.Name })
+            .Select(ToCensusPatient)
             .ToArray() ?? [];
+    }
+
+    public static CensusPatient ToCensusPatient(EhrPatientListPatientWire patient)
+    {
+        var result = new CensusPatient { Id = patient.Id!, Name = patient.Name };
+        var name = patient.Name?.Trim();
+        if (string.IsNullOrEmpty(name))
+        {
+            return result;
+        }
+
+        string? last;
+        string? first;
+        if (name.Contains(NhsnAppConstants.Poi.PatientNameSeparator))
+        {
+            var parts = name.Split(NhsnAppConstants.Poi.PatientNameSeparator, 2, StringSplitOptions.TrimEntries);
+            (last, first) = (parts[0], parts[1]);
+        }
+        else
+        {
+            var parts = name.Split(NhsnAppConstants.Poi.PatientNameWordSeparator, 2, StringSplitOptions.TrimEntries);
+            (first, last) = parts.Length == 2 ? (parts[0], parts[1]) : (null, parts[0]);
+        }
+
+        result.LastName = string.IsNullOrEmpty(last) ? null : last;
+        result.FirstName = string.IsNullOrEmpty(first) ? null : first;
+        return result;
     }
 
     public static IReadOnlyList<CensusListResult> ToCensusListResults(PatientListConfigurationWire? source)
@@ -204,13 +232,7 @@ internal static class PatientListConfigurationMapper
         }).ToList();
     }
 
-    public static CensusPatient[] ToCensusPatients(EhrPatientListWire? list)
-    {
-        return list?.Patients?
-            .Where(patient => !string.IsNullOrWhiteSpace(patient.Id))
-            .Select(patient => new CensusPatient { Id = patient.Id!, Name = patient.Name })
-            .ToArray() ?? [];
-    }
+    public static CensusPatient[] ToCensusPatients(EhrPatientListWire? list) => ToCensusPatients(list?.Patients);
 
     // Every one of the six keys must carry a non-empty id — Data Acquisition rejects anything but
     // exactly six complete entries. The caller is expected to have validated this already; this
