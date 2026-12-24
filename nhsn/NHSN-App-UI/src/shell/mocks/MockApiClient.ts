@@ -5,6 +5,7 @@ import type * as C from '../../core/api/contracts';
 import {ENCOUNTER_REFERENCE_CODES} from './fixtures/encounterReferenceCodes';
 import {MOCK_HSLOC_CODES} from './hslocCodes';
 import {FACILITY_TASK, HSLOC_REFERENCE, ONBOARDING_TASK_KEYS, SERVER_TASK, TASK_COMPLETE, TASK_IN_PROGRESS} from '../../core/shared/appConstants';
+import {CENSUS_LIST_KEYS} from '../../core/shared/censusConstants';
 import {isValidFhirServerUrl} from '../../core/onboarding/tasks/rules';
 import {connectionKey} from '../../core/onboarding/steps/server/connection';
 import {HTTP_STATUS, HttpError} from '../../core/api/http';
@@ -16,9 +17,6 @@ const LATENCY_MS = 120;
 const MOCK_LIST_PATIENT_COUNT = 23;
 const TASKS_KEY_PREFIX = 'nhsn-app-ui.mockTasks.';
 const FACILITY_NAME_KEY_PREFIX = 'nhsn-app-ui.mockFacilityName.';
-const CENSUS_LIST_KEYS: readonly C.CensusListKey[] = [
-  'admit-lt-24', 'admit-24-to-48', 'admit-gt-48', 'discharge-lt-24', 'discharge-24-to-48', 'discharge-gt-48'
-];
 
 interface MockTaskRow {
   version: number;
@@ -223,7 +221,7 @@ export class MockApiClient implements ApiClient {
     await tick();
     const row = this.requireVersion('Poi', rowVersion);
     const saved = this.writeTaskRow('Poi', bumped(row));
-    const lists = CENSUS_LIST_KEYS.map(listKey => ({listKey, patientCount: 3, patients: patients(3), simulated: true}));
+    const lists = CENSUS_LIST_KEYS.map(listKey => ({listKey, found: true, patientCount: 3}));
     return {...saved, allListsFound: true, lists};
   }
 
@@ -427,15 +425,7 @@ export class MockApiClient implements ApiClient {
   }
 
   async queryPatientLists(): Promise<C.CensusListResult[]> {
-    const keys: C.CensusListKey[] = [
-      'admit-lt-24',
-      'admit-24-to-48',
-      'admit-gt-48',
-      'discharge-lt-24',
-      'discharge-24-to-48',
-      'discharge-gt-48'
-    ];
-    return Promise.all(keys.map(key => this.queryPatientList(key)));
+    return Promise.all(CENSUS_LIST_KEYS.map(key => this.queryPatientList(key)));
   }
 
   async getPatientListPage(key: C.CensusListKey, {page, pageSize}: C.PageRequest): Promise<C.Paged<C.CensusPatient>> {

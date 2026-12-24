@@ -1,7 +1,7 @@
 namespace LantanaGroup.Link.Nhsn.App.Bff.Domain.VendorProfiles;
 
 // The six census patient-list slots, as the UI names them (its CensusListKey union and
-// CENSUS_LIST_KEYS in steps/poi/validate.ts). Kept as strings rather than an enum because the wire
+// CENSUS_LIST_KEYS in core/shared/censusConstants.ts). Kept as strings rather than an enum because the wire
 // values are hyphenated, which an enum member can't be on .NET 8. A key added here must be added to
 // the UI union in the same release; CensusListKeysTests and the UI's poi validate.test.ts hold the
 // same list so a one-sided change fails a test.
