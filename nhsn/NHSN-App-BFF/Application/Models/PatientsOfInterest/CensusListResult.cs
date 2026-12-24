@@ -1,5 +1,3 @@
-using System.Text.Json.Serialization;
-
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 
 public class CensusListResult
@@ -23,9 +21,6 @@ public class CensusListSummary
     public required string ListKey { get; set; }
     public required bool Found { get; set; }
     public int? PatientCount { get; set; }
-
-    [JsonIgnore]
-    public string? Error { get; set; }
 }
 
 public class PatientListQueryRequest

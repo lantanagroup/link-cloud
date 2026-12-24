@@ -69,25 +69,6 @@ internal sealed record PatientListPageMetadataWire
     public long TotalCount { get; init; }
 }
 
-// One entry of GET api/data-acquisition/{facilityId}/fhirQueryList/lists/summary.
-internal sealed record PatientListSummaryWire
-{
-    [JsonPropertyName("status")]
-    public string? Status { get; init; }
-
-    [JsonPropertyName("timeFrame")]
-    public string? TimeFrame { get; init; }
-
-    [JsonPropertyName("found")]
-    public bool Found { get; init; }
-
-    [JsonPropertyName("patientCount")]
-    public int? PatientCount { get; init; }
-
-    [JsonPropertyName("error")]
-    public string? Error { get; init; }
-}
-
 // Outbound shape for POST/PUT api/data/fhirQueryList — both bind the same FhirListConfigurationModel
 // server-side, so one payload type covers create and update.
 internal sealed class PatientListConfigurationPayload
@@ -162,24 +143,6 @@ internal static class PatientListConfigurationMapper
         status = entry.Status ?? string.Empty;
         timeFrame = entry.TimeFrame ?? string.Empty;
         return entry.Key is not null;
-    }
-
-    // One summary per list key, in the frontend's order. A list Data Acquisition has no entry for is
-    // reported as not found rather than left out, so the caller always sees all six.
-    public static IReadOnlyList<CensusListSummary> ToCensusListSummaries(IReadOnlyList<PatientListSummaryWire>? source)
-    {
-        return ListKeys.Select(entry =>
-        {
-            var match = source?.FirstOrDefault(item => item.Status == entry.Status && item.TimeFrame == entry.TimeFrame);
-
-            return new CensusListSummary
-            {
-                ListKey = entry.Key,
-                Found = match?.Found ?? false,
-                PatientCount = match?.PatientCount,
-                Error = match?.Error
-            };
-        }).ToList();
     }
 
     public static CensusPatient[] ToCensusPatients(IEnumerable<EhrPatientListPatientWire>? patients)

@@ -101,13 +101,6 @@ internal sealed class PatientListGateway : IPatientListGateway
         await ReadListAsync(facilityId, listKey, cancellationToken)
         ?? new CensusListResult { ListKey = listKey, PatientCount = 0, Patients = [] };
 
-    public async Task<IReadOnlyList<CensusListSummary>> GetListSummariesAsync(string facilityId, CancellationToken cancellationToken = default)
-    {
-        var response = await _dataAcquisitionClient.GetFhirListSummariesAsync(facilityId, cancellationToken);
-        var wire = LinkResponseHandler.OptionalFromRawBody<List<PatientListSummaryWire>>(response, ServiceName, nameof(GetListSummariesAsync));
-        return PatientListConfigurationMapper.ToCensusListSummaries(wire);
-    }
-
     public async Task<Paged<CensusPatient>?> GetListPageAsync(string facilityId, string listKey, int page, int pageSize, CancellationToken cancellationToken = default)
     {
         if (!PatientListConfigurationMapper.TryGetStatusAndTimeFrame(listKey, out var status, out var timeFrame))

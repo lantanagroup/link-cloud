@@ -25,13 +25,9 @@ public interface IPatientListGateway
     // Acquisition. Empty when the key is unknown or that list is not configured.
     Task<CensusListResult> QueryAsync(string facilityId, string listKey, CancellationToken cancellationToken = default);
 
-    // All six lists in one Data Acquisition round trip, with every patient. Heavy: prefer
-    // GetListSummariesAsync for a pull and GetListPageAsync / ReadListAsync for one list's patients.
+    // All six lists in one Data Acquisition round trip, with every patient. Heavy: the census pull
+    // makes it once and CensusSnapshotService keeps the result for the results table.
     Task<IReadOnlyList<CensusListResult>> QueryAllAsync(string facilityId, CancellationToken cancellationToken = default);
-
-    // Each of the six lists' outcome and patient count, without patients. A list the EHR cannot read
-    // is reported on its own entry (Found = false) and does not fail the call.
-    Task<IReadOnlyList<CensusListSummary>> GetListSummariesAsync(string facilityId, CancellationToken cancellationToken = default);
 
     // One page of one list's patients: a single EHR read of that list only. Null when the key is
     // unknown or that list is not configured. Throws PatientListRetrievalFailedException (naming the
