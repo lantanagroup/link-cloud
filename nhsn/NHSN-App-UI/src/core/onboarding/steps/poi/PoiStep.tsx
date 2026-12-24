@@ -10,8 +10,10 @@ import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved, TASK_STATUS_CHIP
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
 import {useTaskForm} from '../../tasks/useTaskForm';
-import {listIdPath, listKeysIn, POI_LIST_GROUPS, POI_STEP, POI_TASK} from './constants';
+import {FREQUENCY_MESSAGE_VALUES, frequencyPartPath, listIdPath, listKeysIn, POI_FIELD, POI_LIST_GROUPS, POI_STEP, POI_TASK} from './constants';
 import {poiErrorKey} from './errorMessage';
+import {FrequencyFields} from './FrequencyFields';
+import {frequencyScreenErrors, type FrequencyDraft} from './frequency';
 import '../../tasks/TaskScreen.css';
 import './PoiStep.css';
 
@@ -31,6 +33,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
   const [expertsOpen, setExpertsOpen] = useState(false);
   const [taskStatus, setTaskStatus] = useState(task.status);
   const {labelKey: statusLabelKey, ...statusChip} = TASK_STATUS_CHIP[taskStatus];
+  const [frequencyDraft, setFrequencyDraft] = useState<FrequencyDraft>({});
 
   const form = useTaskForm({
     facilityId,
@@ -44,14 +47,22 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
       }
       onSaved(tasks);
     },
+    screenErrors: frequencyScreenErrors(frequencyDraft),
     errorMessage: (path, code) => {
       const key = poiErrorKey(path, code);
-      return key && t(key);
+      return key && t(key, FREQUENCY_MESSAGE_VALUES);
     }
   });
   const status = form.autosave.status.kind;
   useLeaveGuard(form.leave, isUnsaved(status));
   const issues = new Set([...Object.keys(form.check.errors), ...form.check.missing]).size;
+
+  const frequency = form.field(POI_FIELD.FREQUENCY);
+
+  const changeFrequency = (duration: string | undefined, draft: FrequencyDraft) => {
+    setFrequencyDraft(draft);
+    frequency.onChange(duration);
+  };
 
   const setListId = (key: CensusListKey, value: string) =>
     form.update(listIdPath(key), current => ({...current, patientListIds: {...current.patientListIds, [key]: value}}));
@@ -119,7 +130,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
             <div className="nhsn-link__poi-groups">
               {POI_LIST_GROUPS.map(group => (
                 <GroupFrame key={group} id={`poi-${group}`} legend={t(`poi.lists.groups.${group}`)} required>
-                  <div className="nhsn-link__poi-ids">
+                  <div className="nhsn-link__poi-fields">
                     {listKeysIn(group).map(key => (
                       <TextField
                         key={key}
@@ -136,6 +147,15 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
               ))}
             </div>
           </Section>
+
+          <FrequencyFields
+            duration={frequency.value}
+            draft={frequencyDraft}
+            onChange={changeFrequency}
+            onBlur={frequency.onBlur}
+            error={frequency.error}
+            partErrors={{hours: form.error(frequencyPartPath('hours')), minutes: form.error(frequencyPartPath('minutes'))}}
+          />
         </main>
       </div>
       <ExpertsDialog

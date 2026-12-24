@@ -1036,7 +1036,20 @@
         "discharge-gt-48": "Discharge - Where lookback of admission is over 48 hours"
       }
     },
+    "frequency": {
+      "title": "Census Acquisition Frequency",
+      "hint": "How often NHSNLink reads your lists. Between {{minMinutes}} minutes and {{maxHours}} hours.",
+      "hours": "Hours",
+      "minutes": "Minutes"
+    },
     "errors": {
+      "frequencyRequired": "Enter how often NHSNLink should read your lists.",
+      "frequencyInvalid": "Enter the frequency as hours and minutes.",
+      "frequencyRange": "Use between {{minMinutes}} minutes and {{maxHours}} hours in total.",
+      "hoursRequired": "Enter the hours, or 0.",
+      "hoursRange": "Hours must be between 0 and {{maxHours}}.",
+      "minutesRequired": "Enter the minutes, or 0.",
+      "minutesRange": "Minutes must be between 0 and {{maxMinutes}}.",
       "idRequired": "Enter the FHIR List ID.",
       "idInvalid": "Use only letters, numbers, hyphens and periods.",
       "idTooLong": "A FHIR List ID can be at most 64 characters.",

@@ -50,6 +50,8 @@ function renderStep(values: PoiTaskValues = {}, client = new MockApiClient()) {
   return client;
 }
 
+const spin = (name: string) => screen.getByRole('spinbutton', {name: new RegExp(`^${name}`)}) as HTMLInputElement;
+
 const box = (name: string) => screen.getByRole('textbox', {name: new RegExp(`^${name}`)}) as HTMLInputElement;
 
 describe('PoiStep', () => {
@@ -134,6 +136,62 @@ describe('PoiStep', () => {
     await screen.findByText('Use only letters, numbers, hyphens and periods.');
 
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('shows the saved frequency as hours and minutes', () => {
+    renderStep({acquisitionFrequency: 'PT1H30M'});
+
+    expect(spin('Hours').value).toBe('1');
+    expect(spin('Minutes').value).toBe('30');
+  });
+
+  it('leaves both boxes empty while no frequency is set, and asks for one once the user has left them', async () => {
+    const user = userEvent.setup();
+    renderStep();
+
+    expect(spin('Hours').value).toBe('');
+    await user.click(spin('Hours'));
+    await user.tab();
+
+    expect(await screen.findByText('Enter how often NHSNLink should read your lists.')).toBeTruthy();
+  });
+
+  it('saves the frequency as soon as hours are entered, with minutes at zero', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const save = vi.spyOn(client, 'saveOnboardingTask');
+    renderStep({}, client);
+
+    await user.type(spin('Hours'), '2');
+
+    await waitFor(() => expect(save).toHaveBeenCalledWith(POI_TASK, {acquisitionFrequency: 'PT2H0M'}, null, expect.anything()), {
+      timeout: 5000
+    });
+  });
+
+  it('refuses minutes above 59 without saving them', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const save = vi.spyOn(client, 'saveOnboardingTask');
+    renderStep({acquisitionFrequency: 'PT1H0M'}, client);
+
+    await user.clear(spin('Minutes'));
+    await user.type(spin('Minutes'), '75');
+    await user.tab();
+
+    expect(await screen.findByText('Minutes must be between 0 and 59.')).toBeTruthy();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('refuses a total over 24 hours', async () => {
+    const user = userEvent.setup();
+    renderStep({acquisitionFrequency: 'PT24H0M'});
+
+    await user.clear(spin('Minutes'));
+    await user.type(spin('Minutes'), '30');
+    await user.tab();
+
+    expect(await screen.findByText('Use between 5 minutes and 24 hours in total.')).toBeTruthy();
   });
 
   it('goes back to Map Encounter Codes', async () => {

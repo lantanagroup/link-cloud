@@ -4,7 +4,7 @@
   gap: var(--s-6);
 }
 
-.nhsn-link__poi-ids {
+.nhsn-link__poi-fields {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: var(--s-6) var(--s-8);
