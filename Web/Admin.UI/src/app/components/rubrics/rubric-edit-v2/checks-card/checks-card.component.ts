@@ -385,10 +385,9 @@ export class ChecksCardComponent {
     this.selected.set(next);
   }
 
-  /** Test checks: the selected checks on screen, or every one on screen when none is selected. */
+  /** Test checks: the selected checks on screen (the button is disabled when none is). */
   protected testShown(): void {
-    const selected = this.visibleChecks().filter(check => this.selected().has(check));
-    this.test.emit(selected.length ? selected : this.visibleChecks());
+    this.test.emit(this.visibleChecks().filter(check => this.selected().has(check)));
   }
 
   /**

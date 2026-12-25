@@ -351,7 +351,7 @@ export const RUBRIC_V2_TEXT = {
     testChecks: 'Test checks',
     testCheck: 'Test check',
     testCheckHint: 'Try this check, as it stands in the form, against a sample',
-    testChecksHint: 'Try the selected checks against a sample, or every check shown when none is selected',
+    testChecksHint: 'Try the selected checks against a sample',
     turnedOn: 'Turned on:',
     errors: (n: number) => `${n} error${n === 1 ? '' : 's'}`,
     warnings: (n: number) => `${n} warning${n === 1 ? '' : 's'}`,

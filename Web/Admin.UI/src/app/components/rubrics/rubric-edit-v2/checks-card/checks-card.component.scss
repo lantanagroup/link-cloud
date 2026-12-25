@@ -15,7 +15,8 @@
 .btn-test {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid t.$primary; border-radius: t.$radius-sm;
   background: t.$panel; color: t.$primary; font: 600 13.5px t.$font; cursor: pointer;
-  &:hover { background: t.$tint; }
+  &:hover:not(:disabled) { background: t.$tint; }
+  &:disabled { border-color: t.$line-strong; color: t.$ink-mute; cursor: not-allowed; }
   &:focus-visible { outline: 2px solid #5b8fc7; outline-offset: 2px; }
 }
 

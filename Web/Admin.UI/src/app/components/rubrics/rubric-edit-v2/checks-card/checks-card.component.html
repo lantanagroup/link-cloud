@@ -16,7 +16,7 @@
           <button type="button" class="link danger" [disabled]="!selectedCount()" [title]="selectedCount() ? '' : text.selectFirst"
                   (click)="removeSelected()">{{ text.deleteSelected(deleteCount()) }}</button>
         }
-        <button type="button" class="btn-test" [title]="text.testChecksHint" (click)="testShown()">
+        <button type="button" class="btn-test" [disabled]="!selectedCount()" [title]="selectedCount() ? text.testChecksHint : text.selectFirst" (click)="testShown()">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>{{ text.testChecks }}
         </button>
       </div>
