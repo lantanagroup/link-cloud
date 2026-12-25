@@ -12,7 +12,7 @@ import bundledCommon from '../../../localization/bundled/common.json';
 import bundledOnboarding from '../../../localization/bundled/onboarding.json';
 import {CHIP_TONE, SERVER_TASK, TASK_STATUS} from '../../../shared/appConstants';
 import {TASK_STATUS_CHIP} from '../../tasks/constants';
-import {headerStatus} from './constants';
+import {headerStatus} from '../../tasks/headerStatus';
 import {ServerStep} from './ServerStep';
 import {TaskFooterHost, TaskFooterProvider} from '../../TaskFooterHost';
 import type {ServerStepProps} from './types';

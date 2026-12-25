@@ -893,6 +893,7 @@
       "edited": "Edited",
       "backShort": "Back",
       "nextShort": "Next",
+      "nextTask": "Next: {{task}}",
       "backToHome": "Back to Home",
       "optional": "(optional)",
       "downloadWorksheet": "Download worksheet",
@@ -1097,54 +1098,81 @@
   },
   "mapEncounterCodes": {
     "title": "Map Encounter Codes",
-    "intro": "NHSN requires facilities to map the Encounter.type codes in their FHIR data to CPT or SNOMED codes, so each encounter can be matched to a procedure NHSN tracks. Your IT department can gather your Encounter.type codes as they appear in FHIR, and the Encounter Codes Table lists the CPT and SNOMED codes you can map to.",
-    "learnMore": {
-      "prefix": "Learn more:",
-      "label": "Mapping Encounter Codes"
-    },
-    "support": {
-      "title": "Recommended Support"
-    },
-    "worksheet": {
-      "title": "Complete the worksheet to map your facility’s local Encounter.type codes to CPT or SNOMED",
-      "body": "Contact the IT department to get a list of the Encounter.type codes your facility uses in FHIR. Your IT department can enter them in the downloaded worksheet next to the CPT or SNOMED code each one maps to. This worksheet can be used to verify your mapping is complete.",
-      "download": "Download Worksheet",
-      "downloading": "Downloading…",
-      "downloadFailed": "The worksheet could not be downloaded. Try again."
-    },
+    "lead": "Map each local Encounter.type code to a standard CPT or SNOMED code.",
     "mappings": {
-      "title": "Encounter Code Mappings",
-      "body": "Enter each Encounter.type code system your facility uses, then the local codes under it and the CPT or SNOMED code each one maps to. Search the list by code or description (at least 3 characters).",
-      "rowTitle": "Mapping {{n}}",
-      "groupTitle": "Local Encounter.type Code Mappings"
+      "title": "Encounter.type Code Mappings",
+      "body": "Enter each code exactly as it appears in your EHR, including capitals.",
+      "groupTitle": "Local Encounter.type Code Mappings",
+      "rowTitle": "mapping {{n}}"
     },
     "fields": {
-      "code": "Local Encounter.type code",
+      "code": "Encounter.type code",
       "target": "CPT or SNOMED code",
-      "targetPlaceholder": "Select a CPT or SNOMED code...",
+      "targetPlaceholder": "Type to search CPT or SNOMED codes…",
       "system": "Encounter.type Code System"
     },
+    "fieldSystemPlaceholder": "e.g. https://mysite.org/fhir/encounter-type",
     "option": "{{system}} {{code}} · {{name}}",
-    "codesLoadError": "Encounter codes could not be loaded. Close the list and open it again to retry.",
+    "targetSelected": "{{system}} {{code}}",
+    "codesLoadError": "Encounter codes could not be loaded. Try again.",
     "noResults": "No codes match “{{search}}”",
     "loadingCodes": "Loading codes…",
     "add": "Add Mapping",
     "remove": "Remove",
     "removeRow": "Remove mapping {{n}}",
-    "viewReference": "View Encounter Codes Table",
-    "next": {
-      "prompt": "What’s next? Return to the dashboard to find your next task.",
-      "button": "Return to Dashboard"
-    },
+    "viewReference": "CPT / SNOMED reference",
     "group": {
-      "label": "Code system {{system}}"
+      "overline": "Additional code system",
+      "label": "Encounter.type Code System {{n}}"
     },
     "removeSystem": "Remove System",
     "addSystem": "Add Code System",
-    "autofill": {
-      "title": "Autofill Information",
-      "body": "Upload the worksheet completed by IT to autofill the information below.",
-      "upload": "Upload Completed Worksheet"
+    "addSystemNote": "Does your EHR use more than one Encounter.type code system? Add each one with its own mappings.",
+    "systemRemoved": "Code system removed.",
+    "mappingRemoved": "Mapping removed.",
+    "undo": "Undo",
+    "undone": "Changes undone. Everything is as it was.",
+    "previous": "Previous",
+    "next": {
+      "button": "Return to Dashboard"
+    },
+    "saveFailed": "Couldn’t save your changes",
+    "worksheet": {
+      "downloadFailed": "The worksheet could not be downloaded. Try again."
+    },
+    "reference": {
+      "title": "CPT / SNOMED reference",
+      "intro": "Standard visit-type codes. Codes used in your mappings are shown in bold.",
+      "searchLabel": "Search codes",
+      "searchPlaceholder": "Code or meaning",
+      "searchHint": "Type at least {{min}} characters to search.",
+      "systemLabel": "Code system",
+      "systemAll": "All",
+      "resultCount": "Showing {{shown}} codes",
+      "loadingMore": "Loading more…",
+      "columns": {
+        "system": "System",
+        "code": "Code",
+        "description": "Meaning"
+      },
+      "used": "(used in your mappings)",
+      "retry": "Retry",
+      "listLabel": "Encounter codes"
+    },
+    "finish": {
+      "done": "Every Encounter.type Code System is set and each local Encounter.type code has a CPT or SNOMED code.",
+      "help": "Anyone with access to your EHR’s Encounter.type values."
+    },
+    "footer": {
+      "complete": "Mappings complete. Task complete"
+    },
+    "errors": {
+      "systemRequired": "Enter the Encounter.type Code System. It is a web address.",
+      "systemInvalid": "Use a web address that starts with https://.",
+      "codeRequired": "Enter the Encounter.type code.",
+      "targetRequired": "Missing CPT or SNOMED code. Select one, or clear this mapping.",
+      "duplicate": "Code {{code}} is mapped twice in this code system. Remove one.",
+      "mappingsRequired": "Add at least one Encounter.type code mapping."
     }
   }
 }
