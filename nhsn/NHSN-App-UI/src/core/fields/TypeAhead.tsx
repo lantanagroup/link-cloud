@@ -152,7 +152,7 @@ export function TypeAhead({
           placeholder={placeholder}
           loading={loading}
           filterable
-          filter={typed === '' ? undefined : typed}
+          filter={typed !== '' ? typed : (value?.[OPTION_TEXT] ?? '')}
           listNoDataRender={() => (
             <div className="nhsn-link__ds-typeahead-nodata" role="status">
               {noOptionsText}
