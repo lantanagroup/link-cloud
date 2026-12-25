@@ -1,7 +1,11 @@
-.nhsn-link .nhsn-link__ds-button.k-button:disabled {
+.nhsn-link .nhsn-link__ds-button.k-button:is(:disabled, :disabled:hover) {
   border-color: transparent;
   background: var(--nhsn-border-soft);
   color: var(--nhsn-ink-2);
   opacity: 1;
   cursor: not-allowed;
+}
+
+.nhsn-link .nhsn-link__ds-button--tertiary.k-button:is(:disabled, :disabled:hover) {
+  background: transparent;
 }

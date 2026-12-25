@@ -1,4 +1,4 @@
-import {useEffect, useId, useRef, useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../../api/ApiClientContext';
@@ -8,10 +8,12 @@ import {useHelp} from '../../../help';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {NAVIGATION_OUTCOME, ROUTE_ID} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
-import {ARIA_HAS_POPUP, CHIP_TONE, ICON_NAME, BUTTON_SIZE, BUTTON_VARIANT, ONBOARDING_TASKS_QUERY_KEY} from '../../../shared/appConstants';
+import {ARIA_HAS_POPUP, CHIP_TONE, ICON_NAME, BUTTON_SIZE, BUTTON_VARIANT, ONBOARDING_TASKS_QUERY_KEY, TASK_KEY} from '../../../shared/appConstants';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
 import {hasFormatErrors, isCheckComplete} from '../../tasks/taskCheck';
 import {useTaskForm} from '../../tasks/useTaskForm';
+import {useTaskFooter} from '../../TaskFooterHost';
+import {taskOverline} from '../../taskSteps';
 import {LEARN_TOPIC} from '../dashboard/constants';
 import {LearnMoreDialog} from '../dashboard/LearnMoreDialog';
 import type {LearnTopic} from '../dashboard/types';
@@ -47,7 +49,6 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
   const {navigate, navigating} = useRouter();
   const {notifySuccess} = useNotifications();
   const [helpOpen, setHelpOpen] = useState(false);
-  const remainId = useId();
   const [learnTopic, setLearnTopic] = useState<LearnTopic | null>(null);
   const help = useHelp();
   const [approvedAt, setApprovedAt] = useState<Date | null>(null);
@@ -128,6 +129,26 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
   const goTo = (id: ExitDestination) => void navigate({to: {id}});
   const requestLeave = (id: ExitDestination) => (editing ? setLeaveTarget(id) : goTo(id));
 
+  useTaskFooter(
+    {
+      previousLabel: t('facility.previous'),
+      previousDisabled: navigating,
+      nextLabel: t('facility.next'),
+      nextDisabled: !canContinue || navigating,
+      remaining: canContinue ? 0 : itemsLeft,
+      remainingDetail: remainingNote,
+      busy: kind === AUTOSAVE_STATUS.saving,
+      pendingLabel: null,
+      edited: false,
+      doneLabel: canContinue ? t('facility.saved.complete') : null
+    },
+    {
+      onPrevious: () => requestLeave(ROUTE_ID.DASHBOARD),
+      onNext: () => requestLeave(ROUTE_ID.SERVER),
+      onShowIssues: showMe
+    }
+  );
+
   const restoreBaseline = () => {
     if (!baseline) {
       return;
@@ -170,9 +191,9 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
 
   return (
     <div className="nhsn-link__facility" ref={form.rootRef as React.RefObject<HTMLDivElement>}>
-      <main className="nhsn-link__facility-main">
+      <main className="nhsn-link__task-page">
         <PageHeader
-          overline={`${t('dashboard.stepLabel', {step: 1})} — ${t('dashboard.steps.1.title')}`}
+          overline={taskOverline(t, TASK_KEY.FACILITY)}
           title={t('steps.facilityInfo')}
           status={{status: FACILITY_STATUS_CHIP[status].status, label: t(FACILITY_STATUS_CHIP[status].labelKey, {count: errorCount})}}
           description={t('facilityDetails.subtitle')}
@@ -341,40 +362,6 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
             </div>
           )}
         </Section>
-
-        <div className="nhsn-link__facility-footer" aria-busy={kind === AUTOSAVE_STATUS.saving || undefined}>
-          <Button
-            label={t('facility.previous')}
-            variant={BUTTON_VARIANT.SECONDARY}
-            iconLeft={ICON_NAME.ARROW_LEFT}
-            iconRight={null}
-            disabled={navigating}
-            onClick={() => requestLeave(ROUTE_ID.DASHBOARD)}
-          />
-          <span className="nhsn-link__facility-grow" />
-          {canContinue ? (
-            <span className="nhsn-link__facility-done">
-              <Icon name={ICON_NAME.CHECK} size={14} />
-              {t('facility.saved.complete')}
-            </span>
-          ) : (
-            <span className="nhsn-link__facility-remain" id={remainId}>
-              <Icon name={ICON_NAME.INFO} size={14} />
-              <span>
-                {t('facilityDetails.remaining.count', {count: itemsLeft})}
-                {remainingNote && <span className="nhsn-link__facility-remain-what">: {remainingNote}</span>}
-              </span>
-              <Button
-                label={t('facilityDetails.remaining.showMe')}
-                variant={BUTTON_VARIANT.TERTIARY}
-                size={BUTTON_SIZE.SM}
-                iconRight={null}
-                onClick={showMe}
-              />
-            </span>
-          )}
-          <Button label={t('facility.next')} disabled={!canContinue || navigating} onClick={() => requestLeave(ROUTE_ID.SERVER)} />
-        </div>
       </main>
 
       <SaveChangesDialog

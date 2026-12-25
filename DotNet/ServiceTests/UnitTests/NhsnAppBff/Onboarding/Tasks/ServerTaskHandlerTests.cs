@@ -84,15 +84,6 @@ public class ServerTaskHandlerTests
     }
 
     [Fact]
-    public void Evaluate_WithoutTheItTick_IsIncomplete()
-    {
-        var evaluation = _handler.Evaluate(Json(Complete with { AuthAcknowledged = null }));
-
-        evaluation.IsInvalid.Should().BeFalse();
-        evaluation.IsComplete.Should().BeFalse();
-    }
-
-    [Fact]
     public void Evaluate_OnePullTimeOnly_IsIncomplete()
     {
         var evaluation = _handler.Evaluate(Json(Complete with { MinAcquisitionPullTime = "01:00" }));

@@ -12,11 +12,12 @@
   justify-content: space-between;
   gap: var(--s-1) var(--s-6);
   min-height: 64px;
+  margin-bottom: var(--s-5);
   padding: var(--s-2) var(--s-4) var(--s-2) var(--s-5);
   border: 1px solid var(--nhsn-border-soft);
   border-radius: var(--r-lg);
   background: var(--nhsn-surface);
-  box-shadow: 0 -12px 0 4px var(--nhsn-surface-2), var(--nhsn-shadow-card);
+  box-shadow: 0 -12px 0 4px var(--nhsn-surface-2), var(--nhsn-shadow-rail);
   font: 400 var(--fs-label) / 22px var(--nhsn-font);
   color: var(--nhsn-ink-2);
 }
@@ -92,6 +93,7 @@
 /* The design's narrow layout: the facility and the page tools each take a line of their own. */
 @container (max-width: 760px) {
   .nhsn-link__ds-app-header {
+    margin-bottom: var(--s-4);
     padding: var(--s-2) 14px;
   }
 

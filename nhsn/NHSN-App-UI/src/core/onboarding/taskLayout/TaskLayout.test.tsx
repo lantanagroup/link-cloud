@@ -13,6 +13,7 @@ import {NotificationProvider} from '../../notifications/NotificationProvider';
 import {ROUTE_ID, type RouteId} from '../../routing/constants';
 import {ONBOARDING_TASKS_QUERY_KEY} from '../../shared/appConstants';
 import {SaveStatusProvider} from '../SaveStatusContext';
+import {TaskFooterProvider} from '../TaskFooterHost';
 import {TaskLayout} from './TaskLayout';
 
 const router = vi.hoisted(() => ({
@@ -50,9 +51,11 @@ function renderLayout(states: OnboardingTaskState[] = [{key: 'Facility', status:
         <NotificationProvider>
           <SaveStatusProvider>
             <HelpProvider>
-              <TaskLayout user={USER}>
-                <h1>Facility Details</h1>
-              </TaskLayout>
+              <TaskFooterProvider>
+                <TaskLayout user={USER}>
+                  <h1>Facility Details</h1>
+                </TaskLayout>
+              </TaskFooterProvider>
             </HelpProvider>
           </SaveStatusProvider>
         </NotificationProvider>

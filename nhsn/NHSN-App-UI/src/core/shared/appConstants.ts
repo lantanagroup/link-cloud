@@ -228,7 +228,7 @@ export const BUTTON_KIND = {TEXT: 'text', ICON: 'icon', TASK: 'task'} as const;
 
 export const BUTTON_SIZE = {MD: 'md', SM: 'sm'} as const;
 
-export const BUTTON_VARIANT = {PRIMARY: 'primary', SECONDARY: 'secondary', TERTIARY: 'tertiary', LINK: 'link'} as const;
+export const BUTTON_VARIANT = {PRIMARY: 'primary', SECONDARY: 'secondary', TERTIARY: 'tertiary', INVERSE: 'inverse', LINK: 'link'} as const;
 
 /** `aria-haspopup` values; the Help drawer is a dialog. */
 export const ARIA_HAS_POPUP = {DIALOG: 'dialog'} as const;
@@ -336,6 +336,7 @@ export const BUTTON_VARIANT_CLASS: Record<ButtonVariant, string> = {
   [BUTTON_VARIANT.PRIMARY]: 'nhsn-link__ds-button--primary',
   [BUTTON_VARIANT.SECONDARY]: 'nhsn-link__ds-button--secondary',
   [BUTTON_VARIANT.TERTIARY]: 'nhsn-link__ds-button--tertiary',
+  [BUTTON_VARIANT.INVERSE]: 'nhsn-link__ds-button--inverse',
   [BUTTON_VARIANT.LINK]: 'nhsn-link__ds-button--link'
 };
 

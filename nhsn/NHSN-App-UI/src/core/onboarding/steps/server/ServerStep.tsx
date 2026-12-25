@@ -3,6 +3,7 @@ import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../../api/ApiClientContext';
 import type {OnboardingTaskState, ServerTaskValues} from '../../../api/contracts';
 import {useTaskFooter} from '../../TaskFooterHost';
+import {taskOverline} from '../../taskSteps';
 import {Alert, Chip, Link, PageHeader, Section, TextField, Tooltip} from '../../../fields';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
@@ -14,7 +15,8 @@ import {
   LINK_VARIANT,
   SHOW_ISSUE_SCROLL,
   TASK_COMPLETE,
-  SERVER_TASK
+  SERVER_TASK,
+  TASK_KEY
 } from '../../../shared/appConstants';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
 import {isCheckComplete} from '../../tasks/taskCheck';
@@ -31,7 +33,6 @@ import {
   lagPartPath,
   SERVER_DEPENDENTS,
   SERVER_FIELD,
-  SERVER_STEP,
   serverErrorMessage
 } from './constants';
 import {ConnectionTestSection} from './ConnectionTestSection';
@@ -226,14 +227,11 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onD
 
   return (
     <div className="nhsn-link__server">
-      <div className="nhsn-link__server-page">
+      <div className="nhsn-link__task-page">
         {header}
         <PageHeader
           title={t('server.title')}
-          overline={t('tasks.page.overline', {
-            step: SERVER_STEP,
-            title: t(`dashboard.steps.${SERVER_STEP}.title`)
-          })}
+          overline={taskOverline(t, TASK_KEY.SERVER)}
           status={{...chip, label: t(labelKey, {count: errorCount})}}
           description={t('server.lead')}
           worksheetActions={<TaskWorksheetActions onDownload={onDownloadWorksheet} onUpload={onUploadWorksheet} />}
