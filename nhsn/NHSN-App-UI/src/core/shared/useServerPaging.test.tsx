@@ -48,4 +48,14 @@ describe('useLazySearchPages', () => {
     expect(fetch).toHaveBeenCalledTimes(3);
     expect(fetch).toHaveBeenLastCalledWith({page: 3, pageSize: 50, search: undefined});
   });
+
+  it('sends nothing while disabled', () => {
+    const fetch = vi.fn(fetchPage);
+    const {result} = renderHook(() => useLazySearchPages(['codes-off'], fetch, '', 50, false), {wrapper});
+
+    act(() => result.current.loadMore());
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(result.current.items).toEqual([]);
+  });
 });

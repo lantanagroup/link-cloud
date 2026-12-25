@@ -4428,6 +4428,73 @@ a.nhsn-link__report-results-link {
   gap: 2px;
 }
 
+/* The prototype's .ta-lb list, on the TypeAhead's Kendo popup. */
+.nhsn-link .nhsn-link__ds-typeahead-popup {
+  box-sizing: border-box;
+  padding: 4px 0;
+  border: 1px solid var(--nhsn-border);
+  border-radius: var(--r-md);
+  background: var(--nhsn-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.nhsn-link .nhsn-link__ds-typeahead-popup .k-list-content {
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.nhsn-link .nhsn-link__ds-typeahead-popup .k-list-ul {
+  margin: 0;
+  padding: 0;
+}
+
+.nhsn-link .nhsn-link__ds-typeahead-popup .k-list {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  font: 400 15px / 20px var(--nhsn-font);
+}
+
+.nhsn-link .nhsn-link__ds-typeahead-popup .k-list-item {
+  padding: 8px 12px;
+  background: var(--nhsn-surface);
+  color: var(--nhsn-ink);
+  cursor: pointer;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+}
+
+.nhsn-link .nhsn-link__ds-typeahead-popup .k-list-item:is(.k-focus, .k-hover, :hover) {
+  background: var(--nhsn-ehr-option);
+}
+
+.nhsn-link .nhsn-link__ds-typeahead-popup .k-list-item.k-selected {
+  background: var(--nhsn-surface);
+  color: var(--nhsn-ink);
+  font-weight: 600;
+}
+
+.nhsn-link .nhsn-link__ds-typeahead-popup .k-list-item.k-selected:is(.k-focus, .k-hover, :hover) {
+  background: var(--nhsn-ehr-option);
+}
+
+.nhsn-link .nhsn-link__ds-typeahead-nodata {
+  box-sizing: border-box;
+  padding: 8px 12px;
+  font: 400 15px / 20px var(--nhsn-font);
+  color: var(--nhsn-ink-2);
+  text-align: left;
+}
+
+.nhsn-link .nhsn-link__ds-section-overline {
+  margin: 0;
+  font: 600 var(--fs-xs) / var(--lh-xs) var(--nhsn-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nhsn-primary);
+}
+
 .nhsn-link__ds-section-heading-row {
   display: flex;
   flex-wrap: wrap;
