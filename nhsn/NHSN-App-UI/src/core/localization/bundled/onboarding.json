@@ -1097,7 +1097,7 @@
     },
     "census": {
       "title": "Census results",
-      "intro": "Read your six lists from your EHR to see who is on each one.",
+      "intro": "NHSNLink pulls each list once so you can check the patients look right.",
       "action": "Validate Census Results",
       "again": "Validate Census Results again",
       "running": "Reading your six lists…",
@@ -1106,7 +1106,7 @@
       "allLocated": "All {{lists}} lists were located.",
       "doneToast": "Your census lists were read.",
       "emptyTitle": "A list returned 0 patients",
-      "emptyBody": "That can be right for a quiet period, but often means the wrong ID. Check these lists before you continue.",
+      "emptyBody": "That can be right for a quiet period, but often means the wrong ID. Check them before you confirm.",
       "notFoundTitle": "A list wasn't found",
       "notFoundBody": "NHSNLink couldn't find the {{list}} list in your EHR. Correct its List ID above, then validate again. None of the lists were read.",
       "notFoundUnknown": "NHSNLink couldn't find one of your lists in your EHR. Check each List ID, then validate again.",

@@ -4,7 +4,7 @@ import i18n from 'i18next';
 import {beforeAll, beforeEach, vi} from 'vitest';
 import type {ApiClient} from '../../../api/ApiClient';
 import {ApiClientProvider} from '../../../api/ApiClientContext';
-import type {OnboardingTaskDetail, PoiTaskValues, TaskEvidence} from '../../../api/contracts';
+import type {CensusPullResponse, OnboardingTaskDetail, PoiTaskValues, TaskEvidence} from '../../../api/contracts';
 import bundledCommon from '../../../localization/bundled/common.json';
 import bundledOnboarding from '../../../localization/bundled/onboarding.json';
 import {NotificationProvider} from '../../../notifications/NotificationProvider';
@@ -62,3 +62,15 @@ export function useCleanPoiStorage() {
     window.localStorage.clear();
   });
 }
+
+export const pulled = (counts: Array<number | null>, failedListKey?: CensusPullResponse['failedListKey']): CensusPullResponse => ({
+  rowVersion: 'v2',
+  tasks: [],
+  allListsFound: counts.every(count => count !== null),
+  failedListKey,
+  lists: CENSUS_LIST_KEYS.map((listKey, index) => ({
+    listKey,
+    found: counts[index] !== null,
+    patientCount: counts[index] ?? undefined
+  }))
+});
