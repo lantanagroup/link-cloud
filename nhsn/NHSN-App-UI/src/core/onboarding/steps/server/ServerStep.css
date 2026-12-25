@@ -78,6 +78,20 @@
   display: inline-flex;
 }
 
+.nhsn-link__server-test-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin: var(--s-2) 0 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  font: 400 var(--fs-sm) / var(--lh-sm) var(--nhsn-font);
+}
+
+.nhsn-link__server-test-detail-label {
+  font-weight: 600;
+}
+
 .nhsn-link__server-test-action {
   display: flex;
   flex-wrap: wrap;

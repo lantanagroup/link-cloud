@@ -62,7 +62,7 @@ public class FhirServerUrlProtectionTests
     [InlineData(200)]
     [InlineData(400)]
     [InlineData(502)]
-    public async Task TestFhirConnectionAsync_Failure_DoesNotSayWhy(int dataAcquisitionStatus)
+    public async Task TestFhirConnectionAsync_Failure_ReportsDataAcquisitionReason(int dataAcquisitionStatus)
     {
         const string reason = "The FHIR server at http://10.0.0.1/metadata responded with HTTP 404 (Not Found).";
         var dataAcquisition = new Mock<IDataAcquisitionServiceClient>();
@@ -80,6 +80,25 @@ public class FhirServerUrlProtectionTests
 
         Assert.False(result.Success);
         Assert.Equal("fhirServerInfo.messages.testFailure", result.MessageKey);
+        Assert.Equal(reason, result.Detail);
+    }
+
+    [Fact]
+    public async Task TestFhirConnectionAsync_Success_HasNoDetail()
+    {
+        var dataAcquisition = new Mock<IDataAcquisitionServiceClient>();
+        dataAcquisition
+            .Setup(c => c.ValidateFhirServerConnectionAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LinkApiResponse<FhirServerConnectionResult>
+            {
+                StatusCode = 200,
+                Body = new FhirServerConnectionResult(true)
+            });
+
+        var result = await BuildSut(new FhirConfigurationGateway(dataAcquisition.Object))
+            .TestFhirConnectionAsync("https://ehr.example.org/fhir");
+
+        Assert.True(result.Success);
         Assert.Null(result.Detail);
     }
 

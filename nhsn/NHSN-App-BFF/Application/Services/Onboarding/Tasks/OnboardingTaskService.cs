@@ -201,7 +201,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         var now = DateTime.UtcNow;
         workflow = workflow with
         {
-            ConnectionTest = new ConnectionTestEvidence { Success = result.Success, Url = url, DataHash = evaluation.DataHash, TestedOn = now }
+            ConnectionTest = new ConnectionTestEvidence { Success = result.Success, Detail = result.Detail, Url = url, DataHash = evaluation.DataHash, TestedOn = now }
         };
         _store.StageWorkflow(row, workflow, now);
 

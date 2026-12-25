@@ -34,6 +34,7 @@ public sealed record OnboardingTaskWorkflow
 public sealed record ConnectionTestEvidence
 {
     public required bool Success { get; init; }
+    public string? Detail { get; init; }
     public string? Url { get; init; }
     public required string DataHash { get; init; }
     public required DateTime TestedOn { get; init; }
@@ -113,7 +114,7 @@ public static class OnboardingTaskEvidence
     public static TaskEvidence Summarize(OnboardingTaskWorkflow workflow, string? dataHash) => new()
     {
         ConnectionTest = workflow.ConnectionTest is { } test
-            ? new ConnectionTestSummary { Success = test.Success, TestedOn = test.TestedOn, IsCurrent = test.DataHash == dataHash }
+            ? new ConnectionTestSummary { Success = test.Success, Detail = test.Detail, TestedOn = test.TestedOn, IsCurrent = test.DataHash == dataHash }
             : null,
         CensusPull = workflow.CensusPull is { } pull
             ? new CensusPullSummary

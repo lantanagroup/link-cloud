@@ -19,7 +19,7 @@ the user is told.
 | Internal addresses are refused: loopback, private, link-local, cloud metadata and similar | `FacilityHostGuard` and `InternalAddress` in `DotNet/Shared` |
 | Every connection to a facility's FHIR or SFTP server is checked, in the tests and in acquisition | `FacilityHostGuard.CreateHttpHandler`, used by the `FhirHttpClient` registration, `ReadFhirCommand` and `SearchFhirCommand`; `SftpClientService` |
 | FHIR: redirects are not followed, and no proxy is used | `FacilityHostGuard.CreateHttpHandler` |
-| FHIR test: the user is told only whether it passed; the reason goes to Data Acquisition's logs | `FhirConfigurationGateway` in the BFF |
+| FHIR test: the user sees Data Acquisition's reason for a failure, which is fixed copy naming the kind of failure (host not found, unreachable, TLS, timeout, HTTP status, not a CapabilityStatement), never the network error's own text (only an unreadable CapabilityStatement adds the FHIR parser's message); internal addresses fail as "could not be reached", the same as a firewalled public host | `ValidateFhirServerConnectionService` in Data Acquisition, `FhirConfigurationGateway` in the BFF |
 | SFTP test: a refused host gets the same message as one that doesn't exist | `SftpConnectionTestService` in Data Acquisition |
 | Saving a FHIR URL refuses the same addresses, so the user hears about it straight away | `FacilityAdministrationService.UpdateFhirServerInfoAsync` in the BFF |
 

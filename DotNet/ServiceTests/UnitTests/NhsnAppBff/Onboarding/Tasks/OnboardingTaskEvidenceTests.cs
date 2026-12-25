@@ -123,6 +123,20 @@ public class OnboardingTaskEvidenceTests
     }
 
     [Fact]
+    public void Summarize_CarriesAFailedTestsDetail()
+    {
+        const string detail = "The FHIR server at https://ehr.example.org/fhir/metadata responded with HTTP 401 (Unauthorized).";
+        var workflow = new OnboardingTaskWorkflow
+        {
+            ConnectionTest = new ConnectionTestEvidence { Success = false, Detail = detail, DataHash = Hash, TestedOn = At }
+        };
+
+        var summary = OnboardingTaskEvidence.Summarize(workflow, Hash);
+
+        summary.ConnectionTest!.Detail.Should().Be(detail);
+    }
+
+    [Fact]
     public void WorkflowSerializer_RoundTripsAndOmitsOtherTasksFields()
     {
         var workflow = new OnboardingTaskWorkflow
