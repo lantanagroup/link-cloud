@@ -22,16 +22,19 @@
     <span class="type">{{ shown().type }}</span>
     @if (shown().severityOverride) { <span [class]="'sev sev-' + shown().severityOverride">{{ shown().severityOverride }}</span> }
   </span>
-  <span class="moves">
-    @if (!readOnly() && !isNew()) {
-      <button type="button" [title]="text.duplicate(name())" [attr.aria-label]="text.duplicate(name())" [disabled]="atLimit()" (click)="duplicate.emit()">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
-      </button>
-      <button type="button" class="del" [title]="text.remove(name())" [attr.aria-label]="text.remove(name())" (click)="remove.emit()">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
-      </button>
-    }
-  </span>
+  <!-- an editable draft keeps the space on every row, so the chips line up with a new row's; a locked version has none -->
+  @if (!readOnly()) {
+    <span class="moves">
+      @if (!isNew()) {
+        <button type="button" [title]="text.duplicate(name())" [attr.aria-label]="text.duplicate(name())" [disabled]="atLimit()" (click)="duplicate.emit()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+        </button>
+        <button type="button" class="del" [title]="text.remove(name())" [attr.aria-label]="text.remove(name())" (click)="remove.emit()">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>
+        </button>
+      }
+    </span>
+  }
 </div>
 
 @if (open()) {

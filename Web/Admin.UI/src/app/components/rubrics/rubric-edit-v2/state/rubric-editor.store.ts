@@ -3,13 +3,13 @@ import { catchError, forkJoin, Observable, of, Subscription } from 'rxjs';
 
 import {
   IRubricDefinition,
-  IRubricDetail,
   IRubricSettings,
   IRubricVersionDetail,
   IRubricVersionSummary
 } from '../../../../interfaces/validation/rubric.interface';
 import { RubricApiError } from '../../../../services/gateway/validation/rubric.service';
-import { compareVersions, findIssues, mergeIssues, placeServerError, RubricIssue } from '../../rubric-draft';
+import { findIssues, mergeIssues, placeServerError, RubricIssue } from '../../rubric-draft';
+import { latestPublished, RubricVersionList } from '../../rubric-lifecycle';
 import { editorMenuSections } from '../../rubric-v2-shared/rubric-v2-actions';
 import { RUBRIC_EDITOR_API } from '../data/rubric-editor-api';
 import { issueOptions } from './checks';
@@ -40,8 +40,8 @@ export type SaveOutcome =
  * asking again; after `refused` and `changed` it is loaded again, since what stopped it is only known to the service.
  */
 export type LifecycleOutcome =
-  /** For a delete, `next` is the version to open now: the rubric's newest remaining one, null when none is left. */
-  | { kind: 'done'; semver: string; next?: string | null }
+  /** For a delete, `rubricGone` says the rubric went with it (it was the only version), so the toast names the rubric. */
+  | { kind: 'done'; semver: string; rubricGone?: boolean }
   /** HTTP 409: not allowed in its current status (published or retired meanwhile, no dry run, the pipeline's last version). */
   | { kind: 'refused'; message: string }
   /** HTTP 412: the draft was saved again by someone after it was read (delete only). */
@@ -60,14 +60,22 @@ export class RubricEditorStore {
   private last: { rubricId: string; semver: string } | null = null;
 
   private readonly state = signal<{
-    rubric: IRubricDetail | null;
     version: IRubricVersionDetail | null;
     settings: IRubricSettings | null;
     loading: boolean;
     error: RubricApiError | null;
-  }>({ rubric: null, version: null, settings: null, loading: false, error: null });
+  }>({ version: null, settings: null, loading: false, error: null });
 
-  readonly rubric = computed(() => this.state().rubric);
+  /**
+   * The rubric's versions (numbers and statuses) and its active version, for the lifecycle rules, History and
+   * + New version. They come with the version's own read (`rubricVersions`), so the page needs no second request.
+   * Null for a new rubric, and when the service left them out: the rules then say less, and the service decides.
+   */
+  readonly rubric = computed<(RubricVersionList & { rubricId: string }) | null>(() => {
+    const version = this.version();
+    const versions = version?.rubricVersions;
+    return version && versions ? { rubricId: version.rubricId, versions, latestPublishedSemver: latestPublished(versions) } : null;
+  });
   readonly version = computed(() => this.state().version);
   readonly settings = computed(() => this.state().settings);
   readonly loading = computed(() => this.state().loading);
@@ -180,7 +188,10 @@ export class RubricEditorStore {
     });
   }
 
-  /** Loads a version, its rubric and the service settings together. A newer call cancels an older one. */
+  /**
+   * Loads a version (with its rubric's version list) and the service settings together. A newer call cancels an
+   * older one.
+   */
   load(rubricId: string, semver: string): void {
     this.last = { rubricId, semver };
     this.isNewState.set(false);
@@ -192,22 +203,21 @@ export class RubricEditorStore {
     this.serverCheck.set(null);
     this.state.update(s => ({ ...s, loading: true, error: null }));
     this.request = forkJoin({
-      rubric: this.api.getRubric(rubricId),
       version: this.api.getVersion(rubricId, semver),
       // the editor works with its defaults when the settings cannot be read
       settings: this.api.getSettings().pipe(catchError(() => of(null)))
     }).subscribe({
-      next: ({ rubric, version, settings }) => {
+      next: ({ version, settings }) => {
         const draft = version.definition ? toDraft(version.definition) : null;
         this.draftState.set(draft);
         this.savedKey.set(draft ? definitionKey(draft) : null);
-        this.state.set({ rubric, version, settings, loading: false, error: null });
+        this.state.set({ version, settings, loading: false, error: null });
         this.loads.update(n => n + 1);
       },
       error: (error: RubricApiError) => {
         this.draftState.set(null);
         this.savedKey.set(null);
-        this.state.set({ rubric: null, version: null, settings: null, loading: false, error });
+        this.state.set({ version: null, settings: null, loading: false, error });
       }
     });
   }
@@ -229,7 +239,7 @@ export class RubricEditorStore {
     this.draftState.set(toDraft(definition));
     // nothing saved: the draft counts as unsaved changes from the start
     this.savedKey.set(null);
-    this.state.set({ rubric: null, version, settings: null, loading: true, error: null });
+    this.state.set({ version, settings: null, loading: true, error: null });
     this.loads.update(n => n + 1);
     this.request = this.api.getSettings().pipe(catchError(() => of(null))).subscribe(settings =>
       this.state.update(s => ({ ...s, settings, loading: false })));
@@ -313,22 +323,23 @@ export class RubricEditorStore {
   }
 
   /**
-   * Deletes the draft, only if it is still the one read (its checksum). The outcome names the version to open next:
-   * the rubric's newest remaining one, or none when this was its only version and the rubric went with it.
+   * Deletes the draft, only if it is still the one read (its checksum). The outcome says whether the rubric went
+   * with it, being its only version.
    */
   deleteDraft(): Promise<LifecycleOutcome> {
     const version = this.version();
     if (!version || this.isNew() || version.status !== 'DRAFT' || this.busy()) {
       return Promise.resolve({ kind: 'failed', message: 'Only a saved draft can be deleted.' });
     }
-    const others = (this.rubric()?.versions ?? []).map(row => row.semver).filter(semver => semver !== version.semver);
-    const next = others.length ? others.reduce((a, b) => compareVersions(a, b) >= 0 ? a : b) : null;
-    return this.act(version, this.api.deleteDraft(version.rubricId, version.semver, version.checksum), () => undefined, next);
+    const rubric = this.rubric();
+    // unknown when the service left out the version list: then only the version is named
+    const rubricGone = !!rubric && !rubric.versions?.some(row => row.semver !== version.semver);
+    return this.act(version, this.api.deleteDraft(version.rubricId, version.semver, version.checksum), () => undefined, rubricGone);
   }
 
   /** Runs a lifecycle request, one at a time. A refusal is expected and reported, not thrown. */
   private act<T>(version: IRubricVersionDetail, request: Observable<T>, onDone: (answer: T) => void,
-                 next?: string | null): Promise<LifecycleOutcome> {
+                 rubricGone?: boolean): Promise<LifecycleOutcome> {
     const { rubricId, semver } = version;
     this.actingState.set(true);
     return new Promise(resolve => {
@@ -336,7 +347,7 @@ export class RubricEditorStore {
         next: answer => {
           this.actingState.set(false);
           onDone(answer);
-          resolve(next === undefined ? { kind: 'done', semver } : { kind: 'done', semver, next });
+          resolve(rubricGone === undefined ? { kind: 'done', semver } : { kind: 'done', semver, rubricGone });
         },
         error: (error: unknown) => {
           this.actingState.set(false);
@@ -354,11 +365,7 @@ export class RubricEditorStore {
 
   /** The service's answer to a publish or retire, applied to what the page holds. */
   private applyLifecycle(summary: IRubricVersionSummary): void {
-    this.state.update(s => ({
-      ...s,
-      version: s.version && withLifecycle(s.version, summary),
-      rubric: s.rubric && rubricWithVersion(s.rubric, summary)
-    }));
+    this.state.update(s => ({ ...s, version: s.version && withLifecycle(s.version, summary) }));
   }
 
   /** Loads the last requested version again, for Try again. */
@@ -401,19 +408,10 @@ function withLifecycle(version: IRubricVersionDetail, answer: IRubricVersionSumm
     retiredBy: answer.retiredBy,
     retiredFrom: answer.retiredFrom,
     updatedAt: answer.updatedAt ?? version.updatedAt,
-    updatedBy: answer.updatedBy ?? version.updatedBy
+    updatedBy: answer.updatedBy ?? version.updatedBy,
+    // its row in the rubric's version list too, so the active version is worked out again without asking
+    rubricVersions: version.rubricVersions?.map(row => row.semver === version.semver ? { ...row, status: answer.status } : row)
   };
-}
-
-/**
- * The rubric after one of its versions changed status: that row updated, and the default version worked out again as
- * the service does it (the published version with the highest number), so it stays right without asking again.
- */
-function rubricWithVersion(rubric: IRubricDetail, answer: IRubricVersionSummary): IRubricDetail {
-  const versions = (rubric.versions ?? []).map(row => row.semver === answer.semver ? { ...row, ...answer } : row);
-  const published = versions.filter(row => row.status === 'PUBLISHED').map(row => row.semver);
-  const latestPublishedSemver = published.length ? published.reduce((a, b) => compareVersions(a, b) >= 0 ? a : b) : undefined;
-  return { ...rubric, versions, latestPublishedSemver };
 }
 
 function saveFailure(error: unknown): SaveOutcome {

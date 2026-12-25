@@ -221,6 +221,14 @@ export interface IRubricVersionDetail {
   retiredFrom?: RubricVersionStatus;
   dryRunCompletedAt?: string;
   dryRunStatus?: RubricResultStatus;
+  /** Every version of the rubric, this one included, newest first. Only on the read of one version. */
+  rubricVersions?: IRubricVersionKey[];
+}
+
+/** A version's number and status, as the read of one version lists its rubric's versions. */
+export interface IRubricVersionKey {
+  semver: string;
+  status: RubricVersionStatus;
 }
 
 export interface IRubricLifecycleEvent {

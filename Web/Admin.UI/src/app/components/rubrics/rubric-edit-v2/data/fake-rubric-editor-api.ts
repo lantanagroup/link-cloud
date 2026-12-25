@@ -14,7 +14,7 @@ import {
   RubricVersionStatus
 } from '../../../../interfaces/validation/rubric.interface';
 import { RubricApiError } from '../../../../services/gateway/validation/rubric.service';
-import { DEFAULT_ROLLUPS, DEFAULT_SCORING_POLICIES, DEFAULT_SEVERITIES, nextVersion } from '../../rubric-draft';
+import { compareVersions, DEFAULT_ROLLUPS, DEFAULT_SCORING_POLICIES, DEFAULT_SEVERITIES, nextVersion } from '../../rubric-draft';
 import type { RubricEditorApi } from './rubric-editor-api';
 import { SCORING_TYPES } from '../../scoring-types';
 
@@ -130,7 +130,14 @@ export class FakeRubricEditorApi implements RubricEditorApi {
 
   getVersion(rubricId: string, semver: string): Observable<IRubricVersionDetail> {
     const found = this.versions.find(v => v.rubricId === rubricId && v.semver === semver);
-    return found ? this.answer(structuredClone(found)) : this.notFound(`Version ${semver} of rubric ${rubricId} was not found.`);
+    if (!found) {
+      return this.notFound(`Version ${semver} of rubric ${rubricId} was not found.`);
+    }
+    // as the service does: every version of the rubric, this one included, newest (highest number) first
+    const rubricVersions = this.versions.filter(v => v.rubricId === rubricId)
+      .sort((a, b) => compareVersions(b.semver, a.semver))
+      .map(v => ({ semver: v.semver, status: v.status }));
+    return this.answer({ ...structuredClone(found), rubricVersions });
   }
 
   getSettings(): Observable<IRubricSettings | null> {

@@ -81,6 +81,36 @@ describe('ChecksCardComponent', () => {
     expect(toasts).toEqual(['Saved renamed']);
   });
 
+  it('Save check keeps the same row on screen and puts focus on it, so nothing seems to collapse or jump', async () => {
+    create();
+    open(1);
+    const row = rows()[1];
+    typeInto('#ck1-id', 'renamed');
+    button('Save check').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(rows()[1]).withContext('the row is not built again').toBe(row);
+    expect(row.classList).toContain('open');
+    expect(document.activeElement).toBe(row.querySelector('.tog'));
+  });
+
+  it('a saved new check takes its place in the list with focus on its row', async () => {
+    create();
+    button('+ Add a check').click();
+    fixture.detectChanges();
+    typeInto('#ckn3-id', 'fourth');
+    typeInto('#ckn3-expression', 'Patient.active');
+    button('Save check').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const saved = el().querySelector('[data-check-index="3"]') as HTMLElement;
+    expect(saved.classList).toContain('open');
+    expect(el().querySelector('[data-new-key]')).toBeNull();
+    expect(document.activeElement).toBe(saved.querySelector('.tog'));
+  });
+
   it('Cancel drops the copy; collapsing keeps it and says so', () => {
     create();
     open(1);
@@ -151,6 +181,7 @@ describe('ChecksCardComponent', () => {
     fixture.detectChanges();
     button('Select all').click();
     fixture.detectChanges();
+    expect(el().querySelectorAll('.moves').length).withContext('a draft keeps the row actions\' space on every row').toBe(2);
     expect(button('Delete (2)').disabled).toBeFalse();
     confirm = false;
     button('Delete (2)').click();
@@ -161,10 +192,38 @@ describe('ChecksCardComponent', () => {
     expect(toasts).toEqual(['Removed first', 'Removed 2 checks']);
   });
 
+  it('deleting every check also drops the new checks not saved yet, so the list ends empty', () => {
+    create();
+    button('+ Add a check').click();
+    fixture.detectChanges();
+    button('Select all').click();
+    fixture.detectChanges();
+    expect(button('Delete (4)').disabled).toBeFalse();
+    button('Delete (4)').click();
+    fixture.detectChanges();
+    expect(last().checks).toEqual([]);
+    expect(rows().length).toBe(0);
+    expect(el().querySelector('.empty')).not.toBeNull();
+    expect(toasts).toEqual(['Removed 4 checks']);
+  });
+
+  it('deleting some checks keeps a new check not saved yet', () => {
+    create();
+    button('+ Add a check').click();
+    fixture.detectChanges();
+    (rows()[0].querySelector('.sel') as HTMLInputElement).click();
+    fixture.detectChanges();
+    button('Delete (1)').click();
+    fixture.detectChanges();
+    expect(last().checks.map(c => c.id)).toEqual(['second', 'third']);
+    expect(rows().length).toBe(3);
+  });
+
   it('shows a locked version\'s checks disabled, with Close and no editing actions', () => {
     create(true);
     expect(el().querySelector('.add')).toBeNull();
     expect(el().querySelector('[aria-label="Remove first"]')).toBeNull();
+    expect(el().querySelector('.moves')).withContext('no empty space kept for the row actions').toBeNull();
     open(0);
     expect((el().querySelector('#ck0-id') as HTMLInputElement).disabled).toBeTrue();
     expect(button('Close')).toBeTruthy();

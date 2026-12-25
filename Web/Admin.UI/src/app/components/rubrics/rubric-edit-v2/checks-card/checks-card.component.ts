@@ -60,6 +60,12 @@ export class ChecksCardComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   private newCount = 0;
+  /**
+   * A key for each saved check's row that outlives the check object. Save check replaces the object with a copy;
+   * tracking rows by the object would throw the row away and build it again, losing focus and the scroll position.
+   */
+  private readonly rowKeys = new WeakMap<IRubricCheck, number>();
+  private rowCount = 0;
 
   protected readonly text = RUBRIC_V2_TEXT.checks;
   protected readonly editors = signal<ReadonlyMap<CheckKey, OpenCheck>>(new Map());
@@ -107,6 +113,10 @@ export class ChecksCardComponent {
   protected readonly anyOpen = computed(() => [...this.editors().values()].some(entry => entry.open));
   protected readonly selectedCount = computed(() => this.visibleChecks().reduce((n, check) => n + (this.selected().has(check) ? 1 : 0), 0));
   protected readonly allSelected = computed(() => this.visibleChecks().length > 0 && this.selectedCount() === this.visibleChecks().length);
+  /** Every check is selected, none hidden by a search: deleting empties the list, unsaved new checks too. */
+  private readonly emptiesList = computed(() => !this.matching() && this.allSelected());
+  /** What Delete removes: the selected checks, and the new ones not saved yet when it empties the list. */
+  protected readonly deleteCount = computed(() => this.selectedCount() + (this.emptiesList() ? this.newRows().length : 0));
   protected readonly maxChecks = computed(() => this.settings()?.maxChecks || DEFAULT_MAX_CHECKS);
   protected readonly atLimit = computed(() => this.checks().length + this.newRows().length >= this.maxChecks());
   /** "Turned on: 2 errors, 3 warnings", from the saved checks. */
@@ -255,7 +265,19 @@ export class ChecksCardComponent {
     this.editors.set(editors);
   }
 
-  /** Puts the open copy into the draft, unless something stops it; then shows what. The check stays open. */
+  protected rowKey(check: IRubricCheck): number {
+    let key = this.rowKeys.get(check);
+    if (key === undefined) {
+      key = ++this.rowCount;
+      this.rowKeys.set(check, key);
+    }
+    return key;
+  }
+
+  /**
+   * Puts the open copy into the draft, unless something stops it; then shows what. The check stays open, where it
+   * was on screen, with focus on its row.
+   */
   protected save(key: CheckKey, index: number): void {
     const entry = this.editors().get(key);
     if (!entry || this.readOnly()) {
@@ -270,10 +292,14 @@ export class ChecksCardComponent {
     }
     const saved = structuredClone(entry.draft);
     const checks = [...this.checks()];
+    const row = this.rowElement(key, index);
+    const top = row?.getBoundingClientRect().top;
     if (typeof key === 'string') {
       checks.push(saved);
     } else {
       checks[index] = saved;
+      // the same row goes on showing the check: it is not built again
+      this.rowKeys.set(saved, this.rowKey(key));
     }
     const editors = new Map(this.editors());
     editors.delete(key);
@@ -284,6 +310,31 @@ export class ChecksCardComponent {
     }
     this.emitChecks(checks);
     this.toast(this.text.savedCheck(this.nameOf(saved)));
+    this.keepInPlace(checks.indexOf(saved), top);
+  }
+
+  /** A saved check's row (by its place) or a new check's row (by its key). */
+  private rowElement(key: CheckKey, index: number): HTMLElement | null {
+    const selector = typeof key === 'string' ? `[data-new-key="${key}"]` : `[data-check-index="${index}"]`;
+    return this.host.nativeElement.querySelector<HTMLElement>(selector);
+  }
+
+  /**
+   * After a save has rendered: scrolls back by however far the row moved (a new check's row is rebuilt in the saved
+   * list), and puts focus on its row, since the button that had it may be gone or disabled.
+   */
+  private keepInPlace(index: number, top: number | undefined): void {
+    afterNextRender(() => {
+      const row = this.host.nativeElement.querySelector<HTMLElement>(`[data-check-index="${index}"]`);
+      if (!row) {
+        return;
+      }
+      const moved = top === undefined ? 0 : row.getBoundingClientRect().top - top;
+      if (moved) {
+        row.ownerDocument.defaultView?.scrollBy({ top: moved, behavior: 'instant' });
+      }
+      row.querySelector<HTMLElement>('.tog')?.focus({ preventScroll: true });
+    }, { injector: this.injector });
   }
 
   // ---- list actions
@@ -332,21 +383,28 @@ export class ChecksCardComponent {
     this.selected.set(next);
   }
 
+  /**
+   * Deletes the selected checks on screen. When that is every check (no search hiding any), the new checks not
+   * saved yet go too: the user asked for an empty list, and a lone unsaved row left behind would have no
+   * Select all or Delete to clear it.
+   */
   protected removeSelected(): void {
-    this.confirmRemove(this.visibleChecks().filter(check => this.selected().has(check)));
+    const targets = this.visibleChecks().filter(check => this.selected().has(check));
+    this.confirmRemove(targets, this.emptiesList() ? this.newRows().map(row => row.key) : []);
   }
 
-  /** Asks first, then removes the checks from the draft, with their open copies and selection. */
-  protected confirmRemove(targets: IRubricCheck[]): void {
+  /** Asks first, then removes the checks from the draft, with their open copies and selection, and the given new rows. */
+  protected confirmRemove(targets: IRubricCheck[], newKeys: string[] = []): void {
     if (!targets.length || this.readOnly()) {
       return;
     }
-    const one = targets.length === 1;
+    const count = targets.length + newKeys.length;
+    const one = count === 1;
     openConfirm(this.dialog, {
-      title: this.text.deleteTitle(targets.length),
+      title: this.text.deleteTitle(count),
       subject: one ? this.nameOf(targets[0]) : undefined,
       message: this.text.deleteMessage(one),
-      confirmText: this.text.deleteConfirm(targets.length),
+      confirmText: this.text.deleteConfirm(count),
       tone: 'danger'
     }).subscribe(confirmed => {
       if (!confirmed) {
@@ -355,10 +413,11 @@ export class ChecksCardComponent {
       const gone = new Set(targets);
       const editors = new Map(this.editors());
       targets.forEach(check => editors.delete(check));
+      newKeys.forEach(key => editors.delete(key));
       this.editors.set(editors);
       this.selected.set(new Set([...this.selected()].filter(check => !gone.has(check))));
       this.emitChecks(this.checks().filter(check => !gone.has(check)));
-      this.toast(one ? this.text.removedOne(this.nameOf(targets[0])) : this.text.removedMany(targets.length));
+      this.toast(one ? this.text.removedOne(this.nameOf(targets[0])) : this.text.removedMany(count));
     });
   }
 

@@ -162,11 +162,9 @@ export const RUBRIC_V2_TEXT = {
   },
   delete: {
     title: (semver: string) => `Delete draft v${semver}?`,
-    removed: (name: string) =>
-      `${name} · The draft is permanently removed. Its entry in the history of changes is kept. This can't be undone.`,
-    // the service removes a rubric with its last version, history included (the mockup's "history is kept" is not so)
-    onlyVersion: (name: string) =>
-      `${name} · This is the only version, so the whole rubric is deleted, with its history of changes. This can't be undone.`,
+    // deleted versions are never shown again (not in the list, nor in History), so the words promise nothing about history
+    removed: (name: string) => `${name} · The draft is permanently removed. This can't be undone.`,
+    onlyVersion: (name: string) => `${name} · This is the only version, so the whole rubric is deleted. This can't be undone.`,
     confirm: 'Delete',
     deleted: (semver: string) => `v${semver} deleted`,
     rubricDeleted: (id: string) => `${id} deleted`,

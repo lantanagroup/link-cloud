@@ -553,7 +553,8 @@ describe('RubricEditPageComponent', () => {
       expect(publishButton().disabled).toBeTrue();
     }));
 
-    it('asks first, then publishes and shows the version locked', fakeAsync(() => {
+    it('asks first, then publishes and goes to the list without asking to leave', fakeAsync(() => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
       clickPublish();
       expect(popup()?.textContent).toContain('Publish v1.2.0?');
 
@@ -561,9 +562,12 @@ describe('RubricEditPageComponent', () => {
       tick(1000);
       fixture.detectChanges();
       toasted('v1.2.0 published');
-      expect(text()).toContain('Published');
-      expect(buttons()).toContain('+ New version');
-      expect(buttons()).not.toContain('Publish version');
+      expect(navigate).toHaveBeenCalledWith(['/rubrics-v2']);
+      expect(fixture.componentInstance['store'].status()).toBe('PUBLISHED');
+      let answer: boolean | undefined;
+      void Promise.resolve(fixture.componentInstance.canLeave()).then(a => answer = a);
+      tick();
+      expect(answer).toBeTrue();
     }));
 
     it('publishes nothing when cancelled', fakeAsync(() => {
@@ -574,12 +578,14 @@ describe('RubricEditPageComponent', () => {
       expect(api.publish).not.toHaveBeenCalled();
     }));
 
-    it('says why when the service refuses', fakeAsync(() => {
+    it('says why when the service refuses, and stays on the version', fakeAsync(() => {
+      const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
       spyOn(api, 'publish').and.returnValue(throwError(() => new RubricApiError('The draft was saved again while it was being published.', 409)));
       clickPublish();
       (popup()!.querySelector('.confirm') as HTMLButtonElement).click();
       tick(1000);
       toasted('The service did not publish this version: The draft was saved again while it was being published.');
+      expect(navigate).not.toHaveBeenCalled();
     }));
 
     it('asks to finish the checks being edited first, without opening the popup', fakeAsync(() => {
@@ -622,7 +628,7 @@ describe('RubricEditPageComponent', () => {
     }));
     afterEach(() => TestBed.inject(MatDialog).closeAll());
 
-    it('Retire asks first, then shows the published version retired, on the same page', fakeAsync(() => {
+    it('Retire asks first, then goes to the list', fakeAsync(() => {
       open('piqi.patient', '1.1.0');
       choose('retire');
       expect(popup()?.textContent).toContain('Retire v1.1.0?');
@@ -630,9 +636,8 @@ describe('RubricEditPageComponent', () => {
 
       confirm();
       toasted('v1.1.0 retired');
-      expect(text()).toContain('Retired');
-      expect(text()).not.toContain('was published');
-      expect(navigate).not.toHaveBeenCalled();
+      expect(fixture.componentInstance['store'].status()).toBe('RETIRED');
+      expect(navigate).toHaveBeenCalledWith(['/rubrics-v2']);
     }));
 
     it('offers a draft Delete but not Retire, and a published version Retire but not Delete', fakeAsync(() => {
@@ -667,7 +672,8 @@ describe('RubricEditPageComponent', () => {
       open('piqi.patient', '1.2.0');
       choose('delete');
       expect(popup()?.textContent).toContain('Delete draft v1.2.0?');
-      expect(popup()?.textContent).toContain('piqi.patient · The draft is permanently removed. Its entry in the history of changes is kept.');
+      expect(popup()?.textContent).toContain('piqi.patient · The draft is permanently removed. This can\'t be undone.');
+      expect(popup()?.textContent).not.toContain('history');
 
       confirm();
       toasted('v1.2.0 deleted');
@@ -681,7 +687,7 @@ describe('RubricEditPageComponent', () => {
     it('Delete of a rubric\'s only version says the rubric goes with it, then opens the list', fakeAsync(() => {
       open('piqi.labs', '0.1.0');
       choose('delete');
-      expect(popup()?.textContent).toContain('This is the only version, so the whole rubric is deleted, with its history of changes.');
+      expect(popup()?.textContent).toContain('This is the only version, so the whole rubric is deleted. This can\'t be undone.');
       confirm();
       toasted('piqi.labs deleted');
       expect(navigate).toHaveBeenCalledWith(['/rubrics-v2'], { replaceUrl: true });

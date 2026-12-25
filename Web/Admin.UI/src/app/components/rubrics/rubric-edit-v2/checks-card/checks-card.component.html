@@ -14,7 +14,7 @@
         <button type="button" class="link" (click)="toggleSelectAll()">{{ allSelected() ? text.deselectAll : text.selectAll }}</button>
         @if (!readOnly()) {
           <button type="button" class="link danger" [disabled]="!selectedCount()" [title]="selectedCount() ? '' : text.selectFirst"
-                  (click)="removeSelected()">{{ text.deleteSelected(selectedCount()) }}</button>
+                  (click)="removeSelected()">{{ text.deleteSelected(deleteCount()) }}</button>
         }
         <button type="button" class="btn-test" disabled [title]="text.testComesLater">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>{{ text.testChecks }}
@@ -46,7 +46,7 @@
   }
 
   <div class="list" cdkDropList [cdkDropListDisabled]="readOnly() || !!matching()" (cdkDropListDropped)="reorder($event)">
-    @for (check of checks(); track check; let i = $index) {
+    @for (check of checks(); track rowKey(check); let i = $index) {
       @if (!matching() || matching()!.has(check)) {
         @let entry = editors().get(check);
         <rb-check-row cdkDrag [cdkDragDisabled]="readOnly() || !!matching() || !!entry?.open" [attr.data-check-index]="i"
@@ -62,7 +62,7 @@
   @if (newRows().length) {
     <div class="list new">
       @for (row of newRows(); track row.key) {
-        <rb-check-row [check]="row.entry.draft" [entry]="row.entry" [index]="row.index" [isNew]="true" [dimensions]="dimensions()"
+        <rb-check-row [attr.data-new-key]="row.key" [check]="row.entry.draft" [entry]="row.entry" [index]="row.index" [isNew]="true" [dimensions]="dimensions()"
           [numeric]="numeric()" [settings]="settings()" [problems]="problemsFor(row.entry.draft, checks().length)"
           (toggleOpen)="toggle(row.key, row.index)" (edit)="edit(row.key, $event)" (saveCheck)="save(row.key, row.index)"
           (discard)="discard(row.key)" (addDimension)="addDimension($event)" />

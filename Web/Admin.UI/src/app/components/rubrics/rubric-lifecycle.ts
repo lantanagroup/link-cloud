@@ -1,10 +1,11 @@
 import {
-  IRubricDetail,
   IRubricSettings,
+  IRubricVersionKey,
   IRubricVersionSummary,
   RubricVersionStatus
 } from '../../interfaces/validation/rubric.interface';
 import { pipelineUse } from './rubric-display';
+import { compareVersions } from './rubric-draft';
 
 // What publishing, retiring and deleting a version do, worked out before the person confirms, so the
 // confirmation can say it. The service decides in the end; this is what it will decide, as far as the
@@ -53,13 +54,27 @@ export interface RubricActionPlan {
 }
 
 /**
- * The version that would be active once `semver` is retired: the most recently published of the others.
- * Undefined when none would be left.
+ * What the rules need to know about the rubric: its versions' numbers and statuses, and its active version. A rubric
+ * as read has these; so has what the editor builds from the read of one version.
  */
-export function activeAfterRetiring(rubric: IRubricDetail | null | undefined, semver: string): string | undefined {
-  return (rubric?.versions ?? [])
-    .filter(version => version.status === 'PUBLISHED' && version.semver !== semver)
-    .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''))[0]?.semver;
+export interface RubricVersionList {
+  versions?: IRubricVersionKey[];
+  /** The active version: the published one with the highest number. */
+  latestPublishedSemver?: string;
+}
+
+/** The published version with the highest number, the one the service makes active; undefined when none is published. */
+export function latestPublished(versions: readonly IRubricVersionKey[]): string | undefined {
+  return versions.filter(version => version.status === 'PUBLISHED').map(version => version.semver)
+    .reduce<string | undefined>((best, semver) => best === undefined || compareVersions(semver, best) > 0 ? semver : best, undefined);
+}
+
+/**
+ * The version that would be active once `semver` is retired: the published one with the highest number among the
+ * others, as the service chooses it. Undefined when none would be left.
+ */
+export function activeAfterRetiring(rubric: RubricVersionList | null | undefined, semver: string): string | undefined {
+  return latestPublished((rubric?.versions ?? []).filter(version => version.semver !== semver));
 }
 
 /**
@@ -70,7 +85,7 @@ export function planAction(
   action: RubricAction,
   rubricId: string,
   version: PlannedVersion,
-  rubric: IRubricDetail | null,
+  rubric: RubricVersionList | null,
   settings: IRubricSettings | null,
   enabledCheckCount?: number): RubricActionPlan {
 
@@ -180,6 +195,6 @@ export function planAction(
 }
 
 /** True when deleting the draft would remove the rubric with it. */
-export function deletingRemovesRubric(rubric: IRubricDetail | null): boolean {
+export function deletingRemovesRubric(rubric: RubricVersionList | null): boolean {
   return !!rubric && (rubric.versions ?? []).length <= 1;
 }

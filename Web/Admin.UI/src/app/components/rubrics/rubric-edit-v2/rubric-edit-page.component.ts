@@ -227,7 +227,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
   /**
    * Publish version. Offered only when the checklist is clear, so the draft is saved and has had a dry run. Open check
    * edits would be lost, so they are finished first. The confirmation repeats the lifecycle rules' warnings
-   * (planAction, shared with the V1 page); the service still has the last word.
+   * (planAction, shared with the V1 page); the service still has the last word. Once published, the list opens.
    */
   async publish(): Promise<void> {
     const version = this.store.version();
@@ -256,7 +256,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
 
   /**
    * Retire, from the More menu (published versions only): the version stops being used and is kept for the record.
-   * The page stays on the version, now shown as retired.
+   * Once retired, the list opens.
    */
   async retire(): Promise<void> {
     const version = this.store.version();
@@ -305,7 +305,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
         // back to the list, where the user picks what to do next; the address of a deleted draft leads
         // nowhere, so it is replaced and Back doesn't return to it
         this.leaveWithoutAsking = true;
-        showToast(this.snackBar, outcome.next ? this.deleteText.deleted(outcome.semver) : this.deleteText.rubricDeleted(version.rubricId));
+        showToast(this.snackBar, outcome.rubricGone ? this.deleteText.rubricDeleted(version.rubricId) : this.deleteText.deleted(outcome.semver));
         void this.router.navigate(['/rubrics-v2'], { replaceUrl: true });
         return;
       case 'changed':
@@ -324,12 +324,15 @@ export class RubricEditPageComponent implements LeaveConfirmable {
     return firstValueFrom(openLifecycleDialog(this.dialog, data));
   }
 
-  /** The toast for how a publish or retire ended; the store has already shown the version as it now is. */
+  /** How a publish or retire ended: done goes to the list; a refusal or failure stays here and says why. */
   private report(outcome: LifecycleOutcome, done: (semver: string) => string, refused: (reason: string) => string,
                  failed: (reason: string) => string): void {
     switch (outcome.kind) {
       case 'done':
+        // the work on this version is finished: back to the list, where the new status shows; Back reopens the version
         showToast(this.snackBar, done(outcome.semver));
+        this.leaveWithoutAsking = true;
+        void this.router.navigate(['/rubrics-v2']);
         return;
       case 'refused':
         showToast(this.snackBar, refused(outcome.message), 8000);
