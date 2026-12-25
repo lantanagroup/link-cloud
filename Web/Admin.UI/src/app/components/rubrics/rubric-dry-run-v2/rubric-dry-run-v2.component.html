@@ -1,27 +1,38 @@
 <div class="rdr">
   <div class="container">
-    <header class="head">
-      <nav aria-label="Breadcrumb">
-        <p class="crumb">
-          <a routerLink="/rubrics-v2">&larr; {{ text.allRubrics }}</a><span aria-hidden="true">›</span>
-          <a [routerLink]="['/rubrics-v2', rubricId(), 'versions', semver()]">{{ title() }} · {{ text.version(semver()) }}</a><span aria-hidden="true">›</span>
-          <span aria-current="page">{{ text.title }}</span>
-        </p>
-      </nav>
-      <div class="title-row">
-        <h1>{{ text.title }}</h1>
-        @if (version(); as v) { <rb-status-badge [status]="v.status" /> }
-        <span class="grow"></span>
-        <a class="btn" [routerLink]="['/rubrics-v2', rubricId(), 'versions', semver()]">&larr; {{ text.back }}</a>
-      </div>
-    </header>
+    @if (test) {
+      <header class="head">
+        <div class="title-row">
+          <h1>{{ text.testTitle(test.definition.checks?.length ?? 0) }}</h1>
+          <span class="grow"></span>
+          <button type="button" class="btn" (click)="testRef?.close()">{{ text.close }}</button>
+        </div>
+        <p class="mute">{{ text.testNote(title()) }}</p>
+      </header>
+    } @else {
+      <header class="head">
+        <nav aria-label="Breadcrumb">
+          <p class="crumb">
+            <a routerLink="/rubrics-v2">&larr; {{ text.allRubrics }}</a><span aria-hidden="true">›</span>
+            <a [routerLink]="['/rubrics-v2', rubricId(), 'versions', semver()]">{{ title() }} · {{ text.version(semver()) }}</a><span aria-hidden="true">›</span>
+            <span aria-current="page">{{ text.title }}</span>
+          </p>
+        </nav>
+        <div class="title-row">
+          <h1>{{ text.title }}</h1>
+          @if (version(); as v) { <rb-status-badge [status]="v.status" /> }
+          <span class="grow"></span>
+          <a class="btn" [routerLink]="['/rubrics-v2', rubricId(), 'versions', semver()]">&larr; {{ text.back }}</a>
+        </div>
+      </header>
+    }
 
     @if (loadError(); as error) {
       <div class="card message" role="alert">
         <b>{{ error.notFound ? text.notFound(rubricId(), semver()) : text.loadFailed }}</b>
         @if (!error.notFound) { <p>{{ error.message }}</p> }
       </div>
-    } @else if (version()) {
+    } @else if (definition()) {
       <section class="card" aria-labelledby="rdr-sample-h">
         <div class="card-head"><div><h2 id="rdr-sample-h">{{ text.sample }}</h2><p class="mute">{{ text.sampleNote }}</p></div></div>
         <div class="tools">

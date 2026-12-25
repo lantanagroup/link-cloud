@@ -5,7 +5,7 @@ import { of } from 'rxjs';
 import { IRubricDefinition, IRubricFinding, IRubricRunResult, IRubricVersionDetail } from '../../../interfaces/validation/rubric.interface';
 import { RubricService } from '../../../services/gateway/validation/rubric.service';
 import { By } from '@angular/platform-browser';
-import { MatDialog } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatTooltip } from '@angular/material/tooltip';
 import { CheckRow, checkOutcome, checkRows, checkStatus, creditOf, dimensionRows, RubricDryRunV2Component, scoreRows } from './rubric-dry-run-v2.component';
 
@@ -126,4 +126,33 @@ describe('RubricDryRunV2Component', () => {
   });
 
   afterEach(() => rubrics.dryRun.calls.reset());
+});
+
+describe('RubricDryRunV2Component testing checks of the editor', () => {
+  it('tests only the checks it was given, with the draft policy, and closes', () => {
+    const rubrics = jasmine.createSpyObj<RubricService>('RubricService', ['getVersion', 'dryRun', 'testChecks']);
+    rubrics.testChecks.and.returnValue(of({ ...result, score: { interpretation: 'UNACCEPTABLE', value: 0 } }));
+    const draft = definition('piqi-check-score');
+    const close = jasmine.createSpy('close');
+    TestBed.configureTestingModule({
+      imports: [RubricDryRunV2Component],
+      providers: [provideRouter([]), { provide: RubricService, useValue: rubrics },
+        { provide: MAT_DIALOG_DATA, useValue: { definition: { ...draft, checks: [draft.checks[2]] } } },
+        { provide: MatDialogRef, useValue: { close } }]
+    });
+    const fixture = TestBed.createComponent(RubricDryRunV2Component);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('h1')?.textContent).toContain('Test 1 check');
+    expect(rubrics.getVersion).not.toHaveBeenCalled();
+
+    (el.querySelector('.run-row .btn') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(rubrics.testChecks).toHaveBeenCalledWith([draft.checks[2]], draft.scoringPolicy, jasmine.stringContaining('Bundle'));
+    expect(rubrics.dryRun).not.toHaveBeenCalled();
+    expect(el.querySelectorAll('#rdr-findings tbody tr').length).toBe(1);
+
+    (el.querySelector('.head .btn') as HTMLButtonElement).click();
+    expect(close).toHaveBeenCalled();
+  });
 });

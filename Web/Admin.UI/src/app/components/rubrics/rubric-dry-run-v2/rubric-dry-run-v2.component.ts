@@ -1,7 +1,7 @@
 import { DecimalPipe, DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal, TemplateRef, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { MatDialog } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatTooltip } from '@angular/material/tooltip';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { catchError, of, Subscription, switchMap, tap } from 'rxjs';
@@ -152,9 +152,16 @@ export function dimensionRows(rows: ScoreRow[], checks: CheckRow[]): DimensionRo
 
 const OUTCOMES: CheckOutcome[] = ['error', 'warning', 'success', 'skipped'];
 
+/** Opens the page in a popup that tests these checks, which need not be saved, with the draft's scoring policy. */
+export interface CheckTestData {
+  /** The draft, holding only the checks to test. */
+  definition: IRubricDefinition;
+}
+
 /**
  * The V2 dry run page: runs a saved version against a sample, a FHIR resource or Bundle, and shows the result
  * and one table of every check; what a check found opens in a popup. Nothing but the outcome and its time is kept.
+ * Opened as a popup with {@link CheckTestData}, it tests checks of the editor instead ($test-checks), and keeps nothing.
  */
 @Component({
   selector: 'app-rubric-dry-run-v2',
@@ -168,6 +175,9 @@ export class RubricDryRunV2Component {
   private readonly dialog = inject(MatDialog);
   private readonly document = inject(DOCUMENT);
   private readonly findingsPopup = viewChild.required<TemplateRef<{ check: CheckRow; findings: IRubricFinding[] }>>('findingsPopup');
+  private findingsRef?: MatDialogRef<unknown>;
+  protected readonly test = inject<CheckTestData | null>(MAT_DIALOG_DATA, { optional: true });
+  protected readonly testRef = inject(MatDialogRef, { optional: true });
 
   protected readonly text = RUBRIC_V2_TEXT.dryRun;
   protected readonly pageSizes = [10, 20, 50];
@@ -190,8 +200,10 @@ export class RubricDryRunV2Component {
   protected readonly tab = signal<CheckOutcome | 'all'>('all');
   protected readonly page = signal({ index: 0, size: 20 });
 
-  protected readonly title = computed(() => this.version()?.definition?.title || this.rubricId());
-  protected readonly policy = computed(() => this.version()?.definition?.scoringPolicy);
+  /** The saved version's definition, or under a check test the draft holding the checks to test. */
+  protected readonly definition = computed(() => this.test?.definition ?? this.version()?.definition);
+  protected readonly title = computed(() => this.definition()?.title || this.rubricId());
+  protected readonly policy = computed(() => this.definition()?.scoringPolicy);
   protected readonly numeric = computed(() => isNumericScoring(this.policy()?.type));
   protected readonly byDimension = computed(() => scoresByDimension(this.policy()?.type));
   protected readonly passFail = computed(() => this.policy()?.type === SCORING_TYPES.passFail);
@@ -200,11 +212,11 @@ export class RubricDryRunV2Component {
 
   protected readonly checks = computed(() => {
     const result = this.result();
-    return result ? checkRows(result, this.version()?.definition) : [];
+    return result ? checkRows(result, this.definition()) : [];
   });
   protected readonly scoreRows = computed(() => {
     const result = this.result();
-    return result ? scoreRows(result, this.version()?.definition, this.checks()) : [];
+    return result ? scoreRows(result, this.definition(), this.checks()) : [];
   });
   protected readonly dimensionRows = computed(() => this.byDimension() ? dimensionRows(this.scoreRows(), this.checks()) : []);
   protected readonly interpretation = computed(() => this.result()?.score?.interpretation ?? this.result()?.status ?? 'INCONCLUSIVE');
@@ -255,6 +267,11 @@ export class RubricDryRunV2Component {
 
   constructor() {
     loadFonts(this.document);
+    inject(DestroyRef).onDestroy(() => this.run?.unsubscribe());
+    if (this.test) {
+      // a draft may not be saved yet, so there is no version to load
+      return;
+    }
     inject(ActivatedRoute).paramMap.pipe(
       tap(params => {
         this.rubricId.set(params.get('rubricId') ?? '');
@@ -272,7 +289,6 @@ export class RubricDryRunV2Component {
         }))),
       takeUntilDestroyed()
     ).subscribe(version => this.version.set(version));
-    inject(DestroyRef).onDestroy(() => this.run?.unsubscribe());
   }
 
   protected setInput(value: string): void {
@@ -312,8 +328,8 @@ export class RubricDryRunV2Component {
   }
 
   protected runDryRun(): void {
-    const version = this.version();
-    if (this.running() || !version) {
+    const version = this.version(), definition = this.definition();
+    if (this.running() || !definition) {
       return;
     }
     const reading = readSample(this.input());
@@ -323,7 +339,10 @@ export class RubricDryRunV2Component {
     }
     this.running.set(true);
     this.failure.set(null);
-    this.run = this.rubrics.dryRun(version.rubricId, version.semver, reading.sample).subscribe({
+    const run = this.test || !version
+      ? this.rubrics.testChecks(definition.checks ?? [], definition.scoringPolicy, this.input())
+      : this.rubrics.dryRun(version.rubricId, version.semver, reading.sample);
+    this.run = run.subscribe({
       next: result => {
         this.running.set(false);
         this.result.set(result);
@@ -367,14 +386,14 @@ export class RubricDryRunV2Component {
 
   /** What one check found: its messages and locations, in a popup. */
   protected openFindings(check: CheckRow): void {
-    this.dialog.open(this.findingsPopup(), {
+    this.findingsRef = this.dialog.open(this.findingsPopup(), {
       data: { check, findings: this.findingsOf(check.id) }, width: '920px', maxWidth: '92vw', ariaLabel: this.text.findingsFor(check.id),
       panelClass: 'app-confirm-dialog-panel', backdropClass: 'app-confirm-dialog-backdrop'
     });
   }
 
   protected closeFindings(): void {
-    this.dialog.closeAll();
+    this.findingsRef?.close();
   }
 
   /** Numeric scoring: the share of its weight a check earned, and the hover text that works it out. */

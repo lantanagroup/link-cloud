@@ -75,7 +75,7 @@
       <button type="button" class="btn primary" [disabled]="!changed()" [title]="changed() ? '' : text.noChanges" (click)="saveCheck.emit()">{{ text.saveCheck }}</button>
       <button type="button" class="btn ghost" (click)="discard.emit()">{{ text.cancel }}</button>
     }
-    <button type="button" class="btn test" disabled [title]="text.testComesLater">
+    <button type="button" class="btn test" [title]="text.testCheckHint" (click)="test.emit()">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>{{ text.testCheck }}
     </button>
   </div>

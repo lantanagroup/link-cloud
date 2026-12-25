@@ -52,6 +52,8 @@ export class CheckEditorComponent {
   /** Cancel or Close. Not named `cancel`, which is also a DOM event. */
   readonly discard = output<void>();
   readonly addDimension = output<RubricDimension>();
+  /** Test check: try this check, as the form holds it, against a sample. */
+  readonly test = output<void>();
 
   protected readonly text = RUBRIC_V2_TEXT.checks;
   protected readonly types = computed(() => checkTypes(this.settings()));

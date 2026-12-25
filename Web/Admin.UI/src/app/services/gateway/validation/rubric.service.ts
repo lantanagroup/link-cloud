@@ -5,6 +5,9 @@ import { catchError, map, Observable, of, shareReplay, throwError } from 'rxjs';
 import { AppConfigService } from '../../app-config.service';
 import {
   IRubricApiResponse,
+  IRubricCheck,
+  IRubricCheckTestResult,
+  IRubricCheckTestRun,
   IRubricCopySource,
   IRubricDefinition,
   IRubricDetail,
@@ -48,6 +51,25 @@ export class RubricApiError extends Error {
   get conflict(): boolean {
     return this.status === 409;
   }
+}
+
+/**
+ * A $test-checks answer in a dry run's shape, so the dry run page shows it as it is: each finding carries its check's
+ * id (a child check's findings count as its parent's), and a check that could not be evaluated or failed while
+ * running is inconclusive unless the scorecard says otherwise.
+ */
+export function checkTestToRun(test: IRubricCheckTestRun): IRubricRunResult {
+  const results = test.results ?? [];
+  const findingsOf = (result: IRubricCheckTestResult): NonNullable<IRubricCheckTestResult['findings']> =>
+    [...result.findings ?? [], ...(result.children ?? []).flatMap(findingsOf)];
+  const inconclusive = Object.fromEntries(results.filter(r => r.outcome === 'SKIPPED' || r.outcome === 'ERROR')
+    .map(r => [r.checkId, 'INCONCLUSIVE' as const]));
+  return {
+    rubricId: '', rubricVersion: '', status: test.status ?? 'INCONCLUSIVE',
+    score: { ...test.score, byCheck: { ...inconclusive, ...test.score?.byCheck } },
+    findings: results.flatMap(r => findingsOf(r).map(finding => ({ ...finding, checkId: r.checkId }))),
+    trace: { checkDurationsMs: Object.fromEntries(results.map(r => [r.checkId, r.durationMs])) }
+  };
 }
 
 /**
@@ -264,6 +286,17 @@ export class RubricService {
       + `/versions/${encodeURIComponent(semver)}/$dry-run`,
       { payload: sample }).pipe(
       map(response => RubricService.required(response)),
+      catchError(RubricService.toApiError)
+    );
+  }
+
+  /**
+   * Tries checks that need not be saved against a FHIR resource or Bundle (its text), scored with the draft's policy,
+   * and answers in a dry run's shape. Nothing is saved and nothing counts as a dry run.
+   */
+  testChecks(checks: IRubricCheck[], scoringPolicy: IRubricDefinition['scoringPolicy'], bundle: string): Observable<IRubricRunResult> {
+    return this.http.post<IRubricApiResponse<IRubricCheckTestRun>>(`${this.baseUrl}/$test-checks`, { checks, scoringPolicy, bundle }).pipe(
+      map(response => checkTestToRun(RubricService.required(response))),
       catchError(RubricService.toApiError)
     );
   }

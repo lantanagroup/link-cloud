@@ -6,7 +6,8 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
-import { RubricDefinitionFormat } from '../../../interfaces/validation/rubric.interface';
+import { IRubricCheck, RubricDefinitionFormat } from '../../../interfaces/validation/rubric.interface';
+import type { CheckTestData } from '../rubric-dry-run-v2/rubric-dry-run-v2.component';
 import { RubricApiError } from '../../../services/gateway/validation/rubric.service';
 import { compareVersions, newDefinition, nextVersion, RubricIssue } from '../rubric-draft';
 import { deletingRemovesRubric, planAction } from '../rubric-lifecycle';
@@ -484,6 +485,23 @@ export class RubricEditPageComponent implements LeaveConfirmable {
   scrollTo(target: ReadinessItem['target']): void {
     const id = { overview: 'rv2-overview', checks: 'rv2-checks', dryRun: 'rv2-dry-run' }[target];
     this.document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  /**
+   * Test check or Test checks: the dry run screen, in a popup over the editor so nothing in it is lost, trying these
+   * checks as they stand with the draft's scoring policy. Nothing is saved.
+   */
+  async testChecks(checks: IRubricCheck[]): Promise<void> {
+    const draft = this.store.draft();
+    if (!draft || !checks.length) {
+      return;
+    }
+    const { RubricDryRunV2Component } = await import('../rubric-dry-run-v2/rubric-dry-run-v2.component');
+    this.dialog.open<unknown, CheckTestData>(RubricDryRunV2Component, {
+      data: { definition: { ...draft, checks } }, width: '1280px', maxWidth: '96vw', height: '92vh',
+      ariaLabel: RUBRIC_V2_TEXT.dryRun.testTitle(checks.length),
+      panelClass: 'app-confirm-dialog-panel', backdropClass: 'app-confirm-dialog-backdrop'
+    });
   }
 
   /** The Dry run button of the side rail: the dry run page of the saved version. */
