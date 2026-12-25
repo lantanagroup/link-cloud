@@ -7,15 +7,26 @@
   <div class="filter-menu__backdrop" (click)="open.set(false)" (wheel)="open.set(false)"></div>
   <div class="filter-menu__menu" role="dialog" (wheel)="$event.preventDefault()" [style.top.px]="place().top" [style.left.px]="place().left" [attr.aria-label]="'Filter by ' + label().toLowerCase()">
     <div class="filter-menu__heading">{{ heading() }}</div>
-    @for (option of options(); track option.value) {
-      <label class="filter-menu__option">
-        <input type="checkbox" [checked]="draft().includes(option.value)" (change)="setChecked(option.value, $any($event.target).checked)">
-        <span>{{ option.label }}</span>
-      </label>
+    @if (searchable()) {
+      <div class="filter-menu__search">
+        <input #search type="text" placeholder="Search" [attr.aria-label]="'Search ' + label().toLowerCase()" autocomplete="off"
+          [value]="query()" (input)="query.set($any($event.target).value)">
+      </div>
     }
+    <!-- the list scrolls on its own; the wheel is kept from the menu, which holds the page still -->
+    <div class="filter-menu__list" (wheel)="$event.stopPropagation()">
+      @for (option of shown(); track option.value) {
+        <label class="filter-menu__option">
+          <input type="checkbox" [checked]="draft().includes(option.value)" (change)="setChecked(option.value, $any($event.target).checked)">
+          <span>{{ option.label }}</span>
+        </label>
+      } @empty {
+        <div class="filter-menu__empty">No matches</div>
+      }
+    </div>
     <div class="filter-menu__footer">
       <span class="filter-menu__links">
-        <button type="button" class="filter-menu__link" [disabled]="draft().length === options().length" (click)="selectAll()">Select all</button>
+        <button type="button" class="filter-menu__link" [disabled]="allShownChosen()" (click)="selectAll()">Select all</button>
         <button type="button" class="filter-menu__link" [disabled]="!draft().length" (click)="draft.set([])">Clear all</button>
       </span>
       <button type="button" class="filter-menu__done" (click)="apply()">Done</button>
