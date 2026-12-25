@@ -228,4 +228,18 @@ describe('TypeAhead', () => {
 
     expect(onChange).toHaveBeenCalledWith(FOUND[0]);
   });
+
+  it('empties the box when the typed text is cleared, not back to its first letter', async () => {
+    const user = userEvent.setup();
+    renderTypeAhead({options: FOUND});
+    const box = screen.getByRole('combobox', {name: 'CPT or SNOMED code'}) as HTMLInputElement;
+
+    await user.type(box, 'hospital');
+    await user.clear(box);
+    expect(box.value).toBe('');
+
+    await user.type(box, 'ab');
+    await user.type(box, '{Backspace}{Backspace}');
+    expect(box.value).toBe('');
+  });
 });
