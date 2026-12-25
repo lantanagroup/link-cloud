@@ -1,7 +1,7 @@
 // The Validation service's rubric registry (api/validation/rubrics), as it serializes it.
 
 export type RubricVersionStatus = 'DRAFT' | 'PUBLISHED' | 'RETIRED';
-export type RubricResultStatus = 'ACCEPTABLE' | 'ACCEPTABLE_WITH_WARNINGS' | 'UNACCEPTABLE' | 'INCONCLUSIVE';
+export type RubricResultStatus = 'ACCEPTABLE' | 'ACCEPTABLE_WITH_INFORMATION' | 'ACCEPTABLE_WITH_WARNINGS' | 'UNACCEPTABLE' | 'INCONCLUSIVE';
 export type RubricDimension = 'CONFORMANCE' | 'TERMINOLOGY' | 'COMPLETENESS' | 'PLAUSIBILITY' | 'CURRENCY';
 export type RubricCheckType =
   'FHIR_CONFORMANCE' | 'TERMINOLOGY' | 'FHIRPATH' | 'VALUESET' | 'PLAUSIBILITY' | 'COMPLETENESS' | 'CURRENCY' | 'CUSTOM';
@@ -403,6 +403,24 @@ export interface IRubricRunResult {
     /** How long each enabled check took, by check id, in the order they ran. */
     checkDurationsMs?: Record<string, number>;
   };
+}
+
+/** One check's result from $test-checks; a VALUESET combinator also lists its child checks' results. */
+export interface IRubricCheckTestResult {
+  checkId: string;
+  outcome: 'PASS' | 'FAIL' | 'SKIPPED' | 'ERROR';
+  /** Why it could not be evaluated, or the error it failed with. */
+  note?: string;
+  durationMs: number;
+  findings?: Omit<IRubricFinding, 'checkId'>[];
+  children?: IRubricCheckTestResult[];
+}
+
+/** What $test-checks answers: the scoring of a dry run, and one result per check that ran. */
+export interface IRubricCheckTestRun {
+  status?: RubricResultStatus;
+  score?: IRubricRunResult['score'];
+  results?: IRubricCheckTestResult[];
 }
 
 /** What the rubric list can be asked for. */

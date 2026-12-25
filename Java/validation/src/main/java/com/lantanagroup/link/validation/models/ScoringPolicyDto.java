@@ -42,23 +42,29 @@ public class ScoringPolicyDto {
             return ScoringPolicyDto.builder().build();
         }
         try {
-            JsonNode node = objectMapper.readTree(scoringPolicyJson);
-            ScoringPolicyType type = ScoringPolicyType.fromValue(node.path("type").asText(null))
-                    .orElse(null);
-            RollupStrategy rollup = RollupStrategy.fromValue(node.path("rollup").asText(null))
-                    .orElse(null);
-            return ScoringPolicyDto.builder()
-                    .type(type)
-                    .rollup(rollup)
-                    .acceptableThreshold(decimal(node.path("thresholds").get("acceptable")))
-                    .acceptableWithWarningsThreshold(decimal(node.path("thresholds").get("acceptableWithWarnings")))
-                    .warningCredit(decimal(node.get("warningCredit")))
-                    .build();
+            return from(objectMapper.readTree(scoringPolicyJson));
         } catch (Exception e) {
             log.warn("Failed to parse scoring policy '{}'; falling back to default: {}",
                     scoringPolicyJson, e.getMessage());
             return ScoringPolicyDto.builder().build();
         }
+    }
+
+    /**
+     * A scoring policy given as JSON, as a rubric definition gives it; absent fields stay null, as in
+     * {@link #from(String, ObjectMapper)}.
+     */
+    public static ScoringPolicyDto from(JsonNode node) {
+        if (node == null || !node.isObject()) {
+            return ScoringPolicyDto.builder().build();
+        }
+        return ScoringPolicyDto.builder()
+                .type(ScoringPolicyType.fromValue(node.path("type").asText(null)).orElse(null))
+                .rollup(RollupStrategy.fromValue(node.path("rollup").asText(null)).orElse(null))
+                .acceptableThreshold(decimal(node.path("thresholds").get("acceptable")))
+                .acceptableWithWarningsThreshold(decimal(node.path("thresholds").get("acceptableWithWarnings")))
+                .warningCredit(decimal(node.get("warningCredit")))
+                .build();
     }
 
     private static BigDecimal decimal(JsonNode node) {

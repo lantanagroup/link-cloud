@@ -16,6 +16,7 @@ import com.lantanagroup.link.validation.repositories.RubricVersionRepository;
 import com.lantanagroup.link.validation.services.ApplicableContextValidator;
 import com.lantanagroup.link.validation.services.RubricDefinitionValidator;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
+import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.ScoringPolicyValidator;
 import com.lantanagroup.link.validation.services.execution.executors.CustomCheckExecutor;
 import jakarta.persistence.EntityManager;
@@ -163,7 +164,8 @@ abstract class RubricSampleDataTestBase {
                 pipelineConfig);
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
-        RubricController controller = new RubricController(registry, null, null, null, mapper, (Validator) validator, 262144);
+        RubricController controller = new RubricController(registry, null, null, null, mapper, (Validator) validator, 262144,
+                RubricSampleService.DEFAULT_MAX_BYTES);
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setMessageConverters(new StringHttpMessageConverter(StandardCharsets.UTF_8),

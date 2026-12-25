@@ -3,6 +3,8 @@ package com.lantanagroup.link.validation.configs;
 import com.lantanagroup.link.validation.exceptions.PayloadParseException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -18,6 +20,23 @@ class RubricPayloadLimitConfigTest {
 
     private final RubricPayloadLimitConfig.DeclaredLengthInterceptor interceptor =
             new RubricPayloadLimitConfig.DeclaredLengthInterceptor(LIMIT);
+
+    private final RubricPayloadLimitConfig config = new RubricPayloadLimitConfig(LIMIT, LIMIT * 10L);
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/validation/rubrics/$test-checks", "/api/validation/rubrics/%24test-checks"})
+    @DisplayName("$test-checks takes the larger limit, the dollar sign sent as it is or encoded")
+    void testChecksTakesTheLargerLimit(String uri) {
+        assertThat(config.limitFor(new MockHttpServletRequest("POST", uri))).isEqualTo(LIMIT * 10L);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/validation/rubrics/r1/versions", "/api/validation/rubrics/$validate",
+            "/api/validation/rubrics/$test-checks/x", "/api/validation/rubrics/test-checks"})
+    @DisplayName("every other route keeps the usual limit")
+    void otherRoutesKeepTheLimit(String uri) {
+        assertThat(config.limitFor(new MockHttpServletRequest("POST", uri))).isEqualTo(LIMIT);
+    }
 
     private static MockHttpServletRequest requestWithBody(int size) {
         MockHttpServletRequest request = new MockHttpServletRequest();

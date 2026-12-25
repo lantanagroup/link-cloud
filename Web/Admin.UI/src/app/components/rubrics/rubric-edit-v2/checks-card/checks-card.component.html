@@ -16,7 +16,7 @@
           <button type="button" class="link danger" [disabled]="!selectedCount()" [title]="selectedCount() ? '' : text.selectFirst"
                   (click)="removeSelected()">{{ text.deleteSelected(deleteCount()) }}</button>
         }
-        <button type="button" class="btn-test" disabled [title]="text.testComesLater">
+        <button type="button" class="btn-test" [title]="text.testChecksHint" (click)="testShown()">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>{{ text.testChecks }}
         </button>
       </div>
@@ -54,7 +54,8 @@
           [dimensions]="dimensions()" [numeric]="numeric()" [settings]="settings()"
           [problems]="problemsFor(entry?.draft, i)" [issues]="rowIssues(i)" [serverIssues]="rowServerIssues(i)"
           (toggleOpen)="toggle(check, i)" (toggleSelected)="toggleSelected(check)" (duplicate)="duplicate(i)" (remove)="confirmRemove([check])"
-          (edit)="edit(check, $event)" (saveCheck)="save(check, i)" (discard)="discard(check)" (addDimension)="addDimension($event)" />
+          (edit)="edit(check, $event)" (saveCheck)="save(check, i)" (discard)="discard(check)" (addDimension)="addDimension($event)"
+          (test)="test.emit([entry!.draft])" />
       }
     }
   </div>
@@ -65,7 +66,7 @@
         <rb-check-row [attr.data-new-key]="row.key" [check]="row.entry.draft" [entry]="row.entry" [index]="row.index" [isNew]="true" [dimensions]="dimensions()"
           [numeric]="numeric()" [settings]="settings()" [problems]="problemsFor(row.entry.draft, checks().length)"
           (toggleOpen)="toggle(row.key, row.index)" (edit)="edit(row.key, $event)" (saveCheck)="save(row.key, row.index)"
-          (discard)="discard(row.key)" (addDimension)="addDimension($event)" />
+          (discard)="discard(row.key)" (addDimension)="addDimension($event)" (test)="test.emit([row.entry.draft])" />
       }
     </div>
   }

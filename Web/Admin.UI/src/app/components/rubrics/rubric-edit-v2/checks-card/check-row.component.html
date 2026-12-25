@@ -41,7 +41,7 @@
   <rb-check-editor [check]="entry()!.draft" [index]="index()" [dimensions]="dimensions()" [numeric]="numeric()" [settings]="settings()"
                    [readOnly]="readOnly()" [problems]="formProblems()" [showProblems]="entry()!.tried || serverIssues().length > 0" [changed]="changed()" [uid]="uid()"
                    (checkChange)="edit.emit($event)" (saveCheck)="saveCheck.emit()" (discard)="discard.emit()"
-                   (addDimension)="addDimension.emit($event)" />
+                   (addDimension)="addDimension.emit($event)" (test)="test.emit()" />
 } @else if (issues().length) {
   <div class="ck-issues" role="alert">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2"/><path d="M12 7.5v5.5M12 16.5v.01" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>

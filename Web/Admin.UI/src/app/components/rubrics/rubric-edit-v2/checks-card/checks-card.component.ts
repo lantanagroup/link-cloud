@@ -54,6 +54,8 @@ export class ChecksCardComponent {
   readonly resetKey = input<unknown>();
   /** Named so a native `change` event bubbling from an input inside cannot be mistaken for it. */
   readonly definitionChange = output<IRubricDefinition>();
+  /** Test check or Test checks: the checks to try against a sample, as they stand. */
+  readonly test = output<IRubricCheck[]>();
 
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -381,6 +383,12 @@ export class ChecksCardComponent {
     const next = new Set(this.selected());
     visible.forEach(check => this.allSelected() ? next.delete(check) : next.add(check));
     this.selected.set(next);
+  }
+
+  /** Test checks: the selected checks on screen, or every one on screen when none is selected. */
+  protected testShown(): void {
+    const selected = this.visibleChecks().filter(check => this.selected().has(check));
+    this.test.emit(selected.length ? selected : this.visibleChecks());
   }
 
   /**

@@ -35,7 +35,8 @@
             [issues]="store.issues()"
             [serverIssues]="store.serverIssues()"
             [resetKey]="store.loadId()"
-            (definitionChange)="store.setDraft($event)" />
+            (definitionChange)="store.setDraft($event)"
+            (test)="testChecks($event)" />
         }
       </div>
       <rb-side-rail class="side"

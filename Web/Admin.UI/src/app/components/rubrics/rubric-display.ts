@@ -49,6 +49,7 @@ const SEVERITY_LABELS: Record<RubricSeverity, string> = {
 
 const RESULT_LABELS: Record<RubricResultStatus, string> = {
   ACCEPTABLE: 'Acceptable',
+  ACCEPTABLE_WITH_INFORMATION: 'Acceptable with information',
   ACCEPTABLE_WITH_WARNINGS: 'Acceptable with warnings',
   UNACCEPTABLE: 'Unacceptable',
   INCONCLUSIVE: 'Inconclusive'
