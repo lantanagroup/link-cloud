@@ -88,6 +88,67 @@ export function searchRequest(page: number, size: number, search: string, status
   };
 }
 
+/** What the list remembers for the browser tab: search, filters, sort, paging, columns and expanded rows survive a refresh and a visit to a rubric. */
+export interface ListState {
+  search: string;
+  statuses: RubricVersionStatus[];
+  dimensions: RubricDimension[];
+  owners: string[];
+  sort: { key: SortKey; dir: 'asc' | 'desc' } | null;
+  page: number;
+  pageSize: number;
+  /** Optional columns shown, in order; null until the user has a choice saved, so the service's defaults apply. */
+  columns: string[] | null;
+  expanded: Record<string, boolean>;
+}
+
+export const LIST_STATE_KEY = 'rubric-list-v2';
+
+const strings = (value: unknown): string[] => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+
+/** The saved state, or null when there is none. Storage is the user's to edit, so every field is checked and a bad one dropped. */
+export function readListState(storage: Pick<Storage, 'getItem'>, pageSizes: number[]): Partial<ListState> | null {
+  let saved: Record<string, unknown>;
+  try {
+    saved = JSON.parse(storage.getItem(LIST_STATE_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+  if (!saved || typeof saved !== 'object') {
+    return null;
+  }
+  const sort = saved['sort'] as ListState['sort'];
+  return {
+    search: typeof saved['search'] === 'string' ? saved['search'] : '',
+    statuses: strings(saved['statuses']).filter((s): s is RubricVersionStatus => STATUSES.includes(s as RubricVersionStatus)),
+    dimensions: strings(saved['dimensions']) as RubricDimension[],
+    owners: strings(saved['owners']),
+    sort: sort && typeof sort.key === 'string' && (sort.dir === 'asc' || sort.dir === 'desc') ? { key: sort.key, dir: sort.dir } : null,
+    page: Number.isInteger(saved['page']) && (saved['page'] as number) > 0 ? saved['page'] as number : 1,
+    pageSize: pageSizes.includes(saved['pageSize'] as number) ? saved['pageSize'] as number : pageSizes[0],
+    columns: Array.isArray(saved['columns']) ? strings(saved['columns']) : null,
+    expanded: Object.fromEntries(Object.entries(saved['expanded'] && typeof saved['expanded'] === 'object' ? saved['expanded'] : {})
+      .filter(([, open]) => typeof open === 'boolean')) as Record<string, boolean>
+  };
+}
+
+/** The saved column choice first, keeping only columns the service still lists; the service's defaults when none was saved, or none survives. */
+export function shownColumnsFrom(saved: string[] | null, columns: ListColumn[], defaults: string[]): string[] {
+  if (saved === null) {
+    return [...defaults];
+  }
+  const known = saved.filter(key => columns.some(column => column.key === key));
+  return known.length || !saved.length ? known : [...defaults];
+}
+
+export function saveListState(storage: Pick<Storage, 'setItem'>, state: ListState): void {
+  try {
+    storage.setItem(LIST_STATE_KEY, JSON.stringify(state));
+  } catch {
+    // storage full or blocked: the list still works, it just won't remember
+  }
+}
+
 /** The mockup's fonts. Loaded by this page, not index.html, so no other page of the application changes. */
 export const RUBRIC_V2_FONTS = 'https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Montserrat:wght@600;700&display=swap';
 
@@ -138,8 +199,10 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   ownerFilter: string[] = [];
   /** The owners to filter on, from the service; none when they could not be read. */
   ownerOptions: FilterOption[] = [];
-  /** Keys of the optional columns shown, in order; kept only while the page is open. */
+  /** Keys of the optional columns shown, in order; remembered for the browser tab. */
   shownColumns: string[] = [];
+  /** The column choice read from storage, kept until the settings arrive to check it against. */
+  private savedColumns: string[] | null = null;
   newRubricOpen = false;
   /** Null is the default order: most recently updated first. */
   sort: { key: SortKey; dir: 'asc' | 'desc' } | null = null;
@@ -168,11 +231,19 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    // read first: the settings may arrive at once from RubricService's cache
+    const saved = readListState(sessionStorage, this.pageSizes);
+    if (saved) {
+      Object.assign(this, {
+        search: saved.search, statusFilter: saved.statuses, dimensionFilter: saved.dimensions, ownerFilter: saved.owners,
+        sort: saved.sort, page: saved.page, pageSize: saved.pageSize, expanded: saved.expanded, savedColumns: saved.columns
+      });
+    }
     this.settingsRequest = this.rubricService.getSettings().subscribe(settings => {
       this.settings = settings;
       this.listColumns = listColumns(settings);
       this.defaultColumns = defaultColumns(this.listColumns);
-      this.shownColumns = [...this.defaultColumns];
+      this.shownColumns = shownColumnsFrom(this.savedColumns, this.listColumns, this.defaultColumns);
       this.dimensionOptions = (settings?.dimensionDetails ?? []).map(d => ({ value: d.code, label: d.label }));
       this.changeDetector.markForCheck();
     });
@@ -195,10 +266,17 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     this.request?.unsubscribe();
     this.loading = true;
     this.error = null;
+    this.remember();
     this.request = this.rubricService.searchRubrics(
       searchRequest(this.page, this.pageSize, this.search, this.statusFilter, this.dimensionFilter, this.ownerFilter, this.sort))
       .subscribe({
         next: page => {
+          // a remembered page past the end (rubrics deleted or filtered away meanwhile): show the last one instead
+          if (!page.content.length && this.page > 1 && page.totalPages > 0) {
+            this.page = page.totalPages;
+            this.load();
+            return;
+          }
           this.rows = page.content;
           this.rowMenus.clear();
           this.kpis = rubricKpis(page.statusCounts ?? {});
@@ -216,6 +294,15 @@ export class RubricListV2Component implements OnInit, OnDestroy {
           this.changeDetector.markForCheck();
         }
       });
+  }
+
+  /** Saves what the list shows for the browser tab. Before the settings arrive, the saved column choice is kept as it was. */
+  remember(): void {
+    saveListState(sessionStorage, {
+      search: this.search, statuses: this.statusFilter, dimensions: this.dimensionFilter, owners: this.ownerFilter,
+      sort: this.sort, page: this.page, pageSize: this.pageSize,
+      columns: this.settings ? this.shownColumns : this.savedColumns, expanded: this.expanded
+    });
   }
 
   get columns(): ListColumn[] {
@@ -268,6 +355,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
 
   toggle(rubric: IRubricSearchResult): void {
     this.expanded[rubric.rubricId] = !this.isOpen(rubric);
+    this.remember();
   }
 
   /** Every status opens the V2 editor: a draft editable, a published or retired version locked. */

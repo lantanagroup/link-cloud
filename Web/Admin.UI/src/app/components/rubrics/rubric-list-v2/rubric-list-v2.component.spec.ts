@@ -1,4 +1,7 @@
-import { defaultColumns, listColumns, loadFonts, rubricKpis, searchRequest } from './rubric-list-v2.component';
+import {
+  defaultColumns, LIST_STATE_KEY, ListState, listColumns, loadFonts, readListState, rubricKpis, saveListState, searchRequest,
+  shownColumnsFrom
+} from './rubric-list-v2.component';
 
 describe('rubric list v2', () => {
   it('sends the page, the search, every filter and the sort to the API', () => {
@@ -27,6 +30,39 @@ describe('rubric list v2', () => {
   it('fills the KPI cards from the status counts, missing statuses as zero', () => {
     expect(rubricKpis({ DRAFT: 14, PUBLISHED: 2, RETIRED: 1 }).map(kpi => kpi.value)).toEqual([17, 14, 2, 1]);
     expect(rubricKpis({ DRAFT: 3 }).map(kpi => kpi.value)).toEqual([3, 3, 0, 0]);
+  });
+
+  it('remembers the search, filters, sort and paging, and reads them back', () => {
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+    const state: ListState = {
+      search: 'labs', statuses: ['DRAFT'], dimensions: ['TERMINOLOGY'], owners: ['QA team'],
+      sort: { key: 'updatedAt', dir: 'desc' }, page: 3, pageSize: 25, columns: ['status'], expanded: { 'labs-dq': true }
+    };
+    expect(readListState(storage, [10, 25, 50])).toBeNull();
+    saveListState(storage, state);
+    expect(readListState(storage, [10, 25, 50])).toEqual(state);
+  });
+
+  it('drops what does not make sense in a saved state instead of failing', () => {
+    const storage = (value: string) => ({ getItem: (k: string) => k === LIST_STATE_KEY ? value : null });
+    expect(readListState(storage('not json'), [10, 25])).toBeNull();
+    expect(readListState(storage(JSON.stringify({
+      search: 5, statuses: ['DRAFT', 'GONE', 7], owners: 'x', sort: { key: 'id', dir: 'up' }, page: -2, pageSize: 999,
+      columns: 'status', expanded: { a: true, b: 'yes' }
+    })), [10, 25])).toEqual({
+      search: '', statuses: ['DRAFT'], dimensions: [], owners: [], sort: null, page: 1, pageSize: 10, columns: null, expanded: { a: true }
+    });
+  });
+
+  it('shows the saved columns first, and the service defaults when none were saved or none is still listed', () => {
+    const columns = listColumns({ rubricListColumns: ['status', 'rubricOwner', 'updatedAt']
+      .map(name => ({ name, label: name, isFilterable: false, isSortable: false, isOptional: true })) } as never);
+    const defaults = ['status', 'updatedAt'];
+    expect(shownColumnsFrom(null, columns, defaults)).toEqual(defaults);
+    expect(shownColumnsFrom(['rubricOwner', 'gone', 'status'], columns, defaults)).toEqual(['rubricOwner', 'status']);
+    expect(shownColumnsFrom(['gone'], columns, defaults)).toEqual(defaults);
+    expect(shownColumnsFrom([], columns, defaults)).toEqual([]);
   });
 
   it('adds the font stylesheet once', () => {
