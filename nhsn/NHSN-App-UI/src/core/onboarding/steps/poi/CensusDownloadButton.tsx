@@ -14,7 +14,7 @@ export interface CensusDownloadButtonProps {
 }
 
 export function CensusDownloadButton({listKey}: CensusDownloadButtonProps) {
-  const {t} = useTranslation('onboarding');
+  const {t, i18n} = useTranslation('onboarding');
   const client = useApiClient();
   const {notifyError} = useNotifications();
   const [busy, setBusy] = useState(false);
@@ -23,9 +23,9 @@ export function CensusDownloadButton({listKey}: CensusDownloadButtonProps) {
     setBusy(true);
     try {
       if (listKey) {
-        saveBlob(await client.exportPatientList(listKey), `${POI_EXPORT_FILE.PREFIX}${listKey}${POI_EXPORT_FILE.EXTENSION}`);
+        saveBlob(await client.exportPatientList(listKey, i18n.language), `${POI_EXPORT_FILE.PREFIX}${listKey}${POI_EXPORT_FILE.EXTENSION}`);
       } else {
-        saveBlob(await client.exportAllPatientLists(), POI_EXPORT_FILE.ALL);
+        saveBlob(await client.exportAllPatientLists(i18n.language), POI_EXPORT_FILE.ALL);
       }
     } catch {
       notifyError(t('poi.results.downloadFailed'));

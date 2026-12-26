@@ -1785,5 +1785,12 @@
       "idTooLong": "A FHIR List ID can be at most 64 characters.",
       "idDuplicate": "This List ID is already used for another list."
     }
+  },
+  "poiExport": {
+    "headers": {
+      "id": "FHIR patient ID",
+      "lastName": "Last name",
+      "firstName": "First name"
+    }
   }
 }

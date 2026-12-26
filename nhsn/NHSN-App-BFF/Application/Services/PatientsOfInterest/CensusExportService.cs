@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Infrastructure;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models;
@@ -15,22 +16,25 @@ public sealed class CensusExportService : ICensusExportService
 {
     private readonly ICensusSnapshotService _snapshots;
     private readonly IExportFileService _exportFiles;
+    private readonly ILocalizationResourceService _localization;
     private readonly INhsnUserContext _userContext;
     private readonly ILogger<CensusExportService> _logger;
 
     public CensusExportService(
         ICensusSnapshotService snapshots,
         IExportFileService exportFiles,
+        ILocalizationResourceService localization,
         INhsnUserContext userContext,
         ILogger<CensusExportService> logger)
     {
         _snapshots = snapshots;
         _exportFiles = exportFiles;
+        _localization = localization;
         _userContext = userContext;
         _logger = logger;
     }
 
-    public async Task<ExportFile?> ExportListAsync(string listKey, CancellationToken cancellationToken = default)
+    public async Task<ExportFile?> ExportListAsync(string listKey, string? locale, CancellationToken cancellationToken = default)
     {
         var facilityId = _userContext.RequireFacilityId();
         var list = await _snapshots.GetListAsync(facilityId, listKey, cancellationToken);
@@ -42,10 +46,10 @@ public sealed class CensusExportService : ICensusExportService
         _logger.LogInformation("Census list {ListKey} exported for facility {FacilityId}: {PatientCount} patients.",
             list.ListKey.SanitizeForLog(), facilityId.SanitizeForLog(), list.Patients.Count);
 
-        return ToCsv(list);
+        return ToCsv(list, await HeadersAsync(locale, cancellationToken));
     }
 
-    public async Task<ExportFile> ExportAllAsync(CancellationToken cancellationToken = default)
+    public async Task<ExportFile> ExportAllAsync(string? locale, CancellationToken cancellationToken = default)
     {
         var facilityId = _userContext.RequireFacilityId();
         var lists = await _snapshots.GetListsAsync(facilityId, cancellationToken);
@@ -58,12 +62,32 @@ public sealed class CensusExportService : ICensusExportService
         _logger.LogInformation("All census lists exported for facility {FacilityId}: {PatientCount} patients.",
             facilityId.SanitizeForLog(), slotLists.Sum(list => list.Patients.Count));
 
-        return _exportFiles.BuildZip(NhsnAppConstants.Poi.ExportAllFileName, slotLists.Select(ToCsv), cancellationToken);
+        var headers = await HeadersAsync(locale, cancellationToken);
+        return _exportFiles.BuildZip(NhsnAppConstants.Poi.ExportAllFileName, slotLists.Select(list => ToCsv(list, headers)), cancellationToken);
     }
 
-    private ExportFile ToCsv(CensusListResult list) =>
+    // The locale's header text, or English when there is no locale or the BFF has no text for it.
+    private async Task<IReadOnlyList<string>> HeadersAsync(string? locale, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(locale))
+        {
+            return NhsnAppConstants.Poi.ExportHeaders;
+        }
+
+        var resource = await _localization.GetNamespaceAsync(locale, NhsnAppConstants.Poi.ExportLocalizationNamespace, cancellationToken);
+        if (resource.Status != LocalizationResourceStatus.Ok || resource.JsonPayload is null)
+        {
+            return NhsnAppConstants.Poi.ExportHeaders;
+        }
+
+        var group = JsonNode.Parse(resource.JsonPayload)?[NhsnAppConstants.Poi.ExportHeadersGroup]?["headers"];
+        var headers = NhsnAppConstants.Poi.ExportHeaderKeys.Select(key => (string?)group?[key]).ToList();
+        return headers.Any(string.IsNullOrEmpty) ? NhsnAppConstants.Poi.ExportHeaders : headers.Select(header => header!).ToList();
+    }
+
+    private ExportFile ToCsv(CensusListResult list, IReadOnlyList<string> headers) =>
         _exportFiles.BuildCsv(
             $"{NhsnAppConstants.Poi.ExportFileNamePrefix}{list.ListKey}{NhsnAppConstants.CsvFormat.Extension}",
-            NhsnAppConstants.Poi.ExportHeaders,
+            headers,
             list.Patients.Select(patient => (IReadOnlyList<string?>)[patient.Id, patient.LastName, patient.FirstName]));
 }

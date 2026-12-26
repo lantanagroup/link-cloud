@@ -46,6 +46,15 @@ describe('Poi step localization', () => {
     }
   });
 
+  it('gives the census download its three header names in both languages, the Spanish ones translated', () => {
+    const headers = (locale: string) => flatten(readBff(locale)['poiExport'] as Tree, 'poiExport.');
+    const keys = ['poiExport.headers.firstName', 'poiExport.headers.id', 'poiExport.headers.lastName'];
+
+    expect(Object.keys(headers('en-US')).sort()).toEqual(keys);
+    expect(Object.keys(headers('es')).sort()).toEqual(keys);
+    keys.forEach(key => expect(headers('es')[key]).not.toBe(headers('en-US')[key]));
+  });
+
   describe.each(LOCALES)('rendering in %s', locale => {
     const values = {ehr: 'Epic', minMinutes: 5, maxHours: 24, maxMinutes: 59, time: '25 Dec, 10:00', lists: 6, list: 'Admit', id: 'L1', count: 5};
 

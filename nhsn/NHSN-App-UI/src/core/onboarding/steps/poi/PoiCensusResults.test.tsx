@@ -69,7 +69,7 @@ describe('PoiStep census results', () => {
       await user.click(screen.getByRole('button', {name: 'Download this list'}));
 
       await waitFor(() => expect(stub.saveBlob).toHaveBeenCalledWith(blob, 'census-admit-lt-24.csv'));
-      expect(exportList).toHaveBeenCalledWith('admit-lt-24');
+      expect(exportList).toHaveBeenCalledWith('admit-lt-24', 'en-US');
     });
 
     it('saves all the lists as one zip', async () => {

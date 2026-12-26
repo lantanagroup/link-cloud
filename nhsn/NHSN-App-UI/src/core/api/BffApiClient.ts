@@ -293,13 +293,16 @@ export class BffApiClient implements ApiClient {
     return data;
   }
 
-  async exportPatientList(key: CensusListKey): Promise<Blob> {
-    const {data} = await this.http.get<Blob>(`${PATIENTS_OF_INTEREST_ROUTE}/lists/${encodeURIComponent(key)}/export`, BLOB_OPTIONS);
+  async exportPatientList(key: CensusListKey, language: string): Promise<Blob> {
+    const {data} = await this.http.get<Blob>(
+      `${PATIENTS_OF_INTEREST_ROUTE}/lists/${encodeURIComponent(key)}/export?locale=${encodeURIComponent(language)}`,
+      BLOB_OPTIONS
+    );
     return data;
   }
 
-  async exportAllPatientLists(): Promise<Blob> {
-    const {data} = await this.http.get<Blob>(`${PATIENTS_OF_INTEREST_ROUTE}/lists/export`, BLOB_OPTIONS);
+  async exportAllPatientLists(language: string): Promise<Blob> {
+    const {data} = await this.http.get<Blob>(`${PATIENTS_OF_INTEREST_ROUTE}/lists/export?locale=${encodeURIComponent(language)}`, BLOB_OPTIONS);
     return data;
   }
 

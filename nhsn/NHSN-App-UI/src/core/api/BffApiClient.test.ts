@@ -187,17 +187,17 @@ describe('BffApiClient patient lists, filtered and exported', () => {
   it('downloads one list as a file', async () => {
     fetchMock.mockResolvedValueOnce(new Response('id,last,first', {status: 200}));
 
-    const blob = await new BffApiClient().exportPatientList('discharge-gt-48');
+    const blob = await new BffApiClient().exportPatientList('discharge-gt-48', 'es');
 
     expect(await blob.text()).toBe('id,last,first');
-    expect(lastRequest()).toMatchObject({url: `${BASE}/patients-of-interest/lists/discharge-gt-48/export`, method: 'GET'});
+    expect(lastRequest()).toMatchObject({url: `${BASE}/patients-of-interest/lists/discharge-gt-48/export?locale=es`, method: 'GET'});
   });
 
   it('downloads all the lists as one file', async () => {
     fetchMock.mockResolvedValueOnce(new Response('zip', {status: 200}));
 
-    await new BffApiClient().exportAllPatientLists();
+    await new BffApiClient().exportAllPatientLists('en-US');
 
-    expect(lastRequest().url).toBe(`${BASE}/patients-of-interest/lists/export`);
+    expect(lastRequest().url).toBe(`${BASE}/patients-of-interest/lists/export?locale=en-US`);
   });
 });

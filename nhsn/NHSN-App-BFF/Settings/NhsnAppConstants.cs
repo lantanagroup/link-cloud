@@ -138,6 +138,9 @@ public static class NhsnAppConstants
         public const string ExportAllFileName = "census-results-all-lists.zip";
         public const string ExportFileNamePrefix = "census-";
         public static readonly IReadOnlyList<string> ExportHeaders = ["FHIR patient ID", "Last name", "First name"];
+        public const string ExportHeadersGroup = "poiExport";
+        public const string ExportLocalizationNamespace = "onboarding";
+        public static readonly IReadOnlyList<string> ExportHeaderKeys = ["id", "lastName", "firstName"];
         public const string PatientListIds = "patientListIds";
         public const char PatientNameSeparator = ',';
         public const char PatientNameWordSeparator = ' ';
