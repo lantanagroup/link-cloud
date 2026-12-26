@@ -1,6 +1,12 @@
 import type {PoiTaskValues} from '../../../api/contracts';
 import {CENSUS_LIST_KEYS} from '../../../shared/censusConstants';
-import {CENSUS_FREQUENCY_MINUTES_RANGE, censusFrequencyMinutes, isFhirId, isIntInRange} from '../../tasks/rules';
+import {
+  CENSUS_FREQUENCY_MINUTES_RANGE,
+  censusFrequencyMinutes,
+  isFhirId,
+  isIntInRange,
+  MAX_FHIR_ID_LENGTH
+} from '../../tasks/rules';
 import {TASK_ERROR, TaskChecker, trimmed, type TaskCheck} from '../../tasks/taskCheck';
 import {listIdPath, POI_FIELD} from './constants';
 
@@ -10,10 +16,10 @@ export function validatePoi(values: PoiTaskValues): TaskCheck {
   const ids = values.patientListIds ?? {};
 
   for (const key of CENSUS_LIST_KEYS) {
-    const id = checker.optionalText(listIdPath(key), ids[key]);
+    const id = checker.optionalText(listIdPath(key), ids[key], MAX_FHIR_ID_LENGTH);
     if (id === null) {
       checker.missing(listIdPath(key));
-    } else if (!isFhirId(id)) {
+    } else if (id.length <= MAX_FHIR_ID_LENGTH && !isFhirId(id)) {
       checker.error(listIdPath(key), TASK_ERROR.invalidFhirId);
     }
   }
