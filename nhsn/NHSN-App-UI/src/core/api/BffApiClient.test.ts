@@ -79,6 +79,26 @@ describe('BffApiClient onboarding tasks', () => {
     expect(JSON.parse(lastRequest().body as string)).toEqual({answer: 'Valid'});
   });
 
+  it('waits for a census pull that takes longer than the default timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockImplementationOnce(
+        (_url, init) =>
+          new Promise((resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+            setTimeout(() => resolve(new Response(JSON.stringify({...SAVED, allListsFound: true, lists: []}))), 45_000);
+          })
+      );
+
+      const pulled = new BffApiClient().pullCensus('AAAB');
+      await vi.advanceTimersByTimeAsync(45_000);
+
+      await expect(pulled).resolves.toMatchObject({allListsFound: true});
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('tests the connection without If-Match before the first save', async () => {
     respond({...SAVED, result: {success: true}});
 
