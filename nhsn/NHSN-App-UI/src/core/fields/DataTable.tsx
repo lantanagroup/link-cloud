@@ -155,8 +155,18 @@ function SortHeaderCell({thProps, title, field}: GridCustomHeaderCellProps) {
   const key = field ?? '';
   const active = sort?.key === key;
   const ariaSort = active ? (sort.descending ? 'descending' : 'ascending') : 'none';
+  const {
+    ariaSort: _kendoSort,
+    ariaLabel,
+    ariaColumnIndex,
+    ariaSelected,
+    ariaDescription: _description,
+    columnId: _columnId,
+    navigatable: _navigatable,
+    ...attributes
+  } = thProps ?? {};
   return (
-    <th {...thProps} aria-sort={ariaSort}>
+    <th {...attributes} aria-sort={ariaSort} aria-label={ariaLabel} aria-colindex={ariaColumnIndex} aria-selected={ariaSelected}>
       <button
         type="button"
         className="nhsn-link__ds-table-sort"
