@@ -2,6 +2,8 @@ import {useId} from 'react';
 import type {ReactNode} from 'react';
 
 export interface SectionProps {
+  /** Already translated, above the heading, for example "Additional code system". */
+  overline?: string;
   /** Already translated. */
   title: string;
   /** Already translated, under the heading. */
@@ -14,12 +16,13 @@ export interface SectionProps {
 }
 
 /** The white card that groups one part of a task page: heading, description, then its fields. */
-export function Section({title, description, info, action, children}: SectionProps) {
+export function Section({overline, title, description, info, action, children}: SectionProps) {
   const headingId = useId();
 
   return (
     <section className="nhsn-link__ds-section" aria-labelledby={headingId}>
       <header className="nhsn-link__ds-section-header">
+        {overline && <p className="nhsn-link__ds-section-overline">{overline}</p>}
         <div className="nhsn-link__ds-section-heading-row">
           <h2 id={headingId} className="nhsn-link__ds-section-title">
             {title}

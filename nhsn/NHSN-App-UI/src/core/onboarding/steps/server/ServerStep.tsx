@@ -27,7 +27,6 @@ import {ExpertsDialog} from '../../tasks/ExpertsDialog';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
 import {AcquisitionSection} from './AcquisitionSection';
 import {
-  headerStatus,
   LAG_DRAFT_KEY_PREFIX,
   LAG_PARTS,
   lagPartPath,
@@ -35,6 +34,7 @@ import {
   SERVER_FIELD,
   serverErrorMessage
 } from './constants';
+import {headerStatus} from '../../tasks/headerStatus';
 import {ConnectionTestSection} from './ConnectionTestSection';
 import {changedFields, connectionKey, initialOutcome, recheckReason} from './connection';
 import {lagScreenErrors} from './lag';
