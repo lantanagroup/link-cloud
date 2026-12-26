@@ -17,6 +17,12 @@ selects reports and records the replies is in [retention-check.md](retention-che
 
 The count in the reply is the number of files deleted.
 
+On a storage account with hierarchical namespace enabled (ADLS Gen2), directories are real objects: a listing
+includes them, marked with the metadata `hdi_isfolder=true`, and deleting one that is not empty fails with
+`409 DirectoryIsNotEmpty`. Report therefore deletes the files first, then the directories, deepest first, and the
+report's own folder last. Directories are not counted. Azurite has a flat namespace, so the integration tests do
+not cover this.
+
 A purge deletes the same files as a scrub. Report's rows go last, after every participant has answered
 (LEGLINK-1319).
 
@@ -117,6 +123,7 @@ published before this listener was first deployed are answered too, for as long 
 | `UnitTests.Report.RetentionCheckRequestedListenerTests` | Every situation under *Answering a request*: what goes to which topic, in what order, and what is committed. |
 | `UnitTests.Report.RetentionParticipantRulesTests` | Which failures are retried, and which attempt is the last. |
 | `UnitTests.Report.ReportBlobStorageServicePrefixTests` | Which folders are refused. |
+| `UnitTests.Report.ReportBlobStorageServiceDeleteTests` | The delete on hierarchical namespace, against a simulated container: files before directories, what is counted, and what is left alone. |
 | `UnitTests.Report.RetentionCheckCompleteProducerTests` | The reply, and its error messages. |
 | `UnitTests.Report.RetentionParticipantSettingsTests` | The setting and its limits. |
 | `IntegrationTests.Report.Managers.ReportRetentionScrubberTests` | The delete, on Azurite and SQL Server: other reports, the external container and every database row are left as they were. |
