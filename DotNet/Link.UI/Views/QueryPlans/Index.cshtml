@@ -269,6 +269,7 @@
     .qp-ref-options { display:flex; align-items:center; gap:.75rem; padding:.4rem 0; }
     .qp-ref-options label { font-size:.78rem; color:var(--au-muted); margin-bottom:0; white-space:nowrap; }
     .qp-ref-options input { width:70px; font-size:.82rem; }
+    .qp-ref-options select { width:auto; min-width:150px; font-size:.82rem; }
 </style>
 
 @section Scripts {
@@ -296,6 +297,34 @@
     // ---- Helpers ----
     function af() { var t = document.querySelector('input[name="__RequestVerificationToken"]'); return t ? t.value : ''; }
     function esc(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+    function normalizeOperationType(value) {
+        if (value == null) return '';
+
+        var normalized = String(value).trim().toLowerCase();
+
+        switch (normalized) {
+            case '0':
+            case 'read':
+                return '0';
+            case '1':
+            case 'search':
+                return '1';
+            case '2':
+            case 'searchpost':
+                return '2';
+            default:
+                // Preserve unsupported stored integer values until explicitly changed.
+                if (/^-?\d+$/.test(normalized)) {
+                    var numericValue = Number(normalized);
+                    if (Number.isInteger(numericValue) &&
+                        numericValue >= -2147483648 &&
+                        numericValue <= 2147483647) {
+                        return String(numericValue);
+                    }
+                }
+                return '';
+        }
+    }
     function openModal() { modal.style.display = ''; backdrop.style.display = ''; }
     function closeModal() { modal.style.display = 'none'; backdrop.style.display = 'none'; }
 
@@ -393,9 +422,24 @@
         // Reference options area
         var refArea = document.createElement('div');
         refArea.className = 'qp-ref-options';
+
+        var operationType = normalizeOperationType(q.operationType);
+        var isUnsupportedOperation = operationType !== '' &&
+            operationType !== '0' &&
+            operationType !== '1' &&
+            operationType !== '2';
+
         refArea.innerHTML =
             '<label>OperationType</label>' +
-            '<input class="form-control form-control-sm qe-optype" type="number" value="' + (q.operationType != null ? q.operationType : '') + '" title="Operation type (numeric)" />' +
+            '<select class="form-select form-select-sm qe-optype" title="Operation type" aria-label="Operation type">' +
+                '<option value=""' + (operationType === '' ? ' selected' : '') + '>Select operation</option>' +
+                '<option value="0"' + (operationType === '0' ? ' selected' : '') + '>Read</option>' +
+                '<option value="1"' + (operationType === '1' ? ' selected' : '') + '>Search</option>' +
+                '<option value="2"' + (operationType === '2' ? ' selected' : '') + '>SearchPost</option>' +
+                (isUnsupportedOperation
+                    ? '<option value="' + esc(operationType) + '" selected>Unsupported operation (' + esc(operationType) + ')</option>'
+                    : '') +
+            '</select>' +
             '<label>Paged</label>' +
             '<input class="form-control form-control-sm qe-paged" type="number" value="' + (q.paged != null ? q.paged : '') + '" title="Page size for paginated results" />';
         body.appendChild(refArea);
