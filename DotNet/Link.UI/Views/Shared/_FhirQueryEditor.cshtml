@@ -302,7 +302,21 @@ else
                 @if (planAdding)
                 {
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <p class="mb-0">New @plan.Type plan. It is saved with the facility.</p>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <label class="form-label mb-0" for="queryPlanType">Type</label>
+                            <select id="queryPlanType" class="form-select form-select-sm w-auto" aria-describedby="queryPlanAddHint">
+                                @foreach (var planType in FacilityAcquisitionRules.QueryPlanTypes)
+                                {
+                                    var isCurrentType = string.Equals(planType, plan.Type, StringComparison.OrdinalIgnoreCase);
+                                    var typeTaken = Model.ExistingQueryPlanTypes.Contains(planType, StringComparer.OrdinalIgnoreCase);
+                                    if (isCurrentType || !typeTaken)
+                                    {
+                                        <option value="@planType" selected="@(isCurrentType ? "selected" : null)">@planType</option>
+                                    }
+                                }
+                            </select>
+                            <span class="text-muted" id="queryPlanAddHint">New plan. It is saved with the facility.</span>
+                        </div>
                         <button type="button" class="btn btn-sm btn-warning" id="queryPlanAddUndo">Undo</button>
                     </div>
                 }
