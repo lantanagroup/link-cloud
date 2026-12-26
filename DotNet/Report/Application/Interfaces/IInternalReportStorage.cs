@@ -19,9 +19,10 @@ public interface IInternalReportStorage
 
     /// <summary>
     /// Permanently deletes every file under <paramref name="prefix"/>, up to
-    /// <paramref name="maxParallelism"/> at once. A file that is already gone is not an error.
+    /// <paramref name="maxParallelism"/> at once, and then the folder itself where storage has
+    /// real directories. A file that is already gone is not an error.
     /// </summary>
-    /// <returns>The number of files deleted by this call.</returns>
+    /// <returns>The number of files deleted by this call. Directories are not counted.</returns>
     /// <exception cref="ReportScrubException">
     /// Listing or deleting failed. It carries the number deleted before the failure.
     /// </exception>
