@@ -33,6 +33,12 @@ describe('PoiStep', () => {
     expect(screen.getAllByRole('textbox')).toHaveLength(CENSUS_LIST_KEYS.length);
   });
 
+  it('spells out the allowed frequency range in the hint', () => {
+    renderStep();
+
+    expect(screen.getByText('How often NHSNLink reads your lists. Between 5 minutes and 24 hours.')).toBeTruthy();
+  });
+
   it('shows the saved list ids in their own boxes', () => {
     renderStep(COMPLETE);
 

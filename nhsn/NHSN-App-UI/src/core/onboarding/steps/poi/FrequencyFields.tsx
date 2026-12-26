@@ -1,7 +1,7 @@
 import {useId} from 'react';
 import {useTranslation} from 'react-i18next';
 import {GroupFrame, NumberStepper, Section} from '../../../fields';
-import {FREQUENCY_LIMITS, FREQUENCY_PARTS} from './constants';
+import {FREQUENCY_LIMITS, FREQUENCY_MESSAGE_VALUES, FREQUENCY_PARTS} from './constants';
 import {changeFrequencyPart, frequencyBoxes, type FrequencyDraft, type FrequencyPart} from './frequency';
 
 export interface FrequencyFieldsProps {
@@ -20,7 +20,7 @@ export function FrequencyFields({duration, draft, onChange, onBlur, error, partE
   const title = t('poi.frequency.title');
 
   return (
-    <Section title={title} description={t('poi.frequency.hint')}>
+    <Section title={title} description={t('poi.frequency.hint', FREQUENCY_MESSAGE_VALUES)}>
       <GroupFrame id={id} legend={title} legendHidden required error={error}>
         <div className="nhsn-link__poi-fields">
           {FREQUENCY_PARTS.map(part => {
