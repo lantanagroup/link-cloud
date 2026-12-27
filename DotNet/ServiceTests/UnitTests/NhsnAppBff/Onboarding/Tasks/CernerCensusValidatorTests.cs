@@ -33,7 +33,7 @@ public class CernerCensusValidatorTests
     private readonly Mock<ISftpFileGateway> _files = new();
     private readonly Mock<ISftpConfigurationGateway> _sftp = new();
     private readonly Mock<IPatientListGateway> _lists = new();
-    private readonly MemoryCache _cache = new(new MemoryCacheOptions());
+    private readonly FacilityMemoryCache<IReadOnlyList<SftpFile>> _cache = new(new MemoryCache(new MemoryCacheOptions()), "sftp-files", 30);
     private readonly CernerCensusValidator _validator;
 
     public CernerCensusValidatorTests()
@@ -54,9 +54,6 @@ public class CernerCensusValidatorTests
     private void Returns(bool success, params SftpFile[] files) =>
         _files.Setup(g => g.TestConnectionWithPreviewAsync(It.IsAny<SftpConfig>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new SftpPreviewResult(new ConnectionResult { Success = success, MessageKey = "k" }, files));
-
-    private FacilityMemoryCache<IReadOnlyList<SftpFile>> Cached() =>
-        new(_cache, NhsnAppConstants.Poi.SftpFilesCacheKeyPrefix, NhsnAppConstants.Poi.SftpFilesLifetimeMinutes);
 
     [Fact]
     public async Task Validate_SavesLocationAndCredentials_ThenTestsWithTheTypedCredentials()
@@ -80,7 +77,7 @@ public class CernerCensusValidatorTests
 
         outcome.AllFilesRead.Should().BeTrue();
         outcome.Files.Select(f => f.PatientCount).Should().Equal(2, 1);
-        Cached().Get(Facility).Should().HaveCount(2);
+        _cache.Get(Facility).Should().HaveCount(2);
     }
 
     [Fact]
@@ -112,7 +109,7 @@ public class CernerCensusValidatorTests
         var outcome = await _validator.ValidateAsync(Facility, Values, Credentials);
 
         outcome.AllFilesRead.Should().BeFalse();
-        Cached().Get(Facility).Should().BeNull();
+        _cache.Get(Facility).Should().BeNull();
     }
 
     [Fact]

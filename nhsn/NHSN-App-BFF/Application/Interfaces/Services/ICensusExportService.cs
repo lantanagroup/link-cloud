@@ -13,4 +13,11 @@ public interface ICensusExportService
 
     // All six lists as a zip holding one such CSV per list, in slot order.
     Task<ExportFile> ExportAllAsync(string? locale, CancellationToken cancellationToken = default);
+
+    // Cerner. One census file from the last validation as a CSV of FHIR patient ID, last name, first name
+    // and admit date. Null when the validation kept no such file, including when it has expired.
+    Task<ExportFile?> ExportSftpFileAsync(string fileName, string? locale, CancellationToken cancellationToken = default);
+
+    // Cerner. Every file from the last validation as a zip of such CSVs. Null when it kept none.
+    Task<ExportFile?> ExportAllSftpFilesAsync(string? locale, CancellationToken cancellationToken = default);
 }

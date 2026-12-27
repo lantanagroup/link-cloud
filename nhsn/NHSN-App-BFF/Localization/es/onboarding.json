@@ -1198,7 +1198,8 @@
     "headers": {
       "id": "ID de paciente FHIR",
       "lastName": "Apellido",
-      "firstName": "Nombre"
+      "firstName": "Nombre",
+      "admitDate": "Fecha de ingreso"
     }
   }
 }

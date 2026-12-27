@@ -6,8 +6,6 @@ using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Onboarding.Tasks;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks.Handlers;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.PatientsOfInterest;
-using LantanaGroup.Link.Nhsn.App.Bff.Settings;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks;
 
@@ -17,12 +15,11 @@ public sealed class CernerCensusValidator : ICernerCensusValidator
     private readonly ISftpFileGateway _sftpFileGateway;
     private readonly FacilityMemoryCache<IReadOnlyList<SftpFile>> _sftpFiles;
 
-    public CernerCensusValidator(PoiTaskHandler poiHandler, ISftpFileGateway sftpFileGateway, IMemoryCache cache)
+    public CernerCensusValidator(PoiTaskHandler poiHandler, ISftpFileGateway sftpFileGateway, FacilityMemoryCache<IReadOnlyList<SftpFile>> sftpFiles)
     {
         _poiHandler = poiHandler;
         _sftpFileGateway = sftpFileGateway;
-        _sftpFiles = new FacilityMemoryCache<IReadOnlyList<SftpFile>>(
-            cache, NhsnAppConstants.Poi.SftpFilesCacheKeyPrefix, NhsnAppConstants.Poi.SftpFilesLifetimeMinutes);
+        _sftpFiles = sftpFiles;
     }
 
     public async Task<CernerCensusOutcome> ValidateAsync(

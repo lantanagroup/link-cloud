@@ -169,6 +169,46 @@ public class PatientsOfInterestEndpoints : IApi
                 "locale query parameter sets the language of each header row, as for one list. 424 when " +
                 "there is no snapshot and the EHR cannot read the lists.");
 
+        group.MapGet("/sftp-files/{fileName}/export", async (
+                string fileName,
+                ICensusExportService exports,
+                CancellationToken cancellationToken,
+                string? locale = null) =>
+            {
+                var export = await exports.ExportSftpFileAsync(fileName.Sanitize(), locale?.Sanitize(), cancellationToken);
+                return export is null
+                    ? Results.NotFound()
+                    : Results.File(export.Content, export.ContentType, export.FileName);
+            })
+            .WithName("ExportSftpFile")
+            .Produces<Stream>(StatusCodes.Status200OK, NhsnAppConstants.ContentTypes.Csv)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithSummary("Download one Cerner census file from the last validation as a CSV.")
+            .WithDescription("Cerner only. A CSV named census-{file}.csv with a row per patient (FHIR patient ID, " +
+                "last name, first name, admit date), built from the files the last validation kept, so " +
+                "it reads nothing from the SFTP server. The optional locale query parameter sets the " +
+                "language of the header row; English when it is left out or the BFF has no text for it. " +
+                "404 when the validation kept no such file, including when it has expired.");
+
+        group.MapGet("/sftp-files/export", async (
+                ICensusExportService exports,
+                CancellationToken cancellationToken,
+                string? locale = null) =>
+            {
+                var export = await exports.ExportAllSftpFilesAsync(locale?.Sanitize(), cancellationToken);
+                return export is null
+                    ? Results.NotFound()
+                    : Results.File(export.Content, export.ContentType, export.FileName);
+            })
+            .WithName("ExportSftpFiles")
+            .Produces<Stream>(StatusCodes.Status200OK, NhsnAppConstants.ContentTypes.Zip)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .WithSummary("Download every Cerner census file from the last validation as a zip of CSVs.")
+            .WithDescription("Cerner only. A zip named census-results-all-files.zip holding one CSV per file, as for " +
+                "one file. 404 when the validation kept no files, including when it has expired.");
+
         group.MapPut("/sftp-credentials", async (
                 SftpCredentialsRequest request,
                 IPatientsOfInterestService service,

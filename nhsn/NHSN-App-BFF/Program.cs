@@ -23,7 +23,9 @@ using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link.DependencyInjection;
 using LantanaGroup.Link.Nhsn.App.Bff.Persistence;
 using LantanaGroup.Link.Nhsn.App.Bff.Persistence.Seed;
 using LantanaGroup.Link.Nhsn.App.Bff.Presentation.Endpoints;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Settings;
+using Microsoft.Extensions.Caching.Memory;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Extensions.Security;
 using LantanaGroup.Link.Sdk.DependencyInjection;
@@ -174,6 +176,8 @@ static void RegisterServices(WebApplicationBuilder builder)
 
     builder.Services.AddHttpContextAccessor();
     builder.Services.AddMemoryCache();
+    builder.Services.AddSingleton(sp => new FacilityMemoryCache<IReadOnlyList<SftpFile>>(
+        sp.GetRequiredService<IMemoryCache>(), NhsnAppConstants.Poi.SftpFilesCacheKeyPrefix, NhsnAppConstants.Poi.SftpFilesLifetimeMinutes));
     builder.Services.AddScoped<INhsnUserContext, NhsnUserContext>();
     builder.Services.AddScoped<IUserInfoService, UserInfoService>();
     builder.Services.AddScoped<IOnboardingDraftStore, OnboardingDraftStore>();

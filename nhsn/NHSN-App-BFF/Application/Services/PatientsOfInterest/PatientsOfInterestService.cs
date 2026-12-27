@@ -3,8 +3,6 @@ using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
-using LantanaGroup.Link.Nhsn.App.Bff.Settings;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.PatientsOfInterest;
 
@@ -25,7 +23,7 @@ public sealed class PatientsOfInterestService : IPatientsOfInterestService
         ICensusSnapshotService censusSnapshots,
         IAcknowledgementService acknowledgementService,
         INhsnUserContext userContext,
-        IMemoryCache cache)
+        FacilityMemoryCache<IReadOnlyList<SftpFile>> sftpFiles)
     {
         _sftpFileGateway = sftpFileGateway;
         _sftpConfigurationGateway = sftpConfigurationGateway;
@@ -33,8 +31,7 @@ public sealed class PatientsOfInterestService : IPatientsOfInterestService
         _censusSnapshots = censusSnapshots;
         _acknowledgementService = acknowledgementService;
         _userContext = userContext;
-        _sftpFiles = new FacilityMemoryCache<IReadOnlyList<SftpFile>>(
-            cache, NhsnAppConstants.Poi.SftpFilesCacheKeyPrefix, NhsnAppConstants.Poi.SftpFilesLifetimeMinutes);
+        _sftpFiles = sftpFiles;
     }
 
     // Data Acquisition's connection test runs against the facility's saved configuration and

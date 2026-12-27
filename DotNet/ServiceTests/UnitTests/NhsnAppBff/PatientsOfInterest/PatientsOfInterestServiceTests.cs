@@ -30,7 +30,7 @@ public class PatientsOfInterestServiceTests
             _snapshots.Object,
             Mock.Of<IAcknowledgementService>(),
             userContext.Object,
-            new MemoryCache(new MemoryCacheOptions()));
+            new FacilityMemoryCache<IReadOnlyList<SftpFile>>(new MemoryCache(new MemoryCacheOptions()), "sftp-files", 30));
     }
 
     [Fact]

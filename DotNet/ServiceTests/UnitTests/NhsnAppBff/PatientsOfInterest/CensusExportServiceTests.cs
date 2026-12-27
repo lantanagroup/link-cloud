@@ -7,6 +7,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Export;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.VendorProfiles;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Task = System.Threading.Tasks.Task;
@@ -23,6 +24,7 @@ public class CensusExportServiceTests
 
     private readonly Mock<ICensusSnapshotService> _snapshots = new();
     private readonly Mock<ILocalizationResourceService> _localization = new();
+    private readonly FacilityMemoryCache<IReadOnlyList<SftpFile>> _sftpFiles = new(new MemoryCache(new MemoryCacheOptions()), "sftp-files", 30);
     private readonly CensusExportService _service;
 
     public CensusExportServiceTests()
@@ -30,7 +32,7 @@ public class CensusExportServiceTests
         var userContext = new Mock<INhsnUserContext>();
         userContext.Setup(user => user.RequireFacilityId()).Returns(FacilityId);
 
-        _service = new CensusExportService(_snapshots.Object, new ExportFileService(), _localization.Object, userContext.Object, NullLogger<CensusExportService>.Instance);
+        _service = new CensusExportService(_snapshots.Object, new ExportFileService(), _localization.Object, userContext.Object, _sftpFiles, NullLogger<CensusExportService>.Instance);
     }
 
     [Fact]
@@ -131,6 +133,72 @@ public class CensusExportServiceTests
 
         using var archive = new ZipArchive(new MemoryStream(export.Content));
         archive.Entries.Should().HaveCount(5);
+    }
+
+    private static SftpFile File(string name, params CensusPatient[] patients) =>
+        new() { FileName = name, QueriedAt = DateTimeOffset.UtcNow, PatientIds = patients.Select(p => p.Id).ToList(), Patients = patients };
+
+    private static CensusPatient Admitted(string id, string last, string first, DateTime? admit) =>
+        new() { Id = id, LastName = last, FirstName = first, AdmitDate = admit };
+
+    [Fact]
+    public async Task ExportSftpFile_IsACsvNamedForTheFile_WithAnAdmitDateColumn()
+    {
+        _sftpFiles.Set(FacilityId, [File("census_a.dat", Admitted("p1", "Doe", "Jane", new DateTime(2026, 1, 1, 8, 5, 0)), Admitted("p2", "Roe", "Rich", null))]);
+
+        var export = (await _service.ExportSftpFileAsync("census_a.dat", null))!;
+
+        export.FileName.Should().Be("census-census_a.csv");
+        Text(export.Content).Should().Be("FHIR patient ID,Last name,First name,Admit date\r\np1,Doe,Jane,2026-01-01T08:05:00\r\np2,Roe,Rich,\r\n");
+    }
+
+    [Fact]
+    public async Task ExportSftpFile_WithALocale_HasItsHeaderRow()
+    {
+        _sftpFiles.Set(FacilityId, [File("a.dat", Admitted("p1", "Doe", "Jane", null))]);
+        SetupLocalization("es", new LocalizationResourceResult(LocalizationResourceStatus.Ok,
+            """{"poiExport":{"headers":{"id":"ID","lastName":"Apellido","firstName":"Nombre","admitDate":"Fecha de ingreso"}}}"""));
+
+        var export = (await _service.ExportSftpFileAsync("a.dat", "es"))!;
+
+        Text(export.Content).Should().StartWith("ID,Apellido,Nombre,Fecha de ingreso\r\n");
+    }
+
+    [Fact]
+    public async Task ExportSftpFile_ALocaleWithoutTheAdmitDateText_FallsBackToEnglish()
+    {
+        _sftpFiles.Set(FacilityId, [File("a.dat", Admitted("p1", "Doe", "Jane", null))]);
+        SetupLocalization("es", new LocalizationResourceResult(LocalizationResourceStatus.Ok, SpanishPayload));
+
+        var export = (await _service.ExportSftpFileAsync("a.dat", "es"))!;
+
+        Text(export.Content).Should().StartWith("FHIR patient ID,Last name,First name,Admit date\r\n");
+    }
+
+    [Fact]
+    public async Task ExportSftpFile_AFileTheValidationDidNotKeep_IsNull()
+    {
+        _sftpFiles.Set(FacilityId, [File("a.dat")]);
+
+        (await _service.ExportSftpFileAsync("other.dat", null)).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ExportAllSftpFiles_ZipsOneCsvPerFile()
+    {
+        _sftpFiles.Set(FacilityId, [File("a.dat", Admitted("p1", "Doe", "Jane", null)), File("b.dat", Admitted("p2", "Roe", "Rich", null))]);
+
+        var export = (await _service.ExportAllSftpFilesAsync(null))!;
+
+        export.FileName.Should().Be("census-results-all-files.zip");
+        using var archive = new ZipArchive(new MemoryStream(export.Content));
+        archive.Entries.Select(entry => entry.FullName).Should().Equal("census-a.csv", "census-b.csv");
+    }
+
+    [Fact]
+    public async Task ExportAllSftpFiles_WithNothingKept_IsNull()
+    {
+        (await _service.ExportAllSftpFilesAsync(null)).Should().BeNull();
     }
 
     private void SetupList(CensusListResult list) =>
