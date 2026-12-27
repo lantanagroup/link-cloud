@@ -1,3 +1,4 @@
+using Link.UI.Models;
 using System.Reflection;
 using Automation.UI.Models;
 using Automation.UI.Services.Persistence;
@@ -33,7 +34,7 @@ public class FacilityTemplatesControllerTests
         ((long)sut.ViewBag.TotalCount).Should().Be(30);
         ((int)sut.ViewBag.TotalPages).Should().Be(2);
 
-        var last = await sut.Index(page: 9, pageSize: 25, ct: CancellationToken.None);
+        var last = await sut.Index(new FacilityTemplatesQueryParameters { Page = 9, PageSize = 25 }, ct: CancellationToken.None);
         var lastPage = last.Should().BeOfType<ViewResult>().Subject.Model.Should().BeAssignableTo<List<FacilityTemplate>>().Subject;
         lastPage.Should().HaveCount(5);
         lastPage.Select(t => t.Name).Should().Equal("T25", "T26", "T27", "T28", "T29");
@@ -51,7 +52,7 @@ public class FacilityTemplatesControllerTests
         templates.Items.Add(Template("Only"));
         var sut = Ready(templates, new FakeScenarios());
 
-        await sut.Index(page: -3, pageSize: pageSize, ct: CancellationToken.None);
+        await sut.Index(new FacilityTemplatesQueryParameters { Page = -3, PageSize = pageSize }, ct: CancellationToken.None);
 
         templates.Pages.Should().Equal((0, FacilityTemplateListRules.DefaultPageSize));
         ((int)sut.ViewBag.CurrentPage).Should().Be(1);
@@ -66,13 +67,13 @@ public class FacilityTemplatesControllerTests
         for (var i = 0; i < 12; i++)
             sized.Items.Add(Template("P" + i.ToString("00")));
         var sizedController = Ready(sized, new FakeScenarios());
-        var page = await sizedController.Index(page: 2, pageSize: 10, ct: CancellationToken.None);
+        var page = await sizedController.Index(new FacilityTemplatesQueryParameters { Page = 2, PageSize = 10 }, ct: CancellationToken.None);
         page.Should().BeOfType<ViewResult>().Subject.Model.Should().BeAssignableTo<List<FacilityTemplate>>().Subject.Should().HaveCount(2);
         sized.Pages.Should().Equal((10, 10));
 
         var empty = new FakeTemplates();
         var emptyController = Ready(empty, new FakeScenarios());
-        var none = await emptyController.Index(page: 4, pageSize: 50, ct: CancellationToken.None);
+        var none = await emptyController.Index(new FacilityTemplatesQueryParameters { Page = 4, PageSize = 50 }, ct: CancellationToken.None);
         none.Should().BeOfType<ViewResult>().Subject.Model.Should().BeAssignableTo<List<FacilityTemplate>>().Subject.Should().BeEmpty();
         empty.Pages.Should().Equal((0, 50));
         ((int)emptyController.ViewBag.CurrentPage).Should().Be(1);
@@ -104,7 +105,7 @@ public class FacilityTemplatesControllerTests
             templates.Items.Add(Template("Cerner " + i.ToString("00"), vendor: "Cerner"));
         var sut = Ready(templates, new FakeScenarios());
 
-        var result = await sut.Index(page: 9, pageSize: 10, search: "  epic  ", vendor: "  EPIC  ", kind: "custom", ct: CancellationToken.None);
+        var result = await sut.Index(new FacilityTemplatesQueryParameters { Page = 9, PageSize = 10, Search = "  epic  ", Vendor = "  EPIC  ", Kind = "custom" }, ct: CancellationToken.None);
         var page = result.Should().BeOfType<ViewResult>().Subject.Model.Should().BeAssignableTo<List<FacilityTemplate>>().Subject;
 
         templates.LastSearch.Should().Be("epic");
@@ -126,14 +127,7 @@ public class FacilityTemplatesControllerTests
         templates.Items.Add(Template("Beta", vendor: "Cerner"));
         var sut = Ready(templates, new FakeScenarios());
 
-        var result = await sut.Index(
-            page: 4,
-            search: "   ",
-            vendor: " ",
-            kind: "neither",
-            sortBy: "nope",
-            sortDir: "sideways",
-            ct: CancellationToken.None);
+        var result = await sut.Index(new FacilityTemplatesQueryParameters { Page = 4, Search = "   ", Vendor = " ", Kind = "neither", SortBy = "nope", SortDir = "sideways" }, ct: CancellationToken.None);
 
         result.Should().BeOfType<ViewResult>().Subject.Model.Should().BeAssignableTo<List<FacilityTemplate>>().Subject.Should().HaveCount(2);
         templates.LastSearch.Should().BeEmpty();
@@ -158,7 +152,7 @@ public class FacilityTemplatesControllerTests
 
         var search = new string('n', 250);
         var vendor = new string('v', 250);
-        await sut.Index(search: search, vendor: vendor, kind: "SYSTEM", sortBy: "VENDOR", sortDir: "DESC", ct: CancellationToken.None);
+        await sut.Index(new FacilityTemplatesQueryParameters { Search = search, Vendor = vendor, Kind = "SYSTEM", SortBy = "VENDOR", SortDir = "DESC" }, ct: CancellationToken.None);
 
         templates.LastSearch.Should().HaveLength(200).And.Be(new string('n', 200));
         templates.LastVendor.Should().HaveLength(200).And.Be(new string('v', 200));
@@ -177,7 +171,7 @@ public class FacilityTemplatesControllerTests
         templates.Items.Add(Template("Alpha", vendor: "Epic"));
         var sut = Ready(templates, new FakeScenarios());
 
-        var result = await sut.Index(page: 2, search: "missing", kind: "custom", ct: CancellationToken.None);
+        var result = await sut.Index(new FacilityTemplatesQueryParameters { Page = 2, Search = "missing", Kind = "custom" }, ct: CancellationToken.None);
         var page = result.Should().BeOfType<ViewResult>().Subject.Model.Should().BeAssignableTo<List<FacilityTemplate>>().Subject;
 
         page.Should().BeEmpty();
@@ -460,7 +454,7 @@ public class FacilityTemplatesControllerTests
 
     private static async Task<List<string>> Names(FacilityTemplatesController sut, string sortBy, string sortDir)
     {
-        var result = await sut.Index(sortBy: sortBy, sortDir: sortDir, ct: CancellationToken.None);
+        var result = await sut.Index(new FacilityTemplatesQueryParameters { SortBy = sortBy, SortDir = sortDir }, ct: CancellationToken.None);
         return result.Should().BeOfType<ViewResult>().Subject.Model
             .Should().BeAssignableTo<List<FacilityTemplate>>().Subject
             .Select(t => t.Name)

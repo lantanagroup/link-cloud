@@ -10,7 +10,7 @@ namespace Link.UI.Services;
 /// <summary>
 /// Form rules for the facility-hub data acquisition panels. Payloads match the Data Acquisition
 /// controllers: FHIR query, FHIR list (exactly six patient lists), query plan, reporting
-/// organization, and SFTP. SFTP passwords stay off the configuration body.
+/// organization, and SFTP. SFTP credentials stay off the configuration body.
 /// </summary>
 public static class FacilityAcquisitionRules
 {

@@ -1,3 +1,4 @@
+using System.Runtime.Serialization;
 using Automation.UI.Models;
 using Link.UI.Services;
 using Automation.UI.Models.Metrics;
@@ -54,7 +55,7 @@ public sealed class AutomationRunsApiController(
         catch (Exception ex)
         {
             logger.LogError(ex, "Failed to start scenario {ScenarioId} via API.", request.ScenarioId);
-            return Problem(detail: ex.Message, statusCode: StatusCodes.Status500InternalServerError);
+            return Problem(detail: "Failed to start scenario.", statusCode: StatusCodes.Status500InternalServerError);
         }
 
         return Accepted(new
@@ -183,10 +184,14 @@ public sealed class AutomationRunsApiController(
         });
     }
 
+    [DataContract]
     public sealed class LivePatientEventRequest
     {
+        [DataMember]
         public string? PatientId { get; set; }
+        [DataMember]
         public string? Notes { get; set; }
+        [DataMember]
         public string? Source { get; set; }
     }
 
@@ -257,8 +262,10 @@ public sealed class AutomationRunsApiController(
         });
     }
 
+    [DataContract]
     public sealed class LivePoolReferenceRequest
     {
+        [DataMember]
         public string? PatientId { get; set; }
     }
 
@@ -335,9 +342,11 @@ public sealed class AutomationRunsApiController(
         }
     }
 
+    [DataContract]
     public sealed class StartScenarioApiRequest
     {
         /// <summary>Saved scenario id to launch.</summary>
+        [DataMember]
         public Guid ScenarioId { get; set; }
 
         /// <summary>
@@ -345,9 +354,11 @@ public sealed class AutomationRunsApiController(
         /// which trigger started the run (for example "Test deploy pipeline").
         /// Optional.
         /// </summary>
+        [DataMember]
         public string? Source { get; set; }
 
         /// <summary>Named EHR system for this run. Empty uses the configured default.</summary>
+        [DataMember]
         public string? EhrSystem { get; set; }
     }
 

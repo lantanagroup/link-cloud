@@ -190,7 +190,7 @@ public sealed class LogsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Acquisition log search failed");
-            page.LoadError = "Data acquisition service call failed: " + ex.Message;
+            page.LoadError = "Data acquisition service call failed.";
         }
 
         return page;
@@ -301,7 +301,7 @@ public sealed class LogsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Acquisition log {LogId} failed", id);
-            page.LoadError = "Data acquisition service call failed: " + ex.Message;
+            page.LoadError = "Data acquisition service call failed.";
         }
 
         return page;
@@ -335,7 +335,7 @@ public sealed class LogsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Acquisition log process failed");
-            return Fail("Data acquisition service call failed: " + ex.Message);
+            return Fail("Data acquisition service call failed.");
         }
     }
 
@@ -363,7 +363,7 @@ public sealed class LogsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Acquisition log process-by-filter failed");
-            return Fail("Data acquisition service call failed: " + ex.Message);
+            return Fail("Data acquisition service call failed.");
         }
     }
 
@@ -389,7 +389,7 @@ public sealed class LogsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Acquisition log cancel failed");
-            return Fail("Data acquisition service call failed: " + ex.Message);
+            return Fail("Data acquisition service call failed.");
         }
     }
 
@@ -418,7 +418,7 @@ public sealed class LogsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Acquisition log cancel-by-filter failed");
-            return Fail("Data acquisition service call failed: " + ex.Message);
+            return Fail("Data acquisition service call failed.");
         }
     }
 
@@ -450,7 +450,7 @@ public sealed class LogsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Facility acquisition log change failed. FacilityId={FacilityId}", id.Sanitize());
-            return Fail("Data acquisition service call failed: " + ex.Message);
+            return Fail("Data acquisition service call failed.");
         }
     }
 
@@ -518,7 +518,7 @@ public sealed class LogsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "SFTP log search failed");
-            page.LoadError = "Data acquisition service call failed: " + ex.Message;
+            page.LoadError = "Data acquisition service call failed.";
         }
 
         return page;
@@ -585,7 +585,7 @@ public sealed class LogsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "SFTP log {LogId} failed", id.Sanitize());
-            page.LoadError = "Data acquisition service call failed: " + ex.Message;
+            page.LoadError = "Data acquisition service call failed.";
         }
 
         return page;
@@ -616,7 +616,7 @@ public sealed class LogsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "SFTP log reset failed. LogId={LogId}", id.Sanitize());
-            return Fail("Data acquisition service call failed: " + ex.Message);
+            return Fail("Data acquisition service call failed.");
         }
     }
 
@@ -687,7 +687,7 @@ public sealed class LogsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Audit search failed");
-            page.LoadError = "Audit service call failed: " + ex.Message;
+            page.LoadError = "Audit service call failed.";
         }
 
         return page;
@@ -749,7 +749,7 @@ public sealed class LogsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Audit event {AuditId} failed", page.Id.Sanitize());
-            page.LoadError = "Audit service call failed: " + ex.Message;
+            page.LoadError = "Audit service call failed.";
         }
 
         return page;
@@ -775,7 +775,7 @@ public sealed class LogsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Acquisition status counts failed. ReportId={ReportId}", search.ReportId.Sanitize());
-            return "Status counts could not be loaded: " + ex.Message;
+            return "Status counts could not be loaded.";
         }
     }
 

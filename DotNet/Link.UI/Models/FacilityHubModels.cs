@@ -1,3 +1,4 @@
+using System.Runtime.Serialization;
 namespace Link.UI.Models;
 
 public sealed class VendorOption
@@ -13,17 +14,26 @@ public sealed class DispatchScheduleInput
     public bool Remove { get; set; }
 }
 
+[DataContract]
 public sealed class FacilityEditInput
 {
+    [DataMember]
     public string? FacilityId { get; set; }
+    [DataMember]
     public string? FacilityName { get; set; }
+    [DataMember]
     public string? TimeZone { get; set; }
+    [DataMember]
     public string? VendorVersionId { get; set; }
+    [DataMember]
     public string? DailyReports { get; set; }
+    [DataMember]
     public string? WeeklyReports { get; set; }
+    [DataMember]
     public string? MonthlyReports { get; set; }
 
     /// <summary>Optional 5-digit NHSN Org ID. Empty means submissions use the facility id.</summary>
+    [DataMember]
     public string? NhsnOrgId { get; set; }
 }
 
@@ -133,33 +143,57 @@ public sealed class FacilityWriteResult
         new() { RedirectToList = true, RedirectMessage = message };
 }
 
+[DataContract]
 public sealed class HeaderInput
 {
+    [DataMember]
     public string? Key { get; set; }
+    [DataMember]
     public string? Value { get; set; }
+    [DataMember]
     public bool Remove { get; set; }
 }
 
+[DataContract]
 public sealed class FhirQueryPanel
 {
+    [DataMember]
     public bool Exists { get; set; }
+    [DataMember]
     public bool ReadFailed { get; set; }
+    [DataMember]
     public string? Id { get; set; }
+    [DataMember]
     public string? FhirServerBaseUrl { get; set; }
+    [DataMember]
     public int? MaxConcurrentRequests { get; set; } = 1;
+    [DataMember]
     public int? MaxRetries { get; set; }
+    [DataMember]
     public string? MinPull { get; set; }
+    [DataMember]
     public string? MaxPull { get; set; }
+    [DataMember]
     public bool AuthEnabled { get; set; }
+    [DataMember]
     public string? AuthType { get; set; }
+    [DataMember]
     public string? AuthKey { get; set; }
+    [DataMember]
     public string? TokenUrl { get; set; }
+    [DataMember]
     public string? Audience { get; set; }
+    [DataMember]
     public string? ClientId { get; set; }
+    [DataMember]
     public string? ClientSecret { get; set; }
+    [DataMember]
     public string? Scope { get; set; }
+    [DataMember]
     public string? UserName { get; set; }
+    [DataMember]
     public string? Password { get; set; }
+    [DataMember]
     public List<HeaderInput> CustomHeaders { get; set; } = new();
 
     public void Apply(FhirQueryPanel posted)
@@ -192,11 +226,16 @@ public sealed class PatientListInput
     public string? FhirId { get; set; }
 }
 
+[DataContract]
 public sealed class FhirListPanel
 {
+    [DataMember]
     public bool Exists { get; set; }
+    [DataMember]
     public bool ReadFailed { get; set; }
+    [DataMember]
     public string? FhirBaseServerUrl { get; set; }
+    [DataMember]
     public List<PatientListInput> Lists { get; set; } = new();
 
     public void Apply(FhirListPanel posted)
@@ -300,38 +339,64 @@ public sealed class ReportingOrgPanel
     }
 }
 
+[DataContract]
 public sealed class SftpAcquisitionInput
 {
+    [DataMember]
     public string? AcquisitionType { get; set; }
+    [DataMember]
     public string? SubType { get; set; } = "None";
+    [DataMember]
     public string? RemoteDirectory { get; set; }
+    [DataMember]
     public string? ProcessedDirectory { get; set; }
+    [DataMember]
     public string? FileNamePattern { get; set; }
+    [DataMember]
     public bool Remove { get; set; }
 
     /// <summary><c>adtEvent</c> or <c>mrnSearch</c>. Used only when <see cref="SubType"/> is HL7ADT.</summary>
+    [DataMember]
     public string? PatientIdSource { get; set; } = "adtEvent";
 
+    [DataMember]
     public string? PatientIdLocation { get; set; }
+    [DataMember]
     public string? MrnIdentifierSystem { get; set; }
+    [DataMember]
     public string? MrnLocation { get; set; }
+    [DataMember]
     public string? EncounterIdLocation { get; set; }
 }
 
+[DataContract]
 public sealed class SftpPanel
 {
+    [DataMember]
     public bool Exists { get; set; }
+    [DataMember]
     public bool ReadFailed { get; set; }
+    [DataMember]
     public string? ConfigurationId { get; set; }
+    [DataMember]
     public string? Host { get; set; }
+    [DataMember]
     public int? Port { get; set; } = 22;
+    [DataMember]
     public string? RemoteDirectory { get; set; } = "/";
+    [DataMember]
     public string? Timeout { get; set; } = "00:01:00";
+    [DataMember]
     public bool RemoveAfterProcessing { get; set; }
+    [DataMember]
     public bool EnableBenchmarking { get; set; }
+    [DataMember]
     public bool? CredentialsSaved { get; set; }
+    [DataMember]
     public string? Username { get; set; }
+    [DataMember]
     public string? Password { get; set; }
+    [DataMember]
     public List<SftpAcquisitionInput> Acquisitions { get; set; } = new();
 
     public void Apply(SftpPanel posted)
@@ -383,26 +448,46 @@ public sealed class NormalizationOperationRow
     public string OperationJson { get; set; } = string.Empty;
 }
 
+[DataContract]
 public sealed class NormalizationOperationInput
 {
+    [DataMember]
     public string? OperationId { get; set; }
+    [DataMember]
     public string? OperationType { get; set; }
+    [DataMember]
     public string? Name { get; set; }
+    [DataMember]
     public string? Description { get; set; }
+    [DataMember]
     public bool IsDisabled { get; set; }
+    [DataMember]
     public bool ParseFailed { get; set; }
+    [DataMember]
     public List<string>? ResourceTypes { get; set; }
+    [DataMember]
     public string? SourceFhirPath { get; set; }
+    [DataMember]
     public string? TargetFhirPath { get; set; }
+    [DataMember]
     public string? FhirPath { get; set; }
+    [DataMember]
     public string? TargetValue { get; set; }
+    [DataMember]
     public int? MaxIterations { get; set; }
+    [DataMember]
     public bool SplitOnComma { get; set; }
+    [DataMember]
     public List<ConditionInput>? Conditions { get; set; }
+    [DataMember]
     public List<CodeSystemMapInput>? Maps { get; set; }
+    [DataMember]
     public List<ExtensionUrlInput>? ExtensionUrls { get; set; }
+    [DataMember]
     public string? TestResource { get; set; }
+    [DataMember]
     public bool VendorPresetsPosted { get; set; }
+    [DataMember]
     public List<string>? VendorVersionIds { get; set; }
 }
 

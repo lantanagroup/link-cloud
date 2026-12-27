@@ -56,4 +56,13 @@ public sealed class HomeController : Controller
         ViewData["Title"] = "Error";
         return View();
     }
+
+    [HttpGet("/Home/NotFound")]
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+    public IActionResult NotFoundPage()
+    {
+        Response.StatusCode = StatusCodes.Status404NotFound;
+        ViewData["Title"] = "Page not found";
+        return View("NotFound");
+    }
 }

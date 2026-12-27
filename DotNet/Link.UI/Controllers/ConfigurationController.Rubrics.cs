@@ -9,10 +9,11 @@ public sealed partial class ConfigurationController
     private const long RubricUploadBytes = RubricService.MaxUploadBytes;
 
     [HttpGet("Rubrics")]
-    public async Task<IActionResult> Rubrics(string? search, string? status, string? owner, string? sort, string? direction, int page = 1, int pageSize = 20, CancellationToken cancellationToken = default)
+    public async Task<IActionResult> Rubrics([FromQuery] RubricsQueryParameters? parameters = null, CancellationToken cancellationToken = default)
     {
+        var p = parameters ?? new RubricsQueryParameters();
         Section("rubrics", "Validation rubrics");
-        return View(await _rubrics.LoadListAsync(search, status, owner, sort, direction, page, pageSize, cancellationToken));
+        return View(await _rubrics.LoadListAsync(p.Search, p.Status, p.Owner, p.Sort, p.Direction, p.Page, p.PageSize, cancellationToken));
     }
 
     [HttpGet("Rubrics/Import")]

@@ -57,9 +57,9 @@ public sealed partial class ConfigurationController : Controller
 
     [HttpPost("Vendors")]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> SaveVendor(Guid? id, string? name, string? secret, bool clearSecret, CancellationToken cancellationToken)
+    public async Task<IActionResult> SaveVendor(Guid? id, string? name, [FromForm(Name = "secret")] string? signingKeyId, [FromForm(Name = "clearSecret")] bool clearSigningKey, CancellationToken cancellationToken)
     {
-        Temp(await _configuration.SaveVendorAsync(id, name, secret, clearSecret, cancellationToken));
+        Temp(await _configuration.SaveVendorAsync(id, name, signingKeyId, clearSigningKey, cancellationToken));
         return RedirectToAction(nameof(Vendors));
     }
 

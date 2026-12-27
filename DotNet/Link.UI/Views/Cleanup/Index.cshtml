@@ -309,7 +309,7 @@
 </div>
 
 @section Scripts {
-<script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js" integrity="sha384-mU1xC5yC2LldSW74Rj1Ax8wPiLw/28V5eh51uKJMlBbRVsOtUYd4xyzNsgIAJARB" crossorigin="anonymous"></script>
 <script>
 (function () {
     var progressUrl = '@Url.Action("Progress", "Cleanup")';
@@ -332,10 +332,20 @@
     function setFlash(message, isError) {
         var host = document.getElementById('cleanupFlash');
         if (!host || !message) return;
-        host.innerHTML = '<div class="alert alert-' + (isError ? 'danger' : 'info') + ' alert-dismissible fade show" role="alert">' +
-            '<i class="bi ' + (isError ? 'bi-exclamation-triangle-fill' : 'bi-recycle') + ' me-1"></i> ' +
-            message +
-            '<button type="button" class="btn-close lu-dismiss" data-bs-dismiss="alert" aria-label="Dismiss"></button></div>';
+        var alert = document.createElement('div');
+        alert.className = 'alert alert-' + (isError ? 'danger' : 'info') + ' alert-dismissible fade show';
+        alert.setAttribute('role', 'alert');
+        var icon = document.createElement('i');
+        icon.className = 'bi ' + (isError ? 'bi-exclamation-triangle-fill' : 'bi-recycle') + ' me-1';
+        alert.appendChild(icon);
+        alert.appendChild(document.createTextNode(' ' + String(message)));
+        var closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'btn-close lu-dismiss';
+        closeBtn.setAttribute('data-bs-dismiss', 'alert');
+        closeBtn.setAttribute('aria-label', 'Dismiss');
+        alert.appendChild(closeBtn);
+        host.replaceChildren(alert);
     }
 
     function setRunning(running) {

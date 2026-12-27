@@ -177,7 +177,7 @@ public class ReportLivePollingTests
 
         page.Report.Should().BeNull();
         page.NotFound.Should().BeFalse();
-        page.LoadError.Should().StartWith("Report service call failed:");
+        page.LoadError.Should().Be("Report service call failed.");
         ReportLiveRules.StopPolling(page).Should().BeFalse();
     }
 

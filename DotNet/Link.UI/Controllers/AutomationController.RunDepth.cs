@@ -1,3 +1,4 @@
+using System.Runtime.Serialization;
 using System.Text;
 using Automation.UI.Models;
 using Automation.UI.Models.Metrics;
@@ -30,27 +31,13 @@ public sealed partial class AutomationController
     [HttpGet("manifest")]
     public async Task<IActionResult> Manifest(
         Guid id,
-        string? q,
-        string? sort,
-        string? dir,
-        string? typeQ,
-        string? cmpQ,
-        int page,
-        int pageSize,
-        int typePage,
-        int typeSize,
-        int cmpPage,
-        int cmpSize,
-        int cmpType,
-        string? stage,
-        string? stageMeasure,
-        int popPage,
-        string? tab,
+        [FromQuery] ManifestQueryParameters? parameters,
         CancellationToken cancellationToken)
     {
+        var p = parameters ?? new ManifestQueryParameters();
         var query = ReportManifestRules.Normalize(
-            q, sort, dir, typeQ, cmpQ, page, pageSize, typePage, typeSize, cmpPage, cmpSize, cmpType, "total",
-            stage, stageMeasure, popPage, tab);
+            p.Q, p.Sort, p.Dir, p.TypeQ, p.CmpQ, p.Page, p.PageSize, p.TypePage, p.TypeSize, p.CmpPage, p.CmpSize, p.CmpType, "total",
+            p.Stage, p.StageMeasure, p.PopPage, p.Tab);
         const string path = "/Automation/manifest";
         if (EngineOff() is { } off)
             return off;
@@ -497,33 +484,46 @@ public sealed partial class AutomationController
             statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 
+    [DataContract]
     public sealed class RunActionRequest
     {
+        [DataMember]
         public Guid Id { get; set; }
     }
 
+    [DataContract]
     public sealed class LiveInjectRequest
     {
+        [DataMember]
         public Guid Id { get; set; }
 
+        [DataMember]
         public string? PatientId { get; set; }
 
+        [DataMember]
         public string? Notes { get; set; }
     }
 
+    [DataContract]
     public sealed class LivePoolUploadRequest
     {
+        [DataMember]
         public Guid Id { get; set; }
 
+        [DataMember]
         public string? Content { get; set; }
 
+        [DataMember]
         public string? FileName { get; set; }
     }
 
+    [DataContract]
     public sealed class LivePoolReferenceRequest
     {
+        [DataMember]
         public Guid Id { get; set; }
 
+        [DataMember]
         public string? PatientId { get; set; }
     }
 }

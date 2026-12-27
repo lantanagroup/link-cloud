@@ -1,3 +1,4 @@
+using System.Runtime.Serialization;
 namespace Link.UI.Models;
 
 public sealed class SystemAction
@@ -27,13 +28,20 @@ public sealed class UserQuery
     public int PageSize { get; set; } = 10;
 }
 
+[DataContract]
 public sealed class UserForm
 {
+    [DataMember]
     public string? Username { get; set; }
+    [DataMember]
     public string? FirstName { get; set; }
+    [DataMember]
     public string? MiddleName { get; set; }
+    [DataMember]
     public string? LastName { get; set; }
+    [DataMember]
     public string? Email { get; set; }
+    [DataMember]
     public List<string>? Roles { get; set; }
 }
 
@@ -89,10 +97,14 @@ public sealed class ClaimForm
     public List<string>? Claims { get; set; }
 }
 
+[DataContract]
 public sealed class RoleForm
 {
+    [DataMember]
     public Guid? Id { get; set; }
+    [DataMember]
     public string? Name { get; set; }
+    [DataMember]
     public string? Description { get; set; }
 }
 
@@ -161,13 +173,20 @@ public sealed class AppConfigurationPage
     public string Missing { get; init; } = "";
 }
 
+[DataContract]
 public sealed class ReportScheduledForm
 {
+    [DataMember]
     public string? FacilityId { get; set; }
+    [DataMember]
     public string? Frequency { get; set; }
+    [DataMember]
     public string? ReportTypes { get; set; }
+    [DataMember]
     public string? StartDate { get; set; }
+    [DataMember]
     public string? DelayMinutes { get; set; }
+    [DataMember]
     public string? ReportTrackingId { get; set; }
 }
 
@@ -181,12 +200,18 @@ public sealed class ReportScheduledRequest
     public Guid? ReportTrackingId { get; init; }
 }
 
+[DataContract]
 public sealed class PatientListForm
 {
+    [DataMember]
     public string? FacilityId { get; set; }
+    [DataMember]
     public string? ListType { get; set; }
+    [DataMember]
     public string? TimeFrame { get; set; }
+    [DataMember]
     public string? PatientIds { get; set; }
+    [DataMember]
     public string? ReportTrackingId { get; set; }
 }
 
@@ -221,10 +246,14 @@ public sealed class ConsumerEventRow
     public string Error { get; init; } = "";
 }
 
+[DataContract]
 public sealed class PatientEventForm
 {
+    [DataMember]
     public string? FacilityId { get; set; }
+    [DataMember]
     public string? PatientId { get; set; }
+    [DataMember]
     public string? EventType { get; set; }
 }
 
@@ -235,13 +264,20 @@ public sealed class PatientEventRequest
     public string EventType { get; init; } = "";
 }
 
+[DataContract]
 public sealed class DataAcquisitionForm
 {
+    [DataMember]
     public string? FacilityId { get; set; }
+    [DataMember]
     public string? PatientId { get; set; }
+    [DataMember]
     public string? QueryType { get; set; }
+    [DataMember]
     public string? ReportTypes { get; set; }
+    [DataMember]
     public string? StartDate { get; set; }
+    [DataMember]
     public string? EndDate { get; set; }
 }
 
@@ -255,10 +291,14 @@ public sealed class DataAcquisitionRequest
     public DateTime EndDateUtc { get; init; }
 }
 
+[DataContract]
 public sealed class PatientAcquiredForm
 {
+    [DataMember]
     public string? FacilityId { get; set; }
+    [DataMember]
     public string? PatientIds { get; set; }
+    [DataMember]
     public string? ReportTrackingId { get; set; }
 }
 
