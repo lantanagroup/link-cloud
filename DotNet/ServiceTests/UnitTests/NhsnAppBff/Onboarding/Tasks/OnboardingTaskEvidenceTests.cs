@@ -107,6 +107,33 @@ public class OnboardingTaskEvidenceTests
         OnboardingTaskEvidence.NeedsAttention(workflow, Hash).Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData(null, null, true)]
+    [InlineData(null, "abc", true)]
+    [InlineData("ABC", "abc", true)]
+    [InlineData("ABC", "other", false)]
+    [InlineData("ABC", null, false)]
+    public void IsPullForUsername_NeedsTheSameUsernameHash_WhenThePullRecordedOne(string? recorded, string? sent, bool expected)
+    {
+        var pull = new CensusPullEvidence { AllListsFound = true, DataHash = Hash, PulledOn = At, UsernameHash = recorded };
+
+        OnboardingTaskEvidence.IsPullForUsername(pull, sent).Should().Be(expected);
+    }
+
+    [Fact]
+    public void Summarize_CarriesTheCernerFileAndPatientCounts()
+    {
+        var workflow = new OnboardingTaskWorkflow
+        {
+            CensusPull = new CensusPullEvidence { AllListsFound = true, DataHash = Hash, PulledOn = At, FileCount = 3, PatientCount = 12 }
+        };
+
+        var summary = OnboardingTaskEvidence.Summarize(workflow, Hash).CensusPull!;
+
+        summary.FileCount.Should().Be(3);
+        summary.PatientCount.Should().Be(12);
+    }
+
     [Fact]
     public void Summarize_FlagsEvidenceForOtherValuesAsNotCurrent()
     {

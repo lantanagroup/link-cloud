@@ -202,7 +202,7 @@ public class OnboardingTasksEndpoints : IApi
                 var ifMatch = ReadIfMatch(request, errors);
                 return errors.Count > 0
                     ? Results.ValidationProblem(errors)
-                    : Results.Ok(await service.ReviewCensusAsync(review.Answer, ifMatch, cancellationToken));
+                    : Results.Ok(await service.ReviewCensusAsync(review.Answer, review.UsernameHash, ifMatch, cancellationToken));
             })
             .WithName("ReviewOnboardingCensus")
             .Produces<TaskSaved>(StatusCodes.Status200OK)

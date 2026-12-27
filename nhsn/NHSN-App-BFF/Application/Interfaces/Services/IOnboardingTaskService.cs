@@ -51,8 +51,11 @@ public interface IOnboardingTaskService
     /// </summary>
     Task<CernerCensusResponse> ValidateCernerCensusAsync(SftpCredentialsRequest credentials, byte[]? ifMatch, CancellationToken cancellationToken = default);
 
-    /// <summary>Records the reviewer's answer to the latest census pull.</summary>
-    Task<TaskSaved> ReviewCensusAsync(CensusReviewAnswer answer, byte[]? ifMatch, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Records the reviewer's answer to the latest census pull. For Cerner, <paramref name="usernameHash"/>
+    /// must be the hash of the username the files were read with, or the pull no longer counts.
+    /// </summary>
+    Task<TaskSaved> ReviewCensusAsync(CensusReviewAnswer answer, string? usernameHash, byte[]? ifMatch, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Completes Test FHIR Reports (a report exists) or FHIR Report Status (a report is marked

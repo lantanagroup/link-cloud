@@ -380,7 +380,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         };
     }
 
-    public async Task<TaskSaved> ReviewCensusAsync(CensusReviewAnswer answer, byte[]? ifMatch, CancellationToken cancellationToken = default)
+    public async Task<TaskSaved> ReviewCensusAsync(CensusReviewAnswer answer, string? usernameHash, byte[]? ifMatch, CancellationToken cancellationToken = default)
     {
         const OnboardingTaskKey task = OnboardingTaskKey.Poi;
         var facilityId = _store.RequireFacilityAdmin();
@@ -393,7 +393,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         var row = _store.RequireStartedRow(facilityId, task, rows, ifMatch);
         var workflow = ReadWorkflow(row, facilityId, task);
 
-        if (workflow.CensusPull is not { AllListsFound: true } pull)
+        if (workflow.CensusPull is not { AllListsFound: true } pull || !OnboardingTaskEvidence.IsPullForUsername(pull, usernameHash))
         {
             throw new OnboardingTaskStateException(facilityId, task, OnboardingTaskErrorCodes.CensusPullRequired,
                 OnboardingTaskStateDetails.CensusPullRequired);

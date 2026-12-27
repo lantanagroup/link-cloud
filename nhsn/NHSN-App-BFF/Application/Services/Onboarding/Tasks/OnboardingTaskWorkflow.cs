@@ -103,6 +103,9 @@ public static class OnboardingTaskEvidence
     public static bool IsCensusPullCurrent(OnboardingTaskWorkflow workflow, string? dataHash) =>
         workflow.CensusPull is { AllListsFound: true } pull && pull.DataHash == dataHash;
 
+    public static bool IsPullForUsername(CensusPullEvidence pull, string? usernameHash) =>
+        pull.UsernameHash is null || string.Equals(pull.UsernameHash, usernameHash, StringComparison.OrdinalIgnoreCase);
+
     public static bool IsCensusReviewValid(OnboardingTaskWorkflow workflow, string? dataHash) =>
         workflow.CensusReview is { Answer: CensusReviewAnswer.Valid } review && review.DataHash == dataHash;
 
@@ -125,6 +128,8 @@ public static class OnboardingTaskEvidence
             {
                 AllListsFound = pull.AllListsFound,
                 FailedListKey = pull.FailedListKey,
+                FileCount = pull.FileCount,
+                PatientCount = pull.PatientCount,
                 PulledOn = pull.PulledOn,
                 IsCurrent = pull.DataHash == dataHash
             }

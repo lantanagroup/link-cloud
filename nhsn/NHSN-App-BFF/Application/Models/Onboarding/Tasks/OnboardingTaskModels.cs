@@ -59,6 +59,8 @@ public sealed record CensusPullSummary
 {
     public required bool AllListsFound { get; init; }
     public string? FailedListKey { get; init; }
+    public int? FileCount { get; init; }
+    public int? PatientCount { get; init; }
     public required DateTime PulledOn { get; init; }
     public required bool IsCurrent { get; init; }
 }
@@ -115,6 +117,8 @@ public sealed record CernerCensusResponse
 public sealed record CensusReviewRequest
 {
     public required CensusReviewAnswer Answer { get; init; }
+
+    public string? UsernameHash { get; init; }
 }
 
 
