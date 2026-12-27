@@ -1,16 +1,20 @@
-import {useId} from 'react';
 import {useTranslation} from 'react-i18next';
+import {useApiClient} from '../api/ApiClientContext';
 import {Button} from '../fields';
-import {I18N_NS_ONBOARDING, BUTTON_SIZE, BUTTON_VARIANT} from '../shared/appConstants';
-import {HELP_TEXT, WORKBOOK_DOWNLOADS, WORKBOOK_STEPS, WORKBOOK_TABS} from './constants';
+import {useRouter} from '../routing/RouterProvider';
+import {I18N_NS_ONBOARDING, BUTTON_SIZE, BUTTON_VARIANT, WORKSHEET_DOWNLOAD} from '../shared/appConstants';
+import {useFileDownload} from '../shared/useFileDownload';
+import {HELP_TEXT, ROUTE_WORKSHEET, WORKBOOK_DOWNLOADS, WORKBOOK_STEPS, WORKBOOK_TABS} from './constants';
 
-/**
- * How worksheets work: the three steps, which tab of the workbook each person fills in, and the workbook downloads.
- * The BFF serves no workbook yet, so the downloads are disabled and say so.
- */
 export function WorksheetsView() {
-  const {t} = useTranslation(I18N_NS_ONBOARDING);
-  const unavailableId = useId();
+  const {t, i18n} = useTranslation(I18N_NS_ONBOARDING);
+  const api = useApiClient();
+  const {route} = useRouter();
+  const {downloading, download} = useFileDownload();
+  const worksheets = {
+    downloadWorkbook: ROUTE_WORKSHEET[route.id] ?? WORKSHEET_DOWNLOAD.FULL,
+    downloadFullWorkbook: WORKSHEET_DOWNLOAD.FULL
+  };
 
   return (
     <div className="nhsn-link__help-view">
@@ -47,15 +51,17 @@ export function WorksheetsView() {
               size={BUTTON_SIZE.SM}
               iconLeft="download"
               iconRight={null}
-              disabled
-              ariaDescribedBy={unavailableId}
-              onClick={() => undefined}
+              disabled={downloading}
+              onClick={() =>
+                void download(
+                  () => api.getWorksheet(worksheets[key].id, i18n.language),
+                  t(worksheets[key].fileNameKey),
+                  t('tasks.page.downloadWorksheetFailed')
+                )
+              }
             />
           </div>
         ))}
-        <p id={unavailableId} className="nhsn-link__help-muted">
-          {t(HELP_TEXT.worksheetsUnavailable)}
-        </p>
       </div>
       <p className="nhsn-link__help-muted">{t(HELP_TEXT.worksheetsCsvNote)}</p>
     </div>

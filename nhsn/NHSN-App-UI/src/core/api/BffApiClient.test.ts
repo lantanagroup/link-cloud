@@ -131,12 +131,32 @@ describe('BffApiClient onboarding tasks', () => {
     expect(lastRequest()).toMatchObject({url: `${BASE}/onboarding/facility-name`, method: 'PUT'});
     expect(JSON.parse(lastRequest().body as string)).toEqual({facilityName: 'St Mary North'});
   });
+});
 
-  it('downloads the encounter mapping worksheet as a blob', async () => {
-    fetchMock.mockResolvedValueOnce(new Response(new Blob(['xlsx']), {status: 200}));
+describe('BffApiClient downloads', () => {
+  beforeEach(() => vi.stubGlobal('fetch', fetchMock));
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
 
-    const blob = await new BffApiClient().getEncounterWorksheet();
-    expect(blob).toBeInstanceOf(Blob);
-    expect(lastRequest()).toMatchObject({url: `${BASE}/worksheets/encounter-mappings`, method: 'GET'});
+  it('downloads the full worksheet', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('xlsx'));
+
+    expect(await (await new BffApiClient().getWorksheet('full', 'en-US')).text()).toBe('xlsx');
+    expect(lastRequest()).toMatchObject({url: `${BASE}/worksheets/full?locale=en-US`, method: 'GET'});
+  });
+
+  it('downloads a step worksheet by its id, in the requested locale', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('xlsx'));
+
+    expect(await (await new BffApiClient().getWorksheet('server-connection', 'es')).text()).toBe('xlsx');
+    expect(lastRequest()).toMatchObject({url: `${BASE}/worksheets/server-connection?locale=es`, method: 'GET'});
+  });
+
+  it('rejects a worksheet the BFF refuses before a vendor is chosen', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({title: 'Select an EHR vendor before downloading.'}), {status: 400}));
+
+    await expect(new BffApiClient().getWorksheet('full', 'en-US')).rejects.toBeTruthy();
   });
 });

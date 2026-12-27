@@ -14,7 +14,7 @@ export class TestAuthApiClient implements ApiClient {
   // Every method delegates; the header is attached by the interceptor below.
   getUserInfo = () => this.inner.getUserInfo();
   importDraft: ApiClient['importDraft'] = file => this.inner.importDraft(file);
-  exportDraft = () => this.inner.exportDraft();
+  getWorksheet: ApiClient['getWorksheet'] = (id, locale) => this.inner.getWorksheet(id, locale);
   completeOnboarding = () => this.inner.completeOnboarding();
   getCommitState = () => this.inner.getCommitState();
 
@@ -88,8 +88,6 @@ export class TestAuthApiClient implements ApiClient {
   getJwksInstructionsPdf: ApiClient['getJwksInstructionsPdf'] = vendor =>
     this.inner.getJwksInstructionsPdf(vendor);
   getLocationOrgResolutionPdf = () => this.inner.getLocationOrgResolutionPdf();
-  getHslocWorksheet = () => this.inner.getHslocWorksheet();
-  getEncounterWorksheet = () => this.inner.getEncounterWorksheet();
   getCensusInstructionsPdf: ApiClient['getCensusInstructionsPdf'] = vendor =>
     this.inner.getCensusInstructionsPdf(vendor);
 }

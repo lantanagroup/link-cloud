@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -12,7 +11,6 @@ namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Session;
 
 public sealed class LocalizationResourceService : ILocalizationResourceService
 {
-    private const string DefaultLocale = "en-US";
     private static readonly HashSet<string> AllowedNamespaces = ["common", "onboarding", "configuration"];
 
     private readonly IOptionsMonitor<LocalizationSettings> _settings;
@@ -31,7 +29,7 @@ public sealed class LocalizationResourceService : ILocalizationResourceService
 
     public async Task<LocalizationResourceResult> GetNamespaceAsync(string locale, string namespaceName, CancellationToken cancellationToken)
     {
-        if (!IsValidLocale(locale))
+        if (!LocaleFallback.IsValidLocale(locale))
         {
             return new LocalizationResourceResult(LocalizationResourceStatus.InvalidLocale, Message: "The requested locale is not valid.");
         }
@@ -41,20 +39,20 @@ public sealed class LocalizationResourceService : ILocalizationResourceService
             return new LocalizationResourceResult(LocalizationResourceStatus.InvalidNamespace, Message: "The requested namespace is not supported.");
         }
 
-        var resourceDirectory = ResolveResourceDirectory(_settings.CurrentValue.ResourceDirectory);
+        var resourceDirectory = LocaleFallback.ResolveResourceDirectory(_settings.CurrentValue.ResourceDirectory, _environment.ContentRootPath);
         if (resourceDirectory is null || !Directory.Exists(resourceDirectory))
         {
             _logger.LogError("Localization resource directory was not found or unavailable. Path={Path}", resourceDirectory ?? "<null>");
             return new LocalizationResourceResult(LocalizationResourceStatus.DirectoryUnavailable, Message: "Localization resource directory is unavailable.");
         }
 
-        var localeChain = BuildLocaleFallbackChain(locale);
+        var localeChain = LocaleFallback.BuildChain(locale);
         var resourceByLocale = new Dictionary<string, JsonObject>(StringComparer.OrdinalIgnoreCase);
         var resolvedFiles = new List<string>();
 
         foreach (var candidateLocale in localeChain)
         {
-            var filePath = BuildFilePath(resourceDirectory, candidateLocale, namespaceName);
+            var filePath = LocaleFallback.CombineUnderRoot(resourceDirectory, candidateLocale, $"{namespaceName}.json");
             if (filePath is null || !File.Exists(filePath))
             {
                 _logger.LogDebug("Localization resource not found for locale/namespace. Locale={Locale}; Namespace={Namespace}", HtmlInputSanitizer.SanitizeAndRemove(candidateLocale), HtmlInputSanitizer.SanitizeAndRemove(namespaceName));
@@ -86,7 +84,7 @@ public sealed class LocalizationResourceService : ILocalizationResourceService
             }
         }
 
-        if (!resourceByLocale.ContainsKey(DefaultLocale))
+        if (!resourceByLocale.ContainsKey(NhsnAppConstants.DefaultLocale))
         {
             _logger.LogError("Default English localization was not found for namespace. Namespace={Namespace}", HtmlInputSanitizer.SanitizeAndRemove(namespaceName));
             return new LocalizationResourceResult(LocalizationResourceStatus.NotFound, Message: "Default localization resources are unavailable.");
@@ -108,78 +106,6 @@ public sealed class LocalizationResourceService : ILocalizationResourceService
         var eTag = ComputeETag(payload, lastModified);
 
         return new LocalizationResourceResult(LocalizationResourceStatus.Ok, payload, eTag, lastModified);
-    }
-
-    private string? ResolveResourceDirectory(string configuredPath)
-    {
-        if (string.IsNullOrWhiteSpace(configuredPath))
-        {
-            configuredPath = "Localization";
-        }
-
-        if (Path.IsPathRooted(configuredPath))
-        {
-            return Path.GetFullPath(configuredPath);
-        }
-
-        return Path.GetFullPath(Path.Combine(_environment.ContentRootPath, configuredPath));
-    }
-
-    private static bool IsValidLocale(string locale)
-    {
-        if (string.IsNullOrWhiteSpace(locale))
-        {
-            return false;
-        }
-
-        if (locale.Contains("..", StringComparison.Ordinal) || locale.Contains('/') || locale.Contains('\\'))
-        {
-            return false;
-        }
-
-        try
-        {
-            _ = CultureInfo.GetCultureInfo(locale);
-            return true;
-        }
-        catch (CultureNotFoundException)
-        {
-            return false;
-        }
-    }
-
-    private static IReadOnlyList<string> BuildLocaleFallbackChain(string locale)
-    {
-        var locales = new List<string>();
-        if (!string.IsNullOrWhiteSpace(locale))
-        {
-            locales.Add(locale);
-
-            var separatorIndex = locale.IndexOf('-');
-            if (separatorIndex > 0)
-            {
-                locales.Add(locale[..separatorIndex]);
-            }
-        }
-
-        if (!locales.Contains(DefaultLocale, StringComparer.OrdinalIgnoreCase))
-        {
-            locales.Add(DefaultLocale);
-        }
-
-        return locales.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-    }
-
-    private static string? BuildFilePath(string root, string locale, string namespaceName)
-    {
-        var filePath = Path.GetFullPath(Path.Combine(root, locale, $"{namespaceName}.json"));
-        var rootPath = Path.GetFullPath(root);
-        if (!filePath.StartsWith(rootPath, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        return filePath;
     }
 
     private static void MergeObjects(JsonObject destination, JsonObject source)

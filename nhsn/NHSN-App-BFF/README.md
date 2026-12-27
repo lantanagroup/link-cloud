@@ -190,6 +190,33 @@ For larger independently managed resource sets, a persistent volume or other mou
 3. Keep JSON payloads as objects and do not include executable/script content.
 4. For additional namespaces beyond the initial three, update both backend allow-list handling and UI namespace configuration together.
 
+### Worksheet downloads
+
+- `GET /api/nhsn-app-bff/worksheets/{worksheetId}?locale={locale}`
+
+There are two kinds of download: the full worksheet (`full`), and one step's worksheet (`server-connection`, `hsloc-mappings`, `encounter-mappings`, `patients-of-interest`, `facility-identity`). Both come from one template per vendor, `StaticAssets/worksheets/full_worksheet_epic.xlsx` and `full_worksheet_cerner.xlsx`: `full` is the whole file, and a step's worksheet is the same file with only that step's tabs left (`hsloc-mappings` keeps `_hslocCodes` too, for its dropdown). The facility's vendor picks the template. `full`, `patients-of-interest` and `facility-identity` return 400 until a vendor is chosen; the other steps' tabs are the same in both templates, so they use the Epic one until then.
+
+`locale` is optional and defaults to `en-US`. If `Localization/<locale>/worksheets/` has the template's text file, the download is in that language; otherwise it is in `en-US`. There is no other fallback: `es-MX` with no `es-MX` file is served in `en-US`, not `es`. The response's `Content-Language` names the language served.
+
+Each download is built from two parts:
+
+- the vendor's template, which keeps the layout, dropdowns, formulas, tables and data tabs;
+- that template's text file, `Localization/<locale>/worksheets/full-worksheet-<vendor>.json`, shaped `{ "sheets": { "<tab name>": { "<A1 address>": "<text>" } } }`.
+
+The text is filled first and the file cut to the step's tabs after, so one text file per vendor and language serves every download. Only the named cells are rewritten (as inline strings, in place in the sheet XML), an Excel table's column names follow its translated header cells, and a template's `_meta` tab, if it has one, gets the served locale in its `locale` row. A translated file may give only some cells; the rest keep their `en-US` text. `en-US` must exist for both templates.
+
+To change a template, update the `.xlsx`, then update `Localization/en-US/worksheets/full-worksheet-<vendor>.json` to match its text and each translated file to the same cells. A new tab also needs its name in `NhsnAppConstants.WorksheetTabs` and, if a step downloads it, an entry in the catalog in `WorksheetDownloadService`.
+
+Never translate tab names, dropdown values, formula cells or the label keys in column A of the `server_info` and `POI` tabs: a returned worksheet is read by tab and label, and the formulas compare against the English dropdown values. The download fails (500) if a text file names a formula cell, a tab the template lacks, or a cell with no content in the template.
+
+### HSLOC codes in the worksheets
+
+- `PUT /api/nhsn-app-bff/worksheets/hsloc-codes` (no body)
+
+The HSLOC tab's dropdown lists the codes saved in each template's `_hslocCodes` tab (code, location, CDC label), through the `HslocCodes` name. Downloads never call Normalization. When a new HSLOC version is loaded into Normalization, call this endpoint: it reads Normalization's active codes once and rewrites `_hslocCodes` in both templates. It returns 202 with `{ "codeCount": n, "worksheets": [...] }`, 502 when Normalization fails or returns no active codes (the templates are left as they were), and 503 when a template is missing.
+
+The templates are files under the content root, so an update made on a running container lasts until the image is redeployed and applies to that instance only. To make an update permanent, call the endpoint locally and commit the two `.xlsx` files.
+
 ## Configuration
 
 ### Required app settings

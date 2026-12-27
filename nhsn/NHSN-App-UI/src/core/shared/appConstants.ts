@@ -24,9 +24,6 @@ export const HSLOC_REFERENCE = [
   {code: '1039-7', name: 'Neonatal Critical Care (Level III)', label: 'IN:ACUTE:CC:NICU3'}
 ] as const;
 
-export type WorksheetId = 'server' | 'mapping' | 'poi' | 'instructions';
-export const WORKSHEETS: readonly WorksheetId[] = ['server', 'mapping', 'poi', 'instructions'];
-
 export const EXPERTS: readonly SupportKind[] = ['it', 'mapping', 'clinical'];
 
 export type SupportKind = 'it' | 'mapping' | 'clinical';
@@ -129,7 +126,21 @@ export const VENDOR_CHANGE_QUERY_KEYS: readonly (readonly string[])[] = [
 
 export const DASHBOARD_TAB = 'dashboard';
 
-export const FHIR_PACKET_FILE = 'NHSN-dQM-Onboarding-Packet.zip';
+export const WORKSHEET_ID = {
+  FULL: 'full',
+  SERVER_CONNECTION: 'server-connection',
+  HSLOC_MAPPINGS: 'hsloc-mappings',
+  ENCOUNTER_MAPPINGS: 'encounter-mappings'
+} as const;
+
+export const WORKSHEET_DOWNLOAD = {
+  FULL: {id: WORKSHEET_ID.FULL, fileNameKey: 'tasks.page.worksheetFile.full'},
+  SERVER: {id: WORKSHEET_ID.SERVER_CONNECTION, fileNameKey: 'tasks.page.worksheetFile.server'},
+  HSLOC: {id: WORKSHEET_ID.HSLOC_MAPPINGS, fileNameKey: 'tasks.page.worksheetFile.hsloc'},
+  ENCOUNTER: {id: WORKSHEET_ID.ENCOUNTER_MAPPINGS, fileNameKey: 'tasks.page.worksheetFile.encounter'}
+} as const;
+
+export type WorksheetDownload = (typeof WORKSHEET_DOWNLOAD)[keyof typeof WORKSHEET_DOWNLOAD];
 export const FHIR_ERRORS_FILE = 'NHSN-Server-Connection-Errors.txt';
 export const TEXT_FILE_TYPE = 'text/plain;charset=utf-8';
 export const FHIR_SPEC_URL = 'https://www.hl7.org/fhir/R4/index.html';

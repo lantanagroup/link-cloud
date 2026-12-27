@@ -307,14 +307,16 @@ describe('EncounterStep', () => {
     const user = userEvent.setup();
     const client = new MockApiClient();
     const blob = new Blob(['x']);
-    vi.spyOn(client, 'getEncounterWorksheet').mockResolvedValueOnce(blob).mockRejectedValueOnce(new Error('offline'));
+    const getWorksheet = vi.spyOn(client, 'getWorksheet');
+    getWorksheet.mockResolvedValueOnce(blob).mockRejectedValueOnce(new Error('offline'));
     renderStep(READY, client);
 
     await user.click(screen.getByRole('button', {name: 'Download worksheet'}));
     await waitFor(() => expect(stub.saveBlob).toHaveBeenCalledWith(blob, 'encounter_mappings.xlsx'));
+    expect(getWorksheet).toHaveBeenCalledWith('encounter-mappings', i18n.language);
 
     await user.click(screen.getByRole('button', {name: 'Download worksheet'}));
-    expect(await screen.findByText('The worksheet could not be downloaded. Try again.')).toBeTruthy();
+    expect(await screen.findByText('The worksheet couldn’t be downloaded. Try again.')).toBeTruthy();
     expect(
       within(document.body).getAllByRole('button', {
         name: 'Download worksheet'

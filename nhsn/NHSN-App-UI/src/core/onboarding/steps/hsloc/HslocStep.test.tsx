@@ -32,7 +32,7 @@ function mapping(n: number): HslocTaskRow {
   };
 }
 
-function renderStep(mappings: HslocTaskRow[] = [], client = new MockApiClient()) {
+function renderStep(mappings: HslocTaskRow[] = [], client = new MockApiClient(), rowVersion: string | null = null) {
   render(
     <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
       <ApiClientProvider client={client}>
@@ -43,7 +43,7 @@ function renderStep(mappings: HslocTaskRow[] = [], client = new MockApiClient())
               task={{
                 key: HSLOC_TASK,
                 status: 'InProgress',
-                rowVersion: null,
+                rowVersion,
                 values: {mappings},
                 evidence: {}
               }}
@@ -67,6 +67,29 @@ describe('HslocStep', () => {
   beforeEach(() => {
     stub.navigate.mockClear();
     window.sessionStorage.clear();
+  });
+
+  it('records complete mappings Normalization already holds when the task was never saved', async () => {
+    const client = new MockApiClient();
+    const save = vi.spyOn(client, 'saveOnboardingTask');
+    renderStep([mapping(1)], client);
+
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save.mock.calls[0]?.[0]).toBe(HSLOC_TASK);
+    expect(save.mock.calls[0]?.[1]).toEqual({mappings: [mapping(1)]});
+  });
+
+  it('sends nothing on open for a task that was saved before, or whose mappings are incomplete', async () => {
+    const saved = new MockApiClient();
+    const savedSpy = vi.spyOn(saved, 'saveOnboardingTask');
+    renderStep([mapping(1)], saved, 'v1');
+    const incomplete = new MockApiClient();
+    const incompleteSpy = vi.spyOn(incomplete, 'saveOnboardingTask');
+    renderStep([{...mapping(2), hslocCode: ''}], incomplete);
+
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(savedSpy).not.toHaveBeenCalled();
+    expect(incompleteSpy).not.toHaveBeenCalled();
   });
 
   it('shows the saved mappings with a labelled field per cell', () => {
@@ -154,13 +177,22 @@ describe('HslocStep', () => {
     expect(screen.queryByRole('textbox', {name: 'Your (local) Code, mapping 1'})).toBeNull();
   });
 
-  it('on Next with no mappings, says one is needed and stays', async () => {
+  it('on Next with no mappings, moves on to Map Encounter Codes with the task left unfinished', async () => {
     const user = userEvent.setup();
     renderStep([]);
 
     await user.click(screen.getByRole('button', {name: 'Next: Map Encounter Codes'}));
 
-    expect(await screen.findByText('Add at least one mapping to continue to Map Encounter Codes.')).toBeTruthy();
+    await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.ENCOUNTER}}));
+  });
+
+  it('with no mappings, Show me says one is needed to complete the task', async () => {
+    const user = userEvent.setup();
+    renderStep([]);
+
+    await user.click(screen.getByRole('button', {name: 'Show me'}));
+
+    expect(await screen.findByText('Add at least one mapping to complete this task.')).toBeTruthy();
     expect(stub.navigate).not.toHaveBeenCalled();
   });
 

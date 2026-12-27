@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {HslocTaskRow, OnboardingTaskDetail, OnboardingTaskState} from '../../../api/contracts';
 import {Alert, Button, Chip, DataTable, Link, PageHeader, Section, TextField, Tooltip, type DataTableRow} from '../../../fields';
@@ -12,14 +12,15 @@ import {
   CHIP_TONE,
   HSLOC_TASK,
   ICON_NAME,
-  LINK_VARIANT
+  LINK_VARIANT,
+  WORKSHEET_DOWNLOAD
 } from '../../../shared/appConstants';
 import {usePagerLabels} from '../../../shared/usePagerLabels';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved, TASK_STATUS_CHIP} from '../../tasks/constants';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
-import {rowField} from '../../tasks/taskCheck';
+import {isCheckComplete, rowField} from '../../tasks/taskCheck';
 import {useTaskForm} from '../../tasks/useTaskForm';
 import {firstIssueRow, useMappingTable} from '../../tasks/useMappingTable';
 import {useNotifications} from '../../../notifications/NotificationProvider';
@@ -58,14 +59,13 @@ function isBlank(row: HslocTaskRow): boolean {
 
 export interface HslocStepProps {
   facilityId: string;
-  onDownloadWorksheet?: () => void;
   onUploadWorksheet?: () => void;
   task: OnboardingTaskDetail<typeof HSLOC_TASK>;
   onSaved: (tasks: OnboardingTaskState[]) => void;
   onMoreInHelp?: () => void;
 }
 
-export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWorksheet, onUploadWorksheet}: HslocStepProps) {
+export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onUploadWorksheet}: HslocStepProps) {
   const {t} = useTranslation(['onboarding', 'common']);
   const {navigate} = useRouter();
   const [referenceOpen, setReferenceOpen] = useState(false);
@@ -94,6 +94,16 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
   });
   const status = form.autosave.status.kind;
   useLeaveGuard(form.leave, isUnsaved(status));
+
+  const recordedLinkValues = useRef(false);
+  const linkValuesComplete = task.rowVersion === null && isCheckComplete(form.check);
+  useEffect(() => {
+    if (recordedLinkValues.current || !linkValuesComplete) {
+      return;
+    }
+    recordedLinkValues.current = true;
+    void form.autosave.saveNow({force: true});
+  }, [linkValuesComplete, form.autosave.saveNow]);
 
   const mappings = useMemo(() => form.values.mappings ?? [], [form.values.mappings]);
   const mappingsError = form.error(HSLOC_MAPPINGS);
@@ -221,7 +231,7 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
     {
       onPrevious: () => void goTo(ROUTE_ID.SERVER),
       onNext: () => {
-        const issueRow = firstIssueRow(HSLOC_MAPPINGS, form.check);
+        const issueRow = mappings.length > 0 ? firstIssueRow(HSLOC_MAPPINGS, form.check) : undefined;
         if (issueRow === undefined) {
           void goTo(ROUTE_ID.ENCOUNTER);
           return;
@@ -247,7 +257,7 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
           })}
           description={t('mapLocationCodes.lead')}
           status={{...statusChip, label: t(statusLabelKey)}}
-          worksheetActions={<TaskWorksheetActions onDownload={onDownloadWorksheet} onUpload={onUploadWorksheet} />}
+          worksheetActions={<TaskWorksheetActions worksheet={WORKSHEET_DOWNLOAD.HSLOC} onUpload={onUploadWorksheet} />}
           experts={<Chip tone={CHIP_TONE.EXPERT} icon={ICON_NAME.EXPERT_MAPPING} label={t('help.expertsView.mapping.name')} />}
           finish={{
             label: t('tasks.finish.label'),

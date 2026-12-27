@@ -52,6 +52,16 @@ public sealed class OnboardingTaskStore
             .AsNoTracking()
             .AnyAsync(f => f.FacilityId == facilityId && f.Vendor != null, cancellationToken);
 
+    public Task<EhrVendor?> GetVendorAsync(CancellationToken cancellationToken = default)
+    {
+        var facilityId = _userContext.RequireFacilityId();
+        return _dbContext.Facilities
+            .AsNoTracking()
+            .Where(f => f.FacilityId == facilityId)
+            .Select(f => f.Vendor)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
     // Tracked, inside the write lock.
     public async Task<(NhsnFacility Facility, List<OnboardingTask> Rows)> LoadFacilityForWriteAsync(
         string facilityId,

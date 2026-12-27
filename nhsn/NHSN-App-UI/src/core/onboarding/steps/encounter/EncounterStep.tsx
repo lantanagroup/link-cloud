@@ -1,6 +1,5 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {useApiClient} from '../../../api/ApiClientContext';
 import type {EncounterTaskValues, OnboardingTaskState} from '../../../api/contracts';
 import {Alert, Button, Chip, Link, PageHeader} from '../../../fields';
 import {useNotifications} from '../../../notifications/NotificationProvider';
@@ -15,13 +14,14 @@ import {
   ENCOUNTER_TASK,
   ICON_NAME,
   LINK_VARIANT,
+  WORKSHEET_DOWNLOAD,
   TASK_COMPLETE,
   TASK_KEY
 } from '../../../shared/appConstants';
-import {saveBlob} from '../../../shared/saveBlob';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
 import {EditingBanner} from '../../tasks/EditingBanner';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
+import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
 import {isCheckComplete} from '../../tasks/taskCheck';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {useTaskForm} from '../../tasks/useTaskForm';
@@ -31,7 +31,6 @@ import {
   ADD_SYSTEM_NOTE_ID,
   ENCOUNTER_DEPENDENTS,
   ENCOUNTER_FIELD,
-  ENCOUNTER_WORKSHEET_FILE,
   encounterErrorMessage
 } from './encounter.constants';
 import {EncounterCodeDialog} from './EncounterCodeDialog';
@@ -43,8 +42,7 @@ import './EncounterStep.css';
 export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}: EncounterStepProps) {
   const {t} = useTranslation(['onboarding', 'common']);
   const {navigate} = useRouter();
-  const client = useApiClient();
-  const {notifySuccess, notifyError, dismissActions} = useNotifications();
+  const {notifySuccess, dismissActions} = useNotifications();
   const [expertsOpen, setExpertsOpen] = useState(false);
   const [referenceOpen, setReferenceOpen] = useState(false);
   const [taskStatus, setTaskStatus] = useState(task.status);
@@ -114,21 +112,6 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
     });
   };
 
-  const downloading = useRef(false);
-  const downloadWorksheet = async () => {
-    if (downloading.current) {
-      return;
-    }
-    downloading.current = true;
-    try {
-      saveBlob(await client.getEncounterWorksheet(), ENCOUNTER_WORKSHEET_FILE);
-    } catch {
-      notifyError(t('mapEncounterCodes.worksheet.downloadFailed'));
-    } finally {
-      downloading.current = false;
-    }
-  };
-
   const goTo = async (id: RouteId) => {
     if (await form.leave()) {
       void navigate({to: {id}});
@@ -169,26 +152,7 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
           overline={taskOverline(t, TASK_KEY.ENCOUNTER)}
           status={{...chip, label: t(labelKey, {count: errorCount})}}
           description={t('mapEncounterCodes.lead')}
-          worksheetActions={
-            <>
-              <Button
-                label={t('tasks.page.downloadWorksheet')}
-                variant={BUTTON_VARIANT.TERTIARY}
-                size={BUTTON_SIZE.SM}
-                iconLeft={ICON_NAME.DOWNLOAD}
-                iconRight={null}
-                onClick={() => void downloadWorksheet()}
-              />
-              <Button
-                label={t('tasks.page.uploadWorksheet')}
-                variant={BUTTON_VARIANT.TERTIARY}
-                size={BUTTON_SIZE.SM}
-                iconLeft={ICON_NAME.UPLOAD}
-                iconRight={null}
-                onClick={() => undefined}
-              />
-            </>
-          }
+          worksheetActions={<TaskWorksheetActions worksheet={WORKSHEET_DOWNLOAD.ENCOUNTER} />}
           experts={<Chip tone={CHIP_TONE.EXPERT} icon={ICON_NAME.EXPERT_MAPPING} label={t('tasks.experts.mapping.name')} />}
           finish={{
             label: t('tasks.finish.label'),

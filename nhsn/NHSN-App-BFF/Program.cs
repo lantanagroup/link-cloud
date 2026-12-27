@@ -204,7 +204,8 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddScoped<ILocalizationResourceService, LocalizationResourceService>();
     builder.Services.Configure<LocalizationSettings>(builder.Configuration.GetSection(LocalizationSettings.SectionName));
     builder.Services.AddScoped<IManualUploadTemplateService, ManualUploadTemplateService>();
-    builder.Services.AddScoped<IPackageZipDownloadService, PackageZipDownloadService>();
+    builder.Services.AddScoped<IWorksheetDownloadService, WorksheetDownloadService>();
+    builder.Services.AddScoped<IWorksheetHslocCodesService, WorksheetHslocCodesService>();
     builder.Services.AddScoped<IQueryPlanTemplateProvider, QueryPlanTemplateProvider>();
     builder.Services.AddScoped<IFacilityProvisioningService, FacilityProvisioningService>();
     builder.Services.AddScoped<IDocumentProvider, DocumentProvider>();

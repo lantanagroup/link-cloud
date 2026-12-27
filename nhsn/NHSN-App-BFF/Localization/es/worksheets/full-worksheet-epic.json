@@ -1,0 +1,68 @@
+{
+  "sheets": {
+    "server_info": {
+      "A1": "Información del servidor FHIR",
+      "B1": "Valores",
+      "C1": "Obligatorio",
+      "D1": "Descripción",
+      "C2": "Sí",
+      "D2": "La URL base de FHIR que se usa para acceder a los recursos FHIR de su centro. Ejemplo: https://FHIR-HOSTNAME/fhir",
+      "C3": "Sí",
+      "D3": "NHSNLink puede consultar recursos de forma simultánea para los pacientes informados. Este ajuste limita cuántas solicitudes se ejecutarán simultáneamente contra el servidor FHIR de su centro. Un valor vacío establecerá el valor en 1.",
+      "C4": "No",
+      "D4": "Si NHSNLink tiene un problema al consultar el servidor FHIR de su centro, puede reintentar las solicitudes. Este ajuste determina la cantidad máxima de reintentos que NHSNLink puede hacer para una solicitud de recurso FHIR. El valor debe estar entre 0 y 10.",
+      "C5": "Sí - si se establece la adquisición máxima",
+      "D5": "Este ajuste especifica una ventana de tiempo en la que NHSNLink puede empezar a consultar el servidor FHIR de su centro para obtener recursos de pacientes.",
+      "C6": "Sí - si se establece la adquisición mínima",
+      "D6": "Este ajuste especifica una ventana de tiempo en la que NHSNLink deja de consultar el servidor FHIR de su centro para obtener recursos de pacientes.",
+      "C7": "No - pero la suma de días/horas/minutos debe ser > 0",
+      "D7": "Se puede aplicar un tiempo de espera a cada paciente informado para garantizar que los datos relacionados con la visita se hayan estabilizado antes de obtenerlos del servidor FHIR del centro. Por ejemplo, aplicar una espera puede garantizar que haya pasado suficiente tiempo para que se finalicen los resultados de laboratorio, se completen las órdenes de medicamentos, etc. Todos los informes programados esperarán hasta que se contabilice cada paciente del censo, incluso si la espera aplicada supera un período de informe (mensual, diario, etc.)",
+      "C8": "No - pero la suma de días/horas/minutos debe ser > 0",
+      "D8": "Se puede aplicar un tiempo de espera a cada paciente informado para garantizar que los datos relacionados con la visita se hayan estabilizado antes de obtenerlos del servidor FHIR del centro. Por ejemplo, aplicar una espera puede garantizar que haya pasado suficiente tiempo para que se finalicen los resultados de laboratorio, se completen las órdenes de medicamentos, etc. Todos los informes programados esperarán hasta que se contabilice cada paciente del censo, incluso si la espera aplicada supera un período de informe (mensual, diario, etc.)",
+      "C9": "No - pero la suma de días/horas/minutos debe ser > 0",
+      "D9": "Se puede aplicar un tiempo de espera a cada paciente informado para garantizar que los datos relacionados con la visita se hayan estabilizado antes de obtenerlos del servidor FHIR del centro. Por ejemplo, aplicar una espera puede garantizar que haya pasado suficiente tiempo para que se finalicen los resultados de laboratorio, se completen las órdenes de medicamentos, etc. Todos los informes programados esperarán hasta que se contabilice cada paciente del censo, incluso si la espera aplicada supera un período de informe (mensual, diario, etc.)"
+    },
+    "POI": {
+      "A1": "Paciente de interés (POI) — ID de listas FHIR y frecuencia del censo",
+      "B1": "Valores",
+      "C1": "Obligatorio",
+      "D1": "Descripción",
+      "C2": "Sí",
+      "C3": "Sí",
+      "C4": "Sí",
+      "C5": "Sí",
+      "C6": "Sí",
+      "C7": "Sí",
+      "C8": "Sí - si no se indican los minutos",
+      "D8": "Este ajuste determina con qué frecuencia NHSNLink intentará obtener los resultados más recientes del censo.",
+      "C9": "Sí - si no se indican las horas; debe ser ≥5 min si las horas están en blanco",
+      "D9": "Este ajuste determina con qué frecuencia NHSNLink intentará obtener los resultados más recientes del censo."
+    },
+    "HSLOC": {
+      "A1": "Mapeo de códigos de ubicación HSLOC - (Asigna cada código de ubicación de su centro a su código HSLOC (ubicación de servicios de atención médica) estándar).",
+      "A3": "Su código (local)",
+      "B3": "Sistema de Location.identifier",
+      "C3": "Valor de Location.identifier",
+      "D3": "Código HSLOC",
+      "F3": "Obligatorio",
+      "F4": "Sí — se requiere al menos un mapeo completo"
+    },
+    "_hslocCodes": {
+      "A1": "Códigos",
+      "B1": "Ubicación",
+      "C1": "Etiqueta_CDC"
+    },
+    "encounter_mappings": {
+      "A1": "Mapeo de códigos de tipo de encuentro - (Asigna sus códigos locales de Encounter.type a su sistema de códigos de referencia y código estándar).",
+      "A3": "Sistema de códigos de Encounter.type",
+      "B3": "Código local de Encounter.type",
+      "C3": "Sistema de códigos de referencia",
+      "D3": "Código de referencia"
+    },
+    "facility_identity": {
+      "A1": "Identidad del centro",
+      "A2": "A. Método de resolución - (El método que se usa para determinar qué recursos Location de FHIR pertenecen al centro que informa).",
+      "A3": "Identidad del centro — Método de resolución"
+    }
+  }
+}

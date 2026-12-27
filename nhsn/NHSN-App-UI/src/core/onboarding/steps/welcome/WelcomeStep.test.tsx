@@ -14,7 +14,7 @@ import {WelcomeStep} from './WelcomeStep';
 
 const stub = vi.hoisted(() => ({navigate: vi.fn()}));
 
-vi.mock('../../../routing/RouterProvider', () => ({useRouter: () => ({navigate: stub.navigate})}));
+vi.mock('../../../routing/RouterProvider', () => ({useRouter: () => ({route: {id: 'welcome'}, navigate: stub.navigate})}));
 
 /** The Welcome step opens the shared Help panel, which reads tasks and downloads through the API client. */
 function renderWelcome() {

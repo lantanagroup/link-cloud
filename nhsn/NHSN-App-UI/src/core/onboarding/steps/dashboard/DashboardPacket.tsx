@@ -1,10 +1,9 @@
-import {useId, useState} from 'react';
+import {useId} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../../api/ApiClientContext';
 import {Band, Button} from '../../../fields';
-import {useNotifications} from '../../../notifications/NotificationProvider';
-import {BUTTON_KIND, FHIR_PACKET_FILE, ICON_NAME, BUTTON_SIZE, BUTTON_VARIANT} from '../../../shared/appConstants';
-import {saveBlob} from '../../../shared/saveBlob';
+import {BUTTON_KIND, ICON_NAME, BUTTON_SIZE, BUTTON_VARIANT, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
+import {useFileDownload} from '../../../shared/useFileDownload';
 
 export interface DashboardPacketProps {
   /** Explains how the worksheets are shared and uploaded. */
@@ -17,23 +16,11 @@ export interface DashboardPacketProps {
  * onboarding packet; Instructions and Upload wait for their Phase 2 endpoints and say so.
  */
 export function DashboardPacket({onLearnMore, locked = false}: DashboardPacketProps) {
-  const {t} = useTranslation('onboarding');
+  const {t, i18n} = useTranslation('onboarding');
   const api = useApiClient();
-  const {notifyError} = useNotifications();
+  const {downloading, download} = useFileDownload();
   const unavailableId = useId();
   const lockedId = useId();
-  const [downloading, setDownloading] = useState(false);
-
-  const download = async () => {
-    setDownloading(true);
-    try {
-      saveBlob(await api.exportDraft(), FHIR_PACKET_FILE);
-    } catch {
-      notifyError(t('dashboard.packet.downloadFailed'));
-    } finally {
-      setDownloading(false);
-    }
-  };
 
   return (
     <Band
@@ -51,7 +38,13 @@ export function DashboardPacket({onLearnMore, locked = false}: DashboardPacketPr
             label={t('dashboard.packet.download')}
             disabled={downloading || locked}
             ariaDescribedBy={locked ? lockedId : undefined}
-            onClick={() => void download()}
+            onClick={() =>
+              void download(
+                () => api.getWorksheet(WORKSHEET_DOWNLOAD.FULL.id, i18n.language),
+                t(WORKSHEET_DOWNLOAD.FULL.fileNameKey),
+                t('dashboard.packet.downloadFailed')
+              )
+            }
           />
           <Button
             variant={BUTTON_VARIANT.TERTIARY}
