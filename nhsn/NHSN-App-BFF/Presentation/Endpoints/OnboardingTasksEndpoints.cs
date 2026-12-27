@@ -1,6 +1,8 @@
 using System.Text.Json;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Onboarding.Tasks;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Errors;
@@ -153,6 +155,42 @@ public class OnboardingTasksEndpoints : IApi
                 "configured; they stay inert until enrollment arms Census), reads every list, and records " +
                 "whether all six were found for these ids. A list that can't be read is a 200 with " +
                 "allListsFound=false and failedListKey. Clears any earlier review answer.");
+
+        group.MapPost("/poi/sftp-validation", async (
+                SftpCredentialsRequest credentials,
+                HttpRequest request,
+                IOnboardingTaskService service,
+                CancellationToken cancellationToken) =>
+            {
+                var errors = new Dictionary<string, string[]>();
+                var ifMatch = ReadIfMatch(request, errors);
+                if (!FieldValidationRules.IsValidSftpCredential(credentials.Username))
+                {
+                    errors[OnboardingTaskErrorCodes.UsernameField] = [OnboardingTaskErrorCodes.InvalidFormat];
+                }
+
+                if (!FieldValidationRules.IsValidSftpCredential(credentials.Password))
+                {
+                    errors[OnboardingTaskErrorCodes.PasswordField] = [OnboardingTaskErrorCodes.InvalidFormat];
+                }
+
+                return errors.Count > 0
+                    ? Results.ValidationProblem(errors)
+                    : Results.Ok(await service.ValidateCernerCensusAsync(credentials, ifMatch, cancellationToken));
+            })
+            .WithName("ValidateOnboardingCernerCensus")
+            .Produces<CernerCensusResponse>(StatusCodes.Status200OK)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status412PreconditionFailed)
+            .ProducesProblem(StatusCodes.Status502BadGateway)
+            .WithSummary("Validate the Cerner census files with the typed SFTP credentials.")
+            .WithDescription("Saves the SFTP location and credentials, reads the census files with them and records " +
+                "what was read. A connection that fails is a 200 with result.success=false; a file with no " +
+                "patients is listed as not readable. The credentials are never stored by the BFF or returned. " +
+                "Clears any earlier review answer.");
 
         group.MapPost("/poi/census-review", async (
                 CensusReviewRequest review,

@@ -849,6 +849,7 @@
       "taskNotStarted": "Fill in this task before running this action.",
       "connectionDetailsRequired": "Enter a valid FHIR server base URL before testing the connection.",
       "censusListsIncomplete": "Enter all six list IDs before pulling the census.",
+      "sftpLocationIncomplete": "Enter a valid SFTP host and port before validating the census files.",
       "censusPullRequired": "Pull the census and find all six lists before reviewing the results.",
       "reportRequired": "Generate a test report first.",
       "accurateReportRequired": "Mark at least one report as accurate first.",

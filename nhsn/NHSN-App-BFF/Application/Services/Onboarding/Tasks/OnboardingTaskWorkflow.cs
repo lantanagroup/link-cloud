@@ -46,6 +46,10 @@ public sealed record CensusPullEvidence
     public string? FailedListKey { get; init; }
     public required string DataHash { get; init; }
     public required DateTime PulledOn { get; init; }
+
+    public int? FileCount { get; init; }
+    public int? PatientCount { get; init; }
+    public string? UsernameHash { get; init; }
 }
 
 public sealed record CensusReviewEvidence

@@ -39,6 +39,7 @@ public class OnboardingTaskServiceCensusReviewTests
             Mock.Of<ICensusSnapshotService>(),
             Mock.Of<IReportGateway>(),
             Mock.Of<IFacilityProvisioningService>(),
+            Mock.Of<ICernerCensusValidator>(),
             NullLogger<OnboardingTaskService>.Instance);
     }
 

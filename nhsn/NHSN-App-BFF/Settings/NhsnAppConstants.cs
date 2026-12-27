@@ -190,6 +190,8 @@ public static class NhsnAppConstants
         public const char PatientNameWordSeparator = ' ';
         public const string SnapshotCacheKeyPrefix = "census-snapshot";
         public const int SnapshotLifetimeMinutes = 30;
+        public const string SftpFilesCacheKeyPrefix = "sftp-files";
+        public const int SftpFilesLifetimeMinutes = 30;
     }
 
     public static class Server

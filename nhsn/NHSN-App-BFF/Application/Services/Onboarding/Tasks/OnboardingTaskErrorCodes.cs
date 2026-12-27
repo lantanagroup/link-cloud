@@ -27,6 +27,7 @@ public static class OnboardingTaskErrorCodes
     public const string TaskNotStarted = "taskNotStarted";
     public const string ConnectionDetailsRequired = "connectionDetailsRequired";
     public const string CensusListsIncomplete = "censusListsIncomplete";
+    public const string SftpLocationIncomplete = "sftpLocationIncomplete";
     public const string CensusPullRequired = "censusPullRequired";
     public const string ReportRequired = "reportRequired";
     public const string AccurateReportRequired = "accurateReportRequired";
@@ -39,6 +40,8 @@ public static class OnboardingTaskErrorCodes
 
     public const string AnswerField = "answer";
     public const string VendorField = "vendor";
+    public const string UsernameField = "username";
+    public const string PasswordField = "password";
 
     #endregion
 }

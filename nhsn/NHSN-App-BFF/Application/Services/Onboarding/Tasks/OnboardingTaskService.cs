@@ -41,6 +41,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
     private readonly ICensusSnapshotService _censusSnapshots;
     private readonly IReportGateway _reportGateway;
     private readonly IFacilityProvisioningService _provisioningService;
+    private readonly ICernerCensusValidator _cernerCensus;
     private readonly ILogger<OnboardingTaskService> _logger;
 
     public OnboardingTaskService(
@@ -54,6 +55,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         ICensusSnapshotService censusSnapshots,
         IReportGateway reportGateway,
         IFacilityProvisioningService provisioningService,
+        ICernerCensusValidator cernerCensus,
         ILogger<OnboardingTaskService> logger)
     {
         _store = store;
@@ -66,6 +68,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         _censusSnapshots = censusSnapshots;
         _reportGateway = reportGateway;
         _provisioningService = provisioningService;
+        _cernerCensus = cernerCensus;
         _logger = logger;
     }
 
@@ -321,6 +324,59 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
             AllListsFound = allListsFound,
             FailedListKey = failedListKey,
             Lists = pull.Lists
+        };
+    }
+
+    public async Task<CernerCensusResponse> ValidateCernerCensusAsync(SftpCredentialsRequest credentials, byte[]? ifMatch, CancellationToken cancellationToken = default)
+    {
+        const OnboardingTaskKey task = OnboardingTaskKey.Poi;
+        var facilityId = _store.RequireFacilityAdmin();
+
+        await using var writeLock = await _writeLock.AcquireAsync(facilityId, cancellationToken);
+
+        var (facility, rows) = await LoadForWriteAsync(facilityId, task, cancellationToken);
+        var row = _store.RequireStartedRow(facilityId, task, rows, ifMatch);
+        var workflow = ReadWorkflow(row, facilityId, task);
+        var evaluation = await SavedValuesAsync(facilityId, row, workflow, facility.Vendor, cancellationToken);
+
+        if (evaluation.IsInvalid || evaluation.Values is not PoiTaskValues { Vendor: EhrVendor.Cerner, SftpHost: not null, SftpPort: not null } values)
+        {
+            throw new OnboardingTaskStateException(facilityId, task, OnboardingTaskErrorCodes.SftpLocationIncomplete,
+                OnboardingTaskStateDetails.SftpLocationIncomplete);
+        }
+
+        var outcome = await _cernerCensus.ValidateAsync(facilityId, values, credentials, cancellationToken);
+
+        var now = DateTime.UtcNow;
+        workflow = workflow with
+        {
+            CensusPull = new CensusPullEvidence
+            {
+                AllListsFound = outcome.AllFilesRead,
+                DataHash = evaluation.DataHash,
+                PulledOn = now,
+                FileCount = outcome.Files.Count,
+                PatientCount = outcome.Files.Sum(file => file.PatientCount),
+                UsernameHash = outcome.UsernameHash
+            },
+            CensusReview = null
+        };
+        _store.StageWorkflow(row, workflow, now);
+
+        await _store.SaveChangesAsync(facilityId, task, cancellationToken);
+        await writeLock.CommitAsync(cancellationToken);
+
+        _logger.LogInformation("Cerner census validation for facility {FacilityId}: Success={Success}, AllFilesRead={AllFilesRead}.",
+            facilityId, outcome.Result.Success, outcome.AllFilesRead);
+
+        var saved = Saved(row, rows, facility);
+        return new CernerCensusResponse
+        {
+            RowVersion = saved.RowVersion,
+            Tasks = saved.Tasks,
+            Result = outcome.Result,
+            AllFilesRead = outcome.AllFilesRead,
+            Files = outcome.Files
         };
     }
 

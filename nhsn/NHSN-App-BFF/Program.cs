@@ -195,7 +195,9 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddScoped<IOnboardingTaskHandler, ServerTaskHandler>();
     builder.Services.AddScoped<IOnboardingTaskHandler, HslocTaskHandler>();
     builder.Services.AddScoped<IOnboardingTaskHandler, EncounterTaskHandler>();
-    builder.Services.AddScoped<IOnboardingTaskHandler, PoiTaskHandler>();
+    builder.Services.AddScoped<PoiTaskHandler>();
+    builder.Services.AddScoped<IOnboardingTaskHandler>(sp => sp.GetRequiredService<PoiTaskHandler>());
+    builder.Services.AddScoped<ICernerCensusValidator, CernerCensusValidator>();
     builder.Services.AddScoped<IOnboardingTaskHandler, IdentityTaskHandler>();
     builder.Services.AddScoped<IOnboardingTaskHandler, MrnTaskHandler>();
     builder.Services.AddScoped<OnboardingTaskStore>();

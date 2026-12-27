@@ -3,21 +3,20 @@ using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
+using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.PatientsOfInterest;
 
 public sealed class PatientsOfInterestService : IPatientsOfInterestService
 {
-    private static readonly TimeSpan SftpFilesCacheDuration = TimeSpan.FromMinutes(30);
-
     private readonly ISftpFileGateway _sftpFileGateway;
     private readonly ISftpConfigurationGateway _sftpConfigurationGateway;
     private readonly IPatientListGateway _patientListGateway;
     private readonly ICensusSnapshotService _censusSnapshots;
     private readonly IAcknowledgementService _acknowledgementService;
     private readonly INhsnUserContext _userContext;
-    private readonly IMemoryCache _cache;
+    private readonly FacilityMemoryCache<IReadOnlyList<SftpFile>> _sftpFiles;
 
     public PatientsOfInterestService(
         ISftpFileGateway sftpFileGateway,
@@ -34,7 +33,8 @@ public sealed class PatientsOfInterestService : IPatientsOfInterestService
         _censusSnapshots = censusSnapshots;
         _acknowledgementService = acknowledgementService;
         _userContext = userContext;
-        _cache = cache;
+        _sftpFiles = new FacilityMemoryCache<IReadOnlyList<SftpFile>>(
+            cache, NhsnAppConstants.Poi.SftpFilesCacheKeyPrefix, NhsnAppConstants.Poi.SftpFilesLifetimeMinutes);
     }
 
     // Data Acquisition's connection test runs against the facility's saved configuration and
@@ -69,7 +69,7 @@ public sealed class PatientsOfInterestService : IPatientsOfInterestService
 
         if (result.Success)
         {
-            _cache.Set(SftpFilesCacheKey(facilityId), files, SftpFilesCacheDuration);
+            _sftpFiles.Set(facilityId, files);
         }
 
         return result;
@@ -78,9 +78,8 @@ public sealed class PatientsOfInterestService : IPatientsOfInterestService
     public Task<IReadOnlyList<SftpFile>> GetSftpFilesAsync(CancellationToken cancellationToken = default)
     {
         var facilityId = _userContext.RequireFacilityId();
-        var files = _cache.Get<IReadOnlyList<SftpFile>>(SftpFilesCacheKey(facilityId)) ?? [];
 
-        return Task.FromResult(files);
+        return Task.FromResult(_sftpFiles.Get(facilityId) ?? []);
     }
 
     public async Task<CensusListResult> QueryPatientListAsync(string listKey, CancellationToken cancellationToken = default) =>
@@ -106,6 +105,4 @@ public sealed class PatientsOfInterestService : IPatientsOfInterestService
             request.StatementKey,
             _userContext.ExternalUserId,
             cancellationToken);
-
-    private static string SftpFilesCacheKey(string facilityId) => $"sftp-files:{facilityId}";
 }

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Onboarding.Tasks;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
@@ -43,6 +44,12 @@ public interface IOnboardingTaskService
     /// fan-out arms Census.
     /// </remarks>
     Task<CensusPullResponse> PullCensusAsync(byte[]? ifMatch, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Cerner: saves the SFTP location and the typed credentials, reads the census files with them and
+    /// records what was read. The credentials are never stored by the BFF.
+    /// </summary>
+    Task<CernerCensusResponse> ValidateCernerCensusAsync(SftpCredentialsRequest credentials, byte[]? ifMatch, CancellationToken cancellationToken = default);
 
     /// <summary>Records the reviewer's answer to the latest census pull.</summary>
     Task<TaskSaved> ReviewCensusAsync(CensusReviewAnswer answer, byte[]? ifMatch, CancellationToken cancellationToken = default);
