@@ -147,6 +147,7 @@ export interface CensusPatient {
   name?: string;
   lastName?: string;
   firstName?: string;
+  admitDate?: string;
 }
 
 export interface CensusListResult {
@@ -525,6 +526,8 @@ export interface ConnectionTestSummary {
 export interface CensusPullSummary {
   allListsFound: boolean;
   failedListKey?: CensusListKey;
+  fileCount?: number;
+  patientCount?: number;
   pulledOn: string;
   isCurrent: boolean;
 }
@@ -641,6 +644,19 @@ export interface CensusListSummary {
   listKey: CensusListKey;
   found: boolean;
   patientCount?: number;
+}
+
+export interface CernerCensusFile {
+  fileName: string;
+  readable: boolean;
+  patientCount: number;
+  patients: CensusPatient[];
+}
+
+export interface CernerCensusResponse extends TaskSaved {
+  result: ConnectionResult;
+  allFilesRead: boolean;
+  files: CernerCensusFile[];
 }
 
 export interface CensusPullResponse extends TaskSaved {

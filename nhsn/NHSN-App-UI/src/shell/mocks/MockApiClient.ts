@@ -10,7 +10,7 @@ import {isValidFhirServerUrl} from '../../core/onboarding/tasks/rules';
 import {connectionKey} from '../../core/onboarding/steps/server/connection';
 import {HTTP_STATUS, HttpError} from '../../core/api/http';
 import {mockFacilityStatus} from './facilityTask';
-import {mockCensusPull, mockListPatientCount, mockPoiEvidence, mockPoiStatus, type MockCensusPull, type MockCensusReview} from './poiTask';
+import {mockCensusPull, mockCernerValidation, mockListPatientCount, mockPoiEvidence, mockPoiStatus, type MockCensusPull, type MockCensusReview} from './poiTask';
 import {mockServerEvidence, mockServerStatus, type MockConnectionTest} from './serverTask';
 
 const DRAFT_KEY_PREFIX = 'nhsn-app-ui.mockDraft.';
@@ -236,11 +236,19 @@ export class MockApiClient implements ApiClient {
     return {...saved, allListsFound: pull.allListsFound, failedListKey: pull.failedListKey, lists};
   }
 
-  async reviewCensus(answer: C.CensusReviewAnswer, rowVersion: string | null): Promise<C.TaskSaved> {
+  async validateCernerCensus(credentials: C.SftpCredentials, rowVersion: string | null): Promise<C.CernerCensusResponse> {
+    await tick();
+    const row = this.requireVersion('Poi', rowVersion);
+    const {pull, response} = await mockCernerValidation((row?.values ?? {}) as C.PoiTaskValues, credentials.username);
+    const saved = this.writeTaskRow('Poi', {...bumped(row), censusPull: pull, censusReview: undefined, status: TASK_IN_PROGRESS});
+    return {...saved, ...response};
+  }
+
+  async reviewCensus(answer: C.CensusReviewAnswer, rowVersion: string | null, usernameHash?: string): Promise<C.TaskSaved> {
     await tick();
     const row = this.requireVersion('Poi', rowVersion);
     const values = (row?.values ?? {}) as C.PoiTaskValues;
-    if (!row?.censusPull?.allListsFound) {
+    if (!row?.censusPull?.allListsFound || (row.censusPull.usernameHash && row.censusPull.usernameHash !== usernameHash)) {
       throw new HttpError(HTTP_STATUS.conflict, '/onboarding/tasks/poi/census-review');
     }
     const censusReview: MockCensusReview = {answer, reviewedOn: new Date().toISOString(), valuesKey: row.censusPull.valuesKey};

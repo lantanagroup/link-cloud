@@ -25,7 +25,8 @@ export class TestAuthApiClient implements ApiClient {
     this.inner.saveOnboardingTask(task, values, rowVersion, options);
   testServerConnection: ApiClient['testServerConnection'] = (rowVersion, signal) => this.inner.testServerConnection(rowVersion, signal);
   pullCensus: ApiClient['pullCensus'] = rowVersion => this.inner.pullCensus(rowVersion);
-  reviewCensus: ApiClient['reviewCensus'] = (answer, rowVersion) => this.inner.reviewCensus(answer, rowVersion);
+  validateCernerCensus: ApiClient['validateCernerCensus'] = (credentials, rowVersion) => this.inner.validateCernerCensus(credentials, rowVersion);
+  reviewCensus: ApiClient['reviewCensus'] = (answer, rowVersion, usernameHash) => this.inner.reviewCensus(answer, rowVersion, usernameHash);
   completeOnboardingTask: ApiClient['completeOnboardingTask'] = task => this.inner.completeOnboardingTask(task);
   selectVendor: ApiClient['selectVendor'] = vendor => this.inner.selectVendor(vendor);
   renameFacility: ApiClient['renameFacility'] = async facilityName => {

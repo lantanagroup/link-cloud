@@ -1,7 +1,7 @@
-import type {CensusListKey, CensusPullResponse, OnboardingTaskDetail, PoiTaskValues} from '../../../api/contracts';
+import type {CensusListKey, CensusPullResponse, CernerCensusFile, CernerCensusResponse, OnboardingTaskDetail, PoiTaskValues} from '../../../api/contracts';
 import {CENSUS_LIST_KEYS} from '../../../shared/censusConstants';
 import {censusFrequencyMinutes} from '../../tasks/rules';
-import {POI_TASK, STALE_PULL_KEY} from './constants';
+import {CERNER_VENDOR, POI_TASK, REMOVE_FILES_DEFAULT, ROOT_DIRECTORY, STALE_PULL_KEY} from './constants';
 
 export interface PullOutcome {
   valuesKey: string;
@@ -10,10 +10,24 @@ export interface PullOutcome {
   failedListKey?: CensusListKey;
   counts?: Partial<Record<CensusListKey, number>>;
   requestFailed?: boolean;
+  files?: CernerCensusFile[];
+  fileCount?: number;
+  patientCount?: number;
+  connectionFailed?: boolean;
+  usernameHash?: string;
 }
 
-/** The pull depends on the six ids in slot order and the frequency in minutes, as in the BFF. */
+/** The pull depends on the six ids in slot order and the frequency in minutes, or for Cerner the SFTP location and the frequency, as in the BFF. */
 export function pullKey(values: PoiTaskValues): string {
+  if (values.vendor === CERNER_VENDOR) {
+    return JSON.stringify([
+      (values.sftpHost ?? '').trim().toLowerCase(),
+      values.sftpPort ?? null,
+      (values.sftpRemoteDirectory ?? '').trim() || ROOT_DIRECTORY,
+      values.removeFilesAfterProcessing ?? REMOVE_FILES_DEFAULT,
+      censusFrequencyMinutes(values.acquisitionFrequency ?? '')
+    ]);
+  }
   const ids = CENSUS_LIST_KEYS.map(key => (values.patientListIds?.[key] ?? '').trim());
   return JSON.stringify([ids, censusFrequencyMinutes(values.acquisitionFrequency ?? '')]);
 }
@@ -27,7 +41,22 @@ export function initialPullOutcome(task: OnboardingTaskDetail<typeof POI_TASK>):
     valuesKey: pull.isCurrent ? pullKey(task.values) : STALE_PULL_KEY,
     pulledOn: pull.pulledOn,
     allListsFound: pull.allListsFound,
-    failedListKey: pull.failedListKey
+    failedListKey: pull.failedListKey,
+    fileCount: pull.fileCount,
+    patientCount: pull.patientCount
+  };
+}
+
+export function outcomeFromCernerResponse(response: CernerCensusResponse, valuesKey: string, pulledOn: string, usernameHash: string): PullOutcome {
+  return {
+    valuesKey,
+    pulledOn,
+    allListsFound: response.allFilesRead,
+    connectionFailed: !response.result.success,
+    files: response.files,
+    fileCount: response.files.length,
+    patientCount: response.files.reduce((sum, file) => sum + file.patientCount, 0),
+    usernameHash
   };
 }
 

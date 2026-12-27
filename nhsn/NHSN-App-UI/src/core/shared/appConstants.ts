@@ -330,6 +330,7 @@ export const TEXT_FIELD_TYPE = {
   DATE: 'date',
   TIME: 'time',
   SEARCH: 'search',
+  PASSWORD: 'password',
   MULTILINE: 'multiline'
 } as const;
 

@@ -42,6 +42,14 @@ export const SFTP_DEFAULT_PORT = '22';
 
 export const REMOVE_FILES_DEFAULT = true;
 
+export const ROOT_DIRECTORY = '/';
+
+export const CERNER_PREVIEW_PAGE_SIZE = 10;
+
+export const CERNER_PREVIEW_COLUMN = {ID: 'id', LAST_NAME: 'lastName', FIRST_NAME: 'firstName', ADMIT_DATE: 'admitDate'} as const;
+
+export const CERNER_FILE_COLUMN = {NAME: 'fileName', PATIENTS: 'patientCount', STATUS: 'status', PREVIEW: 'preview'} as const;
+
 export const CERNER_INSTRUCTIONS_FILE = 'Cerner_Census_Instructions.pdf';
 
 const DIGITS_ONLY = /^\d+$/;

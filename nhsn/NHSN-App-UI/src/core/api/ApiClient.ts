@@ -6,6 +6,7 @@ import type {
   AvailableMeasure,
   CensusPullResponse,
   CensusReviewAnswer,
+  CernerCensusResponse,
   ConnectionTestResponse,
   EhrVendor,
   OnboardingTaskDetail,
@@ -84,7 +85,8 @@ export interface ApiClient {
   /** Pulls the census for the saved list ids. A list that can't be read resolves with `allListsFound` false. */
   pullCensus(rowVersion: string | null): Promise<CensusPullResponse>;
   /** The census accuracy sign-off, kept on the Poi task. A vendor change clears it (VENDOR_CHANGE_QUERY_KEYS). */
-  reviewCensus(answer: CensusReviewAnswer, rowVersion: string | null): Promise<TaskSaved>;
+  validateCernerCensus(credentials: SftpCredentials, rowVersion: string | null): Promise<CernerCensusResponse>;
+  reviewCensus(answer: CensusReviewAnswer, rowVersion: string | null, usernameHash?: string): Promise<TaskSaved>;
   /** Test FHIR Reports after Generate Report succeeds; FHIR Report Status on Next. */
   completeOnboardingTask(task: ActionCompletedTaskKey): Promise<TaskSaved>;
   /**
