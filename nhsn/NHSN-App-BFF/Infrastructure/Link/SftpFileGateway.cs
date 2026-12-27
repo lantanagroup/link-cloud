@@ -1,7 +1,9 @@
-﻿using System.Text.Json;
+﻿using System.IO.Enumeration;
+using System.Text.Json;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Infrastructure;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link.Mappers;
+using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 using LantanaGroup.Link.Sdk.Clients;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
 
@@ -88,6 +90,7 @@ internal sealed class SftpFileGateway : ISftpFileGateway
         // the time of this call.
         var queriedAt = DateTimeOffset.UtcNow;
         var files = (result.Files ?? [])
+            .Where(file => FileSystemName.MatchesSimpleExpression(NhsnAppConstants.Poi.CensusFileNamePattern, file.FileName))
             .Select(file =>
             {
                 var patients = file.Patients

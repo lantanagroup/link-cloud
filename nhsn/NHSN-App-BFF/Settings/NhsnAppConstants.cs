@@ -192,6 +192,7 @@ public static class NhsnAppConstants
         public const int SnapshotLifetimeMinutes = 30;
         public const string SftpFilesCacheKeyPrefix = "sftp-files";
         public const int SftpFilesLifetimeMinutes = 30;
+        public const string CensusFileNamePattern = "lantana_census_extract_*.dat";
     }
 
     public static class Server
