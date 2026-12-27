@@ -51,6 +51,8 @@ export class TestAuthApiClient implements ApiClient {
   getPatientListPage: ApiClient['getPatientListPage'] = (k, p) => this.inner.getPatientListPage(k, p);
   exportPatientList: ApiClient['exportPatientList'] = (k, language) => this.inner.exportPatientList(k, language);
   exportAllPatientLists: ApiClient['exportAllPatientLists'] = language => this.inner.exportAllPatientLists(language);
+  exportSftpFile: ApiClient['exportSftpFile'] = (fileName, language) => this.inner.exportSftpFile(fileName, language);
+  exportAllSftpFiles: ApiClient['exportAllSftpFiles'] = language => this.inner.exportAllSftpFiles(language);
   listSftpFiles = () => this.inner.listSftpFiles();
   testSftpConnection: ApiClient['testSftpConnection'] = c => this.inner.testSftpConnection(c);
   saveSftpCredentials: ApiClient['saveSftpCredentials'] = c => this.inner.saveSftpCredentials(c);

@@ -12,9 +12,15 @@ export interface CensusDownloadButtonProps {
   /** One list as a CSV; leave out for all six lists as a zip. */
   listKey?: CensusListKey;
   size?: ButtonSize;
+  /** Cerner: the files of the last validation instead of the six lists. One file as a CSV when `fileName` is given, otherwise all as a zip. */
+  cerner?: boolean;
+  fileName?: string;
 }
 
-export function CensusDownloadButton({listKey, size = BUTTON_SIZE.MD}: CensusDownloadButtonProps) {
+const downloadLabelKey = (cerner: boolean, single: string | undefined) =>
+  `poi.${cerner ? 'cerner.files' : 'results'}.${single ? 'downloadList' : 'downloadAll'}`;
+
+export function CensusDownloadButton({listKey, cerner = false, fileName, size = BUTTON_SIZE.MD}: CensusDownloadButtonProps) {
   const {t, i18n} = useTranslation('onboarding');
   const client = useApiClient();
   const {notifyError} = useNotifications();
@@ -23,7 +29,11 @@ export function CensusDownloadButton({listKey, size = BUTTON_SIZE.MD}: CensusDow
   const download = async () => {
     setBusy(true);
     try {
-      if (listKey) {
+      if (cerner && fileName) {
+        saveBlob(await client.exportSftpFile(fileName, i18n.language), `${POI_EXPORT_FILE.PREFIX}${fileName.replace(/\.[^.]*$/, '')}${POI_EXPORT_FILE.EXTENSION}`);
+      } else if (cerner) {
+        saveBlob(await client.exportAllSftpFiles(i18n.language), POI_EXPORT_FILE.ALL_FILES);
+      } else if (listKey) {
         saveBlob(await client.exportPatientList(listKey, i18n.language), `${POI_EXPORT_FILE.PREFIX}${listKey}${POI_EXPORT_FILE.EXTENSION}`);
       } else {
         saveBlob(await client.exportAllPatientLists(i18n.language), POI_EXPORT_FILE.ALL);
@@ -37,7 +47,7 @@ export function CensusDownloadButton({listKey, size = BUTTON_SIZE.MD}: CensusDow
 
   return (
     <Button
-      label={t(listKey ? 'poi.results.downloadList' : 'poi.results.downloadAll')}
+      label={t(downloadLabelKey(cerner, fileName ?? listKey))}
       variant={BUTTON_VARIANT.SECONDARY}
       size={size}
       iconLeft={ICON_NAME.DOWNLOAD}

@@ -1148,7 +1148,9 @@
         "previewColumn": "Vista previa",
         "preview": "Vista previa",
         "read": "Leído",
-        "unreadable": "No se pudo leer"
+        "unreadable": "No se pudo leer",
+        "downloadList": "Descargar este archivo",
+        "downloadAll": "Descargar todos los archivos"
       },
       "preview": {
         "title": "{{file}}",

@@ -6,6 +6,7 @@ import {ALERT_TONE, BUTTON_SIZE, BUTTON_VARIANT, FIELD_NOTE_ICON_SIZE, ICON_NAME
 import {formatTimestamp} from '../../../shared/formatTimestamp';
 import type {PullOutcome} from './censusPull';
 import {CensusAcknowledgement} from './CensusAcknowledgement';
+import {CensusDownloadButton} from './CensusDownloadButton';
 import {CERNER_FILE_COLUMN} from './constants';
 import {CernerFilePreview} from './CernerFilePreview';
 
@@ -65,7 +66,10 @@ export function CernerCensusSection({
   });
 
   return (
-    <Section title={t('poi.cerner.title')} description={t('poi.cerner.intro')}>
+    <Section
+      title={t('poi.cerner.title')}
+      description={t('poi.cerner.intro')}
+      action={found && validatedHere && files && files.length > 0 ? <CensusDownloadButton cerner /> : undefined}>
       <div className="nhsn-link__poi-fields">
         <TextField
           label={t('poi.cerner.username')}

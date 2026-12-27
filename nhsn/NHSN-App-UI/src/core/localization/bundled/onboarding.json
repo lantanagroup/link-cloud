@@ -1099,7 +1099,9 @@
         "previewColumn": "Preview",
         "preview": "Preview",
         "read": "Read",
-        "unreadable": "Couldn't read"
+        "unreadable": "Couldn't read",
+        "downloadList": "Download this file",
+        "downloadAll": "Download all files"
       },
       "preview": {
         "title": "{{file}}",

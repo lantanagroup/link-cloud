@@ -322,6 +322,19 @@ export class BffApiClient implements ApiClient {
     return data;
   }
 
+  async exportSftpFile(fileName: string, language: string): Promise<Blob> {
+    const {data} = await this.http.get<Blob>(
+      `${PATIENTS_OF_INTEREST_ROUTE}/sftp-files/${encodeURIComponent(fileName)}/export?locale=${encodeURIComponent(language)}`,
+      BLOB_OPTIONS
+    );
+    return data;
+  }
+
+  async exportAllSftpFiles(language: string): Promise<Blob> {
+    const {data} = await this.http.get<Blob>(`${PATIENTS_OF_INTEREST_ROUTE}/sftp-files/export?locale=${encodeURIComponent(language)}`, BLOB_OPTIONS);
+    return data;
+  }
+
   async listSftpFiles(): Promise<SftpFile[]> {
     const {data} = await this.http.get<SftpFile[]>('/patients-of-interest/sftp-files');
     return data;

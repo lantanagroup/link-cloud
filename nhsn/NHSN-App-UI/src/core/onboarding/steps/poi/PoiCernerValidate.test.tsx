@@ -6,6 +6,10 @@ import {MOCK_BAD_USERNAME} from '../../../../shell/mocks/poiTask';
 import type {PoiTaskValues} from '../../../api/contracts';
 import {renderPoi, useCleanPoiStorage} from './poiTestKit';
 
+const saveBlob = vi.hoisted(() => vi.fn());
+
+vi.mock('../../../shared/saveBlob', () => ({saveBlob}));
+
 vi.mock('../../../routing/RouterProvider', () => ({
   useRouter: () => ({navigate: vi.fn()}),
   useLeaveGuard: vi.fn()
@@ -107,6 +111,33 @@ describe('PoiStep Cerner validation', () => {
 
     expect(screen.queryByText('2 files read, 3 patients found.')).toBeNull();
     expect(screen.queryByRole('checkbox', {name: /I confirm these files/})).toBeNull();
+  });
+
+  it('downloads one file from the preview dialog, named for the file', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const exportFile = vi.spyOn(client, 'exportSftpFile');
+    renderCerner(LOCATION, client);
+    await enterCredentials(user);
+    await user.click(validateButton());
+    await screen.findByText('2 files read, 3 patients found.');
+    await user.click(screen.getAllByRole('button', {name: 'Preview'})[0]);
+
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', {name: 'Download this file'}));
+
+    await vi.waitFor(() => expect(saveBlob).toHaveBeenCalledTimes(1));
+    expect(exportFile).toHaveBeenCalledWith('lantana_census_extract_20260101_080000.dat', 'en-US');
+    expect(saveBlob.mock.calls[0][1]).toBe('census-lantana_census_extract_20260101_080000.csv');
+  });
+
+  it('offers to download all the files once they are read', async () => {
+    const user = userEvent.setup();
+    renderCerner();
+    await enterCredentials(user);
+    await user.click(validateButton());
+    await screen.findByText('2 files read, 3 patients found.');
+
+    expect(screen.getByRole('button', {name: 'Download all files'})).toBeTruthy();
   });
 
   it('keeps the password out of browser storage', async () => {

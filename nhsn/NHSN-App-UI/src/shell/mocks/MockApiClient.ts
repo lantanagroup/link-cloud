@@ -10,7 +10,7 @@ import {isValidFhirServerUrl} from '../../core/onboarding/tasks/rules';
 import {connectionKey} from '../../core/onboarding/steps/server/connection';
 import {HTTP_STATUS, HttpError} from '../../core/api/http';
 import {mockFacilityStatus} from './facilityTask';
-import {mockCensusPull, mockCernerValidation, mockListPatientCount, mockPoiEvidence, mockPoiStatus, type MockCensusPull, type MockCensusReview} from './poiTask';
+import {MOCK_CERNER_FILES, mockCensusPull, mockCernerValidation, mockListPatientCount, mockPoiEvidence, mockPoiStatus, type MockCensusPull, type MockCensusReview} from './poiTask';
 import {mockServerEvidence, mockServerStatus, type MockConnectionTest} from './serverTask';
 
 const DRAFT_KEY_PREFIX = 'nhsn-app-ui.mockDraft.';
@@ -181,7 +181,9 @@ export class MockApiClient implements ApiClient {
       key: task,
       status: state?.status ?? 'Ready',
       rowVersion: row ? mockRowVersion(row.version) : null,
-      values: (row?.values ?? (task === 'Test' || task === 'Status' ? null : {})) as C.OnboardingTaskDetail<K>['values'],
+      values: (task === 'Poi'
+        ? {...(row?.values as object), vendor: this.storedVendor()}
+        : (row?.values ?? (task === 'Test' || task === 'Status' ? null : {}))) as C.OnboardingTaskDetail<K>['values'],
       evidence: mockEvidence(task, row)
     };
   }
@@ -464,6 +466,21 @@ export class MockApiClient implements ApiClient {
   async exportAllPatientLists(): Promise<Blob> {
     await tick();
     throw new Error('The zip of all lists is built by the BFF. Switch the harness to live mode to download it.');
+  }
+
+  async exportSftpFile(fileName: string): Promise<Blob> {
+    await tick();
+    const file = MOCK_CERNER_FILES.find(candidate => candidate.fileName === fileName);
+    if (!file) {
+      throw new Error('That file is not part of the last validation.');
+    }
+    const rows = file.patients.map(patient => `${patient.id},${patient.lastName},${patient.firstName},${patient.admitDate}`);
+    return new Blob([['FHIR Patient ID,Last name,First name,Admit date', ...rows].join('\n')], {type: 'text/csv'});
+  }
+
+  async exportAllSftpFiles(): Promise<Blob> {
+    await tick();
+    throw new Error('The zip of all files is built by the BFF. Switch the harness to live mode to download it.');
   }
 
   async listSftpFiles(): Promise<C.SftpFile[]> {

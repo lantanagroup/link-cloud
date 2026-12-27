@@ -16,7 +16,7 @@ export const POI_SORT_BY: Record<(typeof POI_RESULT_COLUMN)[keyof typeof POI_RES
 
 export const POI_DEFAULT_SORT = {key: POI_RESULT_COLUMN.ID, descending: false};
 
-export const POI_EXPORT_FILE = {PREFIX: 'census-', EXTENSION: '.csv', ALL: 'census-results-all-lists.zip'} as const;
+export const POI_EXPORT_FILE = {PREFIX: 'census-', EXTENSION: '.csv', ALL: 'census-results-all-lists.zip', ALL_FILES: 'census-results-all-files.zip'} as const;
 
 export const CENSUS_ANSWER = {VALID: 'Valid', DOES_NOT_MATCH: 'DoesNotMatch'} as const satisfies Record<string, CensusReviewAnswer>;
 

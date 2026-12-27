@@ -2,6 +2,7 @@ import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {CernerCensusFile, CensusPatient} from '../../../api/contracts';
 import {DataTable, Dialog, type DataTableRow} from '../../../fields';
+import {CensusDownloadButton} from './CensusDownloadButton';
 import {formatTimestamp} from '../../../shared/formatTimestamp';
 import {usePagerLabels} from '../../../shared/usePagerLabels';
 import {CERNER_PREVIEW_COLUMN, CERNER_PREVIEW_PAGE_SIZE} from './constants';
@@ -34,7 +35,9 @@ export function CernerFilePreview({file, onClose}: CernerFilePreviewProps) {
   const start = (page - 1) * CERNER_PREVIEW_PAGE_SIZE;
 
   return (
-    <Dialog open={file !== null} title={t('poi.cerner.preview.title', {file: file?.fileName ?? ''})} closeLabel={t('poi.cerner.preview.close')} onClose={close}>
+    <Dialog open={file !== null} title={t('poi.cerner.preview.title', {file: file?.fileName ?? ''})} closeLabel={t('poi.cerner.preview.close')}
+      footer={file ? <CensusDownloadButton cerner fileName={file.fileName} /> : undefined}
+      onClose={close}>
       <DataTable
         columns={[
           {key: CERNER_PREVIEW_COLUMN.ID, label: t('poi.cerner.preview.columns.id')},
