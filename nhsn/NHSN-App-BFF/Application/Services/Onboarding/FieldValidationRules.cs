@@ -52,6 +52,10 @@ public static class FieldValidationRules
     public static bool IsValidSftpHost(string value) =>
         value.Trim().Length is > 0 and <= 253 && SftpHostPattern.IsMatch(value.Trim());
 
+    // The folder on the SFTP server holding the extract files: absolute, so it never depends on
+    // where the login lands.
+    public static bool IsValidSftpRemoteDirectory(string value) => value.StartsWith('/');
+
     // Both are assumed already individually valid "HH:mm" (24-hour, zero-padded) by the time this
     // runs - that format sorts correctly as a plain ordinal string, so no TimeSpan parsing needed.
     public static bool IsPullTimeOrderValid(string minPullTime, string maxPullTime) =>

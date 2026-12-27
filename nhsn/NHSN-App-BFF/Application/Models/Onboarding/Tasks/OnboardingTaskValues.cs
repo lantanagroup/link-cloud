@@ -54,6 +54,11 @@ public sealed record PoiTaskValues
 {
     public IReadOnlyDictionary<string, string?>? PatientListIds { get; init; }
     public string? AcquisitionFrequency { get; init; }
+    public EhrVendor? Vendor { get; init; }
+    public string? SftpHost { get; init; }
+    public int? SftpPort { get; init; }
+    public string? SftpRemoteDirectory { get; init; }
+    public bool? RemoveFilesAfterProcessing { get; init; }
 }
 
 public sealed record IdentityTaskValues
