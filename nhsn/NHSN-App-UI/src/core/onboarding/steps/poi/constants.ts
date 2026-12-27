@@ -1,4 +1,4 @@
-import type {CensusListKey, CensusPatientSort, CensusReviewAnswer, OnboardingTaskKey} from '../../../api/contracts';
+import type {CensusListKey, CensusPatientSort, CensusReviewAnswer, EhrVendor, OnboardingTaskKey} from '../../../api/contracts';
 import {CENSUS_LIST_KEYS} from '../../../shared/censusConstants';
 import {CENSUS_FREQUENCY_MINUTES_RANGE} from '../../tasks/rules';
 
@@ -29,8 +29,26 @@ export const POI_STEP = 2;
 
 export const POI_FIELD = {
   LIST_IDS: 'patientListIds',
-  FREQUENCY: 'acquisitionFrequency'
+  FREQUENCY: 'acquisitionFrequency',
+  SFTP_HOST: 'sftpHost',
+  SFTP_PORT: 'sftpPort',
+  SFTP_DIRECTORY: 'sftpRemoteDirectory',
+  REMOVE_FILES: 'removeFilesAfterProcessing'
 } as const;
+
+export const CERNER_VENDOR = 'Cerner' as const satisfies EhrVendor;
+
+export const SFTP_DEFAULT_PORT = '22';
+
+export const REMOVE_FILES_DEFAULT = true;
+
+export const CERNER_INSTRUCTIONS_FILE = 'Cerner_Census_Instructions.pdf';
+
+const DIGITS_ONLY = /^\d+$/;
+
+export function isDigits(value: string): boolean {
+  return DIGITS_ONLY.test(value);
+}
 
 export const POI_LIST_GROUPS = ['admit', 'discharge'] as const;
 

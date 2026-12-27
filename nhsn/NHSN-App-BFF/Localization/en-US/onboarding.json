@@ -1695,6 +1695,22 @@
         "discharge-gt-48": "Discharge - Where lookback of admission is over 48 hours"
       }
     },
+    "sftp": {
+      "title": "Census files (SFTP)",
+      "description": "Tell NHSNLink where your Cerner census extract files are. NHSNLink reads them on the schedule you set below.",
+      "host": "SFTP Host URL",
+      "hostPlaceholder": "e.g. sftp.example-hospital.test",
+      "port": "SFTP port",
+      "directory": "Remote directory",
+      "directoryPlaceholder": "e.g. /census",
+      "directoryHint": "Path to the folder on the SFTP server. Use / for the top level.",
+      "removeFiles": "Remove files after processing",
+      "removeFilesHint": "NHSNLink deletes each file from the folder once it has read it. Turn this off to keep the files.",
+      "instructionsTitle": "Census extract not set up yet?",
+      "instructionsBody": "If an SFTP endpoint or file extract hasn't been shared with NHSNLink, download these instructions for your technical team.",
+      "instructionsAction": "Download PDF instructions",
+      "instructionsFailed": "NHSNLink couldn't download the instructions. Try again."
+    },
     "frequency": {
       "title": "Census Acquisition Frequency",
       "hint": "How often NHSNLink reads your lists. Between {{minMinutes}} minutes and {{maxHours}} hours.",
@@ -1785,7 +1801,15 @@
       "idRequired": "Enter the FHIR List ID.",
       "idInvalid": "Use only letters, numbers, hyphens and periods.",
       "idTooLong": "A FHIR List ID can be at most 64 characters.",
-      "idDuplicate": "This List ID is already used for another list."
+      "idDuplicate": "This List ID is already used for another list.",
+      "hostRequired": "Enter the SFTP host.",
+      "hostInvalid": "Use a server address such as sftp.example-hospital.test, with no sftp:// and no path.",
+      "hostTooLong": "The host is too long.",
+      "portRequired": "Enter the port.",
+      "portInvalid": "Enter the port as a whole number.",
+      "portRange": "Enter a port from 1 to 65535. SFTP usually uses 22.",
+      "directoryInvalid": "Start the path with /, for example /census. Use / on its own for the top level.",
+      "directoryTooLong": "The path is too long."
     }
   },
   "poiExport": {

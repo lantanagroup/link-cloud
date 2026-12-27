@@ -584,6 +584,11 @@ export interface EncounterTaskValues {
 export interface PoiTaskValues {
   patientListIds?: Partial<Record<CensusListKey, string>>;
   acquisitionFrequency?: string;
+  vendor?: EhrVendor;
+  sftpHost?: string;
+  sftpPort?: number;
+  sftpRemoteDirectory?: string;
+  removeFilesAfterProcessing?: boolean;
 }
 
 export type IdentityMethod = 'managing-org' | 'location-type' | 'location-identifier' | 'custom-fhir-path';

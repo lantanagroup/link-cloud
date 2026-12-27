@@ -4,7 +4,7 @@ import i18n from 'i18next';
 import {beforeAll, beforeEach, vi} from 'vitest';
 import type {ApiClient} from '../../../api/ApiClient';
 import {ApiClientProvider} from '../../../api/ApiClientContext';
-import type {CensusPullResponse, OnboardingTaskDetail, PoiTaskValues, TaskEvidence} from '../../../api/contracts';
+import type {CensusPullResponse, EhrVendor, OnboardingTaskDetail, PoiTaskValues, TaskEvidence} from '../../../api/contracts';
 import bundledCommon from '../../../localization/bundled/common.json';
 import bundledOnboarding from '../../../localization/bundled/onboarding.json';
 import {NotificationProvider} from '../../../notifications/NotificationProvider';
@@ -24,7 +24,8 @@ export function renderPoi(
   client: ApiClient,
   values: PoiTaskValues = {},
   evidence: TaskEvidence = {},
-  status: OnboardingTaskDetail<typeof POI_TASK>['status'] = 'InProgress'
+  status: OnboardingTaskDetail<typeof POI_TASK>['status'] = 'InProgress',
+  vendor: EhrVendor = 'Epic'
 ) {
   render(
     <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
@@ -33,7 +34,7 @@ export function renderPoi(
           <TaskFooterProvider>
             <PoiStep
               facilityId="FAC-1"
-              vendor="Epic"
+              vendor={vendor}
               task={{key: POI_TASK, status, rowVersion: null, values, evidence}}
               onSaved={vi.fn()}
             />

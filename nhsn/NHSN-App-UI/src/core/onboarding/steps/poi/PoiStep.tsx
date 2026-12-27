@@ -19,6 +19,7 @@ import {useTaskForm} from '../../tasks/useTaskForm';
 import {headerStatus} from '../../tasks/headerStatus';
 import {
   CENSUS_ANSWER,
+  CERNER_VENDOR,
   FREQUENCY_MESSAGE_VALUES,
   frequencyPartPath,
   listIdPath,
@@ -34,6 +35,8 @@ import {CensusResults} from './CensusResults';
 import {CensusAcknowledgement} from './CensusAcknowledgement';
 import {CensusSection} from './CensusSection';
 import {FrequencyFields} from './FrequencyFields';
+import {SftpLocationFields} from './SftpLocationFields';
+import {changeSftpPort, sftpScreenErrors, type PortDraft} from './sftpPort';
 import {initialPullOutcome, outcomeFromResponse, pullKey, type PullOutcome} from './censusPull';
 import {initialReviewOutcome, type ReviewAnswer, type ReviewOutcome} from './reviewOutcome';
 import {frequencyScreenErrors, type FrequencyDraft} from './frequency';
@@ -55,6 +58,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
   const [expertsOpen, setExpertsOpen] = useState(false);
   const [taskStatus, setTaskStatus] = useState(task.status);
   const [frequencyDraft, setFrequencyDraft] = useState<FrequencyDraft>({});
+  const [portDraft, setPortDraft] = useState<PortDraft>(undefined);
   const client = useApiClient();
   const queryClient = useQueryClient();
   const {notifySuccess} = useNotifications();
@@ -78,7 +82,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
       }
       onSaved(tasks);
     },
-    screenErrors: frequencyScreenErrors(frequencyDraft),
+    screenErrors: {...frequencyScreenErrors(frequencyDraft), ...sftpScreenErrors(portDraft)},
     errorMessage: (path, code) => {
       const key = poiErrorKey(path, code);
       return key && t(key, FREQUENCY_MESSAGE_VALUES);
@@ -102,6 +106,13 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
   });
 
   const frequency = form.field(POI_FIELD.FREQUENCY);
+  const cerner = form.values.vendor === CERNER_VENDOR;
+
+  const changePort = (text: string) => {
+    const next = changeSftpPort(text);
+    setPortDraft(next.draft);
+    form.update(POI_FIELD.SFTP_PORT, current => ({...current, sftpPort: next.port}));
+  };
 
   const changeFrequency = (duration: string | undefined, draft: FrequencyDraft) => {
     setFrequencyDraft(draft);
@@ -258,30 +269,45 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
             <Alert tone={ALERT_TONE.DANGER} title={t(AUTOSAVE_STATUS_LABEL_KEYS[status])} />
           )}
 
-          <Section
-            title={t('poi.lists.title', {ehr: vendor ?? ''})}
-            description={t('poi.lists.description')}
-            info={<Tooltip label={t('server.moreAbout', {field: t('poi.lists.title', {ehr: vendor ?? ''})})} text={t('poi.lists.info')} />}>
-            <div className="nhsn-link__poi-groups">
-              {POI_LIST_GROUPS.map(group => (
-                <GroupFrame key={group} id={`poi-${group}`} legend={t(`poi.lists.groups.${group}`)} required={false}>
-                  <div className="nhsn-link__poi-fields">
-                    {listKeysIn(group).map(key => (
-                      <TextField
-                        key={key}
-                        label={t(`poi.lists.labels.${key}`)}
-                        value={form.values.patientListIds?.[key] ?? ''}
-                        placeholder={t('poi.lists.placeholder')}
-                        error={form.error(listIdPath(key)) ?? (key === failedListKey ? t('poi.census.fieldNotFound') : undefined)}
-                        onChange={value => setListId(key, value)}
-                        onBlur={() => form.touch(listIdPath(key))}
-                      />
-                    ))}
-                  </div>
-                </GroupFrame>
-              ))}
-            </div>
-          </Section>
+          {cerner && (
+            <SftpLocationFields
+              values={form.values}
+              host={form.field(POI_FIELD.SFTP_HOST)}
+              directory={form.field(POI_FIELD.SFTP_DIRECTORY)}
+              removeFiles={form.field(POI_FIELD.REMOVE_FILES)}
+              portDraft={portDraft}
+              portError={form.error(POI_FIELD.SFTP_PORT)}
+              onPortChange={changePort}
+              onPortBlur={() => form.touch(POI_FIELD.SFTP_PORT)}
+            />
+          )}
+
+          {!cerner && (
+            <Section
+              title={t('poi.lists.title', {ehr: vendor ?? ''})}
+              description={t('poi.lists.description')}
+              info={<Tooltip label={t('server.moreAbout', {field: t('poi.lists.title', {ehr: vendor ?? ''})})} text={t('poi.lists.info')} />}>
+              <div className="nhsn-link__poi-groups">
+                {POI_LIST_GROUPS.map(group => (
+                  <GroupFrame key={group} id={`poi-${group}`} legend={t(`poi.lists.groups.${group}`)} required={false}>
+                    <div className="nhsn-link__poi-fields">
+                      {listKeysIn(group).map(key => (
+                        <TextField
+                          key={key}
+                          label={t(`poi.lists.labels.${key}`)}
+                          value={form.values.patientListIds?.[key] ?? ''}
+                          placeholder={t('poi.lists.placeholder')}
+                          error={form.error(listIdPath(key)) ?? (key === failedListKey ? t('poi.census.fieldNotFound') : undefined)}
+                          onChange={value => setListId(key, value)}
+                          onBlur={() => form.touch(listIdPath(key))}
+                        />
+                      ))}
+                    </div>
+                  </GroupFrame>
+                ))}
+              </div>
+            </Section>
+          )}
 
           <FrequencyFields
             duration={frequency.value}
@@ -292,28 +318,30 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
             partErrors={{hours: form.error(frequencyPartPath('hours')), minutes: form.error(frequencyPartPath('minutes'))}}
           />
 
-          <CensusSection
-            outcome={lastPull}
-            current={pull !== null}
-            running={pulling}
-            canRun={isCheckComplete(form.check) && settled}
-            blockedReason={isCheckComplete(form.check) ? undefined : t('poi.census.hintMissing', {count: issues})}
-            onRun={() => void runPull()}>
-            {pull?.allListsFound && !pulling && (
-              <CensusResults pulledOn={pull.pulledOn} counts={pull.counts} listIds={form.values.patientListIds ?? {}} />
-            )}
-            {pull && !pulling && (
-              <CensusAcknowledgement
-                label={t('poi.review.acknowledge')}
-                hint={t('poi.review.hint')}
-                checked={review?.answer === CENSUS_ANSWER.VALID}
-                failed={reviewFailed}
-                unavailableReason={pullFound ? undefined : t('poi.review.unavailable')}
-                confirmed={t('poi.review.confirmed')}
-                onChange={checked => answerReview(checked ? CENSUS_ANSWER.VALID : CENSUS_ANSWER.DOES_NOT_MATCH)}
-              />
-            )}
-          </CensusSection>
+          {!cerner && (
+            <CensusSection
+              outcome={lastPull}
+              current={pull !== null}
+              running={pulling}
+              canRun={isCheckComplete(form.check) && settled}
+              blockedReason={isCheckComplete(form.check) ? undefined : t('poi.census.hintMissing', {count: issues})}
+              onRun={() => void runPull()}>
+              {pull?.allListsFound && !pulling && (
+                <CensusResults pulledOn={pull.pulledOn} counts={pull.counts} listIds={form.values.patientListIds ?? {}} />
+              )}
+              {pull && !pulling && (
+                <CensusAcknowledgement
+                  label={t('poi.review.acknowledge')}
+                  hint={t('poi.review.hint')}
+                  checked={review?.answer === CENSUS_ANSWER.VALID}
+                  failed={reviewFailed}
+                  unavailableReason={pullFound ? undefined : t('poi.review.unavailable')}
+                  confirmed={t('poi.review.confirmed')}
+                  onChange={checked => answerReview(checked ? CENSUS_ANSWER.VALID : CENSUS_ANSWER.DOES_NOT_MATCH)}
+                />
+              )}
+            </CensusSection>
+          )}
         </main>
       </div>
       <ExpertsDialog
