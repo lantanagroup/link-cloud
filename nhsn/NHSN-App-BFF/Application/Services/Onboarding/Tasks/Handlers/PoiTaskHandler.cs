@@ -198,19 +198,36 @@ public sealed class PoiTaskHandler : OnboardingTaskHandler<PoiTaskValues>
 
         if (IsCerner(values))
         {
-            await _patientListGateway.DeleteConfigurationIfExistsAsync(facilityId, cancellationToken);
-            await _sftpGateway.SaveConfigurationAsync(facilityId, new SftpConfig
-            {
-                Host = values.SftpHost!.Trim(),
-                Port = values.SftpPort!.Value,
-                RemoteDirectory = RemoteDirectory(values),
-                RemoveAfterProcessing = RemoveFiles(values)
-            }, cancellationToken);
+            await SaveSftpLocationAsync(facilityId, values, credentials: null, cancellationToken);
             return;
         }
 
         await _patientListGateway.SaveConfigurationAsync(facilityId, CompleteListIds(values)!, cancellationToken);
         _censusSnapshots.Evict(facilityId);
+    }
+
+    // Saves the Cerner SFTP location, and the credentials when there are any, replacing a leftover FHIR
+    // list configuration. The credentials go last because Data Acquisition refuses them until the
+    // configuration exists, and they are passed straight through: never stored, logged or returned.
+    public async Task SaveSftpLocationAsync(
+        string facilityId,
+        PoiTaskValues values,
+        SftpCredentialsRequest? credentials,
+        CancellationToken cancellationToken)
+    {
+        await _patientListGateway.DeleteConfigurationIfExistsAsync(facilityId, cancellationToken);
+        await _sftpGateway.SaveConfigurationAsync(facilityId, new SftpConfig
+        {
+            Host = values.SftpHost!.Trim(),
+            Port = values.SftpPort!.Value,
+            RemoteDirectory = RemoteDirectory(values),
+            RemoveAfterProcessing = RemoveFiles(values)
+        }, cancellationToken);
+
+        if (credentials is not null)
+        {
+            await _sftpGateway.SaveCredentialsAsync(facilityId, credentials.Username, credentials.Password, cancellationToken);
+        }
     }
 
     private static string RemoteDirectory(PoiTaskValues values) =>

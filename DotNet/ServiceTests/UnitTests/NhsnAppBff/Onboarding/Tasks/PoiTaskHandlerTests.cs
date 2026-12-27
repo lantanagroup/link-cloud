@@ -236,6 +236,48 @@ public class PoiTaskHandlerTests
     }
 
     [Fact]
+    public async Task SaveSftpLocation_WithCredentials_SavesThemAfterTheConfiguration()
+    {
+        var calls = new List<string>();
+        _patientListGateway.Setup(g => g.DeleteConfigurationIfExistsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback(() => calls.Add("delete-fhir-lists")).Returns(Task.CompletedTask);
+        _sftpGateway.Setup(g => g.SaveConfigurationAsync(It.IsAny<string>(), It.IsAny<SftpConfig>(), It.IsAny<CancellationToken>()))
+            .Callback(() => calls.Add("config")).Returns(Task.CompletedTask);
+        _sftpGateway.Setup(g => g.SaveCredentialsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback(() => calls.Add("credentials")).Returns(Task.CompletedTask);
+
+        await _handler.SaveSftpLocationAsync(TaskRows.FacilityId, Cerner(),
+            new SftpCredentialsRequest { Username = "svc-link", Password = " p ss " }, CancellationToken.None);
+
+        calls.Should().Equal("delete-fhir-lists", "config", "credentials");
+        _sftpGateway.Verify(g => g.SaveCredentialsAsync(TaskRows.FacilityId, "svc-link", " p ss ", It.IsAny<CancellationToken>()), Times.Once);
+        _sftpGateway.Verify(g => g.SaveConfigurationAsync(TaskRows.FacilityId,
+            It.Is<SftpConfig>(c => c.Username == null && c.Password == null), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task SaveSftpLocation_WithoutCredentials_LeavesTheSavedOnesAlone()
+    {
+        await _handler.SaveSftpLocationAsync(TaskRows.FacilityId, Cerner(), credentials: null, CancellationToken.None);
+
+        _sftpGateway.Verify(g => g.SaveConfigurationAsync(TaskRows.FacilityId, It.IsAny<SftpConfig>(), It.IsAny<CancellationToken>()), Times.Once);
+        _sftpGateway.Verify(g => g.SaveCredentialsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SaveSftpLocation_WhenTheConfigurationFails_NeverSendsTheCredentials()
+    {
+        _sftpGateway.Setup(g => g.SaveConfigurationAsync(It.IsAny<string>(), It.IsAny<SftpConfig>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Data Acquisition refused the configuration."));
+
+        var act = () => _handler.SaveSftpLocationAsync(TaskRows.FacilityId, Cerner(),
+            new SftpCredentialsRequest { Username = "u", Password = "p" }, CancellationToken.None);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        _sftpGateway.Verify(g => g.SaveCredentialsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task WriteToLink_Epic_DoesNotTouchTheSftpConfiguration()
     {
         await _handler.WriteToLinkAsync(TaskRows.FacilityId, _handler.Evaluate(Json(Values())));

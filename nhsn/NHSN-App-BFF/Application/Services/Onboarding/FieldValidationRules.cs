@@ -25,6 +25,7 @@ public static class FieldValidationRules
     public const int CensusFrequencyMaxMinutes = 24 * 60;
     public const int SftpPortMin = 1;
     public const int SftpPortMax = 65535;
+    public const int MaxSftpCredentialLength = 256;
 
     // Terminology refuses a code search shorter than this, so the encounter code list is not asked.
     public const int EncounterCodeSearchMinLength = 3;
@@ -51,6 +52,11 @@ public static class FieldValidationRules
 
     public static bool IsValidSftpHost(string value) =>
         value.Trim().Length is > 0 and <= 253 && SftpHostPattern.IsMatch(value.Trim());
+
+    // A username or password: present, not only whitespace, and short enough to bound what is forwarded.
+    // Neither is trimmed or otherwise changed, since a password may legitimately start or end with a space.
+    public static bool IsValidSftpCredential(string? value) =>
+        !string.IsNullOrWhiteSpace(value) && value.Length <= MaxSftpCredentialLength;
 
     // The folder on the SFTP server holding the extract files: absolute, so it never depends on
     // where the login lands.

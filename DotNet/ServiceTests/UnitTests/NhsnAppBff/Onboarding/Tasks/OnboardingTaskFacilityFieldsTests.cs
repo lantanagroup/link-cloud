@@ -89,3 +89,25 @@ public class FieldValidationRulesSftpDirectoryTests
         FieldValidationRules.IsValidSftpRemoteDirectory(value).Should().Be(expected);
     }
 }
+
+[Trait("Category", "UnitTests")]
+public class FieldValidationRulesSftpCredentialTests
+{
+    [Theory]
+    [InlineData("svc-link", true)]
+    [InlineData(" p ss ", true)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    [InlineData(null, false)]
+    public void IsValidSftpCredential_NeedsSomethingBesidesWhitespace(string? value, bool expected)
+    {
+        FieldValidationRules.IsValidSftpCredential(value).Should().Be(expected);
+    }
+
+    [Fact]
+    public void IsValidSftpCredential_StopsAtTheLimit()
+    {
+        FieldValidationRules.IsValidSftpCredential(new string('a', FieldValidationRules.MaxSftpCredentialLength)).Should().BeTrue();
+        FieldValidationRules.IsValidSftpCredential(new string('a', FieldValidationRules.MaxSftpCredentialLength + 1)).Should().BeFalse();
+    }
+}
