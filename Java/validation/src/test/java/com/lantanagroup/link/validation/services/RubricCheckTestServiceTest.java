@@ -370,7 +370,7 @@ class RubricCheckTestServiceTest {
                 List<Result> results = invocation.getArgument(0);
                 results.forEach(r -> r.setCategories(List.of(category)));
                 return null;
-            }).when(categorizationService).categorize(anyList());
+            }).when(categorizationService).categorizeSingleQuery(anyList());
 
             CheckResult result = only(test(check("temp", CheckType.PLAUSIBILITY, PiqiDimension.PLAUSIBILITY,
                     Severity.ERROR, "{\"expression\":\"Observation.value.ofType(Quantity).value < 43\"}")));

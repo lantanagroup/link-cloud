@@ -144,7 +144,19 @@ public class CategorizationService {
                 byCategory.isEmpty() ? "" : "; matches by category: " + byCategory);
     }
 
+    /** Legacy (HAPI) engine and the $categorize API: loads categories with {@code findAll()}, unchanged. */
     public void categorize(List<Result> results) {
+        doCategorize(results, categoryRepository.findAll().stream()
+                .map(Category::getLatestRule)
+                .filter(Objects::nonNull)
+                .toList());
+    }
+
+    /**
+     * Used by the rubric engine and the $categorize API (not the legacy $validate path): same categorization, but categories and their rules come from one query
+     * ({@code findAllWithRules}) instead of one extra select per category.
+     */
+    public void categorizeSingleQuery(List<Result> results) {
         doCategorize(results, categoryRepository.findAllWithRules().stream()
                 .map(Category::getLatestRule)
                 .filter(Objects::nonNull)

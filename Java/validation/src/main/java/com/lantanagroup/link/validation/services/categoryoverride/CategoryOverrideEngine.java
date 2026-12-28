@@ -39,7 +39,7 @@ public class CategoryOverrideEngine {
         List<Result> views = findings.stream().map(FindingResultAdapter::toTransientResult).toList();
 
         try {
-            categorizationService.categorize(views);
+            categorizationService.categorizeSingleQuery(views);
         } catch (Exception e) {
             // A single unusable matcher in the category table must not fail the whole evaluation;
             // falling back to identity scores exactly as the disabled path would.
