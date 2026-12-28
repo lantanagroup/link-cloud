@@ -60,6 +60,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -600,14 +601,11 @@ public class RubricRegistryService {
         return counts;
     }
 
-    // Ties always end on the id, so rubrics keep one order from page to page. A rubric with no title sorts first
-    // ascending and last descending (nulls are the lowest value); Hibernate cannot ask SQL Server for NULLS LAST.
+    // Ties always end on the id, so rubrics keep one order from page to page.
     private Page<Rubric> searchPage(RubricSearch search, String sort, int page, int size) {
         RubricSearchSort order = RubricSearchSort.parse(sort);
         return switch (order.field()) {
             case "updatedAt" -> searchRubricsByLatestVersionUpdate(search, order.direction(), page, size);
-            case "rubricTitle" -> searchRubrics(search, PageRequest.of(page, size,
-                    Sort.by(order.direction(), "title").and(Sort.by("rubricId"))));
             default -> searchRubrics(search, PageRequest.of(page, size, Sort.by(order.direction(), "rubricId")));
         };
     }
@@ -678,6 +676,22 @@ public class RubricRegistryService {
     /** Every owner a rubric has, in order, for a filter to offer. */
     public List<String> listOwners() {
         return rubricRepository.findDistinctOwners();
+    }
+
+    /**
+     * Every owner a live version has, once each whatever its case, in alphabetical order with case ignored: the values
+     * the rubric list's owner filter matches. A blank owner is left out; versions without an owner are found with
+     * {@code noOwner} instead. Of two spellings that differ only in case, the one first in alphabetical order with
+     * case kept is shown.
+     */
+    @Transactional(readOnly = true)
+    public List<String> listVersionOwners() {
+        TreeSet<String> owners = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        rubricVersionRepository.findDistinctLiveVersionOwners().stream()
+                .filter(owner -> !owner.isBlank())
+                .sorted()
+                .forEach(owners::add);
+        return List.copyOf(owners);
     }
 
     /** How many checks each of these versions has. A version with none is absent from the map. */

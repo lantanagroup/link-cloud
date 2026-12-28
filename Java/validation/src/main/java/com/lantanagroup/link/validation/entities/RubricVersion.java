@@ -103,7 +103,7 @@ public class RubricVersion {
 
     // The version's own title and owner, copied from its definition on each save. Null when the definition has
     // none, and for versions saved before these columns existed without a stored definition.
-    @Column(length = 256)
+    @Column(length = 600)
     private String title;
 
     @Column(length = 128)

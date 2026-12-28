@@ -7,11 +7,11 @@ import com.lantanagroup.link.validation.records.RubricSearchSort;
  * ({@link RubricSearchSort#FIELDS}), so what the list offers and what the search accepts cannot differ.
  */
 public enum RubricListColumn {
-    RUBRIC("rubricTitle", "Rubric", false, false, true),
+    RUBRIC("rubricId", "Rubric", false, false, true),
     DIMENSIONS("dimensions", "Dimensions", true, true, true),
     UPDATED_ON("updatedAt", "Updated on", false, true, true),
     STATUS("status", "Status", true, true, true),
-    OWNER("rubricOwner", "Owner", false, true, false),
+    OWNER("rubricOwner", "Owner", true, true, false),
     CREATED_ON("createdAt", "Created on", false, true, false),
     ACTIONS("actions", "Actions", false, false, true);
 

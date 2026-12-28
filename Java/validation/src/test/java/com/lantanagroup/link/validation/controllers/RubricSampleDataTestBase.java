@@ -219,9 +219,9 @@ abstract class RubricSampleDataTestBase {
         save(CURRENCY_ONLY, json(synthetic(CURRENCY_ONLY, "1.0.0", "Currency Only", "cur-owner", "CURRENCY")),
                 MediaType.APPLICATION_JSON, "loader");
 
-        save(SPECIAL, json(synthetic(SPECIAL, "1.0.0", "100% Coverage_Test", "O'Brien & Co", "CONFORMANCE")),
+        save(SPECIAL, json(synthetic(SPECIAL, "1.0.0", "100% Coverage_Test", "O'Brien & Co 100% Coverage_Test", "CONFORMANCE")),
                 MediaType.APPLICATION_JSON, "loader");
-        save(PLAIN_HUNDRED, json(synthetic(PLAIN_HUNDRED, "1.0.0", "100X CoverageXTest", "plain-owner", "CONFORMANCE")),
+        save(PLAIN_HUNDRED, json(synthetic(PLAIN_HUNDRED, "1.0.0", "100X CoverageXTest", "plain-owner 100X CoverageXTest", "CONFORMANCE")),
                 MediaType.APPLICATION_JSON, "loader");
 
         for (String semver : List.of("1.9.0", "2.0.0", "1.2.0", "1.10.0")) {
@@ -237,7 +237,7 @@ abstract class RubricSampleDataTestBase {
         save(TIE_B, json(synthetic(TIE_B, "1.0.0", "Same Title", "tie-owner", "CONFORMANCE")),
                 MediaType.APPLICATION_JSON, "loader");
 
-        save(UNICODE, json(synthetic(UNICODE, "1.0.0", "Évaluation — 日本語", "Zoë", "CONFORMANCE")),
+        save(UNICODE, json(synthetic(UNICODE, "1.0.0", "Évaluation — 日本語", "Zoë Évaluation — 日本語", "CONFORMANCE")),
                 MediaType.APPLICATION_JSON, "loader");
 
         em.flush();

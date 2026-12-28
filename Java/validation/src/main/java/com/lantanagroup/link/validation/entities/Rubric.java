@@ -28,7 +28,7 @@ public class Rubric {
     @Column(name = "rubric_id", length = 128)
     private String rubricId;
 
-    @Column(nullable = false, length = 256)
+    @Column(nullable = false, length = 600)
     private String title;
 
     @Column(length = 128)

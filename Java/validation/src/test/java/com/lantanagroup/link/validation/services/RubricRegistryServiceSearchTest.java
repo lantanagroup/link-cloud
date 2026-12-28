@@ -65,7 +65,7 @@ class RubricRegistryServiceSearchTest {
     }
 
     private static RubricSearchRequest request(String sort, Integer page, Integer size) {
-        return new RubricSearchRequest(null, null, null, page, size, sort);
+        return new RubricSearchRequest(null, null, null, null, null, page, size, sort);
     }
 
     private void onePageOfRubrics() {
@@ -86,7 +86,8 @@ class RubricRegistryServiceSearchTest {
 
         service.search(RubricSearchRequest.EMPTY);
 
-        verify(service).searchRubricsByLatestVersionUpdate(eq(RubricSearch.ANY), eq(Sort.Direction.DESC), eq(0), eq(20));
+        RubricSearch everything = new RubricSearch(Set.of(), Set.of(), null, null, Set.of(), false, false);
+        verify(service).searchRubricsByLatestVersionUpdate(eq(everything), eq(Sort.Direction.DESC), eq(0), eq(20));
         Pageable page = pageQueried();
         assertThat(page.getPageNumber()).isZero();
         assertThat(page.getPageSize()).isEqualTo(20);
@@ -99,24 +100,36 @@ class RubricRegistryServiceSearchTest {
 
         service.search(new RubricSearchRequest(
                 List.of(RubricVersionStatus.DRAFT, RubricVersionStatus.PUBLISHED, RubricVersionStatus.DRAFT),
-                List.of(PiqiDimension.CONFORMANCE), " vital ", null, null, null));
+                List.of(PiqiDimension.CONFORMANCE), List.of(" Team A ", "team a", "Team B"), true, " vital ",
+                null, null, null));
 
+        // owners cleaned as a saved owner is and lowercased, once each; titles are not searched
         RubricSearch expected = new RubricSearch(Set.of(RubricVersionStatus.DRAFT, RubricVersionStatus.PUBLISHED),
-                Set.of(PiqiDimension.CONFORMANCE), "vital", null);
+                Set.of(PiqiDimension.CONFORMANCE), "vital", null, Set.of("team a", "team b"), true, false);
         verify(service).searchRubricsByLatestVersionUpdate(eq(expected), any(), anyInt(), anyInt());
         verify(service).listedVersionsByRubricId(eq(List.of("piqi.core")), eq(expected));
     }
 
     @Test
-    @DisplayName("a title sort is on the title, with the id as the tie-break, on the page asked for")
-    void sortsByTitle() {
+    @DisplayName("an id sort is on the id, on the page asked for")
+    void sortsById() {
         onePageOfRubrics();
 
-        service.search(request("rubricTitle,desc", 2, 5));
-        Pageable byTitle = pageQueried();
-        assertThat(byTitle.getPageNumber()).isEqualTo(2);
-        assertThat(byTitle.getPageSize()).isEqualTo(5);
-        assertThat(byTitle.getSort()).isEqualTo(Sort.by(Sort.Order.desc("title"), Sort.Order.asc("rubricId")));
+        service.search(request("rubricId,desc", 2, 5));
+        Pageable byId = pageQueried();
+        assertThat(byId.getPageNumber()).isEqualTo(2);
+        assertThat(byId.getPageSize()).isEqualTo(5);
+        assertThat(byId.getSort()).isEqualTo(Sort.by(Sort.Order.desc("rubricId")));
+    }
+
+    @Test
+    @DisplayName("the title is not a sort field any more: a title sort is refused, and nothing is queried")
+    void refusesATitleSort() {
+        assertThatThrownBy(() -> service.search(request("rubricTitle,asc", null, null)))
+                .isInstanceOf(InvalidRubricRequestException.class)
+                .hasMessageStartingWith("Cannot sort by 'rubricTitle,asc'; use one of [rubricId, updatedAt]");
+
+        verifyNoInteractions(rubricRepository, versionRepository);
     }
 
     @Test
@@ -130,6 +143,17 @@ class RubricRegistryServiceSearchTest {
         verify(service).searchRubrics(any(), eq(org.springframework.data.domain.PageRequest.of(0, 20,
                 Sort.by(Sort.Order.asc("rubricId")))));
         verify(service).searchRubricsByLatestVersionUpdate(any(), eq(Sort.Direction.ASC), anyInt(), anyInt());
+    }
+
+    @Test
+    @DisplayName("$rubric-owners: each version owner once whatever its case, in alphabetical order with case "
+            + "ignored, blank owners left out")
+    void versionOwners() {
+        when(versionRepository.findDistinctLiveVersionOwners())
+                .thenReturn(List.of("team b", "Team A", "Team B", " ", "lcg", "Alpha"));
+
+        assertThat(service.listVersionOwners()).containsExactly("Alpha", "lcg", "Team A", "Team B");
+        verifyNoInteractions(rubricRepository);
     }
 
     @Test
@@ -147,7 +171,7 @@ class RubricRegistryServiceSearchTest {
     void refusesABadSort() {
         assertThatThrownBy(() -> service.search(request("owner,asc", null, null)))
                 .isInstanceOf(InvalidRubricRequestException.class)
-                .hasMessageStartingWith("Cannot sort by 'owner,asc'; use one of [rubricId, rubricTitle, updatedAt]");
+                .hasMessageStartingWith("Cannot sort by 'owner,asc'; use one of [rubricId, updatedAt]");
         assertThatThrownBy(() -> service.search(request("updatedAt,sideways", null, null)))
                 .isInstanceOf(InvalidRubricRequestException.class)
                 .hasMessage("Cannot sort in direction 'sideways'; use asc or desc");
@@ -196,7 +220,7 @@ class RubricRegistryServiceSearchTest {
                 new Object[]{RubricVersionStatus.RETIRED, 3L}));
 
         RubricSearchRequest filtered = new RubricSearchRequest(
-                List.of(RubricVersionStatus.DRAFT), null, "vital", null, null, null);
+                List.of(RubricVersionStatus.DRAFT), null, null, null, "vital", null, null, null);
         RubricSearchResult result = service.search(filtered);
 
         assertThat(result.statusCounts()).containsEntry(RubricVersionStatus.DRAFT, 12L)

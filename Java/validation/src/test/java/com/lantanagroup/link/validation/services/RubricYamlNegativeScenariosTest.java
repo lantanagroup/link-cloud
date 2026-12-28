@@ -177,9 +177,9 @@ class RubricYamlNegativeScenariosTest {
     }
 
     @Test
-    @DisplayName("title over 256 chars rejected")
+    @DisplayName("title over 600 chars rejected")
     void titleTooLong() {
-        String yaml = VALID_YAML.replace("title: Demo Rubric", "title: " + "x".repeat(257));
+        String yaml = VALID_YAML.replace("title: Demo Rubric", "title: " + "x".repeat(601));
         assertThat(beanViolations(yaml)).anyMatch(v -> v.startsWith("title:"));
     }
 

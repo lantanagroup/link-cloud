@@ -308,10 +308,10 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
     void specialCharactersInTitleAndOwnerSurviveUnchanged() throws Exception {
         JsonNode d = getVersionOk(SPECIAL, "1.0.0");
         assertThat(d.get("title").asText()).isEqualTo("100% Coverage_Test");
-        assertThat(d.get("owner").asText()).isEqualTo("O'Brien & Co");
+        assertThat(d.get("owner").asText()).isEqualTo("O'Brien & Co 100% Coverage_Test");
         JsonNode u = getVersionOk(UNICODE, "1.0.0");
         assertThat(u.get("title").asText()).isEqualTo("Évaluation — 日本語");
-        assertThat(u.get("owner").asText()).isEqualTo("Zoë");
+        assertThat(u.get("owner").asText()).isEqualTo("Zoë Évaluation — 日本語");
     }
 
     @Test

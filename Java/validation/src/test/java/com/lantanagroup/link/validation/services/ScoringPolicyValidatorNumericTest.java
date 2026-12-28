@@ -102,12 +102,25 @@ class ScoringPolicyValidatorNumericTest {
             "{\"acceptable\":101}",
             "{\"acceptable\":90,\"acceptableWithWarnings\":-1}",
             "{\"acceptable\":\"90\"}",
-            "{\"acceptable\":null}"})
-    @DisplayName("thresholds out of range, equal or not numbers are rejected")
+            "{\"acceptable\":null}",
+            "{\"acceptable\":90.5}",
+            "{\"acceptable\":90,\"acceptableWithWarnings\":70.25}",
+            "{\"acceptable\":true}"})
+    @DisplayName("thresholds out of range, equal, with a fraction or not numbers are rejected")
     void badThresholds(String thresholds) {
         assertThat(validate("{\"type\":\"piqi-check-score\",\"thresholds\":" + thresholds + "}"))
                 .isNotEmpty()
                 .allSatisfy(e -> assertThat(e).startsWith(NUMERIC_VALUE_INVALID));
+    }
+
+    @Test
+    @DisplayName("a threshold is a whole number: 90.0 is taken as 90, 90.5 is refused and says so")
+    void thresholdsAreWholeNumbers() {
+        assertThat(validate("{\"type\":\"piqi-check-score\","
+                + "\"thresholds\":{\"acceptable\":90.0,\"acceptableWithWarnings\":70.00}}")).isEmpty();
+        assertThat(validate("{\"type\":\"piqi-check-score\",\"thresholds\":{\"acceptable\":90.5}}"))
+                .singleElement().asString().isEqualTo(NUMERIC_VALUE_INVALID
+                        + ": scoringPolicy.thresholds.acceptable: must be a whole number from 0 to 100 (got 90.5)");
     }
 
     @Test

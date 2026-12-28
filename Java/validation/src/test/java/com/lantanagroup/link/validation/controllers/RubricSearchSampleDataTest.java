@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,6 +50,7 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -184,11 +186,14 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
         assertThat(search400(body).get("status").asInt()).isEqualTo(400);
     }
 
-    // Jackson's defaults are accepted: a fractional number is cut to a whole one.
-    @ParameterizedTest(name = "page/size body {0} is accepted")
-    @ValueSource(strings = {"{\"page\":1.5}", "{\"size\":2.5}"})
-    void fractionalPagingIsAccepted(String body) throws Exception {
-        assertThat(searchRaw(body).getResponse().getStatus()).isEqualTo(200);
+    // No conversion: a fraction is not cut to a whole number, and "2" is not taken for 2.
+    @ParameterizedTest(name = "page/size body {0} is a 400")
+    @CsvSource(delimiter = '|', value = {
+            "{\"page\":1.5}  | page: must be a whole number (got 1.5)",
+            "{\"size\":2.0}  | size: must be a whole number (got 2.0)",
+            "{\"page\":\"2\"}| page: must be a whole number (got \"2\")"})
+    void fractionalOrTextPagingIs400(String body, String error) throws Exception {
+        assertThat(search400(body).get("errors").get(0).asText()).isEqualTo(error);
     }
 
     @Test
@@ -272,7 +277,7 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
         assertThat(statusCounts(searchOk("{\"status\":[\"DRAFT\"]}"))).isEqualTo(all);
         assertThat(statusCounts(searchOk("{\"status\":[\"RETIRED\"],\"dimension\":[\"CONFORMANCE\"]}"))).isEqualTo(all);
         assertThat(statusCounts(searchOk("{\"search\":\"vital\"}"))).isEqualTo(all);
-        assertThat(statusCounts(searchOk("{\"page\":1,\"size\":2,\"sort\":\"rubricTitle,asc\"}"))).isEqualTo(all);
+        assertThat(statusCounts(searchOk("{\"page\":1,\"size\":2,\"sort\":\"rubricId,asc\"}"))).isEqualTo(all);
     }
 
     @Test
@@ -397,16 +402,77 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
         assertThat(searchOk("{\"STATUS\":[\"PUBLISHED\"],\"Size\":100}").get("totalElements").asInt()).isEqualTo(5);
     }
 
-    // Jackson's defaults are accepted: text with spaces around it is trimmed, and a number is the constant's position.
+    // Jackson trims the spaces around a name.
     @ParameterizedTest(name = "status {0} is accepted")
-    @ValueSource(strings = {"\" DRAFT\"", "\"DRAFT \"", "0", "1", "2"})
-    void statusJacksonReadsLeniently(String value) throws Exception {
+    @ValueSource(strings = {"\" DRAFT\"", "\"DRAFT \""})
+    void statusIsReadWithSpacesTrimmed(String value) throws Exception {
         assertThat(searchRaw("{\"status\":[" + value + "]}").getResponse().getStatus()).isEqualTo(200);
+    }
+
+    // No conversion: a number is not taken for the name at that position.
+    @ParameterizedTest(name = "status {0} is a 400")
+    @ValueSource(strings = {"0", "1", "2"})
+    void statusAsANumberIs400(String value) throws Exception {
+        assertThat(search400("{\"status\":[" + value + "]}").get("errors").get(0).asText())
+                .startsWith("status[0]: '" + value + "' is not one of [");
     }
 
     @Test
     void statusAsPlainStringInsteadOfArrayIs400() throws Exception {
         search400("{\"status\":\"DRAFT\"}");
+    }
+
+    // ---------------------------------------------------------------- owner
+
+    @Test
+    void ownerFilterMatchesTheVersionsOwnOwnerExactlyWithCaseIgnored() throws Exception {
+        assertThat(ids(searchOk("{\"owner\":[\"TIE-OWNER\"],\"size\":100}"))).containsExactlyInAnyOrder(TIE_A, TIE_B);
+        // exact, not "contains"
+        assertThat(ids(searchOk("{\"owner\":[\"tie\"],\"size\":100}"))).isEmpty();
+        // any of several
+        assertThat(ids(searchOk("{\"owner\":[\"tie-owner\",\"order-owner\"],\"size\":100}")))
+                .containsExactlyInAnyOrder(TIE_A, TIE_B, SEMVER_ORDER);
+    }
+
+    @Test
+    void ownerFilterShowsOnlyTheVersionsOfThatOwner_realSamples() throws Exception {
+        // vitals: "team-a" owns only 1.0.0, while the rubric's owner is "Team C" (2.1.0's)
+        JsonNode data = searchOk("{\"owner\":[\"team-a\"],\"size\":100}");
+        assertThat(versions(data, VITALS)).containsExactly("1.0.0:RETIRED");
+        for (JsonNode r : data.get("content")) {
+            r.get("versions").forEach(v -> assertThat(v.get("owner").asText()).isEqualToIgnoringCase("team-a"));
+        }
+    }
+
+    @Test
+    void noOwnerFindsTheVersionsWithoutAnOwner() throws Exception {
+        JsonNode data = searchOk("{\"noOwner\":true,\"size\":100}");
+        assertThat(ids(data)).contains(UNTITLED).doesNotContain(TIE_A, TIE_B);
+        data.get("content").forEach(r -> r.get("versions").forEach(v -> assertThat(v.has("owner")).isFalse()));
+        // with owners, the two are "any of"
+        assertThat(ids(searchOk("{\"owner\":[\"tie-owner\"],\"noOwner\":true,\"size\":100}")))
+                .contains(UNTITLED, TIE_A, TIE_B);
+        // false filters nothing
+        assertThat(searchOk("{\"noOwner\":false}").get("totalElements").asInt()).isEqualTo(TOTAL_RUBRICS);
+    }
+
+    @Test
+    void rubricOwnersListsEveryVersionsOwnerOnceInOrder() throws Exception {
+        MvcResult r = mvc.perform(get(BASE + "/$rubric-owners")).andReturn();
+        assertThat(r.getResponse().getStatus()).isEqualTo(200);
+        List<String> owners = new ArrayList<>();
+        JSON.readTree(r.getResponse().getContentAsString(StandardCharsets.UTF_8)).get("data")
+                .forEach(o -> owners.add(o.asText()));
+
+        // "team-a" owns only an older vitals version, so the rubric owners ($owners) leave it out; this lists it
+        assertThat(owners).contains("team-a", "tie-owner", "Team C").doesNotHaveDuplicates()
+                .isSortedAccordingTo(String.CASE_INSENSITIVE_ORDER);
+        assertThat(owners.stream().map(o -> o.toLowerCase(Locale.ROOT))).doesNotHaveDuplicates();
+        // and every one of them finds something
+        for (String owner : owners) {
+            assertThat(searchOk("{\"owner\":[" + JSON.writeValueAsString(owner) + "]}").get("totalElements").asInt())
+                    .as(owner).isPositive();
+        }
     }
 
     // ---------------------------------------------------------------- dimension
@@ -452,11 +518,19 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
         }
     }
 
-    // Jackson's defaults are accepted: text with spaces around it is trimmed, and a number is the constant's position.
+    // Jackson trims the spaces around a name.
     @ParameterizedTest(name = "dimension {0} is accepted")
-    @ValueSource(strings = {"\" CURRENCY\"", "\"CURRENCY \"", "0", "1", "4"})
-    void dimensionJacksonReadsLeniently(String value) throws Exception {
+    @ValueSource(strings = {"\" CURRENCY\"", "\"CURRENCY \""})
+    void dimensionIsReadWithSpacesTrimmed(String value) throws Exception {
         assertThat(searchRaw("{\"dimension\":[" + value + "]}").getResponse().getStatus()).isEqualTo(200);
+    }
+
+    // No conversion: a number is not taken for the name at that position.
+    @ParameterizedTest(name = "dimension {0} is a 400")
+    @ValueSource(strings = {"0", "1", "4"})
+    void dimensionAsANumberIs400(String value) throws Exception {
+        assertThat(search400("{\"dimension\":[" + value + "]}").get("errors").get(0).asText())
+                .startsWith("dimension[0]: '" + value + "' is not one of [");
     }
 
     @Test
@@ -520,8 +594,11 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
     }
 
     @Test
-    void searchMatchesRubricTitleSubstring() throws Exception {
-        assertThat(ids(searchOk("{\"search\":\"Observation Lab\"}")))
+    void searchDoesNotMatchTheRubricTitleButMatchesItsId() throws Exception {
+        // "Observation Lab" is in the rubric's title only; "observation-lab" is in its id
+        assertThat(ids(searchOk("{\"search\":\"Observation Lab\",\"size\":100}")))
+                .doesNotContain("ach-monthly-observation-lab-comprehensive");
+        assertThat(ids(searchOk("{\"search\":\"observation-lab\"}")))
                 .containsExactly("ach-monthly-observation-lab-comprehensive");
     }
 
@@ -668,20 +745,19 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
     }
 
     @Test
-    void searchMatchOnlyInOneVersionsTitleOrOwnerShowsOnlyThatVersion_realSamples() throws Exception {
+    void searchMatchOnlyInOneVersionsOwnerShowsOnlyThatVersion_realSamples() throws Exception {
         // vitals sample: rubric title/owner now come from 2.1.0 ("Vitals Next"/"Team C"), the last version saved.
-        // "Legacy" is only the title of 1.0.0 -> only 1.0.0 is shown.
-        JsonNode legacy = searchOk("{\"search\":\"Legacy\"}");
-        assertThat(ids(legacy)).containsExactly(VITALS);
-        assertThat(versions(legacy, VITALS)).containsExactly("1.0.0:RETIRED");
-        // "team-a" is only the owner of 1.0.0
+        // "Legacy" is only the title of 1.0.0, and titles are not searched -> nothing
+        assertThat(ids(searchOk("{\"search\":\"Legacy\"}"))).doesNotContain(VITALS);
+        // "team-a" is only the owner of 1.0.0 -> only 1.0.0 is shown
         assertThat(versions(searchOk("{\"search\":\"team-a\",\"size\":100}"), VITALS))
                 .containsExactly("1.0.0:RETIRED");
     }
 
     @Test
     void searchMatchingTheRubricShowsEveryKeptVersion_realSamples() throws Exception {
-        JsonNode data = searchOk("{\"search\":\"Vitals Next\"}");
+        // "Team C" is the rubric's owner (that of 2.1.0, the last version saved)
+        JsonNode data = searchOk("{\"search\":\"Team C\",\"size\":100}");
         assertThat(versions(data, VITALS)).containsExactly("2.1.0:DRAFT", "2.0.0:PUBLISHED", "1.0.0:RETIRED");
     }
 
@@ -692,11 +768,9 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
     }
 
     @Test
-    void searchVersionTitleMatchThatHasAnOtherwiseNonMatchingRubricTitle() throws Exception {
-        // condition: rubric title/owner track the last saved version (1.1.0 "Condition next"/"team-b")
-        JsonNode data = searchOk("{\"search\":\"ACH Monthly Condition\"}");
-        // the rubric no longer has that title, only 1.0.0 does
-        assertThat(versions(data, CONDITION)).containsExactly("1.0.0:PUBLISHED");
+    void searchDoesNotFindAVersionByItsTitle() throws Exception {
+        // condition: "ACH Monthly Condition" is only 1.0.0's title; titles are not searched
+        assertThat(ids(searchOk("{\"search\":\"ACH Monthly Condition\",\"size\":100}"))).doesNotContain(CONDITION);
     }
 
     @Test
@@ -832,7 +906,7 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
         long versions = versionRepository.count();
         long checks = checkRepository.count();
         long events = eventRepository.count();
-        searchOk("{\"status\":[\"DRAFT\"],\"search\":\"a\",\"sort\":\"rubricTitle,desc\"}");
+        searchOk("{\"status\":[\"DRAFT\"],\"search\":\"a\",\"sort\":\"rubricId,desc\"}");
         searchOk("{}");
         assertThat(rubricRepository.count()).isEqualTo(rubrics);
         assertThat(versionRepository.count()).isEqualTo(versions);
@@ -842,7 +916,7 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
 
     @Test
     void sameRequestTwiceGivesTheSameAnswer() throws Exception {
-        String body = "{\"status\":[\"DRAFT\",\"PUBLISHED\"],\"search\":\"a\",\"size\":7,\"sort\":\"rubricTitle,asc\"}";
+        String body = "{\"status\":[\"DRAFT\",\"PUBLISHED\"],\"search\":\"a\",\"size\":7,\"sort\":\"rubricId,asc\"}";
         assertThat(searchOk(body)).isEqualTo(searchOk(body));
     }
 
@@ -867,28 +941,12 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
         assertThat(desc).isEqualTo(reversed);
     }
 
-    @Test
-    void sortByRubricTitleAscendingAndDescending() throws Exception {
-        JsonNode asc = searchOk("{\"sort\":\"rubricTitle,asc\",\"size\":100}");
-        List<String> titles = new ArrayList<>();
-        asc.get("content").forEach(r -> titles.add(r.get("rubricTitle").asText()));
-        // H2 sorts text case-sensitively (SQL Server's default collation does not), so compare in natural order here
-        assertThat(titles).isSorted();
-        List<String> descIds = ids(searchOk("{\"sort\":\"rubricTitle,desc\",\"size\":100}"));
-        assertThat(descIds).hasSize(TOTAL_RUBRICS).doesNotHaveDuplicates();
-        List<String> descTitles = new ArrayList<>();
-        searchOk("{\"sort\":\"rubricTitle,desc\",\"size\":100}").get("content")
-                .forEach(r -> descTitles.add(r.get("rubricTitle").asText()));
-        assertThat(descTitles).isSortedAccordingTo(Comparator.<String>naturalOrder().reversed());
-    }
-
-    @Test
-    void equalTitlesTieBreakOnRubricIdInBothDirectionsOfTheTitle() throws Exception {
-        List<String> asc = ids(searchOk("{\"search\":\"Same Title\",\"sort\":\"rubricTitle,asc\"}"));
-        assertThat(asc).containsExactly(TIE_A, TIE_B);
-        List<String> desc = ids(searchOk("{\"search\":\"Same Title\",\"sort\":\"rubricTitle,desc\"}"));
-        // the contract: "Ties break on rubricId"
-        assertThat(desc).containsExactly(TIE_A, TIE_B);
+    @ParameterizedTest(name = "a title sort [{0}] is a 400: the title is not a sort field")
+    @ValueSource(strings = {"rubricTitle,asc", "rubricTitle,desc", "rubricTitle"})
+    void sortByRubricTitleIs400(String sort) throws Exception {
+        JsonNode problem = search400("{\"sort\":\"" + sort + "\"}");
+        assertThat(problem.get("detail").asText()).startsWith("Cannot sort by '" + sort + "'")
+                .contains("use one of [rubricId, updatedAt]");
     }
 
     @Test
@@ -929,15 +987,15 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
     void updatedAtTiesBreakOnRubricId() throws Exception {
         setUpdatedAt(TIE_A, "1.0.0", "2035-05-05T05:05:05Z");
         setUpdatedAt(TIE_B, "1.0.0", "2035-05-05T05:05:05Z");
-        assertThat(ids(searchOk("{\"search\":\"Same Title\",\"sort\":\"updatedAt,asc\"}")))
+        assertThat(ids(searchOk("{\"search\":\"tie-owner\",\"sort\":\"updatedAt,asc\"}")))
                 .containsExactly(TIE_A, TIE_B);
-        assertThat(ids(searchOk("{\"search\":\"Same Title\",\"sort\":\"updatedAt,desc\"}")))
+        assertThat(ids(searchOk("{\"search\":\"tie-owner\",\"sort\":\"updatedAt,desc\"}")))
                 .containsExactly(TIE_A, TIE_B);
     }
 
     @ParameterizedTest(name = "sort [{0}] gives every rubric exactly once across pages")
-    @ValueSource(strings = {"rubricId,asc", "rubricId,desc", "rubricTitle,asc", "rubricTitle,desc", "updatedAt,asc",
-            "updatedAt,desc", "rubricId", "rubricTitle", "updatedAt"})
+    @ValueSource(strings = {"rubricId,asc", "rubricId,desc", "updatedAt,asc", "updatedAt,desc", "rubricId",
+            "updatedAt"})
     void paginationWithAnySortNeverDropsOrRepeatsARubric(String sort) throws Exception {
         List<String> seen = new ArrayList<>();
         for (int p = 0; p < 5; p++) {
@@ -969,16 +1027,16 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
     @ParameterizedTest(name = "sort [{0}] is a 400 naming the allowed fields")
     @ValueSource(strings = {"title,asc", "owner,asc", "createdAt,desc", "status", "semver,asc", "rubricid,asc",
             "RubricId,asc", "id,asc", "rubric_id,asc", ",asc", ",", "rubricId,asc,extra", "updatedAt;drop table",
-            "rubricId asc", "rubricTitle,desc,", "1", "rubricId.title,asc", "rubric.title"})
+            "rubricId asc", "rubricTitle,desc,", "1", "rubricId.title,asc", "rubric.title", "rubricTitle,asc"})
     void sortOnAnythingElseIs400(String sort) throws Exception {
         JsonNode problem = search400("{\"sort\":\"" + sort + "\"}");
-        assertThat(problem.get("detail").asText()).startsWith("Cannot sort by '").contains("rubricId", "rubricTitle",
-                "updatedAt");
+        assertThat(problem.get("detail").asText()).startsWith("Cannot sort by '")
+                .contains("use one of [rubricId, updatedAt]");
     }
 
     @ParameterizedTest(name = "sort direction [{0}] is a 400")
     @ValueSource(strings = {"rubricId,sideways", "rubricId,up", "rubricId,descending", "updatedAt,", "updatedAt,0",
-            "rubricTitle,-1"})
+            "updatedAt,-1"})
     void badSortDirectionIs400(String sort) throws Exception {
         JsonNode problem = search400("{\"sort\":\"" + sort + "\"}");
         assertThat(problem.get("detail").asText()).startsWith("Cannot sort in direction '").endsWith("use asc or desc");
