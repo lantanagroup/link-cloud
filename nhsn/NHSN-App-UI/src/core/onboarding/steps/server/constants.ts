@@ -33,6 +33,17 @@ export const LAG_LIMITS = {
 
 export const INVALID_BASE_URL_MESSAGE_KEY = 'fhirServerInfo.messages.invalidBaseUrl';
 
+export const TESTED_AT_FORMAT: Intl.DateTimeFormatOptions = {
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23'
+};
+
+/** `en-US` would put the month first. */
+export const TESTED_AT_ENGLISH_LOCALE = 'en-GB';
+
 export const SERVER_DEPENDENTS = ['Hsloc', 'Encounter', 'Poi', 'Identity', 'Mrn'] as const satisfies readonly OnboardingTaskKey[];
 
 export const RECHECK = {URL: 'url', SETTINGS: 'settings'} as const;
