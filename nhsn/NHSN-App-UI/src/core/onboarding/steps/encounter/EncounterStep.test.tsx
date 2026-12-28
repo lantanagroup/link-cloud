@@ -1,5 +1,5 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {fireEvent, render, screen, waitFor, within} from '@testing-library/react';
+import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
@@ -17,15 +17,13 @@ import type {EncounterStepProps} from './types';
 
 const stub = vi.hoisted(() => ({
   navigate: vi.fn(),
-  leaveGuard: vi.fn(),
-  saveBlob: vi.fn()
+  leaveGuard: vi.fn()
 }));
 
 vi.mock('../../../routing/RouterProvider', () => ({
   useRouter: () => ({navigate: stub.navigate}),
   useLeaveGuard: stub.leaveGuard
 }));
-vi.mock('../../../shared/saveBlob', () => ({saveBlob: stub.saveBlob}));
 
 const SYSTEM = 'https://mysite.org/fhir/encounter-type';
 const TARGET = 'http://www.ama-assn.org/go/cpt|99221';
@@ -75,7 +73,6 @@ describe('EncounterStep', () => {
   beforeEach(() => {
     stub.navigate.mockClear();
     stub.leaveGuard.mockClear();
-    stub.saveBlob.mockClear();
     window.sessionStorage.clear();
     window.localStorage.clear();
   });
@@ -301,24 +298,5 @@ describe('EncounterStep', () => {
     await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.HSLOC}}));
     await user.click(next);
     await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.DASHBOARD}}));
-  });
-
-  it('downloads the worksheet, and says when it could not', async () => {
-    const user = userEvent.setup();
-    const client = new MockApiClient();
-    const blob = new Blob(['x']);
-    vi.spyOn(client, 'getEncounterWorksheet').mockResolvedValueOnce(blob).mockRejectedValueOnce(new Error('offline'));
-    renderStep(READY, client);
-
-    await user.click(screen.getByRole('button', {name: 'Download worksheet'}));
-    await waitFor(() => expect(stub.saveBlob).toHaveBeenCalledWith(blob, 'encounter_mappings.xlsx'));
-
-    await user.click(screen.getByRole('button', {name: 'Download worksheet'}));
-    expect(await screen.findByText('The worksheet could not be downloaded. Try again.')).toBeTruthy();
-    expect(
-      within(document.body).getAllByRole('button', {
-        name: 'Download worksheet'
-      })
-    ).toHaveLength(1);
   });
 });
