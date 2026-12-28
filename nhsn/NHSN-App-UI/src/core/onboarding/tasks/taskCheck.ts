@@ -37,13 +37,14 @@ export interface TaskCheck {
   missing: string[];
 }
 
+/** A cleared box is an error to show, but it blocks neither saving nor leaving. */
 export function hasFormatErrors(check: TaskCheck): boolean {
-  return Object.keys(check.errors).length > 0;
+  return Object.values(check.errors).some(code => code !== REQUIRED_CODE);
 }
 
 /** Nothing bad and nothing missing: the BFF will write this task to Link. */
 export function isCheckComplete(check: TaskCheck): boolean {
-  return !hasFormatErrors(check) && check.missing.length === 0;
+  return Object.keys(check.errors).length === 0 && check.missing.length === 0;
 }
 
 export function rowField(list: string, index: number, field: string): string {

@@ -183,13 +183,23 @@ describe('PoiStep', () => {
     await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.DASHBOARD}}));
   });
 
-  it('stays and shows every problem when the user tries to go on with ids missing', async () => {
+  it('lets the user leave while a bad value is shown', async () => {
+    const user = userEvent.setup();
+    renderStep(COMPLETE);
+    await user.clear(spin('Minutes'));
+    await user.type(spin('Minutes'), '75');
+
+    await user.click(screen.getByRole('button', {name: 'Back to Home'}));
+
+    await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.DASHBOARD}}));
+  });
+
+  it('returns to the dashboard with required values still empty', async () => {
     const user = userEvent.setup();
     renderStep();
 
     await user.click(screen.getByRole('button', {name: 'Back to Home'}));
 
-    expect((await screen.findAllByText('Enter the FHIR List ID.')).length).toBe(CENSUS_LIST_KEYS.length);
-    expect(stub.navigate).not.toHaveBeenCalled();
+    await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.DASHBOARD}}));
   });
 });
