@@ -620,8 +620,14 @@ export interface ConnectionTestResponse extends TaskSaved {
   result: ConnectionResult;
 }
 
+export interface CensusListSummary {
+  listKey: CensusListKey;
+  found: boolean;
+  patientCount?: number;
+}
+
 export interface CensusPullResponse extends TaskSaved {
   allListsFound: boolean;
   failedListKey?: CensusListKey;
-  lists: CensusListResult[];
+  lists: CensusListSummary[];
 }

@@ -19,6 +19,10 @@ public interface ICensusSnapshotService
     // Every patient on one list, for a download. Null when the list key is unknown.
     Task<CensusListResult?> GetListAsync(string facilityId, string listKey, CancellationToken cancellationToken = default);
 
+    // All six lists with every patient, in the order the EHR read returned them. Reads the six lists once
+    // when there is no snapshot. Throws PatientListRetrievalFailedException when that read fails.
+    Task<IReadOnlyList<CensusListResult>> GetListsAsync(string facilityId, CancellationToken cancellationToken = default);
+
     // Drops the facility's snapshot, because the list ids it was read with changed.
     void Evict(string facilityId);
 }

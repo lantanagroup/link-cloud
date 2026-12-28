@@ -1,0 +1,151 @@
+import {useState} from 'react';
+import {useTranslation} from 'react-i18next';
+import type {CensusListKey, EhrVendor, OnboardingTaskDetail, OnboardingTaskState} from '../../../api/contracts';
+import {Alert, Chip, GroupFrame, Link, PageHeader, Section, TextField} from '../../../fields';
+import {ROUTE_ID, type RouteId} from '../../../routing/constants';
+import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
+import {ALERT_TONE, CHIP_TONE, ICON_NAME, LINK_VARIANT} from '../../../shared/appConstants';
+import {useTaskFooter} from '../../TaskFooterHost';
+import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved, TASK_STATUS_CHIP} from '../../tasks/constants';
+import {ExpertsDialog} from '../../tasks/ExpertsDialog';
+import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
+import {useTaskForm} from '../../tasks/useTaskForm';
+import {listIdPath, listKeysIn, POI_LIST_GROUPS, POI_STEP, POI_TASK} from './constants';
+import {poiErrorKey} from './errorMessage';
+import '../../tasks/TaskScreen.css';
+import './PoiStep.css';
+
+export interface PoiStepProps {
+  facilityId: string;
+  vendor?: EhrVendor;
+  task: OnboardingTaskDetail<typeof POI_TASK>;
+  onSaved: (tasks: OnboardingTaskState[]) => void;
+  onMoreInHelp?: () => void;
+  onDownloadWorksheet?: () => void;
+  onUploadWorksheet?: () => void;
+}
+
+export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDownloadWorksheet, onUploadWorksheet}: PoiStepProps) {
+  const {t} = useTranslation(['onboarding', 'common']);
+  const {navigate} = useRouter();
+  const [expertsOpen, setExpertsOpen] = useState(false);
+  const [taskStatus, setTaskStatus] = useState(task.status);
+  const {labelKey: statusLabelKey, ...statusChip} = TASK_STATUS_CHIP[taskStatus];
+
+  const form = useTaskForm({
+    facilityId,
+    task: POI_TASK,
+    initialValues: task.values,
+    rowVersion: task.rowVersion,
+    onSaved: tasks => {
+      const saved = tasks.find(state => state.key === POI_TASK);
+      if (saved) {
+        setTaskStatus(saved.status);
+      }
+      onSaved(tasks);
+    },
+    errorMessage: (path, code) => {
+      const key = poiErrorKey(path, code);
+      return key && t(key);
+    }
+  });
+  const status = form.autosave.status.kind;
+  useLeaveGuard(form.leave, isUnsaved(status));
+  const issues = new Set([...Object.keys(form.check.errors), ...form.check.missing]).size;
+
+  const setListId = (key: CensusListKey, value: string) =>
+    form.update(listIdPath(key), current => ({...current, patientListIds: {...current.patientListIds, [key]: value}}));
+
+  const goTo = async (id: RouteId) => {
+    if (await form.leave()) {
+      void navigate({to: {id}});
+    }
+  };
+
+  useTaskFooter(
+    {
+      previousLabel: t('poi.previous'),
+      nextLabel: t('tasks.page.backToHome'),
+      nextDisabled: false,
+      remaining: issues,
+      pendingLabel: null,
+      edited: false,
+      doneLabel: null
+    },
+    {
+      onPrevious: () => void goTo(ROUTE_ID.ENCOUNTER),
+      onNext: () => (issues > 0 ? form.showIssues() : void goTo(ROUTE_ID.DASHBOARD)),
+      onShowIssues: form.showIssues
+    }
+  );
+
+  return (
+    <div className="nhsn-link__task-screen">
+      <div className="nhsn-link__task-page">
+        <PageHeader
+          title={t('dashboard.tasks.poi')}
+          overline={t('tasks.page.overline', {step: POI_STEP, title: t(`dashboard.steps.${POI_STEP}.title`)})}
+          description={t('help.tasks.poi.lead')}
+          status={{...statusChip, label: t(statusLabelKey)}}
+          worksheetActions={<TaskWorksheetActions onDownload={onDownloadWorksheet} onUpload={onUploadWorksheet} />}
+          experts={<Chip tone={CHIP_TONE.EXPERT} icon={ICON_NAME.EXPERT_IT_EHR} label={t('help.expertsView.it.name')} />}
+          finish={{
+            label: t('tasks.finish.label'),
+            content: (
+              <>
+                <p>
+                  <strong>{t('tasks.finish.doneWhen')}</strong> {t('help.tasks.poi.done')}
+                </p>
+                <p>
+                  <strong>{t('tasks.finish.whoCanHelp')}</strong> {t('help.tasks.poi.who')}
+                </p>
+                <p>
+                  <Link variant={LINK_VARIANT.INLINE} label={t('tasks.finish.learnMore')} onClick={() => setExpertsOpen(true)} />
+                </p>
+              </>
+            )
+          }}
+        />
+
+        <main className="nhsn-link__task-main" ref={form.rootRef}>
+          <p role="status" className="nhsn-link__visually-hidden">
+            {t(AUTOSAVE_STATUS_LABEL_KEYS[status])}
+          </p>
+          {(status === AUTOSAVE_STATUS.conflict || status === AUTOSAVE_STATUS.blocked) && (
+            <Alert tone={ALERT_TONE.DANGER} title={t(AUTOSAVE_STATUS_LABEL_KEYS[status])} />
+          )}
+
+          <Section title={t('poi.lists.title', {ehr: vendor ?? ''})} description={t('poi.lists.description')}>
+            <div className="nhsn-link__poi-groups">
+              {POI_LIST_GROUPS.map(group => (
+                <GroupFrame key={group} id={`poi-${group}`} legend={t(`poi.lists.groups.${group}`)} required>
+                  <div className="nhsn-link__poi-ids">
+                    {listKeysIn(group).map(key => (
+                      <TextField
+                        key={key}
+                        label={t(`poi.lists.labels.${key}`)}
+                        value={form.values.patientListIds?.[key] ?? ''}
+                        placeholder={t('poi.lists.placeholder')}
+                        error={form.error(listIdPath(key))}
+                        onChange={value => setListId(key, value)}
+                        onBlur={() => form.touch(listIdPath(key))}
+                      />
+                    ))}
+                  </div>
+                </GroupFrame>
+              ))}
+            </div>
+          </Section>
+        </main>
+      </div>
+      <ExpertsDialog
+        open={expertsOpen}
+        onClose={() => setExpertsOpen(false)}
+        onMoreInHelp={() => {
+          setExpertsOpen(false);
+          onMoreInHelp?.();
+        }}
+      />
+    </div>
+  );
+}

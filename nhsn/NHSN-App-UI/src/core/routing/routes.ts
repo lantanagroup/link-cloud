@@ -129,6 +129,14 @@ export const ROUTES: readonly RouteDef[] = [
     task: TASK_KEY.ENCOUNTER
   },
   {
+    id: ROUTE_ID.POI,
+    path: ROUTE_PATH.POI,
+    kind: ROUTE_KIND.TASK,
+    parent: ROUTE_ID.DASHBOARD,
+    titleKey: 'onboarding:tasks.titles.Poi',
+    task: TASK_KEY.POI
+  },
+  {
     id: ROUTE_ID.SUMMARY,
     path: ROUTE_PATH.SUMMARY,
     kind: ROUTE_KIND.PAGE,

@@ -1025,6 +1025,32 @@
       "complete": "Mappings complete. Task complete"
     }
   },
+  "poi": {
+    "previous": "Previous",
+    "lists": {
+      "title": "{{ehr}} patient lists",
+      "description": "The six lists that decide who NHSNLink reports on. Enter the FHIR List ID of each one.",
+      "placeholder": "FHIR List",
+      "groups": {
+        "admit": "Admit lists",
+        "discharge": "Discharge lists"
+      },
+      "labels": {
+        "admit-lt-24": "Admit - Within 24 Hours",
+        "admit-24-to-48": "Admit - Between 24 and 48 hours",
+        "admit-gt-48": "Admit - Over 48 hours",
+        "discharge-lt-24": "Discharge - Where lookback of admission is within past 24 hours",
+        "discharge-24-to-48": "Discharge - Where lookback of admission is between 24 and 48 hours",
+        "discharge-gt-48": "Discharge - Where lookback of admission is over 48 hours"
+      }
+    },
+    "errors": {
+      "idRequired": "Enter the FHIR List ID.",
+      "idInvalid": "Use only letters, numbers, hyphens and periods.",
+      "idTooLong": "A FHIR List ID can be at most 64 characters.",
+      "idDuplicate": "This List ID is already used for another list."
+    }
+  },
   "mapLocationCodes": {
     "errors": {
       "mappingsRequired": "Add at least one mapping to continue to Map Encounter Codes.",

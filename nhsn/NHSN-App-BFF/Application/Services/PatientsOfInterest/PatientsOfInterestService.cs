@@ -91,7 +91,7 @@ public sealed class PatientsOfInterestService : IPatientsOfInterestService
         _censusSnapshots.GetPageAsync(_userContext.RequireFacilityId(), listKey, query, cancellationToken);
 
     public Task<IReadOnlyList<CensusListResult>> QueryPatientListsAsync(CancellationToken cancellationToken = default) =>
-        _patientListGateway.QueryAllAsync(_userContext.RequireFacilityId(), cancellationToken);
+        _censusSnapshots.GetListsAsync(_userContext.RequireFacilityId(), cancellationToken);
 
     public Task SaveSftpCredentialsAsync(SftpCredentialsRequest request, CancellationToken cancellationToken = default) =>
         _sftpConfigurationGateway.SaveCredentialsAsync(

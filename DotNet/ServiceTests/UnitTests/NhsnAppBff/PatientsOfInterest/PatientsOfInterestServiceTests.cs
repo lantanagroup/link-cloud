@@ -63,4 +63,13 @@ public class PatientsOfInterestServiceTests
         result.PatientCount.Should().Be(0);
         result.Patients.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task QueryPatientLists_ReturnsTheSnapshotsLists_NotAFreshEhrRead()
+    {
+        IReadOnlyList<CensusListResult> lists = [new CensusListResult { ListKey = "admit-lt-24", PatientCount = 0, Patients = [] }];
+        _snapshots.Setup(s => s.GetListsAsync(FacilityId, It.IsAny<CancellationToken>())).ReturnsAsync(lists);
+
+        (await _service.QueryPatientListsAsync()).Should().BeSameAs(lists);
+    }
 }

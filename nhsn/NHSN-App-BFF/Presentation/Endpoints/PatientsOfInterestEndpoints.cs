@@ -2,6 +2,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
+using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Presentation.Endpoints;
@@ -120,10 +121,48 @@ public class PatientsOfInterestEndpoints : IApi
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status424FailedDependency)
             .WithSummary("Run all six of Epic's patient-list census queries in one call.")
-            .WithDescription("Epic only. Data Acquisition resolves every configured list from the EHR in a " +
+            .WithDescription("Epic only. Served from the snapshot the census pull keeps (the six lists are read once " +
+                "when there is none). Data Acquisition resolves every configured list from the EHR in a " +
                 "single round trip, so a FhirId it can't read fails the whole call (424) rather " +
                 "than just its own list; the problem's listKey extension names which of the six " +
                 "fields that id belongs to, when it can be determined.");
+
+        group.MapGet("/lists/{listKey}/export", async (
+                string listKey,
+                ICensusExportService exports,
+                CancellationToken cancellationToken) =>
+            {
+                var export = await exports.ExportListAsync(listKey.Sanitize(), cancellationToken);
+                return export is null
+                    ? Results.NotFound()
+                    : Results.File(export.Content, export.ContentType, export.FileName);
+            })
+            .WithName("ExportPatientList")
+            .Produces<Stream>(StatusCodes.Status200OK, NhsnAppConstants.ContentTypes.Csv)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status424FailedDependency)
+            .WithSummary("Download one Epic patient list as a CSV.")
+            .WithDescription("Epic only. A CSV named census-{listKey}.csv with a row per patient on the list " +
+                "(FHIR patient ID, last name, first name), built from the snapshot the census pull " +
+                "keeps, so it causes no EHR read when a snapshot exists. 404 for an unknown list key; " +
+                "424 when there is no snapshot and the EHR cannot read the lists.");
+
+        group.MapGet("/lists/export", async (
+                ICensusExportService exports,
+                CancellationToken cancellationToken) =>
+            {
+                var export = await exports.ExportAllAsync(cancellationToken);
+                return Results.File(export.Content, export.ContentType, export.FileName);
+            })
+            .WithName("ExportPatientLists")
+            .Produces<Stream>(StatusCodes.Status200OK, NhsnAppConstants.ContentTypes.Zip)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status424FailedDependency)
+            .WithSummary("Download all six Epic patient lists as a zip of CSVs.")
+            .WithDescription("Epic only. A zip named census-results-all-lists.zip holding one census-{listKey}.csv " +
+                "per list, in slot order, built from the snapshot the census pull keeps. 424 when " +
+                "there is no snapshot and the EHR cannot read the lists.");
 
         group.MapPut("/sftp-credentials", async (
                 SftpCredentialsRequest request,
