@@ -282,6 +282,13 @@ describe('DashboardStep', () => {
     const user = userEvent.setup();
     render(<DashboardStep user={USER} />);
 
+    for (const name of ['Learn more: Who can help', 'Learn more: How it works']) {
+      const tip = screen.getByText(name, {selector: '[role="tooltip"]'});
+      expect(tip.hidden).toBe(true);
+      await user.hover(screen.getByRole('button', {name}));
+      expect(tip.hidden).toBe(false);
+      await user.unhover(screen.getByRole('button', {name}));
+    }
     await user.click(screen.getByRole('button', {name: 'Learn more: Who can help'}));
     expect(screen.getByRole('dialog', {name: 'How to identify and work with your experts'})).toBeTruthy();
     expect(stub.openHelp).not.toHaveBeenCalled();

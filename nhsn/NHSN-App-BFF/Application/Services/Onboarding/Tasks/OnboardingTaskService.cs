@@ -99,6 +99,12 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
             values = evaluation.ValuesJson;
         }
 
+        if (task == OnboardingTaskKey.Facility && values is { } stored &&
+            await _store.FindFacilityAsync(facilityId, cancellationToken) is { } facility)
+        {
+            values = WithFacilityFields(stored, facility);
+        }
+
         return new OnboardingTaskDetail
         {
             Key = task,

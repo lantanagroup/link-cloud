@@ -1,5 +1,6 @@
 import type {HslocTaskValues} from '../../../api/contracts';
-import {rowField, TaskChecker, trimmed, type TaskCheck} from '../../tasks/taskCheck';
+import {isValidFhirServerUrl, MAX_URL_LENGTH} from '../../tasks/rules';
+import {rowField, TASK_ERROR, TaskChecker, trimmed, type TaskCheck} from '../../tasks/taskCheck';
 import {HSLOC_MAPPINGS, HSLOC_ROW_FIELD} from './constants';
 
 export function validateHsloc(values: HslocTaskValues): TaskCheck {
@@ -11,7 +12,10 @@ export function validateHsloc(values: HslocTaskValues): TaskCheck {
     const path = (field: string) => rowField(HSLOC_MAPPINGS, index, field);
     checker.requireText(path(HSLOC_ROW_FIELD.CODE), row.sourceCode);
     checker.requireText(path(HSLOC_ROW_FIELD.HSLOC), row.hslocCode);
-    checker.requireText(path(HSLOC_ROW_FIELD.SYSTEM), row.identifierSystem);
+    const system = checker.requireText(path(HSLOC_ROW_FIELD.SYSTEM), row.identifierSystem, MAX_URL_LENGTH);
+    if (system !== null && system.length <= MAX_URL_LENGTH && !isValidFhirServerUrl(system)) {
+      checker.error(path(HSLOC_ROW_FIELD.SYSTEM), TASK_ERROR.invalidUrl);
+    }
     checker.requireText(path(HSLOC_ROW_FIELD.VALUE), row.identifierValue);
   });
 
