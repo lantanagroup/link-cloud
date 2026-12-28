@@ -116,6 +116,10 @@
         return !!editor.querySelector("[data-facility-dirty='true'], [data-facility-force='true']");
     }
 
+    function planTypeSwapPending() {
+        return !!document.querySelector("#queryPlanType[data-swapping='1']");
+    }
+
     function refreshFlag() {
         var flag = document.getElementById("facilityDirtyFlag");
         var button = document.getElementById("facilitySaveButton");
@@ -124,7 +128,7 @@
             flag.textContent = dirty ? "Unsaved changes" : "No unsaved changes";
             flag.classList.toggle("lu-dirty", dirty);
         }
-        if (button) button.disabled = !dirty || saving;
+        if (button) button.disabled = !dirty || saving || planTypeSwapPending();
     }
 
     function markDirty(form) {
@@ -390,9 +394,13 @@
         wireHeaderDelete(form, submit);
     }
 
-    function withPlanType(url) {
+    function withPlanType(url, swapId) {
         var select = document.getElementById("queryPlanType");
-        if (select && select.value) url.searchParams.set("planType", select.value);
+        // Inside the query plan section, a link that names its own plan type (Edit on a
+        // saved plan) keeps it. Other sections, such as the reporting organization choices,
+        // carry the plan type from when the page loaded, which can be stale after the new-plan
+        // type changes, so they follow the current selection instead.
+        if (select && select.value && (swapId !== "queryPlanItem" || !url.searchParams.has("planType"))) url.searchParams.set("planType", select.value);
         return url;
     }
 
@@ -586,6 +594,13 @@
             var form = editor.querySelector("form[data-facility-action='SaveQueryPlan']");
             if (form && form.getAttribute("data-plan-armed") !== "1") {
                 form.setAttribute("data-plan-armed", "1");
+                ["input", "change"].forEach(function (name) {
+                    form.addEventListener(name, function () { form.setAttribute("data-plan-edited", "1"); });
+                });
+                form.addEventListener("click", function (event) {
+                    var button = event.target && event.target.closest ? event.target.closest("button") : null;
+                    if (button && button.type !== "submit") form.setAttribute("data-plan-edited", "1");
+                });
                 form.setAttribute("data-facility-force", "true");
                 form.setAttribute("data-facility-dirty", "true");
                 refreshFlag();
@@ -799,19 +814,38 @@
         select.setAttribute("data-wired", "1");
         select.setAttribute("data-current", select.value);
         select.addEventListener("change", function () {
+            // Ignore another change while the section for the previous choice is still loading,
+            // so two overlapping swaps cannot leave the URL and the editor on different types.
+            if (select.getAttribute("data-swapping") === "1") {
+                select.value = select.getAttribute("data-current");
+                return;
+            }
             var item = select.closest(".accordion-item");
             if (!item || !item.id) return;
             var next = select.value;
             var previous = select.getAttribute("data-current");
             var go = function () {
+                select.setAttribute("data-swapping", "1");
+                refreshFlag();
                 var url = new URL(window.location.href);
                 url.searchParams.set("planType", next);
                 swapItem(url.toString(), item.id).then(function (ok) {
                     if (!ok && select.isConnected) select.value = previous;
                     else select.setAttribute("data-current", next);
+                }).finally(function () {
+                    // Clear the in-flight state after both successful and failed swaps, then
+                    // restore the Save button to its normal dirty/saving state.
+                    select.removeAttribute("data-swapping");
+                    refreshFlag();
                 });
             };
-            if (sectionDirty(item)) {
+            // A new plan is armed for saving as soon as it opens. Until something in it
+            // is edited, switching its type loses nothing, so only ask after a real edit.
+            var armed = item.querySelector("#queryPlanEditor[data-plan-edit='add'] form[data-plan-armed='1']");
+            var dirtyElements = item.querySelectorAll("[data-facility-dirty='true'], [data-facility-force='true']");
+            var armedUntouched = !!armed && armed.getAttribute("data-plan-edited") !== "1"
+                && dirtyElements.length === 1 && dirtyElements[0] === armed;
+            if (sectionDirty(item) && !armedUntouched) {
                 select.value = previous;
                 if (!window.luHoldConfirm) return;
                 window.luHoldConfirm.ask(select, "Switch query plan", "This query plan has unsaved changes. Switch type without saving?", ["Edits in this query plan are lost."], function () {
@@ -983,7 +1017,7 @@
     }
 
     function saveAll() {
-        if (saving || !isDirty()) return;
+        if (saving || planTypeSwapPending() || !isDirty()) return;
         saving = true;
         refreshFlag();
         showResults([]);
@@ -1065,7 +1099,7 @@
                     new FormData(form).forEach(function (value, key) {
                         if (value) url.searchParams.set(key, value);
                     });
-                    swapItem(withPlanType(url).toString(), swapId);
+                    swapItem(withPlanType(url, swapId).toString(), swapId);
                 };
                 if (sectionDirty(swapTarget)) {
                     if (!window.luHoldConfirm) return;
@@ -1108,7 +1142,7 @@
         var url;
         try { url = new URL(link.href, window.location.href); }
         catch (e) { return; }
-        var go = function () { swapItem(withPlanType(url).toString(), swapId); };
+        var go = function () { swapItem(withPlanType(url, swapId).toString(), swapId); };
         if (sectionDirty(swapTarget)) {
             if (!window.luHoldConfirm) return;
             window.luHoldConfirm.ask(link, "Discard unsaved changes", "This section has unsaved changes. Continue and discard them?", ["Edits in this section are lost."], go);

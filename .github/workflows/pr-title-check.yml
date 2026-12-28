@@ -12,6 +12,9 @@ on:
     branches:
       - dev
 
+permissions:
+  contents: read
+
 jobs:
   check-title:
     runs-on: ubuntu-latest
