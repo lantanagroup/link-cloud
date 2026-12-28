@@ -137,9 +137,7 @@ public sealed class ReferenceDataService : IReferenceDataService
     // Returns one page of encounter codes, optionally filtered by search text and code system.
     // Only configured code systems are queried, so `system` (a label such as "CPT", or the url) cannot
     // point Terminology at an arbitrary url; an unconfigured one matches nothing. A system whose own label
-    // matches the search is read without a text filter. A search that starts with a system label and a
-    // space, such as "CPT 992", reads that system only and searches for the rest; a rest too short for
-    // Terminology leaves the system unfiltered. When several systems match they are paged as one
+    // matches the search is read without a text filter. When several systems match they are paged as one
     // list: each is counted with a one-row call to find which systems fall inside the requested window,
     // then only those rows are fetched.
     public async Task<PagedConfigModel<EncounterCode>> GetEncounterCodePageAsync(
