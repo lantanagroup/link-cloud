@@ -14,7 +14,7 @@ import {ExpertsDialog} from '../../tasks/ExpertsDialog';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
 import {isCheckComplete} from '../../tasks/taskCheck';
 import {useTaskForm} from '../../tasks/useTaskForm';
-import {headerStatus} from '../server/constants';
+import {headerStatus} from '../../tasks/headerStatus';
 import {
   CENSUS_ANSWER,
   FREQUENCY_MESSAGE_VALUES,
