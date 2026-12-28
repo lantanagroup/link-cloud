@@ -166,9 +166,10 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
         assertThat(d.get("rubricTitle").asText()).isEqualTo("Old vitals");
         assertThat(d.get("rubricOwner").asText()).isEqualTo("old-owner");
         assertThat(d.get("title").asText()).isEqualTo("Old vitals");
-        // and the get-version and search endpoints agree
+        // and the get-version and search endpoints agree (search finds the rubric by its new owner; titles are not
+        // searched)
         assertThat(getVersionOk(VITALS, "2.0.0").get("rubricTitle").asText()).isEqualTo("Old vitals");
-        assertThat(rubricOf(searchOk("{\"search\":\"Old vitals\"}"), VITALS).get("rubricTitle").asText())
+        assertThat(rubricOf(searchOk("{\"search\":\"old-owner\"}"), VITALS).get("rubricTitle").asText())
                 .isEqualTo("Old vitals");
     }
 
@@ -545,13 +546,42 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     }
 
     @Test
-    void titleOf256IsFineAnd257Is400() throws Exception {
+    void titleOf600IsFineAnd601Is400() throws Exception {
         ObjectNode ok = sample(DEVICE);
-        ok.put("semver", "9.4.0").put("title", "t".repeat(256));
-        created(put(DEVICE, ok, "e"));
+        ok.put("semver", "9.4.0").put("title", "t".repeat(600));
+        JsonNode d = created(put(DEVICE, ok, "e"));
+        // stored whole, in the version and in the rubric
+        assertThat(d.get("title").asText()).hasSize(600);
+        assertThat(rubricRepository.findById(DEVICE).orElseThrow().getTitle()).hasSize(600);
         ObjectNode bad = sample(DEVICE);
-        bad.put("semver", "9.4.1").put("title", "t".repeat(257));
-        assertThat(problem(put(DEVICE, bad, "e"), 400).get("errors").toString()).contains("title");
+        bad.put("semver", "9.4.1").put("title", "t".repeat(601));
+        assertThat(problem(put(DEVICE, bad, "e"), 400).get("errors").toString())
+                .contains("title: size must be between 0 and 600");
+    }
+
+    @Test
+    void aTitleOfSeveralLinesIsStoredWithEachBreakAsNewlineAndItsEndsTrimmed() throws Exception {
+        ObjectNode body = sample(DEVICE);
+        body.put("semver", "9.4.2").put("title", "  Checks devices.\r\nRuns nightly.\rOwned by QA.\n ")
+                .put("owner", " qa\r\n");
+        JsonNode d = created(put(DEVICE, body, "e"));
+
+        assertThat(d.get("title").asText()).isEqualTo("Checks devices.\nRuns nightly.\nOwned by QA.");
+        assertThat(d.get("rubricTitle").asText()).isEqualTo("Checks devices.\nRuns nightly.\nOwned by QA.");
+        assertThat(d.get("owner").asText()).isEqualTo("qa");
+        assertThat(getVersionOk(DEVICE, "9.4.2").get("title").asText())
+                .isEqualTo("Checks devices.\nRuns nightly.\nOwned by QA.");
+    }
+
+    @Test
+    void aTitleOrOwnerOfOnlyWhiteSpaceIsNoneAndTheRubricIsTitledByItsId() throws Exception {
+        ObjectNode body = sample(DEVICE);
+        body.put("semver", "9.4.3").put("title", " \r\n\t ").put("owner", "   ");
+        JsonNode d = created(put(DEVICE, body, "e"));
+
+        assertThat(d.has("title")).isFalse();
+        assertThat(d.has("owner")).isFalse();
+        assertThat(d.get("rubricTitle").asText()).isEqualTo(DEVICE);
     }
 
     @Test
@@ -673,7 +703,7 @@ class RubricSaveVersionSampleDataTest extends RubricSampleDataTestBase {
     @Test
     void everyBrokenRuleIsListed() throws Exception {
         ObjectNode bad = sample(DEVICE);
-        bad.put("title", "t".repeat(300)).put("owner", "o".repeat(200)).put("semver", "x");
+        bad.put("title", "t".repeat(700)).put("owner", "o".repeat(200)).put("semver", "x");
         assertThat(problem(put(DEVICE, bad, "e"), 400).get("errors").size()).isGreaterThanOrEqualTo(3);
     }
 

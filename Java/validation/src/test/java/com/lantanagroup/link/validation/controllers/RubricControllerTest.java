@@ -44,6 +44,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -361,6 +363,30 @@ class RubricControllerTest {
         }
 
         @Test
+        @DisplayName("a value of the wrong type -> 400 naming where and what was expected, never converted")
+        void register_wrongType() throws Exception {
+            mockMvc.perform(post(BASE + "/piqi.core/versions").contentType(MediaType.APPLICATION_JSON)
+                            .content(validPayload("piqi.core", "1.0.0").replace("\"ordinal\": 0,", "\"ordinal\": 0, \"weight\": \"50\",")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Invalid rubric definition"))
+                    .andExpect(jsonPath("$.errors[0]").value("checks[0].weight: must be a number (got \"50\")"));
+            mockMvc.perform(post(BASE + "/piqi.core/versions").contentType(MediaType.APPLICATION_JSON)
+                            .content(validPayload("piqi.core", "1.0.0").replace("\"owner\": \"qa\"", "\"owner\": 42")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value("owner: must be text (got 42)"));
+            mockMvc.perform(post(BASE + "/piqi.core/versions").contentType("application/yaml")
+                            .content(validYamlPayload("piqi.core", "1.0.0").replace("enabled: true", "enabled: \"true\"")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value("checks[0].enabled: must be true or false (got \"true\")"));
+            mockMvc.perform(post(BASE + "/piqi.core/versions").contentType("application/yaml")
+                            .content(validYamlPayload("piqi.core", "1.0.0").replace("ordinal: 0", "ordinal: 1.5")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value("checks[0].ordinal: must be a whole number (got 1.5)"));
+
+            verify(registry, never()).register(any(), any(), any());
+        }
+
+        @Test
         @DisplayName("payload over the size cap -> 400")
         void register_oversizedPayload() throws Exception {
             String body = validPayload("piqi.core", "1.0.0")
@@ -422,7 +448,7 @@ class RubricControllerTest {
         }
 
         @Test
-        @DisplayName("title longer than 256 chars -> 400 (bean validation, not a SQL truncation 500)")
+        @DisplayName("title longer than 600 chars -> 400 (bean validation, not a SQL truncation 500)")
         void register_titleTooLong() throws Exception {
             when(registry.register(any(), any(), any()))
                     .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
@@ -436,7 +462,7 @@ class RubricControllerTest {
                           "parameters": { "expression": "Patient.name.exists()" }, "ordinal": 0, "enabled": true }
                       ]
                     }
-                    """.formatted("x".repeat(257));
+                    """.formatted("x".repeat(601));
             expectStatus(post(BASE + "/piqi.core/versions")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content(body), 400);
@@ -501,12 +527,12 @@ class RubricControllerTest {
         }
 
         @Test
-        @DisplayName("YAML with title longer than 256 chars -> 400 (bean validation)")
+        @DisplayName("YAML with title longer than 600 chars -> 400 (bean validation)")
         void register_yamlTitleTooLong() throws Exception {
             when(registry.register(any(), any(), any()))
                     .thenReturn(created(version("piqi.core", "1.0.0", RubricVersionStatus.DRAFT)));
             String body = validYamlPayload("piqi.core", "1.0.0")
-                    .replace("title: Demo Rubric", "title: " + "x".repeat(257));
+                    .replace("title: Demo Rubric", "title: " + "x".repeat(601));
             expectStatus(post(BASE + "/piqi.core/versions")
                     .contentType("application/yaml")
                     .content(body), 400);

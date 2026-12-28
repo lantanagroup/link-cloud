@@ -56,14 +56,15 @@ class RubricListColumnTest {
     }
 
     @Test
-    void aColumnThatIsNotSortableIsRefusedBySortAndNothingIsSortableThatIsNotAColumnExceptTheId() {
+    void aColumnThatIsNotSortableIsRefusedBySortAndEverySortFieldIsAColumn() {
         for (RubricListColumn column : RubricListColumn.values()) {
             if (!column.isSortable()) {
                 assertThat(RubricSearchSort.FIELDS).doesNotContain(column.getFieldName());
             }
         }
-        // the search also sorts on the rubric's id, which the list shows inside its Rubric column
-        assertThat(RubricSearchSort.FIELDS).containsExactly("rubricId", "rubricTitle", "updatedAt");
+        // the Rubric column is named and sorted by the rubric's id; the title is not a sort field
+        assertThat(RubricSearchSort.FIELDS).containsExactly("rubricId", "updatedAt");
+        assertThat(RubricListColumn.RUBRIC.getFieldName()).isEqualTo("rubricId");
     }
 
     @Test
@@ -72,9 +73,9 @@ class RubricListColumnTest {
                 .map(java.lang.reflect.RecordComponent::getName).toList();
 
         assertThat(Arrays.stream(RubricListColumn.values()).filter(RubricListColumn::isFilterable))
-                .containsExactly(RubricListColumn.DIMENSIONS, RubricListColumn.STATUS);
-        // "dimensions" is filtered with the request's "dimension"
-        assertThat(filters).contains("status", "dimension");
+                .containsExactly(RubricListColumn.DIMENSIONS, RubricListColumn.STATUS, RubricListColumn.OWNER);
+        // "dimensions" is filtered with the request's "dimension", "rubricOwner" with "owner" and "noOwner"
+        assertThat(filters).contains("status", "dimension", "owner", "noOwner");
     }
 
     @Test

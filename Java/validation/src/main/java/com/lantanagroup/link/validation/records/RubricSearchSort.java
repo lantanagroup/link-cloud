@@ -15,7 +15,7 @@ import java.util.List;
 public record RubricSearchSort(String field, Sort.Direction direction) {
 
     /** What a search can be sorted by, as the response names the fields. */
-    public static final List<String> FIELDS = List.of("rubricId", "rubricTitle", "updatedAt");
+    public static final List<String> FIELDS = List.of("rubricId", "updatedAt");
 
     /**
      * @throws InvalidRubricRequestException when the field or the direction is not one the search offers

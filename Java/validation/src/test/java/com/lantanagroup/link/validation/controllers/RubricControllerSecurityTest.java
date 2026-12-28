@@ -95,6 +95,7 @@ class RubricControllerSecurityTest {
 
             mockMvc.perform(get(BASE + "/$settings")).andExpect(status().isOk());
             mockMvc.perform(get(BASE + "/$owners")).andExpect(status().isOk());
+            mockMvc.perform(get(BASE + "/$rubric-owners")).andExpect(status().isOk());
             when(samples.get()).thenReturn(new RubricSampleService.Sample("{\"resourceType\":\"Bundle\"}", "abc"));
             mockMvc.perform(get(BASE + "/$samples")).andExpect(status().isOk());
             when(registry.checkIdAndSemver("piqi.core", "1.0.0")).thenReturn(new RubricIdSemverCheckDto(
@@ -146,6 +147,7 @@ class RubricControllerSecurityTest {
             signInWith("ROLE_LinkAdministrator");
 
             mockMvc.perform(get(BASE + "/$owners")).andExpect(status().isForbidden());
+            mockMvc.perform(get(BASE + "/$rubric-owners")).andExpect(status().isForbidden());
         }
 
         @Test

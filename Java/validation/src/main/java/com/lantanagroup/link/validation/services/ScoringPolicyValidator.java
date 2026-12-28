@@ -195,8 +195,10 @@ public class ScoringPolicyValidator {
         if (node == null) {
             return null;
         }
-        if (!node.isNumber() || node.decimalValue().signum() < 0 || node.decimalValue().compareTo(HUNDRED) > 0) {
-            errors.add(NUMERIC_VALUE_INVALID + ": " + path + ": must be a number from 0 to 100 (got " + node + ")");
+        // a whole number: 90 and 90.0 are taken, 90.5 is not
+        if (!node.isNumber() || !isWholeNumber(node.decimalValue()) || node.decimalValue().signum() < 0
+                || node.decimalValue().compareTo(HUNDRED) > 0) {
+            errors.add(NUMERIC_VALUE_INVALID + ": " + path + ": must be a whole number from 0 to 100 (got " + node + ")");
             return null;
         }
         return node.decimalValue();

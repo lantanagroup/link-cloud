@@ -50,6 +50,10 @@ public class RubricDefinitionValidator {
             CheckType.CUSTOM, Set.of("customCheckId", "className", "path", "min", "max", "code", "failureMessage")
     );
 
+    // Parameters whose value is text. A number or true/false there is refused, not read as text.
+    private static final Set<String> TEXT_PARAMETER_KEYS = Set.of("expression", "failureMessage", "code",
+            "valueSetWhitelistRegex", "path", "valueSet", "system", "matchMode", "customCheckId", "className");
+
     // Self-named types must use their namesake dimension; FHIRPATH/CUSTOM are dimension-agnostic.
     private static final Map<CheckType, PiqiDimension> REQUIRED_DIMENSION_BY_TYPE = Map.of(
             CheckType.FHIR_CONFORMANCE, PiqiDimension.CONFORMANCE,
@@ -263,6 +267,7 @@ public class RubricDefinitionValidator {
             return;
         }
         rejectUnknownParameterKeys(check.getType(), params, label, errors);
+        rejectNonTextParameters(params, label, errors);
 
         switch (check.getType()) {
             case FHIRPATH, COMPLETENESS, PLAUSIBILITY, CURRENCY -> {
@@ -391,7 +396,9 @@ public class RubricDefinitionValidator {
                 continue;
             }
             String childId = child.path("id").asText(null);
-            if (childId == null || childId.isBlank()) {
+            if (!isTextOrAbsent(child.get("id"))) {
+                errors.add("checks[" + childLabel + "].id: must be text (got " + child.get("id") + ")");
+            } else if (childId == null || childId.isBlank()) {
                 errors.add("checks[" + childLabel + "]: id is required");
             } else if (childId.length() > MAX_CODE_LENGTH) {
                 // same bound as a top-level check's own id (CheckDto.id @Size(max=128)); this id
@@ -421,6 +428,23 @@ public class RubricDefinitionValidator {
                 errors.add("checks[" + label + "].parameters: unknown property '" + key + "'");
             }
         });
+    }
+
+    private void rejectNonTextParameters(JsonNode params, String label, List<String> errors) {
+        if (params == null || !params.isObject()) {
+            return;
+        }
+        params.fields().forEachRemaining(field -> {
+            if (TEXT_PARAMETER_KEYS.contains(field.getKey()) && !isTextOrAbsent(field.getValue())) {
+                errors.add("checks[" + label + "].parameters." + field.getKey() + ": must be text (got "
+                        + field.getValue() + ")");
+            }
+        });
+    }
+
+    // null, like a missing value, is left to the rule that says whether the value is required
+    private static boolean isTextOrAbsent(JsonNode value) {
+        return value == null || value.isNull() || value.isTextual();
     }
 
     private void validateFhirPath(String expression, String path, List<String> errors) {

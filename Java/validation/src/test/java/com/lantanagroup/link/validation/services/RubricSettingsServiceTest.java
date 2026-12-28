@@ -130,7 +130,7 @@ class RubricSettingsServiceTest {
 
         assertThat(settings.getIdMinLength()).isEqualTo(3);
         assertThat(settings.getIdMaxLength()).isEqualTo(128);
-        assertThat(settings.getTitleMaxLength()).isEqualTo(256);
+        assertThat(settings.getTitleMaxLength()).isEqualTo(600);
         assertThat(settings.getOwnerMaxLength()).isEqualTo(128);
 
         var validator = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
@@ -158,11 +158,11 @@ class RubricSettingsServiceTest {
         List<ListColumnSetting> columns = settings().getRubricListColumns();
 
         assertThat(columns).containsExactly(
-                new ListColumnSetting("rubricTitle", "Rubric", false, true, false, true),
+                new ListColumnSetting("rubricId", "Rubric", false, true, false, true),
                 new ListColumnSetting("dimensions", "Dimensions", true, false, true, true),
                 new ListColumnSetting("updatedAt", "Updated on", false, true, true, true),
                 new ListColumnSetting("status", "Status", true, false, true, true),
-                new ListColumnSetting("rubricOwner", "Owner", false, false, true, false),
+                new ListColumnSetting("rubricOwner", "Owner", true, false, true, false),
                 new ListColumnSetting("createdAt", "Created on", false, false, true, false),
                 new ListColumnSetting("actions", "Actions", false, false, false, true));
         assertThat(columns).hasSameSizeAs(RubricListColumn.values());
@@ -200,16 +200,17 @@ class RubricSettingsServiceTest {
     }
 
     @Test
-    @DisplayName("scoring policies say whether a roll-up is required: not for pass/fail, required for the scorecards")
+    @DisplayName("scoring policies say whether a roll-up is required (the status scorecards) and whether they are "
+            + "numeric (only the two score types)")
     void scoringPolicies() {
         RubricSettingsDto settings = settings();
 
         assertThat(settings.getScoringPolicies()).containsExactly(
-                new ScoringPolicySetting("piqi-dimension-status", true),
-                new ScoringPolicySetting("piqi-check-status", true),
-                new ScoringPolicySetting("piqi-pass-fail", false),
-                new ScoringPolicySetting("piqi-check-score", false),
-                new ScoringPolicySetting("piqi-dimension-score", false));
+                new ScoringPolicySetting("piqi-dimension-status", true, false),
+                new ScoringPolicySetting("piqi-check-status", true, false),
+                new ScoringPolicySetting("piqi-pass-fail", false, false),
+                new ScoringPolicySetting("piqi-check-score", false, true),
+                new ScoringPolicySetting("piqi-dimension-score", false, true));
         assertThat(settings.getRollups()).containsExactly("worst-of", "best-of", "pass-fail", "majority", "all-must-pass");
         assertThat(settings.getDimensions()).containsExactly(PiqiDimension.values());
         assertThat(settings.getSeverities()).containsExactly(Severity.values());

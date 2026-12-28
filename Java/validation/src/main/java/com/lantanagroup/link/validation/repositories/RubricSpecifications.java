@@ -70,7 +70,7 @@ public final class RubricSpecifications {
                 Root<Rubric> rubric = matchingRubric.from(Rubric.class);
                 matchingRubric.select(rubric.get("rubricId"))
                         .where(builder.equal(rubric.get("rubricId"), version.get("rubricId")),
-                                rubricTextMatches(rubric, search.search(), builder));
+                                rubricTextMatches(rubric, search, builder));
                 return builder.exists(matchingRubric);
             }));
             return builder.and(predicates.toArray(Predicate[]::new));
@@ -102,12 +102,13 @@ public final class RubricSpecifications {
         List<Predicate> predicates = new ArrayList<>();
         predicates.add(builder.equal(version.get("rubricId"), rubric.get("rubricId")));
         predicates.addAll(versionFilters(version, search, builder,
-                () -> rubricTextMatches(rubric, search.search(), builder)));
+                () -> rubricTextMatches(rubric, search, builder)));
         return predicates.toArray(Predicate[]::new);
     }
 
-    // the version is live; status and dimension are each "any of"; the text is found in the version's rubric
-    // (rubricMatches) or in the version's own title or owner. rubricMatches is only built when there is text to find.
+    // the version is live; status, dimension and owner are each "any of"; the text is found in the version's rubric
+    // (rubricMatches) or in the version's own owner, or title when titles are searched. rubricMatches is only built
+    // when there is text to find.
     private static List<Predicate> versionFilters(Root<RubricVersion> version, RubricSearch search,
                                                   CriteriaBuilder builder, Supplier<Predicate> rubricMatches) {
         List<Predicate> predicates = new ArrayList<>();
@@ -122,21 +123,45 @@ public final class RubricSpecifications {
                     .map(dimension -> builder.like(dimensions, "%\"" + dimension.name() + "\"%"))
                     .toArray(Predicate[]::new)));
         }
+        if (search.versionOwnerFiltered()) {
+            predicates.add(ownerMatches(version.get("owner"), search, builder));
+        }
         if (search.search() != null) {
             String pattern = containsPattern(search.search());
-            predicates.add(builder.or(rubricMatches.get(),
-                    builder.like(builder.lower(version.get("title")), pattern, ESCAPE),
-                    builder.like(builder.lower(version.get("owner")), pattern, ESCAPE)));
+            List<Predicate> found = new ArrayList<>();
+            found.add(rubricMatches.get());
+            found.add(builder.like(builder.lower(version.get("owner")), pattern, ESCAPE));
+            if (search.titleSearched()) {
+                found.add(builder.like(builder.lower(version.get("title")), pattern, ESCAPE));
+            }
+            predicates.add(builder.or(found.toArray(Predicate[]::new)));
         }
         return predicates;
     }
 
-    private static Predicate rubricTextMatches(Path<Rubric> rubric, String text, CriteriaBuilder builder) {
-        String pattern = containsPattern(text);
-        return builder.or(
-                builder.like(builder.lower(rubric.get("rubricId")), pattern, ESCAPE),
-                builder.like(builder.lower(rubric.get("title")), pattern, ESCAPE),
-                builder.like(builder.lower(rubric.get("owner")), pattern, ESCAPE));
+    // the version's own owner is one of those asked for, case ignored (they are lowercase already), or it has no owner
+    // and that is asked for. A saved owner is never blank, but one saved before owners were cleaned may be
+    private static Predicate ownerMatches(Path<String> owner, RubricSearch search, CriteriaBuilder builder) {
+        List<Predicate> any = new ArrayList<>();
+        if (!search.versionOwners().isEmpty()) {
+            any.add(builder.lower(owner).in(search.versionOwners()));
+        }
+        if (search.noOwner()) {
+            any.add(builder.isNull(owner));
+            any.add(builder.equal(builder.trim(owner), ""));
+        }
+        return builder.or(any.toArray(Predicate[]::new));
+    }
+
+    private static Predicate rubricTextMatches(Path<Rubric> rubric, RubricSearch search, CriteriaBuilder builder) {
+        String pattern = containsPattern(search.search());
+        List<Predicate> found = new ArrayList<>();
+        found.add(builder.like(builder.lower(rubric.get("rubricId")), pattern, ESCAPE));
+        found.add(builder.like(builder.lower(rubric.get("owner")), pattern, ESCAPE));
+        if (search.titleSearched()) {
+            found.add(builder.like(builder.lower(rubric.get("title")), pattern, ESCAPE));
+        }
+        return builder.or(found.toArray(Predicate[]::new));
     }
 
     /**
