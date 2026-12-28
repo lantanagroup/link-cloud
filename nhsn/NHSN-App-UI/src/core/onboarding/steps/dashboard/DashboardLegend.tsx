@@ -1,6 +1,5 @@
-import {Button, Icon} from '../../../fields';
+import {Icon, Tooltip} from '../../../fields';
 import type {IconName, TaskStatus} from '../../../fields';
-import {BUTTON_KIND, ICON_NAME} from '../../../shared/appConstants';
 import {LEGEND_EXPERT_ICON_SIZE, LEGEND_STATUS_ICON_SIZE} from './constants';
 
 export interface DashboardLegendProps {
@@ -30,7 +29,7 @@ export function DashboardLegend({expertsLabel, experts, learnMoreLabel, onLearnM
         ))}
       </ul>
       <span className="nhsn-link__dashboard-legend-learn">
-        <Button kind={BUTTON_KIND.ICON} icon={ICON_NAME.INFO} label={learnMoreLabel} onClick={onLearnMore} />
+        <Tooltip label={learnMoreLabel} text={learnMoreLabel} onClick={onLearnMore} />
       </span>
       <ul className="nhsn-link__dashboard-legend-list" aria-label={statusesLabel}>
         {statuses.map(({status, label}) => (

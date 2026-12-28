@@ -8,13 +8,15 @@ export interface TooltipProps {
   label: string;
   /** Already translated. */
   text: string;
+  /** For an ⓘ that also opens something: a press runs this instead of pinning the tip. */
+  onClick?: () => void;
 }
 
 /**
  * The design's ⓘ tip beside a label. It opens on hover, focus or a press, stays while the
- * pointer is over it, and Escape closes it (WCAG 1.4.13).
+ * pointer is over it, and Escape closes it (WCAG 1.4.13). With `onClick`, a press closes it.
  */
-export function Tooltip({label, text}: TooltipProps) {
+export function Tooltip({label, text, onClick}: TooltipProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -44,9 +46,14 @@ export function Tooltip({label, text}: TooltipProps) {
         icon={ICON_NAME.INFO}
         iconSize={TOOLTIP_ICON_SIZE}
         label={label}
-        ariaDescribedBy={id}
-        ariaExpanded={open}
+        ariaDescribedBy={onClick ? undefined : id}
+        ariaExpanded={onClick ? undefined : open}
         onClick={() => {
+          if (onClick) {
+            close();
+            onClick();
+            return;
+          }
           setPinned(!pinned);
           setOpen(!pinned);
         }}
