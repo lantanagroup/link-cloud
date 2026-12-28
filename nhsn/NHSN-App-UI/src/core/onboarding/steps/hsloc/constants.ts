@@ -1,4 +1,7 @@
+import type {OnboardingTaskKey} from '../../../api/contracts';
 import {MAPPING_TABLE_PAGE_SIZE} from '../../../shared/appConstants';
+
+export const HSLOC_DEPENDENTS = ['Test'] as const satisfies readonly OnboardingTaskKey[];
 
 export const HSLOC_REFERENCE_PAGE_SIZE = MAPPING_TABLE_PAGE_SIZE;
 
@@ -19,13 +22,17 @@ export const HSLOC_COLUMN = {
 } as const;
 
 export const HSLOC_COLUMN_WIDTH = {
-  CODE: '15%',
-  VALUE: '22%',
-  HSLOC: '32%',
-  REMOVE: '72px'
+  CODE: '13%',
+  SYSTEM: '26%',
+  VALUE: '17%',
+  REMOVE: '56px'
 } as const;
 
 export const HSLOC_ROW_KEY = 'rowKey';
+
+export const HSLOC_ROW_INVALID = 'invalid';
+
+export const HSLOC_CELL_KEY_SEPARATOR = ':';
 
 export const HSLOC_ROW_ID_PREFIX = 'row-';
 

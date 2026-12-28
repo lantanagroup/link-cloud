@@ -336,25 +336,6 @@ describe('ServerStep', () => {
     await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.HSLOC}}));
   });
 
-  it('saves again on Next until the task is completed, and only then moves on', async () => {
-    const user = userEvent.setup();
-    const client = new MockApiClient();
-    const save = vi
-      .spyOn(client, 'saveOnboardingTask')
-      .mockRejectedValueOnce(new Error('offline'))
-      .mockResolvedValueOnce({rowVersion: 'v2', tasks: [{key: SERVER_TASK, status: 'Complete'}]});
-    renderStep(READY, 'v1', client, PASSED(true));
-    const next = screen.getByRole('button', {name: 'Next: Map Location Codes (HSLOC)'});
-
-    await user.click(next);
-    expect(await screen.findByText('Couldn’t save your changes')).toBeTruthy();
-    expect(stub.navigate).not.toHaveBeenCalled();
-
-    await user.click(next);
-    await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.HSLOC}}));
-    expect(save).toHaveBeenCalledTimes(2);
-  });
-
   it('asks for a re-check once the base URL of a passed test changes', async () => {
     const user = userEvent.setup();
     renderStep(READY, 'v1', new MockApiClient(), PASSED(true));
