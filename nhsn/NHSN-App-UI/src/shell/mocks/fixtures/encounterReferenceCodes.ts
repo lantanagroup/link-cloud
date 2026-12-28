@@ -3,7 +3,7 @@ import type {EncounterCode} from '../../../core/api/contracts';
 /**
  * A representative sample for offline mock mode — deliberately NOT the real catalog.
  */
-const SAMPLE_CODES: EncounterCode[] = [
+export const ENCOUNTER_REFERENCE_CODES: EncounterCode[] = [
   {
     system: 'CPT',
     code: '34830',
@@ -77,16 +77,3 @@ const SAMPLE_CODES: EncounterCode[] = [
     categoryName: 'Encounter Type / Admission Status'
   }
 ];
-
-/** Enough generated codes per system that the typeahead (10 a page) and the reference dialog (25 a page) both load more than one page. */
-const GENERATED_COUNT = 40;
-
-const GENERATED_CODES: EncounterCode[] = Array.from({length: GENERATED_COUNT}, (_, index) => {
-  const n = String(index + 1).padStart(2, '0');
-  return [
-    {system: 'CPT', code: `9${n}01`, display: `Sample hospital admission procedure ${n}`, category: 'GEN', categoryName: 'Generated sample'},
-    {system: 'SNOMED', code: `7100${n}`, display: `Sample hospital admission finding ${n}`, category: 'GEN', categoryName: 'Generated sample'}
-  ];
-}).flat();
-
-export const ENCOUNTER_REFERENCE_CODES: EncounterCode[] = [...SAMPLE_CODES, ...GENERATED_CODES];

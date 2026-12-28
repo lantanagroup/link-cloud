@@ -4,10 +4,8 @@ import type {Operation} from '../../core/api/http';
 import type * as C from '../../core/api/contracts';
 import {ENCOUNTER_REFERENCE_CODES} from './fixtures/encounterReferenceCodes';
 import {MOCK_HSLOC_CODES} from './hslocCodes';
-import {ENCOUNTER_TASK, FACILITY_TASK, HSLOC_REFERENCE, ONBOARDING_TASK_KEYS, SERVER_TASK, TASK_COMPLETE, TASK_IN_PROGRESS} from '../../core/shared/appConstants';
+import {FACILITY_TASK, HSLOC_REFERENCE, ONBOARDING_TASK_KEYS, SERVER_TASK, TASK_COMPLETE, TASK_IN_PROGRESS} from '../../core/shared/appConstants';
 import {isValidFhirServerUrl} from '../../core/onboarding/tasks/rules';
-import {isCheckComplete} from '../../core/onboarding/tasks/taskCheck';
-import {validateEncounter} from '../../core/onboarding/steps/encounter/validate';
 import {connectionKey} from '../../core/onboarding/steps/server/connection';
 import {HTTP_STATUS, HttpError} from '../../core/api/http';
 import {mockFacilityStatus} from './facilityTask';
@@ -200,10 +198,6 @@ export class MockApiClient implements ApiClient {
     }
     if (task === FACILITY_TASK) {
       return this.writeTaskRow(task, {...bumped(row), values, status: mockFacilityStatus(values as C.FacilityTaskValues, this.storedVendor())});
-    }
-    if (task === ENCOUNTER_TASK) {
-      const complete = isCheckComplete(validateEncounter(values as C.EncounterTaskValues));
-      return this.writeTaskRow(task, {...bumped(row), values, status: complete ? TASK_COMPLETE : TASK_IN_PROGRESS});
     }
     return this.writeTaskRow(task, {...bumped(row), values});
   }
