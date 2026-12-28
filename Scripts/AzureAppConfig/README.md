@@ -23,8 +23,9 @@ $env:LINK_CAC_CONFIG_DIR = "D:/src/link-cac/Config"
 * `export-appconfigs.bat <app-config-name> <output-file>` produces an export.
 * `compare_aac_exports.py <left> <right>` diffs two exports.
 * `validate_aac_secrets.py [paths] [--strict]` fails if an export contains a
-  credential. With no paths it scans the resolved export directory, and exits `2` rather
-  than reporting success if that directory holds nothing.
+  credential, or a JSON value and `content_type` that disagree. With no paths it scans the
+  resolved export directory, and exits `2` rather than reporting success if that directory
+  holds nothing.
 
 ### Configuration key inventory
 
@@ -171,6 +172,21 @@ account key, inline password, Mongo URI with credentials, PEM block, JWT, Slack
 webhook, ...) and for Key Vault references whose `content_type` is not the
 `keyvaultref` type -- App Configuration serves those as a literal JSON string
 instead of resolving them, so the service reads `{"uri": "..."}` as its password.
+
+It also reports **errors** when a value and its `content_type` disagree about JSON:
+
+* The value is a JSON object or array, and the `content_type` is not a JSON type. The service
+  receives the raw text. A Java list or object fails at startup, and a .NET one is left empty
+  with no error. Set the `content_type` to `application/json`.
+* The `content_type` is a JSON type, and the value does not parse as JSON.
+* The value is a JSON object or array in a Java row (a key that starts with `/`), and the
+  `content_type` has a parameter, such as `application/json;charset=utf-8`. The Java provider does
+  not strip parameters, so it does not read that type as JSON. .NET rows can have the parameter.
+
+`application/json` and vendor types such as `application/vnd.example+json` count as JSON types.
+Rows that hold only `true`, `false`, a number or a quoted string are never flagged, because the
+stores hold them both with and without the `content_type`. A row that already has a Key Vault
+finding does not get a second one.
 
 It reports **warnings** for secret-shaped keys holding a plain literal, for
 malformed entries, and for duplicate `(key, label)` pairs. Not every such value is
