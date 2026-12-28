@@ -1137,9 +1137,6 @@
       "button": "Return to Dashboard"
     },
     "saveFailed": "Couldn’t save your changes",
-    "worksheet": {
-      "downloadFailed": "The worksheet could not be downloaded. Try again."
-    },
     "reference": {
       "title": "CPT / SNOMED reference",
       "intro": "Standard visit-type codes. Codes used in your mappings are shown in bold.",
