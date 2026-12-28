@@ -101,6 +101,14 @@ describe('resolve: landing follows the facility\'s onboarding status', () => {
     expect(lands(ROUTE_ID.SERVER, withStatus(STATES.allDone, 'CommitFailed'))).toBe(ROUTE_ID.SERVER);
   });
 
+  it('opens Welcome instead of the Dashboard when a facility with no saved progress opens the component', () => {
+    const opening = {...STATES.fresh, entry: true};
+    expect(lands(ROUTE_ID.DASHBOARD, opening)).toBe(ROUTE_ID.WELCOME);
+    expect(lands(ROUTE_ID.FACILITY, opening)).toBe(ROUTE_ID.WELCOME);
+    expect(lands(ROUTE_ID.DASHBOARD, STATES.fresh)).toBe(ROUTE_ID.DASHBOARD);
+    expect(lands(ROUTE_ID.DASHBOARD, {...STATES.returning, entry: true})).toBe(ROUTE_ID.DASHBOARD);
+  });
+
   it('opens Welcome by URL after onboarding has started', () => {
     expect(resolve({id: ROUTE_ID.WELCOME}, STATES.returning)).toEqual({target: {id: ROUTE_ID.WELCOME}, redirected: false});
   });

@@ -14,7 +14,7 @@ export type RouteId = (typeof ROUTE_ID)[keyof typeof ROUTE_ID];
 
 export const ROUTE_PATH = {
   ROOT: '/',
-  WELCOME: '/welcome',
+  WELCOME: '/onboarding/welcome',
   DASHBOARD: '/onboarding',
   STAGE: '/onboarding/stage/:n',
   FACILITY: '/onboarding/facility',

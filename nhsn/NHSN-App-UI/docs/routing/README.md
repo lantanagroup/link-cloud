@@ -20,10 +20,11 @@ Code: `src/core/routing/`, wired up in `src/core/NHSNLink.tsx`.
 | R1 | **First visit.** If the facility has no saved progress (`onboardingStatus = NotStarted`), the user lands on **Welcome**. |
 | R2 | **Returning visit.** For any other status (`InProgress`, `Complete`, `Committing`, `CommitFailed`), the user lands on the **Dashboard**. |
 | R3 | **Status changes never move the user.** When the status becomes `Committing` or `CommitFailed`, the user stays on the screen they are on. A refresh keeps them there too, because the screen is in the URL. The last screen is not remembered across logins. |
-| R4 | **Welcome after starting.** Nothing in the UI links to Welcome once onboarding has started. Typing `/welcome` in the address bar still opens it. |
+| R4 | **Welcome after starting.** Nothing in the UI links to Welcome once onboarding has started. Typing `/onboarding/welcome` in the address bar still opens it. |
 | R5 | **Get Started.** Get Started only navigates to the Dashboard and saves nothing. The facility counts as started at its first save, which is the EHR choice on the Dashboard (`PUT /onboarding/vendor` sets `InProgress`). |
+| R6 | **New facility opening the Dashboard.** If the facility has no saved progress and the component is opened on `/onboarding` (first load, refresh or a host link), the user lands on **Welcome**. Get Started inside the component still opens the Dashboard. |
 
-"Lands on" applies only when the URL names no screen: after login, at the app root, or at the host page with no `#/…`. A URL that names a screen is honoured, subject to the task guards (section 4).
+"Lands on" applies only when the URL names no screen: after login, at the app root, or at the host page with no `#/…`. A URL that names a screen is honoured, subject to the task guards (section 4) and R6.
 
 Side effect of R5: a first-time user who clicks Get Started and leaves without choosing an EHR sees Welcome again on their next visit.
 
@@ -34,7 +35,7 @@ Side effect of R5: a first-time user who clicks Get Started and leaves without c
 | Path | Route id | Screen | Kind |
 |---|---|---|---|
 | `/` | `root` | No screen; redirects (section 3) | redirect |
-| `/welcome` | `welcome` | `WelcomeStep` | page |
+| `/onboarding/welcome` | `welcome` | `WelcomeStep` | page |
 | `/onboarding` | `dashboard` | `DashboardStep` | page |
 | `/onboarding/stage/:n` | `stage` | First open task of step `n`, else the Dashboard | redirect |
 | `/onboarding/facility` | `facility` | Facility Details | task |
@@ -58,7 +59,7 @@ The Phase 1 routes `/home` and `/configuration` and their screens (`Home.tsx`, `
 
 | `onboardingStatus` | Lands on |
 |---|---|
-| `NotStarted` | `/welcome` |
+| `NotStarted` | `/onboarding/welcome` |
 | `InProgress`, `Complete`, `Committing`, `CommitFailed` | `/onboarding` (Dashboard) |
 | missing (an older BFF) | Dashboard if an EHR is saved or the Facility task is started, else Welcome |
 
@@ -74,6 +75,7 @@ Every navigation goes through `RouterProvider.navigate()` → `resolve()` in `gu
 |---|---|---|
 | G1 `sessionGuard` | User info loading or failed, missing role, missing facility | Blocking state, before any route |
 | G2 `lifecycleGuard` | A task route with no EHR chosen | Dashboard |
+| G2b `welcomeGuard` | The Dashboard, opened by first load, refresh or the host, for a facility with no saved progress | Welcome |
 | G3 `availabilityGuard` | A task the Dashboard shows as locked | Dashboard, plus that task's "Requires…" notice |
 | G4 `paramsGuard` | A route parameter that does not resolve (e.g. `/onboarding/stage/9`) | The route's parent |
 | redirect routes | `/` and `/onboarding/stage/:n` | Section 3 / first open task |

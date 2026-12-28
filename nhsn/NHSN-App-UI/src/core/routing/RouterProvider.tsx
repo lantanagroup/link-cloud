@@ -142,12 +142,13 @@ export function RouterProvider({baseUrl, history, user, onRouteChange, onDirtyCh
       const requested = parsed ?? {id: ROUTE_ID.ROOT};
       const unknownPath = parsed === undefined;
 
-      const leaving = currentRef.current && !sameTarget(resolve(requested, readContext()).target, currentRef.current);
+      const context = (): GuardContext => ({...readContext(), entry: source === NAVIGATION_SOURCE.INITIAL || source === NAVIGATION_SOURCE.HOST});
+      const leaving = currentRef.current && !sameTarget(resolve(requested, context()).target, currentRef.current);
       if (leaving && source !== NAVIGATION_SOURCE.POP && !(await leaveCurrent())) {
         return NAVIGATION_OUTCOME.BLOCKED;
       }
 
-      const resolution = resolve(requested, readContext());
+      const resolution = resolve(requested, context());
       commit(resolution.target, source, owned, resolution.redirected || unknownPath, replace);
       if (resolution.notice) {
         notifyInfo(t(resolution.notice));

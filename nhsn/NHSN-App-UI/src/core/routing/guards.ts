@@ -8,7 +8,7 @@ import {
   SESSION_BLOCK,
   type SessionBlock
 } from './constants';
-import {getRoute, ROUTE_TABLE, routeTaskStatus, type GuardContext, type RouteDef, type RouteTable, type RouteTarget} from './routes';
+import {getRoute, hasStartedOnboarding, ROUTE_TABLE, routeTaskStatus, type GuardContext, type RouteDef, type RouteTable, type RouteTarget} from './routes';
 import {TASK_STATUS} from '../shared/appConstants';
 
 export type GuardDecision = {kind: typeof GUARD_DECISION.ALLOW} | {kind: typeof GUARD_DECISION.REDIRECT; to: RouteTarget; notice?: string};
@@ -43,14 +43,18 @@ export function sessionGuard({loading, error, user}: SessionState): SessionBlock
   return undefined;
 }
 
-/**
- * G2. Every task depends on the EHR system, so a task needs one chosen first. Nothing here depends on
- * the onboarding status: the Dashboard stays the facility's home before and after completion, and a
- * status change (Committing, CommitFailed) never moves the user off the screen they are on.
- */
+/** G2. Tasks need an EHR first. */
 export const lifecycleGuard: Guard = (route, _target, {user}) => {
   if (route.kind === ROUTE_KIND.TASK && !user.vendor) {
     return {kind: GUARD_DECISION.REDIRECT, to: {id: ROUTE_ID.DASHBOARD}};
+  }
+  return ALLOW;
+};
+
+/** G2b. Opening the Dashboard before the facility has saved anything shows Welcome; Get Started still reaches it. */
+export const welcomeGuard: Guard = (route, _target, context) => {
+  if (route.id === ROUTE_ID.DASHBOARD && context.entry && !hasStartedOnboarding(context)) {
+    return {kind: GUARD_DECISION.REDIRECT, to: {id: ROUTE_ID.WELCOME}};
   }
   return ALLOW;
 };
@@ -76,7 +80,7 @@ export const paramsGuard: Guard = (route, target) => {
   return valid ? ALLOW : {kind: GUARD_DECISION.REDIRECT, to: {id: route.parent ?? ROUTE_ID.ROOT}};
 };
 
-const ROUTE_GUARDS: readonly Guard[] = [lifecycleGuard, availabilityGuard, paramsGuard];
+const ROUTE_GUARDS: readonly Guard[] = [lifecycleGuard, welcomeGuard, availabilityGuard, paramsGuard];
 
 function firstRedirect(route: RouteDef, target: RouteTarget, context: GuardContext) {
   for (const guard of ROUTE_GUARDS) {

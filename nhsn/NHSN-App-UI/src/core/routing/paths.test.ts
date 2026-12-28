@@ -37,7 +37,7 @@ describe('normalizeBaseUrl', () => {
 describe('parse', () => {
   it.each([
     ['/nhsnlink', ROUTE_ID.ROOT],
-    ['/nhsnlink/welcome', ROUTE_ID.WELCOME],
+    ['/nhsnlink/onboarding/welcome', ROUTE_ID.WELCOME],
     ['/nhsnlink/onboarding', ROUTE_ID.DASHBOARD],
     ['/nhsnlink/onboarding/facility', ROUTE_ID.FACILITY],
     ['/nhsnlink/onboarding/server/', ROUTE_ID.SERVER],
@@ -60,6 +60,10 @@ describe('parse', () => {
   it('reads the mapping tasks only under /onboarding, not from the root of the base', () => {
     expect(parse('/nhsnlink/hsloc', BASE)).toBeUndefined();
     expect(parse('/nhsnlink/encounter', BASE)).toBeUndefined();
+  });
+
+  it('reads Welcome only under /onboarding', () => {
+    expect(parse('/nhsnlink/welcome', BASE)).toBeUndefined();
   });
 
   it('returns undefined for a host path', () => {
@@ -90,5 +94,10 @@ describe('build', () => {
 
   it('builds under a root base without a double slash', () => {
     expect(build({id: ROUTE_ID.DASHBOARD}, '/')).toBe('/onboarding');
+  });
+
+  it('builds Welcome under /onboarding', () => {
+    expect(build({id: ROUTE_ID.WELCOME}, BASE)).toBe('/nhsnlink/onboarding/welcome');
+    expect(build({id: ROUTE_ID.WELCOME}, '/')).toBe('/onboarding/welcome');
   });
 });

@@ -19,7 +19,7 @@ const TOPIC_TAB: Record<TeamTopic, HelpTab> = {
   faq: 'faqs'
 };
 
-/** The flow's landing screen, on `/welcome`. */
+/** The flow's landing screen, on `/onboarding/welcome`. */
 export function WelcomeStep() {
   const {t} = useTranslation(['onboarding', 'common']);
   const {navigate} = useRouter();

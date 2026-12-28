@@ -54,6 +54,7 @@ function Guard({leave, dirty}: {leave: () => Promise<boolean>; dirty: boolean}) 
 interface SetupOptions {
   leave?: () => Promise<boolean>;
   dirty?: boolean;
+  user?: UserInfoResponse;
 }
 
 function setup(path: string, options: SetupOptions = {}) {
@@ -75,7 +76,7 @@ function renderRouter(history: HistoryAdapter, baseUrl: string, options: SetupOp
           <RouterProvider
             baseUrl={baseUrl}
             history={history}
-            user={USER}
+            user={options.user ?? USER}
             onRouteChange={onRouteChange}
             onDirtyChange={onDirtyChange}
             handleRef={handle}>
@@ -102,6 +103,19 @@ describe('RouterProvider', () => {
     expect(history.entries()).toEqual([`${BASE}/onboarding`]);
     expect(await screen.findByText('Opens when Facility Details is complete')).toBeTruthy();
     expect(onRouteChange).toHaveBeenCalledWith({id: ROUTE_ID.DASHBOARD, params: undefined, path: `${BASE}/onboarding`});
+  });
+
+  it('opens Welcome for a facility with no saved progress, and lets Get Started reach the Dashboard', async () => {
+    const {history, handle} = setup(`${BASE}/onboarding`, {user: {...USER, vendor: undefined, onboardingStatus: 'NotStarted'}});
+
+    await showsRoute(ROUTE_ID.WELCOME);
+    expect(history.entries()).toEqual([`${BASE}/onboarding/welcome`]);
+
+    await act(() => router.navigate({to: {id: ROUTE_ID.DASHBOARD}}));
+    await showsRoute(ROUTE_ID.DASHBOARD);
+
+    await act(async () => void (await handle.current?.navigate(`${BASE}/onboarding`)));
+    await showsRoute(ROUTE_ID.WELCOME);
   });
 
   it('pushes a navigation and announces the new page', async () => {

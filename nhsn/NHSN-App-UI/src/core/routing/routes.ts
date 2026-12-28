@@ -14,6 +14,7 @@ export interface RouteTarget {
 export interface GuardContext {
   user: UserInfoResponse;
   tasks?: readonly OnboardingTaskState[];
+  entry?: boolean;
 }
 
 export interface RouteDef {
@@ -34,11 +35,6 @@ export function routeTaskStatus(task: TaskId, {user, tasks}: GuardContext): Task
   return taskStatusFor(tasks, Boolean(user.vendor), task);
 }
 
-/**
- * Whether the facility has saved any onboarding progress. The BFF's `onboardingStatus` is the
- * facility's own record: it leaves NotStarted on the first save, which is normally the EHR choice
- * on the Dashboard. Without it (an older BFF), any saved EHR or started Facility task counts.
- */
 export function hasStartedOnboarding({user, tasks}: GuardContext): boolean {
   if (user.onboardingStatus) {
     return user.onboardingStatus !== ONBOARDING_STATUS.NOT_STARTED;
@@ -47,12 +43,6 @@ export function hasStartedOnboarding({user, tasks}: GuardContext): boolean {
   return Boolean(user.vendor) || facility === TASK_STATUS.PROGRESS || facility === TASK_STATUS.DONE;
 }
 
-/**
- * Where the component lands when the URL names no screen (first load, login, the host page with no
- * route): Welcome for a facility with no saved progress, the Dashboard for every other status,
- * Complete, Committing and CommitFailed included. A URL that names a screen is honoured instead, so
- * a refresh stays where the user was.
- */
 function rootRedirect(_target: RouteTarget, context: GuardContext): RouteTarget {
   return {id: hasStartedOnboarding(context) ? ROUTE_ID.DASHBOARD : ROUTE_ID.WELCOME};
 }
