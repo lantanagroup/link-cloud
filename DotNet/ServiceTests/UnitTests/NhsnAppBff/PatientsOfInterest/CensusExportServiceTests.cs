@@ -9,6 +9,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.VendorProfiles;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Task = System.Threading.Tasks.Task;
 
 namespace UnitTests.NhsnAppBff.PatientsOfInterest;
 
