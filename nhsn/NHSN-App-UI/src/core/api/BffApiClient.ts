@@ -53,7 +53,7 @@ import type {
   UserInfoResponse,
   VendorProfile
 } from './contracts';
-import {IF_MATCH_HEADER, PATIENTS_OF_INTEREST_ROUTE, TASK_ACTION_ROUTE} from '../shared/appConstants';
+import {IF_MATCH_HEADER, PATIENTS_OF_INTEREST_ROUTE, TASK_ACTION_ROUTE, TASK_DETAILS_ROUTE} from '../shared/appConstants';
 
 /** The pull reads six lists from the EHR in one request, which can outlast the default timeout. */
 const CENSUS_PULL_TIMEOUT_MS = 3 * 60_000;
@@ -113,6 +113,11 @@ export class BffApiClient implements ApiClient {
   async getOnboardingTask<K extends OnboardingTaskKey>(task: K): Promise<OnboardingTaskDetail<K>> {
     const {data} = await this.http.get<OnboardingTaskDetail<K>>(taskPath(task));
     return data;
+  }
+
+  async getOnboardingTaskDetails(): Promise<OnboardingTaskDetail[]> {
+    const {data} = await this.http.get<TasksResponse<OnboardingTaskDetail>>(TASK_DETAILS_ROUTE);
+    return data.tasks;
   }
 
   async saveOnboardingTask<K extends AutoSavedTaskKey>(
@@ -510,8 +515,8 @@ export class BffApiClient implements ApiClient {
 const BLOB_OPTIONS = {responseType: RESPONSE_TYPE.blob} as const;
 
 /** The task list as the BFF wraps it, on GET /onboarding/tasks and PUT /onboarding/vendor. */
-interface TasksResponse {
-  tasks: OnboardingTaskState[];
+interface TasksResponse<T = OnboardingTaskState> {
+  tasks: T[];
 }
 
 function taskPath(task: OnboardingTaskKey): string {

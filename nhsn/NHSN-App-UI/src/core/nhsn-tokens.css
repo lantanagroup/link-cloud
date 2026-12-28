@@ -81,6 +81,9 @@
   --nhsn-task-rail-collapsed-width: 64px;
   --nhsn-task-rail-top: 96px;
   --nhsn-layout-gap: 28px;
+  --nhsn-summary-page-max: 1280px;
+  --nhsn-summary-nav-width: var(--nhsn-task-rail-width);
+  --nhsn-summary-field-min: 240px;
   --nhsn-task-stack-gap: 28px;
   --nhsn-banner-pad-x: 22px;
 

@@ -17,6 +17,9 @@ public interface IOnboardingTaskService
     /// <summary>One task's values, RowVersion and evidence.</summary>
     Task<OnboardingTaskDetail> GetTaskAsync(OnboardingTaskKey task, CancellationToken cancellationToken = default);
 
+    /// <summary>Every available auto-saved task's values, RowVersion and evidence, for the dashboard.</summary>
+    Task<OnboardingTaskDetailsResponse> GetTaskDetailsAsync(CancellationToken cancellationToken = default);
+
     /// <summary>
     /// The auto-save: validates, then stores a draft or writes complete values to Link, and resets
     /// the dependents of a completed task whose values changed - all under the facility write lock.

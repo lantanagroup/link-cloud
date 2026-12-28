@@ -40,6 +40,17 @@ public class OnboardingTasksEndpoints : IApi
                 "re-check reason and the prerequisite rules, and read from BFF tables only, so the " +
                 "dashboard loads without calling Link.");
 
+        group.MapGet("/details", async (IOnboardingTaskService service, CancellationToken cancellationToken) =>
+                Results.Ok(await service.GetTaskDetailsAsync(cancellationToken)))
+            .WithName("GetOnboardingTaskDetails")
+            .Produces<OnboardingTaskDetailsResponse>(StatusCodes.Status200OK)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .WithSummary("Every available auto-saved task's values, RowVersion and evidence, in one read.")
+            .WithDescription("The dashboard's task lines. Each entry is what GET /onboarding/tasks/{task} returns for " +
+                "that task; tasks that are not yet available, and Test and Status, are left out. When the Link " +
+                "service that owns a complete task's values can't be reached, that task's values are null and " +
+                "the other tasks are still returned.");
+
         group.MapGet(TaskRoute, async (string task, IOnboardingTaskService service, CancellationToken cancellationToken) =>
                 TryParseTask(task, out var key)
                     ? Results.Ok(await service.GetTaskAsync(key, cancellationToken))

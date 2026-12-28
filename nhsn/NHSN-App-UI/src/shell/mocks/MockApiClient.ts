@@ -4,7 +4,7 @@ import type {Operation} from '../../core/api/http';
 import type * as C from '../../core/api/contracts';
 import {ENCOUNTER_REFERENCE_CODES} from './fixtures/encounterReferenceCodes';
 import {MOCK_HSLOC_CODES} from './hslocCodes';
-import {FACILITY_TASK, HSLOC_REFERENCE, ONBOARDING_TASK_KEYS, SERVER_TASK, TASK_COMPLETE, TASK_IN_PROGRESS} from '../../core/shared/appConstants';
+import {FACILITY_TASK, HSLOC_REFERENCE, ONBOARDING_TASK_KEYS, SERVER_TASK, TASK_COMPLETE, TASK_DISPLAY_STATUS, TASK_IN_PROGRESS} from '../../core/shared/appConstants';
 import {CENSUS_LIST_KEYS} from '../../core/shared/censusConstants';
 import {isValidFhirServerUrl} from '../../core/onboarding/tasks/rules';
 import {connectionKey} from '../../core/onboarding/steps/server/connection';
@@ -186,6 +186,12 @@ export class MockApiClient implements ApiClient {
     };
   }
 
+  async getOnboardingTaskDetails(): Promise<C.OnboardingTaskDetail[]> {
+    const open = mockTaskStates(this.readTaskRows()).filter(state => state.status !== TASK_DISPLAY_STATUS.NOT_AVAILABLE);
+    const details = await Promise.all(open.map(state => this.getOnboardingTask(state.key)));
+    return details.filter(detail => detail.values !== null);
+  }
+
   async saveOnboardingTask<K extends C.AutoSavedTaskKey>(
     task: K,
     values: C.TaskValuesByKey[K],
@@ -320,14 +326,7 @@ export class MockApiClient implements ApiClient {
         vendor: 'Epic',
         displayName: 'Epic',
         censusAcquisition: 'PatientList',
-        patientListKeys: [
-          'admit-lt-24',
-          'admit-24-to-48',
-          'admit-gt-48',
-          'discharge-lt-24',
-          'discharge-24-to-48',
-          'discharge-gt-48'
-        ],
+        patientListKeys: [...CENSUS_LIST_KEYS],
         locationMethods: ['location-identifier', 'custom-fhir-path'],
         documentKeys: {
           censusInstructions: 'epic-census-instructions',

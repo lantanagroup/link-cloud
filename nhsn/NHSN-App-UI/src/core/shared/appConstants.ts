@@ -72,7 +72,8 @@ export const STEP_ID = {
   FACILITY_INFO: 'facility-info',
   FHIR: 'fhir',
   HSLOC: 'hsloc',
-  ENCOUNTER: 'encounter'
+  ENCOUNTER: 'encounter',
+  SUMMARY: 'summary'
 } as const;
 
 export const QUERY_KEYS = {
@@ -86,17 +87,22 @@ export const QUERY_KEYS = {
   CENSUS_PATIENTS: 'censusPatients',
   ONBOARDING_TASKS: 'onboardingTasks',
   ONBOARDING_TASK: 'onboardingTask',
+  ONBOARDING_TASK_DETAILS: 'onboardingTaskDetails',
   REPORT_ACKNOWLEDGEMENT: 'reportAcknowledgement',
+  REPORTS: 'reports',
   USER_INFO: 'userInfo'
 } as const;
 
 export const ONBOARDING_TASKS_QUERY_KEY = [QUERY_KEYS.ONBOARDING_TASKS] as const;
+export const ONBOARDING_TASK_DETAILS_QUERY_KEY = [QUERY_KEYS.ONBOARDING_TASK_DETAILS] as const;
 
 export function onboardingTaskQueryKey(task: AutoSavedTaskKey) {
   return [QUERY_KEYS.ONBOARDING_TASK, task] as const;
 }
 
 export const TASK_ACTION_ROUTE = {SERVER_TEST_CONNECTION: '/onboarding/tasks/server/test-connection'} as const;
+
+export const TASK_DETAILS_ROUTE = '/onboarding/tasks/details';
 
 export const PATIENTS_OF_INTEREST_ROUTE = '/patients-of-interest';
 
@@ -127,7 +133,8 @@ export const VENDOR_RESET_TASKS: readonly OnboardingTaskKey[] = ['Poi', 'Mrn', '
 
 export const VENDOR_CHANGE_QUERY_KEYS: readonly (readonly string[])[] = [
   ...VENDOR_RESET_TASKS.map(task => [QUERY_KEYS.ONBOARDING_TASK, task]),
-  [QUERY_KEYS.REPORT_ACKNOWLEDGEMENT]
+  [QUERY_KEYS.REPORT_ACKNOWLEDGEMENT],
+  ONBOARDING_TASK_DETAILS_QUERY_KEY
 ];
 
 export const DASHBOARD_TAB = 'dashboard';
@@ -281,7 +288,6 @@ export const TASK_STATUS = {
   LOCKED: 'locked'
 } as const;
 
-/** The facility's onboarding lifecycle, as the BFF stores it and returns it on /userinfo. */
 export const ONBOARDING_STATUS = {
   NOT_STARTED: 'NotStarted',
   IN_PROGRESS: 'InProgress',

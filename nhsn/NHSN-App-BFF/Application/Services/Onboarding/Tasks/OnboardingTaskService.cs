@@ -71,21 +71,48 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
 
     public async Task<OnboardingTasksResponse> GetTasksAsync(CancellationToken cancellationToken = default)
     {
-        var facilityId = _userContext.RequireFacilityId();
-        var rows = await _store.ReadRowsAsync(facilityId, cancellationToken);
-        var vendorSelected = await _store.IsVendorSelectedAsync(facilityId, cancellationToken);
-
-        return new OnboardingTasksResponse { Tasks = OnboardingTaskGraph.DeriveStatus(rows, vendorSelected) };
+        var (_, _, states) = await ReadStatesAsync(cancellationToken);
+        return new OnboardingTasksResponse { Tasks = states };
     }
 
     public async Task<OnboardingTaskDetail> GetTaskAsync(OnboardingTaskKey task, CancellationToken cancellationToken = default)
+    {
+        var (facilityId, rows, states) = await ReadStatesAsync(cancellationToken);
+        return await DetailAsync(facilityId, rows, states.Single(s => s.Key == task), linkFailureLeavesValuesEmpty: false, cancellationToken);
+    }
+
+    public async Task<OnboardingTaskDetailsResponse> GetTaskDetailsAsync(CancellationToken cancellationToken = default)
+    {
+        var (facilityId, rows, states) = await ReadStatesAsync(cancellationToken);
+
+        var details = new List<OnboardingTaskDetail>();
+        foreach (var state in states.Where(s => s.Status != TaskDisplayStatus.NotAvailable && _handlers.ContainsKey(s.Key)))
+        {
+            details.Add(await DetailAsync(facilityId, rows, state, linkFailureLeavesValuesEmpty: true, cancellationToken));
+        }
+
+        return new OnboardingTaskDetailsResponse { Tasks = details };
+    }
+
+    private async Task<(string FacilityId, List<OnboardingTask> Rows, IReadOnlyList<OnboardingTaskState> States)> ReadStatesAsync(
+        CancellationToken cancellationToken)
     {
         var facilityId = _userContext.RequireFacilityId();
         var rows = await _store.ReadRowsAsync(facilityId, cancellationToken);
         var vendorSelected = await _store.IsVendorSelectedAsync(facilityId, cancellationToken);
 
+        return (facilityId, rows, OnboardingTaskGraph.DeriveStatus(rows, vendorSelected));
+    }
+
+    private async Task<OnboardingTaskDetail> DetailAsync(
+        string facilityId,
+        List<OnboardingTask> rows,
+        OnboardingTaskState state,
+        bool linkFailureLeavesValuesEmpty,
+        CancellationToken cancellationToken)
+    {
+        var task = state.Key;
         var row = rows.SingleOrDefault(r => r.TaskKey == task);
-        var state = OnboardingTaskGraph.DeriveStatus(rows, vendorSelected).Single(s => s.Key == task);
         var workflow = ReadWorkflow(row, facilityId, task);
 
         JsonElement? values = null;
@@ -93,10 +120,19 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         {
             // DraftJson while incomplete; otherwise Link holds the values, including for a task that
             // has never been saved (Phase 1 data, or Tenant's time zone).
-            var evaluation = row?.DraftJson is { } draftJson
-                ? handler.EvaluateDraft(draftJson)
-                : await handler.ReadFromLinkAsync(facilityId, workflow, cancellationToken);
-            values = evaluation.ValuesJson;
+            try
+            {
+                var evaluation = row?.DraftJson is { } draftJson
+                    ? handler.EvaluateDraft(draftJson)
+                    : await handler.ReadFromLinkAsync(facilityId, workflow, cancellationToken);
+                values = evaluation.ValuesJson;
+            }
+            catch (LinkServiceException ex) when (linkFailureLeavesValuesEmpty)
+            {
+                _logger.LogWarning(ex,
+                    "Values of onboarding task {Task} unavailable for facility {FacilityId}. Status={StatusCode}; DownstreamTraceId={TraceId}.",
+                    task, facilityId, ex.StatusCode, ex.TraceId ?? "none");
+            }
         }
 
         if (task == OnboardingTaskKey.Facility && values is { } stored &&

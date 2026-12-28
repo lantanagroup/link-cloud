@@ -43,6 +43,7 @@ public class OnboardingTaskServiceFacilityReadTests
             [new FacilityTaskHandler(facilityGateway.Object, referenceData.Object, userContext.Object)],
             Mock.Of<IFacilityAdministrationService>(),
             Mock.Of<IPatientListGateway>(),
+            Mock.Of<ICensusSnapshotService>(),
             Mock.Of<IReportGateway>(),
             Mock.Of<IFacilityProvisioningService>(),
             NullLogger<OnboardingTaskService>.Instance);

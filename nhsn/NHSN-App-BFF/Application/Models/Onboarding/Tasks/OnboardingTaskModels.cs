@@ -35,6 +35,11 @@ public sealed record OnboardingTaskDetail
     public required TaskEvidence Evidence { get; init; }
 }
 
+public sealed record OnboardingTaskDetailsResponse
+{
+    public required IReadOnlyList<OnboardingTaskDetail> Tasks { get; init; }
+}
+
 public sealed record TaskEvidence
 {
     public ConnectionTestSummary? ConnectionTest { get; init; }

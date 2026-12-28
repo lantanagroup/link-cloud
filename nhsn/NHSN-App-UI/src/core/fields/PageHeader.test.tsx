@@ -23,6 +23,12 @@ describe('PageHeader', () => {
     expect(screen.getByRole('button', {name: 'Home'})).toBeTruthy();
   });
 
+  it('shows a note under the description', () => {
+    render(<PageHeader title="Configuration summary" description="Riverside, Epic." note="Everything entered so far." />);
+    const description = screen.getByText('Riverside, Epic.');
+    expect(description.nextElementSibling?.textContent).toBe('Everything entered so far.');
+  });
+
   it('shows its children in the row of "What finishes this task", before the toggle', () => {
     render(
       <PageHeader title="Facility Details" finish={{label: 'What finishes this task', content: <p>Done.</p>}} experts={<span>You</span>} />
