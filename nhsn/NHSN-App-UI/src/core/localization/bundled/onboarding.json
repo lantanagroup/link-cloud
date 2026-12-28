@@ -1153,8 +1153,8 @@
       "searchHint": "Type at least {{min}} characters to search.",
       "systemLabel": "Code system",
       "systemAll": "All",
-      "resultCount": "Showing {{shown}} codes",
-      "loadingMore": "Loading more…",
+      "resultCount": "Codes found: {{total}}",
+      "pagesLabel": "CPT / SNOMED reference pages",
       "columns": {
         "system": "System",
         "code": "Code",
