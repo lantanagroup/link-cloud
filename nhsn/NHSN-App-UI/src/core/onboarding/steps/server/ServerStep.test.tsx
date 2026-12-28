@@ -208,8 +208,8 @@ describe('ServerStep', () => {
   });
 
   it.each([
-    [/^Max Concurrent Requests/, '-9', 'Enter a whole number from 1 to 100.'],
-    [/^Max Concurrent Requests/, '101', 'Enter a whole number from 1 to 100.'],
+    [/^Max Concurrent Requests/, '-9', 'Enter a whole number from 1 to 8.'],
+    [/^Max Concurrent Requests/, '9', 'Enter a whole number from 1 to 8.'],
     [/^Max Retries/, '-8', 'Enter a whole number from 0 to 10, or leave it blank.'],
     ['Days', '-5', 'Enter a whole number.'],
     ['Days', '60', 'The lag can be up to 60 days.'],
@@ -232,7 +232,7 @@ describe('ServerStep', () => {
     const user = userEvent.setup();
     const {unmount} = renderStep(READY);
     const bad: Array<[string | RegExp, string, string]> = [
-      [/^Max Concurrent Requests/, '-2', 'Enter a whole number from 1 to 100.'],
+      [/^Max Concurrent Requests/, '-2', 'Enter a whole number from 1 to 8.'],
       [/^Max Retries/, '-9', 'Enter a whole number from 0 to 10, or leave it blank.'],
       ['Days', '-5', 'Enter a whole number.'],
       ['Hours', '-7', 'Enter a whole number from 0 to 23.']
@@ -334,6 +334,25 @@ describe('ServerStep', () => {
 
     await user.click(screen.getByRole('button', {name: 'Next: Map Location Codes (HSLOC)'}));
     await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.HSLOC}}));
+  });
+
+  it('saves again on Next until the task is completed, and only then moves on', async () => {
+    const user = userEvent.setup();
+    const client = new MockApiClient();
+    const save = vi
+      .spyOn(client, 'saveOnboardingTask')
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({rowVersion: 'v2', tasks: [{key: SERVER_TASK, status: 'Complete'}]});
+    renderStep(READY, 'v1', client, PASSED(true));
+    const next = screen.getByRole('button', {name: 'Next: Map Location Codes (HSLOC)'});
+
+    await user.click(next);
+    expect(await screen.findByText('Couldn’t save your changes')).toBeTruthy();
+    expect(stub.navigate).not.toHaveBeenCalled();
+
+    await user.click(next);
+    await waitFor(() => expect(stub.navigate).toHaveBeenCalledWith({to: {id: ROUTE_ID.HSLOC}}));
+    expect(save).toHaveBeenCalledTimes(2);
   });
 
   it('asks for a re-check once the base URL of a passed test changes', async () => {

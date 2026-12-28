@@ -12,10 +12,12 @@ import {
   CHIP_TONE,
   HSLOC_TASK,
   ICON_NAME,
-  LINK_VARIANT
+  LINK_VARIANT,
+  TASK_KEY
 } from '../../../shared/appConstants';
 import {usePagerLabels} from '../../../shared/usePagerLabels';
 import {useTaskFooter} from '../../TaskFooterHost';
+import {taskOverline} from '../../taskSteps';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved, TASK_STATUS_CHIP} from '../../tasks/constants';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
@@ -30,8 +32,7 @@ import {
   HSLOC_PICKER_ID_PREFIX,
   HSLOC_ROW_FIELD,
   HSLOC_ROW_ID_PREFIX,
-  HSLOC_ROW_KEY,
-  HSLOC_STEP
+  HSLOC_ROW_KEY
 } from './constants';
 import {hslocErrorKey} from './errorMessage';
 import {HslocCodePicker} from './HslocCodePicker';
@@ -187,7 +188,7 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
         />
       ),
       [HSLOC_COLUMN.REMOVE]: (
-        <span className="nhsn-link__hsloc-remove">
+        <span className="nhsn-link__mapping-remove">
           <Button
             kind={BUTTON_KIND.ICON}
             icon={ICON_NAME.TRASH}
@@ -237,14 +238,11 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
   );
 
   return (
-    <div className="nhsn-link__hsloc">
-      <div className="nhsn-link__hsloc-page">
+    <>
+      <main className="nhsn-link__task-page nhsn-link__hsloc" ref={form.rootRef}>
         <PageHeader
           title={t('dashboard.tasks.hsloc')}
-          overline={t('tasks.page.overline', {
-            step: HSLOC_STEP,
-            title: t(`dashboard.steps.${HSLOC_STEP}.title`)
-          })}
+          overline={taskOverline(t, TASK_KEY.HSLOC)}
           description={t('mapLocationCodes.lead')}
           status={{...statusChip, label: t(statusLabelKey)}}
           worksheetActions={<TaskWorksheetActions onDownload={onDownloadWorksheet} onUpload={onUploadWorksheet} />}
@@ -267,82 +265,80 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
           }}
         />
 
-        <main className="nhsn-link__hsloc-main" ref={form.rootRef}>
-          <p role="status" className="nhsn-link__visually-hidden">
-            {t(AUTOSAVE_STATUS_LABEL_KEYS[status])}
-          </p>
-          {(status === AUTOSAVE_STATUS.conflict || status === AUTOSAVE_STATUS.blocked) && (
-            <Alert tone={ALERT_TONE.DANGER} title={t(AUTOSAVE_STATUS_LABEL_KEYS[status])} />
-          )}
+        <p role="status" className="nhsn-link__visually-hidden">
+          {t(AUTOSAVE_STATUS_LABEL_KEYS[status])}
+        </p>
+        {(status === AUTOSAVE_STATUS.conflict || status === AUTOSAVE_STATUS.blocked) && (
+          <Alert tone={ALERT_TONE.DANGER} title={t(AUTOSAVE_STATUS_LABEL_KEYS[status])} />
+        )}
 
-          <Section
-            title={t('mapLocationCodes.mappings.title')}
-            description={t('mapLocationCodes.mappings.description')}
-            info={<Tooltip label={t('mapLocationCodes.mappings.info')} text={t('mapLocationCodes.mappings.infoText')} />}
-            action={
-              <Button
-                label={t('mapLocationCodes.viewReference')}
-                variant={BUTTON_VARIANT.TERTIARY}
-                size={BUTTON_SIZE.SM}
-                iconLeft={ICON_NAME.LIST}
-                iconRight={null}
-                onClick={() => setReferenceOpen(true)}
-              />
-            }>
-            <div ref={tableRef}>
-              <DataTable
-                columns={[
-                  {
-                    key: HSLOC_COLUMN.CODE,
-                    label: t('mapLocationCodes.fields.code'),
-                    width: HSLOC_COLUMN_WIDTH.CODE
-                  },
-                  {
-                    key: HSLOC_COLUMN.SYSTEM,
-                    label: t('mapLocationCodes.fields.identifierSystem')
-                  },
-                  {
-                    key: HSLOC_COLUMN.VALUE,
-                    label: t('mapLocationCodes.fields.identifierValue'),
-                    width: HSLOC_COLUMN_WIDTH.VALUE
-                  },
-                  {
-                    key: HSLOC_COLUMN.HSLOC,
-                    label: t('mapLocationCodes.fields.hsloc'),
-                    width: HSLOC_COLUMN_WIDTH.HSLOC
-                  },
-                  {
-                    key: HSLOC_COLUMN.REMOVE,
-                    label: t('mapLocationCodes.remove'),
-                    width: HSLOC_COLUMN_WIDTH.REMOVE
-                  }
-                ]}
-                rows={rows}
-                getRowKey={getRowKey}
-                emptyLabel={t('mapLocationCodes.mappings.empty')}
-                paging={{
-                  page: table.page,
-                  pageSize: table.pageSize,
-                  totalCount: table.totalCount,
-                  onPageChange: table.setPage,
-                  labels: pagerLabels
-                }}
-              />
-            </div>
-            {mappingsError && <Alert tone={ALERT_TONE.DANGER} title={mappingsError} />}
-            <div className="nhsn-link__hsloc-add">
-              <Button
-                label={t('mapLocationCodes.add')}
-                variant={BUTTON_VARIANT.SECONDARY}
-                size={BUTTON_SIZE.SM}
-                iconLeft={ICON_NAME.PLUS}
-                iconRight={null}
-                onClick={addRow}
-              />
-            </div>
-          </Section>
-        </main>
-      </div>
+        <Section
+          title={t('mapLocationCodes.mappings.title')}
+          description={t('mapLocationCodes.mappings.description')}
+          info={<Tooltip label={t('mapLocationCodes.mappings.info')} text={t('mapLocationCodes.mappings.infoText')} />}
+          action={
+            <Button
+              label={t('mapLocationCodes.viewReference')}
+              variant={BUTTON_VARIANT.TERTIARY}
+              size={BUTTON_SIZE.SM}
+              iconLeft={ICON_NAME.LIST}
+              iconRight={null}
+              onClick={() => setReferenceOpen(true)}
+            />
+          }>
+          <div ref={tableRef} className="nhsn-link__mapping-table">
+            <DataTable
+              columns={[
+                {
+                  key: HSLOC_COLUMN.CODE,
+                  label: t('mapLocationCodes.fields.code'),
+                  width: HSLOC_COLUMN_WIDTH.CODE
+                },
+                {
+                  key: HSLOC_COLUMN.SYSTEM,
+                  label: t('mapLocationCodes.fields.identifierSystem')
+                },
+                {
+                  key: HSLOC_COLUMN.VALUE,
+                  label: t('mapLocationCodes.fields.identifierValue'),
+                  width: HSLOC_COLUMN_WIDTH.VALUE
+                },
+                {
+                  key: HSLOC_COLUMN.HSLOC,
+                  label: t('mapLocationCodes.fields.hsloc'),
+                  width: HSLOC_COLUMN_WIDTH.HSLOC
+                },
+                {
+                  key: HSLOC_COLUMN.REMOVE,
+                  label: t('mapLocationCodes.remove'),
+                  width: HSLOC_COLUMN_WIDTH.REMOVE
+                }
+              ]}
+              rows={rows}
+              getRowKey={getRowKey}
+              emptyLabel={t('mapLocationCodes.mappings.empty')}
+              paging={{
+                page: table.page,
+                pageSize: table.pageSize,
+                totalCount: table.totalCount,
+                onPageChange: table.setPage,
+                labels: pagerLabels
+              }}
+            />
+          </div>
+          {mappingsError && <Alert tone={ALERT_TONE.DANGER} title={mappingsError} />}
+          <div className="nhsn-link__mapping-actions">
+            <Button
+              label={t('mapLocationCodes.add')}
+              variant={BUTTON_VARIANT.SECONDARY}
+              size={BUTTON_SIZE.SM}
+              iconLeft={ICON_NAME.PLUS}
+              iconRight={null}
+              onClick={addRow}
+            />
+          </div>
+        </Section>
+      </main>
 
       <HslocReferenceDialog open={referenceOpen} mappedFrom={mappedFrom} onClose={() => setReferenceOpen(false)} />
       <ExpertsDialog
@@ -353,6 +349,6 @@ export function HslocStep({facilityId, task, onSaved, onMoreInHelp, onDownloadWo
           onMoreInHelp?.();
         }}
       />
-    </div>
+    </>
   );
 }

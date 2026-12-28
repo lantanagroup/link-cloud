@@ -4499,7 +4499,7 @@ a.nhsn-link__report-results-link {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 14px;
+  gap: 6px;
 }
 
 .nhsn-link .nhsn-link__ds-section-title {
@@ -4841,3 +4841,59 @@ a.nhsn-link__report-results-link {
   width: 100%;
   pointer-events: auto;
 }
+
+/* #region Mapping table (HSLOC and Encounter) */
+
+/* The editable code-mapping table shared by the mapping tasks. Its last column is the row's remove button. */
+.nhsn-link .nhsn-link__mapping-table .k-grid .k-table {
+  table-layout: fixed;
+}
+
+.nhsn-link .nhsn-link__mapping-table .k-grid .k-table-th {
+  font: 600 15px / 22px var(--nhsn-font);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link .nhsn-link__mapping-table .k-grid .k-table-th:not(:last-child) .k-column-title::after {
+  content: '*';
+  margin-left: 3px;
+  font-size: 1em;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--nhsn-danger);
+}
+
+.nhsn-link .nhsn-link__mapping-table .k-grid .k-table-th:last-child {
+  overflow: hidden;
+  font-size: 0;
+}
+
+.nhsn-link .nhsn-link__mapping-table .k-grid .k-table-row:hover {
+  background: transparent;
+}
+
+.nhsn-link__mapping-remove {
+  display: inline-flex;
+  color: var(--nhsn-danger);
+}
+
+.nhsn-link__mapping-remove .nhsn-link__ds-icon-button {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: var(--r-md);
+}
+
+.nhsn-link__mapping-remove .nhsn-link__ds-icon-button:hover {
+  background: var(--nhsn-danger-bg);
+}
+
+.nhsn-link__mapping-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+/* #endregion Mapping table */

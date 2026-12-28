@@ -49,11 +49,13 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onD
   const revertTask = useRevertTask(SERVER_TASK);
   const [expertsOpen, setExpertsOpen] = useState(false);
   const [taskStatus, setTaskStatus] = useState(task.status);
+  const savedStatus = useRef(task.status);
   const [completedValues, setCompletedValues] = useState(() => (task.status === TASK_COMPLETE ? task.values : null));
 
   const handleSaved = (tasks: OnboardingTaskState[]) => {
     const saved = tasks.find(state => state.key === SERVER_TASK);
     if (saved) {
+      savedStatus.current = saved.status;
       setTaskStatus(saved.status);
       if (saved.status === TASK_COMPLETE) {
         setCompletedValues(current => current ?? form.autosave.savedValues());
@@ -189,6 +191,19 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onD
     }
   };
 
+  /** A passed test does not mean the BFF has completed the task, so save again before moving on. */
+  const saveAndContinue = async () => {
+    const completed = () => savedStatus.current === TASK_COMPLETE;
+    if (!completed()) {
+      await form.autosave.saveNow({force: true});
+      if (!completed()) {
+        notifyError(t('server.saveFailed'));
+        return;
+      }
+    }
+    await goTo(ROUTE_ID.HSLOC);
+  };
+
   // Breaking a completed task locks Step 2 again.
   const backToHome = !ready && (completedValues !== null || lastTest?.success === true);
 
@@ -203,7 +218,7 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onD
         notifyInfo(t('server.footer.runTestToast'));
       }
     } else {
-      void goTo(ROUTE_ID.HSLOC);
+      void saveAndContinue();
     }
   };
 

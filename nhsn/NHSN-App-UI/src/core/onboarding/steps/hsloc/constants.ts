@@ -1,7 +1,5 @@
 import {MAPPING_TABLE_PAGE_SIZE} from '../../../shared/appConstants';
 
-export const HSLOC_STEP = 2;
-
 export const HSLOC_REFERENCE_PAGE_SIZE = MAPPING_TABLE_PAGE_SIZE;
 
 export const HSLOC_PICKER_PAGE_SIZE = 50;
@@ -21,9 +19,9 @@ export const HSLOC_COLUMN = {
 } as const;
 
 export const HSLOC_COLUMN_WIDTH = {
-  CODE: '18%',
-  VALUE: '20%',
-  HSLOC: '26%',
+  CODE: '15%',
+  VALUE: '22%',
+  HSLOC: '32%',
   REMOVE: '72px'
 } as const;
 
