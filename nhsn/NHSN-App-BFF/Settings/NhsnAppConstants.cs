@@ -115,6 +115,10 @@ public static class NhsnAppConstants
     {
         public const string AcquisitionFrequency = "acquisitionFrequency";
         public const string PatientListIds = "patientListIds";
+        public const char PatientNameSeparator = ',';
+        public const char PatientNameWordSeparator = ' ';
+        public const string SnapshotCacheKeyPrefix = "census-snapshot";
+        public const int SnapshotLifetimeMinutes = 30;
     }
 
     public static class Server

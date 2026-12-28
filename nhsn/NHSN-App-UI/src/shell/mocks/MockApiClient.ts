@@ -13,6 +13,7 @@ import {mockServerEvidence, mockServerStatus, type MockConnectionTest} from './s
 
 const DRAFT_KEY_PREFIX = 'nhsn-app-ui.mockDraft.';
 const LATENCY_MS = 120;
+const MOCK_LIST_PATIENT_COUNT = 23;
 const TASKS_KEY_PREFIX = 'nhsn-app-ui.mockTasks.';
 const FACILITY_NAME_KEY_PREFIX = 'nhsn-app-ui.mockFacilityName.';
 const CENSUS_LIST_KEYS: readonly C.CensusListKey[] = [
@@ -435,6 +436,12 @@ export class MockApiClient implements ApiClient {
       'discharge-gt-48'
     ];
     return Promise.all(keys.map(key => this.queryPatientList(key)));
+  }
+
+  async getPatientListPage(key: C.CensusListKey, {page, pageSize}: C.PageRequest): Promise<C.Paged<C.CensusPatient>> {
+    await tick();
+    const all = patients(MOCK_LIST_PATIENT_COUNT);
+    return {items: all.slice((page - 1) * pageSize, page * pageSize), page, pageSize, totalCount: all.length};
   }
 
   async listSftpFiles(): Promise<C.SftpFile[]> {
@@ -870,7 +877,12 @@ function ids(count: number): string[] {
 }
 
 function patients(count: number): C.CensusPatient[] {
-  return ids(count).map((id, i) => ({id, name: `Simulated Patient ${i + 1}`}));
+  return ids(count).map((id, i) => ({
+    id,
+    name: `Patient, Simulated ${i + 1}`,
+    lastName: 'Patient',
+    firstName: `Simulated ${i + 1}`
+  }));
 }
 
 // The next version of a task row: evidence actions change the row, so they move the version too.

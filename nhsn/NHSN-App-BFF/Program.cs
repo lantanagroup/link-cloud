@@ -181,6 +181,7 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddScoped<IAcknowledgementService, AcknowledgementService>();
     builder.Services.AddSingleton<IReferenceDataService, ReferenceDataService>();
     builder.Services.AddScoped<IPatientsOfInterestService, PatientsOfInterestService>();
+    builder.Services.AddScoped<ICensusSnapshotService, CensusSnapshotService>();
     builder.Services.AddScoped<IOrganizationIdentificationService, OrganizationIdentificationService>();
     builder.Services.AddScoped<IEncounterMappingService, EncounterMappingService>();
     builder.Services.AddScoped<IHslocMappingService, HslocMappingService>();

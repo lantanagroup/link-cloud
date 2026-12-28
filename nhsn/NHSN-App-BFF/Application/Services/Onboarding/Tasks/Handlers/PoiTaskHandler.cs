@@ -1,6 +1,7 @@
 using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Infrastructure;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Onboarding.Tasks;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.VendorProfiles;
 
@@ -16,11 +17,13 @@ public sealed class PoiTaskHandler : OnboardingTaskHandler<PoiTaskValues>
 
     private readonly IPatientListGateway _patientListGateway;
     private readonly ICensusConfigurationGateway _censusGateway;
+    private readonly ICensusSnapshotService _censusSnapshots;
 
-    public PoiTaskHandler(IPatientListGateway patientListGateway, ICensusConfigurationGateway censusGateway)
+    public PoiTaskHandler(IPatientListGateway patientListGateway, ICensusConfigurationGateway censusGateway, ICensusSnapshotService censusSnapshots)
     {
         _patientListGateway = patientListGateway;
         _censusGateway = censusGateway;
+        _censusSnapshots = censusSnapshots;
     }
 
     public override OnboardingTaskKey Key => OnboardingTaskKey.Poi;
@@ -105,5 +108,6 @@ public sealed class PoiTaskHandler : OnboardingTaskHandler<PoiTaskValues>
     {
         await _censusGateway.SaveAcquisitionFrequencyAsync(facilityId, values.AcquisitionFrequency!.Trim(), cancellationToken);
         await _patientListGateway.SaveConfigurationAsync(facilityId, CompleteListIds(values)!, cancellationToken);
+        _censusSnapshots.Evict(facilityId);
     }
 }

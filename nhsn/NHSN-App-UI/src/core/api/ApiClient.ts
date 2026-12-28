@@ -15,6 +15,7 @@ import type {
   TaskValuesByKey,
   CensusListKey,
   CensusListResult,
+  CensusPatient,
   CommitResult,
   ConnectionResult,
   EncounterCode,
@@ -119,6 +120,7 @@ export interface ApiClient {
   queryPatientList(key: CensusListKey): Promise<CensusListResult>;
   /** All six lists in one call. Preferred over calling queryPatientList six times. */
   queryPatientLists(): Promise<CensusListResult[]>;
+  getPatientListPage(key: CensusListKey, page: PageRequest): Promise<Paged<CensusPatient>>;
   listSftpFiles(): Promise<SftpFile[]>;
   testSftpConnection(config: SftpConfig): Promise<ConnectionResult>;
   /** Write-only: forwarded to Data Acquisition, never persisted here, never read back. */

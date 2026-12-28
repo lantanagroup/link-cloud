@@ -10,7 +10,6 @@ using LantanaGroup.Link.Nhsn.App.Bff.Domain.Entities;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Enums;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.Exceptions;
 using LantanaGroup.Link.Nhsn.App.Bff.Settings;
-using LantanaGroup.Link.Shared.Application.Services.Security;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks;
 
@@ -39,6 +38,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
     private readonly IReadOnlyDictionary<OnboardingTaskKey, IOnboardingTaskHandler> _handlers;
     private readonly IFacilityAdministrationService _facilityAdministrationService;
     private readonly IPatientListGateway _patientListGateway;
+    private readonly ICensusSnapshotService _censusSnapshots;
     private readonly IReportGateway _reportGateway;
     private readonly IFacilityProvisioningService _provisioningService;
     private readonly ILogger<OnboardingTaskService> _logger;
@@ -51,6 +51,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         IEnumerable<IOnboardingTaskHandler> handlers,
         IFacilityAdministrationService facilityAdministrationService,
         IPatientListGateway patientListGateway,
+        ICensusSnapshotService censusSnapshots,
         IReportGateway reportGateway,
         IFacilityProvisioningService provisioningService,
         ILogger<OnboardingTaskService> logger)
@@ -62,6 +63,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         _handlers = handlers.ToDictionary(handler => handler.Key);
         _facilityAdministrationService = facilityAdministrationService;
         _patientListGateway = patientListGateway;
+        _censusSnapshots = censusSnapshots;
         _reportGateway = reportGateway;
         _provisioningService = provisioningService;
         _logger = logger;
@@ -244,23 +246,9 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         // Data Acquisition reads only the lists it has configured, so the ids go there before the pull.
         await _patientListGateway.SaveConfigurationAsync(facilityId, listIds, cancellationToken);
 
-        // Each list is checked on its own and reported on its own entry, so one list whose id doesn't
-        // exist on the FHIR server is the pull's result (recorded as evidence the task isn't complete
-        // and shown on that field), not a request failure, and the other lists are still reported.
-        // No patients are returned here; they are read per list when asked for.
-        var lists = await _patientListGateway.GetListSummariesAsync(facilityId, cancellationToken);
-        var failedLists = lists.Where(list => !list.Found).ToList();
-        var failedListKeys = failedLists.Select(list => list.ListKey).ToList();
-        var failedListKey = failedLists.FirstOrDefault()?.ListKey;
-
-        foreach (var failed in failedLists)
-        {
-            _logger.LogWarning("Census pull for facility {FacilityId} could not read list {ListKey}: {Error}",
-                facilityId, failed.ListKey, HtmlInputSanitizer.SanitizeAndRemove(failed.Error ?? string.Empty));
-        }
-
-        var allListsFound = failedLists.Count == 0 &&
-                            PoiTaskHandler.ListKeys.All(key => lists.Any(list => list.ListKey == key));
+        var pull = await _censusSnapshots.PullAsync(facilityId, cancellationToken);
+        var allListsFound = pull.AllListsFound;
+        var failedListKey = pull.FailedListKey;
 
         var now = DateTime.UtcNow;
         workflow = workflow with
@@ -290,8 +278,8 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
             Tasks = saved.Tasks,
             AllListsFound = allListsFound,
             FailedListKey = failedListKey,
-            FailedListKeys = failedListKeys,
-            Lists = lists
+            FailedListKeys = failedListKey is null ? [] : [failedListKey],
+            Lists = pull.Lists
         };
     }
 

@@ -141,6 +141,8 @@ export type CensusListKey =
 export interface CensusPatient {
   id: string;
   name?: string;
+  lastName?: string;
+  firstName?: string;
 }
 
 export interface CensusListResult {

@@ -36,6 +36,7 @@ public class OnboardingTaskServiceCensusReviewTests
             Array.Empty<IOnboardingTaskHandler>(),
             Mock.Of<IFacilityAdministrationService>(),
             Mock.Of<IPatientListGateway>(),
+            Mock.Of<ICensusSnapshotService>(),
             Mock.Of<IReportGateway>(),
             Mock.Of<IFacilityProvisioningService>(),
             NullLogger<OnboardingTaskService>.Instance);

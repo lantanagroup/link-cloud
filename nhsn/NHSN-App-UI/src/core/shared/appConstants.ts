@@ -97,6 +97,8 @@ export function onboardingTaskQueryKey(task: AutoSavedTaskKey) {
 
 export const TASK_ACTION_ROUTE = {SERVER_TEST_CONNECTION: '/onboarding/tasks/server/test-connection'} as const;
 
+export const PATIENTS_OF_INTEREST_ROUTE = '/patients-of-interest';
+
 export const IF_MATCH_HEADER = 'If-Match';
 
 /** Remount key before the first save, when there is no RowVersion. */

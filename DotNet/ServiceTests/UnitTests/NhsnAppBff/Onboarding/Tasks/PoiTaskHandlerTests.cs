@@ -1,6 +1,7 @@
 using System.Text.Json;
 using FluentAssertions;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Infrastructure;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Onboarding.Tasks;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding.Tasks.Handlers;
@@ -14,11 +15,12 @@ public class PoiTaskHandlerTests
 {
     private readonly Mock<IPatientListGateway> _patientListGateway = new();
     private readonly Mock<ICensusConfigurationGateway> _censusGateway = new();
+    private readonly Mock<ICensusSnapshotService> _snapshots = new();
     private readonly PoiTaskHandler _handler;
 
     public PoiTaskHandlerTests()
     {
-        _handler = new PoiTaskHandler(_patientListGateway.Object, _censusGateway.Object);
+        _handler = new PoiTaskHandler(_patientListGateway.Object, _censusGateway.Object, _snapshots.Object);
     }
 
     [Fact]
@@ -109,6 +111,14 @@ public class PoiTaskHandlerTests
         _censusGateway.Verify(g => g.SaveAcquisitionFrequencyAsync(TaskRows.FacilityId, "PT0H15M", It.IsAny<CancellationToken>()));
         _patientListGateway.Verify(g => g.SaveConfigurationAsync(TaskRows.FacilityId,
             It.Is<IReadOnlyDictionary<string, string>>(ids => ids.Count == 6), It.IsAny<CancellationToken>()));
+    }
+
+    [Fact]
+    public async Task WriteToLink_DropsTheCensusSnapshot_BecauseTheIdsChanged()
+    {
+        await _handler.WriteToLinkAsync(TaskRows.FacilityId, _handler.Evaluate(Json(Values())));
+
+        _snapshots.Verify(s => s.Evict(TaskRows.FacilityId), Times.Once);
     }
 
     private static Dictionary<string, string?> Ids() =>

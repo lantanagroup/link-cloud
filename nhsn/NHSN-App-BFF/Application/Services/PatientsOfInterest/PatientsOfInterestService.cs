@@ -14,6 +14,7 @@ public sealed class PatientsOfInterestService : IPatientsOfInterestService
     private readonly ISftpFileGateway _sftpFileGateway;
     private readonly ISftpConfigurationGateway _sftpConfigurationGateway;
     private readonly IPatientListGateway _patientListGateway;
+    private readonly ICensusSnapshotService _censusSnapshots;
     private readonly IAcknowledgementService _acknowledgementService;
     private readonly INhsnUserContext _userContext;
     private readonly IMemoryCache _cache;
@@ -22,6 +23,7 @@ public sealed class PatientsOfInterestService : IPatientsOfInterestService
         ISftpFileGateway sftpFileGateway,
         ISftpConfigurationGateway sftpConfigurationGateway,
         IPatientListGateway patientListGateway,
+        ICensusSnapshotService censusSnapshots,
         IAcknowledgementService acknowledgementService,
         INhsnUserContext userContext,
         IMemoryCache cache)
@@ -29,6 +31,7 @@ public sealed class PatientsOfInterestService : IPatientsOfInterestService
         _sftpFileGateway = sftpFileGateway;
         _sftpConfigurationGateway = sftpConfigurationGateway;
         _patientListGateway = patientListGateway;
+        _censusSnapshots = censusSnapshots;
         _acknowledgementService = acknowledgementService;
         _userContext = userContext;
         _cache = cache;
@@ -80,11 +83,12 @@ public sealed class PatientsOfInterestService : IPatientsOfInterestService
         return Task.FromResult(files);
     }
 
-    public Task<CensusListResult> QueryPatientListAsync(string listKey, CancellationToken cancellationToken = default) =>
-        _patientListGateway.QueryAsync(_userContext.RequireFacilityId(), listKey, cancellationToken);
+    public async Task<CensusListResult> QueryPatientListAsync(string listKey, CancellationToken cancellationToken = default) =>
+        await _censusSnapshots.GetListAsync(_userContext.RequireFacilityId(), listKey, cancellationToken)
+        ?? new CensusListResult { ListKey = listKey, PatientCount = 0, Patients = [] };
 
-    public Task<Paged<CensusPatient>?> GetPatientListPageAsync(string listKey, int page, int pageSize, CancellationToken cancellationToken = default) =>
-        _patientListGateway.GetListPageAsync(_userContext.RequireFacilityId(), listKey, page, pageSize, cancellationToken);
+    public Task<Paged<CensusPatient>?> GetPatientListPageAsync(string listKey, CensusPatientQuery query, CancellationToken cancellationToken = default) =>
+        _censusSnapshots.GetPageAsync(_userContext.RequireFacilityId(), listKey, query, cancellationToken);
 
     public Task<IReadOnlyList<CensusListResult>> QueryPatientListsAsync(CancellationToken cancellationToken = default) =>
         _patientListGateway.QueryAllAsync(_userContext.RequireFacilityId(), cancellationToken);

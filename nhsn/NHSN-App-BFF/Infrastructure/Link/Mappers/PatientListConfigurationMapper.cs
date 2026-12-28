@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.PatientsOfInterest;
 using LantanaGroup.Link.Nhsn.App.Bff.Domain.VendorProfiles;
+using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link.Mappers;
 
@@ -50,41 +51,6 @@ internal sealed record EhrPatientListPatientWire
 
     [JsonPropertyName("name")]
     public string? Name { get; init; }
-}
-
-// GET api/data-acquisition/{facilityId}/fhirQueryList/lists/{status}/{timeFrame}/patients.
-internal sealed record PatientListPageWire
-{
-    [JsonPropertyName("records")]
-    public List<EhrPatientListPatientWire> Records { get; init; } = [];
-
-    [JsonPropertyName("metadata")]
-    public PatientListPageMetadataWire? Metadata { get; init; }
-}
-
-internal sealed record PatientListPageMetadataWire
-{
-    [JsonPropertyName("totalCount")]
-    public long TotalCount { get; init; }
-}
-
-// One entry of GET api/data-acquisition/{facilityId}/fhirQueryList/lists/summary.
-internal sealed record PatientListSummaryWire
-{
-    [JsonPropertyName("status")]
-    public string? Status { get; init; }
-
-    [JsonPropertyName("timeFrame")]
-    public string? TimeFrame { get; init; }
-
-    [JsonPropertyName("found")]
-    public bool Found { get; init; }
-
-    [JsonPropertyName("patientCount")]
-    public int? PatientCount { get; init; }
-
-    [JsonPropertyName("error")]
-    public string? Error { get; init; }
 }
 
 // Outbound shape for POST/PUT api/data/fhirQueryList — both bind the same FhirListConfigurationModel
@@ -153,40 +119,39 @@ internal static class PatientListConfigurationMapper
         return source.EHRPatientLists.FirstOrDefault(list => list.Status == entry.Status && list.TimeFrame == entry.TimeFrame);
     }
 
-    // The Data Acquisition status and time frame names behind one of the frontend's list keys; false
-    // when the key is unknown.
-    public static bool TryGetStatusAndTimeFrame(string listKey, out string status, out string timeFrame)
-    {
-        var entry = ListKeys.FirstOrDefault(candidate => candidate.Key == listKey);
-        status = entry.Status ?? string.Empty;
-        timeFrame = entry.TimeFrame ?? string.Empty;
-        return entry.Key is not null;
-    }
-
-    // One summary per list key, in the frontend's order. A list Data Acquisition has no entry for is
-    // reported as not found rather than left out, so the caller always sees all six.
-    public static IReadOnlyList<CensusListSummary> ToCensusListSummaries(IReadOnlyList<PatientListSummaryWire>? source)
-    {
-        return ListKeys.Select(entry =>
-        {
-            var match = source?.FirstOrDefault(item => item.Status == entry.Status && item.TimeFrame == entry.TimeFrame);
-
-            return new CensusListSummary
-            {
-                ListKey = entry.Key,
-                Found = match?.Found ?? false,
-                PatientCount = match?.PatientCount,
-                Error = match?.Error
-            };
-        }).ToList();
-    }
-
     public static CensusPatient[] ToCensusPatients(IEnumerable<EhrPatientListPatientWire>? patients)
     {
         return patients?
             .Where(patient => !string.IsNullOrWhiteSpace(patient.Id))
-            .Select(patient => new CensusPatient { Id = patient.Id!, Name = patient.Name })
+            .Select(ToCensusPatient)
             .ToArray() ?? [];
+    }
+
+    public static CensusPatient ToCensusPatient(EhrPatientListPatientWire patient)
+    {
+        var result = new CensusPatient { Id = patient.Id!, Name = patient.Name };
+        var name = patient.Name?.Trim();
+        if (string.IsNullOrEmpty(name))
+        {
+            return result;
+        }
+
+        string? last;
+        string? first;
+        if (name.Contains(NhsnAppConstants.Poi.PatientNameSeparator))
+        {
+            var parts = name.Split(NhsnAppConstants.Poi.PatientNameSeparator, 2, StringSplitOptions.TrimEntries);
+            (last, first) = (parts[0], parts[1]);
+        }
+        else
+        {
+            var parts = name.Split(NhsnAppConstants.Poi.PatientNameWordSeparator, 2, StringSplitOptions.TrimEntries);
+            (first, last) = parts.Length == 2 ? (parts[0], parts[1]) : (null, parts[0]);
+        }
+
+        result.LastName = string.IsNullOrEmpty(last) ? null : last;
+        result.FirstName = string.IsNullOrEmpty(first) ? null : first;
+        return result;
     }
 
     public static IReadOnlyList<CensusListResult> ToCensusListResults(PatientListConfigurationWire? source)
@@ -204,13 +169,7 @@ internal static class PatientListConfigurationMapper
         }).ToList();
     }
 
-    public static CensusPatient[] ToCensusPatients(EhrPatientListWire? list)
-    {
-        return list?.Patients?
-            .Where(patient => !string.IsNullOrWhiteSpace(patient.Id))
-            .Select(patient => new CensusPatient { Id = patient.Id!, Name = patient.Name })
-            .ToArray() ?? [];
-    }
+    public static CensusPatient[] ToCensusPatients(EhrPatientListWire? list) => ToCensusPatients(list?.Patients);
 
     // Every one of the six keys must carry a non-empty id — Data Acquisition rejects anything but
     // exactly six complete entries. The caller is expected to have validated this already; this
