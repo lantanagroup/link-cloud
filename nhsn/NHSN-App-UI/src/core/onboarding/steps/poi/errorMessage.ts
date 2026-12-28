@@ -1,5 +1,5 @@
 import {REQUIRED_CODE, TASK_ERROR} from '../../tasks/taskCheck';
-import {POI_FIELD} from './constants';
+import {FREQUENCY_PART, frequencyPartPath, POI_FIELD} from './constants';
 
 const LIST_ID_ERROR_KEYS: Readonly<Record<string, string>> = {
   [REQUIRED_CODE]: 'poi.errors.idRequired',
@@ -8,6 +8,22 @@ const LIST_ID_ERROR_KEYS: Readonly<Record<string, string>> = {
   [TASK_ERROR.duplicateRow]: 'poi.errors.idDuplicate'
 };
 
+const FREQUENCY_ERROR_KEYS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  [POI_FIELD.FREQUENCY]: {
+    [REQUIRED_CODE]: 'poi.errors.frequencyRequired',
+    [TASK_ERROR.invalidDuration]: 'poi.errors.frequencyInvalid',
+    [TASK_ERROR.outOfRange]: 'poi.errors.frequencyRange'
+  },
+  [frequencyPartPath(FREQUENCY_PART.HOURS)]: {
+    [REQUIRED_CODE]: 'poi.errors.hoursRequired',
+    [TASK_ERROR.outOfRange]: 'poi.errors.hoursRange'
+  },
+  [frequencyPartPath(FREQUENCY_PART.MINUTES)]: {
+    [REQUIRED_CODE]: 'poi.errors.minutesRequired',
+    [TASK_ERROR.outOfRange]: 'poi.errors.minutesRange'
+  }
+};
+
 export function poiErrorKey(path: string, code: string): string | undefined {
-  return path.startsWith(`${POI_FIELD.LIST_IDS}.`) ? LIST_ID_ERROR_KEYS[code] : undefined;
+  return path.startsWith(`${POI_FIELD.LIST_IDS}.`) ? LIST_ID_ERROR_KEYS[code] : FREQUENCY_ERROR_KEYS[path]?.[code];
 }

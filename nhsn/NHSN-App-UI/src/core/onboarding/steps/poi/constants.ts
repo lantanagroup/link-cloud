@@ -1,5 +1,12 @@
 import type {CensusListKey} from '../../../api/contracts';
 import {CENSUS_LIST_KEYS} from '../../../shared/censusConstants';
+import {CENSUS_FREQUENCY_MINUTES_RANGE} from '../../tasks/rules';
+
+export const MINUTES_PER_HOUR = 60;
+
+export const POI_RESULTS_PAGE_SIZE = 10;
+
+export const POI_RESULT_COLUMN = {ID: 'id', LAST_NAME: 'lastName', FIRST_NAME: 'firstName'} as const;
 
 export const POI_TASK = 'Poi' as const;
 
@@ -19,3 +26,25 @@ export function listIdPath(key: CensusListKey): string {
 export function listKeysIn(group: (typeof POI_LIST_GROUPS)[number]): CensusListKey[] {
   return CENSUS_LIST_KEYS.filter(key => key.startsWith(group));
 }
+
+export const FREQUENCY_PART = {HOURS: 'hours', MINUTES: 'minutes'} as const;
+
+export const FREQUENCY_PARTS = [FREQUENCY_PART.HOURS, FREQUENCY_PART.MINUTES] as const;
+
+export const FREQUENCY_LIMITS = {
+  [FREQUENCY_PART.HOURS]: {min: 0, max: CENSUS_FREQUENCY_MINUTES_RANGE.max / MINUTES_PER_HOUR},
+  [FREQUENCY_PART.MINUTES]: {min: 0, max: MINUTES_PER_HOUR - 1}
+} as const;
+
+export const FREQUENCY_MESSAGE_VALUES = {
+  minMinutes: CENSUS_FREQUENCY_MINUTES_RANGE.min,
+  maxHours: FREQUENCY_LIMITS[FREQUENCY_PART.HOURS].max,
+  maxMinutes: FREQUENCY_LIMITS[FREQUENCY_PART.MINUTES].max
+} as const;
+
+export function frequencyPartPath(part: (typeof FREQUENCY_PARTS)[number]): string {
+  return `${POI_FIELD.FREQUENCY}.${part}`;
+}
+
+/** Matches no values: for a pull the BFF reports as out of date. */
+export const STALE_PULL_KEY = '';

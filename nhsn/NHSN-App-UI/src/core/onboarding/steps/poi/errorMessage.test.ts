@@ -15,6 +15,18 @@ describe('poiErrorKey', () => {
 
   it('leaves other codes and other fields to the generic copy', () => {
     expect(poiErrorKey('patientListIds.admit-lt-24', TASK_ERROR.outOfRange)).toBeUndefined();
-    expect(poiErrorKey('acquisitionFrequency', REQUIRED_CODE)).toBeUndefined();
+    expect(poiErrorKey('acquisitionFrequency', TASK_ERROR.tooLong)).toBeUndefined();
+  });
+
+  it.each([
+    ['acquisitionFrequency', REQUIRED_CODE, 'poi.errors.frequencyRequired'],
+    ['acquisitionFrequency', TASK_ERROR.invalidDuration, 'poi.errors.frequencyInvalid'],
+    ['acquisitionFrequency', TASK_ERROR.outOfRange, 'poi.errors.frequencyRange'],
+    ['acquisitionFrequency.hours', REQUIRED_CODE, 'poi.errors.hoursRequired'],
+    ['acquisitionFrequency.hours', TASK_ERROR.outOfRange, 'poi.errors.hoursRange'],
+    ['acquisitionFrequency.minutes', REQUIRED_CODE, 'poi.errors.minutesRequired'],
+    ['acquisitionFrequency.minutes', TASK_ERROR.outOfRange, 'poi.errors.minutesRange']
+  ])('words %s %s for the frequency', (path, code, key) => {
+    expect(poiErrorKey(path, code)).toBe(key);
   });
 });

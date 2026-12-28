@@ -221,7 +221,7 @@ export class MockApiClient implements ApiClient {
     await tick();
     const row = this.requireVersion('Poi', rowVersion);
     const saved = this.writeTaskRow('Poi', bumped(row));
-    const lists = CENSUS_LIST_KEYS.map(listKey => ({listKey, found: true, patientCount: 3}));
+    const lists = CENSUS_LIST_KEYS.map(listKey => ({listKey, found: true, patientCount: MOCK_LIST_PATIENT_COUNT}));
     return {...saved, allListsFound: true, lists};
   }
 
