@@ -1,6 +1,7 @@
 ﻿using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
+using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 using Azure.Storage.Blobs.Specialized;
 using Hl7.Fhir.Model;
@@ -18,6 +19,9 @@ namespace LantanaGroup.Link.Report.Services
 {
     public class BlobStorageService : IInternalReportStorage
     {
+        // Storage sets this on the directories of an account with hierarchical namespace enabled.
+        private const string DirectoryMetadataKey = "hdi_isfolder";
+
         private readonly BlobStorageSettings _settings;
         private readonly BlobContainerClient? _containerClient;
 
@@ -28,6 +32,15 @@ namespace LantanaGroup.Link.Report.Services
             {
                 _containerClient = new BlobContainerClient(_settings.ConnectionString, _settings.BlobContainerName);
             }
+        }
+
+        /// <summary>
+        /// Creates the service on an existing container client, for tests.
+        /// </summary>
+        internal BlobStorageService(BlobStorageSettings settings, BlobContainerClient containerClient)
+        {
+            _settings = settings;
+            _containerClient = containerClient;
         }
 
         /// <summary>
@@ -173,6 +186,11 @@ namespace LantanaGroup.Link.Report.Services
         }
 
         /// <inheritdoc />
+        /// <remarks>
+        /// With hierarchical namespace enabled the listing includes directories, and storage refuses to delete
+        /// one that is not empty. They are deleted after the files.
+        /// See dev-docs/retention-report-participant.md.
+        /// </remarks>
         public async Task<long> DeleteByPrefixAsync(string prefix, int maxParallelism, CancellationToken cancellationToken)
         {
             // A blank prefix would match the whole container.
@@ -187,11 +205,12 @@ namespace LantanaGroup.Link.Report.Services
             }
 
             long deleted = 0;
+            ConcurrentBag<string> directories = [];
 
             try
             {
                 await Parallel.ForEachAsync(
-                    _containerClient.GetBlobsAsync(BlobTraits.None, BlobStates.None, prefix, cancellationToken),
+                    _containerClient.GetBlobsAsync(BlobTraits.Metadata, BlobStates.None, prefix, cancellationToken),
                     new ParallelOptions
                     {
                         MaxDegreeOfParallelism = maxParallelism,
@@ -199,6 +218,12 @@ namespace LantanaGroup.Link.Report.Services
                     },
                     async (blob, _) =>
                     {
+                        if (IsDirectory(blob.Metadata))
+                        {
+                            directories.Add(blob.Name.TrimEnd('/'));
+                            return;
+                        }
+
                         // The caller's token, not the loop's: when one delete fails, those already under way
                         // still finish and are counted.
                         var response = await _containerClient
@@ -210,6 +235,8 @@ namespace LantanaGroup.Link.Report.Services
                             Interlocked.Increment(ref deleted);
                         }
                     });
+
+                await DeleteDirectoriesAsync(prefix.TrimEnd('/'), directories, cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -223,6 +250,52 @@ namespace LantanaGroup.Link.Report.Services
             }
 
             return deleted;
+        }
+
+        /// <summary>
+        /// Deletes the emptied <paramref name="directories"/>, deepest first, and then <paramref name="folder"/>
+        /// itself, which a listing of its contents may not include.
+        /// </summary>
+        private async System.Threading.Tasks.Task DeleteDirectoriesAsync(string folder,
+                                                                         IEnumerable<string> directories,
+                                                                         CancellationToken cancellationToken)
+        {
+            var subdirectories = directories
+                .Where(name => !string.Equals(name, folder, StringComparison.Ordinal))
+                .OrderByDescending(name => name.Count(c => c == '/'));
+
+            foreach (var name in subdirectories)
+            {
+                await _containerClient!.GetBlobClient(name).DeleteIfExistsAsync(cancellationToken: cancellationToken);
+            }
+
+            // Without hierarchical namespace there is no such directory, and a blob of that name is not the report's.
+            var folderClient = _containerClient!.GetBlobClient(folder);
+            if (await IsExistingDirectoryAsync(folderClient, cancellationToken))
+            {
+                await folderClient.DeleteIfExistsAsync(cancellationToken: cancellationToken);
+            }
+        }
+
+        private static async Task<bool> IsExistingDirectoryAsync(BlobClient client, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var properties = await client.GetPropertiesAsync(cancellationToken: cancellationToken);
+                return IsDirectory(properties.Value.Metadata);
+            }
+            catch (RequestFailedException ex) when (ex.Status == 404)
+            {
+                return false;
+            }
+        }
+
+        private static bool IsDirectory(IDictionary<string, string>? metadata)
+        {
+            return metadata is not null &&
+                   metadata.Any(pair =>
+                       string.Equals(pair.Key, DirectoryMetadataKey, StringComparison.OrdinalIgnoreCase) &&
+                       string.Equals(pair.Value, "true", StringComparison.OrdinalIgnoreCase));
         }
 
         private void RequireInternalFolder(string payloadRootUri, string folder)
