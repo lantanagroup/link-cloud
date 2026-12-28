@@ -20,6 +20,7 @@ export class TestAuthApiClient implements ApiClient {
 
   getOnboardingTasks = () => this.inner.getOnboardingTasks();
   getOnboardingTask: ApiClient['getOnboardingTask'] = task => this.inner.getOnboardingTask(task);
+  getOnboardingTaskDetails = () => this.inner.getOnboardingTaskDetails();
   saveOnboardingTask: ApiClient['saveOnboardingTask'] = (task, values, rowVersion, options) =>
     this.inner.saveOnboardingTask(task, values, rowVersion, options);
   testServerConnection: ApiClient['testServerConnection'] = (rowVersion, signal) => this.inner.testServerConnection(rowVersion, signal);

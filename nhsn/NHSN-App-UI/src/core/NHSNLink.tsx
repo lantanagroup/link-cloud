@@ -17,6 +17,7 @@ import {DashboardStep} from './onboarding/steps/dashboard/DashboardStep';
 import {HslocStep} from './onboarding/steps/hsloc/HslocStep';
 import {EncounterStep} from './onboarding/steps/encounter/EncounterStep';
 import {ServerStep} from './onboarding/steps/server/ServerStep';
+import {SummaryStep} from './onboarding/steps/summary/SummaryStep';
 import {WelcomeStep} from './onboarding/steps/welcome/WelcomeStep';
 import {TaskFooterProvider} from './onboarding/TaskFooterHost';
 import {TaskPage} from './onboarding/tasks/TaskPage';
@@ -189,6 +190,8 @@ function RouteScreen({user}: {user: UserInfoResponse}) {
       return <DashboardStep user={user} />;
     case ROUTE_ID.FACILITY:
       return <FacilityInfoScreen user={user} />;
+    case ROUTE_ID.SUMMARY:
+      return <SummaryStep user={user} />;
     default:
       return <Placeholder route={route} links={[{id: ROUTE_ID.DASHBOARD}]} />;
   }

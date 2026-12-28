@@ -1,16 +1,20 @@
-import {useQueries} from '@tanstack/react-query';
+import {useQuery} from '@tanstack/react-query';
 import {useApiClient} from '../api/ApiClientContext';
-import type {AutoSavedTaskKey, OnboardingTaskDetail} from '../api/contracts';
-import {onboardingTaskQueryKey} from '../shared/appConstants';
+import {ONBOARDING_TASK_DETAILS_QUERY_KEY} from '../shared/appConstants';
+import type {TaskDetailsState} from './types';
 
-/** Several tasks' values and evidence, each read from its own task endpoint through the cache entry its task page uses. */
-export function useOnboardingTaskDetails(tasks: readonly AutoSavedTaskKey[]): ReadonlyMap<AutoSavedTaskKey, OnboardingTaskDetail | undefined> {
+/** Every open task's values and evidence, read in one call; locked tasks and Test and Status are absent. */
+export function useOnboardingTaskDetails(): TaskDetailsState {
   const api = useApiClient();
-  const results = useQueries({
-    queries: tasks.map(task => ({
-      queryKey: onboardingTaskQueryKey(task),
-      queryFn: (): Promise<OnboardingTaskDetail> => api.getOnboardingTask(task)
-    }))
+  const query = useQuery({
+    queryKey: ONBOARDING_TASK_DETAILS_QUERY_KEY,
+    queryFn: () => api.getOnboardingTaskDetails()
   });
-  return new Map(tasks.map((task, index) => [task, results[index]?.data]));
+  const failed = query.isError && !query.isFetching;
+  return {
+    details: new Map((query.data ?? []).map(detail => [detail.key, detail])),
+    loading: !failed && query.data === undefined,
+    failed,
+    retry: () => void query.refetch()
+  };
 }

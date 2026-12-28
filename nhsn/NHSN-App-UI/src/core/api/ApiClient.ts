@@ -68,6 +68,7 @@ export interface ApiClient {
   // onboarding tasks (Phase 2) — statuses are derived by the BFF; the UI holds no unlock rules
   getOnboardingTasks(): Promise<OnboardingTaskState[]>;
   getOnboardingTask<K extends OnboardingTaskKey>(task: K): Promise<OnboardingTaskDetail<K>>;
+  getOnboardingTaskDetails(): Promise<OnboardingTaskDetail[]>;
   /**
    * The auto-save. `rowVersion` is the If-Match value from the last read or save, null only before
    * the task's first save. Rejects with a 422 HttpError (field errors, nothing saved) or a 412

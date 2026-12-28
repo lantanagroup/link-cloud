@@ -4256,6 +4256,16 @@ a.nhsn-link__report-results-link {
   color: var(--nhsn-muted);
 }
 
+.nhsn-link__ds-page-header > nav {
+  margin-bottom: 22px;
+}
+
+.nhsn-link__ds-page-header-crumbs .nhsn-link__ds-page-header-back {
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .nhsn-link__ds-page-header-worksheets {
   display: flex;
   flex-wrap: wrap;
@@ -4311,6 +4321,13 @@ a.nhsn-link__report-results-link {
 
 .nhsn-link .nhsn-link__ds-page-header-description {
   margin: 0;
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link .nhsn-link__ds-page-header-note {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-sm);
   color: var(--nhsn-ink-2);
 }
 

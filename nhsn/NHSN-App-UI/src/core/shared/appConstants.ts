@@ -72,7 +72,8 @@ export const STEP_ID = {
   FACILITY_INFO: 'facility-info',
   FHIR: 'fhir',
   HSLOC: 'hsloc',
-  ENCOUNTER: 'encounter'
+  ENCOUNTER: 'encounter',
+  SUMMARY: 'summary'
 } as const;
 
 export const QUERY_KEYS = {
@@ -85,11 +86,14 @@ export const QUERY_KEYS = {
   HSLOC_CODES_PAGE: 'hslocCodesPage',
   ONBOARDING_TASKS: 'onboardingTasks',
   ONBOARDING_TASK: 'onboardingTask',
+  ONBOARDING_TASK_DETAILS: 'onboardingTaskDetails',
   REPORT_ACKNOWLEDGEMENT: 'reportAcknowledgement',
+  REPORTS: 'reports',
   USER_INFO: 'userInfo'
 } as const;
 
 export const ONBOARDING_TASKS_QUERY_KEY = [QUERY_KEYS.ONBOARDING_TASKS] as const;
+export const ONBOARDING_TASK_DETAILS_QUERY_KEY = [QUERY_KEYS.ONBOARDING_TASK_DETAILS] as const;
 
 export function onboardingTaskQueryKey(task: AutoSavedTaskKey) {
   return [QUERY_KEYS.ONBOARDING_TASK, task] as const;

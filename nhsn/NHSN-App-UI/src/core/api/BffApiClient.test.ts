@@ -39,6 +39,14 @@ describe('BffApiClient onboarding tasks', () => {
     expect(lastRequest().url).toBe(`${BASE}/onboarding/tasks/Server`);
   });
 
+  it('reads every open task detail in one call, out of the BFF wrapper', async () => {
+    const details = [{key: 'Facility', status: 'Complete', rowVersion: 'AAAA', values: {}, evidence: {}}];
+    respond({tasks: details});
+
+    await expect(new BffApiClient().getOnboardingTaskDetails()).resolves.toEqual(details);
+    expect(lastRequest()).toMatchObject({url: `${BASE}/onboarding/tasks/details`, method: 'GET'});
+  });
+
   it('saves with the RowVersion as If-Match, and keeps the request alive when asked', async () => {
     respond(SAVED, 202);
 

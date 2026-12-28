@@ -71,12 +71,5 @@ export const LEGEND_EXPERT_ICON_SIZE = 14;
 /** A task-state mark in the legend, smaller than in the cards as the design draws it. */
 export const LEGEND_STATUS_ICON_SIZE = 15;
 
-/** Epic's census lists, one FHIR List id each (the BFF's CensusListKeys). */
-export const CENSUS_LIST_COUNT = 6;
-
-/** The Patient of Interest List and the Organization Identification answers the summaries read. */
-export const CENSUS_REVIEW_VALID = 'Valid';
+/** The Organization Identification answer the summaries read. */
 export const IDENTITY_METHOD_MANAGING_ORG = 'managing-org';
-
-/** An IANA zone id joins its words with underscores; the design shows them as spaces (America/New York). */
-export const TIME_ZONE_WORD_SEPARATOR = /_/g;

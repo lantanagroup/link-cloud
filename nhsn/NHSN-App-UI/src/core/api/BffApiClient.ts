@@ -110,6 +110,11 @@ export class BffApiClient implements ApiClient {
     return data;
   }
 
+  async getOnboardingTaskDetails(): Promise<OnboardingTaskDetail[]> {
+    const {data} = await this.http.get<TasksResponse<OnboardingTaskDetail>>('/onboarding/tasks/details');
+    return data.tasks;
+  }
+
   async saveOnboardingTask<K extends AutoSavedTaskKey>(
     task: K,
     values: TaskValuesByKey[K],
@@ -476,8 +481,8 @@ export class BffApiClient implements ApiClient {
 const BLOB_OPTIONS = {responseType: RESPONSE_TYPE.blob} as const;
 
 /** The task list as the BFF wraps it, on GET /onboarding/tasks and PUT /onboarding/vendor. */
-interface TasksResponse {
-  tasks: OnboardingTaskState[];
+interface TasksResponse<T = OnboardingTaskState> {
+  tasks: T[];
 }
 
 function taskPath(task: OnboardingTaskKey): string {

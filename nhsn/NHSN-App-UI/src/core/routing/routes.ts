@@ -133,7 +133,8 @@ export const ROUTES: readonly RouteDef[] = [
     path: ROUTE_PATH.SUMMARY,
     kind: ROUTE_KIND.PAGE,
     parent: ROUTE_ID.DASHBOARD,
-    titleKey: 'onboarding:steps.summary'
+    titleKey: 'onboarding:steps.summary',
+    step: STEP_ID.SUMMARY
   }
 ];
 

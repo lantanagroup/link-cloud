@@ -4,42 +4,45 @@ import type {ReactNode} from 'react';
 import {describe, expect, it, vi} from 'vitest';
 import type {ApiClient} from '../../../api/ApiClient';
 import {ApiClientProvider} from '../../../api/ApiClientContext';
-import type {OnboardingTaskDetail, OnboardingTaskKey} from '../../../api/contracts';
-import type {TaskProgress} from '../../taskSteps';
+import type {OnboardingTaskDetail} from '../../../api/contracts';
 import {useTaskSummaries} from './useTaskSummaries';
 
-const STEP_1_STARTED: TaskProgress = {ehrSelected: true, completed: new Set(), started: new Set(['facility']), attention: new Set()};
+const FACILITY_DETAIL = {
+  key: 'Facility',
+  status: 'InProgress',
+  rowVersion: 'AAAA',
+  values: {timeZone: 'America/New_York', vendor: 'Epic'},
+  evidence: {}
+} as OnboardingTaskDetail;
 
-function renderSummaries(progress: TaskProgress) {
-  const getOnboardingTask = vi.fn(
-    async (key: OnboardingTaskKey) =>
-      ({key, status: 'InProgress', rowVersion: 'AAAA', values: {timeZone: 'America/New_York', vendor: 'Epic'}, evidence: {}}) as OnboardingTaskDetail
-  );
-  const client = {getOnboardingTask} as unknown as ApiClient;
+function renderSummaries() {
+  const getOnboardingTaskDetails = vi.fn(async () => [FACILITY_DETAIL]);
+  const getOnboardingTask = vi.fn();
+  const client = {getOnboardingTaskDetails, getOnboardingTask} as unknown as ApiClient;
   const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
   const wrapper = ({children}: {children: ReactNode}) => (
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={client}>{children}</ApiClientProvider>
     </QueryClientProvider>
   );
-  return {getOnboardingTask, ...renderHook(() => useTaskSummaries(progress), {wrapper})};
+  return {getOnboardingTaskDetails, getOnboardingTask, ...renderHook(() => useTaskSummaries(), {wrapper})};
 }
 
 describe('useTaskSummaries', () => {
-  it('reads only the open tasks from their own endpoints', async () => {
-    const {getOnboardingTask, result} = renderSummaries(STEP_1_STARTED);
+  it('reads every open task in one call instead of one call per task', async () => {
+    const {getOnboardingTaskDetails, getOnboardingTask, result} = renderSummaries();
 
     await waitFor(() =>
       expect(result.current.get('facility')).toEqual({key: 'dashboard.summary.facilityVendor', values: {vendor: 'Epic', zone: 'America/New York'}})
     );
-    expect(getOnboardingTask.mock.calls.map(([key]) => key)).toEqual(['Facility']);
-    expect(result.current.get('hsloc')).toEqual({key: 'dashboard.summary.hsloc'});
+    expect(getOnboardingTaskDetails).toHaveBeenCalledTimes(1);
+    expect(getOnboardingTask).not.toHaveBeenCalled();
   });
 
-  it('reads nothing before the task statuses load', () => {
-    const {getOnboardingTask, result} = renderSummaries(undefined as unknown as TaskProgress);
+  it('says what a task asks for when the BFF left it out', async () => {
+    const {getOnboardingTaskDetails, result} = renderSummaries();
 
-    expect(getOnboardingTask).not.toHaveBeenCalled();
-    expect(result.current.get('server')).toEqual({key: 'dashboard.summary.server'});
+    await waitFor(() => expect(getOnboardingTaskDetails).toHaveBeenCalled());
+    expect(result.current.get('hsloc')).toEqual({key: 'dashboard.summary.hsloc'});
   });
 });

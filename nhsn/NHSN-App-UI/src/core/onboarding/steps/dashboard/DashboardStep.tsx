@@ -49,7 +49,7 @@ export function DashboardStep({user}: DashboardStepProps) {
 
   const progress = tasks.data && taskProgressOf(tasks.data, gateOpen || Boolean(user.vendor));
   const rechecks = recheckReasons(tasks.data);
-  const summaries = useTaskSummaries(progress);
+  const summaries = useTaskSummaries();
   const reportStatusRoute = routeForTask(TASK_KEY.STATUS);
   const taskName = (task: TaskId) => t(`dashboard.tasks.${task}`);
   const expert = (kind: SupportKind) => ({id: kind, icon: EXPERT_ICON[kind], label: t(`dashboard.experts.${kind}`)});

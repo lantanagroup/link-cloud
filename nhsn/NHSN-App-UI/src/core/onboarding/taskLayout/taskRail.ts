@@ -1,9 +1,8 @@
 import type {TaskRailGroup, TaskRailProgress, TaskStatus} from '../../fields';
 import {TASK_STATUS} from '../../shared/appConstants';
+import type {Translate} from '../../shared/types';
 import {DASHBOARD_STEPS, TASK_IDS, taskStatus, type TaskId, type TaskProgress} from '../taskSteps';
 import {RAIL_ALL_DONE_ID, RAIL_LEGEND, RAIL_STATUS_LABEL_KEY} from './constants';
-
-type Translate = (key: string, options?: Record<string, unknown>) => string;
 
 function statusLabel(task: TaskId, status: TaskStatus, rechecks: ReadonlyMap<TaskId, TaskId>, t: Translate): string {
   if (status === TASK_STATUS.LOCKED) {

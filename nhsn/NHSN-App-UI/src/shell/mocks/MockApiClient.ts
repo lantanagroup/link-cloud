@@ -4,7 +4,7 @@ import type {Operation} from '../../core/api/http';
 import type * as C from '../../core/api/contracts';
 import {ENCOUNTER_REFERENCE_CODES} from './fixtures/encounterReferenceCodes';
 import {MOCK_HSLOC_CODES} from './hslocCodes';
-import {FACILITY_TASK, HSLOC_REFERENCE, ONBOARDING_TASK_KEYS, SERVER_TASK, TASK_COMPLETE, TASK_IN_PROGRESS} from '../../core/shared/appConstants';
+import {FACILITY_TASK, HSLOC_REFERENCE, ONBOARDING_TASK_KEYS, SERVER_TASK, TASK_COMPLETE, TASK_DISPLAY_STATUS, TASK_IN_PROGRESS} from '../../core/shared/appConstants';
 import {isValidFhirServerUrl} from '../../core/onboarding/tasks/rules';
 import {connectionKey} from '../../core/onboarding/steps/server/connection';
 import {HTTP_STATUS, HttpError} from '../../core/api/http';
@@ -183,6 +183,12 @@ export class MockApiClient implements ApiClient {
       values: (row?.values ?? (task === 'Test' || task === 'Status' ? null : {})) as C.OnboardingTaskDetail<K>['values'],
       evidence: task === SERVER_TASK ? mockServerEvidence((row?.values ?? {}) as C.ServerTaskValues, row?.connectionTest) : {}
     };
+  }
+
+  async getOnboardingTaskDetails(): Promise<C.OnboardingTaskDetail[]> {
+    const open = mockTaskStates(this.readTaskRows()).filter(state => state.status !== TASK_DISPLAY_STATUS.NOT_AVAILABLE);
+    const details = await Promise.all(open.map(state => this.getOnboardingTask(state.key)));
+    return details.filter(detail => detail.values !== null);
   }
 
   async saveOnboardingTask<K extends C.AutoSavedTaskKey>(
