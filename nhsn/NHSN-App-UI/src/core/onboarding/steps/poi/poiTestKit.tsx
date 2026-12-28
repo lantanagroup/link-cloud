@@ -4,7 +4,7 @@ import i18n from 'i18next';
 import {beforeAll, beforeEach, vi} from 'vitest';
 import type {ApiClient} from '../../../api/ApiClient';
 import {ApiClientProvider} from '../../../api/ApiClientContext';
-import type {PoiTaskValues, TaskEvidence} from '../../../api/contracts';
+import type {CensusPullResponse, OnboardingTaskDetail, PoiTaskValues, TaskEvidence} from '../../../api/contracts';
 import bundledCommon from '../../../localization/bundled/common.json';
 import bundledOnboarding from '../../../localization/bundled/onboarding.json';
 import {NotificationProvider} from '../../../notifications/NotificationProvider';
@@ -20,7 +20,12 @@ export const COMPLETE: PoiTaskValues = {
   acquisitionFrequency: 'PT1H0M'
 };
 
-export function renderPoi(client: ApiClient, values: PoiTaskValues = {}, evidence: TaskEvidence = {}) {
+export function renderPoi(
+  client: ApiClient,
+  values: PoiTaskValues = {},
+  evidence: TaskEvidence = {},
+  status: OnboardingTaskDetail<typeof POI_TASK>['status'] = 'InProgress'
+) {
   render(
     <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
       <ApiClientProvider client={client}>
@@ -29,7 +34,7 @@ export function renderPoi(client: ApiClient, values: PoiTaskValues = {}, evidenc
             <PoiStep
               facilityId="FAC-1"
               vendor="Epic"
-              task={{key: POI_TASK, status: 'InProgress', rowVersion: null, values, evidence}}
+              task={{key: POI_TASK, status, rowVersion: null, values, evidence}}
               onSaved={vi.fn()}
             />
             <TaskFooterHost />
@@ -57,3 +62,15 @@ export function useCleanPoiStorage() {
     window.localStorage.clear();
   });
 }
+
+export const pulled = (counts: Array<number | null>, failedListKey?: CensusPullResponse['failedListKey']): CensusPullResponse => ({
+  rowVersion: 'v2',
+  tasks: [],
+  allListsFound: counts.every(count => count !== null),
+  failedListKey,
+  lists: CENSUS_LIST_KEYS.map((listKey, index) => ({
+    listKey,
+    found: counts[index] !== null,
+    patientCount: counts[index] ?? undefined
+  }))
+});

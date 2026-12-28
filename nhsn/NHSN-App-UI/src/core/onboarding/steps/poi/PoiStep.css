@@ -35,3 +35,9 @@
   gap: var(--s-6) var(--s-8);
   margin-top: var(--s-3);
 }
+
+.nhsn-link__poi-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}

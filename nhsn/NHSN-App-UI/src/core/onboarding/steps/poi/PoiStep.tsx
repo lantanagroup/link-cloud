@@ -5,20 +5,35 @@ import type {CensusListKey, EhrVendor, OnboardingTaskDetail, OnboardingTaskState
 import {Alert, Chip, GroupFrame, Link, PageHeader, Section, TextField} from '../../../fields';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
-import {ALERT_TONE, CHIP_TONE, ICON_NAME, LINK_VARIANT} from '../../../shared/appConstants';
+import {ALERT_TONE, CHIP_TONE, ICON_NAME, LINK_VARIANT, TASK_COMPLETE} from '../../../shared/appConstants';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {useTaskFooter} from '../../TaskFooterHost';
-import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved, TASK_STATUS_CHIP} from '../../tasks/constants';
+import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
+import {EditingBanner} from '../../tasks/EditingBanner';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
 import {isCheckComplete} from '../../tasks/taskCheck';
 import {useTaskForm} from '../../tasks/useTaskForm';
-import {FREQUENCY_MESSAGE_VALUES, frequencyPartPath, listIdPath, listKeysIn, POI_FIELD, POI_LIST_GROUPS, POI_STEP, POI_TASK} from './constants';
+import {headerStatus} from '../../tasks/headerStatus';
+import {
+  CENSUS_ANSWER,
+  FREQUENCY_MESSAGE_VALUES,
+  frequencyPartPath,
+  listIdPath,
+  listKeysIn,
+  POI_DEPENDENTS,
+  POI_FIELD,
+  POI_LIST_GROUPS,
+  POI_STEP,
+  POI_TASK
+} from './constants';
 import {poiErrorKey} from './errorMessage';
 import {CensusResults} from './CensusResults';
+import {CensusReview} from './CensusReview';
 import {CensusSection} from './CensusSection';
 import {FrequencyFields} from './FrequencyFields';
 import {initialPullOutcome, outcomeFromResponse, pullKey, type PullOutcome} from './censusPull';
+import {initialReviewOutcome, type ReviewAnswer, type ReviewOutcome} from './reviewOutcome';
 import {frequencyScreenErrors, type FrequencyDraft} from './frequency';
 import '../../tasks/TaskScreen.css';
 import './PoiStep.css';
@@ -38,12 +53,15 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
   const {navigate} = useRouter();
   const [expertsOpen, setExpertsOpen] = useState(false);
   const [taskStatus, setTaskStatus] = useState(task.status);
-  const {labelKey: statusLabelKey, ...statusChip} = TASK_STATUS_CHIP[taskStatus];
   const [frequencyDraft, setFrequencyDraft] = useState<FrequencyDraft>({});
   const client = useApiClient();
   const {notifySuccess} = useNotifications();
   const [lastPull, setLastPull] = useState<PullOutcome | null>(() => initialPullOutcome(task));
   const [pulling, setPulling] = useState(false);
+  const [lastReview, setLastReview] = useState<ReviewOutcome | null>(() => initialReviewOutcome(task));
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewFailed, setReviewFailed] = useState(false);
+  const [completedValues, setCompletedValues] = useState(() => (task.status === TASK_COMPLETE ? task.values : null));
 
   const form = useTaskForm({
     facilityId,
@@ -70,6 +88,11 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
   const valuesKey = pullKey(form.values);
   const pull = lastPull?.valuesKey === valuesKey ? lastPull : null;
   const failedListKey = pull && !pull.allListsFound && !pull.requestFailed ? pull.failedListKey : undefined;
+  const review = lastReview?.valuesKey === valuesKey ? lastReview : null;
+  const pullFound = pull?.allListsFound === true;
+  const ready = isCheckComplete(form.check) && pullFound && review?.answer === CENSUS_ANSWER.VALID;
+  const edited = completedValues !== null && pullKey(completedValues) !== valuesKey;
+  const {labelKey: statusLabelKey, ...statusChip} = headerStatus({taskStatus, edited, ready, errorCount: Object.keys(form.check.errors).length});
 
   const frequency = form.field(POI_FIELD.FREQUENCY);
 
@@ -87,6 +110,8 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
       const response = await form.autosave.runEvidenceAction(rowVersion => client.pullCensus(rowVersion));
       if (response) {
         setLastPull(outcomeFromResponse(response, valuesKey, new Date().toISOString()));
+        setLastReview(null);
+        setReviewFailed(false);
         if (response.allListsFound) {
           notifySuccess(t('poi.census.doneToast'));
         }
@@ -95,6 +120,34 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
       setLastPull({valuesKey, pulledOn: new Date().toISOString(), allListsFound: false, requestFailed: true});
     } finally {
       setPulling(false);
+    }
+  };
+
+  const answerReview = async (answer: ReviewAnswer) => {
+    setReviewing(true);
+    setReviewFailed(false);
+    try {
+      const response = await form.autosave.runEvidenceAction(rowVersion => client.reviewCensus(answer, rowVersion));
+      if (response) {
+        setLastReview({valuesKey, answer});
+        if (answer === CENSUS_ANSWER.VALID) {
+          setCompletedValues(form.values);
+          notifySuccess(t('poi.review.doneToast'));
+        }
+      }
+    } catch {
+      setReviewFailed(true);
+    } finally {
+      setReviewing(false);
+    }
+  };
+
+  const undoChanges = () => {
+    if (completedValues) {
+      setFrequencyDraft({});
+      form.update(POI_FIELD.LIST_IDS, current => ({...current, patientListIds: completedValues.patientListIds}));
+      form.update(POI_FIELD.FREQUENCY, current => ({...current, acquisitionFrequency: completedValues.acquisitionFrequency}));
+      notifySuccess(t('poi.edit.undone'));
     }
   };
 
@@ -110,9 +163,9 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
       nextLabel: t('tasks.page.backToHome'),
       nextDisabled: false,
       remaining: issues,
-      pendingLabel: null,
-      edited: false,
-      doneLabel: null
+      pendingLabel: pullFound ? (review ? null : t('poi.footer.review')) : t('poi.footer.validate'),
+      edited,
+      doneLabel: ready ? t('poi.footer.complete') : null
     },
     {
       onPrevious: () => void goTo(ROUTE_ID.ENCOUNTER),
@@ -153,6 +206,15 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
           <p role="status" className="nhsn-link__visually-hidden">
             {t(AUTOSAVE_STATUS_LABEL_KEYS[status])}
           </p>
+          {edited && (
+            <EditingBanner
+              remaining={issues}
+              pendingAction={t('poi.edit.validate')}
+              complete={ready}
+              dependents={POI_DEPENDENTS}
+              onUndo={undoChanges}
+            />
+          )}
           {(status === AUTOSAVE_STATUS.conflict || status === AUTOSAVE_STATUS.blocked) && (
             <Alert tone={ALERT_TONE.DANGER} title={t(AUTOSAVE_STATUS_LABEL_KEYS[status])} />
           )}
@@ -197,6 +259,15 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
             onRun={() => void runPull()}>
             {pull?.allListsFound && !pulling && (
               <CensusResults pulledOn={pull.pulledOn} counts={pull.counts} listIds={form.values.patientListIds ?? {}} />
+            )}
+            {pull && !pulling && (
+              <CensusReview
+                answer={review?.answer ?? null}
+                available={pullFound}
+                saving={reviewing}
+                failed={reviewFailed}
+                onAnswer={answer => void answerReview(answer)}
+              />
             )}
           </CensusSection>
         </main>

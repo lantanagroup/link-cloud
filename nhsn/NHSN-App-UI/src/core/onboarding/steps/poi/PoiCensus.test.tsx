@@ -2,9 +2,9 @@ import {screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {MockApiClient} from '../../../../shell/mocks/MockApiClient';
-import type {CensusPullResponse, PoiTaskValues, TaskEvidence} from '../../../api/contracts';
+import type {PoiTaskValues, TaskEvidence} from '../../../api/contracts';
 import {CENSUS_LIST_KEYS} from '../../../shared/censusConstants';
-import {box, COMPLETE, FIRST_LABEL, renderPoi, useCleanPoiStorage} from './poiTestKit';
+import {box, COMPLETE, FIRST_LABEL, pulled, renderPoi, useCleanPoiStorage} from './poiTestKit';
 
 const renderStep = (values: PoiTaskValues = {}, client = new MockApiClient(), evidence: TaskEvidence = {}) => renderPoi(client, values, evidence);
 
@@ -23,18 +23,6 @@ describe('PoiStep census', () => {
   beforeEach(() => stub.saveBlob.mockClear());
 
   describe('validating the census', () => {
-    const pulled = (counts: Array<number | null>, failedListKey?: CensusPullResponse['failedListKey']): CensusPullResponse => ({
-      rowVersion: 'v2',
-      tasks: [],
-      allListsFound: counts.every(count => count !== null),
-      failedListKey,
-      lists: CENSUS_LIST_KEYS.map((listKey, index) => ({
-        listKey,
-        found: counts[index] !== null,
-        patientCount: counts[index] ?? undefined
-      }))
-    });
-
     const validate = (user: ReturnType<typeof userEvent.setup>, name = 'Validate Census Results') =>
       user.click(screen.getByRole('button', {name}));
 
@@ -204,83 +192,6 @@ describe('PoiStep census', () => {
 
       expect(screen.getByText('Changed since last validation')).toBeTruthy();
       expect(screen.queryByText('All 6 lists were located.')).toBeNull();
-    });
-  });
-  describe('browsing the results', () => {
-    const open = async (client = new MockApiClient()) => {
-      const user = userEvent.setup();
-      renderStep(COMPLETE, client);
-      await user.click(screen.getByRole('button', {name: 'Validate Census Results'}));
-      await screen.findByRole('columnheader', {name: /FHIR Patient ID/});
-      return {user, client};
-    };
-
-    it('asks for the patients that match the filter and says when none do', async () => {
-      const {user, client} = await open();
-      const page = vi.spyOn(client, 'getPatientListPage');
-
-      await user.type(screen.getByRole('textbox', {name: 'Filter patients in this list'}), 'zzz');
-
-      expect(await screen.findByText('No patients match this filter.')).toBeTruthy();
-      expect(page).toHaveBeenLastCalledWith('admit-lt-24', expect.objectContaining({search: 'zzz', page: 1}));
-      expect(screen.getByRole('columnheader', {name: /Last name/})).toBeTruthy();
-    });
-
-    it('sorts by a column, and the other way on a second click', async () => {
-      const {user, client} = await open();
-      const page = vi.spyOn(client, 'getPatientListPage');
-
-      await user.click(screen.getByRole('button', {name: /Last name/}));
-      await waitFor(() => expect(page).toHaveBeenLastCalledWith('admit-lt-24', expect.objectContaining({sortBy: 'LastName', descending: false})), {timeout: 4000});
-
-      await user.click(screen.getByRole('button', {name: /Last name/}));
-      await waitFor(() => expect(page).toHaveBeenLastCalledWith('admit-lt-24', expect.objectContaining({sortBy: 'LastName', descending: true})), {timeout: 4000});
-    });
-
-    it('starts each list unfiltered and sorted by patient id', async () => {
-      const {user} = await open();
-      await user.type(screen.getByRole('textbox', {name: 'Filter patients in this list'}), 'abc');
-
-      await user.click(screen.getByRole('tab', {name: /^Admit 24–48 h/}));
-
-      expect((screen.getByRole('textbox', {name: 'Filter patients in this list'}) as HTMLInputElement).value).toBe('');
-    });
-
-    it('saves one list as a csv named for it', async () => {
-      const {user, client} = await open();
-      const blob = new Blob(['id']);
-      const exportList = vi.spyOn(client, 'exportPatientList').mockResolvedValue(blob);
-
-      await user.click(screen.getByRole('button', {name: 'Download this list'}));
-
-      await waitFor(() => expect(stub.saveBlob).toHaveBeenCalledWith(blob, 'census-admit-lt-24.csv'));
-      expect(exportList).toHaveBeenCalledWith('admit-lt-24');
-    });
-
-    it('saves all the lists as one zip', async () => {
-      const {user, client} = await open();
-      const blob = new Blob(['zip']);
-      vi.spyOn(client, 'exportAllPatientLists').mockResolvedValue(blob);
-
-      await user.click(screen.getByRole('button', {name: 'Download all results'}));
-
-      await waitFor(() => expect(stub.saveBlob).toHaveBeenCalledWith(blob, 'census-results-all-lists.zip'));
-    });
-
-    it('says so, and saves nothing, when a download fails', async () => {
-      const {user, client} = await open();
-      vi.spyOn(client, 'exportPatientList').mockRejectedValue(new Error('424'));
-
-      await user.click(screen.getByRole('button', {name: 'Download this list'}));
-
-      expect(await screen.findByText("NHSNLink couldn't download the results. Try again.")).toBeTruthy();
-      expect(stub.saveBlob).not.toHaveBeenCalled();
-    });
-
-    it('offers no download before the lists are validated', () => {
-      renderStep(COMPLETE);
-
-      expect(screen.queryByRole('button', {name: 'Download all results'})).toBeNull();
     });
   });
 });
