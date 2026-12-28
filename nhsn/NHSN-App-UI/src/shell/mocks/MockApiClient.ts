@@ -5,6 +5,7 @@ import type * as C from '../../core/api/contracts';
 import {ENCOUNTER_REFERENCE_CODES} from './fixtures/encounterReferenceCodes';
 import {MOCK_HSLOC_CODES} from './hslocCodes';
 import {FACILITY_TASK, HSLOC_REFERENCE, ONBOARDING_TASK_KEYS, SERVER_TASK, TASK_COMPLETE, TASK_DISPLAY_STATUS, TASK_IN_PROGRESS} from '../../core/shared/appConstants';
+import {CENSUS_LIST_KEYS} from '../../core/shared/taskValues';
 import {isValidFhirServerUrl} from '../../core/onboarding/tasks/rules';
 import {connectionKey} from '../../core/onboarding/steps/server/connection';
 import {HTTP_STATUS, HttpError} from '../../core/api/http';
@@ -15,9 +16,6 @@ const DRAFT_KEY_PREFIX = 'nhsn-app-ui.mockDraft.';
 const LATENCY_MS = 120;
 const TASKS_KEY_PREFIX = 'nhsn-app-ui.mockTasks.';
 const FACILITY_NAME_KEY_PREFIX = 'nhsn-app-ui.mockFacilityName.';
-const CENSUS_LIST_KEYS: readonly C.CensusListKey[] = [
-  'admit-lt-24', 'admit-24-to-48', 'admit-gt-48', 'discharge-lt-24', 'discharge-24-to-48', 'discharge-gt-48'
-];
 
 interface MockTaskRow {
   version: number;
@@ -317,14 +315,7 @@ export class MockApiClient implements ApiClient {
         vendor: 'Epic',
         displayName: 'Epic',
         censusAcquisition: 'PatientList',
-        patientListKeys: [
-          'admit-lt-24',
-          'admit-24-to-48',
-          'admit-gt-48',
-          'discharge-lt-24',
-          'discharge-24-to-48',
-          'discharge-gt-48'
-        ],
+        patientListKeys: [...CENSUS_LIST_KEYS],
         locationMethods: ['location-identifier', 'custom-fhir-path'],
         documentKeys: {
           censusInstructions: 'epic-census-instructions',
@@ -432,15 +423,7 @@ export class MockApiClient implements ApiClient {
   }
 
   async queryPatientLists(): Promise<C.CensusListResult[]> {
-    const keys: C.CensusListKey[] = [
-      'admit-lt-24',
-      'admit-24-to-48',
-      'admit-gt-48',
-      'discharge-lt-24',
-      'discharge-24-to-48',
-      'discharge-gt-48'
-    ];
-    return Promise.all(keys.map(key => this.queryPatientList(key)));
+    return Promise.all(CENSUS_LIST_KEYS.map(key => this.queryPatientList(key)));
   }
 
   async listSftpFiles(): Promise<C.SftpFile[]> {

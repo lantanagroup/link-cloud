@@ -3,7 +3,7 @@ import {useTranslation} from 'react-i18next';
 import type {ReportDetail} from '../../../api/contracts';
 import {Alert, Button, Chip, DataTable, type DataTableRow} from '../../../fields';
 import {ALERT_TONE, BUTTON_SIZE, BUTTON_VARIANT, ICON_NAME} from '../../../shared/appConstants';
-import {REPORT_COLUMNS, REPORT_STATUS_CHIP, REPORT_STATUS_KEY, SUMMARY_LIST_SEPARATOR, SUMMARY_ROW_KEY} from './constants';
+import {REPORT_COLUMN, REPORT_COLUMNS, REPORT_STATUS_CHIP, REPORT_STATUS_KEY, SUMMARY_LIST_SEPARATOR, SUMMARY_ROW_KEY} from './constants';
 import {newestFirst} from './sections';
 import {SummaryCard} from './SummaryCard';
 import {NotSet} from './SummaryFields';
@@ -11,13 +11,14 @@ import {NotSet} from './SummaryFields';
 export interface SummaryReportsProps {
   overline: string;
   reports: readonly ReportDetail[] | undefined;
+  loading: boolean;
   failed: boolean;
   onRetry: () => void;
   onOpenStatus: () => void;
 }
 
 export const SummaryReports = forwardRef<HTMLElement, SummaryReportsProps>(function SummaryReports(
-  {overline, reports, failed, onRetry, onOpenStatus},
+  {overline, reports, loading, failed, onRetry, onOpenStatus},
   ref
 ) {
   const {t} = useTranslation('onboarding');
@@ -27,12 +28,12 @@ export const SummaryReports = forwardRef<HTMLElement, SummaryReportsProps>(funct
   const rows = sorted.map(
     (report): DataTableRow => ({
       [SUMMARY_ROW_KEY]: report.reportId,
-      report: report.reportId === latest ? t('configSummary.reports.latest', {report: report.reportId}) : report.reportId,
-      created: t('configSummary.reports.created', {date: new Date(report.createDate)}),
-      measures: report.measures.join(SUMMARY_LIST_SEPARATOR),
-      dateRange: t('configSummary.reports.range', {start: new Date(report.startDate), end: new Date(report.endDate)}),
-      patients: String(report.patientCount),
-      status: <Chip label={t(REPORT_STATUS_KEY[report.status])} status={REPORT_STATUS_CHIP[report.status]} />
+      [REPORT_COLUMN.REPORT]: report.reportId === latest ? t('configSummary.reports.latest', {report: report.reportId}) : report.reportId,
+      [REPORT_COLUMN.CREATED]: t('configSummary.reports.created', {date: new Date(report.createDate)}),
+      [REPORT_COLUMN.MEASURES]: report.measures.join(SUMMARY_LIST_SEPARATOR),
+      [REPORT_COLUMN.DATE_RANGE]: t('configSummary.reports.range', {start: new Date(report.startDate), end: new Date(report.endDate)}),
+      [REPORT_COLUMN.PATIENTS]: String(report.patientCount),
+      [REPORT_COLUMN.STATUS]: <Chip label={t(REPORT_STATUS_KEY[report.status])} status={REPORT_STATUS_CHIP[report.status]} />
     })
   );
 
@@ -43,6 +44,9 @@ export const SummaryReports = forwardRef<HTMLElement, SummaryReportsProps>(funct
           <Button variant={BUTTON_VARIANT.SECONDARY} iconRight={null} label={t('configSummary.retry')} onClick={onRetry} />
         </Alert>
       );
+    }
+    if (loading) {
+      return <p className="nhsn-link__summary-empty">{t('configSummary.reports.loading')}</p>;
     }
     if (!rows.length) {
       return (

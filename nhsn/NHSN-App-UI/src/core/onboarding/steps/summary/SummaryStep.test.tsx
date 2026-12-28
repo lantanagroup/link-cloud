@@ -53,6 +53,16 @@ function loaded(statuses: Partial<Record<OnboardingTaskKey, TaskDisplayStatus>>)
   stub.query = {data, isError: false, isFetching: false};
 }
 
+const STEP_1_AND_2_COMPLETE: Partial<Record<OnboardingTaskKey, TaskDisplayStatus>> = {
+  Facility: 'Complete',
+  Server: 'Complete',
+  Hsloc: 'Complete',
+  Encounter: 'Complete',
+  Poi: 'Complete',
+  Identity: 'Complete',
+  Mrn: 'Complete'
+};
+
 const FACILITY_DETAIL: OnboardingTaskDetail = {key: 'Facility', status: 'Complete', rowVersion: '1', values: {timeZone: 'America/New_York'}, evidence: {}};
 
 function detailsState(state: Partial<Omit<TaskDetailsState, 'retry'>> = {}) {
@@ -187,6 +197,46 @@ describe('SummaryStep', () => {
 
     expect(within(card('Test reports and results')).getByText(/No report generated yet/)).toBeTruthy();
     expect(stub.listReports).not.toHaveBeenCalled();
+  });
+
+  it('says the reports are loading instead of saying none exist', () => {
+    stub.listReports.mockReturnValue(new Promise(() => undefined));
+    loaded(STEP_1_AND_2_COMPLETE);
+    renderStep();
+
+    const reports = card('Test reports and results');
+    expect(within(reports).getByText('Loading test reports…')).toBeTruthy();
+    expect(within(reports).queryByText(/No report generated yet/)).toBeNull();
+  });
+
+  it('shows a report period as its UTC calendar dates whatever the browser’s time zone', async () => {
+    const zone = process.env.TZ;
+    process.env.TZ = 'America/New_York';
+    try {
+      stub.listReports.mockResolvedValue({
+        items: [
+          {
+            reportId: 'R-1',
+            measures: ['NHSNdQMAcuteCareHospitalInitialPopulation'],
+            patientCount: 3,
+            startDate: '2026-01-01T00:00:00Z',
+            endDate: '2026-01-31T23:59:59Z',
+            createDate: '2026-02-01T12:00:00Z',
+            status: 'Complete',
+            measureMapping: []
+          }
+        ],
+        page: 1,
+        pageSize: 50,
+        totalCount: 1
+      });
+      loaded(STEP_1_AND_2_COMPLETE);
+      renderStep();
+
+      expect(await within(card('Test reports and results')).findByText('Jan 1, 2026 – Jan 31, 2026')).toBeTruthy();
+    } finally {
+      process.env.TZ = zone;
+    }
   });
 
   it('offers a retry when the task list fails to load', async () => {

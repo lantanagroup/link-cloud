@@ -1,4 +1,5 @@
 import type {
+  CensusPullSummary,
   EncounterTaskValues,
   ReportDetail,
   FacilityTaskValues,
@@ -10,11 +11,11 @@ import type {
   TaskEvidence
 } from '../../../api/contracts';
 import {TASK_KEY} from '../../../shared/appConstants';
-import {CENSUS_LIST_KEYS, CENSUS_REVIEW_VALID, timeZoneName} from '../../../shared/taskValues';
+import {CENSUS_LIST_KEYS, CENSUS_REVIEW_VALID, IDENTITY_METHOD, timeZoneName} from '../../../shared/taskValues';
 import type {Translate} from '../../../shared/types';
 import {isoDurationParts} from '../../tasks/rules';
 import type {TaskId} from '../../taskSteps';
-import {CUSTOM_FHIR_PATH_METHOD, MRN_SOURCE_KEY, SUMMARY_LIST_SEPARATOR, SUMMARY_TASKS} from './constants';
+import {MRN_SOURCE_KEY, NO_CODE_SYSTEM, SUMMARY_COLUMN, SUMMARY_LIST_SEPARATOR, SUMMARY_TASKS} from './constants';
 import type {SummaryInput, SummaryRow, SummarySection, SummaryTable, SummaryTask} from './types';
 
 function filled(value: string | undefined): string | undefined {
@@ -56,10 +57,41 @@ function facility(input: SummaryInput, t: Translate): Omit<SummarySection, 'task
   };
 }
 
+function identityTables(values: IdentityTaskValues, t: Translate): SummaryTable[] {
+  switch (values.method) {
+    case IDENTITY_METHOD.MANAGING_ORG:
+      return [
+        table(
+          t('configSummary.fields.managingOrgIds'),
+          [[SUMMARY_COLUMN.ID, t('configSummary.fields.orgId')]],
+          (values.managingOrganizationIds ?? []).filter(id => filled(id)).map(id => [id])
+        )
+      ];
+    case IDENTITY_METHOD.LOCATION_TYPE:
+      return [
+        table(
+          t('configSummary.fields.locationTypes'),
+          [[SUMMARY_COLUMN.CODE, t('configSummary.fields.code')], [SUMMARY_COLUMN.ALIAS, t('configSummary.fields.alias')]],
+          (values.locationTypes ?? []).map(type => [type.code, type.alias])
+        )
+      ];
+    case IDENTITY_METHOD.LOCATION_IDENTIFIER:
+      return [
+        table(
+          t('configSummary.fields.orgIds'),
+          [[SUMMARY_COLUMN.SYSTEM, t('configSummary.fields.system')], [SUMMARY_COLUMN.CODE, t('configSummary.fields.code')]],
+          (values.locationIdentifiers ?? []).map(id => [id.system, id.code])
+        )
+      ];
+    default:
+      return [];
+  }
+}
+
 function identity(input: SummaryInput, t: Translate): Omit<SummarySection, 'task'> {
   const values = valuesOf<IdentityTaskValues>(input, TASK_KEY.IDENTITY);
   const multiple = values?.hasMultipleFacilities;
-  const custom = values?.method === undefined ? undefined : values.method === CUSTOM_FHIR_PATH_METHOD;
+  const custom = values?.method === undefined ? undefined : values.method === IDENTITY_METHOD.CUSTOM_FHIR_PATH;
   const rows: SummaryRow[] = [{label: t('configSummary.fields.multipleFacilities'), value: yesNo(multiple, t)}];
   if (multiple) {
     rows.push({label: t('configSummary.fields.customPath'), value: yesNo(custom, t)});
@@ -67,19 +99,7 @@ function identity(input: SummaryInput, t: Translate): Omit<SummarySection, 'task
       rows.push({label: t('configSummary.fields.fhirPath'), value: filled(values?.customFhirPath), wide: true});
     }
   }
-  const orgIds = multiple && !custom ? values?.locationIdentifiers ?? [] : undefined;
-  return {
-    rows,
-    tables: orgIds
-      ? [
-          table(
-            t('configSummary.fields.orgIds'),
-            [['system', t('configSummary.fields.system')], ['code', t('configSummary.fields.code')]],
-            orgIds.map(id => [id.system, id.code])
-          )
-        ]
-      : []
-  };
+  return {rows, tables: multiple && values ? identityTables(values, t) : []};
 }
 
 function connection(evidence: TaskEvidence | undefined, t: Translate): string | undefined {
@@ -119,10 +139,10 @@ function hsloc(input: SummaryInput, t: Translate): Omit<SummarySection, 'task'> 
       table(
         t('configSummary.fields.hslocTable'),
         [
-          ['code', t('configSummary.fields.yourCode')],
-          ['system', t('configSummary.fields.identifierSystem')],
-          ['value', t('configSummary.fields.identifierValue')],
-          ['hsloc', t('configSummary.fields.hslocCode')]
+          [SUMMARY_COLUMN.CODE, t('configSummary.fields.yourCode')],
+          [SUMMARY_COLUMN.SYSTEM, t('configSummary.fields.identifierSystem')],
+          [SUMMARY_COLUMN.VALUE, t('configSummary.fields.identifierValue')],
+          [SUMMARY_COLUMN.HSLOC, t('configSummary.fields.hslocCode')]
         ],
         rows.map(row => [row.sourceCode, row.identifierSystem, row.identifierValue, row.hslocCode])
       )
@@ -133,7 +153,9 @@ function hsloc(input: SummaryInput, t: Translate): Omit<SummarySection, 'task'> 
 function encounter(input: SummaryInput, t: Translate): Omit<SummarySection, 'task'> {
   const values = valuesOf<EncounterTaskValues>(input, TASK_KEY.ENCOUNTER);
   const rows = (values?.mappings ?? []).filter(row => filled(row.code) || filled(row.encounterType));
-  const systems = [...new Set(rows.map(row => row.system?.trim() ?? ''))];
+  const systemOf = (row: (typeof rows)[number]) => row.system?.trim() ?? NO_CODE_SYSTEM;
+  const found = [...new Set(rows.map(systemOf))];
+  const systems = found.length ? found : [NO_CODE_SYSTEM];
   return {
     rows: [],
     tables: systems.map((system, index) => {
@@ -144,11 +166,18 @@ function encounter(input: SummaryInput, t: Translate): Omit<SummarySection, 'tas
           : t('configSummary.fields.encounterSystem', {system: name});
       return table(
         title,
-        [['code', t('configSummary.fields.encounterCode')], ['standard', t('configSummary.fields.standardCode')]],
-        rows.filter(row => (row.system?.trim() ?? '') === system).map(row => [row.code, row.encounterType])
+        [[SUMMARY_COLUMN.CODE, t('configSummary.fields.encounterCode')], [SUMMARY_COLUMN.STANDARD, t('configSummary.fields.standardCode')]],
+        rows.filter(row => systemOf(row) === system).map(row => [row.code, row.encounterType])
       );
     })
   };
+}
+
+function census(pull: CensusPullSummary, total: number, t: Translate): string {
+  if (!pull.isCurrent) {
+    return t('configSummary.fields.censusStale');
+  }
+  return t(pull.allListsFound ? 'configSummary.fields.censusAllFound' : 'configSummary.fields.censusNotAllFound', {total});
 }
 
 function poi(input: SummaryInput, t: Translate): Omit<SummarySection, 'task'> {
@@ -163,14 +192,14 @@ function poi(input: SummaryInput, t: Translate): Omit<SummarySection, 'task'> {
       {label: t('configSummary.fields.frequency'), value: frequency ? t('configSummary.fields.frequencyValue', frequency) : undefined},
       {
         label: t('configSummary.fields.censusResults'),
-        value: pull ? t(pull.allListsFound ? 'configSummary.fields.censusAllFound' : 'configSummary.fields.censusNotAllFound', {total}) : undefined
+        value: pull && census(pull, total, t)
       },
       {label: t('configSummary.fields.censusValid'), value: review?.answer === CENSUS_REVIEW_VALID && review.isCurrent ? t('configSummary.yes') : undefined}
     ],
     tables: [
       table(
         t('configSummary.fields.poiTable'),
-        [['list', t('configSummary.fields.list')], ['id', t('configSummary.fields.listId')]],
+        [[SUMMARY_COLUMN.LIST, t('configSummary.fields.list')], [SUMMARY_COLUMN.ID, t('configSummary.fields.listId')]],
         CENSUS_LIST_KEYS.map(key => [t(`configSummary.fields.lists.${key}`), values?.patientListIds?.[key]])
       )
     ]
@@ -199,9 +228,9 @@ function mrn(input: SummaryInput, t: Translate): Omit<SummarySection, 'task'> {
       table(
         t('configSummary.fields.mrnRules'),
         [
-          ['element', t('configSummary.fields.mrnElement')],
-          ['rule', t('configSummary.fields.mrnOperator')],
-          ['value', t('configSummary.fields.mrnValue')]
+          [SUMMARY_COLUMN.ELEMENT, t('configSummary.fields.mrnElement')],
+          [SUMMARY_COLUMN.RULE, t('configSummary.fields.mrnOperator')],
+          [SUMMARY_COLUMN.VALUE, t('configSummary.fields.mrnValue')]
         ],
         (values?.rules ?? []).map(rule => [rule.element, rule.rule, rule.value])
       )

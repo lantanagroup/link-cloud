@@ -101,6 +101,8 @@ export function onboardingTaskQueryKey(task: AutoSavedTaskKey) {
 
 export const TASK_ACTION_ROUTE = {SERVER_TEST_CONNECTION: '/onboarding/tasks/server/test-connection'} as const;
 
+export const TASK_DETAILS_ROUTE = '/onboarding/tasks/details';
+
 export const IF_MATCH_HEADER = 'If-Match';
 
 /** Remount key before the first save, when there is no RowVersion. */
@@ -128,7 +130,8 @@ export const VENDOR_RESET_TASKS: readonly OnboardingTaskKey[] = ['Poi', 'Mrn', '
 
 export const VENDOR_CHANGE_QUERY_KEYS: readonly (readonly string[])[] = [
   ...VENDOR_RESET_TASKS.map(task => [QUERY_KEYS.ONBOARDING_TASK, task]),
-  [QUERY_KEYS.REPORT_ACKNOWLEDGEMENT]
+  [QUERY_KEYS.REPORT_ACKNOWLEDGEMENT],
+  ONBOARDING_TASK_DETAILS_QUERY_KEY
 ];
 
 export const DASHBOARD_TAB = 'dashboard';
@@ -282,7 +285,6 @@ export const TASK_STATUS = {
   LOCKED: 'locked'
 } as const;
 
-/** The facility's onboarding lifecycle, as the BFF stores it and returns it on /userinfo. */
 export const ONBOARDING_STATUS = {
   NOT_STARTED: 'NotStarted',
   IN_PROGRESS: 'InProgress',

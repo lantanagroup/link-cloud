@@ -40,9 +40,9 @@ describe('useTaskSummaries', () => {
   });
 
   it('says what a task asks for when the BFF left it out', async () => {
-    const {getOnboardingTaskDetails, result} = renderSummaries();
+    const {result} = renderSummaries();
 
-    await waitFor(() => expect(getOnboardingTaskDetails).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.get('facility')?.key).toBe('dashboard.summary.facilityVendor'));
     expect(result.current.get('hsloc')).toEqual({key: 'dashboard.summary.hsloc'});
   });
 });

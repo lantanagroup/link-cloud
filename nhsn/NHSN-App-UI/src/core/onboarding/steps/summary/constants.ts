@@ -1,4 +1,4 @@
-import type {IdentityMethod, MrnSampleSource, PageRequest, ReportStatus} from '../../../api/contracts';
+import type {MrnSampleSource, PageRequest, ReportStatus} from '../../../api/contracts';
 import type {TaskStatus} from '../../../fields';
 import {TASK_KEY, TASK_STATUS} from '../../../shared/appConstants';
 import type {HelpTab} from '../../../shared/types';
@@ -32,8 +32,6 @@ export const SECTION_OF_TASK: Partial<Record<TaskId, string>> = {
 };
 
 export const RESULTS_STEP = 3;
-
-export const CUSTOM_FHIR_PATH_METHOD = 'custom-fhir-path' satisfies IdentityMethod;
 
 export const SUMMARY_LIST_SEPARATOR = ', ';
 
@@ -81,6 +79,30 @@ export const SUMMARY_ROW_KEY = 'rowKey';
 
 export const SUMMARY_SCROLL: ScrollIntoViewOptions = {block: 'start', behavior: 'smooth'};
 
-export const REPORT_COLUMNS = ['report', 'created', 'measures', 'dateRange', 'patients', 'status'] as const;
+export const REPORT_COLUMN = {
+  REPORT: 'report',
+  CREATED: 'created',
+  MEASURES: 'measures',
+  DATE_RANGE: 'dateRange',
+  PATIENTS: 'patients',
+  STATUS: 'status'
+} as const;
+
+export const REPORT_COLUMNS = Object.values(REPORT_COLUMN);
+
+export const SUMMARY_COLUMN = {
+  ID: 'id',
+  CODE: 'code',
+  SYSTEM: 'system',
+  VALUE: 'value',
+  ALIAS: 'alias',
+  HSLOC: 'hsloc',
+  STANDARD: 'standard',
+  LIST: 'list',
+  ELEMENT: 'element',
+  RULE: 'rule'
+} as const;
+
+export const NO_CODE_SYSTEM = '';
 
 export const WORKBOOK_HELP_TAB: HelpTab = 'worksheets';

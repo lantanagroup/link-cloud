@@ -14,7 +14,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-8);
-  max-width: 1280px;
+  max-width: var(--nhsn-summary-page-max);
   margin: 0 auto;
   padding: var(--s-10) var(--s-10) var(--s-16);
 }
@@ -64,7 +64,7 @@
 
 .nhsn-link__summary-grid {
   display: grid;
-  grid-template-columns: 300px minmax(0, 1fr);
+  grid-template-columns: var(--nhsn-summary-nav-width) minmax(0, 1fr);
   gap: var(--nhsn-layout-gap);
   align-items: start;
 }
@@ -190,7 +190,7 @@
 
 .nhsn-link .nhsn-link__summary-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--nhsn-summary-field-min), 1fr));
   gap: 0 var(--s-6);
   margin: 0;
 }

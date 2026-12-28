@@ -81,19 +81,21 @@ export function SummaryStep({user}: SummaryStepProps) {
     </Alert>
   );
 
+  const taskLoadFailed = t('configSummary.taskLoadFailed');
+
   const cardBody = (section: SummarySection, locked: boolean) => {
     if (locked) {
       return <p className="nhsn-link__summary-locked">{t('configSummary.locked', {reason: t(`dashboard.requires.${section.task}`)})}</p>;
     }
     if (SUMMARY_VALUE_TASKS.includes(section.task)) {
       if (taskDetails.failed) {
-        return <p className="nhsn-link__summary-empty">{t('configSummary.taskLoadFailed')}</p>;
+        return <p className="nhsn-link__summary-empty">{taskLoadFailed}</p>;
       }
       if (taskDetails.loading) {
         return <p className="nhsn-link__summary-empty">{t('configSummary.taskLoading')}</p>;
       }
       if (details.get(section.task)?.values === null) {
-        return retryAlert(t('configSummary.taskLoadFailed'), taskDetails.retry);
+        return retryAlert(taskLoadFailed, taskDetails.retry);
       }
     }
     return (
@@ -192,7 +194,7 @@ export function SummaryStep({user}: SummaryStepProps) {
             );
           })}
         </p>
-        {taskDetails.failed && retryAlert(t('configSummary.taskLoadFailed'), taskDetails.retry)}
+        {taskDetails.failed && retryAlert(t('configSummary.detailsLoadFailed'), taskDetails.retry)}
         <div className="nhsn-link__summary-grid">
           <SummaryNav ariaLabel={t('configSummary.navLabel')} groups={navGroups} onSelect={showSection} />
           <div className="nhsn-link__summary-cards">
@@ -227,6 +229,7 @@ export function SummaryStep({user}: SummaryStepProps) {
               ref={cardRef(REPORTS_SECTION)}
               overline={stepTitle(RESULTS_STEP)}
               reports={reports.data?.items}
+              loading={reports.isLoading}
               failed={reports.isError}
               onRetry={() => void reports.refetch()}
               onOpenStatus={() => openTask(TASK_KEY.STATUS)}

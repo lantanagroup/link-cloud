@@ -1202,6 +1202,7 @@
     "loadFailed": "The configuration summary couldn’t be loaded.",
     "taskLoading": "Loading this task’s answers…",
     "taskLoadFailed": "This task’s answers couldn’t be loaded.",
+    "detailsLoadFailed": "Your task answers couldn’t be loaded.",
     "retry": "Try again",
     "fields": {
       "facilityName": "Facility name",
@@ -1211,6 +1212,10 @@
       "customPath": "Use Custom FHIR Path?",
       "fhirPath": "FHIR path",
       "orgIds": "Location Identifier for Your Facility (Org ID)",
+      "managingOrgIds": "Managing Organization IDs",
+      "orgId": "Org ID",
+      "locationTypes": "Location Types",
+      "alias": "Alias",
       "system": "System",
       "code": "Code",
       "baseUrl": "FHIR Server Base URL",
@@ -1238,6 +1243,7 @@
       "censusResults": "Validate Census Results",
       "censusAllFound": "{{total}} of {{total}} lists located",
       "censusNotAllFound": "Not every list was located",
+      "censusStale": "List IDs changed since the last census pull",
       "censusValid": "Census results acknowledged as accurate",
       "poiTable": "Patient of Interest List",
       "list": "List",
@@ -1272,6 +1278,7 @@
       "empty": "No report generated yet. Reports appear here after you run one in Test FHIR Reports.",
       "open": "Open FHIR Report Status",
       "loadFailed": "The test reports couldn’t be loaded.",
+      "loading": "Loading test reports…",
       "columns": {
         "report": "Report",
         "created": "Created",
@@ -1282,7 +1289,7 @@
       },
       "latest": "{{report}} (latest)",
       "created": "{{date, datetime(dateStyle: medium)}}",
-      "range": "{{start, datetime(dateStyle: medium)}} – {{end, datetime(dateStyle: medium)}}",
+      "range": "{{start, datetime(dateStyle: medium; timeZone: UTC)}} – {{end, datetime(dateStyle: medium; timeZone: UTC)}}",
       "status": {
         "Pending": "Running",
         "Complete": "Complete",

@@ -51,7 +51,7 @@ import type {
   UserInfoResponse,
   VendorProfile
 } from './contracts';
-import {IF_MATCH_HEADER, TASK_ACTION_ROUTE} from '../shared/appConstants';
+import {IF_MATCH_HEADER, TASK_ACTION_ROUTE, TASK_DETAILS_ROUTE} from '../shared/appConstants';
 
 interface PageResponse<T> {
   records: T[];
@@ -111,7 +111,7 @@ export class BffApiClient implements ApiClient {
   }
 
   async getOnboardingTaskDetails(): Promise<OnboardingTaskDetail[]> {
-    const {data} = await this.http.get<TasksResponse<OnboardingTaskDetail>>('/onboarding/tasks/details');
+    const {data} = await this.http.get<TasksResponse<OnboardingTaskDetail>>(TASK_DETAILS_ROUTE);
     return data.tasks;
   }
 

@@ -9,8 +9,7 @@ import type {
   TaskEvidence
 } from '../../../api/contracts';
 import {TASK_DISPLAY_STATUS, TASK_KEY} from '../../../shared/appConstants';
-import {CENSUS_LIST_KEYS, CENSUS_REVIEW_VALID, timeZoneName} from '../../../shared/taskValues';
-import {IDENTITY_METHOD_MANAGING_ORG} from './constants';
+import {CENSUS_LIST_KEYS, CENSUS_REVIEW_VALID, IDENTITY_METHOD, timeZoneName} from '../../../shared/taskValues';
 import type {TaskId} from '../../taskSteps';
 
 /** The line under a task's name: a translation key and its values. */
@@ -100,7 +99,7 @@ function identitySummary(values: IdentityTaskValues | undefined): TaskSummary {
   if (!values?.hasMultipleFacilities) {
     return {key: 'dashboard.summary.identity'};
   }
-  return values.method === IDENTITY_METHOD_MANAGING_ORG
+  return values.method === IDENTITY_METHOD.MANAGING_ORG
     ? {key: 'dashboard.summary.identityOrgs', values: {count: values.managingOrganizationIds?.filter(filled).length ?? 0}}
     : {key: 'dashboard.summary.identitySeveral'};
 }

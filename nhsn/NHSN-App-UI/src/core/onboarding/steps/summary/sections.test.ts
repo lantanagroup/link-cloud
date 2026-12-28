@@ -106,6 +106,36 @@ describe('summarySections', () => {
     expect(tables[1].rows).toEqual([{code: 'EMER', standard: '4525004'}]);
   });
 
+  it('shows one empty encounter table when no mappings are saved', () => {
+    const tables = section(input({}), TASK_KEY.ENCOUNTER).tables;
+    expect(tables.map(item => item.title)).toEqual(['configSummary.fields.encounterSystem {"system":"configSummary.notSet"}']);
+    expect(tables[0].rows).toEqual([]);
+  });
+
+  it('shows the identity table for the method chosen', () => {
+    const tablesFor = (values: unknown) => section(input({[TASK_KEY.IDENTITY]: detail(values)}), TASK_KEY.IDENTITY).tables;
+
+    const orgs = tablesFor({hasMultipleFacilities: true, method: 'managing-org', managingOrganizationIds: ['ORG-1', ' ']});
+    expect(orgs.map(item => item.title)).toEqual(['configSummary.fields.managingOrgIds']);
+    expect(orgs[0].rows).toEqual([{id: 'ORG-1'}]);
+
+    const types = tablesFor({hasMultipleFacilities: true, method: 'location-type', locationTypes: [{code: 'ICU', alias: 'Intensive care'}]});
+    expect(types.map(item => item.title)).toEqual(['configSummary.fields.locationTypes']);
+    expect(types[0].rows).toEqual([{code: 'ICU', alias: 'Intensive care'}]);
+
+    const identifiers = tablesFor({hasMultipleFacilities: true, method: 'location-identifier', locationIdentifiers: [{system: 'urn:org', code: 'A1'}]});
+    expect(identifiers.map(item => item.title)).toEqual(['configSummary.fields.orgIds']);
+    expect(identifiers[0].rows).toEqual([{system: 'urn:org', code: 'A1'}]);
+
+    expect(tablesFor({hasMultipleFacilities: true, method: 'custom-fhir-path', customFhirPath: 'Encounter.serviceProvider'})).toEqual([]);
+    expect(tablesFor({hasMultipleFacilities: false, method: 'managing-org', managingOrganizationIds: ['ORG-1']})).toEqual([]);
+  });
+
+  it('says the census pull is out of date once a List ID has changed since it ran', () => {
+    const value = input({[TASK_KEY.POI]: detail({}, {censusPull: {allListsFound: true, pulledOn: '2026-01-01', isCurrent: false}})});
+    expect(valueOf(value, TASK_KEY.POI, 'censusResults')).toBe('configSummary.fields.censusStale');
+  });
+
   it('lists all six census lists with their IDs, and the census check', () => {
     const value = input({
       [TASK_KEY.POI]: detail(

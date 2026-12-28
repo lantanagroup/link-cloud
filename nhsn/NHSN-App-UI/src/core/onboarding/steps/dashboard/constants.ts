@@ -70,6 +70,3 @@ export const LEGEND_EXPERT_ICON_SIZE = 14;
 
 /** A task-state mark in the legend, smaller than in the cards as the design draws it. */
 export const LEGEND_STATUS_ICON_SIZE = 15;
-
-/** The Organization Identification answer the summaries read. */
-export const IDENTITY_METHOD_MANAGING_ORG = 'managing-org';

@@ -1,4 +1,4 @@
-import type {CensusListKey, CensusReviewAnswer} from '../api/contracts';
+import type {CensusListKey, CensusReviewAnswer, IdentityMethod} from '../api/contracts';
 
 export const CENSUS_LIST_KEYS: readonly CensusListKey[] = [
   'admit-lt-24',
@@ -10,6 +10,13 @@ export const CENSUS_LIST_KEYS: readonly CensusListKey[] = [
 ];
 
 export const CENSUS_REVIEW_VALID = 'Valid' satisfies CensusReviewAnswer;
+
+export const IDENTITY_METHOD = {
+  MANAGING_ORG: 'managing-org',
+  LOCATION_TYPE: 'location-type',
+  LOCATION_IDENTIFIER: 'location-identifier',
+  CUSTOM_FHIR_PATH: 'custom-fhir-path'
+} as const satisfies Record<string, IdentityMethod>;
 
 const TIME_ZONE_WORD_SEPARATOR = /_/g;
 
