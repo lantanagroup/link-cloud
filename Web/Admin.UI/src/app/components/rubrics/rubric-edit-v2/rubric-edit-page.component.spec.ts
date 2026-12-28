@@ -188,6 +188,22 @@ describe('RubricEditPageComponent', () => {
       expect(page().querySelector('[data-check-index="2"] rb-check-editor')?.textContent).toContain('value set is not known');
     }));
 
+    it('lists a numeric scoring problem too, so the card and the side rail give the same count', fakeAsync(() => {
+      const store = (fixture.componentInstance as unknown as { store: { draft(): IRubricDefinition; setDraft(d: IRubricDefinition): void } }).store;
+      store.setDraft({
+        ...store.draft(),
+        scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 60, acceptableWithWarnings: 70 }, warningCredit: 0.5 }
+      });
+      fixture.detectChanges();
+      saveButton().click();
+      tick();
+      fixture.detectChanges();
+      const card = page().querySelector('rb-issues-card');
+      expect(card?.textContent).withContext('the card opens even when the only problem is numeric').toContain('1 issue to fix');
+      expect(card?.textContent).toContain('ScoringWith warnings must be lower than Acceptable');
+      expect(page().querySelector('rb-side-rail')?.textContent).toContain('1 validation issue to fix');
+    }));
+
     it('opens when Save draft is stopped by problems, and Hide closes it', fakeAsync(() => {
       const store = (fixture.componentInstance as unknown as { store: { draft(): object; setDraft(d: object): void } }).store;
       store.setDraft({ ...store.draft(), dimensions: [] });
@@ -433,7 +449,8 @@ describe('RubricEditPageComponent', () => {
       expect(api.checkIdAndSemver).withContext('the same pair is not checked twice').toHaveBeenCalledTimes(1);
     }));
 
-    it('says when the id is already a rubric\'s, and Continue with a new rubric clears the id and version', fakeAsync(() => {
+    it('says when the id is already a rubric\'s, and Continue with a new rubric clears the id and starts the version at 1.0.0', fakeAsync(() => {
+      typeAndLeave('#ov-version', '2.0.0');
       typeAndLeave('#ov-id', 'piqi.patient');
       expect(inDialog('rb-rubric-exists-dialog')?.textContent).toContain('A rubric with the id piqi.patient is already registered');
 
@@ -441,7 +458,37 @@ describe('RubricEditPageComponent', () => {
       tick(500);
       fixture.detectChanges();
       expect((page().querySelector('#ov-id') as HTMLInputElement).value).toBe('');
-      expect((page().querySelector('#ov-version') as HTMLInputElement).value).toBe('');
+      expect((page().querySelector('#ov-version') as HTMLInputElement).value).toBe('1.0.0');
+      expect(document.activeElement?.id).withContext('the user types another id next').toBe('ov-id');
+    }));
+
+    it('closing the popup without choosing (Esc, clicking outside) also clears the taken id and starts at 1.0.0', fakeAsync(() => {
+      typeAndLeave('#ov-version', '2.0.0');
+      typeAndLeave('#ov-id', 'piqi.patient');
+      TestBed.inject(MatDialog).closeAll();
+      tick(500);
+      fixture.detectChanges();
+      expect((page().querySelector('#ov-id') as HTMLInputElement).value).toBe('');
+      expect((page().querySelector('#ov-version') as HTMLInputElement).value).toBe('1.0.0');
+    }));
+
+    it('Cancel on the New version popup goes back to a new rubric: the taken id is cleared', fakeAsync(() => {
+      spyOn(api, 'checkIdAndSemver').and.callThrough();
+      typeAndLeave('#ov-id', 'piqi.patient');
+      clickIn('rb-rubric-exists-dialog', 'Create new version');
+      tick(500);
+      fixture.detectChanges();
+
+      clickIn('rb-new-version-dialog', 'Cancel');
+      tick(500);
+      fixture.detectChanges();
+      expect(inDialog('rb-new-version-dialog')).toBeNull();
+      expect((page().querySelector('#ov-id') as HTMLInputElement).value).toBe('');
+      expect((page().querySelector('#ov-version') as HTMLInputElement).value).toBe('1.0.0');
+      expect(navigate).not.toHaveBeenCalled();
+
+      typeAndLeave('#ov-id', 'piqi.patient');
+      expect(inDialog('rb-rubric-exists-dialog')).withContext('typing the taken id again asks again').not.toBeNull();
     }));
 
     it('Create new version copies the rubric\'s newest version and opens the new draft, without asking to leave', fakeAsync(() => {
@@ -521,8 +568,69 @@ describe('RubricEditPageComponent', () => {
       const sent = (api.saveDraft as jasmine.Spy).calls.mostRecent().args[0] as IRubricDefinition;
       expect(sent.scoringPolicy).toEqual({ type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 });
       expect(sent.checks[0].weight).toBe(3);
+      expect(sent.checks.slice(1).every(check => check.weight === 1)).withContext('untouched weights are sent as the 1 shown').toBeTrue();
       tick(500);
     }));
+
+    describe('Test check sends the checks and policy as Save would send them', () => {
+      type Page = { store: { draft(): IRubricDefinition; setDraft(d: IRubricDefinition): void } };
+      let store: Page['store'];
+      let open: jasmine.Spy;
+
+      beforeEach(async () => {
+        create(); // opens piqi.patient 1.2.0
+        await new Promise(resolve => setTimeout(resolve, 400)); // the fake API answers after 250 ms
+        store = (fixture.componentInstance as unknown as Page).store;
+        open = spyOn(TestBed.inject(MatDialog), 'open').and.returnValue({} as never);
+      });
+
+      async function testFirstCheck(change: Partial<IRubricDefinition['checks'][number]>): Promise<IRubricDefinition> {
+        await fixture.componentInstance.testChecks([{ ...store.draft().checks[0], ...change }]);
+        return (open.calls.mostRecent().args[1]?.data as { definition: IRubricDefinition }).definition;
+      }
+
+      it('a non-numeric type: no thresholds, credit or weights, even those the draft keeps from numeric', async () => {
+        store.setDraft({
+          ...store.draft(),
+          scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 }
+        });
+        const tested = await testFirstCheck({ weight: 4 });
+        expect(tested.scoringPolicy).toEqual({ type: 'piqi-dimension-status', rollup: 'worst-of' });
+        expect(tested.checks.length).toBe(1);
+        expect('weight' in tested.checks[0]).toBeFalse();
+      });
+
+      it('numeric: an untouched weight is the 1 shown, and text is trimmed as a save trims it', async () => {
+        store.setDraft({
+          ...store.draft(),
+          scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 }
+        });
+        const tested = await testFirstCheck({ id: '  us-core-patient  ', weight: undefined });
+        expect(tested.scoringPolicy).toEqual({ type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 });
+        expect(tested.checks[0].weight).toBe(1);
+        expect(tested.checks[0].id).toBe('us-core-patient');
+      });
+
+      it('is off while the scoring settings have a problem: the buttons say why, and nothing opens', async () => {
+        store.setDraft({
+          ...store.draft(),
+          scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 60, acceptableWithWarnings: 70 }, warningCredit: 0.5 }
+        });
+        fixture.detectChanges();
+        const testChecks = (fixture.nativeElement as HTMLElement).querySelector('rb-checks-card .btn-test') as HTMLButtonElement;
+        expect(testChecks.disabled).toBeTrue();
+        expect(testChecks.title).toBe('Fix the scoring settings first');
+        await fixture.componentInstance.testChecks([store.draft().checks[0]]);
+        expect(open).not.toHaveBeenCalled();
+      });
+
+      it('saves nothing', async () => {
+        const api = TestBed.inject(FakeRubricEditorApi);
+        spyOn(api, 'saveDraft').and.callThrough();
+        await testFirstCheck({});
+        expect(api.saveDraft).not.toHaveBeenCalled();
+      });
+    });
   });
   describe('Publish version', () => {
     let api: FakeRubricEditorApi;

@@ -71,6 +71,20 @@ describe('NewVersionDialogComponent', () => {
     expect(panel().textContent).toContain('Use three numbers with dots, like 1.0.0');
   }));
 
+  it('refuses leading zeros without asking the service, which would strip them', fakeAsync(() => {
+    spyOn(api, 'checkIdAndSemver').and.callThrough();
+    spyOn(api, 'saveDraft').and.callThrough();
+    const result = open();
+    type('01.03.0');
+    expect(panel().textContent).toContain('Remove the leading zeros: 1.3.0');
+
+    createButton().click();
+    tick(1000);
+    expect(api.checkIdAndSemver).not.toHaveBeenCalled();
+    expect(api.saveDraft).not.toHaveBeenCalled();
+    expect(result.created).toBeUndefined();
+  }));
+
   it('asks the service once when leaving the box to click Create draft', fakeAsync(() => {
     spyOn(api, 'checkIdAndSemver').and.callThrough();
     open();

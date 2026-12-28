@@ -9,7 +9,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { IRubricCheck, RubricDefinitionFormat } from '../../../interfaces/validation/rubric.interface';
 import type { CheckTestData } from '../rubric-dry-run-v2/rubric-dry-run-v2.component';
 import { RubricApiError } from '../../../services/gateway/validation/rubric.service';
-import { compareVersions, newDefinition, nextVersion, RubricIssue } from '../rubric-draft';
+import { compareVersions, FIRST_SEMVER, newDefinition, nextVersion, RubricIssue } from '../rubric-draft';
 import { deletingRemovesRubric, planAction } from '../rubric-lifecycle';
 import { takeEditorDefinition, takeEditorNotice } from '../rubric-editor/rubric-editor-state';
 import { showToast } from '../../core/toast/toast';
@@ -32,6 +32,7 @@ import { openSaveConflict } from './save-conflict-dialog/save-conflict-dialog.co
 import { SideRailComponent } from './side-rail/side-rail.component';
 import { keptOwnIds } from './state/import';
 import { LifecycleOutcome, ReadinessItem, RubricEditorStore, SaveOutcome } from './state/rubric-editor.store';
+import { toSaved } from './state/scoring';
 
 /**
  * The V2 rubric editor, for every status: 
@@ -153,15 +154,10 @@ export class RubricEditPageComponent implements LeaveConfirmable {
     if (!draft || this.store.saving()) {
       return false;
     }
-    const issues = this.store.issues().length;
-    const problems = issues + this.store.numericProblems().length;
+    const problems = this.store.issues().length;
     if (problems) {
       showToast(this.snackBar, this.saveText.fixFirst(problems), 5000);
-      if (issues) {
-        this.openIssues();
-      } else {
-        this.scrollTo('overview');
-      }
+      this.openIssues();
       return false;
     }
     const isNew = this.store.isNew();
@@ -282,8 +278,8 @@ export class RubricEditPageComponent implements LeaveConfirmable {
   }
 
   /**
-   * Delete, from the More menu (drafts only). Afterwards the rubric's newest remaining version opens, as in the mockup;
-   * when this was its only version the rubric is gone with it, and the list opens.
+   * Delete, from the More menu (drafts only). Afterwards the list opens, as in the mockup; when this was the rubric's
+   * only version the rubric is gone with it.
    */
   async deleteDraft(): Promise<void> {
     const version = this.store.version();
@@ -395,23 +391,27 @@ export class RubricEditPageComponent implements LeaveConfirmable {
 
   private async onExistingId(rubricId: string, suggestedSemver: string): Promise<void> {
     const choice = await firstValueFrom(openRubricExists(this.dialog, { id: rubricId }));
-    if (choice === 'continue') {
-      // a new rubric after all: its id and version start again
-      const draft = this.store.draft();
-      if (draft) {
-        this.store.setDraft({ ...draft, id: '', semver: '' });
-      }
-      this.checkedIds = null;
-      afterNextRender(() => this.document.querySelector<HTMLInputElement>('#ov-id')?.focus(), { injector: this.injector });
-    } else if (choice === 'new-version') {
+    if (choice === 'new-version') {
       await this.newVersionOfExisting(rubricId, suggestedSemver);
     } else {
-      // closed without choosing: ask again the next time the fields are left
-      this.checkedIds = null;
+      this.restartNewRubric();
     }
   }
 
-  /** The "New version" popup for an existing rubric, copying its newest version. */
+  /**
+   * A new rubric after all (Continue, closing the popup, or Cancel on the New version popup): the taken id is cleared
+   * so the user types another, and the version goes back to 1.0.0, where every new rubric starts.
+   */
+  private restartNewRubric(): void {
+    const draft = this.store.draft();
+    if (draft) {
+      this.store.setDraft({ ...draft, id: '', semver: FIRST_SEMVER });
+    }
+    this.checkedIds = null;
+    afterNextRender(() => this.document.querySelector<HTMLInputElement>('#ov-id')?.focus(), { injector: this.injector });
+  }
+
+  /** The "New version" popup for an existing rubric, copying its newest version. Cancelled: back to a new rubric. */
   private async newVersionOfExisting(rubricId: string, suggestedSemver: string): Promise<void> {
     try {
       const rubric = await firstValueFrom(this.api.getRubric(rubricId));
@@ -420,8 +420,12 @@ export class RubricEditPageComponent implements LeaveConfirmable {
         throw new Error(RUBRIC_V2_TEXT.newVersion.noVersions);
       }
       const newest = semvers.reduce((a, b) => compareVersions(a, b) >= 0 ? a : b);
-      await this.createVersion({ rubricId, name: rubricId, fromSemver: newest, suggestedSemver });
+      if (!await this.createVersion({ rubricId, name: rubricId, fromSemver: newest, suggestedSemver })) {
+        this.restartNewRubric();
+      }
     } catch (error) {
+      // the id is still taken: ask again the next time the fields are left
+      this.checkedIds = null;
       showToast(this.snackBar, RUBRIC_V2_TEXT.newVersion.failed(error instanceof Error ? error.message : String(error)), 6000);
     }
   }
@@ -441,15 +445,16 @@ export class RubricEditPageComponent implements LeaveConfirmable {
     });
   }
 
-  /** Opens the popup; once it has created the draft, goes to it. */
-  private async createVersion(data: { rubricId: string; name: string; fromSemver: string; suggestedSemver: string }): Promise<void> {
+  /** Opens the popup; once it has created the draft, goes to it. Answers whether a draft was created. */
+  private async createVersion(data: { rubricId: string; name: string; fromSemver: string; suggestedSemver: string }): Promise<boolean> {
     const created = await firstValueFrom(openNewVersion(this.dialog, data));
     if (!created) {
-      return;
+      return false;
     }
     showToast(this.snackBar, RUBRIC_V2_TEXT.newVersion.created(created));
     this.leaveWithoutAsking = true;
     void this.router.navigate(['/rubrics-v2', data.rubricId, 'versions', created]);
+    return true;
   }
 
   /** With unsaved work, the browser asks before the tab is closed or reloaded (it words the prompt itself). */
@@ -493,15 +498,20 @@ export class RubricEditPageComponent implements LeaveConfirmable {
   /**
    * Test check or Test checks: the dry run screen, in a popup over the editor so nothing in it is lost, trying these
    * checks as they stand with the draft's scoring policy. Nothing is saved.
+   * The checks and policy go in the form Save draft would send them (toSaved builds the body, it calls nothing): what
+   * passes the test is what would be stored. So a non-numeric type carries no weights, thresholds or credit, an
+   * untouched weight under numeric scoring is the 1 shown, and text is trimmed as a save trims it.
    */
   async testChecks(checks: IRubricCheck[]): Promise<void> {
     const draft = this.store.draft();
-    if (!draft || !checks.length) {
+    // the buttons are off then too; a test is scored with the policy, so it must be valid
+    if (!draft || !checks.length || this.store.scoringInvalid()) {
       return;
     }
+    const tested = toSaved({ ...draft, checks });
     const { RubricDryRunV2Component } = await import('../rubric-dry-run-v2/rubric-dry-run-v2.component');
     this.dialog.open<unknown, CheckTestData>(RubricDryRunV2Component, {
-      data: { definition: { ...draft, checks } }, width: '1280px', maxWidth: '96vw', height: '92vh',
+      data: { definition: { ...draft, checks: tested.checks, scoringPolicy: tested.scoringPolicy } }, width: '1280px', maxWidth: '96vw', height: '92vh',
       ariaLabel: RUBRIC_V2_TEXT.dryRun.testTitle(checks.length),
       panelClass: 'app-confirm-dialog-panel', backdropClass: 'app-confirm-dialog-backdrop'
     });

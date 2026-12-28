@@ -46,10 +46,10 @@
     </div>
 
     <div class="field">
-      <label [for]="uid() + '-weight'">{{ text.weight }}</label>
+      <label [for]="uid() + '-weight'">{{ text.weight }}@if (numeric()) { <span class="req" aria-hidden="true">*</span>}</label>
       @if (numeric()) {
-        <input class="control" type="number" [id]="uid() + '-weight'" min="1" max="100" step="1" inputmode="numeric"
-               [value]="check().weight ?? 1" [disabled]="readOnly()" [attr.aria-invalid]="problemsOf('weight').length > 0"
+        <input class="control" type="number" [id]="uid() + '-weight'" min="1" max="100" step="1" inputmode="numeric" aria-required="true"
+               [value]="check().weight ?? defaultWeight" [disabled]="readOnly()" [attr.aria-invalid]="problemsOf('weight').length > 0"
                (input)="setWeight($any($event.target).value)">
         <div class="hint">{{ text.weightHint }}</div>
       } @else {
@@ -75,7 +75,8 @@
       <button type="button" class="btn primary" [disabled]="!changed()" [title]="changed() ? '' : text.noChanges" (click)="saveCheck.emit()">{{ text.saveCheck }}</button>
       <button type="button" class="btn ghost" (click)="discard.emit()">{{ text.cancel }}</button>
     }
-    <button type="button" class="btn test" [title]="text.testCheckHint" (click)="test.emit()">
+    <button type="button" class="btn test" [disabled]="testBlocked() || changed()"
+            [title]="testBlocked() ? text.fixScoringFirst : changed() ? text.saveCheckFirst : text.testCheckHint" (click)="test.emit()">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>{{ text.testCheck }}
     </button>
   </div>

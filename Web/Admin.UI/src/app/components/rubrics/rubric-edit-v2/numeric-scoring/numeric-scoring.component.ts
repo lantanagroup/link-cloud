@@ -29,8 +29,8 @@ type ThresholdKey = 'acceptable' | 'acceptableWithWarnings';
         <h3>{{ text.creditPerStatus }}</h3>
         <div class="row"><span class="pill ok">{{ text.acceptable }}</span><span class="value">1</span></div>
         <div class="row">
-          <label class="pill warn" for="ns-credit">{{ text.withWarnings }}</label>
-          <input id="ns-credit" class="value" type="number" min="0" max="1" step="0.01" inputmode="decimal"
+          <span><label class="pill warn" for="ns-credit">{{ text.withWarnings }}</label> <span class="req" aria-hidden="true">*</span></span>
+          <input id="ns-credit" class="value" type="number" min="0" max="1" step="0.01" inputmode="decimal" aria-required="true"
                  [value]="credit()" [disabled]="disabled()" (input)="setCredit($any($event.target).value)">
         </div>
         <div class="row"><span class="pill bad">{{ text.unacceptable }}</span><span class="value">0</span></div>

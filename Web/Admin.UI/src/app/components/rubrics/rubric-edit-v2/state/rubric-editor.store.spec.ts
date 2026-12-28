@@ -167,6 +167,37 @@ describe('RubricEditorStore', () => {
     expect(store.canPublish()).toBeTrue();
   }));
 
+  it('lists numeric scoring problems with the other issues, so the issues card, its count and Publish agree', fakeAsync(() => {
+    const real = api.getSettings.bind(api);
+    spyOn(api, 'getSettings').and.callFake(() => real().pipe(map(settings => settings && { ...settings, dryRunRequiredForPublish: false })));
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    store.setDraft({
+      ...store.draft()!,
+      scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 60, acceptableWithWarnings: 70 }, warningCredit: 0.5 }
+    });
+    const numeric = store.issues().filter(issue => issue.field.startsWith('scoringPolicy.'));
+    expect(numeric.map(issue => issue.message)).toEqual(['With warnings must be lower than Acceptable']);
+    expect(store.numericProblems()).withContext('the settings box shows the same words').toEqual(['With warnings must be lower than Acceptable']);
+    expect(store.canPublish()).toBeFalse();
+
+    store.setDraft({ ...store.draft()!, scoringPolicy: { ...store.draft()!.scoringPolicy, thresholds: { acceptable: 90, acceptableWithWarnings: 70 } } });
+    expect(store.issues().filter(issue => issue.field.startsWith('scoringPolicy.'))).toEqual([]);
+  }));
+
+  it('marks the scoring invalid while the policy has a problem, so checks can\'t be tested', fakeAsync(() => {
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    expect(store.scoringInvalid()).toBeFalse();
+    store.setDraft({
+      ...store.draft()!,
+      scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 60, acceptableWithWarnings: 70 }, warningCredit: 0.5 }
+    });
+    expect(store.scoringInvalid()).toBeTrue();
+    store.setDraft({ ...store.draft()!, scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 } });
+    expect(store.scoringInvalid()).toBeFalse();
+  }));
+
   it('still asks for a dry run when the settings cannot be read', fakeAsync(() => {
     spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
     store.load('piqi.patient', '1.2.0');

@@ -71,7 +71,8 @@ export const RUBRIC_V2_TEXT = {
   },
   rubricExists: {
     title: 'This rubric already exists',
-    message: (id: string) => `A rubric with the id ${id} is already registered, so a new rubric needs another id.`,
+    // the id goes in bold between the two parts, so it stands out
+    message: { before: 'A rubric with the id ', after: ' is already registered, so a new rubric needs another id.' },
     newVersionHint: 'Create new version starts a draft copy of its newest version. What you\'ve entered here is not kept.',
     continue: 'Continue with a new rubric',
     newVersion: 'Create new version'
@@ -81,7 +82,6 @@ export const RUBRIC_V2_TEXT = {
     from: (semver: string) => `Starts as a draft copy of v${semver}: dimensions, scoring and checks carry over.`,
     label: 'Version number',
     hint: 'Three numbers with dots, like 1.3.0. Must be new.',
-    required: 'Version is required',
     invalid: 'Use three numbers with dots, like 1.0.0',
     taken: (semver: string, status?: string) => `v${semver} already exists${status ? ` (${status.toLowerCase()})` : ''}`,
     checkFailed: (reason: string) => `The version could not be checked: ${reason}`,
@@ -350,8 +350,14 @@ export const RUBRIC_V2_TEXT = {
     selectFirst: 'Select one or more checks first',
     testChecks: 'Test checks',
     testCheck: 'Test check',
-    testCheckHint: 'Try this check, as it stands in the form, against a sample',
+    testCheckHint: 'Try this check against a sample',
     testChecksHint: 'Try the selected checks against a sample',
+    /** Why Test check(s) is off: a test is scored with the draft's scoring policy, so that has to be valid first. */
+    fixScoringFirst: 'Fix the scoring settings first',
+    /** Why Test check is off: the open check has edits Save check has not put into the draft yet. */
+    saveCheckFirst: 'Save the check first',
+    /** Why Test checks is off: a selected check is open with edits not saved yet. */
+    saveSelectedFirst: 'Save or cancel your edits to the selected checks first',
     turnedOn: 'Turned on:',
     errors: (n: number) => `${n} error${n === 1 ? '' : 's'}`,
     warnings: (n: number) => `${n} warning${n === 1 ? '' : 's'}`,

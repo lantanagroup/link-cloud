@@ -17,7 +17,8 @@ import {
   readOnlyReason,
   requiredDimension,
   rollupRequired,
-  sameDefinition
+  sameDefinition,
+  semverProblem
 } from './rubric-draft';
 
 function check(overrides: Partial<IRubricCheck> = {}): IRubricCheck {
@@ -322,6 +323,28 @@ describe('rubric draft', () => {
     });
   });
 
+  describe('semverProblem', () => {
+    it('accepts three plain numbers, zero included', () => {
+      for (const ok of ['1.0.0', '0.1.0', '10.20.30', '1.0.10', ' 2.0.0 ']) {
+        expect(semverProblem(ok)).withContext(ok).toBeNull();
+      }
+    });
+
+    it('says what to change, the same words in the editor and the New version popup', () => {
+      expect(semverProblem('')).toBe('Version is required');
+      expect(semverProblem('v1.0.0')).toBe('Use three numbers with dots, like 1.0.0');
+      expect(semverProblem('1.0')).toBe('Use three numbers with dots, like 1.0.0');
+      expect(semverProblem('0.0.0')).toBe('0.0.0 is reserved');
+    });
+
+    it('refuses leading zeros and shows the number the user meant', () => {
+      expect(semverProblem('01.0.0')).toBe('Remove the leading zeros: 1.0.0');
+      expect(semverProblem('1.01.01')).toBe('Remove the leading zeros: 1.1.1');
+      expect(semverProblem('1.0.007')).toBe('Remove the leading zeros: 1.0.7');
+      expect(semverProblem('00.0.0')).withContext('cleaned, it is still 0.0.0').toBe('Remove the leading zeros: 0.0.0');
+    });
+  });
+
   describe('findIssues', () => {
     it('finds nothing wrong with a complete definition', () => {
       expect(findIssues(definition())).toEqual([]);
@@ -345,6 +368,7 @@ describe('rubric draft', () => {
       expect(fields(definition({ semver: '1.0.0-beta' }))).toEqual(['|semver']);
       expect(fields(definition({ semver: '0.0.0' }))).toEqual(['|semver']);
       expect(fields(definition({ semver: '0.0.1' }))).toEqual([]);
+      expect(fields(definition({ semver: '01.0.0' }))).withContext('the service would strip the zero').toEqual(['|semver']);
     });
 
     it('checks the lengths of the title and the owner', () => {

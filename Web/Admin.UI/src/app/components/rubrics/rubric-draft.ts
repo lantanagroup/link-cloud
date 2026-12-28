@@ -52,6 +52,8 @@ const MAX_REGEX = 512;
 const MAX_WORKFLOW_TAG = 128;
 const RUBRIC_ID_PATTERN = /^[a-z0-9]+([.-][a-z0-9]+)*$/;
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+$/;
+// A part with a leading zero (01.0.0, 1.01.0): the service strips the zeros, so it would save another number.
+const SEMVER_LEADING_ZERO = /(^|\.)0\d/;
 // An absolute URI, optionally followed by |version: what the service calls a canonical URL.
 const CANONICAL_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:[^\s|]+(\|\S+)?$/;
 
@@ -135,11 +137,14 @@ export function newCheck(type: RubricCheckType, definition: IRubricDefinition, s
 // ------------------------------------------------------------------------------------------------
 // Definitions
 
+/** The version every new rubric starts at. */
+export const FIRST_SEMVER = '1.0.0';
+
 /** An empty definition for a new rubric. */
 export function newDefinition(): IRubricDefinition {
   return {
     id: '',
-    semver: '1.0.0',
+    semver: FIRST_SEMVER,
     title: '',
     owner: '',
     dimensions: ['CONFORMANCE'],
@@ -381,6 +386,29 @@ function parseVersion(semver: string): [number, number, number] | null {
   return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
 }
 
+/**
+ * What is wrong with a typed version number, or null when it is fine. Shared by the editor's Version field and the
+ * New version popup, so both refuse the same numbers. Leading zeros are refused because the service strips them
+ * (01.0.0 is saved as 1.0.0), and the user would get another number than the one typed.
+ */
+export function semverProblem(value: string): string | null {
+  const semver = value.trim();
+  const text = RUBRIC_ISSUE_TEXT;
+  if (!semver) {
+    return text.semverRequired;
+  }
+  if (!SEMVER_PATTERN.test(semver) || semver.length > MAX_SEMVER) {
+    return text.semverPattern;
+  }
+  if (SEMVER_LEADING_ZERO.test(semver)) {
+    return text.semverLeadingZeros(semver.split('.').map(part => part.replace(/^0+(?=\d)/, '')).join('.'));
+  }
+  if (compareVersions(semver, '0.0.0') === 0) {
+    return text.semverReserved;
+  }
+  return null;
+}
+
 /** Negative when a is the older version, positive when it is the newer, zero when they are the same. */
 export function compareVersions(a: string, b: string): number {
   const left = parseVersion(a);
@@ -411,7 +439,7 @@ export function bumpVersion(semver: string, part: VersionPart): string {
 export function nextVersion(existing: string[], part: VersionPart = 'patch'): string {
   const valid = existing.filter(semver => parseVersion(semver) !== null);
   if (valid.length === 0) {
-    return '1.0.0';
+    return FIRST_SEMVER;
   }
   const newest = valid.reduce((a, b) => compareVersions(a, b) >= 0 ? a : b);
   return bumpVersion(newest, part);
@@ -472,6 +500,7 @@ export const RUBRIC_ISSUE_TEXT = {
   idPattern: 'Use lowercase letters and numbers, separated by . or -',
   semverRequired: 'Version is required',
   semverPattern: 'Use three numbers with dots, like 1.0.0',
+  semverLeadingZeros: (clean: string) => `Remove the leading zeros: ${clean}`,
   semverReserved: '0.0.0 is reserved',
   tooLong: (max: number) => `Must be ${max} characters or fewer`,
   dimensionsRequired: 'Select at least one dimension',
@@ -605,13 +634,9 @@ export function findIssues(definition: IRubricDefinition, settings?: IRubricSett
     issues.push(issue('id', idProblem(id), 'id'));
   }
 
-  const semver = definition.semver.trim();
-  if (!semver) {
-    issues.push(issue('semver', text.semverRequired, 'semver'));
-  } else if (!SEMVER_PATTERN.test(semver) || semver.length > MAX_SEMVER) {
-    issues.push(issue('semver', text.semverPattern, 'semver'));
-  } else if (compareVersions(semver, '0.0.0') === 0) {
-    issues.push(issue('semver', text.semverReserved, 'semver'));
+  const semverIssue = semverProblem(definition.semver);
+  if (semverIssue) {
+    issues.push(issue('semver', semverIssue, 'semver'));
   }
 
   const maxTitle = settings?.titleMaxLength || MAX_TITLE;

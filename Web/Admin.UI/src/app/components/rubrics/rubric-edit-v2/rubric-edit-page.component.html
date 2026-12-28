@@ -35,6 +35,7 @@
             [issues]="store.issues()"
             [serverIssues]="store.serverIssues()"
             [resetKey]="store.loadId()"
+            [testBlocked]="store.scoringInvalid()"
             (definitionChange)="store.setDraft($event)"
             (test)="testChecks($event)" />
         }
@@ -42,7 +43,7 @@
       <rb-side-rail class="side"
         [status]="version.status"
         [readiness]="store.readiness()"
-        [issueCount]="store.issues().length + store.numericProblems().length"
+        [issueCount]="store.issues().length"
         [checkCount]="store.checks().length"
         [dirty]="store.dirty()"
         [dryRunCompletedAt]="version.dryRunCompletedAt"

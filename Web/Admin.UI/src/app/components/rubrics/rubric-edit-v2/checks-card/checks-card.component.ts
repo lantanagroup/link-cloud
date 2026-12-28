@@ -52,6 +52,8 @@ export class ChecksCardComponent {
   readonly serverIssues = input<RubricIssue[]>([]);
   /** Changes when another version is opened, so open checks of the last one are dropped. */
   readonly resetKey = input<unknown>();
+  /** Test check(s) is off: the scoring policy has a problem, and a test is scored with it. */
+  readonly testBlocked = input(false);
   /** Named so a native `change` event bubbling from an input inside cannot be mistaken for it. */
   readonly definitionChange = output<IRubricDefinition>();
   /** Test check or Test checks: the checks to try against a sample, as they stand. */
@@ -114,6 +116,14 @@ export class ChecksCardComponent {
   });
   protected readonly anyOpen = computed(() => [...this.editors().values()].some(entry => entry.open));
   protected readonly selectedCount = computed(() => this.visibleChecks().reduce((n, check) => n + (this.selected().has(check) ? 1 : 0), 0));
+  /** A selected check is open with edits not saved yet: Test checks would try the saved one, so it waits. */
+  protected readonly selectedEditing = computed(() => {
+    const editors = this.editors();
+    return this.visibleChecks().some(check => {
+      const entry = this.selected().has(check) ? editors.get(check) : undefined;
+      return !!entry && checkChanged(entry.draft, check);
+    });
+  });
   protected readonly allSelected = computed(() => this.visibleChecks().length > 0 && this.selectedCount() === this.visibleChecks().length);
   /** Every check is selected, none hidden by a search: deleting empties the list, unsaved new checks too. */
   private readonly emptiesList = computed(() => !this.matching() && this.allSelected());
@@ -385,8 +395,11 @@ export class ChecksCardComponent {
     this.selected.set(next);
   }
 
-  /** Test checks: the selected checks on screen (the button is disabled when none is). */
+  /** Test checks: the selected checks on screen (the button is off when none is, or one has edits not saved). */
   protected testShown(): void {
+    if (!this.selectedCount() || this.selectedEditing() || this.testBlocked()) {
+      return;
+    }
     this.test.emit(this.visibleChecks().filter(check => this.selected().has(check)));
   }
 

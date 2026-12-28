@@ -4,8 +4,11 @@ import { map, Observable } from 'rxjs';
 
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 
-/** Start a new version of the existing rubric, go on with a new rubric under another id, or neither (closed). */
-export type RubricExistsChoice = 'new-version' | 'continue' | 'stay';
+/**
+ * Start a new version of the existing rubric, or go on with a new rubric under another id. Closing the popup
+ * (Esc, clicking outside) counts as going on with a new rubric: the taken id can't be kept either way.
+ */
+export type RubricExistsChoice = 'new-version' | 'continue';
 
 export interface RubricExistsData {
   /** The id typed for the new rubric, which an existing rubric already has. */
@@ -21,7 +24,7 @@ export interface RubricExistsData {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h2 class="title" id="rubric-exists-title">{{ text.title }}</h2>
-    <p class="message">{{ text.message(data.id) }}</p>
+    <p class="message">{{ text.message.before }}<strong class="rubric-id">{{ data.id }}</strong>{{ text.message.after }}</p>
     <p class="message">{{ text.newVersionHint }}</p>
     <div class="actions">
       <button type="button" class="btn continue" (click)="ref.close('continue')">{{ text.continue }}</button>
@@ -36,11 +39,11 @@ export class RubricExistsDialogComponent {
   protected readonly text = RUBRIC_V2_TEXT.rubricExists;
 }
 
-/** Opens the dialog; closing it (Esc, backdrop) changes nothing. Focus starts on the choice that keeps the work. */
+/** Opens the dialog; closing it (Esc, backdrop) answers 'continue'. Focus starts on the choice that keeps the work. */
 export function openRubricExists(dialog: MatDialog, data: RubricExistsData): Observable<RubricExistsChoice> {
   const config: MatDialogConfig<RubricExistsData> = {
     data, width: '480px', maxWidth: '92vw', autoFocus: '.continue', ariaLabelledBy: 'rubric-exists-title',
     panelClass: 'app-confirm-dialog-panel', backdropClass: 'app-confirm-dialog-backdrop'
   };
-  return dialog.open(RubricExistsDialogComponent, config).afterClosed().pipe(map(choice => choice ?? 'stay'));
+  return dialog.open(RubricExistsDialogComponent, config).afterClosed().pipe(map(choice => choice ?? 'continue'));
 }

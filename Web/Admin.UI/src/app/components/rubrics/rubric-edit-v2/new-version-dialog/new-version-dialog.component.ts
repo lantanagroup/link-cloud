@@ -3,6 +3,7 @@ import { MAT_DIALOG_DATA, MatDialog, MatDialogConfig, MatDialogRef } from '@angu
 import { firstValueFrom, Observable } from 'rxjs';
 
 import { RubricApiError } from '../../../../services/gateway/validation/rubric.service';
+import { semverProblem } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { RUBRIC_EDITOR_API } from '../data/rubric-editor-api';
 import { toDraft, toSaved } from '../state/scoring';
@@ -76,8 +77,10 @@ export class NewVersionDialogComponent {
   /** Answers whether the version in the box is well formed and free; says why not under the box. */
   protected check(): Promise<boolean> {
     const semver = this.semver().trim();
-    if (!semver) {
-      this.error.set(this.text.required);
+    // the editor's own rules first (empty, format, leading zeros): the service would strip leading zeros
+    const problem = semverProblem(semver);
+    if (problem) {
+      this.error.set(problem);
       return Promise.resolve(false);
     }
     if (semver === this.freeSemver) {

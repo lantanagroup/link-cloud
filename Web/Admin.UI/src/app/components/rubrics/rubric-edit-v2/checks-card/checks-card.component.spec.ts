@@ -249,6 +249,50 @@ describe('ChecksCardComponent', () => {
     expect(button('Delete (3)').disabled).toBeFalse();
   });
 
+  it('Test check tries the saved check, and waits while its form has edits not saved', () => {
+    create();
+    const tested: IRubricCheck[][] = [];
+    fixture.componentInstance.test.subscribe(checks => tested.push(checks));
+    open(0);
+    const testCheck = () => rows()[0].querySelector('.btn.test') as HTMLButtonElement;
+    expect(testCheck().disabled).toBeFalse();
+    testCheck().click();
+    expect(tested).toEqual([[definition.checks[0]]]);
+
+    typeInto('#ck0-id', 'renamed');
+    expect(testCheck().disabled).toBeTrue();
+    expect(testCheck().title).toBe('Save the check first');
+
+    button('Save check').click();
+    fixture.detectChanges();
+    expect(testCheck().disabled).toBeFalse();
+  });
+
+  it('Test checks waits while a selected check has edits not saved, and says why', () => {
+    create();
+    const tested: IRubricCheck[][] = [];
+    fixture.componentInstance.test.subscribe(checks => tested.push(checks));
+    const testChecks = () => el().querySelector('.btn-test') as HTMLButtonElement;
+    (rows()[0].querySelector('.sel') as HTMLInputElement).click();
+    fixture.detectChanges();
+    expect(testChecks().disabled).toBeFalse();
+
+    open(1);
+    typeInto('#ck1-id', 'renamed');
+    expect(testChecks().disabled).withContext('an unselected check being edited does not matter').toBeFalse();
+
+    open(0);
+    typeInto('#ck0-id', 'renamed-too');
+    expect(testChecks().disabled).toBeTrue();
+    expect(testChecks().title).toBe('Save or cancel your edits to the selected checks first');
+
+    button('Cancel').click();
+    fixture.detectChanges();
+    expect(testChecks().disabled).toBeFalse();
+    testChecks().click();
+    expect(tested.length).toBe(1);
+  });
+
   describe('search', () => {
     const search = (value: string) => {
       if (!el().querySelector('.search-popover__panel')) {

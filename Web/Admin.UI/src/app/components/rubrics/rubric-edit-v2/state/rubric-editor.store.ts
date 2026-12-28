@@ -14,7 +14,7 @@ import { editorMenuSections } from '../../rubric-v2-shared/rubric-v2-actions';
 import { RUBRIC_EDITOR_API } from '../data/rubric-editor-api';
 import { issueOptions } from './checks';
 import { intoDraft } from './import';
-import { definitionKey, isNumericScoring, numericProblems, toDraft, toSaved } from './scoring';
+import { definitionKey, isNumericScoring, numericIssues, numericProblems, toDraft, toSaved } from './scoring';
 
 /** One line of the "Before you can publish" checklist. */
 export interface ReadinessItem {
@@ -130,17 +130,23 @@ export class RubricEditorStore {
     if (!draft || this.readOnly()) {
       return [];
     }
-    // the V1 check asks a roll-up of any type it does not know; a numeric type has none
+    // the V1 check asks a roll-up of any type it does not know; a numeric type has none, but thresholds and a credit
     const numeric = isNumericScoring(draft.scoringPolicy.type);
-    return findIssues(draft, this.settings(), issueOptions(this.settings())).filter(issue => !(numeric && issue.field === 'scoringPolicy.rollup'));
+    return [
+      ...findIssues(draft, this.settings(), issueOptions(this.settings())).filter(issue => !(numeric && issue.field === 'scoringPolicy.rollup')),
+      ...numericIssues(draft.scoringPolicy)
+    ];
   });
   /** The service's findings from a refused save, while the draft is still as it was sent; empty after any edit. */
   readonly serverIssues = computed(() => {
     const check = this.serverCheck();
     return check && check.key === this.draftKey() ? check.issues : NO_ISSUES;
   });
-  /** Everything to fix: the service's findings, then the client's it did not already cover. */
+  /** Everything to fix, numeric scoring settings included: the service's findings, then the client's it did not cover. */
   readonly issues = computed(() => mergeIssues(this.serverIssues(), this.clientIssues()));
+  /** The scoring policy has a problem, so checks can't be tested: a test is scored with it. */
+  readonly scoringInvalid = computed(() => this.issues().some(issue => issue.path.startsWith('scoringPolicy')));
+  /** The numeric scoring problems again, as words for the settings box (they are in `issues` too). */
   readonly numericProblems = computed(() => {
     const draft = this.draft();
     return draft && !this.readOnly() ? numericProblems(draft.scoringPolicy) : [];
@@ -172,7 +178,7 @@ export class RubricEditorStore {
   });
   /** Every step done and nothing to fix: Publish can be offered. */
   readonly canPublish = computed(() =>
-    this.readiness().every(item => item.ok) && !this.issues().length && !this.numericProblems().length);
+    this.readiness().every(item => item.ok) && !this.issues().length);
   readonly versionCount = computed(() => this.rubric()?.versions?.length ?? 0);
   readonly menuSections = computed(() => {
     const status = this.status();

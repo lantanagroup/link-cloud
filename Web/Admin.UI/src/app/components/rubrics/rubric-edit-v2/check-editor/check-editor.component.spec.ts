@@ -64,6 +64,29 @@ describe('CheckEditorComponent', () => {
     expect(el().querySelector('#t-profile')).not.toBeNull();
   });
 
+  it('Test check is off, with the reason, while the scoring settings have a problem', () => {
+    create();
+    const button = () => el().querySelector('.btn.test') as HTMLButtonElement;
+    expect(button().disabled).toBeFalse();
+    expect(button().title).toBe('Try this check against a sample');
+    fixture.componentRef.setInput('testBlocked', true);
+    fixture.detectChanges();
+    expect(button().disabled).toBeTrue();
+    expect(button().title).toBe('Fix the scoring settings first');
+  });
+
+  it('Test check is off, with the reason, while the form has edits not saved', () => {
+    create();
+    const button = () => el().querySelector('.btn.test') as HTMLButtonElement;
+    fixture.componentRef.setInput('changed', true);
+    fixture.detectChanges();
+    expect(button().disabled).toBeTrue();
+    expect(button().title).toBe('Save the check first');
+    fixture.componentRef.setInput('testBlocked', true);
+    fixture.detectChanges();
+    expect(button().title).withContext('the scoring problem is named first').toBe('Fix the scoring settings first');
+  });
+
   it('turns a check off', () => {
     create();
     (el().querySelector('.switch') as HTMLButtonElement).click();
@@ -80,12 +103,16 @@ describe('CheckEditorComponent', () => {
 
   it('takes a weight only for numeric scoring', () => {
     create();
+    const label = () => el().querySelector('label[for="t-weight"]') as HTMLElement;
     expect((el().querySelector('#t-weight') as HTMLInputElement).disabled).toBeTrue();
+    expect(label().querySelector('.req')).withContext('not asked for: no required mark').toBeNull();
 
     fixture.componentRef.setInput('numeric', true);
     fixture.detectChanges();
     const weight = el().querySelector('#t-weight') as HTMLInputElement;
     expect(weight.disabled).toBeFalse();
+    expect(label().querySelector('.req')?.textContent).toBe('*');
+    expect(weight.getAttribute('aria-required')).toBe('true');
     expect(weight.value).toBe('1');
     weight.value = '40';
     weight.dispatchEvent(new Event('input'));
