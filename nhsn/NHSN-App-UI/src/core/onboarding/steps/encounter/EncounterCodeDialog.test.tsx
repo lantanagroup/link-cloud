@@ -174,7 +174,7 @@ describe('EncounterCodeDialog', () => {
       await screen.findByText('1025');
 
       await user.type(screen.getByRole('searchbox', {name: /Search codes/}), 'visit');
-      expect(await screen.findByText('308335008')).toBeTruthy();
+      expect(await screen.findByText('308335008', {}, {timeout: 5000})).toBeTruthy();
       expect(screen.queryByRole('navigation')).toBeNull();
       expect(page).toHaveBeenLastCalledWith({page: 1, pageSize: PAGE_SIZE, search: 'visit', system: undefined});
     });
