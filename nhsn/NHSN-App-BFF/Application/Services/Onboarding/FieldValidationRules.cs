@@ -12,7 +12,7 @@ public static class FieldValidationRules
     public static bool IsSafeDisplayText(string value) => !UnsafeDisplayTextPattern.IsMatch(value);
 
     public const int MaxConcurrentRequestsMin = 1;
-    public const int MaxConcurrentRequestsCap = 100;
+    public const int MaxConcurrentRequestsCap = 8;
     public const int MaxRetriesMin = 0;
     public const int MaxRetriesCap = 10;
     public const int LagDaysMin = 0;
@@ -79,6 +79,7 @@ public static class FieldValidationRules
     // Caps on free text and row counts in an onboarding task save. They exist to bound what a single
     // auto-save can push into DraftJson and on to Link, not to describe any Link field's own limit.
     public const int MaxTaskTextLength = 256;
+    public const int MaxFhirIdLength = 64;
     public const int MaxCustomFhirPathLength = 2048;
     public const int MaxTaskRows = 2000;
 

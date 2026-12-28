@@ -1,5 +1,6 @@
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Onboarding;
+using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Presentation.Endpoints;
 
@@ -86,7 +87,7 @@ public class OnboardingEndpoints : IApi
                 var result = await packageService.ExportAsync(cancellationToken);
                 return result.Status switch
                 {
-                    PackageZipDownloadStatus.Ok => Results.File(result.Content!, "application/zip", result.FileName),
+                    PackageZipDownloadStatus.Ok => Results.File(result.Content!, NhsnAppConstants.ContentTypes.Zip, result.FileName),
                     PackageZipDownloadStatus.VendorNotSelected => Results.Problem(
                         title: "EHR vendor not selected",
                         detail: "Select an EHR vendor before downloading the import package.",
@@ -98,7 +99,7 @@ public class OnboardingEndpoints : IApi
                 };
             })
             .WithName("ExportOnboardingDraft")
-            .Produces<Stream>(StatusCodes.Status200OK, "application/zip")
+            .Produces<Stream>(StatusCodes.Status200OK, NhsnAppConstants.ContentTypes.Zip)
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)

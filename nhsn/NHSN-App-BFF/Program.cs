@@ -4,6 +4,7 @@ using HealthChecks.UI.Client;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Interfaces.Services;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Acknowledgements;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Encounter;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Export;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.FacilityAdministration;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Hsloc;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.MrnIntake;
@@ -181,6 +182,9 @@ static void RegisterServices(WebApplicationBuilder builder)
     builder.Services.AddScoped<IAcknowledgementService, AcknowledgementService>();
     builder.Services.AddSingleton<IReferenceDataService, ReferenceDataService>();
     builder.Services.AddScoped<IPatientsOfInterestService, PatientsOfInterestService>();
+    builder.Services.AddScoped<ICensusSnapshotService, CensusSnapshotService>();
+    builder.Services.AddSingleton<IExportFileService, ExportFileService>();
+    builder.Services.AddScoped<ICensusExportService, CensusExportService>();
     builder.Services.AddScoped<IOrganizationIdentificationService, OrganizationIdentificationService>();
     builder.Services.AddScoped<IEncounterMappingService, EncounterMappingService>();
     builder.Services.AddScoped<IHslocMappingService, HslocMappingService>();

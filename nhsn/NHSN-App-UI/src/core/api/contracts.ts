@@ -141,6 +141,8 @@ export type CensusListKey =
 export interface CensusPatient {
   id: string;
   name?: string;
+  lastName?: string;
+  firstName?: string;
 }
 
 export interface CensusListResult {
@@ -464,6 +466,14 @@ export interface PageRequest {
   pageSize: number;
 }
 
+export type CensusPatientSort = 'Id' | 'LastName' | 'FirstName';
+
+export interface CensusPatientQuery extends PageRequest {
+  search?: string;
+  sortBy?: CensusPatientSort;
+  descending?: boolean;
+}
+
 export interface Paged<T> {
   items: T[];
   page: number;
@@ -618,8 +628,14 @@ export interface ConnectionTestResponse extends TaskSaved {
   result: ConnectionResult;
 }
 
+export interface CensusListSummary {
+  listKey: CensusListKey;
+  found: boolean;
+  patientCount?: number;
+}
+
 export interface CensusPullResponse extends TaskSaved {
   allListsFound: boolean;
   failedListKey?: CensusListKey;
-  lists: CensusListResult[];
+  lists: CensusListSummary[];
 }

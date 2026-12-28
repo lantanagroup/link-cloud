@@ -84,6 +84,7 @@ export const QUERY_KEYS = {
   HSLOC_CODES: 'hslocCodes',
   HSLOC_MAPPINGS: 'hslocMappings',
   HSLOC_CODES_PAGE: 'hslocCodesPage',
+  CENSUS_PATIENTS: 'censusPatients',
   ONBOARDING_TASKS: 'onboardingTasks',
   ONBOARDING_TASK: 'onboardingTask',
   ONBOARDING_TASK_DETAILS: 'onboardingTaskDetails',
@@ -102,6 +103,8 @@ export function onboardingTaskQueryKey(task: AutoSavedTaskKey) {
 export const TASK_ACTION_ROUTE = {SERVER_TEST_CONNECTION: '/onboarding/tasks/server/test-connection'} as const;
 
 export const TASK_DETAILS_ROUTE = '/onboarding/tasks/details';
+
+export const PATIENTS_OF_INTEREST_ROUTE = '/patients-of-interest';
 
 export const IF_MATCH_HEADER = 'If-Match';
 

@@ -802,6 +802,7 @@
     },
     "timeZone": {
       "label": "Seleccione la zona horaria del centro",
+      "info": "Sobre qué pacientes informa NHSNLink",
       "placeholder": "Seleccione una zona horaria",
       "hint": "La zona horaria del centro se usa para programar los informes de dQM. Se detectó desde su dispositivo; seleccione otra zona si no es correcta. Incluye zonas horarias IANA de EE. UU. y sus territorios.",
       "loadFailed": "No se pudieron cargar las zonas horarias."
@@ -1071,6 +1072,125 @@
       "loadFailed": "No se pudieron cargar los códigos HSLOC. Inténtelo de nuevo.",
       "loading": "Cargando códigos…",
       "pagesLabel": "Páginas de referencia HSLOC"
+    }
+  },
+  "poi": {
+    "previous": "Anterior",
+    "lists": {
+      "title": "Listas de pacientes de {{ehr}}",
+      "description": "Las seis listas que determinan sobre qué pacientes informa NHSNLink. Ingrese el ID de lista FHIR de cada una.",
+      "placeholder": "Lista FHIR",
+      "groups": {
+        "admit": "Listas de ingreso",
+        "discharge": "Listas de alta"
+      },
+      "labels": {
+        "admit-lt-24": "Ingreso - Dentro de las últimas 24 horas",
+        "admit-24-to-48": "Ingreso - Entre 24 y 48 horas",
+        "admit-gt-48": "Ingreso - Más de 48 horas",
+        "discharge-lt-24": "Alta - Con retrospectiva del ingreso dentro de las últimas 24 horas",
+        "discharge-24-to-48": "Alta - Con retrospectiva del ingreso de entre 24 y 48 horas",
+        "discharge-gt-48": "Alta - Con retrospectiva del ingreso de más de 48 horas"
+      }
+    },
+    "frequency": {
+      "title": "Frecuencia de adquisición del censo",
+      "hint": "Con qué frecuencia NHSNLink lee sus listas. Entre {{minMinutes}} minutos y {{maxHours}} horas.",
+      "current": "Actualmente cada {{value}}.",
+      "hours": "Horas",
+      "minutes": "Minutos"
+    },
+    "review": {
+      "hint": "Compare los pacientes con los datos de producción de su EHR, por ejemplo Clarity.",
+      "unavailable": "Disponible cuando se localice cada lista.",
+      "confirmed": "Resultados del censo confirmados como correctos.",
+      "doneToast": "Resultados del censo confirmados como válidos.",
+      "saveFailed": "NHSNLink no pudo guardar su respuesta. Inténtelo de nuevo.",
+      "acknowledge": "Confirmo que los resultados del censo son correctos."
+    },
+    "footer": {
+      "validate": "Validar el censo",
+      "review": "Indique si los resultados son válidos",
+      "complete": "Completo"
+    },
+    "edit": {
+      "validate": "validar el censo de nuevo y confirmar los resultados",
+      "undone": "Se deshicieron sus cambios."
+    },
+    "results": {
+      "tabsLabel": "Listas de pacientes",
+      "tabs": {
+        "admit-lt-24": "Ingreso <24 h",
+        "admit-24-to-48": "Ingreso 24–48 h",
+        "admit-gt-48": "Ingreso >48 h",
+        "discharge-lt-24": "Alta <24 h",
+        "discharge-24-to-48": "Alta 24–48 h",
+        "discharge-gt-48": "Alta >48 h"
+      },
+      "listLine_one": "ID de lista FHIR <id>{{id}}</id> · {{count}} paciente",
+      "listLine_other": "ID de lista FHIR <id>{{id}}</id> · {{count}} pacientes",
+      "listLineNoCount": "ID de lista FHIR <id>{{id}}</id>",
+      "pagesLabel": "Páginas de pacientes",
+      "columns": {
+        "id": "ID de paciente FHIR",
+        "lastName": "Apellido",
+        "firstName": "Nombre"
+      },
+      "loading": "Cargando pacientes…",
+      "filter": "Filtrar pacientes de esta lista",
+      "noMatch": "Ningún paciente coincide con este filtro.",
+      "downloadList": "Descargar esta lista",
+      "downloadAll": "Descargar todos los resultados",
+      "downloadFailed": "NHSNLink no pudo descargar los resultados. Inténtelo de nuevo.",
+      "emptyList": "No hay pacientes en esta lista",
+      "emptyListBody": "La lista se localizó, pero ahora mismo no tiene pacientes.",
+      "loadFailed": "NHSNLink no pudo cargar estos pacientes",
+      "loadFailedBody": "Es posible que los resultados hayan caducado. Valide el censo de nuevo.",
+      "filterPlaceholder": "Filtrar por ID o nombre"
+    },
+    "census": {
+      "title": "Resultados del censo",
+      "intro": "NHSNLink lee cada lista una sola vez para que pueda comprobar que los pacientes son los esperados.",
+      "action": "Validar resultados del censo",
+      "again": "Validar resultados del censo de nuevo",
+      "running": "Leyendo sus seis listas…",
+      "read": "Leído: {{time}}",
+      "counted": "Pacientes: {{count}} en {{lists}} de {{lists}} listas.",
+      "allLocated": "Se localizaron las {{lists}} listas.",
+      "doneToast": "Se leyeron sus listas del censo.",
+      "emptyTitle": "Una lista devolvió 0 pacientes",
+      "emptyBody": "Puede ser correcto en un período de poca actividad, pero a menudo significa que el ID es incorrecto. Compruébelos antes de confirmar.",
+      "notFoundTitle": "No se encontró una lista",
+      "notFoundBody": "NHSNLink no pudo encontrar la lista {{list}} en su EHR. Corrija su ID de lista arriba y valide de nuevo. No se leyó ninguna de las listas.",
+      "notFoundUnknown": "NHSNLink no pudo encontrar una de sus listas en su EHR. Revise cada ID de lista y valide de nuevo.",
+      "fieldNotFound": "No localizada. No se encontró este ID de lista en su EHR.",
+      "requestFailed": "NHSNLink no pudo leer sus listas",
+      "requestFailedBody": "Inténtelo de nuevo en un momento. Si sigue fallando, pida al administrador de su EHR que revise la conexión.",
+      "staleTitle": "Cambió desde la última validación",
+      "staleBody": "Valide de nuevo para leer sus listas con los ID y la frecuencia más recientes.",
+      "hintMissing_one": "Complete {{count}} elemento obligatorio para validar.",
+      "hintMissing_other": "Complete {{count}} elementos obligatorios para validar.",
+      "check": "Revíselos aquí y luego indique si son válidos."
+    },
+    "errors": {
+      "frequencyRequired": "Ingrese con qué frecuencia NHSNLink debe leer sus listas.",
+      "frequencyInvalid": "Ingrese la frecuencia en horas y minutos.",
+      "frequencyRange": "Use entre {{minMinutes}} minutos y {{maxHours}} horas en total.",
+      "hoursRequired": "Ingrese las horas, o 0.",
+      "hoursRange": "Las horas deben estar entre 0 y {{maxHours}}.",
+      "minutesRequired": "Ingrese los minutos, o 0.",
+      "minutesRange": "Los minutos deben estar entre 0 y {{maxMinutes}}.",
+      "idRequired": "Ingrese el ID de lista FHIR.",
+      "idInvalid": "Use solo letras, números, guiones y puntos.",
+      "idTooLong": "Un ID de lista FHIR puede tener como máximo 64 caracteres.",
+      "idDuplicate": "Este ID de lista ya se usa para otra lista."
+    }
+  },
+  "poiExport": {
+    "headers": {
+      "id": "ID de paciente FHIR",
+      "lastName": "Apellido",
+      "firstName": "Nombre"
     }
   }
 }

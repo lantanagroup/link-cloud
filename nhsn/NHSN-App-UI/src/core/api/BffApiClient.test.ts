@@ -87,6 +87,26 @@ describe('BffApiClient onboarding tasks', () => {
     expect(JSON.parse(lastRequest().body as string)).toEqual({answer: 'Valid'});
   });
 
+  it('waits for a census pull that takes longer than the default timeout', async () => {
+    vi.useFakeTimers();
+    try {
+      fetchMock.mockImplementationOnce(
+        (_url, init) =>
+          new Promise((resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+            setTimeout(() => resolve(new Response(JSON.stringify({...SAVED, allListsFound: true, lists: []}))), 45_000);
+          })
+      );
+
+      const pulled = new BffApiClient().pullCensus('AAAB');
+      await vi.advanceTimersByTimeAsync(45_000);
+
+      await expect(pulled).resolves.toMatchObject({allListsFound: true});
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('tests the connection without If-Match before the first save', async () => {
     respond({...SAVED, result: {success: true}});
 
@@ -138,5 +158,54 @@ describe('BffApiClient onboarding tasks', () => {
     await expect(new BffApiClient().renameFacility('St Mary North')).resolves.toBeUndefined();
     expect(lastRequest()).toMatchObject({url: `${BASE}/onboarding/facility-name`, method: 'PUT'});
     expect(JSON.parse(lastRequest().body as string)).toEqual({facilityName: 'St Mary North'});
+  });
+});
+
+describe('BffApiClient patients of interest', () => {
+  beforeEach(() => vi.stubGlobal('fetch', fetchMock));
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it('reads one page of one list, with the split names', async () => {
+    const page = {items: [{id: 'p1', name: 'Smith, Jane', lastName: 'Smith', firstName: 'Jane'}], page: 2, pageSize: 10, totalCount: 11};
+    respond(page);
+
+    await expect(new BffApiClient().getPatientListPage('admit-24-to-48', {page: 2, pageSize: 10})).resolves.toEqual(page);
+    expect(lastRequest()).toMatchObject({url: `${BASE}/patients-of-interest/lists/admit-24-to-48/patients?page=2&pageSize=10`, method: 'GET'});
+  });
+});
+
+describe('BffApiClient patient lists, filtered and exported', () => {
+  beforeEach(() => vi.stubGlobal('fetch', fetchMock));
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it('sends the filter and the sort with the page', async () => {
+    respond({items: [], page: 1, pageSize: 10, totalCount: 0});
+
+    await new BffApiClient().getPatientListPage('admit-lt-24', {page: 1, pageSize: 10, search: 'Jane', sortBy: 'LastName', descending: true});
+
+    expect(lastRequest().url).toBe(`${BASE}/patients-of-interest/lists/admit-lt-24/patients?page=1&pageSize=10&search=Jane&sortBy=LastName&descending=true`);
+  });
+
+  it('downloads one list as a file', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('id,last,first', {status: 200}));
+
+    const blob = await new BffApiClient().exportPatientList('discharge-gt-48', 'es');
+
+    expect(await blob.text()).toBe('id,last,first');
+    expect(lastRequest()).toMatchObject({url: `${BASE}/patients-of-interest/lists/discharge-gt-48/export?locale=es`, method: 'GET'});
+  });
+
+  it('downloads all the lists as one file', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('zip', {status: 200}));
+
+    await new BffApiClient().exportAllPatientLists('en-US');
+
+    expect(lastRequest().url).toBe(`${BASE}/patients-of-interest/lists/export?locale=en-US`);
   });
 });

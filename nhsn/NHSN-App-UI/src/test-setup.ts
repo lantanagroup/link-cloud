@@ -11,6 +11,9 @@ import {afterEach} from 'vitest';
  */
 afterEach(cleanup);
 
+/** jsdom has no layout, so it lacks this method. The Kendo Grid calls it when a header is pressed. */
+document.elementFromPoint = () => null;
+
 /**
  * Component tests initialize i18n with inline resources rather than the HTTP
  * backend the app uses: the real loader fetches from the BFF, which is exactly

@@ -1,12 +1,12 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor, within} from '@testing-library/react';
+import {cleanup, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {MockApiClient} from '../../../../shell/mocks/MockApiClient';
 import {MOCK_HSLOC_CODES} from '../../../../shell/mocks/hslocCodes';
 import {ApiClientProvider} from '../../../api/ApiClientContext';
-import type {HslocTaskRow} from '../../../api/contracts';
+import type {HslocTaskRow, OnboardingTaskDetail} from '../../../api/contracts';
 import bundledCommon from '../../../localization/bundled/common.json';
 import bundledOnboarding from '../../../localization/bundled/onboarding.json';
 import {NotificationProvider} from '../../../notifications/NotificationProvider';
@@ -32,7 +32,11 @@ function mapping(n: number): HslocTaskRow {
   };
 }
 
-function renderStep(mappings: HslocTaskRow[] = [], client = new MockApiClient()) {
+function renderStep(
+  mappings: HslocTaskRow[] = [],
+  client = new MockApiClient(),
+  status: OnboardingTaskDetail<typeof HSLOC_TASK>['status'] = 'InProgress'
+) {
   render(
     <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
       <ApiClientProvider client={client}>
@@ -42,7 +46,7 @@ function renderStep(mappings: HslocTaskRow[] = [], client = new MockApiClient())
               facilityId="FAC-1"
               task={{
                 key: HSLOC_TASK,
-                status: 'InProgress',
+                status,
                 rowVersion: null,
                 values: {mappings},
                 evidence: {}
@@ -145,13 +149,18 @@ describe('HslocStep', () => {
     expect((screen.getByRole('button', {name: 'Remove mapping 1 (3W)'}) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it('removes the only mapping', async () => {
+  it('removes the only mapping, shows the empty table, and asks for one on Next', async () => {
     const user = userEvent.setup();
     renderStep([mapping(1)]);
 
     await user.click(screen.getByRole('button', {name: 'Remove mapping 1 (W1)'}));
 
     expect(screen.queryByRole('textbox', {name: 'Your (local) Code, mapping 1'})).toBeNull();
+    expect(screen.getByText('No mappings yet. Select Add Mapping to start.')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', {name: 'Next: Map Encounter Codes'}));
+    expect(await screen.findByText('Add at least one mapping to continue to Map Encounter Codes.')).toBeTruthy();
+    expect(stub.navigate).not.toHaveBeenCalled();
   });
 
   it('on Next with no mappings, says one is needed and stays', async () => {
@@ -197,17 +206,104 @@ describe('HslocStep', () => {
     expect(screen.getAllByText('Choose an HSLOC code.')).toHaveLength(1);
   });
 
-  it('shows no errors on the blank row left after a remove, until Next', async () => {
+  it('shows no errors on new rows when Add Mapping is clicked again, until Next', async () => {
     const user = userEvent.setup();
-    renderStep([{sourceCode: 'W1'}, {}]);
+    renderStep([mapping(1)]);
+
+    await user.click(screen.getByRole('button', {name: 'Add Mapping'}));
+    await user.click(screen.getByRole('button', {name: 'Add Mapping'}));
+    await user.click(screen.getByRole('button', {name: 'Add Mapping'}));
+
+    expect(screen.queryByText('Enter a local code.')).toBeNull();
 
     await user.click(screen.getByRole('button', {name: 'Next: Map Encounter Codes'}));
-    expect(await screen.findAllByText('Choose an HSLOC code.')).toHaveLength(2);
+    expect(await screen.findAllByText('Enter a local code.')).toHaveLength(3);
+  });
+
+  it('shows no error on a field until the user has been in it and left it', async () => {
+    const user = userEvent.setup();
+    renderStep([{sourceCode: 'W1'}]);
+    const system = screen.getByRole('textbox', {name: 'Location.identifier system, mapping 1'});
+
+    expect(screen.queryByText('Enter the identifier system.')).toBeNull();
+    expect(screen.queryByText('Enter the identifier value.')).toBeNull();
+
+    await user.click(system);
+    expect(screen.queryByText('Enter the identifier system.')).toBeNull();
+
+    await user.tab();
+    expect(screen.getByText('Enter the identifier system.')).toBeTruthy();
+    expect(screen.queryByText('Enter the identifier value.')).toBeNull();
+  });
+
+  it('shows no errors on a revisit before the user touches anything, even after an earlier Next', async () => {
+    const user = userEvent.setup();
+    renderStep([{sourceCode: 'W1'}]);
+    await user.click(screen.getByRole('button', {name: 'Next: Map Encounter Codes'}));
+    expect(await screen.findByText('Enter the identifier system.')).toBeTruthy();
+    cleanup();
+
+    renderStep([{sourceCode: 'W1'}]);
+
+    expect(screen.queryByText('Enter the identifier system.')).toBeNull();
+  });
+
+  it('accepts only a web address as the identifier system, once the field is left', async () => {
+    const user = userEvent.setup();
+    renderStep([{sourceCode: 'W1'}]);
+    const system = screen.getByRole('textbox', {name: 'Location.identifier system, mapping 1'});
+    const message = 'Enter a full http:// or https:// address with a real host name.';
+    expect(system.getAttribute('placeholder')).toBe('e.g. https://hospital.org/fhir/location-id');
+
+    await user.click(system);
+    await user.paste('not a url');
+    expect(screen.queryByText(message)).toBeNull();
+    await user.tab();
+    expect(screen.getByText(message)).toBeTruthy();
+
+    await user.clear(system);
+    await user.paste('urn:oid:1.2.3');
+    expect(screen.getByText(message)).toBeTruthy();
+
+    await user.clear(system);
+    await user.paste('http://hospital.example.org/fhir/location');
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
+  it('warns while a completed task is edited, says it locks Generate Test Reports, and undoes the changes', async () => {
+    const user = userEvent.setup();
+    renderStep([mapping(1)], new MockApiClient(), 'Complete');
+    const header = within(screen.getByRole('heading', {level: 1}).closest('header') as HTMLElement);
+    expect(header.getByText('Complete')).toBeTruthy();
+    expect(screen.queryByText('You’re editing a completed task')).toBeNull();
+    const value = screen.getByRole('textbox', {name: 'Location.identifier value, mapping 1'}) as HTMLInputElement;
+
+    await user.type(value, 'X');
+    expect(header.getByText('Editing')).toBeTruthy();
+    expect(screen.getByText('You’re editing a completed task')).toBeTruthy();
+
+    await user.clear(value);
+    expect(header.getByText('Needs attention')).toBeTruthy();
+    expect(screen.getByText('Generate Test Reports')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', {name: 'Undo my changes'}));
+
+    expect((screen.getByRole('textbox', {name: 'Location.identifier value, mapping 1'}) as HTMLInputElement).value).toBe('LOC-1');
+    expect(screen.getByText('Changes undone. Everything is as it was.')).toBeTruthy();
+    expect(screen.queryByText('You’re editing a completed task')).toBeNull();
+    expect(header.getByText('Complete')).toBeTruthy();
+  });
+
+  it('undoes a remove by putting the whole table back', async () => {
+    const user = userEvent.setup();
+    renderStep([mapping(1), mapping(2), mapping(3)]);
 
     await user.click(screen.getByRole('button', {name: 'Remove mapping 1 (W1)'}));
+    await user.click(await screen.findByRole('button', {name: 'Undo'}));
 
-    expect(screen.queryByText('Choose an HSLOC code.')).toBeNull();
-    expect(screen.queryByText('Enter a local code.')).toBeNull();
+    expect(
+      [1, 2, 3].map(n => (screen.getByRole('textbox', {name: `Your (local) Code, mapping ${n}`}) as HTMLInputElement).value)
+    ).toEqual(['W1', 'W2', 'W3']);
   });
 
   it('offers undo after a remove', async () => {

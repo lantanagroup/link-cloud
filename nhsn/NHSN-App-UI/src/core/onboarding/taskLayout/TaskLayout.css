@@ -20,6 +20,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-8);
+  min-height: 100%;
   padding: var(--s-6) var(--s-6) 0;
 }
 
@@ -29,8 +30,9 @@
 
 .nhsn-link__task-layout-body {
   display: grid;
+  flex: 1 0 auto;
   grid-template-columns: var(--nhsn-task-rail-width) minmax(0, 1fr);
-  gap: var(--s-2);
+  gap: var(--nhsn-layout-gap);
   align-items: start;
 }
 
@@ -49,14 +51,20 @@
 .nhsn-link__task-layout-main {
   display: flex;
   flex-direction: column;
+  align-self: stretch;
   gap: var(--s-4);
   min-width: 0;
+}
+
+.nhsn-link__task-layout-main > .nhsn-link__task-footer-host {
+  margin-top: auto;
 }
 
 @container (max-width: 1023px) {
   .nhsn-link__task-layout-body,
   .nhsn-link__task-layout-body--collapsed {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
     gap: var(--s-4);
   }
 

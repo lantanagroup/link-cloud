@@ -1,11 +1,10 @@
 import './HelpPanel.css';
 import {useTranslation} from 'react-i18next';
-import {Button, Dialog} from '../fields';
+import {Button, Dialog, Tabs} from '../fields';
 import {DIALOG_PLACEMENT, HELP_TABS, I18N_NS_ONBOARDING, BUTTON_SIZE, BUTTON_VARIANT} from '../shared/appConstants';
 import {ExpertsView} from './ExpertsView';
 import {FaqView} from './FaqView';
 import {HELP_DEFAULT_TAB, HELP_TEXT, HELP_TICKET_VIEW} from './constants';
-import {HelpTabs} from './HelpTabs';
 import {TicketView} from './TicketView';
 import type {HelpTarget, HelpView, SubmitTicket, TicketDraft} from './types';
 import {WorksheetsView} from './WorksheetsView';
@@ -19,7 +18,7 @@ export interface HelpPanelProps {
   onSubmitTicket?: SubmitTicket;
 }
 
-/** The Help panel: the shared side Dialog holding `HelpTabs`, one for each of `HELP_TABS`. */
+/** The Help panel: the shared side Dialog holding `Tabs`, one for each of `HELP_TABS`. */
 export function HelpPanel({open, target, onViewChange, ticketDraft, onClose, onSubmitTicket}: HelpPanelProps) {
   const {t} = useTranslation([I18N_NS_ONBOARDING]);
   const {view, step, focusView} = target;
@@ -62,9 +61,9 @@ export function HelpPanel({open, target, onViewChange, ticketDraft, onClose, onS
       closeLabel={t(HELP_TEXT.close)}
       placement={DIALOG_PLACEMENT.SIDE}
       onClose={onClose}>
-      <HelpTabs ariaLabel={t(HELP_TEXT.region)} tabs={tabs} activeTab={activeTab} onTabChange={onViewChange}>
+      <Tabs className="nhsn-link__help-panel" ariaLabel={t(HELP_TEXT.region)} tabs={tabs} activeTab={activeTab} onTabChange={onViewChange}>
         {body()}
-      </HelpTabs>
+      </Tabs>
     </Dialog>
   );
 }

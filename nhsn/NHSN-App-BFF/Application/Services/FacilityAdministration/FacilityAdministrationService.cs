@@ -117,9 +117,10 @@ public class FacilityAdministrationService : IFacilityAdministrationService
                 "FhirServerBaseUrl must not point to an internal address.");
         }
 
-        if (request.MaxConcurrentRequests < 1)
+        if (!FieldValidationRules.IsIntInRange(request.MaxConcurrentRequests,
+                FieldValidationRules.MaxConcurrentRequestsMin, FieldValidationRules.MaxConcurrentRequestsCap))
         {
-            throw new InvalidOperationException("MaxConcurrentRequests must be 1 or greater.");
+            throw new InvalidOperationException($"MaxConcurrentRequests must be from {FieldValidationRules.MaxConcurrentRequestsMin} to {FieldValidationRules.MaxConcurrentRequestsCap}.");
         }
 
         if (request.MaxRetries is < 0 or > 10)

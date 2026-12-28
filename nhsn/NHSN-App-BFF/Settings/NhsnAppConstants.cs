@@ -4,6 +4,27 @@ public static class NhsnAppConstants
 {
     public const string ServiceName = "NHSNAppBFF";
 
+    #region File downloads
+
+    public static class ContentTypes
+    {
+        public const string Csv = "text/csv";
+        public const string Zip = "application/zip";
+    }
+
+    public static class CsvFormat
+    {
+        public const string Extension = ".csv";
+        public const string FormulaGuard = "'";
+        public const string FormulaTriggers = "=+-@\t\r";
+        public const string LineEnding = "\r\n";
+        public const char Quote = '"';
+        public const char Separator = ',';
+        public const string SpecialCharacters = ",\"\r\n";
+    }
+
+    #endregion
+
     #region Query plans
 
     // The query plan type DataAcquisition matches for ad hoc and test report requests, and so the one
@@ -114,7 +135,17 @@ public static class NhsnAppConstants
     public static class Poi
     {
         public const string AcquisitionFrequency = "acquisitionFrequency";
+        public const string ExportAllFileName = "census-results-all-lists.zip";
+        public const string ExportFileNamePrefix = "census-";
+        public static readonly IReadOnlyList<string> ExportHeaders = ["FHIR patient ID", "Last name", "First name"];
+        public const string ExportHeadersGroup = "poiExport";
+        public const string ExportLocalizationNamespace = "onboarding";
+        public static readonly IReadOnlyList<string> ExportHeaderKeys = ["id", "lastName", "firstName"];
         public const string PatientListIds = "patientListIds";
+        public const char PatientNameSeparator = ',';
+        public const char PatientNameWordSeparator = ' ';
+        public const string SnapshotCacheKeyPrefix = "census-snapshot";
+        public const int SnapshotLifetimeMinutes = 30;
     }
 
     public static class Server

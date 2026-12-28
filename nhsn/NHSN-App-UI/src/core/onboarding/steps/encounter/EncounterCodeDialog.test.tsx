@@ -1,5 +1,5 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {fireEvent, render, screen} from '@testing-library/react';
+import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
 import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
@@ -64,7 +64,7 @@ describe('EncounterCodeDialog', () => {
     expect(screen.getByText('Standard visit-type codes. Codes used in your mappings are shown in bold.')).toBeTruthy();
     expect(screen.getByText('Loading codes…')).toBeTruthy();
     expect(await screen.findByText('99213')).toBeTruthy();
-    expect(screen.getByText('Showing 2 codes')).toBeTruthy();
+    expect(screen.getByText('Codes found: 2')).toBeTruthy();
     expect(screen.getByRole('columnheader', {name: 'System'})).toBeTruthy();
     expect(screen.getByRole('columnheader', {name: 'Code'})).toBeTruthy();
     expect(screen.getByRole('columnheader', {name: 'Meaning'})).toBeTruthy();
@@ -136,75 +136,46 @@ describe('EncounterCodeDialog', () => {
     expect(page).toHaveBeenCalledTimes(2);
   });
 
-  describe('scrolling', () => {
+  describe('paging', () => {
     const all = Array.from({length: 40}, (_, index) => ({...CPT_CODE, code: String(1000 + index)}));
-    const serve = (api: MockApiClient, search?: string[]) =>
+    const serve = (api: MockApiClient) =>
       vi.spyOn(api, 'getEncounterCodesPage').mockImplementation(async request => {
         if (request.search) {
-          search?.push(request.search);
           return {items: [SNOMED_CODE], page: 1, pageSize: PAGE_SIZE, totalCount: 1};
         }
         const start = (request.page - 1) * request.pageSize;
         return {items: all.slice(start, start + request.pageSize), page: request.page, pageSize: request.pageSize, totalCount: all.length};
       });
 
-    function scrollToEnd() {
-      const region = screen.getByRole('region', {name: 'Encounter codes'});
-      Object.defineProperty(region, 'clientHeight', {configurable: true, value: 100});
-      Object.defineProperty(region, 'scrollHeight', {configurable: true, value: 400});
-      region.scrollTop = 300;
-      fireEvent.scroll(region);
-    }
-
-    it('appends the next page at the end of the scroll region, with no pager', async () => {
-      const api = new MockApiClient();
-      const page = serve(api);
-      renderDialog(api);
-      await screen.findByText('1000');
-
-      expect(screen.queryByRole('navigation')).toBeNull();
-      expect(screen.getByText('Showing 25 codes')).toBeTruthy();
-      expect(page).toHaveBeenCalledTimes(1);
-
-      scrollToEnd();
-      expect(await screen.findByText('1039')).toBeTruthy();
-      expect(screen.getByText('1000')).toBeTruthy();
-      expect(page).toHaveBeenLastCalledWith(expect.objectContaining({page: 2}));
-      expect(screen.getByText('Showing 40 codes')).toBeTruthy();
-    });
-
-    it('does not scroll-load before the end or once every code is loaded', async () => {
-      const api = new MockApiClient();
-      const page = serve(api);
-      renderDialog(api);
-      await screen.findByText('1000');
-
-      const region = screen.getByRole('region', {name: 'Encounter codes'});
-      Object.defineProperty(region, 'clientHeight', {configurable: true, value: 100});
-      Object.defineProperty(region, 'scrollHeight', {configurable: true, value: 400});
-      fireEvent.scroll(region);
-      expect(page).toHaveBeenCalledTimes(1);
-
-      scrollToEnd();
-      await screen.findByText('1039');
-      scrollToEnd();
-      await new Promise(resolve => setTimeout(resolve, 50));
-      expect(page).toHaveBeenCalledTimes(2);
-    });
-
-    it('restarts the list from the first page when the search changes', async () => {
+    it('shows one page at a time, with numbered pages under the list', async () => {
       const user = userEvent.setup();
       const api = new MockApiClient();
-      const searches: string[] = [];
-      const page = serve(api, searches);
+      const page = serve(api);
       renderDialog(api);
       await screen.findByText('1000');
-      scrollToEnd();
-      await screen.findByText('1039');
+
+      expect(screen.getByRole('navigation', {name: 'CPT / SNOMED reference pages'})).toBeTruthy();
+      expect(screen.getByText('Codes found: 40')).toBeTruthy();
+      expect(screen.queryByText('1025')).toBeNull();
+
+      await user.click(screen.getByRole('button', {name: 'Page 2'}));
+      expect(await screen.findByText('1025')).toBeTruthy();
+      expect(screen.queryByText('1000')).toBeNull();
+      expect(page).toHaveBeenLastCalledWith({page: 2, pageSize: PAGE_SIZE, search: undefined, system: undefined});
+    });
+
+    it('returns to the first page, with no pager for one page of matches, when the search changes', async () => {
+      const user = userEvent.setup();
+      const api = new MockApiClient();
+      const page = serve(api);
+      renderDialog(api);
+      await screen.findByText('1000');
+      await user.click(screen.getByRole('button', {name: 'Page 2'}));
+      await screen.findByText('1025');
 
       await user.type(screen.getByRole('searchbox', {name: /Search codes/}), 'visit');
-      expect(await screen.findByText('308335008')).toBeTruthy();
-      expect(screen.queryByText('1000')).toBeNull();
+      expect(await screen.findByText('308335008', {}, {timeout: 5000})).toBeTruthy();
+      expect(screen.queryByRole('navigation')).toBeNull();
       expect(page).toHaveBeenLastCalledWith({page: 1, pageSize: PAGE_SIZE, search: 'visit', system: undefined});
     });
   });

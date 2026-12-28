@@ -2,11 +2,12 @@
 // save, so a rule here that drifts only costs the user a slower error; keep both in step anyway.
 
 export const MAX_TASK_TEXT_LENGTH = 256;
+export const MAX_FHIR_ID_LENGTH = 64;
 export const MAX_CUSTOM_FHIR_PATH_LENGTH = 2048;
 export const MAX_URL_LENGTH = 2048;
 export const MAX_TASK_ROWS = 2000;
 
-export const MAX_CONCURRENT_REQUESTS_RANGE = {min: 1, max: 100} as const;
+export const MAX_CONCURRENT_REQUESTS_RANGE = {min: 1, max: 8} as const;
 export const MAX_RETRIES_RANGE = {min: 0, max: 10} as const;
 export const LAG_DAYS_MAX = 59;
 export const CENSUS_FREQUENCY_MINUTES_RANGE = {min: 5, max: 24 * 60} as const;

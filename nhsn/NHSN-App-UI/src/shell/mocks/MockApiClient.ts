@@ -5,11 +5,12 @@ import type * as C from '../../core/api/contracts';
 import {ENCOUNTER_REFERENCE_CODES} from './fixtures/encounterReferenceCodes';
 import {MOCK_HSLOC_CODES} from './hslocCodes';
 import {FACILITY_TASK, HSLOC_REFERENCE, ONBOARDING_TASK_KEYS, SERVER_TASK, TASK_COMPLETE, TASK_DISPLAY_STATUS, TASK_IN_PROGRESS} from '../../core/shared/appConstants';
-import {CENSUS_LIST_KEYS} from '../../core/shared/taskValues';
+import {CENSUS_LIST_KEYS} from '../../core/shared/censusConstants';
 import {isValidFhirServerUrl} from '../../core/onboarding/tasks/rules';
 import {connectionKey} from '../../core/onboarding/steps/server/connection';
 import {HTTP_STATUS, HttpError} from '../../core/api/http';
 import {mockFacilityStatus} from './facilityTask';
+import {mockCensusPull, mockListPatientCount, mockPoiEvidence, mockPoiStatus, type MockCensusPull, type MockCensusReview} from './poiTask';
 import {mockServerEvidence, mockServerStatus, type MockConnectionTest} from './serverTask';
 
 const DRAFT_KEY_PREFIX = 'nhsn-app-ui.mockDraft.';
@@ -22,6 +23,8 @@ interface MockTaskRow {
   status: typeof TASK_COMPLETE | typeof TASK_IN_PROGRESS;
   values?: unknown;
   connectionTest?: MockConnectionTest;
+  censusPull?: MockCensusPull;
+  censusReview?: MockCensusReview;
 }
 
 type MockTaskRows = Partial<Record<C.OnboardingTaskKey, MockTaskRow>>;
@@ -179,7 +182,7 @@ export class MockApiClient implements ApiClient {
       status: state?.status ?? 'Ready',
       rowVersion: row ? mockRowVersion(row.version) : null,
       values: (row?.values ?? (task === 'Test' || task === 'Status' ? null : {})) as C.OnboardingTaskDetail<K>['values'],
-      evidence: task === SERVER_TASK ? mockServerEvidence((row?.values ?? {}) as C.ServerTaskValues, row?.connectionTest) : {}
+      evidence: mockEvidence(task, row)
     };
   }
 
@@ -203,6 +206,9 @@ export class MockApiClient implements ApiClient {
     if (task === FACILITY_TASK) {
       return this.writeTaskRow(task, {...bumped(row), values, status: mockFacilityStatus(values as C.FacilityTaskValues, this.storedVendor())});
     }
+    if (task === 'Poi') {
+      return this.writeTaskRow(task, {...bumped(row), values, status: mockPoiStatus(values as C.PoiTaskValues, row?.censusPull, row?.censusReview)});
+    }
     return this.writeTaskRow(task, {...bumped(row), values});
   }
 
@@ -225,15 +231,20 @@ export class MockApiClient implements ApiClient {
   async pullCensus(rowVersion: string | null): Promise<C.CensusPullResponse> {
     await tick();
     const row = this.requireVersion('Poi', rowVersion);
-    const saved = this.writeTaskRow('Poi', bumped(row));
-    const lists = CENSUS_LIST_KEYS.map(listKey => ({listKey, patientCount: 3, patients: patients(3), simulated: true}));
-    return {...saved, allListsFound: true, lists};
+    const {pull, lists} = mockCensusPull((row?.values ?? {}) as C.PoiTaskValues);
+    const saved = this.writeTaskRow('Poi', {...bumped(row), censusPull: pull, censusReview: undefined, status: TASK_IN_PROGRESS});
+    return {...saved, allListsFound: pull.allListsFound, failedListKey: pull.failedListKey, lists};
   }
 
-  async reviewCensus(_answer: C.CensusReviewAnswer, rowVersion: string | null): Promise<C.TaskSaved> {
+  async reviewCensus(answer: C.CensusReviewAnswer, rowVersion: string | null): Promise<C.TaskSaved> {
     await tick();
     const row = this.requireVersion('Poi', rowVersion);
-    return this.writeTaskRow('Poi', bumped(row));
+    const values = (row?.values ?? {}) as C.PoiTaskValues;
+    if (!row?.censusPull?.allListsFound) {
+      throw new HttpError(HTTP_STATUS.conflict, '/onboarding/tasks/poi/census-review');
+    }
+    const censusReview: MockCensusReview = {answer, reviewedOn: new Date().toISOString(), valuesKey: row.censusPull.valuesKey};
+    return this.writeTaskRow('Poi', {...bumped(row), censusReview, status: mockPoiStatus(values, row.censusPull, censusReview)});
   }
 
   async completeOnboardingTask(task: C.ActionCompletedTaskKey): Promise<C.TaskSaved> {
@@ -424,6 +435,32 @@ export class MockApiClient implements ApiClient {
 
   async queryPatientLists(): Promise<C.CensusListResult[]> {
     return Promise.all(CENSUS_LIST_KEYS.map(key => this.queryPatientList(key)));
+  }
+
+  async getPatientListPage(
+    key: C.CensusListKey,
+    {page, pageSize, search, sortBy = 'Id', descending = false}: C.CensusPatientQuery
+  ): Promise<C.Paged<C.CensusPatient>> {
+    await tick();
+    const term = (search ?? '').toLowerCase();
+    const field = {Id: 'id', LastName: 'lastName', FirstName: 'firstName'}[sortBy] as 'id' | 'lastName' | 'firstName';
+    const values = (this.readTaskRows().Poi?.values ?? {}) as C.PoiTaskValues;
+    const matching = patients(mockListPatientCount(values, key))
+      .filter(patient => `${patient.id} ${patient.lastName} ${patient.firstName}`.toLowerCase().includes(term))
+      .sort((a, b) => (a[field] ?? '').localeCompare(b[field] ?? '', undefined, {numeric: true}) * (descending ? -1 : 1));
+    return {items: matching.slice((page - 1) * pageSize, page * pageSize), page, pageSize, totalCount: matching.length};
+  }
+
+  async exportPatientList(key: C.CensusListKey): Promise<Blob> {
+    await tick();
+    const values = (this.readTaskRows().Poi?.values ?? {}) as C.PoiTaskValues;
+    const rows = patients(mockListPatientCount(values, key)).map(patient => `${patient.id},${patient.lastName},${patient.firstName}`);
+    return new Blob([['FHIR Patient ID,Last name,First name', ...rows].join('\n')], {type: 'text/csv'});
+  }
+
+  async exportAllPatientLists(): Promise<Blob> {
+    await tick();
+    throw new Error('The zip of all lists is built by the BFF. Switch the harness to live mode to download it.');
   }
 
   async listSftpFiles(): Promise<C.SftpFile[]> {
@@ -859,7 +896,12 @@ function ids(count: number): string[] {
 }
 
 function patients(count: number): C.CensusPatient[] {
-  return ids(count).map((id, i) => ({id, name: `Simulated Patient ${i + 1}`}));
+  return ids(count).map((id, i) => ({
+    id,
+    name: `Patient, Simulated ${i + 1}`,
+    lastName: 'Patient',
+    firstName: `Simulated ${i + 1}`
+  }));
 }
 
 // The next version of a task row: evidence actions change the row, so they move the version too.
@@ -874,6 +916,13 @@ function mockRowVersion(version: number): string {
 
 function mockTaskStates(rows: MockTaskRows): C.OnboardingTaskState[] {
   return ONBOARDING_TASK_KEYS.map(key => ({key, status: rows[key]?.status ?? 'Ready'}));
+}
+
+function mockEvidence(task: C.OnboardingTaskKey, row: MockTaskRow | undefined): C.TaskEvidence {
+  if (task === SERVER_TASK) {
+    return mockServerEvidence((row?.values ?? {}) as C.ServerTaskValues, row?.connectionTest);
+  }
+  return task === 'Poi' ? mockPoiEvidence((row?.values ?? {}) as C.PoiTaskValues, row?.censusPull, row?.censusReview) : {};
 }
 
 function tick(): Promise<void> {

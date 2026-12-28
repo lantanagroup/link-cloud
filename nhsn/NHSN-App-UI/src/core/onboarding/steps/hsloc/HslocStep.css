@@ -1,48 +1,10 @@
 .nhsn-link__hsloc {
   position: relative;
-  box-sizing: border-box;
-  height: 100%;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  background: var(--nhsn-surface-2);
-  font-family: var(--nhsn-font);
-  color: var(--nhsn-ink);
-}
-
-.nhsn-link__hsloc-page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-8);
-  box-sizing: border-box;
-  max-width: var(--nhsn-task-page-max);
-  min-height: 100%;
-  margin: 0 auto;
-  padding: var(--nhsn-task-gutter);
-}
-
-.nhsn-link__hsloc-main {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 28px;
-  font: 400 var(--fs-md) / var(--lh-md) var(--nhsn-font);
-}
-
-.nhsn-link__hsloc-add {
-  margin-top: var(--s-4);
 }
 
 .nhsn-link__hsloc-reference-count {
   margin: var(--s-4) 0;
   color: var(--nhsn-ink-2);
-}
-
-.nhsn-link .nhsn-link__hsloc-remove .nhsn-link__ds-icon-button:not(:disabled) {
-  color: var(--nhsn-danger);
-}
-
-.nhsn-link .nhsn-link__hsloc .nhsn-link__ds-section-heading-row .nhsn-link__ds-tooltip {
-  margin-inline-start: var(--s-1);
 }
 
 .nhsn-link .nhsn-link__hsloc .nhsn-link__ds-section-heading-row .nhsn-link__ds-tooltip .nhsn-link__ds-icon-button {
@@ -56,6 +18,26 @@
 .nhsn-link .nhsn-link__hsloc .nhsn-link__ds-section-heading-row .nhsn-link__ds-tooltip .nhsn-link__ds-icon-button svg {
   width: 18px;
   height: 18px;
+}
+
+.nhsn-link .nhsn-link__hsloc .nhsn-link__mapping-table .k-grid .k-table-td:last-child {
+  text-align: center;
+}
+
+.nhsn-link :is(.nhsn-link__hsloc .nhsn-link__mapping-table, .nhsn-link__hsloc-reference-table) .k-grid .k-grid-norecords,
+.nhsn-link :is(.nhsn-link__hsloc .nhsn-link__mapping-table, .nhsn-link__hsloc-reference-table) .k-grid .k-grid-norecords > td {
+  text-align: center;
+}
+
+.nhsn-link :is(.nhsn-link__hsloc .nhsn-link__mapping-table, .nhsn-link__hsloc-reference-table) .k-grid .k-grid-norecords-template {
+  width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  line-height: inherit;
+  text-align: center;
 }
 
 .nhsn-link .nhsn-link__hsloc-reference-search {

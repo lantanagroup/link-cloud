@@ -12,12 +12,12 @@ public interface IPatientsOfInterestService
     // Cerner. Serves the last TestSftpConnectionAsync's cached result — empty until one has run.
     Task<IReadOnlyList<SftpFile>> GetSftpFilesAsync(CancellationToken cancellationToken = default);
 
-    // Epic. Every patient on one list (one EHR read of that list), for downloads.
+    // Epic. Every patient on one list, for downloads, from the census snapshot.
     Task<CensusListResult> QueryPatientListAsync(string listKey, CancellationToken cancellationToken = default);
 
-    // Epic. One page of one list's patients (one EHR read of that list). Null when the key is unknown
-    // or the list is not configured.
-    Task<Paged<CensusPatient>?> GetPatientListPageAsync(string listKey, int page, int pageSize, CancellationToken cancellationToken = default);
+    // Epic. One page of one list's patients, filtered and sorted, from the census snapshot. Null when the
+    // key is unknown.
+    Task<Paged<CensusPatient>?> GetPatientListPageAsync(string listKey, CensusPatientQuery query, CancellationToken cancellationToken = default);
 
     // Epic. All six lists in one call, for the Census step's "Validate" preview.
     Task<IReadOnlyList<CensusListResult>> QueryPatientListsAsync(CancellationToken cancellationToken = default);

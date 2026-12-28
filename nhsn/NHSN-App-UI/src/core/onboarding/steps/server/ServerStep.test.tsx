@@ -208,8 +208,8 @@ describe('ServerStep', () => {
   });
 
   it.each([
-    [/^Max Concurrent Requests/, '-9', 'Enter a whole number from 1 to 100.'],
-    [/^Max Concurrent Requests/, '101', 'Enter a whole number from 1 to 100.'],
+    [/^Max Concurrent Requests/, '-9', 'Enter a whole number from 1 to 8.'],
+    [/^Max Concurrent Requests/, '9', 'Enter a whole number from 1 to 8.'],
     [/^Max Retries/, '-8', 'Enter a whole number from 0 to 10, or leave it blank.'],
     ['Days', '-5', 'Enter a whole number.'],
     ['Days', '60', 'The lag can be up to 60 days.'],
@@ -232,7 +232,7 @@ describe('ServerStep', () => {
     const user = userEvent.setup();
     const {unmount} = renderStep(READY);
     const bad: Array<[string | RegExp, string, string]> = [
-      [/^Max Concurrent Requests/, '-2', 'Enter a whole number from 1 to 100.'],
+      [/^Max Concurrent Requests/, '-2', 'Enter a whole number from 1 to 8.'],
       [/^Max Retries/, '-9', 'Enter a whole number from 0 to 10, or leave it blank.'],
       ['Days', '-5', 'Enter a whole number.'],
       ['Hours', '-7', 'Enter a whole number from 0 to 23.']

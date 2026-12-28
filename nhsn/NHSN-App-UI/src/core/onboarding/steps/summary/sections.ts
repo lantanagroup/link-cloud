@@ -11,7 +11,8 @@ import type {
   TaskEvidence
 } from '../../../api/contracts';
 import {TASK_KEY} from '../../../shared/appConstants';
-import {CENSUS_LIST_KEYS, CENSUS_REVIEW_VALID, IDENTITY_METHOD, timeZoneName} from '../../../shared/taskValues';
+import {CENSUS_LIST_KEYS} from '../../../shared/censusConstants';
+import {CENSUS_REVIEW_VALID, IDENTITY_METHOD, timeZoneName} from '../../../shared/taskValues';
 import type {Translate} from '../../../shared/types';
 import {isoDurationParts} from '../../tasks/rules';
 import type {TaskId} from '../../taskSteps';

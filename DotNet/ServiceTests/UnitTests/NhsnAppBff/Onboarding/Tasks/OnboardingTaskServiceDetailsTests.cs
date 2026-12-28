@@ -19,6 +19,7 @@ public class OnboardingTaskServiceDetailsTests
 {
     private const string DraftJson = """{"fhirServerBaseUrl":"https://draft"}""";
     private const string LinkJson = """{"timeZone":"America/New_York"}""";
+    private const string FacilityValuesJson = """{"timeZone":"America/New_York","vendor":"Epic"}""";
 
     private readonly DbContextOptions<NhsnAppDbContext> _options = new DbContextOptionsBuilder<NhsnAppDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString())
@@ -46,7 +47,7 @@ public class OnboardingTaskServiceDetailsTests
 
         response.Tasks.Select(t => t.Key).Should().Equal(OnboardingTaskKey.Facility, OnboardingTaskKey.Server);
         response.Tasks[0].Status.Should().Be(TaskDisplayStatus.Complete);
-        response.Tasks[0].Values!.Value.GetRawText().Should().Be(LinkJson);
+        response.Tasks[0].Values!.Value.GetRawText().Should().Be(FacilityValuesJson);
         response.Tasks[1].Status.Should().Be(TaskDisplayStatus.InProgress);
         response.Tasks[1].Values!.Value.GetRawText().Should().Be(DraftJson);
         _hsloc.Verify(h => h.ReadFromLinkAsync(It.IsAny<string>(), It.IsAny<OnboardingTaskWorkflow>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -127,6 +128,7 @@ public class OnboardingTaskServiceDetailsTests
             [_facility.Object, _server.Object, _hsloc.Object],
             Mock.Of<IFacilityAdministrationService>(),
             Mock.Of<IPatientListGateway>(),
+            Mock.Of<ICensusSnapshotService>(),
             Mock.Of<IReportGateway>(),
             Mock.Of<IFacilityProvisioningService>(),
             NullLogger<OnboardingTaskService>.Instance);
