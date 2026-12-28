@@ -612,6 +612,7 @@
     "changeEhr": "Change EHR system",
     "timeZone": {
       "label": "Select facility time zone",
+      "info": "Which patients NHSNLink reports on",
       "placeholder": "Select a time zone",
       "hint": "The facility time zone is used to schedule dQM reporting. It was detected from your device — select a different zone if it’s incorrect. Includes IANA time zones in the US and US territories.",
       "loadFailed": "Time zones couldn’t be loaded."
@@ -1047,26 +1048,17 @@
     "frequency": {
       "title": "Census Acquisition Frequency",
       "hint": "How often NHSNLink reads your lists. Between {{minMinutes}} minutes and {{maxHours}} hours.",
+      "current": "Currently every {{value}}.",
       "hours": "Hours",
       "minutes": "Minutes"
     },
     "review": {
-      "legend": "Are the census results valid?",
-      "hint": "Compare the patients with your EHR's production data. Can't check yourself? Download all results above and share them with someone who can.",
-      "yes": "Yes, results are valid",
-      "yesHint": "The patients match the EHR",
-      "no": "No, results don't match",
-      "noHint": "See possible reasons",
+      "hint": "Compare the patients with your EHR's production data, for example Clarity.",
       "unavailable": "Available once every list is located.",
-      "confirmed": "Census results confirmed valid.",
+      "confirmed": "Census results confirmed accurate.",
       "doneToast": "Census results confirmed valid.",
-      "mismatchTitle": "The results don't match your EHR",
-      "mismatchBody": "Fix the issue and validate again. Your other tasks aren't affected.",
-      "reasons": {
-        "serverUrl": "The FHIR Server URL is not configured correctly.",
-        "fetch": "An issue occurred while fetching the results."
-      },
-      "saveFailed": "NHSNLink couldn't save your answer. Try again."
+      "saveFailed": "NHSNLink couldn't save your answer. Try again.",
+      "acknowledge": "I acknowledge that the census results are accurate."
     },
     "footer": {
       "validate": "Validate the census",
@@ -1087,11 +1079,15 @@
         "discharge-24-to-48": "Discharge 24–48 h",
         "discharge-gt-48": "Discharge >48 h"
       },
-      "listLine_one": "FHIR List ID {{id}} · {{count}} patient",
-      "listLine_other": "FHIR List ID {{id}} · {{count}} patients",
-      "listLineNoCount": "FHIR List ID {{id}}",
+      "listLine_one": "FHIR List ID <id>{{id}}</id> · {{count}} patient",
+      "listLine_other": "FHIR List ID <id>{{id}}</id> · {{count}} patients",
+      "listLineNoCount": "FHIR List ID <id>{{id}}</id>",
       "pagesLabel": "Patients pages",
-      "columns": {"id": "FHIR Patient ID", "lastName": "Last name", "firstName": "First name"},
+      "columns": {
+        "id": "FHIR Patient ID",
+        "lastName": "Last name",
+        "firstName": "First name"
+      },
       "loading": "Loading patients…",
       "filter": "Filter patients in this list",
       "noMatch": "No patients match this filter.",
@@ -1101,7 +1097,8 @@
       "emptyList": "No patients in this list",
       "emptyListBody": "The list was located, but it has no patients right now.",
       "loadFailed": "NHSNLink couldn't load these patients",
-      "loadFailedBody": "The results may have expired. Validate the census again."
+      "loadFailedBody": "The results may have expired. Validate the census again.",
+      "filterPlaceholder": "Filter by ID or name"
     },
     "census": {
       "title": "Census results",
@@ -1124,7 +1121,8 @@
       "staleTitle": "Changed since last validation",
       "staleBody": "Validate again to read your lists with the latest IDs and frequency.",
       "hintMissing_one": "Complete {{count}} required item to validate.",
-      "hintMissing_other": "Complete {{count}} required items to validate."
+      "hintMissing_other": "Complete {{count}} required items to validate.",
+      "check": "Check them here, then say whether they're valid."
     },
     "errors": {
       "frequencyRequired": "Enter how often NHSNLink should read your lists.",

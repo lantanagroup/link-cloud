@@ -44,6 +44,7 @@ export function PatientTable({result, filtered, page, onPageChange, pagerLabels,
     return <Alert tone={ALERT_TONE.WARNING} title={t('poi.results.emptyList')} body={t('poi.results.emptyListBody')} />;
   }
   return (
+    <div className="nhsn-link__poi-patients">
     <DataTable
       columns={[
         {key: POI_RESULT_COLUMN.ID, label: t('poi.results.columns.id'), sortable: true},
@@ -57,5 +58,6 @@ export function PatientTable({result, filtered, page, onPageChange, pagerLabels,
       onSortChange={onSortChange}
       paging={{page, pageSize: POI_RESULTS_PAGE_SIZE, totalCount: result.data.totalCount, onPageChange, labels: pagerLabels}}
     />
+    </div>
   );
 }

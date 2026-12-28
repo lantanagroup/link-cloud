@@ -1,10 +1,10 @@
 import {useState} from 'react';
-import {useTranslation} from 'react-i18next';
+import {Trans, useTranslation} from 'react-i18next';
 import {useQueryClient} from '@tanstack/react-query';
 import {useApiClient} from '../../../api/ApiClientContext';
 import type {CensusListKey, CensusPatient, Paged} from '../../../api/contracts';
 import {Tabs, TextField, type DataTableSort} from '../../../fields';
-import {QUERY_KEYS} from '../../../shared/appConstants';
+import {BUTTON_SIZE, QUERY_KEYS, TEXT_FIELD_TYPE} from '../../../shared/appConstants';
 import {CENSUS_LIST_KEYS} from '../../../shared/censusConstants';
 import {usePagerLabels} from '../../../shared/usePagerLabels';
 import {useSearchPage} from '../../../shared/useServerPaging';
@@ -70,24 +70,33 @@ export function CensusResults({pulledOn, counts, listIds}: CensusResultsProps) {
   };
 
   return (
-    <Tabs ariaLabel={t('poi.results.tabsLabel')} tabs={tabs} activeTab={active} onTabChange={changeTab}>
+    <Tabs ariaLabel={t('poi.results.tabsLabel')} orientation="vertical" tabs={tabs} activeTab={active} onTabChange={changeTab}>
       <div className="nhsn-link__poi-results-panel">
-        <h3 className="nhsn-link__poi-results-heading">{t(`poi.lists.labels.${active}`)}</h3>
-        <p className="nhsn-link__task-hint">
-          {total === undefined
-            ? t('poi.results.listLineNoCount', {id: listIds[active] ?? ''})
-            : t('poi.results.listLine', {id: listIds[active] ?? '', count: total})}
-        </p>
-        <div className="nhsn-link__poi-results-tools">
+        <div className="nhsn-link__poi-results-head">
+          <div>
+            <h3 className="nhsn-link__poi-results-heading">{t(`poi.lists.labels.${active}`)}</h3>
+            <p className="nhsn-link__task-hint">
+              <Trans
+                t={t}
+                i18nKey={total === undefined ? 'poi.results.listLineNoCount' : 'poi.results.listLine'}
+                count={total}
+                values={{id: listIds[active] ?? ''}}
+                components={{id: <code className="nhsn-link__poi-code" />}}
+              />
+            </p>
+          </div>
+          <div className="nhsn-link__poi-results-tools">
           <TextField
             label={t('poi.results.filter')}
             hideLabel
-            placeholder={t('poi.results.filter')}
+            type={TEXT_FIELD_TYPE.SEARCH}
+            placeholder={t('poi.results.filterPlaceholder')}
             required={false}
             value={view.search}
             onChange={search => setView(current => ({...current, search, page: 1}))}
           />
-          <CensusDownloadButton listKey={active} />
+          <CensusDownloadButton listKey={active} size={BUTTON_SIZE.SM} />
+          </div>
         </div>
         <PatientTable
           result={result}

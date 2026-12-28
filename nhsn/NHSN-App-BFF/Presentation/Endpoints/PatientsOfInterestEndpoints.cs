@@ -130,9 +130,10 @@ public class PatientsOfInterestEndpoints : IApi
         group.MapGet("/lists/{listKey}/export", async (
                 string listKey,
                 ICensusExportService exports,
-                CancellationToken cancellationToken) =>
+                CancellationToken cancellationToken,
+                string? locale = null) =>
             {
-                var export = await exports.ExportListAsync(listKey.Sanitize(), cancellationToken);
+                var export = await exports.ExportListAsync(listKey.Sanitize(), locale?.Sanitize(), cancellationToken);
                 return export is null
                     ? Results.NotFound()
                     : Results.File(export.Content, export.ContentType, export.FileName);
@@ -145,14 +146,17 @@ public class PatientsOfInterestEndpoints : IApi
             .WithSummary("Download one Epic patient list as a CSV.")
             .WithDescription("Epic only. A CSV named census-{listKey}.csv with a row per patient on the list " +
                 "(FHIR patient ID, last name, first name), built from the snapshot the census pull " +
-                "keeps, so it causes no EHR read when a snapshot exists. 404 for an unknown list key; " +
+                "keeps, so it causes no EHR read when a snapshot exists. The optional locale query " +
+                "parameter (for example es) sets the language of the header row; English when it is " +
+                "left out or the BFF has no text for it. 404 for an unknown list key; " +
                 "424 when there is no snapshot and the EHR cannot read the lists.");
 
         group.MapGet("/lists/export", async (
                 ICensusExportService exports,
-                CancellationToken cancellationToken) =>
+                CancellationToken cancellationToken,
+                string? locale = null) =>
             {
-                var export = await exports.ExportAllAsync(cancellationToken);
+                var export = await exports.ExportAllAsync(locale?.Sanitize(), cancellationToken);
                 return Results.File(export.Content, export.ContentType, export.FileName);
             })
             .WithName("ExportPatientLists")
@@ -161,7 +165,8 @@ public class PatientsOfInterestEndpoints : IApi
             .ProducesProblem(StatusCodes.Status424FailedDependency)
             .WithSummary("Download all six Epic patient lists as a zip of CSVs.")
             .WithDescription("Epic only. A zip named census-results-all-lists.zip holding one census-{listKey}.csv " +
-                "per list, in slot order, built from the snapshot the census pull keeps. 424 when " +
+                "per list, in slot order, built from the snapshot the census pull keeps. The optional " +
+                "locale query parameter sets the language of each header row, as for one list. 424 when " +
                 "there is no snapshot and the EHR cannot read the lists.");
 
         group.MapPut("/sftp-credentials", async (

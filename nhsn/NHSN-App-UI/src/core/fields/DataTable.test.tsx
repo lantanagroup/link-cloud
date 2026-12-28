@@ -133,6 +133,18 @@ describe('DataTable sorting', () => {
     expect(onSortChange).toHaveBeenLastCalledWith({key: 'name', descending: true});
   });
 
+  it('gives a sortable header real aria attributes and no props React has to reject', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(
+      <DataTable columns={SORTABLE} rows={ROWS} getRowKey={getRowKey} emptyLabel="None." sort={{key: 'name', descending: false}} onSortChange={vi.fn()} />
+    );
+
+    const header = screen.getByRole('columnheader', {name: /Location/});
+    expect(header.getAttribute('aria-colindex')).toBe('1');
+    expect(errors.mock.calls.filter(([message]) => /React does not recognize|Unknown event handler|Invalid DOM property/.test(String(message)))).toEqual([]);
+    errors.mockRestore();
+  });
+
   it('keeps plain headers when no one listens for sorting', () => {
     render(<DataTable columns={SORTABLE} rows={ROWS} getRowKey={getRowKey} emptyLabel="None." />);
 

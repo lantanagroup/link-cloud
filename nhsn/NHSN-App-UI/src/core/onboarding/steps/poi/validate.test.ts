@@ -58,12 +58,16 @@ describe('validatePoi', () => {
     expect(isCheckComplete(validatePoi(withId('admit-gt-48', '  list-3  ')))).toBe(true);
   });
 
-  it.each(['has space', 'under_score', 'slash/id', 'a'.repeat(65)])('refuses %j as an id', id => {
+  it.each(['has space', 'under_score', 'slash/id'])('refuses %j as an id', id => {
     expect(validatePoi(withId('admit-gt-48', id)).errors).toEqual({[listIdPath('admit-gt-48')]: TASK_ERROR.invalidFhirId});
   });
 
-  it('refuses an id that is too long to keep', () => {
-    expect(validatePoi(withId('admit-gt-48', 'a'.repeat(MAX_TASK_TEXT_LENGTH + 1))).errors).toEqual({
+  it('accepts an id of exactly 64 characters', () => {
+    expect(isCheckComplete(validatePoi(withId('admit-gt-48', 'a'.repeat(64))))).toBe(true);
+  });
+
+  it.each([65, MAX_TASK_TEXT_LENGTH + 1])('says a %i character id is too long', length => {
+    expect(validatePoi(withId('admit-gt-48', 'a'.repeat(length))).errors).toEqual({
       [listIdPath('admit-gt-48')]: TASK_ERROR.tooLong
     });
   });

@@ -79,6 +79,7 @@ public static class FieldValidationRules
     // Caps on free text and row counts in an onboarding task save. They exist to bound what a single
     // auto-save can push into DraftJson and on to Link, not to describe any Link field's own limit.
     public const int MaxTaskTextLength = 256;
+    public const int MaxFhirIdLength = 64;
     public const int MaxCustomFhirPathLength = 2048;
     public const int MaxTaskRows = 2000;
 

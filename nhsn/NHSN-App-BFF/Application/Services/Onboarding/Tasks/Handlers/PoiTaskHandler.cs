@@ -52,12 +52,12 @@ public sealed class PoiTaskHandler : OnboardingTaskHandler<PoiTaskValues>
         foreach (var key in ListKeys)
         {
             var field = $"{NhsnAppConstants.Poi.PatientListIds}.{key}";
-            var id = validation.OptionalText(field, ids.GetValueOrDefault(key));
+            var id = validation.OptionalText(field, ids.GetValueOrDefault(key), FieldValidationRules.MaxFhirIdLength);
             if (id is null)
             {
                 validation.MarkMissing();
             }
-            else if (!FieldValidationRules.IsFhirId(id))
+            else if (id.Length <= FieldValidationRules.MaxFhirIdLength && !FieldValidationRules.IsFhirId(id))
             {
                 validation.AddError(field, OnboardingTaskErrorCodes.InvalidFhirId);
             }

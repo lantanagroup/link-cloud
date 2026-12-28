@@ -55,6 +55,9 @@ import type {
 } from './contracts';
 import {IF_MATCH_HEADER, PATIENTS_OF_INTEREST_ROUTE, TASK_ACTION_ROUTE} from '../shared/appConstants';
 
+/** The pull reads six lists from the EHR in one request, which can outlast the default timeout. */
+const CENSUS_PULL_TIMEOUT_MS = 3 * 60_000;
+
 interface PageResponse<T> {
   records: T[];
   metadata: {pageNumber: number; pageSize: number; totalCount: number};
@@ -135,7 +138,8 @@ export class BffApiClient implements ApiClient {
 
   async pullCensus(rowVersion: string | null): Promise<CensusPullResponse> {
     const {data} = await this.http.post<CensusPullResponse>('/onboarding/tasks/poi/census-pull', undefined, {
-      headers: ifMatch(rowVersion)
+      headers: ifMatch(rowVersion),
+      timeoutMs: CENSUS_PULL_TIMEOUT_MS
     });
     return data;
   }
@@ -289,13 +293,16 @@ export class BffApiClient implements ApiClient {
     return data;
   }
 
-  async exportPatientList(key: CensusListKey): Promise<Blob> {
-    const {data} = await this.http.get<Blob>(`${PATIENTS_OF_INTEREST_ROUTE}/lists/${encodeURIComponent(key)}/export`, BLOB_OPTIONS);
+  async exportPatientList(key: CensusListKey, language: string): Promise<Blob> {
+    const {data} = await this.http.get<Blob>(
+      `${PATIENTS_OF_INTEREST_ROUTE}/lists/${encodeURIComponent(key)}/export?locale=${encodeURIComponent(language)}`,
+      BLOB_OPTIONS
+    );
     return data;
   }
 
-  async exportAllPatientLists(): Promise<Blob> {
-    const {data} = await this.http.get<Blob>(`${PATIENTS_OF_INTEREST_ROUTE}/lists/export`, BLOB_OPTIONS);
+  async exportAllPatientLists(language: string): Promise<Blob> {
+    const {data} = await this.http.get<Blob>(`${PATIENTS_OF_INTEREST_ROUTE}/lists/export?locale=${encodeURIComponent(language)}`, BLOB_OPTIONS);
     return data;
   }
 

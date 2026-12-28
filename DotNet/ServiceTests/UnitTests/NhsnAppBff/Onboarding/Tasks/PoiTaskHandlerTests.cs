@@ -57,6 +57,17 @@ public class PoiTaskHandlerTests
             .WhoseValue.Should().Equal(OnboardingTaskErrorCodes.InvalidFhirId);
     }
 
+    [Theory]
+    [InlineData(64, OnboardingTaskErrorCodes.InvalidFhirId)]
+    [InlineData(65, OnboardingTaskErrorCodes.TooLong)]
+    public void Evaluate_IdAtOrPastTheLimit_ReportsOneCode(int length, string code)
+    {
+        var ids = Ids();
+        ids[PoiTaskHandler.ListKeys[0]] = new string('a', length - 1) + "_";
+
+        _handler.Evaluate(Json(Values(ids))).Errors[$"patientListIds.{PoiTaskHandler.ListKeys[0]}"].Should().Equal(code);
+    }
+
     [Fact]
     public void Evaluate_SameIdInTwoSlots_IsInvalidOnTheLaterSlot()
     {

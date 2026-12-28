@@ -2,7 +2,7 @@ import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../../api/ApiClientContext';
 import type {CensusListKey, EhrVendor, OnboardingTaskDetail, OnboardingTaskState} from '../../../api/contracts';
-import {Alert, Chip, GroupFrame, Link, PageHeader, Section, TextField} from '../../../fields';
+import {Alert, Chip, GroupFrame, Link, PageHeader, Section, TextField, Tooltip} from '../../../fields';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
 import {ALERT_TONE, CHIP_TONE, ICON_NAME, LINK_VARIANT, TASK_COMPLETE} from '../../../shared/appConstants';
@@ -29,7 +29,7 @@ import {
 } from './constants';
 import {poiErrorKey} from './errorMessage';
 import {CensusResults} from './CensusResults';
-import {CensusReview} from './CensusReview';
+import {CensusAcknowledgement} from './CensusAcknowledgement';
 import {CensusSection} from './CensusSection';
 import {FrequencyFields} from './FrequencyFields';
 import {initialPullOutcome, outcomeFromResponse, pullKey, type PullOutcome} from './censusPull';
@@ -219,10 +219,13 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
             <Alert tone={ALERT_TONE.DANGER} title={t(AUTOSAVE_STATUS_LABEL_KEYS[status])} />
           )}
 
-          <Section title={t('poi.lists.title', {ehr: vendor ?? ''})} description={t('poi.lists.description')}>
+          <Section
+            title={t('poi.lists.title', {ehr: vendor ?? ''})}
+            description={t('poi.lists.description')}
+            info={<Tooltip label={t('server.moreAbout', {field: t('poi.lists.title', {ehr: vendor ?? ''})})} text={t('poi.lists.info')} />}>
             <div className="nhsn-link__poi-groups">
               {POI_LIST_GROUPS.map(group => (
-                <GroupFrame key={group} id={`poi-${group}`} legend={t(`poi.lists.groups.${group}`)} required>
+                <GroupFrame key={group} id={`poi-${group}`} legend={t(`poi.lists.groups.${group}`)} required={false}>
                   <div className="nhsn-link__poi-fields">
                     {listKeysIn(group).map(key => (
                       <TextField
@@ -261,12 +264,15 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
               <CensusResults pulledOn={pull.pulledOn} counts={pull.counts} listIds={form.values.patientListIds ?? {}} />
             )}
             {pull && !pulling && (
-              <CensusReview
-                answer={review?.answer ?? null}
-                available={pullFound}
+              <CensusAcknowledgement
+                label={t('poi.review.acknowledge')}
+                hint={t('poi.review.hint')}
+                checked={review?.answer === CENSUS_ANSWER.VALID}
                 saving={reviewing}
                 failed={reviewFailed}
-                onAnswer={answer => void answerReview(answer)}
+                unavailableReason={pullFound ? undefined : t('poi.review.unavailable')}
+                confirmed={t('poi.review.confirmed')}
+                onChange={checked => void answerReview(checked ? CENSUS_ANSWER.VALID : CENSUS_ANSWER.DOES_NOT_MATCH)}
               />
             )}
           </CensusSection>

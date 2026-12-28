@@ -2,6 +2,7 @@
 // save, so a rule here that drifts only costs the user a slower error; keep both in step anyway.
 
 export const MAX_TASK_TEXT_LENGTH = 256;
+export const MAX_FHIR_ID_LENGTH = 64;
 export const MAX_CUSTOM_FHIR_PATH_LENGTH = 2048;
 export const MAX_URL_LENGTH = 2048;
 export const MAX_TASK_ROWS = 2000;

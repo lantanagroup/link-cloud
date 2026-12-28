@@ -122,10 +122,10 @@ export interface ApiClient {
   /** All six lists in one call. Preferred over calling queryPatientList six times. */
   queryPatientLists(): Promise<CensusListResult[]>;
   getPatientListPage(key: CensusListKey, query: CensusPatientQuery): Promise<Paged<CensusPatient>>;
-  /** One list as a CSV file. */
-  exportPatientList(key: CensusListKey): Promise<Blob>;
-  /** All six lists as one zip of CSV files. */
-  exportAllPatientLists(): Promise<Blob>;
+  /** One list as a CSV file, its header row in the language (the BFF's English when it has no text for it). */
+  exportPatientList(key: CensusListKey, language: string): Promise<Blob>;
+  /** All six lists as one zip of CSV files, header rows as above. */
+  exportAllPatientLists(language: string): Promise<Blob>;
   listSftpFiles(): Promise<SftpFile[]>;
   testSftpConnection(config: SftpConfig): Promise<ConnectionResult>;
   /** Write-only: forwarded to Data Acquisition, never persisted here, never read back. */
