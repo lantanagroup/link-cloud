@@ -56,7 +56,6 @@
   min-width: 0;
 }
 
-/* A short task page still ends with the footer at the bottom of the view. */
 .nhsn-link__task-layout-main > .nhsn-link__task-footer-host {
   margin-top: auto;
 }
