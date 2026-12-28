@@ -7,6 +7,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Domain.VendorProfiles;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link;
 using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 using LantanaGroup.Link.Sdk.Clients;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding;
 using LantanaGroup.Link.Shared.Application.Models.Requests;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Models.Terminology;
@@ -144,15 +145,22 @@ public sealed class ReferenceDataService : IReferenceDataService
     {
         var size = pageSize ?? PagingRequest.DefaultPageSize;
 
+        var named = _encounterCodeSettings.CodeSystemUrls.Keys
+            .FirstOrDefault(label => search?.StartsWith(label + " ", StringComparison.OrdinalIgnoreCase) == true);
+        var rest = named is null ? null : search![named.Length..].Trim();
+
         var systems = _encounterCodeSettings.CodeSystemUrls
             .Where(entry => !string.IsNullOrWhiteSpace(entry.Value))
             .Where(entry => system is null
                 || string.Equals(entry.Key, system, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(entry.Value, system, StringComparison.OrdinalIgnoreCase))
+            .Where(entry => named is null || entry.Key == named)
             .OrderBy(entry => entry.Key, StringComparer.Ordinal)
             .Select(entry => (
                 Url: entry.Value,
-                Search: search is not null && entry.Key.Contains(search, StringComparison.OrdinalIgnoreCase) ? null : search))
+                Search: rest is not null
+                    ? rest.Length >= FieldValidationRules.EncounterCodeSearchMinLength ? rest : null
+                    : search is not null && entry.Key.Contains(search, StringComparison.OrdinalIgnoreCase) ? null : search))
             .ToList();
 
         if (systems.Count == 0)
