@@ -116,7 +116,7 @@ public sealed class FacilityViewService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Facility view section failed. FacilityId={FacilityId} Section={Section}", page.FacilityId.Sanitize(), page.Section);
-            page.SectionError = "That section failed: " + ex.Message;
+            page.SectionError = "That section failed.";
         }
 
         return page;
@@ -230,7 +230,7 @@ public sealed class FacilityViewService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Report view failed. FacilityId={FacilityId}", page.FacilityId.Sanitize());
-            page.LoadError = "Report service call failed: " + ex.Message;
+            page.LoadError = "Report service call failed.";
         }
 
         return page;
@@ -584,7 +584,7 @@ public sealed class FacilityViewService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Report action failed. FacilityId={FacilityId}", id.Sanitize());
-            return Fail("Report service call failed: " + ex.Message);
+            return Fail("Report service call failed.");
         }
     }
 

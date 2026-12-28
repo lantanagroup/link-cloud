@@ -239,27 +239,13 @@ public sealed class ReportsController : Controller
     public async Task<IActionResult> Manifest(
         string? facilityId,
         string? reportId,
-        string? q,
-        string? sort,
-        string? dir,
-        string? typeQ,
-        string? cmpQ,
-        int page,
-        int pageSize,
-        int typePage,
-        int typeSize,
-        int cmpPage,
-        int cmpSize,
-        int cmpType,
-        string? stage,
-        string? stageMeasure,
-        int popPage,
-        string? tab,
+        [FromQuery] ManifestQueryParameters? parameters,
         CancellationToken cancellationToken)
     {
+        var p = parameters ?? new ManifestQueryParameters();
         var query = ReportManifestRules.Normalize(
-            q, sort, dir, typeQ, cmpQ, page, pageSize, typePage, typeSize, cmpPage, cmpSize, cmpType, "status",
-            stage, stageMeasure, popPage, tab);
+            p.Q, p.Sort, p.Dir, p.TypeQ, p.CmpQ, p.Page, p.PageSize, p.TypePage, p.TypeSize, p.CmpPage, p.CmpSize, p.CmpType, "status",
+            p.Stage, p.StageMeasure, p.PopPage, p.Tab);
         var returnUrl = ReturnUrlRules.FromQuery(Request);
         var route = new Dictionary<string, string>();
         if (!string.IsNullOrWhiteSpace(facilityId))
@@ -284,17 +270,19 @@ public sealed class ReportsController : Controller
 
     [HttpGet]
     public async Task<IActionResult> PatientGraph(
-        string? facilityId,
-        string? reportId,
-        string? patientId,
-        string? part,
-        string? type,
-        string? q,
-        string? id,
-        int page,
-        int pageSize,
+        [FromQuery] PatientGraphQueryParameters? parameters,
         CancellationToken cancellationToken)
     {
+        var p = parameters ?? new PatientGraphQueryParameters();
+        var facilityId = p.FacilityId;
+        var reportId = p.ReportId;
+        var patientId = p.PatientId;
+        var part = p.Part;
+        var type = p.Type;
+        var q = p.Q;
+        var id = p.Id;
+        var page = p.Page;
+        var pageSize = p.PageSize;
         var patient = (patientId ?? string.Empty).Sanitize().Trim();
         if (patient.Length is 0 or > 80)
             return Problem(detail: "A patient id is required.", statusCode: StatusCodes.Status400BadRequest);

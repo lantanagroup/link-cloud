@@ -124,7 +124,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Measure definition list failed");
-            page.LoadError = "MeasureEval service call failed: " + ex.Message;
+            page.LoadError = "MeasureEval service call failed.";
         }
 
         return page;
@@ -172,7 +172,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Measure definition load failed");
-            page.LoadError = "MeasureEval service call failed: " + ex.Message;
+            page.LoadError = "MeasureEval service call failed.";
         }
 
         return page;
@@ -199,7 +199,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Measure definition save failed");
-            return ConfigurationAction.Fail("MeasureEval service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("MeasureEval service call failed.");
         }
     }
 
@@ -235,13 +235,13 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Vendor list failed");
-            page.LoadError = "Tenant service call failed: " + ex.Message;
+            page.LoadError = "Tenant service call failed.";
         }
 
         return page;
     }
 
-    public async Task<ConfigurationAction> SaveVendorAsync(Guid? id, string? name, string? secret, bool clearSecret, CancellationToken cancellationToken)
+    public async Task<ConfigurationAction> SaveVendorAsync(Guid? id, string? name, string? signingKeyId, bool clearSigningKey, CancellationToken cancellationToken)
     {
         if (_tenant is null)
             return ConfigurationAction.Fail(TenantNotConfigured);
@@ -249,7 +249,7 @@ public sealed partial class ConfigurationService
         if (nameError is not null)
             return ConfigurationAction.Fail(nameError);
 
-        if (id is not null && string.IsNullOrWhiteSpace(secret) && !clearSecret)
+        if (id is not null && string.IsNullOrWhiteSpace(signingKeyId) && !clearSigningKey)
         {
             var existing = await _tenant.GetVendorAsync(id.Value, cancellationToken);
             if (!Ok(existing) || existing.Body is null)
@@ -259,14 +259,14 @@ public sealed partial class ConfigurationService
                     : Fail("Tenant", existing.StatusCode, existing.RawBody));
             }
 
-            secret = existing.Body.Authentication?.SigningKeySecretId;
+            signingKeyId = existing.Body.Authentication?.SigningKeySecretId;
         }
 
-        var secretError = ConfigurationRules.CheckSecret(secret, out var cleanSecret);
-        if (secretError is not null)
-            return ConfigurationAction.Fail(secretError);
+        var keyError = ConfigurationRules.CheckSecret(signingKeyId, out var cleanKeyId);
+        if (keyError is not null)
+            return ConfigurationAction.Fail(keyError);
 
-        var authentication = cleanSecret is null ? null : new VendorAuthenticationSettings { SigningKeySecretId = cleanSecret };
+        var authentication = cleanKeyId is null ? null : new VendorAuthenticationSettings { SigningKeySecretId = cleanKeyId };
         try
         {
             if (id is null)
@@ -285,7 +285,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Vendor save failed");
-            return ConfigurationAction.Fail("Tenant service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Tenant service call failed.");
         }
     }
 
@@ -306,7 +306,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Vendor delete failed");
-            return ConfigurationAction.Fail("Tenant service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Tenant service call failed.");
         }
     }
 
@@ -356,7 +356,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Vendor version list failed");
-            page.LoadError = "Tenant service call failed: " + ex.Message;
+            page.LoadError = "Tenant service call failed.";
         }
 
         return page;
@@ -390,7 +390,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Vendor version save failed");
-            return ConfigurationAction.Fail("Tenant service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Tenant service call failed.");
         }
     }
 
@@ -411,7 +411,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Vendor version delete failed");
-            return ConfigurationAction.Fail("Tenant service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Tenant service call failed.");
         }
     }
 
@@ -462,7 +462,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Validation configuration load failed");
-            page.LoadError = "Validation service call failed: " + ex.Message;
+            page.LoadError = "Validation service call failed.";
         }
 
         return page;
@@ -487,7 +487,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Validation initialize failed");
-            return ConfigurationAction.Fail("Validation service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Validation service call failed.");
         }
     }
 
@@ -548,7 +548,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Validation category load failed");
-            page.LoadError = "Validation service call failed: " + ex.Message;
+            page.LoadError = "Validation service call failed.";
         }
 
         return page;
@@ -575,7 +575,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Validation package upload failed");
-            return ConfigurationAction.Fail("Validation service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Validation service call failed.");
         }
     }
 
@@ -630,7 +630,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Validation package load failed");
-            page.LoadError = "Validation service call failed: " + ex.Message;
+            page.LoadError = "Validation service call failed.";
         }
 
         return page;
@@ -668,7 +668,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Validation dependency load failed");
-            page.LoadError = "Validation service call failed: " + ex.Message;
+            page.LoadError = "Validation service call failed.";
         }
 
         return page;
@@ -689,7 +689,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Validation category export failed");
-            return (null, "Validation service call failed: " + ex.Message);
+            return (null, "Validation service call failed.");
         }
     }
 
@@ -714,7 +714,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Validation category import failed");
-            return ConfigurationAction.Fail("Validation service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Validation service call failed.");
         }
     }
 
@@ -743,7 +743,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Validation category rule save failed");
-            return ConfigurationAction.Fail("Validation service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Validation service call failed.");
         }
     }
 
@@ -764,7 +764,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Validation category rule delete failed");
-            return ConfigurationAction.Fail("Validation service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Validation service call failed.");
         }
     }
 
@@ -816,7 +816,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Measure library lookup failed");
-            page.LibraryError = "MeasureEval service call failed: " + ex.Message;
+            page.LibraryError = "MeasureEval service call failed.";
         }
 
         if (!submitted || page.CqlError is not null)
@@ -843,7 +843,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Measure CQL load failed");
-            page.CqlError = "MeasureEval service call failed: " + ex.Message;
+            page.CqlError = "MeasureEval service call failed.";
         }
 
         return page;
@@ -927,7 +927,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Measure evaluation failed");
-            page.ResultError = "MeasureEval service call failed: " + ex.Message;
+            page.ResultError = "MeasureEval service call failed.";
         }
 
         return page;
@@ -960,7 +960,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Notification send failed");
-            return ConfigurationAction.Fail("Notification service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Notification service call failed.");
         }
     }
 
@@ -991,7 +991,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Validation category save failed");
-            return ConfigurationAction.Fail("Validation service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Validation service call failed.");
         }
     }
 
@@ -1025,7 +1025,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Query plan lookup failed");
-            page.LoadError = "Data acquisition service call failed: " + ex.Message;
+            page.LoadError = "Data acquisition service call failed.";
         }
 
         return page;
@@ -1054,7 +1054,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Terminology list failed");
-            page.ValueSetError = "Terminology service call failed: " + ex.Message;
+            page.ValueSetError = "Terminology service call failed.";
         }
 
         return page;
@@ -1124,7 +1124,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Terminology code search failed");
-            page.LoadError = "Terminology service call failed: " + ex.Message;
+            page.LoadError = "Terminology service call failed.";
         }
 
         return page;
@@ -1168,7 +1168,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "HSLOC list failed");
-            page.LoadError = "Normalization service call failed: " + ex.Message;
+            page.LoadError = "Normalization service call failed.";
         }
 
         return page;
@@ -1196,7 +1196,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "HSLOC replace failed");
-            return ConfigurationAction.Fail("Normalization service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Normalization service call failed.");
         }
     }
 
@@ -1220,7 +1220,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "HSLOC delete failed");
-            return ConfigurationAction.Fail("Normalization service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Normalization service call failed.");
         }
     }
 
@@ -1300,7 +1300,7 @@ public sealed partial class ConfigurationService
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 _logger.LogError(ex, "Normalization operation search failed");
-                page.LoadError = "Normalization service call failed: " + ex.Message;
+                page.LoadError = "Normalization service call failed.";
             }
         }
 
@@ -1362,7 +1362,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Notification search failed");
-            page.LoadError = "Notification service call failed: " + ex.Message;
+            page.LoadError = "Notification service call failed.";
         }
 
         return page;
@@ -1412,7 +1412,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Notification load failed");
-            page.LoadError = "Notification service call failed: " + ex.Message;
+            page.LoadError = "Notification service call failed.";
         }
 
         return page;
@@ -1498,7 +1498,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Notification configuration list failed");
-            page.LoadError = "Notification service call failed: " + ex.Message;
+            page.LoadError = "Notification service call failed.";
         }
 
         return page;
@@ -1563,7 +1563,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Notification configuration save failed");
-            return ConfigurationAction.Fail("Notification service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Notification service call failed.");
         }
     }
 
@@ -1585,7 +1585,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Notification configuration delete failed");
-            return ConfigurationAction.Fail("Notification service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Notification service call failed.");
         }
     }
 
@@ -1657,7 +1657,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Measure mapping search failed");
-            page.LoadError = "DMRP service call failed: " + ex.Message;
+            page.LoadError = "DMRP service call failed.";
         }
 
         return page;
@@ -1694,7 +1694,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Measure mapping save failed");
-            return ConfigurationAction.Fail("DMRP service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("DMRP service call failed.");
         }
     }
 
@@ -1717,7 +1717,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Measure mapping delete failed");
-            return ConfigurationAction.Fail("DMRP service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("DMRP service call failed.");
         }
     }
 
@@ -1815,7 +1815,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Validation category rule history failed");
-            page.RuleError = "Validation service call failed: " + ex.Message;
+            page.RuleError = "Validation service call failed.";
         }
     }
 

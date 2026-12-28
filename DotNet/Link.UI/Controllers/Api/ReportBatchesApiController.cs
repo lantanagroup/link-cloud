@@ -1,3 +1,4 @@
+using System.Runtime.Serialization;
 using Link.UI.Auth;
 using Link.UI.Services.ReportBatches;
 using Microsoft.AspNetCore.Authorization;
@@ -96,12 +97,16 @@ public sealed class ReportBatchesApiController(IServiceProvider services) : Cont
             detail: "The automation engine is not ready.");
 }
 
+[DataContract]
 public sealed class StartReportBatchRequest
 {
+    [DataMember]
     public string? EhrSystem { get; set; }
 
+    [DataMember]
     public List<Guid>? ScenarioIds { get; set; }
 
+    [DataMember]
     public int? MaxConcurrency { get; set; }
 }
 

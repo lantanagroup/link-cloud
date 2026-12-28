@@ -1,3 +1,4 @@
+using System.Runtime.Serialization;
 using Automation.UI.Services;
 using Automation.UI.Services.Persistence;
 using LantanaGroup.Link.Automation.Link.Helpers;
@@ -23,20 +24,34 @@ public sealed class CleanupPageViewModel
     public IReadOnlyList<CleanupReport> RecentReports { get; set; } = [];
 }
 
+[DataContract]
 public sealed class CleanupSettingsForm
 {
+    [DataMember]
     public bool Enabled { get; set; }
+    [DataMember]
     public bool QuiesceEnabled { get; set; }
+    [DataMember]
     public int QuiesceIntervalMinutes { get; set; } = 5;
+    [DataMember]
     public int QuiesceGraceMinutes { get; set; } = 2;
+    [DataMember]
     public int TeardownRetentionDays { get; set; } = 14;
+    [DataMember]
     public int AbortTtlDays { get; set; } = 14;
+    [DataMember]
     public int MaxFacilitiesPerPass { get; set; } = 25;
+    [DataMember]
     public bool DailyTeardownEnabled { get; set; }
+    [DataMember]
     public string DailyTeardownTimeUtc { get; set; } = "10:00";
+    [DataMember]
     public bool WeeklyHistoryPurgeEnabled { get; set; }
+    [DataMember]
     public DayOfWeek WeeklyHistoryPurgeDay { get; set; } = DayOfWeek.Sunday;
+    [DataMember]
     public string WeeklyHistoryPurgeTimeUtc { get; set; } = "10:00";
+    [DataMember]
     public int CatchUpWindowHours { get; set; } = 3;
 }
 

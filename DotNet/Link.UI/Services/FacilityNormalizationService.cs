@@ -65,7 +65,7 @@ public sealed class FacilityNormalizationService
         {
             _logger.LogError(ex, "Normalization load failed. FacilityId={FacilityId}", facilityId.Sanitize());
             page.Normalization.ReadFailed = true;
-            page.NormalizationError = "Normalization service call failed: " + ex.Message;
+            page.NormalizationError = "Normalization service call failed.";
         }
     }
 

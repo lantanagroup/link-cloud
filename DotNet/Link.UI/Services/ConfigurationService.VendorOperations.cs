@@ -140,7 +140,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Vendor operation save failed");
-            editor.FormError = "Normalization service call failed: " + ex.Message;
+            editor.FormError = "Normalization service call failed.";
             return page;
         }
 
@@ -233,7 +233,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Vendor extension import search failed");
-            page.VendorEditor.FormError = "Normalization service call failed: " + ex.Message;
+            page.VendorEditor.FormError = "Normalization service call failed.";
             return page;
         }
 
@@ -283,7 +283,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Vendor extension import failed");
-            return await ImportStoppedAsync(posted, created, "Normalization service call failed: " + ex.Message, cancellationToken);
+            return await ImportStoppedAsync(posted, created, "Normalization service call failed.", cancellationToken);
         }
 
         page.ActionMessage = created == 1
@@ -327,7 +327,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Vendor operation delete failed");
-            return ConfigurationAction.Fail("Normalization service call failed: " + ex.Message);
+            return ConfigurationAction.Fail("Normalization service call failed.");
         }
     }
 
@@ -413,7 +413,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Normalization resource list failed");
-            page.ResourceWarning = "Normalization service call failed: " + ex.Message;
+            page.ResourceWarning = "Normalization service call failed.";
         }
     }
 
@@ -477,7 +477,7 @@ public sealed partial class ConfigurationService
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Vendor operation lookup failed");
-            return (null, "Normalization service call failed: " + ex.Message);
+            return (null, "Normalization service call failed.");
         }
     }
 

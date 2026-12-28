@@ -96,6 +96,19 @@ public class ForwardedHeadersTrustTests
         act.Should().Throw<InvalidOperationException>().Which.Message.Should().Contain(expectedKey);
     }
 
+    [Fact]
+    public void AllowedHosts_restricts_forwarded_host_when_configured()
+    {
+        var trust = ForwardedHeadersTrust.From(Config(
+            ("ForwardedHeaders:AllowedHosts:0", "link-ui.example.org"),
+            ("ForwardedHeaders:AllowedHosts:1", "LINK-UI.EXAMPLE.ORG")));
+
+        trust.TrustAny.Should().BeTrue();
+        trust.AllowedHosts.Should().ContainSingle().Which.Should().Be("link-ui.example.org");
+
+        var options = Applied(trust);
+        options.AllowedHosts.Should().ContainSingle().Which.Should().Be("link-ui.example.org");
+    }
     private static ForwardedHeadersOptions Applied(ForwardedHeadersTrust trust)
     {
         var options = new ForwardedHeadersOptions();

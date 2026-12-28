@@ -1,0 +1,11 @@
+@{
+    ViewData["Title"] = "Page not found";
+}
+<div class="au-card card">
+    <div class="card-header">Page not found</div>
+    <div class="card-body">
+        <p class="mb-2">The page you requested could not be found.</p>
+        <p class="mb-3"><a asp-controller="Home" asp-action="Index" class="btn btn-sm btn-au-link">Return to home</a></p>
+        <partial name="_LabeledId" model="@(new LabeledId { Label = "Request ID", Value = Context.TraceIdentifier })" />
+    </div>
+</div>

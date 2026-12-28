@@ -6,13 +6,15 @@ using ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders;
 namespace Link.UI.Services;
 
 /// <summary>
-/// Which proxies may supply X-Forwarded-* headers.
-/// An empty configuration trusts every source. Any configured address or range replaces that.
+/// Which proxies may supply X-Forwarded-* headers, and optionally which X-Forwarded-Host values are allowed.
+/// An empty proxy configuration trusts every source so deployments behind an ingress without pinned proxy IPs
+/// continue to work, while logging a startup warning. Any configured address or range replaces that.
 /// </summary>
 public sealed class ForwardedHeadersTrust
 {
     public const string ProxiesKey = "ForwardedHeaders:KnownProxies";
     public const string NetworksKey = "ForwardedHeaders:KnownNetworks";
+    public const string AllowedHostsKey = "ForwardedHeaders:AllowedHosts";
 
     public const string TrustAnyWarning =
         "Forwarded headers are accepted from any source. Set ForwardedHeaders:KnownProxies and ForwardedHeaders:KnownNetworks to the ingress addresses.";
@@ -20,6 +22,7 @@ public sealed class ForwardedHeadersTrust
     public bool TrustAny { get; private init; }
     public IReadOnlyList<IPAddress> Proxies { get; private init; } = [];
     public IReadOnlyList<IPNetwork> Networks { get; private init; } = [];
+    public IReadOnlyList<string> AllowedHosts { get; private init; } = [];
 
     public static ForwardedHeadersTrust From(IConfiguration configuration)
     {
@@ -27,14 +30,25 @@ public sealed class ForwardedHeadersTrust
 
         var proxies = ReadEntries(configuration, ProxiesKey);
         var networks = ReadEntries(configuration, NetworksKey);
+        var allowedHosts = ReadEntries(configuration, AllowedHostsKey)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
         if (proxies.Count == 0 && networks.Count == 0)
-            return new ForwardedHeadersTrust { TrustAny = true };
+        {
+            return new ForwardedHeadersTrust
+            {
+                TrustAny = true,
+                AllowedHosts = allowedHosts
+            };
+        }
 
         return new ForwardedHeadersTrust
         {
             TrustAny = false,
             Proxies = proxies.Select(ParseProxy).ToArray(),
-            Networks = networks.Select(ParseNetwork).ToArray()
+            Networks = networks.Select(ParseNetwork).ToArray(),
+            AllowedHosts = allowedHosts
         };
     }
 
@@ -47,6 +61,14 @@ public sealed class ForwardedHeadersTrust
             | ForwardedHeaders.XForwardedHost;
         options.KnownIPNetworks.Clear();
         options.KnownProxies.Clear();
+
+        if (AllowedHosts.Count > 0)
+        {
+            options.AllowedHosts.Clear();
+            foreach (var host in AllowedHosts)
+                options.AllowedHosts.Add(host);
+        }
+
         if (TrustAny)
             return;
 

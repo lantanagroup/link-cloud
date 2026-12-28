@@ -160,7 +160,7 @@ public sealed class CleanupController : Controller
         {
             _logger.LogWarning(ex, "Failed to start leftover cleanup {RunKind}.",
                 kind.Replace("\r", string.Empty).Replace("\n", string.Empty).SanitizeForLog());
-            return Finish($"Could not start cleanup: {ex.Message}", started: false, error: true);
+            return Finish("Could not start cleanup. Check the application logs for details.", started: false, error: true);
         }
 
         var label = kind switch

@@ -219,7 +219,7 @@ public sealed class ReportsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Report list failed. FacilityId={FacilityId}", facilityId.Sanitize());
-            page.LoadError = "Report service call failed: " + ex.Message;
+            page.LoadError = "Report service call failed.";
         }
 
         return page;
@@ -302,7 +302,7 @@ public sealed class ReportsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Measure definition list failed");
-            page.MeasuresNote = "MeasureEval call failed: " + ex.Message + " Type the measure ids below.";
+            page.MeasuresNote = "MeasureEval call failed. Type the measure ids below.";
         }
 
         return page;
@@ -412,7 +412,7 @@ public sealed class ReportsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Ad-hoc report failed. FacilityId={FacilityId}", facilityId.Sanitize());
-            page.Error = "Tenant service call failed: " + ex.Message;
+            page.Error = "Tenant service call failed.";
             return page;
         }
     }
@@ -455,7 +455,7 @@ public sealed class ReportsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Report download failed");
-            return Fail("Submission service call failed: " + ex.Message);
+            return Fail("Submission service call failed.");
         }
     }
 
@@ -512,7 +512,7 @@ public sealed class ReportsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Validation CSV failed. ReportId={ReportId}", opened.Page.ReportId.Sanitize());
-            return Fail("Validation service call failed: " + ex.Message);
+            return Fail("Validation service call failed.");
         }
     }
 
@@ -607,7 +607,7 @@ public sealed class ReportsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Measure report failed. ReportId={ReportId}", page.ReportId.Sanitize());
-            page.LoadError = "Report service call failed: " + ex.Message;
+            page.LoadError = "Report service call failed.";
         }
 
         return page;
@@ -680,7 +680,7 @@ public sealed class ReportsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Validation summary failed. ReportId={ReportId}", page.ReportId.Sanitize());
-            page.SummaryError = "Validation service call failed: " + ex.Message;
+            page.SummaryError = "Validation service call failed.";
         }
     }
 
@@ -755,7 +755,7 @@ public sealed class ReportsService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Validation categories failed. ReportId={ReportId}", page.ReportId.Sanitize());
-            page.IssuesError = "Validation service call failed: " + ex.Message;
+            page.IssuesError = "Validation service call failed.";
         }
     }
 

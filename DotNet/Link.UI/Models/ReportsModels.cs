@@ -1,3 +1,4 @@
+using System.Runtime.Serialization;
 using Link.UI.Services;
 
 namespace Link.UI.Models;
@@ -102,16 +103,26 @@ public sealed class ReportsListModel
     public string? ScopeNote { get; set; }
 }
 
+[DataContract]
 public sealed class GenerateReportInput
 {
+    [DataMember]
     public string? FacilityId { get; set; }
+    [DataMember]
     public bool BypassSubmission { get; set; }
+    [DataMember]
     public string? Cadence { get; set; }
+    [DataMember]
     public string? StartDate { get; set; }
+    [DataMember]
     public string? EndDate { get; set; }
+    [DataMember]
     public List<string>? ReportTypes { get; set; }
+    [DataMember]
     public string? ReportTypesText { get; set; }
+    [DataMember]
     public string? PatientsMode { get; set; }
+    [DataMember]
     public string? Patients { get; set; }
 }
 

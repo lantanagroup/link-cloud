@@ -1,4 +1,5 @@
-﻿using Automation.UI.Models;
+using System.Runtime.Serialization;
+using Automation.UI.Models;
 using Automation.UI.Services.Persistence;
 using Automation.UI.Services;
 using Hl7.Fhir.Model;
@@ -107,6 +108,7 @@ public class ScenariosController : Controller
 
     private static readonly JsonSerializerOptions FhirJsonOptions = LantanaGroup.Link.Shared.Application.SerDes.LinkFhirSerializerOptions.ForFhirWithoutValidation();
     private const long LargeImportedBundleThresholdBytes = 5 * 1024 * 1024;
+    internal const long MaxImportedBundleUploadBytes = 100L * 1024 * 1024;
     [HttpGet("/Automation/Scenarios")]
     [HttpGet("/Automation/Scenarios/Index")]
     public async Task<IActionResult> Index(CancellationToken ct)
@@ -318,14 +320,16 @@ public class ScenariosController : Controller
     /// </summary>
     [HttpPost]
     [ValidateAntiForgeryToken]
-    [DisableRequestSizeLimit]
-    [RequestFormLimits(MultipartBodyLengthLimit = long.MaxValue)]
+    [RequestSizeLimit(MaxImportedBundleUploadBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxImportedBundleUploadBytes)]
     public async Task<IActionResult> UploadImportedBundle([FromForm] UploadImportedBundleRequest request, CancellationToken ct)
     {
         if (request.File == null || request.File.Length == 0)
             return BadRequest("Bundle file is required.");
+        if (request.File.Length > MaxImportedBundleUploadBytes)
+            return StatusCode(StatusCodes.Status413PayloadTooLarge, $"Bundle file exceeds the maximum allowed size of {MaxImportedBundleUploadBytes / (1024 * 1024)} MB.");
 
-        var sanitizedFileName = request.File.FileName.SanitizeAndRemove();
+        var sanitizedFileName = request.File.FileName.SanitizeAndRemove().SanitizeForLog();
 
         logger.LogInformation("Received imported bundle upload '{FileName}' ({LengthBytes} bytes).", sanitizedFileName, request.File.Length);
 
@@ -345,7 +349,7 @@ public class ScenariosController : Controller
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Failed to parse uploaded bundle '{FileName}' as FHIR JSON.", sanitizedFileName);
-            return BadRequest($"Bundle '{request.File.FileName}' could not be parsed as FHIR: {ex.Message}");
+            return BadRequest($"Bundle '{sanitizedFileName}' could not be parsed as FHIR.");
         }
 
         if (bundle?.Entry == null || bundle.Entry.Count == 0)
@@ -425,9 +429,9 @@ public class ScenariosController : Controller
 
         logger.LogInformation(
             "Stored imported bundle '{FileName}' for patient '{PatientId}' in ABS blob '{BlobName}' ({ByteCount} bytes).",
-            request.File.FileName,
-            patientResource.Id,
-            stored.BlobName,
+            sanitizedFileName,
+            patientResource.Id.SanitizeForLog(),
+            stored.BlobName.SanitizeForLog(),
             stored.ByteCount);
 
         return Json(new
@@ -471,7 +475,8 @@ public class ScenariosController : Controller
         }
         catch (Exception ex)
         {
-            return BadRequest($"Failed to parse uploaded bundle for replay: {ex.Message}");
+            logger.LogWarning(ex, "Failed to parse uploaded bundle {BundleId} for replay.", request.UploadedBundleId);
+            return BadRequest("Failed to parse uploaded bundle for replay.");
         }
 
         var resourcesToDelete = entries
@@ -482,7 +487,7 @@ public class ScenariosController : Controller
             .Cast<string>()
             .ToList();
 
-        var patientIdForLog = request.PatientId.Replace("\r", string.Empty).Replace("\n", string.Empty);
+        var patientIdForLog = request.PatientId.SanitizeForLog();
         var replayBundles = BuildReplayBundles(entries, patientId);
         var operationId = patientReplacementManager.Start(patientId, resourcesToDelete, replayBundles, ct);
 
@@ -579,7 +584,8 @@ public class ScenariosController : Controller
         }
         catch (Exception ex)
         {
-            return BadRequest($"Failed to load patient data: {ex.Message}");
+            logger.LogWarning(ex, "Failed to load patient data for classification.");
+            return BadRequest("Failed to load patient data.");
         }
 
         Bundle? bundle;
@@ -591,7 +597,8 @@ public class ScenariosController : Controller
         }
         catch (Exception ex)
         {
-            return BadRequest($"Failed to parse FHIR bundle: {ex.Message}");
+            logger.LogWarning(ex, "Failed to parse FHIR bundle for classification.");
+            return BadRequest("Failed to parse FHIR bundle.");
         }
 
         if (bundle?.Entry == null || bundle.Entry.Count == 0)
@@ -665,28 +672,41 @@ public class ScenariosController : Controller
         });
     }
 
+    [DataContract]
     public sealed class ClassifyImportedRequest
     {
+        [DataMember]
         public ImportedPatientSource Source { get; set; } = ImportedPatientSource.ExistingId;
+        [DataMember]
         public string? PatientId { get; set; }
+        [DataMember]
         public string? BundleJson { get; set; }
+        [DataMember]
         public Guid? UploadedBundleId { get; set; }
+        [DataMember]
         public List<ProfiledMeasureType> Measures { get; set; } = [];
     }
 
+    [DataContract]
     public sealed class UploadImportedBundleRequest
     {
+        [DataMember]
         public IFormFile? File { get; set; }
     }
 
+    [DataContract]
     public sealed class ReplacePatientOnFhirServerRequest
     {
+        [DataMember]
         public Guid UploadedBundleId { get; set; }
+        [DataMember]
         public string PatientId { get; set; } = string.Empty;
     }
 
+    [DataContract]
     public sealed class DiscardUploadedBundleRequest
     {
+        [DataMember]
         public Guid UploadedBundleId { get; set; }
     }
 
@@ -818,11 +838,11 @@ public class ScenariosController : Controller
         }
         catch (Exception ex)
         {
-            var sanitizedFileName = fileName.SanitizeAndRemove();
+            var sanitizedFileName = fileName.SanitizeAndRemove().SanitizeForLog();
             logger.LogWarning(
                 ex,
                 "Failed checking if uploaded patient '{PatientId}' from file '{FileName}' exists on FHIR server.",
-                patientId,
+                patientId.SanitizeForLog(),
                 sanitizedFileName);
 
             var warning =

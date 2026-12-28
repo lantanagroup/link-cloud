@@ -38,15 +38,17 @@ public sealed class TenantsController : Controller
     }
 
     public async Task<IActionResult> Index(
-        string? search,
-        bool includeDeleted,
-        string? scope,
-        string? sortBy,
-        string? sortOrder,
-        int page = 1,
-        int pageSize = 0,
+        [FromQuery] TenantListQueryParameters? parameters = null,
         CancellationToken cancellationToken = default)
     {
+        var p = parameters ?? new TenantListQueryParameters();
+        var search = p.Search;
+        var includeDeleted = p.IncludeDeleted;
+        var scope = p.Scope;
+        var sortBy = p.SortBy;
+        var sortOrder = p.SortOrder;
+        var page = p.Page;
+        var pageSize = p.PageSize;
         ViewData["Title"] = "Tenants";
         var automationOn = _features.Value.AutomationEnabled;
         var normalized = automationOn ? AutomationMarkRules.NormalizeScope(scope) : AutomationMarkRules.Real;
@@ -92,8 +94,8 @@ public sealed class TenantsController : Controller
                 _logger.LogWarning(
                     "Facility list failed with status {StatusCode}. RequestUrl={RequestUrl} TraceId={TraceId}",
                     response.StatusCode,
-                    response.RequestUrl,
-                    response.TraceId);
+                    response.RequestUrl.SanitizeForLog(),
+                    response.TraceId.SanitizeForLog());
                 return View(FacilityListError(search, includeDeleted, normalized, response.StatusCode, sort, order, size));
             }
 
@@ -133,7 +135,7 @@ public sealed class TenantsController : Controller
                 Scope = normalized,
                 IncludeDeleted = includeDeleted,
                 LoadedSuccessfully = false,
-                ErrorMessage = "Tenant service call failed: " + ex.Message,
+                ErrorMessage = "Tenant service call failed.",
                 PageSize = size,
                 SortBy = sort,
                 SortOrder = order
@@ -158,15 +160,17 @@ public sealed class TenantsController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Restore(
         string? id,
-        string? search,
-        bool includeDeleted,
-        string? scope,
-        string? sortBy,
-        string? sortOrder,
-        int page = 1,
-        int pageSize = 0,
+        TenantListQueryParameters? parameters = null,
         CancellationToken cancellationToken = default)
     {
+        var p = parameters ?? new TenantListQueryParameters();
+        var search = p.Search;
+        var includeDeleted = p.IncludeDeleted;
+        var scope = p.Scope;
+        var sortBy = p.SortBy;
+        var sortOrder = p.SortOrder;
+        var page = p.Page;
+        var pageSize = p.PageSize;
         var result = await _view.RestoreFacilityAsync(id, cancellationToken);
         if (result.Succeeded)
             TempData["Message"] = result.Message;
@@ -203,15 +207,17 @@ public sealed class TenantsController : Controller
     [HttpGet]
     public async Task<IActionResult> Facility(
         [FromRoute] string? id,
-        string? planType,
-        string? planEdit,
-        int? orgConfig,
-        string? operationId,
-        string? operationType,
-        string? sequenceType,
-        int? operationPage,
+        [FromQuery] FacilityDetailQueryParameters? parameters,
         CancellationToken cancellationToken)
     {
+        var p = parameters ?? new FacilityDetailQueryParameters();
+        var planType = p.PlanType;
+        var planEdit = p.PlanEdit;
+        var orgConfig = p.OrgConfig;
+        var operationId = p.OperationId;
+        var operationType = p.OperationType;
+        var sequenceType = p.SequenceType;
+        var operationPage = p.OperationPage;
         var page = await _hub.LoadEditAsync(
             id,
             planType.Sanitize(),

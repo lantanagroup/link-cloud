@@ -1,10 +1,13 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.Runtime.Serialization;
+using System.ComponentModel.DataAnnotations;
 
 namespace Automation.UI.Models;
 
+[DataContract]
 public sealed class IdRequest
 {
     [NotEmptyGuid]
+    [DataMember]
     public Guid Id { get; set; }
 }
 

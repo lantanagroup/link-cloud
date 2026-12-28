@@ -1,3 +1,4 @@
+using Link.UI.Models;
 using Automation.UI.Models;
 using Link.UI.Services;
 using Automation.UI.Services.Persistence;
@@ -30,15 +31,17 @@ public class FacilityTemplatesController : AutomationTemplateController
 
     [HttpGet]
     public async Task<IActionResult> Index(
-        int page = 1,
-        int pageSize = FacilityTemplateListRules.DefaultPageSize,
-        string? search = null,
-        string? vendor = null,
-        string? kind = null,
-        string sortBy = "name",
-        string sortDir = "asc",
+        [FromQuery] FacilityTemplatesQueryParameters? parameters = null,
         CancellationToken ct = default)
     {
+        var p = parameters ?? new FacilityTemplatesQueryParameters();
+        var page = p.Page;
+        var pageSize = p.PageSize;
+        var search = p.Search;
+        var vendor = p.Vendor;
+        var kind = p.Kind;
+        var sortBy = p.SortBy;
+        var sortDir = p.SortDir;
         page = Math.Max(1, page);
         if (!FacilityTemplateListRules.PageSizes.Contains(pageSize))
             pageSize = FacilityTemplateListRules.DefaultPageSize;

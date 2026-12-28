@@ -1,3 +1,4 @@
+using System.Runtime.Serialization;
 namespace Link.UI.Models;
 
 public sealed class ConfigurationAction
@@ -141,14 +142,22 @@ public sealed class ValidationListPage
     public IReadOnlyList<ConfigurationCategoryRow> Categories { get; set; } = Array.Empty<ConfigurationCategoryRow>();
 }
 
+[DataContract]
 public sealed class CategoryForm
 {
+    [DataMember]
     public string? Id { get; set; }
+    [DataMember]
     public string? Title { get; set; }
+    [DataMember]
     public string? Severity { get; set; }
+    [DataMember]
     public bool Acceptable { get; set; }
+    [DataMember]
     public bool Submit { get; set; } = true;
+    [DataMember]
     public bool Review { get; set; } = true;
+    [DataMember]
     public string? Guidance { get; set; }
 }
 
@@ -361,13 +370,20 @@ public sealed class NotificationRow
     public string CreatedOn { get; init; } = "";
 }
 
+[DataContract]
 public sealed class NotificationSendForm
 {
+    [DataMember]
     public string? NotificationType { get; set; }
+    [DataMember]
     public string? FacilityId { get; set; }
+    [DataMember]
     public string? Subject { get; set; }
+    [DataMember]
     public string? Body { get; set; }
+    [DataMember]
     public string? Recipients { get; set; }
+    [DataMember]
     public string? Bcc { get; set; }
 }
 
@@ -405,12 +421,18 @@ public sealed class NotificationConfigQuery
     public string? Edit { get; set; }
 }
 
+[DataContract]
 public sealed class NotificationConfigForm
 {
+    [DataMember]
     public string? Id { get; set; }
+    [DataMember]
     public string? FacilityId { get; set; }
+    [DataMember]
     public string? Emails { get; set; }
+    [DataMember]
     public bool EmailEnabled { get; set; } = true;
+    [DataMember]
     public string? ReturnFacility { get; set; }
 }
 
@@ -442,11 +464,16 @@ public sealed class MappingQuery
     public int? PageSize { get; set; }
 }
 
+[DataContract]
 public sealed class MappingForm
 {
+    [DataMember]
     public string? Id { get; set; }
+    [DataMember]
     public string? Measure { get; set; }
+    [DataMember]
     public string? Dqm { get; set; }
+    [DataMember]
     public string? Frequency { get; set; }
 }
 

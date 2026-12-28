@@ -189,7 +189,7 @@ public class TenantListPageTests
             null!,
             Options.Create(new LinkUiFeatureOptions { AutomationEnabled = automation }),
             NullLogger<TenantsController>.Instance);
-        var result = await controller.Index(search, includeDeleted, scope, sortBy, sortOrder, page, pageSize, CancellationToken.None);
+        var result = await controller.Index(new TenantListQueryParameters { Search = search, IncludeDeleted = includeDeleted, Scope = scope, SortBy = sortBy, SortOrder = sortOrder, Page = page, PageSize = pageSize }, CancellationToken.None);
         var view = Assert.IsType<ViewResult>(result);
         return Assert.IsType<TenantListViewModel>(view.Model);
     }

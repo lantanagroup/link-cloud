@@ -265,9 +265,9 @@ public static class ConfigurationRules
     }
 
     /// <summary>A blank secret name clears the association. A value must be a Key Vault secret name.</summary>
-    public static string? CheckSecret(string? secret, out string? value)
+    public static string? CheckSecret(string? signingKeyId, out string? value)
     {
-        value = string.IsNullOrWhiteSpace(secret) ? null : secret.Trim();
+        value = string.IsNullOrWhiteSpace(signingKeyId) ? null : signingKeyId.Trim();
         if (value is null)
             return null;
         if (!SecretPattern.IsMatch(value))

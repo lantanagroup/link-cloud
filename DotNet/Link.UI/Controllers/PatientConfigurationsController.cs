@@ -1,3 +1,4 @@
+using System.Runtime.Serialization;
 using Automation.UI.Models;
 using Automation.UI.Services;
 using Automation.UI.Services.Persistence;
@@ -173,11 +174,16 @@ public class PatientConfigurationsController : Controller
         return Json(ToPickerRow(item));
     }
 
+    [DataContract]
     public sealed class LookupCodeRequest
     {
+        [DataMember]
         public string? Kind { get; set; }
+        [DataMember]
         public string? Code { get; set; }
+        [DataMember]
         public string? System { get; set; }
+        [DataMember]
         public bool Save { get; set; } = true;
     }
 

@@ -205,6 +205,7 @@ var app = builder.Build();
 TestRailStartupReport.Log(app.Logger, app.Services.GetRequiredService<IOptions<TestRailOptions>>().Value);
 
 app.UseForwardedHeaders();
+app.UseLinkUiSecurityHeaders();
 if (forwardedTrust.TrustAny)
 {
     app.Logger.LogWarning(ForwardedHeadersTrust.TrustAnyWarning);
@@ -298,6 +299,7 @@ if (!app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 }
 
+app.UseLinkUiNotFoundPage();
 app.UseStaticFiles();
 app.UseWebSockets();
 app.UseRouting();
