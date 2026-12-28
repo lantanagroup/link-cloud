@@ -1,16 +1,16 @@
-import {useIsFetching, useQueryClient} from '@tanstack/react-query';
+import {useQueryClient} from '@tanstack/react-query';
 import {useMemo, useState} from 'react';
-import type {UIEvent} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../../api/ApiClientContext';
-import {Alert, Button, DataTable, Dialog, Select, TextField} from '../../../fields';
+import {Alert, Button, DataTable, Dialog, Pager, Select, TextField} from '../../../fields';
 import type {DataTableColumn, DataTableRow} from '../../../fields';
-import {ALERT_TONE, BUTTON_VARIANT, QUERY_KEYS, SELECT_SCROLL_END_THRESHOLD, TEXT_FIELD_TYPE} from '../../../shared/appConstants';
+import {ALERT_TONE, BUTTON_VARIANT, QUERY_KEYS, TEXT_FIELD_TYPE} from '../../../shared/appConstants';
 import {CODE_SEARCH, CODE_SYSTEM, systemLabel} from './encounter.constants';
 import {encounterTypeValue} from './mappings';
 import type {CodeSystemFilter} from './types';
 import {useDebounced} from '../../../shared/useDebounced';
-import {useLazySearchPages} from '../../../shared/useServerPaging';
+import {usePagerLabels} from '../../../shared/usePagerLabels';
+import {useSearchPage} from '../../../shared/useServerPaging';
 import './EncounterCodeDialog.css';
 
 export interface EncounterCodeDialogProps {
@@ -34,21 +34,23 @@ export function EncounterCodeDialog({open, onClose, usedTargets}: EncounterCodeD
   const api = useApiClient();
   const [searchText, setSearchText] = useState('');
   const [system, setSystem] = useState<CodeSystemFilter>(CODE_SYSTEM.ALL);
+  const [page, setPage] = useState<number>(CODE_SEARCH.FIRST_PAGE);
 
   const debouncedSearch = useDebounced(searchText.trim(), CODE_SEARCH.DEBOUNCE_MS);
   const search = debouncedSearch.length >= CODE_SEARCH.MIN_LENGTH ? debouncedSearch : '';
   const shortSearch = searchText.trim().length > 0 && searchText.trim().length < CODE_SEARCH.MIN_LENGTH;
 
   const systemFilter = system === CODE_SYSTEM.ALL ? undefined : system;
-  const query = useLazySearchPages(
+  const query = useSearchPage(
     [...REFERENCE_KEY, systemFilter ?? ''],
     request => api.getEncounterCodesPage({...request, system: systemFilter}),
     search,
-    CODE_SEARCH.REFERENCE_PAGE_SIZE
+    page,
+    CODE_SEARCH.REFERENCE_PAGE_SIZE,
+    open
   );
   const queryClient = useQueryClient();
-  const fetching = useIsFetching({queryKey: REFERENCE_KEY}) > 0;
-  const loadingMore = fetching && !query.isLoading;
+  const pagerLabels = usePagerLabels(t('onboarding:mapEncounterCodes.reference.pagesLabel'));
   const used = useMemo(() => new Set(usedTargets), [usedTargets]);
 
   const columns = useMemo<DataTableColumn[]>(
@@ -83,10 +85,11 @@ export function EncounterCodeDialog({open, onClose, usedTargets}: EncounterCodeD
     [t]
   );
 
-  const items = query.items;
+  const items = query.data?.items;
+  const totalCount = query.data?.totalCount ?? 0;
   const rows = useMemo<DataTableRow[]>(
     () =>
-      items.map(item => {
+      (items ?? []).map(item => {
         const bold = used.has(encounterTypeValue(item));
         const cell = (text: string) => (bold ? <strong>{text}</strong> : text);
         return {
@@ -104,11 +107,14 @@ export function EncounterCodeDialog({open, onClose, usedTargets}: EncounterCodeD
     [items, used, t]
   );
 
-  const onScroll = (event: UIEvent<HTMLDivElement>) => {
-    const {scrollTop, clientHeight, scrollHeight} = event.currentTarget;
-    if (scrollTop + clientHeight >= scrollHeight - SELECT_SCROLL_END_THRESHOLD) {
-      query.loadMore();
-    }
+  const changeSearch = (value: string) => {
+    setSearchText(value);
+    setPage(CODE_SEARCH.FIRST_PAGE);
+  };
+
+  const changeSystem = (value: CodeSystemFilter) => {
+    setSystem(value);
+    setPage(CODE_SEARCH.FIRST_PAGE);
   };
 
   let body;
@@ -135,14 +141,14 @@ export function EncounterCodeDialog({open, onClose, usedTargets}: EncounterCodeD
     body = (
       <>
         <p className="nhsn-link__enc-ref-count" role="status">
-          {t('onboarding:mapEncounterCodes.reference.resultCount', {shown: items.length})}
+          {t('onboarding:mapEncounterCodes.reference.resultCount', {total: totalCount})}
         </p>
         <div
+          key={page}
           className="nhsn-link__enc-ref-scroll"
           role="region"
           tabIndex={0}
           aria-label={t('onboarding:mapEncounterCodes.reference.listLabel')}
-          onScroll={onScroll}
         >
           <DataTable
             columns={columns}
@@ -150,18 +156,23 @@ export function EncounterCodeDialog({open, onClose, usedTargets}: EncounterCodeD
             getRowKey={row => String(row[ROW_KEY])}
             emptyLabel={t('onboarding:mapEncounterCodes.noResults', {search})}
           />
-          {loadingMore && (
-            <p className="nhsn-link__enc-ref-status" role="status">
-              {t('onboarding:mapEncounterCodes.reference.loadingMore')}
-            </p>
-          )}
         </div>
       </>
     );
   }
 
+  const pager =
+    !query.isError && totalCount > CODE_SEARCH.REFERENCE_PAGE_SIZE ? (
+      <Pager page={page} pageSize={CODE_SEARCH.REFERENCE_PAGE_SIZE} totalCount={totalCount} onPageChange={setPage} labels={pagerLabels} />
+    ) : undefined;
+
   return (
-    <Dialog open={open} title={t('onboarding:mapEncounterCodes.reference.title')} closeLabel={t('common:actions.close')} onClose={onClose}>
+    <Dialog
+      open={open}
+      title={t('onboarding:mapEncounterCodes.reference.title')}
+      closeLabel={t('common:actions.close')}
+      footer={pager}
+      onClose={onClose}>
       <div className="nhsn-link__enc-ref">
         <p className="nhsn-link__enc-ref-intro">{t('onboarding:mapEncounterCodes.reference.intro')}</p>
         <div className="nhsn-link__enc-ref-filters">
@@ -178,14 +189,14 @@ export function EncounterCodeDialog({open, onClose, usedTargets}: EncounterCodeD
             }
             required={false}
             value={searchText}
-            onChange={setSearchText}
+            onChange={changeSearch}
           />
           <Select<CodeSystemFilter>
             label={t('onboarding:mapEncounterCodes.reference.systemLabel')}
             options={systemOptions}
             value={system}
             required={false}
-            onChange={setSystem}
+            onChange={changeSystem}
           />
         </div>
         {body}
