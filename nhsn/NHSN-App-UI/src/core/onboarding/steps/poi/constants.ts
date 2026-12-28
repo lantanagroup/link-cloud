@@ -4,7 +4,7 @@ import {CENSUS_FREQUENCY_MINUTES_RANGE} from '../../tasks/rules';
 
 export const MINUTES_PER_HOUR = 60;
 
-export const POI_RESULTS_PAGE_SIZE = 10;
+export const POI_RESULTS_PAGE_SIZE = 8;
 
 export const POI_RESULT_COLUMN = {ID: 'id', LAST_NAME: 'lastName', FIRST_NAME: 'firstName'} as const;
 
@@ -22,7 +22,6 @@ export const CENSUS_ANSWER = {VALID: 'Valid', DOES_NOT_MATCH: 'DoesNotMatch'} as
 
 export const POI_DEPENDENTS = ['Mrn', 'Test', 'Status'] as const satisfies readonly OnboardingTaskKey[];
 
-export const POI_MISMATCH_REASONS = ['serverUrl', 'fetch'] as const;
 
 export const POI_TASK = 'Poi' as const;
 
@@ -51,6 +50,8 @@ export const FREQUENCY_LIMITS = {
   [FREQUENCY_PART.HOURS]: {min: 0, max: CENSUS_FREQUENCY_MINUTES_RANGE.max / MINUTES_PER_HOUR},
   [FREQUENCY_PART.MINUTES]: {min: 0, max: MINUTES_PER_HOUR - 1}
 } as const;
+
+export const MINUTES_STEP = 5;
 
 export const FREQUENCY_MESSAGE_VALUES = {
   minMinutes: CENSUS_FREQUENCY_MINUTES_RANGE.min,

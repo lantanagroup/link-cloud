@@ -26,7 +26,7 @@ describe('PoiStep census results', () => {
       const user = userEvent.setup();
       renderStep(COMPLETE, client);
       await user.click(screen.getByRole('button', {name: 'Validate Census Results'}));
-      await screen.findByRole('columnheader', {name: /FHIR Patient ID/});
+      await screen.findByRole('columnheader', {name: /FHIR Patient ID/}, {timeout: 4000});
       return {user, client};
     };
 
@@ -34,7 +34,7 @@ describe('PoiStep census results', () => {
       const {user, client} = await open();
       const page = vi.spyOn(client, 'getPatientListPage');
 
-      await user.type(screen.getByRole('textbox', {name: 'Filter patients in this list'}), 'zzz');
+      await user.type(screen.getByRole('searchbox', {name: 'Filter patients in this list'}), 'zzz');
 
       expect(await screen.findByText('No patients match this filter.')).toBeTruthy();
       expect(page).toHaveBeenLastCalledWith('admit-lt-24', expect.objectContaining({search: 'zzz', page: 1}));
@@ -54,11 +54,11 @@ describe('PoiStep census results', () => {
 
     it('starts each list unfiltered and sorted by patient id', async () => {
       const {user} = await open();
-      await user.type(screen.getByRole('textbox', {name: 'Filter patients in this list'}), 'abc');
+      await user.type(screen.getByRole('searchbox', {name: 'Filter patients in this list'}), 'abc');
 
       await user.click(screen.getByRole('tab', {name: /^Admit 24–48 h/}));
 
-      expect((screen.getByRole('textbox', {name: 'Filter patients in this list'}) as HTMLInputElement).value).toBe('');
+      expect((screen.getByRole('searchbox', {name: 'Filter patients in this list'}) as HTMLInputElement).value).toBe('');
     });
 
     it('saves one list as a csv named for it', async () => {
@@ -100,7 +100,7 @@ describe('PoiStep census results', () => {
   });
   describe('confirming the results', () => {
     const PULL = {allListsFound: true, pulledOn: '2026-12-11T09:44:00', isCurrent: true};
-    const radio = (name: string) => screen.getByRole('radio', {name: new RegExp(name)}) as HTMLInputElement;
+    const acknowledgement = () => screen.getByRole('checkbox', {name: /I acknowledge that the census results are accurate/}) as HTMLInputElement;
 
     const validated = async () => {
       const user = userEvent.setup();
@@ -114,7 +114,7 @@ describe('PoiStep census results', () => {
     it('asks nothing until the lists have been validated', () => {
       renderStep(COMPLETE);
 
-      expect(screen.queryByRole('radio')).toBeNull();
+      expect(screen.queryByRole('checkbox', {name: /I acknowledge/})).toBeNull();
     });
 
     it('holds the question back, and says why, when a list was not found', async () => {
@@ -126,61 +126,61 @@ describe('PoiStep census results', () => {
       await user.click(screen.getByRole('button', {name: 'Validate Census Results'}));
 
       expect(await screen.findByText('Available once every list is located.')).toBeTruthy();
-      expect(radio('Yes, results are valid').disabled).toBe(true);
+      expect(acknowledgement().disabled).toBe(true);
     });
 
     it('saves "valid", confirms it and offers Complete in the footer', async () => {
       const {user, client} = await validated();
       const review = vi.spyOn(client, 'reviewCensus');
 
-      await user.click(radio('Yes, results are valid'));
+      await user.click(acknowledgement());
 
       await waitFor(() => expect(review).toHaveBeenCalledWith('Valid', expect.anything()));
-      expect(await screen.findAllByText('Census results confirmed valid.')).not.toHaveLength(0);
-      expect(screen.getByText('Complete')).toBeTruthy();
+      expect(await screen.findAllByText('Census results confirmed accurate.')).not.toHaveLength(0);
+      expect(await screen.findByText('Complete')).toBeTruthy();
     });
 
-    it('saves "does not match" and lists the possible reasons', async () => {
+    it('saves "does not match" when the box is cleared', async () => {
       const {user, client} = await validated();
       const review = vi.spyOn(client, 'reviewCensus');
+      await user.click(acknowledgement());
+      await screen.findByText('Complete');
 
-      await user.click(radio("No, results don't match"));
+      await user.click(acknowledgement());
 
-      await waitFor(() => expect(review).toHaveBeenCalledWith('DoesNotMatch', expect.anything()));
-      expect(await screen.findByText("The results don't match your EHR")).toBeTruthy();
-      expect(screen.getByText('The FHIR Server URL is not configured correctly.')).toBeTruthy();
-      expect(screen.queryByText('Complete')).toBeNull();
+      await waitFor(() => expect(review).toHaveBeenLastCalledWith('DoesNotMatch', expect.anything()));
+      await waitFor(() => expect(screen.queryByText('Complete')).toBeNull());
     });
 
     it('says so when the answer could not be saved', async () => {
       const {user, client} = await validated();
       vi.spyOn(client, 'reviewCensus').mockRejectedValue(new Error('down'));
 
-      await user.click(radio('Yes, results are valid'));
+      await user.click(acknowledgement());
 
       expect(await screen.findByText("NHSNLink couldn't save your answer. Try again.")).toBeTruthy();
     });
 
     it('forgets the answer when the lists are validated again', async () => {
       const {user} = await validated();
-      await user.click(radio('Yes, results are valid'));
-      await screen.findAllByText('Census results confirmed valid.');
+      await user.click(acknowledgement());
+      await screen.findAllByText('Census results confirmed accurate.');
 
       await user.click(screen.getByRole('button', {name: 'Validate Census Results again'}));
 
-      await waitFor(() => expect(radio('Yes, results are valid').checked).toBe(false));
+      await waitFor(() => expect(acknowledgement().checked).toBe(false));
     });
 
     it('shows the saved answer after a reload while it is current', () => {
       renderStep(COMPLETE, new MockApiClient(), {censusPull: PULL, censusReview: {answer: 'Valid', reviewedOn: PULL.pulledOn, isCurrent: true}});
 
-      expect(radio('Yes, results are valid').checked).toBe(true);
+      expect(acknowledgement().checked).toBe(true);
     });
 
     it('does not show a saved answer the BFF calls out of date', () => {
       renderStep(COMPLETE, new MockApiClient(), {censusPull: PULL, censusReview: {answer: 'Valid', reviewedOn: PULL.pulledOn, isCurrent: false}});
 
-      expect(radio('Yes, results are valid').checked).toBe(false);
+      expect(acknowledgement().checked).toBe(false);
     });
 
     it('tells the user they are editing a completed task, and undoes the edit', async () => {

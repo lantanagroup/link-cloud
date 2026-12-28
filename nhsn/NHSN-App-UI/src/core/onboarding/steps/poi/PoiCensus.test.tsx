@@ -8,6 +8,8 @@ import {box, COMPLETE, FIRST_LABEL, pulled, renderPoi, useCleanPoiStorage} from 
 
 const renderStep = (values: PoiTaskValues = {}, client = new MockApiClient(), evidence: TaskEvidence = {}) => renderPoi(client, values, evidence);
 
+const listLine = (text: string) => screen.getByText((_, element) => element?.tagName === 'P' && element.textContent === text);
+
 const stub = vi.hoisted(() => ({navigate: vi.fn(), leaveGuard: vi.fn(), saveBlob: vi.fn()}));
 
 vi.mock('../../../shared/saveBlob', () => ({saveBlob: stub.saveBlob}));
@@ -39,8 +41,8 @@ describe('PoiStep census', () => {
 
       await validate(user);
 
-      expect(await screen.findByText(/^Read \d{1,2} \w{3}, \d{2}:\d{2}$/)).toBeTruthy();
-      expect(screen.getByText('138 patients across 6 of 6 lists.')).toBeTruthy();
+      expect(await screen.findByText(/^Read \d{1,2} \w{3}, \d{2}:\d{2} · /)).toBeTruthy();
+      expect(screen.getByText(/ · 138 patients across 6 of 6 lists\./)).toBeTruthy();
       expect(screen.getByRole('button', {name: 'Validate Census Results again'})).toBeTruthy();
     });
 
@@ -53,11 +55,11 @@ describe('PoiStep census', () => {
       expect(await screen.findByRole('tab', {name: 'Admit <24 h 23', selected: true})).toBeTruthy();
       expect(screen.getAllByRole('tab')).toHaveLength(CENSUS_LIST_KEYS.length);
       expect(screen.getByRole('heading', {name: FIRST_LABEL, level: 3})).toBeTruthy();
-      expect(screen.getByText('FHIR List ID LIST-1 · 23 patients')).toBeTruthy();
+      expect(listLine('FHIR List ID LIST-1 · 23 patients')).toBeTruthy();
       expect(await screen.findByRole('columnheader', {name: 'FHIR Patient ID'})).toBeTruthy();
       expect(screen.getByRole('columnheader', {name: 'Last name'})).toBeTruthy();
       expect(screen.getByRole('columnheader', {name: 'First name'})).toBeTruthy();
-      expect(screen.getAllByRole('row')).toHaveLength(1 + 10);
+      expect(screen.getAllByRole('row')).toHaveLength(1 + 8);
     });
 
     it('moves to the next page and to another list with its own id', async () => {
@@ -69,18 +71,18 @@ describe('PoiStep census', () => {
       await screen.findByRole('columnheader', {name: 'FHIR Patient ID'});
 
       await user.click(screen.getByRole('button', {name: 'Page 2'}));
-      await waitFor(() => expect(page).toHaveBeenCalledWith('admit-lt-24', expect.objectContaining({page: 2, pageSize: 10})));
+      await waitFor(() => expect(page).toHaveBeenCalledWith('admit-lt-24', expect.objectContaining({page: 2, pageSize: 8})));
 
       await user.click(screen.getByRole('tab', {name: /^Admit 24–48 h/}));
-      expect(await screen.findByText('FHIR List ID LIST-2 · 23 patients')).toBeTruthy();
-      expect(page).toHaveBeenLastCalledWith('admit-24-to-48', expect.objectContaining({page: 1, pageSize: 10}));
+      await waitFor(() => expect(listLine('FHIR List ID LIST-2 · 23 patients')).toBeTruthy());
+      expect(page).toHaveBeenLastCalledWith('admit-24-to-48', expect.objectContaining({page: 1, pageSize: 8}));
     });
 
     it('says so for a list with no patients, with no table', async () => {
       const user = userEvent.setup();
       const client = new MockApiClient();
       vi.spyOn(client, 'pullCensus').mockResolvedValue(pulled([0, 1, 1, 1, 1, 1]));
-      vi.spyOn(client, 'getPatientListPage').mockResolvedValue({items: [], page: 1, pageSize: 10, totalCount: 0});
+      vi.spyOn(client, 'getPatientListPage').mockResolvedValue({items: [], page: 1, pageSize: 8, totalCount: 0});
       renderStep(COMPLETE, client);
 
       await validate(user);
@@ -183,15 +185,15 @@ describe('PoiStep census', () => {
     it('shows an earlier pull the BFF still counts as current', () => {
       renderStep(COMPLETE, new MockApiClient(), {censusPull: {allListsFound: true, pulledOn: '2026-12-11T09:44:00', isCurrent: true}});
 
-      expect(screen.getByText('Read 11 Dec, 09:44')).toBeTruthy();
-      expect(screen.getByText('All 6 lists were located.')).toBeTruthy();
+      expect(screen.getByText(/^Read 11 Dec, 09:44 · /)).toBeTruthy();
+      expect(screen.getByText(/ · All 6 lists were located\./)).toBeTruthy();
     });
 
     it('shows an earlier pull the BFF calls out of date as changed since last validation', () => {
       renderStep(COMPLETE, new MockApiClient(), {censusPull: {allListsFound: true, pulledOn: '2026-12-11T09:44:00', isCurrent: false}});
 
       expect(screen.getByText('Changed since last validation')).toBeTruthy();
-      expect(screen.queryByText('All 6 lists were located.')).toBeNull();
+      expect(screen.queryByText(/All 6 lists were located\./)).toBeNull();
     });
   });
 });

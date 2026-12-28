@@ -3209,6 +3209,7 @@ a.nhsn-link__report-results-link {
 .nhsn-link__ds-text-field-search > .nhsn-link__ds-icon {
   position: absolute;
   left: 14px;
+  z-index: 1;
   color: var(--nhsn-muted);
   pointer-events: none;
 }
@@ -3310,6 +3311,7 @@ a.nhsn-link__report-results-link {
 }
 
 .nhsn-link .nhsn-link__ds-checkbox .nhsn-link__ds-checkbox-hint {
+  display: block;
   flex-basis: 100%;
   margin: 2px 0 0 34px;
   font: 400 var(--fs-sm) / var(--lh-sm) var(--nhsn-font);

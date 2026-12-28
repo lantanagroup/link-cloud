@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Alert, Button, Icon, Section} from '../../../fields';
-import {ALERT_TONE, BUTTON_VARIANT, FIELD_NOTE_ICON_SIZE, ICON_NAME} from '../../../shared/appConstants';
+import {ALERT_TONE, BUTTON_SIZE, BUTTON_VARIANT, FIELD_NOTE_ICON_SIZE, ICON_NAME} from '../../../shared/appConstants';
 import {CENSUS_LIST_KEYS} from '../../../shared/censusConstants';
 import {formatTimestamp} from '../../../shared/formatTimestamp';
 import {CensusDownloadButton} from './CensusDownloadButton';
@@ -25,16 +25,33 @@ export function CensusSection({outcome, current, running, canRun, blockedReason,
   const total = outcome ? totalPatients(outcome) : undefined;
   const empty = found ? emptyListKeys(outcome) : [];
   const listCount = CENSUS_LIST_KEYS.length;
+  const again = (
+    <Button
+      label={t('poi.census.again')}
+      variant={BUTTON_VARIANT.TERTIARY}
+      size={BUTTON_SIZE.SM}
+      iconLeft={ICON_NAME.REFRESH}
+      iconRight={null}
+      disabled={!canRun || running}
+      onClick={onRun}
+    />
+  );
+  const readLine =
+    found &&
+    [t('poi.census.read', {time: formatTimestamp(outcome.pulledOn, i18n.language)}), t(total === undefined ? 'poi.census.allLocated' : 'poi.census.counted', {count: total, lists: listCount})].join(' · ');
 
   return (
-    <Section title={t('poi.census.title')} description={t('poi.census.intro')} action={found ? <CensusDownloadButton /> : undefined}>
-      {found && (
-        <Alert
-          tone={ALERT_TONE.SUCCESS}
-          title={t('poi.census.read', {time: formatTimestamp(outcome.pulledOn, i18n.language)})}
-          body={t(total === undefined ? 'poi.census.allLocated' : 'poi.census.counted', {count: total, lists: listCount})}
-        />
-      )}
+    <Section
+      title={found ? t('poi.census.title') : t('poi.census.action')}
+      description={readLine ? `${readLine} ${t('poi.census.check')}` : t('poi.census.intro')}
+      action={
+        found ? (
+          <div className="nhsn-link__poi-census-actions">
+            {again}
+            <CensusDownloadButton />
+          </div>
+        ) : undefined
+      }>
       {empty.length > 0 && (
         <Alert
           tone={ALERT_TONE.WARNING}
@@ -63,14 +80,15 @@ export function CensusSection({outcome, current, running, canRun, blockedReason,
         </p>
       )}
       <div className="nhsn-link__task-action">
-        <Button
-          label={t(outcome ? 'poi.census.again' : 'poi.census.action')}
-          variant={found ? BUTTON_VARIANT.SECONDARY : BUTTON_VARIANT.PRIMARY}
-          iconLeft={found ? ICON_NAME.REFRESH : undefined}
-          iconRight={null}
-          disabled={!canRun || running}
-          onClick={onRun}
-        />
+        {!found && (
+          <Button
+            label={t(outcome ? 'poi.census.again' : 'poi.census.action')}
+            variant={BUTTON_VARIANT.PRIMARY}
+            iconRight={null}
+            disabled={!canRun || running}
+            onClick={onRun}
+          />
+        )}
         {blockedReason && !running && (
           <p className="nhsn-link__task-hint">
             <Icon name={ICON_NAME.INFO} size={FIELD_NOTE_ICON_SIZE} />

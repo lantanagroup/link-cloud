@@ -802,6 +802,7 @@
     },
     "timeZone": {
       "label": "Seleccione la zona horaria del centro",
+      "info": "Sobre qué pacientes informa NHSNLink",
       "placeholder": "Seleccione una zona horaria",
       "hint": "La zona horaria del centro se usa para programar los informes de dQM. Se detectó desde su dispositivo; seleccione otra zona si no es correcta. Incluye zonas horarias IANA de EE. UU. y sus territorios.",
       "loadFailed": "No se pudieron cargar las zonas horarias."
@@ -1095,26 +1096,17 @@
     "frequency": {
       "title": "Frecuencia de adquisición del censo",
       "hint": "Con qué frecuencia NHSNLink lee sus listas. Entre {{minMinutes}} minutos y {{maxHours}} horas.",
+      "current": "Actualmente cada {{value}}.",
       "hours": "Horas",
       "minutes": "Minutos"
     },
     "review": {
-      "legend": "¿Son válidos los resultados del censo?",
-      "hint": "Compare los pacientes con los datos de producción de su EHR. ¿No puede comprobarlo usted mismo? Descargue todos los resultados de arriba y compártalos con alguien que pueda hacerlo.",
-      "yes": "Sí, los resultados son válidos",
-      "yesHint": "Los pacientes coinciden con el EHR",
-      "no": "No, los resultados no coinciden",
-      "noHint": "Ver posibles motivos",
+      "hint": "Compare los pacientes con los datos de producción de su EHR, por ejemplo Clarity.",
       "unavailable": "Disponible cuando se localice cada lista.",
-      "confirmed": "Resultados del censo confirmados como válidos.",
+      "confirmed": "Resultados del censo confirmados como correctos.",
       "doneToast": "Resultados del censo confirmados como válidos.",
-      "mismatchTitle": "Los resultados no coinciden con su EHR",
-      "mismatchBody": "Corrija el problema y valide de nuevo. Sus otras tareas no se ven afectadas.",
-      "reasons": {
-        "serverUrl": "La URL del servidor FHIR no está configurada correctamente.",
-        "fetch": "Se produjo un problema al obtener los resultados."
-      },
-      "saveFailed": "NHSNLink no pudo guardar su respuesta. Inténtelo de nuevo."
+      "saveFailed": "NHSNLink no pudo guardar su respuesta. Inténtelo de nuevo.",
+      "acknowledge": "Confirmo que los resultados del censo son correctos."
     },
     "footer": {
       "validate": "Validar el censo",
@@ -1135,9 +1127,9 @@
         "discharge-24-to-48": "Alta 24–48 h",
         "discharge-gt-48": "Alta >48 h"
       },
-      "listLine_one": "ID de lista FHIR {{id}} · {{count}} paciente",
-      "listLine_other": "ID de lista FHIR {{id}} · {{count}} pacientes",
-      "listLineNoCount": "ID de lista FHIR {{id}}",
+      "listLine_one": "ID de lista FHIR <id>{{id}}</id> · {{count}} paciente",
+      "listLine_other": "ID de lista FHIR <id>{{id}}</id> · {{count}} pacientes",
+      "listLineNoCount": "ID de lista FHIR <id>{{id}}</id>",
       "pagesLabel": "Páginas de pacientes",
       "columns": {
         "id": "ID de paciente FHIR",
@@ -1153,7 +1145,8 @@
       "emptyList": "No hay pacientes en esta lista",
       "emptyListBody": "La lista se localizó, pero ahora mismo no tiene pacientes.",
       "loadFailed": "NHSNLink no pudo cargar estos pacientes",
-      "loadFailedBody": "Es posible que los resultados hayan caducado. Valide el censo de nuevo."
+      "loadFailedBody": "Es posible que los resultados hayan caducado. Valide el censo de nuevo.",
+      "filterPlaceholder": "Filtrar por ID o nombre"
     },
     "census": {
       "title": "Resultados del censo",
@@ -1176,7 +1169,8 @@
       "staleTitle": "Cambió desde la última validación",
       "staleBody": "Valide de nuevo para leer sus listas con los ID y la frecuencia más recientes.",
       "hintMissing_one": "Complete {{count}} elemento obligatorio para validar.",
-      "hintMissing_other": "Complete {{count}} elementos obligatorios para validar."
+      "hintMissing_other": "Complete {{count}} elementos obligatorios para validar.",
+      "check": "Revíselos aquí y luego indique si son válidos."
     },
     "errors": {
       "frequencyRequired": "Ingrese con qué frecuencia NHSNLink debe leer sus listas.",

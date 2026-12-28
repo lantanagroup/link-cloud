@@ -39,6 +39,12 @@ describe('PoiStep', () => {
     expect(screen.getByText('How often NHSNLink reads your lists. Between 5 minutes and 24 hours.')).toBeTruthy();
   });
 
+  it('says the current frequency in the hint once one is set', () => {
+    renderStep({acquisitionFrequency: 'PT1H30M'});
+
+    expect(screen.getByText(/Currently every 1 h 30 min\./)).toBeTruthy();
+  });
+
   it('shows the saved list ids in their own boxes', () => {
     renderStep(COMPLETE);
 

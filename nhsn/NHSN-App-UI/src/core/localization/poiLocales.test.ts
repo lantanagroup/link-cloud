@@ -56,7 +56,7 @@ describe('Poi step localization', () => {
   });
 
   describe.each(LOCALES)('rendering in %s', locale => {
-    const values = {ehr: 'Epic', minMinutes: 5, maxHours: 24, maxMinutes: 59, time: '25 Dec, 10:00', lists: 6, list: 'Admit', id: 'L1', count: 5};
+    const values = {ehr: 'Epic', minMinutes: 5, maxHours: 24, maxMinutes: 59, time: '25 Dec, 10:00', lists: 6, list: 'Admit', id: 'L1', count: 5, value: '1 h'};
 
     it.each(Object.keys(english))('fills in every placeholder of %s', key => {
       const instance = i18next.createInstance();
