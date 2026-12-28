@@ -1017,6 +1017,14 @@
       "label": "I have reviewed the facility reporting plan."
     }
   },
+  "hslocStep": {
+    "systemPlaceholder": "e.g. https://hospital.org/fhir/location-id",
+    "undone": "Changes undone. Everything is as it was.",
+    "saveFailed": "Couldn’t save your changes",
+    "footer": {
+      "complete": "Mappings complete. Task complete"
+    }
+  },
   "poi": {
     "previous": "Previous",
     "lists": {
@@ -1233,8 +1241,8 @@
       "searchHint": "Type at least {{min}} characters to search.",
       "systemLabel": "Code system",
       "systemAll": "All",
-      "resultCount": "Showing {{shown}} codes",
-      "loadingMore": "Loading more…",
+      "resultCount": "Codes found: {{total}}",
+      "pagesLabel": "CPT / SNOMED reference pages",
       "columns": {
         "system": "System",
         "code": "Code",
