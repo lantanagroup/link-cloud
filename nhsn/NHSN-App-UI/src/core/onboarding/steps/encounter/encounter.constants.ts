@@ -47,8 +47,6 @@ export const ENCOUNTER_DEPENDENTS = ['Test'] as const satisfies readonly Onboard
 
 export const ADD_SYSTEM_NOTE_ID = 'nhsn-link-encounter-add-system-note';
 
-export const ENCOUNTER_WORKSHEET_FILE = 'encounter_mappings.xlsx';
-
 /** Joins the reference code system and code in a row's `encounterType`. */
 export const TARGET_SEPARATOR = '|';
 
