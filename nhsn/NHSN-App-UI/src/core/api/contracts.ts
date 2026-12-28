@@ -466,6 +466,14 @@ export interface PageRequest {
   pageSize: number;
 }
 
+export type CensusPatientSort = 'Id' | 'LastName' | 'FirstName';
+
+export interface CensusPatientQuery extends PageRequest {
+  search?: string;
+  sortBy?: CensusPatientSort;
+  descending?: boolean;
+}
+
 export interface Paged<T> {
   items: T[];
   page: number;

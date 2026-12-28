@@ -428,10 +428,28 @@ export class MockApiClient implements ApiClient {
     return Promise.all(CENSUS_LIST_KEYS.map(key => this.queryPatientList(key)));
   }
 
-  async getPatientListPage(key: C.CensusListKey, {page, pageSize}: C.PageRequest): Promise<C.Paged<C.CensusPatient>> {
+  async getPatientListPage(
+    _key: C.CensusListKey,
+    {page, pageSize, search, sortBy = 'Id', descending = false}: C.CensusPatientQuery
+  ): Promise<C.Paged<C.CensusPatient>> {
     await tick();
-    const all = patients(MOCK_LIST_PATIENT_COUNT);
-    return {items: all.slice((page - 1) * pageSize, page * pageSize), page, pageSize, totalCount: all.length};
+    const term = (search ?? '').toLowerCase();
+    const field = {Id: 'id', LastName: 'lastName', FirstName: 'firstName'}[sortBy] as 'id' | 'lastName' | 'firstName';
+    const matching = patients(MOCK_LIST_PATIENT_COUNT)
+      .filter(patient => `${patient.id} ${patient.lastName} ${patient.firstName}`.toLowerCase().includes(term))
+      .sort((a, b) => (a[field] ?? '').localeCompare(b[field] ?? '', undefined, {numeric: true}) * (descending ? -1 : 1));
+    return {items: matching.slice((page - 1) * pageSize, page * pageSize), page, pageSize, totalCount: matching.length};
+  }
+
+  async exportPatientList(_key: C.CensusListKey): Promise<Blob> {
+    await tick();
+    const rows = patients(MOCK_LIST_PATIENT_COUNT).map(patient => `${patient.id},${patient.lastName},${patient.firstName}`);
+    return new Blob([['FHIR Patient ID,Last name,First name', ...rows].join('\n')], {type: 'text/csv'});
+  }
+
+  async exportAllPatientLists(): Promise<Blob> {
+    await tick();
+    throw new Error('The zip of all lists is built by the BFF. Switch the harness to live mode to download it.');
   }
 
   async listSftpFiles(): Promise<C.SftpFile[]> {

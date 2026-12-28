@@ -1,4 +1,4 @@
-import type {CensusListKey} from '../../../api/contracts';
+import type {CensusListKey, CensusPatientSort} from '../../../api/contracts';
 import {CENSUS_LIST_KEYS} from '../../../shared/censusConstants';
 import {CENSUS_FREQUENCY_MINUTES_RANGE} from '../../tasks/rules';
 
@@ -7,6 +7,16 @@ export const MINUTES_PER_HOUR = 60;
 export const POI_RESULTS_PAGE_SIZE = 10;
 
 export const POI_RESULT_COLUMN = {ID: 'id', LAST_NAME: 'lastName', FIRST_NAME: 'firstName'} as const;
+
+export const POI_SORT_BY: Record<(typeof POI_RESULT_COLUMN)[keyof typeof POI_RESULT_COLUMN], CensusPatientSort> = {
+  id: 'Id',
+  lastName: 'LastName',
+  firstName: 'FirstName'
+};
+
+export const POI_DEFAULT_SORT = {key: POI_RESULT_COLUMN.ID, descending: false};
+
+export const POI_EXPORT_FILE = {PREFIX: 'census-', EXTENSION: '.csv', ALL: 'census-results-all-lists.zip'} as const;
 
 export const POI_TASK = 'Poi' as const;
 

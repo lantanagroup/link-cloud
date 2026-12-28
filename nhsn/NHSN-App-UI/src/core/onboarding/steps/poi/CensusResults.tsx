@@ -3,12 +3,14 @@ import {useTranslation} from 'react-i18next';
 import {useQueryClient} from '@tanstack/react-query';
 import {useApiClient} from '../../../api/ApiClientContext';
 import type {CensusListKey, CensusPatient, Paged} from '../../../api/contracts';
-import {Alert, DataTable, Icon, Tabs, type DataTableRow} from '../../../fields';
-import {ALERT_TONE, FIELD_NOTE_ICON_SIZE, ICON_NAME, QUERY_KEYS} from '../../../shared/appConstants';
+import {Tabs, TextField, type DataTableSort} from '../../../fields';
+import {QUERY_KEYS} from '../../../shared/appConstants';
 import {CENSUS_LIST_KEYS} from '../../../shared/censusConstants';
 import {usePagerLabels} from '../../../shared/usePagerLabels';
 import {useSearchPage} from '../../../shared/useServerPaging';
-import {POI_RESULT_COLUMN, POI_RESULTS_PAGE_SIZE} from './constants';
+import {CensusDownloadButton} from './CensusDownloadButton';
+import {PatientTable} from './PatientTable';
+import {POI_DEFAULT_SORT, POI_RESULTS_PAGE_SIZE, POI_SORT_BY} from './constants';
 import type {PullOutcome} from './censusPull';
 
 export interface CensusResultsProps {
@@ -17,15 +19,20 @@ export interface CensusResultsProps {
   listIds: Partial<Record<CensusListKey, string>>;
 }
 
-const getRowKey = (row: DataTableRow) => String(row[POI_RESULT_COLUMN.ID]);
+interface ResultsView {
+  page: number;
+  search: string;
+  sort: DataTableSort;
+}
 
-const resultsKey = (pulledOn: string, listKey: CensusListKey) => [QUERY_KEYS.CENSUS_PATIENTS, pulledOn, listKey] as const;
+const FIRST_VIEW: ResultsView = {page: 1, search: '', sort: POI_DEFAULT_SORT};
 
-const toRow = ({id, lastName, firstName}: CensusPatient): DataTableRow => ({
-  [POI_RESULT_COLUMN.ID]: id,
-  [POI_RESULT_COLUMN.LAST_NAME]: lastName ?? '',
-  [POI_RESULT_COLUMN.FIRST_NAME]: firstName ?? ''
-});
+const listKeyPrefix = (pulledOn: string, listKey: CensusListKey) => [QUERY_KEYS.CENSUS_PATIENTS, pulledOn, listKey] as const;
+
+const resultsKey = (pulledOn: string, listKey: CensusListKey, sort: DataTableSort) =>
+  [...listKeyPrefix(pulledOn, listKey), sort.key, sort.descending] as const;
+
+const SEARCH_TERM_INDEX = resultsKey('', CENSUS_LIST_KEYS[0], POI_DEFAULT_SORT).length;
 
 /** The six located lists as tabs, each showing its patients one page at a time. */
 export function CensusResults({pulledOn, counts, listIds}: CensusResultsProps) {
@@ -33,20 +40,25 @@ export function CensusResults({pulledOn, counts, listIds}: CensusResultsProps) {
   const client = useApiClient();
   const queryClient = useQueryClient();
   const [active, setActive] = useState<CensusListKey>(CENSUS_LIST_KEYS[0]);
-  const [page, setPage] = useState(1);
+  const [view, setView] = useState<ResultsView>(FIRST_VIEW);
   const pagerLabels = usePagerLabels(t('poi.results.pagesLabel'));
   const result = useSearchPage(
-    resultsKey(pulledOn, active),
-    request => client.getPatientListPage(active, request),
-    '',
-    page,
+    resultsKey(pulledOn, active, view.sort),
+    request =>
+      client.getPatientListPage(active, {
+        ...request,
+        sortBy: POI_SORT_BY[view.sort.key as keyof typeof POI_SORT_BY],
+        descending: view.sort.descending
+      }),
+    view.search,
+    view.page,
     POI_RESULTS_PAGE_SIZE
   );
 
   const knownCount = (key: CensusListKey): number | undefined =>
     counts?.[key] ??
     queryClient
-      .getQueriesData<Paged<CensusPatient>>({queryKey: resultsKey(pulledOn, key)})
+      .getQueriesData<Paged<CensusPatient>>({queryKey: listKeyPrefix(pulledOn, key), predicate: query => query.queryKey[SEARCH_TERM_INDEX] === ''})
       .find(([, data]) => data)?.[1]?.totalCount;
 
   const total = knownCount(active);
@@ -54,43 +66,7 @@ export function CensusResults({pulledOn, counts, listIds}: CensusResultsProps) {
 
   const changeTab = (key: CensusListKey) => {
     setActive(key);
-    setPage(1);
-  };
-
-  const body = () => {
-    if (result.isError) {
-      return <Alert tone={ALERT_TONE.DANGER} title={t('poi.results.loadFailed')} body={t('poi.results.loadFailedBody')} />;
-    }
-    if (result.isPending) {
-      return (
-        <p className="nhsn-link__task-hint" role="status">
-          <span className="nhsn-link__ds-spin">
-            <Icon name={ICON_NAME.LOADER} size={FIELD_NOTE_ICON_SIZE} />
-          </span>
-          {t('poi.results.loading')}
-        </p>
-      );
-    }
-    if (result.data.totalCount === 0) {
-      return <Alert tone={ALERT_TONE.WARNING} title={t('poi.results.emptyList')} body={t('poi.results.emptyListBody')} />;
-    }
-    return (
-      <DataTable
-        columns={[
-          {key: POI_RESULT_COLUMN.ID, label: t('poi.results.columns.id')},
-          {key: POI_RESULT_COLUMN.LAST_NAME, label: t('poi.results.columns.lastName')},
-          {key: POI_RESULT_COLUMN.FIRST_NAME, label: t('poi.results.columns.firstName')}
-        ]}
-        rows={result.data.items.map(toRow)}
-        getRowKey={getRowKey}
-        emptyLabel={t('poi.results.emptyList')}
-        paging={
-          result.data.totalCount > POI_RESULTS_PAGE_SIZE
-            ? {page, pageSize: POI_RESULTS_PAGE_SIZE, totalCount: result.data.totalCount, onPageChange: setPage, labels: pagerLabels}
-            : undefined
-        }
-      />
-    );
+    setView(FIRST_VIEW);
   };
 
   return (
@@ -102,7 +78,26 @@ export function CensusResults({pulledOn, counts, listIds}: CensusResultsProps) {
             ? t('poi.results.listLineNoCount', {id: listIds[active] ?? ''})
             : t('poi.results.listLine', {id: listIds[active] ?? '', count: total})}
         </p>
-        {body()}
+        <div className="nhsn-link__poi-results-tools">
+          <TextField
+            label={t('poi.results.filter')}
+            hideLabel
+            placeholder={t('poi.results.filter')}
+            required={false}
+            value={view.search}
+            onChange={search => setView(current => ({...current, search, page: 1}))}
+          />
+          <CensusDownloadButton listKey={active} />
+        </div>
+        <PatientTable
+          result={result}
+          filtered={view.search.trim() !== ''}
+          page={view.page}
+          onPageChange={page => setView(current => ({...current, page}))}
+          pagerLabels={pagerLabels}
+          sort={view.sort}
+          onSortChange={sort => setView(current => ({...current, sort, page: 1}))}
+        />
       </div>
     </Tabs>
   );
