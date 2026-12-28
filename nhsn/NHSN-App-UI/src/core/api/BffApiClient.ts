@@ -458,9 +458,9 @@ export class BffApiClient implements ApiClient {
     return data;
   }
 
-  async getEncounterWorksheet(): Promise<Blob> {
-    const {data} = await this.http.get<Blob>('/worksheets/encounter-mappings', BLOB_OPTIONS);
-    return data;
+  // TODO(worksheets): serve GET /worksheets/encounter-mappings from here once the worksheet work is implemented.
+  getEncounterWorksheet(): Promise<never> {
+    return unavailable(UNAVAILABLE_ROUTE.ENCOUNTER_WORKSHEET);
   }
 
   getHslocWorksheet(): Promise<never> {
@@ -491,6 +491,7 @@ function ifMatch(rowVersion: string | null): Record<string, string> | undefined 
 
 const UNAVAILABLE_ROUTE = {
   MEASURES: 'GET /reference/measures',
+  ENCOUNTER_WORKSHEET: 'GET /worksheets/encounter-mappings',
   HSLOC_WORKSHEET: 'GET /worksheets/hsloc-mappings'
 } as const;
 
