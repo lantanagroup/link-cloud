@@ -97,7 +97,6 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
             values = evaluation.ValuesJson;
         }
 
-        // The vendor and name are the facility's: Tenant may hold neither, and a draft may be out of date.
         if (task == OnboardingTaskKey.Facility && values is { } stored &&
             await _store.FindFacilityAsync(facilityId, cancellationToken) is { } facility)
         {

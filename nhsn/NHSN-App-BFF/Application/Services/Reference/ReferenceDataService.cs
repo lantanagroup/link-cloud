@@ -7,6 +7,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Domain.VendorProfiles;
 using LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link;
 using LantanaGroup.Link.Nhsn.App.Bff.Settings;
 using LantanaGroup.Link.Sdk.Clients;
+using LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding;
 using LantanaGroup.Link.Shared.Application.Models.Requests;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Models.Terminology;
@@ -136,7 +137,9 @@ public sealed class ReferenceDataService : IReferenceDataService
     // Returns one page of encounter codes, optionally filtered by search text and code system.
     // Only configured code systems are queried, so `system` (a label such as "CPT", or the url) cannot
     // point Terminology at an arbitrary url; an unconfigured one matches nothing. A system whose own label
-    // matches the search is read without a text filter. When several systems match they are paged as one
+    // matches the search is read without a text filter. A search that starts with a system label and a
+    // space, such as "CPT 992", reads that system only and searches for the rest; a rest too short for
+    // Terminology leaves the system unfiltered. When several systems match they are paged as one
     // list: each is counted with a one-row call to find which systems fall inside the requested window,
     // then only those rows are fetched.
     public async Task<PagedConfigModel<EncounterCode>> GetEncounterCodePageAsync(
@@ -144,15 +147,22 @@ public sealed class ReferenceDataService : IReferenceDataService
     {
         var size = pageSize ?? PagingRequest.DefaultPageSize;
 
+        var named = _encounterCodeSettings.CodeSystemUrls.Keys
+            .FirstOrDefault(label => search?.StartsWith(label + " ", StringComparison.OrdinalIgnoreCase) == true);
+        var rest = named is null ? null : search![named.Length..].Trim();
+
         var systems = _encounterCodeSettings.CodeSystemUrls
             .Where(entry => !string.IsNullOrWhiteSpace(entry.Value))
             .Where(entry => system is null
                 || string.Equals(entry.Key, system, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(entry.Value, system, StringComparison.OrdinalIgnoreCase))
+            .Where(entry => named is null || entry.Key == named)
             .OrderBy(entry => entry.Key, StringComparer.Ordinal)
             .Select(entry => (
                 Url: entry.Value,
-                Search: search is not null && entry.Key.Contains(search, StringComparison.OrdinalIgnoreCase) ? null : search))
+                Search: rest is not null
+                    ? rest.Length >= FieldValidationRules.EncounterCodeSearchMinLength ? rest : null
+                    : search is not null && entry.Key.Contains(search, StringComparison.OrdinalIgnoreCase) ? null : search))
             .ToList();
 
         if (systems.Count == 0)
