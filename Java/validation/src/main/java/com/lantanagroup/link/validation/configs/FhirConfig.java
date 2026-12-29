@@ -45,6 +45,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class FhirConfig {
     private static final Logger logger = LoggerFactory.getLogger(FhirConfig.class);
 
+    // Raised from HAPI's default of 5000, as the legacy validator's chain is: the terminology set has 45k+ codes, and
+    // with several rubrics in use answers were pushed out before the next evaluation needed them.
+    static final int RUBRIC_CHAIN_CACHE_SIZE = 50_000;
+
     /**
      * Shared {@link FhirContext} whose REST clients retry transient failures (connection errors,
      * HTTP 429/5xx) so a brief terminology-service outage doesn't fail validation. 4xx responses
@@ -95,6 +99,7 @@ public class FhirConfig {
     public ValidationSupportChain validationSupportChain(FhirContext fhirContext, LinkConfig linkConfig,
             ArtifactService artifactService, ValidationCacheService validationCacheService) {
         ValidationSupportChain chain = new ValidationSupportChain(
+                ValidationSupportChain.CacheConfiguration.defaultValues().setCacheSize(RUBRIC_CHAIN_CACHE_SIZE),
                 new DefaultProfileValidationSupport(fhirContext),
                 new LazyArtifactValidationSupport(fhirContext, artifactService),
                 new SnapshotGeneratingValidationSupport(fhirContext)
@@ -202,6 +207,21 @@ public class FhirConfig {
                 }
                 runnable.run();
             }, "rubric-conformance-" + threadIndex.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        });
+    }
+
+    /**
+     * Threads the TERMINOLOGY and VALUESET checks look codes up on. Not shared with the conformance validation, whose
+     * entries can keep every thread of its pool busy for seconds.
+     */
+    @Bean(name = "terminologyLookupExecutor", destroyMethod = "shutdown")
+    public ExecutorService terminologyLookupExecutor(
+            @Value("${vaas.checks.terminology-parallelism:4}") int terminologyParallelism) {
+        AtomicInteger threadIndex = new AtomicInteger();
+        return Executors.newFixedThreadPool(Math.max(1, terminologyParallelism), runnable -> {
+            Thread thread = new Thread(runnable, "rubric-terminology-" + threadIndex.incrementAndGet());
             thread.setDaemon(true);
             return thread;
         });

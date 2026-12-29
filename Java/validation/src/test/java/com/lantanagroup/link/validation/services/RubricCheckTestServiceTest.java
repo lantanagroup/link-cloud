@@ -128,7 +128,8 @@ class RubricCheckTestServiceTest {
         registryRef.set(new CheckExecutorRegistry(List.of(fhirPath,
                 new CompletenessCheckExecutor(fhirPath), new PlausibilityCheckExecutor(fhirPath),
                 new CurrencyCheckExecutor(fhirPath),
-                new ValueSetCheckExecutor(FHIR_PATH, chain, objectMapper, registryProvider), custom)));
+                new ValueSetCheckExecutor(FHIR_PATH, chain, objectMapper, registryProvider,
+                        new com.lantanagroup.link.validation.services.execution.CodeLookupWarmer(chain, null, 1)), custom)));
         ScoreAggregator scoreAggregator = new ScoreAggregator(new FindingStatusResolver());
         envelopeAssembler = new ResultEnvelopeAssembler(objectMapper, scoreAggregator,
                 new ScoringPolicyResolver(policyConfig, objectMapper), policyConfig);

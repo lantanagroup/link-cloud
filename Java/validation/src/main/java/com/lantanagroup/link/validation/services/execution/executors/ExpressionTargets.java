@@ -4,7 +4,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /** Which resources a check's FHIRPath expression can select anything from. */
-final class ExpressionTargets {
+public final class ExpressionTargets {
 
     /**
      * Abstract types an expression may start with. FHIRPath matches a leading type name against the resource's type
@@ -16,7 +16,81 @@ final class ExpressionTargets {
     /** Operators and functions whose operands can each start from a different type. */
     private static final Pattern COMBINES_EXPRESSIONS = Pattern.compile("\\||\\b(?:union|combine|iif)\\s*\\(");
 
+    /** Functions that give nothing when they are called on nothing; {@code count()} or {@code exists()} do not. */
+    private static final Set<String> NOTHING_FROM_NOTHING = Set.of("where", "ofType", "as", "extension", "first",
+            "last", "tail", "skip", "take", "single", "resolve");
+
     private ExpressionTargets() {
+    }
+
+    /**
+     * The resource type a path starts with, when the path is certain to give no value at all on any other type;
+     * otherwise null. Stricter than {@link #onlyResourceType}: {@code Patient.name.count()} gives 0 on a Condition and
+     * {@code Patient.active or true} gives true, so neither qualifies. Only a plain chain of elements, indexes and the
+     * functions above does.
+     */
+    public static String typeSelectedFromExclusively(String path) {
+        String text = path.trim();
+        String type = leadingResourceType(text);
+        if (type == null || !text.startsWith(type)) {
+            return null;
+        }
+        int i = type.length();
+        while (i < text.length()) {
+            if (text.charAt(i) != '.') {
+                return null;
+            }
+            int start = ++i;
+            while (i < text.length() && (Character.isLetterOrDigit(text.charAt(i)) || text.charAt(i) == '_')) {
+                i++;
+            }
+            if (i == start) {
+                return null;
+            }
+            if (i < text.length() && text.charAt(i) == '(') {
+                if (!NOTHING_FROM_NOTHING.contains(text.substring(start, i))) {
+                    return null;
+                }
+                i = afterClosingParenthesis(text, i);
+                if (i < 0) {
+                    return null;
+                }
+            }
+            if (i < text.length() && text.charAt(i) == '[') {
+                int digits = ++i;
+                while (i < text.length() && Character.isDigit(text.charAt(i))) {
+                    i++;
+                }
+                if (i == digits || i >= text.length() || text.charAt(i) != ']') {
+                    return null;
+                }
+                i++;
+            }
+        }
+        return type;
+    }
+
+    /** The index after the parenthesis that closes the one at {@code open}, or -1; those inside quotes don't count. */
+    private static int afterClosingParenthesis(String text, int open) {
+        int depth = 0;
+        char quote = 0;
+        for (int i = open; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (quote != 0) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+            } else if (c == '\'' || c == '"' || c == '`') {
+                quote = c;
+            } else if (c == '(') {
+                depth++;
+            } else if (c == ')' && --depth == 0) {
+                return i + 1;
+            }
+        }
+        return -1;
     }
 
     /**

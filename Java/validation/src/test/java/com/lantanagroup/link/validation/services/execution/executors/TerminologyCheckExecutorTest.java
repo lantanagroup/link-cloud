@@ -33,7 +33,7 @@ class TerminologyCheckExecutorTest {
 
     private final ValidationSupportChain chain = mock(ValidationSupportChain.class);
     private final TerminologyCheckExecutor executor =
-            new TerminologyCheckExecutor(FHIR_CONTEXT, chain, new ObjectMapper());
+            new TerminologyCheckExecutor(FHIR_CONTEXT, chain, new ObjectMapper(), CodeLookupWarmerTest.sequential(chain));
 
     private static ExecutionContext contextWithCoding(String system, String code) {
         Observation obs = new Observation();

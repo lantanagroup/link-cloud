@@ -252,6 +252,8 @@ vaas:
     # JVM's common pool).
     conformance-parallelism: 4
     hapi-speedups: true
+    # Threads the TERMINOLOGY and VALUESET checks look codes up on
+    terminology-parallelism: 4
   bridge:
     enabled: false
     rubric-id: measure-report-submission-v1

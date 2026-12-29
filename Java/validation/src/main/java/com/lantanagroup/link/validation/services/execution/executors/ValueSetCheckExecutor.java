@@ -15,6 +15,9 @@ import com.lantanagroup.link.validation.models.ExecutionContext;
 import com.lantanagroup.link.validation.models.RawFinding;
 import com.lantanagroup.link.validation.services.execution.CheckExecutor;
 import com.lantanagroup.link.validation.services.execution.CheckExecutorRegistry;
+import com.lantanagroup.link.validation.services.execution.CheckParameters;
+import com.lantanagroup.link.validation.services.execution.CodeLookupWarmer;
+import com.lantanagroup.link.validation.services.execution.CodeLookupWarmer.CodeLookup;
 import com.lantanagroup.link.validation.services.execution.UnresolvedBindingClassifier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,7 +32,9 @@ import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -51,6 +56,11 @@ public class ValueSetCheckExecutor implements CheckExecutor {
     private final ObjectMapper objectMapper;
     // ObjectProvider breaks the cycle: registry <- executors (including this one) <- registry
     private final ObjectProvider<CheckExecutorRegistry> registryProvider;
+    private final CodeLookupWarmer codeLookupWarmer;
+
+    /** What the path selected from one resource. */
+    private record Selected(IBaseResource resource, List<String[]> codes) {
+    }
 
     private enum MatchMode { ANY, ALL }
 
@@ -93,6 +103,8 @@ public class ValueSetCheckExecutor implements CheckExecutor {
         int notEvaluated = 0;
         int skipped = 0;
         List<RawFinding> findings = new ArrayList<>();
+        List<Selected> selected = new ArrayList<>();
+        Set<CodeLookup> lookups = new LinkedHashSet<>();
         for (IBaseResource resource : targets) {
             List<IBase> nodes;
             try {
@@ -105,72 +117,82 @@ public class ValueSetCheckExecutor implements CheckExecutor {
                 log.debug("VALUESET check '{}': FHIRPath '{}' matched {} node(s) on {}",
                         check.getCheckLocalId(), path, nodes.size(), resource.fhirType());
             }
+            List<String[]> codes = new ArrayList<>();
             for (IBase node : nodes) {
                 for (String[] sc : extractCodes(node, fallbackSystem)) {
-                    String system = sc[0];
-                    String code = sc[1];
-                    String display = sc[2];
-                    if (code == null || code.isBlank()) continue;
-                    checked++;
-                    IValidationSupport.CodeValidationResult result;
-                    try {
-                        // Membership is a question about system and code; the display is not sent. Given a display,
-                        // $validate-code asks whether the code *and* the display are valid, and a terminology server
-                        // answers result=false for a member code whose display differs from its own (FHIR R4), which
-                        // this check would report as "not in value set". HAPI's own default is the same:
-                        // ConceptValidationOptions doesn't validate displays unless asked.
-                        result = validationSupportChain.validateCode(supportContext, options, system, code, null, valueSet);
-                    } catch (Exception e) {
-                        log.debug("VALUESET check '{}': validateCode threw for {}|{} in {} — skipping this code: {}",
-                                check.getCheckLocalId(), system, code, valueSet, e.getMessage());
-                        skipped++;
-                        continue;
-                    }
-                    if (result == null) {
-                        log.debug("VALUESET check '{}': no validation support could answer for code {}|{} against {} — SKIPPED (counts as pass)",
-                                check.getCheckLocalId(), system, code, valueSet);
-                        skipped++;
-                        continue;
-                    }
-                    if (result.isOk()) {
-                        log.debug("VALUESET check '{}': code {}|{} -> IS a member of {}",
-                                check.getCheckLocalId(), system, code, valueSet);
-                    } else if (UnresolvedBindingClassifier.isUnresolvable(result) && !validationSupportChain.isCodeSystemSupported(supportContext, system)) {
-                        // The value set (or the code system behind it) could not be resolved, so
-                        // membership was never actually tested (HAPI issue coding NOT_FOUND, or a
-                        // resolution-failure message). Emit a "not evaluated" finding (INCONCLUSIVE,
-                        // ignored by scoring) instead of a false membership error.
-                        notEvaluated++;
-                        log.debug("VALUESET check '{}': value set {} could not be resolved for code {}|{} -> NOT EVALUATED{}",
-                                check.getCheckLocalId(), valueSet, system, code,
-                                result.getMessage() != null ? " (" + result.getMessage() + ")" : "");
-                        findings.add(RawFinding.builder()
-                                .checkLocalId(check.getCheckLocalId())
-                                .dimension(check.getDimension())
-                                .severity(Severity.INFORMATION)
-                                .notEvaluated(true)
-                                .code("binding-not-evaluated")
-                                .message(String.format("Value set %s could not be resolved; membership of code '%s'%s was not evaluated",
-                                        valueSet, code, system != null ? " (" + system + ")" : ""))
-                                .location(FindingLocation.of(resource))
-                                .expression(path)
-                                .build());
-                    } else {
-                        notMember++;
-                        log.debug("VALUESET check '{}': code {}|{} -> NOT a member of {}{}",
-                                check.getCheckLocalId(), system, code, valueSet,
-                                result.getMessage() != null ? " (" + result.getMessage() + ")" : "");
-                        findings.add(RawFinding.builder()
-                                .checkLocalId(check.getCheckLocalId())
-                                .dimension(check.getDimension())
-                                .severity(severity)
-                                .code("valueset-membership-failed")
-                                .message(String.format("Code '%s'%s is not in value set %s",
-                                        code, system != null ? " (" + system + ")" : "", valueSet))
-                                .location(FindingLocation.of(resource))
-                                .expression(path)
-                                .build());
-                    }
+                    if (sc[1] == null || sc[1].isBlank()) continue;
+                    codes.add(sc);
+                    lookups.add(new CodeLookup(sc[0], sc[1], null, valueSet));
+                }
+            }
+            selected.add(new Selected(resource, codes));
+        }
+        CodeLookupWarmer.Failures failures = codeLookupWarmer.warm(lookups, options);
+        for (Selected selection : selected) {
+            IBaseResource resource = selection.resource();
+            for (String[] sc : selection.codes()) {
+                String system = sc[0];
+                String code = sc[1];
+                checked++;
+                IValidationSupport.CodeValidationResult result;
+                try {
+                    // Membership is a question about system and code; the display is not sent. Given a display,
+                    // $validate-code asks whether the code *and* the display are valid, and a terminology server
+                    // answers result=false for a member code whose display differs from its own (FHIR R4), which
+                    // this check would report as "not in value set". HAPI's own default is the same:
+                    // ConceptValidationOptions doesn't validate displays unless asked.
+                    failures.throwOnce(new CodeLookup(system, code, null, valueSet));
+                    result = validationSupportChain.validateCode(supportContext, options, system, code, null, valueSet);
+                } catch (Exception e) {
+                    log.debug("VALUESET check '{}': validateCode threw for {}|{} in {} — skipping this code: {}",
+                            check.getCheckLocalId(), system, code, valueSet, e.getMessage());
+                    skipped++;
+                    continue;
+                }
+                if (result == null) {
+                    log.debug("VALUESET check '{}': no validation support could answer for code {}|{} against {} — SKIPPED (counts as pass)",
+                            check.getCheckLocalId(), system, code, valueSet);
+                    skipped++;
+                    continue;
+                }
+                if (result.isOk()) {
+                    log.debug("VALUESET check '{}': code {}|{} -> IS a member of {}",
+                            check.getCheckLocalId(), system, code, valueSet);
+                } else if (UnresolvedBindingClassifier.isUnresolvable(result) && !validationSupportChain.isCodeSystemSupported(supportContext, system)) {
+                    // The value set (or the code system behind it) could not be resolved, so
+                    // membership was never actually tested (HAPI issue coding NOT_FOUND, or a
+                    // resolution-failure message). Emit a "not evaluated" finding (INCONCLUSIVE,
+                    // ignored by scoring) instead of a false membership error.
+                    notEvaluated++;
+                    log.debug("VALUESET check '{}': value set {} could not be resolved for code {}|{} -> NOT EVALUATED{}",
+                            check.getCheckLocalId(), valueSet, system, code,
+                            result.getMessage() != null ? " (" + result.getMessage() + ")" : "");
+                    findings.add(RawFinding.builder()
+                            .checkLocalId(check.getCheckLocalId())
+                            .dimension(check.getDimension())
+                            .severity(Severity.INFORMATION)
+                            .notEvaluated(true)
+                            .code("binding-not-evaluated")
+                            .message(String.format("Value set %s could not be resolved; membership of code '%s'%s was not evaluated",
+                                    valueSet, code, system != null ? " (" + system + ")" : ""))
+                            .location(FindingLocation.of(resource))
+                            .expression(path)
+                            .build());
+                } else {
+                    notMember++;
+                    log.debug("VALUESET check '{}': code {}|{} -> NOT a member of {}{}",
+                            check.getCheckLocalId(), system, code, valueSet,
+                            result.getMessage() != null ? " (" + result.getMessage() + ")" : "");
+                    findings.add(RawFinding.builder()
+                            .checkLocalId(check.getCheckLocalId())
+                            .dimension(check.getDimension())
+                            .severity(severity)
+                            .code("valueset-membership-failed")
+                            .message(String.format("Code '%s'%s is not in value set %s",
+                                    code, system != null ? " (" + system + ")" : "", valueSet))
+                            .location(FindingLocation.of(resource))
+                            .expression(path)
+                            .build());
                 }
             }
         }
@@ -192,9 +214,7 @@ public class ValueSetCheckExecutor implements CheckExecutor {
         if (type == null) {
             return context.getBundleEntries();
         }
-        return context.getBundleEntries().stream()
-                .filter(resource -> type.equals(resource.fhirType()))
-                .toList();
+        return context.getBundleEntriesOfType(type);
     }
 
     private List<String[]> extractCodes(IBase node, String fallbackSystem) {
@@ -217,7 +237,7 @@ public class ValueSetCheckExecutor implements CheckExecutor {
     private JsonNode parseParams(RubricCheck check) {
         if (check.getParametersJson() == null) return null;
         try {
-            return objectMapper.readTree(check.getParametersJson());
+            return CheckParameters.parse(objectMapper, check.getParametersJson());
         } catch (Exception e) {
             log.warn("VALUESET check {} has invalid parameters JSON: {}", check.getCheckLocalId(), e.getMessage());
             return null;

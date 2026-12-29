@@ -7,6 +7,8 @@ import com.lantanagroup.link.validation.entities.RubricCheck;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.ExecutionContext;
 import com.lantanagroup.link.validation.models.RawFinding;
+import com.lantanagroup.link.validation.services.execution.CheckParameters;
+import com.lantanagroup.link.validation.services.execution.executors.ExpressionTargets;
 import com.lantanagroup.link.shared.utils.LogUtils;
 import lombok.RequiredArgsConstructor;
 import org.hl7.fhir.instance.model.api.IBase;
@@ -56,7 +58,7 @@ public class FutureDateCustomCheck implements CustomCheck {
 
         final JsonNode params;
         try {
-            params = objectMapper.readTree(check.getParametersJson());
+            params = CheckParameters.parse(objectMapper, check.getParametersJson());
         } catch (Exception e) {
             logger.warn("future-date check {} has invalid parameters JSON", LogUtils.sanitize(check.getCheckLocalId()));
             return List.of();
@@ -76,7 +78,9 @@ public class FutureDateCustomCheck implements CustomCheck {
                 : Severity.WARNING;
 
         List<IBaseResource> bundleEntries = context.getBundleEntries();
-        List<IBaseResource> targets = !bundleEntries.isEmpty() ? bundleEntries
+        String onlyType = ExpressionTargets.typeSelectedFromExclusively(path);
+        List<IBaseResource> targets = !bundleEntries.isEmpty()
+                ? (onlyType != null ? context.getBundleEntriesOfType(onlyType) : bundleEntries)
                 : context.getResource() != null ? List.of(context.getResource()) : List.of();
         if (targets.isEmpty()) return List.of();
 

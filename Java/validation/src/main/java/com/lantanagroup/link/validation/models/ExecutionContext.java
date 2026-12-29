@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hl7.fhir.instance.model.api.IBaseResource;
+import org.hl7.fhir.r4.model.Coding;
 
 import java.time.OffsetDateTime;
 import java.util.Collections;
@@ -17,7 +18,9 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 @Getter
 @Setter
@@ -57,6 +60,30 @@ public class ExecutionContext {
     // keeps it out of the builder, the all-args constructor and the setters.
     @Getter(AccessLevel.NONE)
     private final Map<Object, CompletableFuture<Object>> memo = new ConcurrentHashMap<>();
+
+    private enum SharedKey { ENTRIES_BY_TYPE, CODINGS }
+
+    /** A resource and the codings found anywhere in it. */
+    public record ResourceCodings(IBaseResource resource, List<Coding> codings) {
+    }
+
+    /** The bundle entries of one resource type, in bundle order. The bundle is sorted by type once per evaluation. */
+    public List<IBaseResource> getBundleEntriesOfType(String resourceType) {
+        Map<String, List<IBaseResource>> byType = memoize(SharedKey.ENTRIES_BY_TYPE, () -> getBundleEntries().stream()
+                .collect(Collectors.groupingBy(IBaseResource::fhirType, Collectors.toUnmodifiableList())));
+        return byType.getOrDefault(resourceType, List.of());
+    }
+
+    /**
+     * Every resource with its codings: the bundle entries or, without any, the resource itself. Finding them walks
+     * the whole bundle, so it is done once per evaluation however many checks need it.
+     */
+    public List<ResourceCodings> getCodings(Function<IBaseResource, List<Coding>> codingsOf) {
+        return memoize(SharedKey.CODINGS, () -> {
+            List<IBaseResource> resources = getBundleEntries().isEmpty() ? List.of(resource) : getBundleEntries();
+            return resources.stream().map(r -> new ResourceCodings(r, codingsOf.apply(r))).toList();
+        });
+    }
 
     /**
      * Returns the value for {@code key}, computing it with {@code supplier} the first time only. Checks run

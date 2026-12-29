@@ -189,4 +189,19 @@ class RubricVersionResolverTest {
         // the raw "01.2.0" must never reach the cache — only its canonical form
         verify(cacheService).getVersion("piqi.core", "1.2.0");
     }
+
+    @Test
+    @DisplayName("the checks of a published version are kept in memory, its status is always looked up")
+    void publishedChecksAreKeptButStatusIsNot() {
+        when(cacheService.getVersion("piqi.core", "1.2.0"))
+                .thenReturn(snapshot("1.2.0", RubricVersionStatus.PUBLISHED))
+                .thenReturn(snapshot("1.2.0", RubricVersionStatus.RETIRED));
+        var version = resolver.resolve("piqi.core", "1.2.0", true).version();
+
+        assertThat(resolver.checksOf("piqi.core", version.getSemver())).hasSize(1);
+        assertThat(resolver.checksOf("piqi.core", version.getSemver())).hasSize(1);
+
+        assertThatThrownBy(() -> resolver.resolve("piqi.core", "1.2.0", true))
+                .isInstanceOf(RubricLifecycleException.class);
+    }
 }
