@@ -144,6 +144,44 @@ describe('EncounterStep', () => {
     expect(codes()).toHaveLength(MAPPING_TABLE_PAGE_SIZE);
   });
 
+  it.each(['Next: Configure Patient of Interest List', 'Show me', 'Previous'])(
+    'takes the user to a duplicate on a later page from %s',
+    async button => {
+      const user = userEvent.setup();
+      const count = MAPPING_TABLE_PAGE_SIZE + 3;
+      renderStep({
+        codeSystems: [SYSTEM],
+        mappings: Array.from({length: count}, (_, at) => ({system: SYSTEM, code: at === count - 1 ? 'C0' : `C${at}`, encounterType: TARGET}))
+      });
+      const name = `Encounter.type code, mapping ${count}`;
+      expect(screen.queryByRole('textbox', {name})).toBeNull();
+
+      await user.click(screen.getByRole('button', {name: button}));
+
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', {name})));
+      expect(screen.getByRole('textbox', {name}).closest('tr')?.className).toContain('nhsn-link__ds-table-row--invalid');
+      expect(stub.navigate).not.toHaveBeenCalled();
+    }
+  );
+
+  it('steps through the problem rows across pages with repeated Show me', async () => {
+    const user = userEvent.setup();
+    const count = MAPPING_TABLE_PAGE_SIZE + 3;
+    renderStep({
+      codeSystems: [SYSTEM],
+      mappings: Array.from({length: count}, (_, at) => ({system: SYSTEM, code: at === 1 ? '' : at === count - 1 ? 'C0' : `C${at}`, encounterType: TARGET}))
+    });
+    const focused = (n: number) =>
+      waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', {name: `Encounter.type code, mapping ${n}`})));
+
+    await user.click(screen.getByRole('button', {name: 'Show me'}));
+    await focused(2);
+    await user.click(screen.getByRole('button', {name: 'Next missing item'}));
+    await focused(count);
+    await user.click(screen.getByRole('button', {name: 'Next missing item'}));
+    await focused(2);
+  });
+
   it('holds Add Code System until the existing address is filled in', async () => {
     const user = userEvent.setup();
     renderStep();
