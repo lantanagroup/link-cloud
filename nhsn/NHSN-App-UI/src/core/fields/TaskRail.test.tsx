@@ -52,6 +52,12 @@ describe('TaskRail', () => {
     expect(screen.getByRole('list', {name: 'Step 1 · Facility Details and Connections'})).toBeTruthy();
   });
 
+  it('gives the full group titles and task names on hover', () => {
+    render(<TaskRail {...PROPS} />);
+    expect(screen.getByTitle('Step 1 · Facility Details and Connections').textContent).toBe('Step 1 · Facility Details and Connections');
+    expect(screen.getByTitle('Set Up Server Connection').textContent).toBe('Set Up Server Connection');
+  });
+
   it('names its progress card "Your progress" for screen readers only, above the count of tasks complete', () => {
     render(<TaskRail {...PROPS} />);
     const title = screen.getByText('Your progress');
