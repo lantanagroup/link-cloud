@@ -1,8 +1,8 @@
 import {useId} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../../api/ApiClientContext';
-import {Band, Button} from '../../../fields';
-import {BUTTON_KIND, ICON_NAME, BUTTON_SIZE, BUTTON_VARIANT, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
+import {Band, Button, Tooltip} from '../../../fields';
+import {ICON_NAME, BUTTON_SIZE, BUTTON_VARIANT, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
 import {useFileDownload} from '../../../shared/useFileDownload';
 
 export interface DashboardPacketProps {
@@ -27,7 +27,7 @@ export function DashboardPacket({onLearnMore, locked = false}: DashboardPacketPr
       icon={ICON_NAME.FILE}
       title={t('dashboard.packet.title')}
       description={t('dashboard.packet.body')}
-      learnMore={<Button kind={BUTTON_KIND.ICON} icon={ICON_NAME.INFO} label={t('dashboard.packet.learnMore')} onClick={onLearnMore} />}
+      learnMore={<Tooltip label={t('dashboard.packet.learnMore')} text={t('dashboard.packet.learnMore')} onClick={onLearnMore} />}
       actions={
         <>
           <Button

@@ -1,4 +1,4 @@
-import type {EhrVendor, MrnIntake} from '../api/contracts';
+import type {EhrVendor, MrnIntake, OnboardingTaskDetail, OnboardingTaskKey} from '../api/contracts';
 import {DASHBOARD_TAB, ONBOARDING_STEP_NUMBERS, STEP_ID} from '../shared/appConstants';
 import type {TaskId} from './taskSteps';
 import type {INVALID_CHARACTERS_CODE, REQUIRED_CODE, TASK_ERROR} from './tasks/taskCheck';
@@ -12,7 +12,8 @@ export const STEP_IDS = [
   STEP_ID.FACILITY_INFO,
   STEP_ID.FHIR,
   STEP_ID.HSLOC,
-  STEP_ID.ENCOUNTER
+  STEP_ID.ENCOUNTER,
+  STEP_ID.SUMMARY
 ] as const;
 
 export type StepId = (typeof STEP_IDS)[number];
@@ -129,3 +130,10 @@ export interface StepNav {
 
 /** Why the facility name modal refuses a name; each is a key under onboarding:facilityNameModal. */
 export type FacilityNameError = typeof REQUIRED_CODE | typeof TASK_ERROR.tooLong | typeof INVALID_CHARACTERS_CODE;
+
+export interface TaskDetailsState {
+  details: ReadonlyMap<OnboardingTaskKey, OnboardingTaskDetail>;
+  loading: boolean;
+  failed: boolean;
+  retry: () => void;
+}

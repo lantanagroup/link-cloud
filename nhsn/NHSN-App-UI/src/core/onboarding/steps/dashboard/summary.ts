@@ -9,7 +9,8 @@ import type {
   TaskEvidence
 } from '../../../api/contracts';
 import {TASK_DISPLAY_STATUS, TASK_KEY} from '../../../shared/appConstants';
-import {CENSUS_LIST_COUNT, CENSUS_REVIEW_VALID, IDENTITY_METHOD_MANAGING_ORG, TIME_ZONE_WORD_SEPARATOR} from './constants';
+import {CENSUS_LIST_KEYS} from '../../../shared/censusConstants';
+import {CENSUS_REVIEW_VALID, IDENTITY_METHOD, timeZoneName} from '../../../shared/taskValues';
 import type {TaskId} from '../../taskSteps';
 
 /** The line under a task's name: a translation key and its values. */
@@ -54,7 +55,7 @@ function facilitySummary(values: FacilityTaskValues | undefined): TaskSummary {
   if (!values?.timeZone) {
     return {key: 'dashboard.summary.facility'};
   }
-  const zone = values.timeZone.replace(TIME_ZONE_WORD_SEPARATOR, ' ');
+  const zone = timeZoneName(values.timeZone);
   return values.vendor
     ? {key: 'dashboard.summary.facilityVendor', values: {vendor: values.vendor, zone}}
     : {key: 'dashboard.summary.facilityZone', values: {zone}};
@@ -86,10 +87,10 @@ function poiSummary(values: PoiTaskValues | undefined, evidence: TaskEvidence | 
   const pull = evidence?.censusPull;
   const review = evidence?.censusReview;
   if (pull?.allListsFound && pull.isCurrent && review?.answer === CENSUS_REVIEW_VALID && review.isCurrent) {
-    return {key: 'dashboard.summary.poiValid', values: {total: CENSUS_LIST_COUNT}};
+    return {key: 'dashboard.summary.poiValid', values: {total: CENSUS_LIST_KEYS.length}};
   }
   const count = Object.values(values?.patientListIds ?? {}).filter(filled).length;
-  return count ? {key: 'dashboard.summary.poiIds', values: {count, total: CENSUS_LIST_COUNT}} : {key: 'dashboard.summary.poi'};
+  return count ? {key: 'dashboard.summary.poiIds', values: {count, total: CENSUS_LIST_KEYS.length}} : {key: 'dashboard.summary.poi'};
 }
 
 function identitySummary(values: IdentityTaskValues | undefined): TaskSummary {
@@ -99,7 +100,7 @@ function identitySummary(values: IdentityTaskValues | undefined): TaskSummary {
   if (!values?.hasMultipleFacilities) {
     return {key: 'dashboard.summary.identity'};
   }
-  return values.method === IDENTITY_METHOD_MANAGING_ORG
+  return values.method === IDENTITY_METHOD.MANAGING_ORG
     ? {key: 'dashboard.summary.identityOrgs', values: {count: values.managingOrganizationIds?.filter(filled).length ?? 0}}
     : {key: 'dashboard.summary.identitySeveral'};
 }

@@ -25,6 +25,7 @@ export interface PageHeaderProps {
   status?: {status: TaskStatus; label: string; tone?: ChipTone};
   /** Already translated. */
   description?: string;
+  note?: string;
   /** Beside the title and description, aligned to their foot, such as the Dashboard's progress. */
   aside?: ReactNode;
   experts?: ReactNode;
@@ -39,6 +40,7 @@ export function PageHeader({
   overline,
   status,
   description,
+  note,
   aside,
   experts,
   finish
@@ -52,6 +54,7 @@ export function PageHeader({
         {status && <Chip label={status.label} status={status.status} tone={status.tone} />}
       </div>
       {description && <p className="nhsn-link__ds-page-header-description">{description}</p>}
+      {note && <p className="nhsn-link__ds-page-header-note">{note}</p>}
     </>
   );
 

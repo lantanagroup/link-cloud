@@ -1,0 +1,110 @@
+.nhsn-link .nhsn-link__poi-results-heading {
+  margin: 0;
+  font: 600 var(--fs-body) / 24px var(--nhsn-font);
+  color: var(--nhsn-ink);
+}
+
+.nhsn-link__poi-results-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.nhsn-link__poi-results-tools {
+  display: contents;
+}
+
+.nhsn-link__poi-results-tools > :first-child {
+  flex: 0 1 240px;
+  min-width: 180px;
+}
+
+.nhsn-link__poi-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+
+.nhsn-link__poi-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--s-6) var(--s-8);
+  margin-top: var(--s-3);
+}
+
+.nhsn-link__poi-review {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.nhsn-link__poi-groups > .nhsn-link__ds-field:not(:last-child) {
+  padding-bottom: var(--s-6);
+  border-bottom: 1px solid var(--nhsn-border-soft);
+}
+
+.nhsn-link .nhsn-link__poi-groups > .nhsn-link__ds-field > legend .nhsn-link__ds-field-label {
+  font: 600 var(--fs-sm) / var(--lh-md) var(--nhsn-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--nhsn-ink-2);
+}
+
+.nhsn-link__poi-fields--pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 560px;
+}
+
+.nhsn-link__poi-census-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.nhsn-link__poi-results-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-3);
+}
+
+.nhsn-link__poi-code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--nhsn-chip);
+  font: 600 13px / 1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+
+.nhsn-link__poi-review {
+  padding-top: var(--s-5);
+  border-top: 1px solid var(--nhsn-border-soft);
+}
+
+.nhsn-link .nhsn-link__poi-review .nhsn-link__ds-checkbox .k-checkbox-label {
+  font-weight: 600;
+}
+
+.nhsn-link .nhsn-link__poi-review .nhsn-link__ds-checkbox .k-checkbox-label::after {
+  content: '*';
+  margin-left: 3px;
+  font-size: 1.25em;
+  font-weight: 700;
+  color: var(--nhsn-danger);
+}
+
+.nhsn-link .nhsn-link__poi-patients .k-grid .k-table-th {
+  font-size: var(--fs-sm);
+  letter-spacing: 0.04em;
+}
+
+.nhsn-link .nhsn-link__poi-patients .k-grid .k-table-td {
+  font: 400 var(--fs-md) / var(--lh-md) var(--nhsn-font);
+}
+
+.nhsn-link .nhsn-link__poi-patients .k-grid .k-table-td:first-child {
+  font-weight: 600;
+}
+
+.nhsn-link .nhsn-link__poi-patients .nhsn-link__ds-pager-info {
+  font-size: var(--fs-sm);
+}

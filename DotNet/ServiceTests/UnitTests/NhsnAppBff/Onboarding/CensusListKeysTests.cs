@@ -29,7 +29,7 @@ public class CensusListKeysTests
     [Fact]
     public void Mapper_KnowsTheDataAcquisitionListForEveryKey()
     {
-        CensusListKeys.All.Where(key => !PatientListConfigurationMapper.TryGetStatusAndTimeFrame(key, out _, out _))
-            .Should().BeEmpty();
+        PatientListConfigurationMapper.ToWireLists(CensusListKeys.All.ToDictionary(key => key, key => $"id-{key}"))
+            .Should().HaveCount(CensusListKeys.All.Count);
     }
 }

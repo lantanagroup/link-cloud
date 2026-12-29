@@ -98,3 +98,56 @@ describe('Pager', () => {
     expect(screen.getByText('1–10 of 48')).toBeTruthy();
   });
 });
+
+describe('DataTable sorting', () => {
+  const SORTABLE = [
+    {key: 'name', label: 'Location', sortable: true},
+    {key: 'code', label: 'HSLOC code'}
+  ];
+
+  it('makes only the sortable headers buttons, and marks the sorted one', () => {
+    render(
+      <DataTable columns={SORTABLE} rows={ROWS} getRowKey={getRowKey} emptyLabel="None." sort={{key: 'name', descending: false}} onSortChange={vi.fn()} />
+    );
+
+    expect(screen.getByRole('button', {name: /Location/})).toBeTruthy();
+    expect(screen.queryByRole('button', {name: /HSLOC code/})).toBeNull();
+    expect(screen.getByRole('columnheader', {name: /Location/}).getAttribute('aria-sort')).toBe('ascending');
+    expect(screen.getByRole('columnheader', {name: /HSLOC code/}).getAttribute('aria-sort')).toBe('none');
+  });
+
+  it('asks for ascending on a new column and flips the direction on the sorted one', async () => {
+    const user = userEvent.setup();
+    const onSortChange = vi.fn();
+    const {rerender} = render(
+      <DataTable columns={SORTABLE} rows={ROWS} getRowKey={getRowKey} emptyLabel="None." sort={{key: 'code', descending: true}} onSortChange={onSortChange} />
+    );
+
+    await user.click(screen.getByRole('button', {name: 'Location'}));
+    expect(onSortChange).toHaveBeenLastCalledWith({key: 'name', descending: false});
+
+    rerender(
+      <DataTable columns={SORTABLE} rows={ROWS} getRowKey={getRowKey} emptyLabel="None." sort={{key: 'name', descending: false}} onSortChange={onSortChange} />
+    );
+    await user.click(screen.getByRole('button', {name: /Location/}));
+    expect(onSortChange).toHaveBeenLastCalledWith({key: 'name', descending: true});
+  });
+
+  it('gives a sortable header real aria attributes and no props React has to reject', () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(
+      <DataTable columns={SORTABLE} rows={ROWS} getRowKey={getRowKey} emptyLabel="None." sort={{key: 'name', descending: false}} onSortChange={vi.fn()} />
+    );
+
+    const header = screen.getByRole('columnheader', {name: /Location/});
+    expect(header.getAttribute('aria-colindex')).toBe('1');
+    expect(errors.mock.calls.filter(([message]) => /React does not recognize|Unknown event handler|Invalid DOM property/.test(String(message)))).toEqual([]);
+    errors.mockRestore();
+  });
+
+  it('keeps plain headers when no one listens for sorting', () => {
+    render(<DataTable columns={SORTABLE} rows={ROWS} getRowKey={getRowKey} emptyLabel="None." />);
+
+    expect(screen.queryByRole('button', {name: /Location/})).toBeNull();
+  });
+});

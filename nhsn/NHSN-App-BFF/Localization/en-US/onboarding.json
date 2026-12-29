@@ -1379,6 +1379,7 @@
     },
     "timeZone": {
       "label": "Select facility time zone",
+      "info": "Which patients NHSNLink reports on",
       "placeholder": "Select a time zone",
       "hint": "The facility time zone is used to schedule dQM reporting. It was detected from your device — select a different zone if it’s incorrect. Includes IANA time zones in the US and US territories.",
       "loadFailed": "Time zones couldn’t be loaded."
@@ -1672,6 +1673,125 @@
       "loadFailed": "HSLOC codes could not be loaded. Try again.",
       "loading": "Loading codes…",
       "pagesLabel": "HSLOC reference pages"
+    }
+  },
+  "poi": {
+    "previous": "Previous",
+    "lists": {
+      "title": "{{ehr}} patient lists",
+      "description": "The six lists that decide who NHSNLink reports on. Enter the FHIR List ID of each one.",
+      "placeholder": "FHIR List",
+      "groups": {
+        "admit": "Admit lists",
+        "discharge": "Discharge lists"
+      },
+      "labels": {
+        "admit-lt-24": "Admit - Within 24 Hours",
+        "admit-24-to-48": "Admit - Between 24 and 48 hours",
+        "admit-gt-48": "Admit - Over 48 hours",
+        "discharge-lt-24": "Discharge - Where lookback of admission is within past 24 hours",
+        "discharge-24-to-48": "Discharge - Where lookback of admission is between 24 and 48 hours",
+        "discharge-gt-48": "Discharge - Where lookback of admission is over 48 hours"
+      }
+    },
+    "frequency": {
+      "title": "Census Acquisition Frequency",
+      "hint": "How often NHSNLink reads your lists. Between {{minMinutes}} minutes and {{maxHours}} hours.",
+      "current": "Currently every {{value}}.",
+      "hours": "Hours",
+      "minutes": "Minutes"
+    },
+    "review": {
+      "hint": "Compare the patients with your EHR's production data, for example Clarity.",
+      "unavailable": "Available once every list is located.",
+      "confirmed": "Census results confirmed accurate.",
+      "doneToast": "Census results confirmed valid.",
+      "saveFailed": "NHSNLink couldn't save your answer. Try again.",
+      "acknowledge": "I acknowledge that the census results are accurate."
+    },
+    "footer": {
+      "validate": "Validate the census",
+      "review": "Say whether the results are valid",
+      "complete": "Complete"
+    },
+    "edit": {
+      "validate": "validate the census again and confirm the results",
+      "undone": "Your changes were undone."
+    },
+    "results": {
+      "tabsLabel": "Patient lists",
+      "tabs": {
+        "admit-lt-24": "Admit <24 h",
+        "admit-24-to-48": "Admit 24–48 h",
+        "admit-gt-48": "Admit >48 h",
+        "discharge-lt-24": "Discharge <24 h",
+        "discharge-24-to-48": "Discharge 24–48 h",
+        "discharge-gt-48": "Discharge >48 h"
+      },
+      "listLine_one": "FHIR List ID <id>{{id}}</id> · {{count}} patient",
+      "listLine_other": "FHIR List ID <id>{{id}}</id> · {{count}} patients",
+      "listLineNoCount": "FHIR List ID <id>{{id}}</id>",
+      "pagesLabel": "Patients pages",
+      "columns": {
+        "id": "FHIR Patient ID",
+        "lastName": "Last name",
+        "firstName": "First name"
+      },
+      "loading": "Loading patients…",
+      "filter": "Filter patients in this list",
+      "noMatch": "No patients match this filter.",
+      "downloadList": "Download this list",
+      "downloadAll": "Download all results",
+      "downloadFailed": "NHSNLink couldn't download the results. Try again.",
+      "emptyList": "No patients in this list",
+      "emptyListBody": "The list was located, but it has no patients right now.",
+      "loadFailed": "NHSNLink couldn't load these patients",
+      "loadFailedBody": "The results may have expired. Validate the census again.",
+      "filterPlaceholder": "Filter by ID or name"
+    },
+    "census": {
+      "title": "Census results",
+      "intro": "NHSNLink pulls each list once so you can check the patients look right.",
+      "action": "Validate Census Results",
+      "again": "Validate Census Results again",
+      "running": "Reading your six lists…",
+      "read": "Read {{time}}",
+      "counted": "{{count}} patients across {{lists}} of {{lists}} lists.",
+      "allLocated": "All {{lists}} lists were located.",
+      "doneToast": "Your census lists were read.",
+      "emptyTitle": "A list returned 0 patients",
+      "emptyBody": "That can be right for a quiet period, but often means the wrong ID. Check them before you confirm.",
+      "notFoundTitle": "A list wasn't found",
+      "notFoundBody": "NHSNLink couldn't find the {{list}} list in your EHR. Correct its List ID above, then validate again. None of the lists were read.",
+      "notFoundUnknown": "NHSNLink couldn't find one of your lists in your EHR. Check each List ID, then validate again.",
+      "fieldNotFound": "Not located. This List ID wasn't found in your EHR.",
+      "requestFailed": "NHSNLink couldn't read your lists",
+      "requestFailedBody": "Try again in a moment. If it keeps failing, ask your EHR administrator to check the connection.",
+      "staleTitle": "Changed since last validation",
+      "staleBody": "Validate again to read your lists with the latest IDs and frequency.",
+      "hintMissing_one": "Complete {{count}} required item to validate.",
+      "hintMissing_other": "Complete {{count}} required items to validate.",
+      "check": "Check them here, then say whether they're valid."
+    },
+    "errors": {
+      "frequencyRequired": "Enter how often NHSNLink should read your lists.",
+      "frequencyInvalid": "Enter the frequency as hours and minutes.",
+      "frequencyRange": "Use between {{minMinutes}} minutes and {{maxHours}} hours in total.",
+      "hoursRequired": "Enter the hours, or 0.",
+      "hoursRange": "Hours must be between 0 and {{maxHours}}.",
+      "minutesRequired": "Enter the minutes, or 0.",
+      "minutesRange": "Minutes must be between 0 and {{maxMinutes}}.",
+      "idRequired": "Enter the FHIR List ID.",
+      "idInvalid": "Use only letters, numbers, hyphens and periods.",
+      "idTooLong": "A FHIR List ID can be at most 64 characters.",
+      "idDuplicate": "This List ID is already used for another list."
+    }
+  },
+  "poiExport": {
+    "headers": {
+      "id": "FHIR patient ID",
+      "lastName": "Last name",
+      "firstName": "First name"
     }
   }
 }

@@ -9,6 +9,7 @@ import type {
   AvailableMeasure,
   CensusListKey,
   CensusListResult,
+  CensusPatient,
   CensusPullResponse,
   CensusReviewAnswer,
   CommitResult,
@@ -30,6 +31,7 @@ import type {
   OnboardingTaskKey,
   OnboardingTaskState,
   Paged,
+  CensusPatientQuery,
   PageRequest,
   PatientIdentifier,
   PatientPipeline,
@@ -52,7 +54,10 @@ import type {
   VendorProfile,
   WorksheetId
 } from './contracts';
-import {IF_MATCH_HEADER, TASK_ACTION_ROUTE} from '../shared/appConstants';
+import {IF_MATCH_HEADER, PATIENTS_OF_INTEREST_ROUTE, TASK_ACTION_ROUTE, TASK_DETAILS_ROUTE} from '../shared/appConstants';
+
+/** The pull reads six lists from the EHR in one request, which can outlast the default timeout. */
+const CENSUS_PULL_TIMEOUT_MS = 3 * 60_000;
 
 interface PageResponse<T> {
   records: T[];
@@ -112,6 +117,11 @@ export class BffApiClient implements ApiClient {
     return data;
   }
 
+  async getOnboardingTaskDetails(): Promise<OnboardingTaskDetail[]> {
+    const {data} = await this.http.get<TasksResponse<OnboardingTaskDetail>>(TASK_DETAILS_ROUTE);
+    return data.tasks;
+  }
+
   async saveOnboardingTask<K extends AutoSavedTaskKey>(
     task: K,
     values: TaskValuesByKey[K],
@@ -135,7 +145,8 @@ export class BffApiClient implements ApiClient {
 
   async pullCensus(rowVersion: string | null): Promise<CensusPullResponse> {
     const {data} = await this.http.post<CensusPullResponse>('/onboarding/tasks/poi/census-pull', undefined, {
-      headers: ifMatch(rowVersion)
+      headers: ifMatch(rowVersion),
+      timeoutMs: CENSUS_PULL_TIMEOUT_MS
     });
     return data;
   }
@@ -271,6 +282,34 @@ export class BffApiClient implements ApiClient {
 
   async queryPatientLists(): Promise<CensusListResult[]> {
     const {data} = await this.http.get<CensusListResult[]>('/patients-of-interest/list-queries');
+    return data;
+  }
+
+  async getPatientListPage(key: CensusListKey, {page, pageSize, search, sortBy, descending}: CensusPatientQuery): Promise<Paged<CensusPatient>> {
+    const query = new URLSearchParams({page: String(page), pageSize: String(pageSize)});
+    if (search) {
+      query.set('search', search);
+    }
+    if (sortBy) {
+      query.set('sortBy', sortBy);
+      query.set('descending', String(Boolean(descending)));
+    }
+    const {data} = await this.http.get<Paged<CensusPatient>>(
+      `${PATIENTS_OF_INTEREST_ROUTE}/lists/${encodeURIComponent(key)}/patients?${query}`
+    );
+    return data;
+  }
+
+  async exportPatientList(key: CensusListKey, language: string): Promise<Blob> {
+    const {data} = await this.http.get<Blob>(
+      `${PATIENTS_OF_INTEREST_ROUTE}/lists/${encodeURIComponent(key)}/export?locale=${encodeURIComponent(language)}`,
+      BLOB_OPTIONS
+    );
+    return data;
+  }
+
+  async exportAllPatientLists(language: string): Promise<Blob> {
+    const {data} = await this.http.get<Blob>(`${PATIENTS_OF_INTEREST_ROUTE}/lists/export?locale=${encodeURIComponent(language)}`, BLOB_OPTIONS);
     return data;
   }
 
@@ -471,8 +510,8 @@ const BLOB_OPTIONS = {responseType: RESPONSE_TYPE.blob} as const;
 const WORKSHEET_LOCALE_PARAM = 'locale';
 
 /** The task list as the BFF wraps it, on GET /onboarding/tasks and PUT /onboarding/vendor. */
-interface TasksResponse {
-  tasks: OnboardingTaskState[];
+interface TasksResponse<T = OnboardingTaskState> {
+  tasks: T[];
 }
 
 function taskPath(task: OnboardingTaskKey): string {

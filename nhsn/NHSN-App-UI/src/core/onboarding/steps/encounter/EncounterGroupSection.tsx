@@ -69,7 +69,7 @@ export function EncounterGroupSection({form, group, position, onBrowse, onRemove
       ),
       [COLUMN.REMOVE]:
         rows.length > 1 ? (
-          <span className="nhsn-link__encounter-remove">
+          <span className="nhsn-link__mapping-remove">
             <Button
               kind={BUTTON_KIND.ICON}
               icon={ICON_NAME.TRASH}
@@ -115,7 +115,11 @@ export function EncounterGroupSection({form, group, position, onBrowse, onRemove
         placeholder={t('mapEncounterCodes.fieldSystemPlaceholder')}
         error={systemError}
       />
-      <div ref={setPopupRoot} role="group" aria-label={t('mapEncounterCodes.mappings.groupTitle')} className="nhsn-link__encounter-mappings">
+      <div
+        ref={setPopupRoot}
+        role="group"
+        aria-label={t('mapEncounterCodes.mappings.groupTitle')}
+        className="nhsn-link__encounter-mappings nhsn-link__mapping-table">
         <p className="nhsn-link__encounter-table-label">{t('mapEncounterCodes.mappings.groupTitle')}</p>
         <DataTable
           columns={columns}
@@ -125,7 +129,7 @@ export function EncounterGroupSection({form, group, position, onBrowse, onRemove
           emptyLabel={t('mapEncounterCodes.fields.code')}
         />
       </div>
-      <div className="nhsn-link__encounter-actions">
+      <div className="nhsn-link__mapping-actions">
         <Button
           variant={BUTTON_VARIANT.SECONDARY}
           size={BUTTON_SIZE.SM}

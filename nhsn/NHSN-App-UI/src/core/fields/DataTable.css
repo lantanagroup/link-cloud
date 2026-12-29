@@ -1,0 +1,17 @@
+.nhsn-link .nhsn-link__ds-table-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.nhsn-link .nhsn-link__ds-table-sort:hover {
+  color: var(--nhsn-ink);
+}

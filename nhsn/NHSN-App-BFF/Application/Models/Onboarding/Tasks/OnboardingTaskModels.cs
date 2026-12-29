@@ -35,6 +35,11 @@ public sealed record OnboardingTaskDetail
     public required TaskEvidence Evidence { get; init; }
 }
 
+public sealed record OnboardingTaskDetailsResponse
+{
+    public required IReadOnlyList<OnboardingTaskDetail> Tasks { get; init; }
+}
+
 public sealed record TaskEvidence
 {
     public ConnectionTestSummary? ConnectionTest { get; init; }
@@ -78,8 +83,6 @@ public sealed record CensusPullResponse
     public required IReadOnlyList<OnboardingTaskState> Tasks { get; init; }
     public required bool AllListsFound { get; init; }
     public string? FailedListKey { get; init; }
-
-    public IReadOnlyList<string> FailedListKeys { get; init; } = [];
 
     public required IReadOnlyList<CensusListSummary> Lists { get; init; }
 }

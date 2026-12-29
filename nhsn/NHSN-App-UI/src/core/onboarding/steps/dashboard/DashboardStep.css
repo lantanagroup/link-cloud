@@ -275,6 +275,11 @@
   outline-offset: 1px;
 }
 
+.nhsn-link :is(.nhsn-link__dashboard-legend-learn, .nhsn-link__ds-band-description) .nhsn-link__ds-icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+
 /* ---------------------------------------------- Worksheets band */
 
 /* The note for the buttons that wait for their endpoints sits under them, so the band's text keeps its width. */

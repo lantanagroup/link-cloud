@@ -122,7 +122,7 @@ describe('TaskLayout', () => {
     renderLayout(STEP_1_DONE);
     const rail = await screen.findByRole('navigation', {name: 'Onboarding tasks'});
 
-    await user.click(within(rail).getByRole('button', {name: /^Configure Patient of Interest List/}));
+    await user.click(within(rail).getByRole('button', {name: /^Map MRN Rules/}));
     expect(router.navigate).not.toHaveBeenCalled();
     expect(await screen.findByText('This isn’t available in the app yet.')).toBeTruthy();
   });
