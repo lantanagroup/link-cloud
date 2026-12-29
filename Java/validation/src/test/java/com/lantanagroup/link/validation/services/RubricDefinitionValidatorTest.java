@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.ArrayList;
@@ -784,5 +785,33 @@ class RubricDefinitionValidatorTest {
                     .scoringPolicy(params("{\"type\":\"piqi-check-score\"}")).build();
             assertThat(String.join("", errorsOf(() -> validator.validate(p)))).hasSizeLessThan(50_000);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "'type':'fhirpath'                                 | checks[c1.checks[0]]: unknown type 'fhirpath'",
+            "'type':'FHIRPATH','Weight':2                      | checks[c1.checks[0]]: unknown property 'Weight'",
+            "'type':'FHIRPATH','SeverityOverride':'WARNING'    | checks[c1.checks[0]]: unknown property 'SeverityOverride'",
+            "'type':'FHIRPATH','severityOverride':'warning'    | checks[c1.checks[0]].severityOverride: must be one of [ERROR, WARNING, INFORMATION] (got \"warning\")",
+            "'type':'FHIRPATH','dimension':'Currency'          | checks[c1.checks[0]].dimension: must be one of [CONFORMANCE, TERMINOLOGY, COMPLETENESS, PLAUSIBILITY, CURRENCY] (got \"Currency\")"
+    }, quoteCharacter = '`')
+    @DisplayName("a combinator child's names must be exact, capitals included")
+    void childNamesAreExact(String fields, String error) {
+        assertThat(errorsOf(() -> validator.validate(combinator("ANY", fields)))).containsExactly(error);
+    }
+
+    @Test
+    @DisplayName("matchMode must be exact; a child may give any field a check has")
+    void matchModeIsExact() {
+        assertThat(errorsOf(() -> validator.validate(combinator("any", "'type':'FHIRPATH'")))).singleElement().asString()
+                .startsWith("checks[c1].parameters.matchMode: must be one of ").endsWith("(got 'any')");
+        assertThatCode(() -> validator.validate(combinator("ALL", "'type':'FHIRPATH','dimension':'CURRENCY',"
+                + "'severityOverride':'WARNING','ordinal':1,'enabled':true"))).doesNotThrowAnyException();
+    }
+
+    private static RubricVersionPayloadDto combinator(String matchMode, String childFields) {
+        return payload(check("c1", CheckType.VALUESET, PiqiDimension.TERMINOLOGY).parameters(params(("{'matchMode':'"
+                + matchMode + "','checks':[{'id':'a','parameters':{'expression':'Patient.name'}," + childFields + "}]}")
+                .replace('\'', '"'))).build()).build();
     }
 }

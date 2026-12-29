@@ -66,7 +66,7 @@ class ScoringPolicyValidatorNumericTest {
         assertThat(validate("{\"type\":\"piqi-dimension-score\","
                 + "\"thresholds\":{\"acceptable\":100,\"acceptableWithWarnings\":1},\"warningCredit\":0}")).isEmpty();
         assertThat(validate("{\"type\":\"piqi-dimension-score\",\"warningCredit\":1}")).isEmpty();
-        assertThat(validate("{\"type\":\"piqi-dimension-score\",\"warningCredit\":0.25}")).isEmpty();
+        assertThat(validate("{\"type\":\"piqi-dimension-score\",\"warningCredit\":0.2}")).isEmpty();
     }
 
     @Test
@@ -170,8 +170,8 @@ class ScoringPolicyValidatorNumericTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"1.5", "-0.1", "0.555", "\"0.5\"", "1e999"})
-    @DisplayName("warningCredit outside 0..1, with more than 2 decimals, or not a number is rejected")
+    @ValueSource(strings = {"1.5", "-0.1", "0.55", "0.555", "\"0.5\"", "1e999"})
+    @DisplayName("warningCredit outside 0..1, with more than 1 decimal, or not a number is rejected")
     void badWarningCredit(String credit) {
         assertThat(validate("{\"type\":\"piqi-check-score\",\"warningCredit\":" + credit + "}"))
                 .singleElement().asString().startsWith(NUMERIC_VALUE_INVALID).contains("warningCredit");
@@ -251,5 +251,12 @@ class ScoringPolicyValidatorNumericTest {
         assertThat(validateWeights("{\"type\":\"piqi-check-score\"}", combinator))
                 .hasSize(RubricDefinitionValidator.MAX_COMBINATOR_DEPTH)
                 .allSatisfy(e -> assertThat(e).startsWith(NUMERIC_FIELD_NOT_ALLOWED).hasSizeLessThan(400));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "0.1", "0.5", "0.50", "1", "1.0"})
+    @DisplayName("warningCredit from 0 to 1 with at most 1 decimal is accepted")
+    void creditWithOneDecimal(String credit) {
+        assertThat(validate("{\"type\":\"piqi-check-score\",\"warningCredit\":" + credit + "}")).isEmpty();
     }
 }

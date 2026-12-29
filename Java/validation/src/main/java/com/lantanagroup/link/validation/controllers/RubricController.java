@@ -7,6 +7,7 @@ import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.databind.MapperFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
@@ -50,6 +51,7 @@ import com.lantanagroup.link.validation.services.RubricDefinitionValidator;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
+import com.lantanagroup.link.validation.utils.DecimalYamlFactory;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -150,8 +152,12 @@ public class RubricController {
         this.maxChecks = maxChecks;
         this.strictJsonMapper = objectMapper.copy()
                 .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        // The shared mapper ignores capitals in names (application.yml). Here they must be exact, as they already are
+        // in YAML: otherwise "weight" and "WEIGHT" are one field given twice, and the last one wins.
+        this.strictJsonMapper.configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_PROPERTIES, false);
+        this.strictJsonMapper.configure(MapperFeature.ACCEPT_CASE_INSENSITIVE_ENUMS, false);
         this.strictJsonMapper.getFactory().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
-        this.strictYamlMapper = new YAMLMapper();
+        this.strictYamlMapper = new YAMLMapper(new DecimalYamlFactory());
         this.strictYamlMapper.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         this.strictYamlMapper.getFactory().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
         refuseConversions(this.strictJsonMapper);

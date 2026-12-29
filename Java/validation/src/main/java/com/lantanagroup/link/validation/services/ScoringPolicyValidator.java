@@ -39,6 +39,7 @@ public class ScoringPolicyValidator {
     private static final Set<String> THRESHOLD_KEYS = Set.of("acceptable", "acceptableWithWarnings");
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     private static final int MAX_WEIGHT = 100;
+    private static final int MAX_CREDIT_DECIMALS = 1;
     // a score of 0 (every check failed) must stay UNACCEPTABLE, so the lower threshold starts at 1 and the upper,
     // which is above it, at 2
     private static final int MIN_ACCEPTABLE_WITH_WARNINGS = 1;
@@ -197,9 +198,9 @@ public class ScoringPolicyValidator {
             if (credit == null
                     || credit.signum() < 0
                     || credit.compareTo(BigDecimal.ONE) > 0
-                    || credit.stripTrailingZeros().scale() > 2) {
+                    || credit.stripTrailingZeros().scale() > MAX_CREDIT_DECIMALS) {
                 errors.add(NUMERIC_VALUE_INVALID + ": scoringPolicy.warningCredit: must be a number from 0 to 1 "
-                        + "with at most 2 decimals (got " + warningCredit + ")");
+                        + "with at most " + MAX_CREDIT_DECIMALS + " decimal (got " + warningCredit + ")");
             }
         }
     }

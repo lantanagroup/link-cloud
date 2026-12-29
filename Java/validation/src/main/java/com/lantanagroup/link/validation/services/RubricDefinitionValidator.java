@@ -1,10 +1,10 @@
 package com.lantanagroup.link.validation.services;
 
-import java.util.Locale;
 import ca.uhn.fhir.fhirpath.IFhirPath;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
+import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionException;
 import com.lantanagroup.link.validation.models.CheckDto;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
@@ -51,6 +51,10 @@ public class RubricDefinitionValidator {
             CheckType.VALUESET, Set.of("path", "valueSet", "system", "checks", "matchMode", "failureMessage", "code"),
             CheckType.CUSTOM, Set.of("customCheckId", "className", "path", "min", "max", "code", "failureMessage")
     );
+
+    // The fields of a check (CheckDto), which a combinator's child may have; weight is refused with the policy's rules.
+    private static final Set<String> CHILD_CHECK_KEYS = Set.of("id", "type", "dimension", "parameters",
+            "severityOverride", "ordinal", "enabled", "weight");
 
     // Parameters whose value is text. A number or true/false there is refused, not read as text.
     private static final Set<String> TEXT_PARAMETER_KEYS = Set.of("expression", "failureMessage", "code",
@@ -361,7 +365,7 @@ public class RubricDefinitionValidator {
     private void validateValueSetCombinator(CheckDto check, JsonNode params, JsonNode children, String label,
                                              List<String> errors, int depth) {
         String matchMode = text(params, "matchMode");
-        if (matchMode != null && !COMBINATOR_MATCH_MODES.contains(matchMode.toUpperCase(Locale.ROOT))) {
+        if (matchMode != null && !COMBINATOR_MATCH_MODES.contains(matchMode)) {
             errors.add("checks[" + label + "].parameters.matchMode: must be one of " + COMBINATOR_MATCH_MODES
                     + " (got '" + matchMode + "')");
         }
@@ -385,6 +389,13 @@ public class RubricDefinitionValidator {
                 errors.add("checks[" + childLabel + "]: must be a JSON object");
                 continue;
             }
+            child.fieldNames().forEachRemaining(key -> {
+                if (!CHILD_CHECK_KEYS.contains(key)) {
+                    errors.add("checks[" + childLabel + "]: unknown property '" + key + "'");
+                }
+            });
+            validateChildName(child, "dimension", PiqiDimension.values(), childLabel, errors);
+            validateChildName(child, "severityOverride", Severity.values(), childLabel, errors);
             String childTypeText = child.path("type").asText(null);
             if (childTypeText == null || childTypeText.isBlank()) {
                 errors.add("checks[" + childLabel + "]: type is required");
@@ -392,7 +403,7 @@ public class RubricDefinitionValidator {
             }
             CheckType childType;
             try {
-                childType = CheckType.valueOf(childTypeText.trim().toUpperCase(Locale.ROOT));
+                childType = CheckType.valueOf(childTypeText);
             } catch (IllegalArgumentException e) {
                 errors.add("checks[" + childLabel + "]: unknown type '" + childTypeText + "'");
                 continue;
@@ -414,6 +425,16 @@ public class RubricDefinitionValidator {
             syntheticChild.setType(childType);
             syntheticChild.setParameters(child.get("parameters"));
             validateParameters(syntheticChild, childLabel, errors, depth + 1);
+        }
+    }
+
+    // Optional on a child, which otherwise takes its parent's. The executor also takes the parent's when it does not
+    // know the name, so a wrong one has to be refused here.
+    private void validateChildName(JsonNode child, String field, Enum<?>[] names, String childLabel, List<String> errors) {
+        if (child.hasNonNull(field)
+                && Arrays.stream(names).noneMatch(name -> name.name().equals(child.get(field).asText()))) {
+            errors.add("checks[" + childLabel + "]." + field + ": must be one of " + Arrays.toString(names)
+                    + " (got " + child.get(field) + ")");
         }
     }
 

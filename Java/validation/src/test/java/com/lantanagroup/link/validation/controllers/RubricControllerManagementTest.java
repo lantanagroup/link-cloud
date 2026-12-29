@@ -1580,6 +1580,45 @@ class RubricControllerManagementTest {
             verify(checkTests, never()).test(any(), any(), any(), any());
         }
 
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+                "{'checks':[{'id':'a','weight':5,'WEIGHT':7}]}          | checks[0]: unknown property 'WEIGHT'",
+                "{'Checks':[]}                                          | payload: unknown property 'Checks'",
+                "{'checks':[{'id':'a','severityOverride':'error'}]}     | checks[0].severityOverride: 'error' is not one of [ERROR, WARNING, INFORMATION]"
+        })
+        @DisplayName("names in JSON must be exact, capitals included, though the shared mapper ignores them")
+        void namesAreExact(String body, String error) throws Exception {
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).content(body.replace('\'', '"')))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors", hasSize(1)))
+                    .andExpect(jsonPath("$.errors[0]").value(error));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"{\"status\":[\"published\"]}", "{\"STATUS\":[\"PUBLISHED\"]}", "{\"dimension\":[\"currency\"]}"})
+        @DisplayName("names in a $search body must be exact too")
+        void searchNamesAreExact(String body) throws Exception {
+            mockMvc.perform(post(BASE + "/$search").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors", hasSize(1)));
+        }
+
+        @Test
+        @DisplayName("numbers of the scoring policy reach the rules as sent, not rounded")
+        void policyNumbersAreExact() throws Exception {
+            when(checkTests.test(any(), any(), any(), any())).thenReturn(oneResult());
+            String policy = "{\"warningCredit\":0.500000000000000000001,\"thresholds\":{\"acceptable\":90.0}}";
+
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"checks\":[],\"scoringPolicy\":" + policy + "}"))
+                    .andExpect(status().isOk());
+
+            ArgumentCaptor<com.fasterxml.jackson.databind.JsonNode> sent =
+                    ArgumentCaptor.forClass(com.fasterxml.jackson.databind.JsonNode.class);
+            verify(checkTests).test(any(), sent.capture(), any(), any());
+            assertThat(sent.getValue()).hasToString(policy);
+        }
+
         @Test
         @DisplayName("a value of the wrong type is quoted only in part when it is long")
         void longWrongValue() throws Exception {
