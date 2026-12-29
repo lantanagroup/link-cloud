@@ -1,6 +1,8 @@
 /* Facility Details (onboarding task 1), after the design's task page. Imported by FacilityInfoScreen. */
 .nhsn-link__facility {
   box-sizing: border-box;
+  flex: 1;
+  overflow: auto;
 }
 
 .nhsn-link__facility h1,

@@ -1,5 +1,6 @@
 .nhsn-link__task-layout {
   box-sizing: border-box;
+  width: 100%;
   height: 100%;
   overflow-x: hidden;
   overflow-y: auto;
@@ -20,7 +21,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--s-8);
-  min-height: 100%;
+  width: 100%;
+  height: 100%;
+  overflow: auto;
   padding: var(--s-6) var(--s-6) 0;
 }
 
@@ -30,10 +33,13 @@
 
 .nhsn-link__task-layout-body {
   display: grid;
-  flex: 1 0 auto;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
   grid-template-columns: var(--nhsn-task-rail-width) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--nhsn-layout-gap);
-  align-items: start;
+  transition: grid-template-columns var(--nhsn-rail-motion);
 }
 
 .nhsn-link__task-layout-body--collapsed {
@@ -41,19 +47,30 @@
 }
 
 .nhsn-link__task-layout-rail {
-  position: sticky;
-  top: var(--nhsn-task-rail-top);
   display: flex;
   flex-direction: column;
-  max-height: calc(100cqh - var(--nhsn-task-rail-top) - var(--s-4));
+  height: 100%;
+  min-height: 0;
+  overflow: auto;
+  padding-bottom: var(--s-4);
+}
+
+.nhsn-link .nhsn-link__task-layout-rail > .nhsn-link__ds-task-rail {
+  flex: 1;
+  height: 100%;
 }
 
 .nhsn-link__task-layout-main {
   display: flex;
   flex-direction: column;
-  align-self: stretch;
   gap: var(--s-4);
   min-width: 0;
+  max-height: 100%;
+  overflow: auto;
+}
+
+.nhsn-link__task-layout-main > * {
+  flex-shrink: 0;
 }
 
 .nhsn-link__task-layout-main > .nhsn-link__task-footer-host {
@@ -61,15 +78,35 @@
 }
 
 @container (max-width: 1023px) {
+  .nhsn-link__task-layout-page {
+    height: auto;
+    min-height: 100%;
+    overflow: visible;
+  }
+
   .nhsn-link__task-layout-body,
   .nhsn-link__task-layout-body--collapsed {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto 1fr;
+    flex: 1 0 auto;
+    overflow: visible;
     gap: var(--s-4);
   }
 
   .nhsn-link__task-layout-rail {
-    position: static;
+    height: auto;
+    padding-bottom: 0;
+    overflow: visible;
+  }
+
+  .nhsn-link__task-layout-main {
     max-height: none;
+    overflow: visible;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nhsn-link__task-layout-body {
+    transition: none;
   }
 }

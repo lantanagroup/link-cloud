@@ -1,4 +1,4 @@
-import {useEffect, useState} from 'react';
+import {useEffect, useState, useRef} from 'react';
 import {useTranslation} from 'react-i18next';
 import type {EncounterTaskValues, OnboardingTaskState} from '../../../api/contracts';
 import {Alert, Button, Chip, Link, PageHeader} from '../../../fields';
@@ -46,6 +46,8 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
   const {notifySuccess, dismissActions} = useNotifications();
   const [expertsOpen, setExpertsOpen] = useState(false);
   const [referenceOpen, setReferenceOpen] = useState(false);
+  const [issueRow, setIssueRow] = useState<{index: number} | null>(null);
+  const lastShownRow = useRef(-1);
   const [taskStatus, setTaskStatus] = useState(task.status);
   const [completedValues, setCompletedValues] = useState<EncounterTaskValues | null>(() =>
     task.status === TASK_COMPLETE ? task.values : null
@@ -77,7 +79,6 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
   });
 
   const {values, check} = form;
-  useLeaveGuard(form.leave, isUnsaved(form.autosave.status.kind));
   const groups = groupsOf(values);
   const complete = isCheckComplete(check);
   const issues = new Set([...Object.keys(check.errors), ...check.missing]).size;
@@ -116,8 +117,38 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
     });
   };
 
+  /** The row with a problem may be on another page of its table; each table opens the page that holds it. */
+  const revealRow = (problems: typeof check, after = -1) => {
+    const rowPrefix = `${ENCOUNTER_FIELD.MAPPINGS}[`;
+    const rows = [...Object.keys(problems.errors), ...problems.missing]
+      .filter(path => path.startsWith(rowPrefix))
+      .map(path => Number.parseInt(path.slice(rowPrefix.length), 10))
+      .sort((a, b) => a - b);
+    if (rows.length > 0) {
+      const index = rows.find(row => row > after) ?? rows[0];
+      lastShownRow.current = index;
+      setIssueRow({index});
+    }
+  };
+
+  // Each "Show me" moves on to the next problem row, then starts over.
+  const showNextIssue = () => {
+    form.showIssues();
+    revealRow(check, lastShownRow.current);
+  };
+
+  // A bad value holds the user here; a value still missing does not.
+  const leave = async () => {
+    const left = await form.leave();
+    if (!left) {
+      revealRow({errors: check.errors, missing: []});
+    }
+    return left;
+  };
+  useLeaveGuard(leave, isUnsaved(form.autosave.status.kind));
+
   const goTo = async (id: RouteId) => {
-    if (await form.leave()) {
+    if (await leave()) {
       void navigate({to: {id}});
     }
   };
@@ -125,6 +156,7 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
   const goNext = () => {
     if (issues > 0) {
       form.showIssues();
+      revealRow(check);
     } else {
       void goTo(routeForTask(TASK_KEY.POI) ?? ROUTE_ID.DASHBOARD);
     }
@@ -143,7 +175,7 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
     {
       onPrevious: () => void goTo(ROUTE_ID.HSLOC),
       onNext: goNext,
-      onShowIssues: form.showIssues
+      onShowIssues: showNextIssue
     }
   );
 
@@ -193,6 +225,7 @@ export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}:
             form={form}
             group={group}
             position={position}
+            issueRow={issueRow}
             onBrowse={() => setReferenceOpen(true)}
             onRemoveSystem={at => withUndo(t('mapEncounterCodes.systemRemoved'), current => removeSystem(current, at))}
             onRemoveRow={index => withUndo(t('mapEncounterCodes.mappingRemoved'), current => removeRow(current, index))}
