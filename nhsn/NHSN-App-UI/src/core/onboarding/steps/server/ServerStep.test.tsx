@@ -207,6 +207,13 @@ describe('ServerStep', () => {
     expect(screen.getByText('Complete 1 required item to test.')).toBeTruthy();
   });
 
+  it('shows the allowed range in the Max Retries and Max Concurrent Requests tips', () => {
+    renderStep(READY);
+
+    expect(screen.getByText('How many times NHSNLink retries a request that fails. Whole number from 0 to 10.')).toBeTruthy();
+    expect(screen.getByText('How many requests NHSNLink sends to your server at the same time. Whole number from 1 to 8.')).toBeTruthy();
+  });
+
   it.each([
     [/^Max Concurrent Requests/, '-9', 'Enter a whole number from 1 to 8.'],
     [/^Max Concurrent Requests/, '9', 'Enter a whole number from 1 to 8.'],
