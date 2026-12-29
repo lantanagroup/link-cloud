@@ -207,12 +207,19 @@ describe('ServerStep', () => {
     expect(screen.getByText('Complete 1 required item to test.')).toBeTruthy();
   });
 
+  it('shows the allowed range in the Max Retries and Max Concurrent Requests tips', () => {
+    renderStep(READY);
+
+    expect(screen.getByText('How many times NHSNLink retries a request that fails. Whole number from 0 to 10.')).toBeTruthy();
+    expect(screen.getByText('How many requests NHSNLink sends to your server at the same time. Whole number from 1 to 8.')).toBeTruthy();
+  });
+
   it.each([
     [/^Max Concurrent Requests/, '-9', 'Enter a whole number from 1 to 8.'],
     [/^Max Concurrent Requests/, '9', 'Enter a whole number from 1 to 8.'],
     [/^Max Retries/, '-8', 'Enter a whole number from 0 to 10, or leave it blank.'],
     ['Days', '-5', 'Enter a whole number.'],
-    ['Days', '60', 'The lag can be up to 60 days.'],
+    ['Days', '60', 'Enter a whole number from 0 to 59.'],
     ['Hours', '-7', 'Enter a whole number from 0 to 23.'],
     ['Minutes', '-7', 'Enter a whole number from 0 to 59.']
   ])('keeps an out-of-range %s of %s and says what to enter', async (name, typed, message) => {
@@ -291,6 +298,7 @@ describe('ServerStep', () => {
     await user.click(screen.getByRole('button', {name: 'Undo my changes'}));
 
     expect(hours.value).toBe('0');
+    expect(document.activeElement).toBe(hours);
     expect(header.getByText('Complete')).toBeTruthy();
     expect(screen.queryByText('You’re editing a completed task')).toBeNull();
   });

@@ -161,6 +161,34 @@ describe('BffApiClient onboarding tasks', () => {
   });
 });
 
+describe('BffApiClient downloads', () => {
+  beforeEach(() => vi.stubGlobal('fetch', fetchMock));
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it('downloads the full worksheet', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('xlsx'));
+
+    expect(await (await new BffApiClient().getWorksheet('full', 'en-US')).text()).toBe('xlsx');
+    expect(lastRequest()).toMatchObject({url: `${BASE}/worksheets/full?locale=en-US`, method: 'GET'});
+  });
+
+  it('downloads a step worksheet by its id, in the requested locale', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('xlsx'));
+
+    expect(await (await new BffApiClient().getWorksheet('server-connection', 'es')).text()).toBe('xlsx');
+    expect(lastRequest()).toMatchObject({url: `${BASE}/worksheets/server-connection?locale=es`, method: 'GET'});
+  });
+
+  it('rejects a worksheet the BFF refuses before a vendor is chosen', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({title: 'Select an EHR vendor before downloading.'}), {status: 400}));
+
+    await expect(new BffApiClient().getWorksheet('full', 'en-US')).rejects.toBeTruthy();
+  });
+});
+
 describe('BffApiClient patients of interest', () => {
   beforeEach(() => vi.stubGlobal('fetch', fetchMock));
   afterEach(() => {

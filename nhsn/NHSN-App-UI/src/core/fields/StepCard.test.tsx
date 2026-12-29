@@ -86,6 +86,15 @@ describe('StepCard', () => {
     expect(locked.className).toContain('nhsn-link__ds-step-card-task--unavailable');
   });
 
+  it('gives the full step title and task names on hover, read only or not', () => {
+    const props = {stepLabel: 'STEP 1', title: 'Facility Details and Connections', countLabel: '1 of 2', tasks: TASKS, onTaskSelect: vi.fn()};
+    const {rerender} = render(<StepCard {...props} />);
+    expect(screen.getByTitle('Facility Details and Connections').tagName).toBe('H2');
+    expect(screen.getByTitle('Set Up Server Connection').textContent).toBe('Set Up Server Connection');
+    rerender(<StepCard {...props} readOnly />);
+    expect(screen.getByTitle('Set Up Server Connection').textContent).toBe('Set Up Server Connection');
+  });
+
   it('says why a locked step is locked', () => {
     render(<StepCard stepLabel="STEP 2" title="Mapping" countLabel="Locked" locked lockedReason="Opens when Step 1 is complete" tasks={[TASKS[1]]} onTaskSelect={vi.fn()} />);
     expect(screen.getByText('Opens when Step 1 is complete')).toBeTruthy();

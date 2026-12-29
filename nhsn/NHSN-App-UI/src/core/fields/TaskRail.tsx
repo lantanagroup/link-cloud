@@ -120,7 +120,10 @@ export function TaskRail({
             <span className="nhsn-link__ds-task-rail-group-number" aria-hidden="true">
               {group.number}
             </span>
-            <span id={`${id}${ID_SEPARATOR}${group.id}`} className="nhsn-link__ds-task-rail-hideable">
+            <span
+              id={`${id}${ID_SEPARATOR}${group.id}`}
+              className="nhsn-link__ds-task-rail-hideable nhsn-link__ds-task-rail-group-title nhsn-link__truncate"
+              title={group.title}>
               {group.title}
             </span>
             <span className="nhsn-link__ds-task-rail-hideable">{group.countLabel}</span>
@@ -142,7 +145,9 @@ export function TaskRail({
                     onClick={() => onSelect(task.id)}>
                     <Icon status={task.status} />
                     <span className="nhsn-link__ds-task-rail-hideable nhsn-link__ds-task-rail-task-text">
-                      <span className="nhsn-link__ds-task-rail-task-name">{task.label}</span>{' '}
+                      <span className="nhsn-link__ds-task-rail-task-name nhsn-link__truncate" title={task.label}>
+                        {task.label}
+                      </span>{' '}
                       <span className={statusHidden ? 'nhsn-link__visually-hidden' : 'nhsn-link__ds-task-rail-task-status'}>{task.statusLabel}</span>
                     </span>
                   </Button>

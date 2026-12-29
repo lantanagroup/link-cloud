@@ -159,7 +159,7 @@ describe('HslocStep', () => {
     expect(screen.getByText('No mappings yet. Select Add Mapping to start.')).toBeTruthy();
 
     await user.click(screen.getByRole('button', {name: 'Next: Map Encounter Codes'}));
-    expect(await screen.findByText('Add at least one mapping to continue to Map Encounter Codes.')).toBeTruthy();
+    expect(await screen.findByText('Add at least one mapping to complete this task.')).toBeTruthy();
     expect(stub.navigate).not.toHaveBeenCalled();
   });
 
@@ -169,7 +169,7 @@ describe('HslocStep', () => {
 
     await user.click(screen.getByRole('button', {name: 'Next: Map Encounter Codes'}));
 
-    expect(await screen.findByText('Add at least one mapping to continue to Map Encounter Codes.')).toBeTruthy();
+    expect(await screen.findByText('Add at least one mapping to complete this task.')).toBeTruthy();
     expect(stub.navigate).not.toHaveBeenCalled();
   });
 
@@ -292,6 +292,7 @@ describe('HslocStep', () => {
     expect(screen.getByText('Changes undone. Everything is as it was.')).toBeTruthy();
     expect(screen.queryByText('You’re editing a completed task')).toBeNull();
     expect(header.getByText('Complete')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('textbox', {name: 'Location.identifier value, mapping 1'}));
   });
 
   it('undoes a remove by putting the whole table back', async () => {

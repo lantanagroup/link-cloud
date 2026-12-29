@@ -194,6 +194,15 @@
     </None>
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\..\nhsn\NHSN-App-BFF\StaticAssets\worksheets\*.xlsx" Link="Resources\NHSN-App-BFF\StaticAssets\worksheets\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\..\nhsn\NHSN-App-BFF\Localization\**\worksheets\*.json" Link="Resources\NHSN-App-BFF\Localization\%(RecursiveDir)%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
   <!-- The retention message fixtures are shared with the Java tests, so both runtimes check the same JSON. -->
   <ItemGroup>
     <None Include="..\..\Java\shared\src\test\resources\retention\*.json" Link="Resources\Retention\%(Filename)%(Extension)">

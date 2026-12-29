@@ -288,14 +288,9 @@ export class MockApiClient implements ApiClient {
     return {accepted: true, cellErrors: [], fieldsImported: 0, totalFields: 17};
   }
 
-  // The one call this mock will not answer. The import package is the vendor's reviewed
-  // documents, copied byte for byte out of the BFF's StaticAssets - a facility extracts the
-  // real sheet and the real instructions, so there is nothing here that could stand in for
-  // them. Faking it would produce a zip of invented files, which is worse than no download.
-  // Switch the harness to live mode to exercise this against the BFF.
-  async exportDraft(): Promise<Blob> {
+  async getWorksheet(id: C.WorksheetId): Promise<Blob> {
     await tick();
-    throw new Error('The import package is served by the BFF. Switch the harness to live mode to download it.');
+    throw new Error(`The ${id} worksheet is served by the BFF. Switch the harness to live mode to download it.`);
   }
 
   async completeOnboarding(): Promise<C.CommitResult> {
@@ -856,20 +851,6 @@ export class MockApiClient implements ApiClient {
     await tick();
     const body = 'Simulated Location Org Resolution PDF.\n\nNo backend is connected in mock mode — against the real BFF this downloads the actual instructions PDF.';
     return new Blob([body], {type: 'text/plain;charset=utf-8'});
-  }
-
-  async getHslocWorksheet(): Promise<Blob> {
-    await tick();
-    return new Blob(['Simulated HSLOC mapping worksheet.\n\nNo backend is connected in mock mode — against the real BFF this downloads HSLOC_mappings.xlsx.'], {
-      type: 'text/plain;charset=utf-8'
-    });
-  }
-
-  async getEncounterWorksheet(): Promise<Blob> {
-    await tick();
-    return new Blob(['Simulated Encounter mapping worksheet.\n\nNo backend is connected in mock mode — against the real BFF this downloads encounter_mappings.xlsx.'], {
-      type: 'text/plain;charset=utf-8'
-    });
   }
 
   async getCensusInstructionsPdf(vendor: string): Promise<Blob> {

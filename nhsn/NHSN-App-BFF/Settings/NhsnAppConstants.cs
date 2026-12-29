@@ -42,6 +42,44 @@ public static class NhsnAppConstants
 
     #endregion
 
+    #region Localization
+
+    public const string DefaultLocale = "en-US";
+    public const string DefaultLocalizationDirectory = "Localization";
+
+    #endregion
+
+    #region Worksheets
+
+    public const string WorksheetTextDirectory = "worksheets";
+    public const string WorksheetTextExtension = ".json";
+    public const string LocaleQueryParameter = "locale";
+    public const string InvalidLocaleMessage = "The requested locale is not valid.";
+
+    public const string WorksheetMetaSheet = "_meta";
+    public const string WorksheetMetaLocaleKey = "locale";
+    public const string WorksheetMetaKeyColumn = "A";
+    public const string WorksheetMetaValueColumn = "B";
+
+    public static class WorksheetTextIds
+    {
+        public const string FullWorksheetEpic = "full-worksheet-epic";
+        public const string FullWorksheetCerner = "full-worksheet-cerner";
+    }
+
+    public static class WorksheetTabs
+    {
+        public const string ServerInfo = "server_info";
+        public const string PatientsOfInterest = "patient_of_interest";
+        public const string Hsloc = "HSLOC";
+        public const string EncounterMappings = "encounter_mappings";
+        public const string FacilityIdentity = "facility_identity";
+    }
+
+    public const string HslocCodesSheet = "_hslocCodes";
+
+    #endregion
+
     #region Auto-enrolled measure
 
     // The measure every facility is enrolled in automatically. The measure name is what DMRP reports and

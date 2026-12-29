@@ -42,7 +42,9 @@ export function SummaryNav({ariaLabel, groups, onSelect}: SummaryNavProps) {
                   unavailable={false}
                   onClick={() => onSelect(item.id)}>
                   {item.status ? <Icon status={item.status} size={SUMMARY_ICON_SIZE} /> : item.icon && <Icon name={item.icon} size={SUMMARY_ICON_SIZE} />}
-                  <span>{item.label}</span>
+                  <span className="nhsn-link__truncate" title={item.label}>
+                    {item.label}
+                  </span>
                 </Button>
               </li>
             ))}
