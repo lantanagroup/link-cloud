@@ -1,5 +1,7 @@
 package com.lantanagroup.link.validation.services;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.lantanagroup.link.validation.entities.RubricCheck;
 import com.lantanagroup.link.validation.entities.RubricVersion;
 import com.lantanagroup.link.validation.enums.RubricVersionStatus;
@@ -11,6 +13,7 @@ import com.lantanagroup.link.validation.providers.RubricCacheService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.util.List;
 
 @Service
@@ -19,9 +22,34 @@ public class RubricVersionResolver {
 
     private final RubricCacheService cacheService;
 
+    // The versions evaluated lately, so reading their checks after an evaluation needs no second trip to the shared
+    // cache. Only versions that were PUBLISHED, whose checks can never change again; the status can (retire), so
+    // resolve() never reads this.
+    private final Cache<String, RubricVersionSnapshot> evaluatedVersions =
+            Caffeine.newBuilder().maximumSize(100).expireAfterWrite(Duration.ofHours(1)).build();
+
     // version + its live checks in one lookup. Both come off the cached snapshot and are
     // detached — never save() them.
     public record ResolvedRubric(RubricVersion version, List<RubricCheck> checks) {}
+
+    /** The live checks of one version, whatever its status. Detached: never save them. */
+    public List<RubricCheck> checksOf(String rubricId, String semver) {
+        RubricVersionSnapshot evaluated = semver == null || semver.isBlank()
+                ? null
+                : evaluatedVersions.getIfPresent(versionKey(rubricId, semver));
+        return evaluated != null ? evaluated.toCheckEntities() : resolve(rubricId, semver, false).checks();
+    }
+
+    private static String versionKey(String rubricId, String semver) {
+        return rubricId + ":" + Semver.normalize(semver);
+    }
+
+    private ResolvedRubric resolved(RubricVersionSnapshot snapshot) {
+        if (snapshot.getStatus() == RubricVersionStatus.PUBLISHED) {
+            evaluatedVersions.put(versionKey(snapshot.getRubricId(), snapshot.getSemver()), snapshot);
+        }
+        return new ResolvedRubric(snapshot.toVersionEntity(), snapshot.toCheckEntities());
+    }
 
     public ResolvedRubric resolve(String rubricId, String semver, boolean publishedOnly) {
         if (semver != null && !semver.isBlank()) {
@@ -36,7 +64,7 @@ public class RubricVersionResolver {
                 // Fetch first so a non-PUBLISHED version returns 409 instead of a misleading 404.
                 throw new RubricLifecycleException(rubricId, semver, snapshot.getStatus(), "evaluate");
             }
-            return new ResolvedRubric(snapshot.toVersionEntity(), snapshot.toCheckEntities());
+            return resolved(snapshot);
         }
 
         // no semver requested → newest PUBLISHED version, via the cached latest pointer
@@ -57,6 +85,6 @@ public class RubricVersionResolver {
             // same invariant as before caching: this branch only ever returns PUBLISHED
             throw new RubricVersionNotFoundException(rubricId, "latest-published");
         }
-        return new ResolvedRubric(snapshot.toVersionEntity(), snapshot.toCheckEntities());
+        return resolved(snapshot);
     }
 }

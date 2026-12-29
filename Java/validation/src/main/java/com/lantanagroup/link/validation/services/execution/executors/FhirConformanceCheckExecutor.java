@@ -14,6 +14,7 @@ import com.lantanagroup.link.validation.models.ExecutionContext;
 import com.lantanagroup.link.validation.models.RawFinding;
 import com.lantanagroup.link.validation.services.InstanceAnchoredExpression;
 import com.lantanagroup.link.validation.services.execution.CheckExecutor;
+import com.lantanagroup.link.validation.services.execution.CheckParameters;
 import com.lantanagroup.link.validation.services.execution.UnresolvedBindingClassifier;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -44,7 +45,7 @@ public class FhirConformanceCheckExecutor implements CheckExecutor {
         List<String> profiles = new ArrayList<>();
         if (check.getParametersJson() != null) {
             try {
-                JsonNode params = objectMapper.readTree(check.getParametersJson());
+                JsonNode params = CheckParameters.parse(objectMapper, check.getParametersJson());
                 JsonNode profileNodes = params.path("profiles");
                 if (profileNodes.isArray()) {
                     profileNodes.forEach(p -> profiles.add(p.asText()));

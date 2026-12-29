@@ -8,6 +8,7 @@ import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.ExecutionContext;
 import com.lantanagroup.link.validation.models.RawFinding;
 import com.lantanagroup.link.validation.services.execution.CheckExecutor;
+import com.lantanagroup.link.validation.services.execution.CheckParameters;
 import com.lantanagroup.link.validation.services.execution.spi.CustomCheck;
 import com.lantanagroup.link.shared.utils.LogUtils;
 import org.slf4j.Logger;
@@ -60,7 +61,7 @@ public class CustomCheckExecutor implements CheckExecutor {
         String className = null;
         if (check.getParametersJson() != null) {
             try {
-                JsonNode params = objectMapper.readTree(check.getParametersJson());
+                JsonNode params = CheckParameters.parse(objectMapper, check.getParametersJson());
                 customCheckId = params.path("customCheckId").asText(null);
                 className = params.path("className").asText(null);
             } catch (Exception e) {

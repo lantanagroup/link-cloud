@@ -45,7 +45,6 @@ public class StartupWarmup {
     static final long WARMUP_TIMEOUT_SECONDS = 300;
 
     private final ArtifactService artifactService;
-    private final ValidationService validationService;
     private final KafkaListenerEndpointRegistry listenerRegistry;
     private final ObjectProvider<ConcurrentMessageListenerContainer<String, ShadowCompareEvent>> shadowContainer;
     private final ObjectProvider<FhirValidator> rubricValidator;
@@ -56,7 +55,6 @@ public class StartupWarmup {
 
     public StartupWarmup(
             ArtifactService artifactService,
-            ValidationService validationService,
             KafkaListenerEndpointRegistry listenerRegistry,
             ObjectProvider<ConcurrentMessageListenerContainer<String, ShadowCompareEvent>> shadowContainer,
             ObjectProvider<FhirValidator> rubricValidator,
@@ -66,7 +64,6 @@ public class StartupWarmup {
             @Value("${vaas.bridge.shadow-enabled:false}") boolean shadowEnabled,
             @Value("${vaas.checks.parallel:false}") boolean parallelChecks) {
         this.artifactService = artifactService;
-        this.validationService = validationService;
         this.listenerRegistry = listenerRegistry;
         this.shadowContainer = shadowContainer;
         this.rubricValidator = rubricValidator;
@@ -136,7 +133,6 @@ public class StartupWarmup {
             throw new ArtifactLoadFailed(ex);
         }
         // Each step stands alone: one failing must not skip the others.
-        step("legacy validator", validationService::warmUp);
         if (rubricEngineInUse) {
             step("rubric validator", this::warmRubricValidator);
             if (parallelChecks) {
