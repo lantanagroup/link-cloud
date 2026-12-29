@@ -1,11 +1,12 @@
-import {useState} from 'react';
+import {useQueryClient} from '@tanstack/react-query';
+import {useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../../api/ApiClientContext';
 import type {CensusListKey, EhrVendor, OnboardingTaskDetail, OnboardingTaskState} from '../../../api/contracts';
 import {Alert, Chip, GroupFrame, Link, PageHeader, Section, TextField, Tooltip} from '../../../fields';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
-import {ALERT_TONE, CHIP_TONE, ICON_NAME, LINK_VARIANT, TASK_COMPLETE, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
+import {ALERT_TONE, CHIP_TONE, ICON_NAME, LINK_VARIANT, ONBOARDING_TASKS_QUERY_KEY, TASK_COMPLETE, TASK_IN_PROGRESS, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
@@ -54,11 +55,13 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
   const [taskStatus, setTaskStatus] = useState(task.status);
   const [frequencyDraft, setFrequencyDraft] = useState<FrequencyDraft>({});
   const client = useApiClient();
+  const queryClient = useQueryClient();
   const {notifySuccess} = useNotifications();
   const [lastPull, setLastPull] = useState<PullOutcome | null>(() => initialPullOutcome(task));
   const [pulling, setPulling] = useState(false);
   const [lastReview, setLastReview] = useState<ReviewOutcome | null>(() => initialReviewOutcome(task));
-  const [reviewing, setReviewing] = useState(false);
+  const unsentReview = useRef<ReviewOutcome | null>(null);
+  const [reviewUnsent, setReviewUnsent] = useState(false);
   const [reviewFailed, setReviewFailed] = useState(false);
   const [completedValues, setCompletedValues] = useState(() => (task.status === TASK_COMPLETE ? task.values : null));
 
@@ -81,7 +84,6 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
     }
   });
   const status = form.autosave.status.kind;
-  useLeaveGuard(form.leave, isUnsaved(status));
   const issues = new Set([...Object.keys(form.check.errors), ...form.check.missing]).size;
   const settled = status === AUTOSAVE_STATUS.saved || status === AUTOSAVE_STATUS.pending || status === AUTOSAVE_STATUS.saving;
   const valuesKey = pullKey(form.values);
@@ -91,7 +93,12 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
   const pullFound = pull?.allListsFound === true;
   const ready = isCheckComplete(form.check) && pullFound && review?.answer === CENSUS_ANSWER.VALID;
   const edited = completedValues !== null && pullKey(completedValues) !== valuesKey;
-  const {labelKey: statusLabelKey, ...statusChip} = headerStatus({taskStatus, edited, ready, errorCount: Object.keys(form.check.errors).length});
+  const {labelKey: statusLabelKey, ...statusChip} = headerStatus({
+    taskStatus: reviewUnsent ? (ready ? TASK_COMPLETE : TASK_IN_PROGRESS) : taskStatus,
+    edited,
+    ready,
+    errorCount: Object.keys(form.check.errors).length
+  });
 
   const frequency = form.field(POI_FIELD.FREQUENCY);
 
@@ -110,6 +117,8 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
       if (response) {
         setLastPull(outcomeFromResponse(response, valuesKey, new Date().toISOString()));
         setLastReview(null);
+        unsentReview.current = null;
+        setReviewUnsent(false);
         setReviewFailed(false);
         if (response.allListsFound) {
           notifySuccess(t('poi.census.doneToast'));
@@ -122,24 +131,51 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
     }
   };
 
-  const answerReview = async (answer: ReviewAnswer) => {
-    setReviewing(true);
+  const answerReview = (answer: ReviewAnswer) => {
+    unsentReview.current = {valuesKey, answer};
+    setLastReview(unsentReview.current);
+    setReviewUnsent(true);
     setReviewFailed(false);
+    queryClient.setQueryData<OnboardingTaskState[]>(ONBOARDING_TASKS_QUERY_KEY, tasks =>
+      tasks?.map(state => (state.key === POI_TASK ? {...state, status: answer === CENSUS_ANSWER.VALID ? TASK_COMPLETE : TASK_IN_PROGRESS} : state))
+    );
+    if (answer === CENSUS_ANSWER.VALID) {
+      setCompletedValues(form.values);
+      notifySuccess(t('poi.review.doneToast'));
+    }
+  };
+
+  /** False means stay: the answer is still held here, and leaving again retries it. */
+  const sendReview = async (): Promise<boolean> => {
+    const unsent = unsentReview.current;
+    const stopped = status === AUTOSAVE_STATUS.conflict || status === AUTOSAVE_STATUS.blocked;
+    if (!unsent || unsent.valuesKey !== valuesKey || stopped) {
+      return true;
+    }
+    unsentReview.current = null;
     try {
-      const response = await form.autosave.runEvidenceAction(rowVersion => client.reviewCensus(answer, rowVersion));
-      if (response) {
-        setLastReview({valuesKey, answer});
-        if (answer === CENSUS_ANSWER.VALID) {
-          setCompletedValues(form.values);
-          notifySuccess(t('poi.review.doneToast'));
-        }
+      if (await form.autosave.runEvidenceAction(rowVersion => client.reviewCensus(unsent.answer, rowVersion))) {
+        setReviewUnsent(false);
+        return true;
       }
     } catch {
       setReviewFailed(true);
-    } finally {
-      setReviewing(false);
     }
+    unsentReview.current = unsent;
+    return false;
   };
+
+  /** A bad value never holds the user here: it isn't saved, and the autosave backup brings the edits back. */
+  const leave = async () => {
+    if (form.hasBlockingErrors) {
+      if (reviewUnsent) {
+        void queryClient.invalidateQueries({queryKey: ONBOARDING_TASKS_QUERY_KEY});
+      }
+      return true;
+    }
+    return (await form.leave()) && (await sendReview());
+  };
+  useLeaveGuard(leave, isUnsaved(status) || reviewUnsent);
 
   const undoChanges = () => {
     if (completedValues) {
@@ -151,7 +187,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
   };
 
   const goTo = async (id: RouteId) => {
-    if (await form.leave()) {
+    if (await leave()) {
       void navigate({to: {id}});
     }
   };
@@ -168,7 +204,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
     },
     {
       onPrevious: () => void goTo(ROUTE_ID.ENCOUNTER),
-      onNext: () => (issues > 0 ? form.showIssues() : void goTo(ROUTE_ID.DASHBOARD)),
+      onNext: () => void goTo(ROUTE_ID.DASHBOARD),
       onShowIssues: form.showIssues
     }
   );
@@ -267,11 +303,10 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
                 label={t('poi.review.acknowledge')}
                 hint={t('poi.review.hint')}
                 checked={review?.answer === CENSUS_ANSWER.VALID}
-                saving={reviewing}
                 failed={reviewFailed}
                 unavailableReason={pullFound ? undefined : t('poi.review.unavailable')}
                 confirmed={t('poi.review.confirmed')}
-                onChange={checked => void answerReview(checked ? CENSUS_ANSWER.VALID : CENSUS_ANSWER.DOES_NOT_MATCH)}
+                onChange={checked => answerReview(checked ? CENSUS_ANSWER.VALID : CENSUS_ANSWER.DOES_NOT_MATCH)}
               />
             )}
           </CensusSection>

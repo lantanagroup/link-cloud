@@ -1,4 +1,4 @@
-import {screen, waitFor} from '@testing-library/react';
+import {act, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {MockApiClient} from '../../../../shell/mocks/MockApiClient';
@@ -129,15 +129,21 @@ describe('PoiStep census results', () => {
       expect(acknowledgement().disabled).toBe(true);
     });
 
-    it('saves "valid", confirms it and offers Complete in the footer', async () => {
+    const leaveScreen = () => act(() => stub.leaveGuard.mock.lastCall![0]());
+
+    it('confirms "valid" at once, and saves it only on leaving', async () => {
       const {user, client} = await validated();
       const review = vi.spyOn(client, 'reviewCensus');
 
       await user.click(acknowledgement());
 
-      await waitFor(() => expect(review).toHaveBeenCalledWith('Valid', expect.anything()));
       expect(await screen.findAllByText('Census results confirmed accurate.')).not.toHaveLength(0);
       expect(await screen.findByText('Complete')).toBeTruthy();
+      expect(review).not.toHaveBeenCalled();
+
+      await leaveScreen();
+
+      expect(review).toHaveBeenCalledWith('Valid', expect.anything());
     });
 
     it('saves "does not match" when the box is cleared', async () => {
@@ -148,8 +154,9 @@ describe('PoiStep census results', () => {
 
       await user.click(acknowledgement());
 
-      await waitFor(() => expect(review).toHaveBeenLastCalledWith('DoesNotMatch', expect.anything()));
       await waitFor(() => expect(screen.queryByText('Complete')).toBeNull());
+      await leaveScreen();
+      expect(review).toHaveBeenCalledExactlyOnceWith('DoesNotMatch', expect.anything());
     });
 
     it('says so when the answer could not be saved', async () => {
@@ -157,6 +164,7 @@ describe('PoiStep census results', () => {
       vi.spyOn(client, 'reviewCensus').mockRejectedValue(new Error('down'));
 
       await user.click(acknowledgement());
+      await leaveScreen();
 
       expect(await screen.findByText("NHSNLink couldn't save your answer. Try again.")).toBeTruthy();
     });

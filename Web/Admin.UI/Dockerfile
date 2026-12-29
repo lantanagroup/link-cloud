@@ -20,5 +20,6 @@ RUN --mount=type=cache,id=npm,sharing=locked,target=/root/.npm \
     npm ci --omit=dev
 COPY server/main.js server/blocked-paths.js ./
 
+USER node
 EXPOSE 80
 CMD ["node", "main.js"]
