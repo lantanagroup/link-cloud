@@ -7,12 +7,12 @@ describe('Band', () => {
     render(
       <Band
         icon="file"
-        title="Instructions and Technical Worksheets"
+        title="Technical Worksheets"
         description="Download the onboarding packet to share with IT."
         actions={<button type="button">Download</button>}
       />
     );
-    const region = screen.getByRole('region', {name: 'Instructions and Technical Worksheets'});
+    const region = screen.getByRole('region', {name: 'Technical Worksheets'});
     expect(region.textContent).toContain('Download the onboarding packet to share with IT.');
     expect(screen.getByRole('button', {name: 'Download'})).toBeTruthy();
   });

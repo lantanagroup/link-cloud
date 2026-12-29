@@ -12,7 +12,7 @@ export interface BandProps {
   description: string;
   /** Placed after the description, for example a "Learn more" Link. */
   learnMore?: ReactNode;
-  /** The band's buttons, for example Download, Instructions and Upload completed worksheets. */
+  /** The band's buttons, for example Download and Upload completed worksheets. */
   actions: ReactNode;
 }
 

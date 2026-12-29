@@ -13,8 +13,8 @@ export interface DashboardPacketProps {
 }
 
 /**
- * The Instructions and Technical Worksheets band under the legend. Download saves the facility's
- * onboarding packet; Instructions and Upload wait for their Phase 2 endpoints and say so.
+ * The Technical Worksheets band under the legend. Download saves the facility's onboarding packet;
+ * Upload waits for its Phase 2 endpoint and says so.
  */
 export function DashboardPacket({onLearnMore, locked = false}: DashboardPacketProps) {
   const {t} = useTranslation('onboarding');
@@ -52,16 +52,6 @@ export function DashboardPacket({onLearnMore, locked = false}: DashboardPacketPr
             disabled={downloading || locked}
             ariaDescribedBy={locked ? lockedId : undefined}
             onClick={() => void download()}
-          />
-          <Button
-            variant={BUTTON_VARIANT.TERTIARY}
-            size={BUTTON_SIZE.SM}
-            iconLeft={ICON_NAME.FILE}
-            iconRight={null}
-            label={t('dashboard.packet.instructions')}
-            disabled
-            ariaDescribedBy={unavailableId}
-            onClick={() => undefined}
           />
           <Button
             variant={BUTTON_VARIANT.TERTIARY}
