@@ -62,7 +62,8 @@ export const WORKBOOK_DOWNLOADS = ['downloadWorkbook', 'downloadFullWorkbook'] a
 export const ROUTE_WORKSHEET: Partial<Record<RouteId, WorksheetDownload>> = {
   [ROUTE_ID.SERVER]: WORKSHEET_DOWNLOAD.SERVER,
   [ROUTE_ID.HSLOC]: WORKSHEET_DOWNLOAD.HSLOC,
-  [ROUTE_ID.ENCOUNTER]: WORKSHEET_DOWNLOAD.ENCOUNTER
+  [ROUTE_ID.ENCOUNTER]: WORKSHEET_DOWNLOAD.ENCOUNTER,
+  [ROUTE_ID.POI]: WORKSHEET_DOWNLOAD.PATIENT_OF_INTEREST
 };
 
 /* ------------------------------------------------------------------ ticket form */

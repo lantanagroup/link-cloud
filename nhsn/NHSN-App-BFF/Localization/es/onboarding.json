@@ -192,7 +192,9 @@
         "full": "hoja_de_trabajo_completa.xlsx",
         "server": "configurar_conexion_servidor.xlsx",
         "hsloc": "mapeo_HSLOC.xlsx",
-        "encounter": "mapeo_de_encuentros.xlsx"
+        "encounter": "mapeo_de_encuentros.xlsx",
+        "patientOfInterest": "pacientes_de_interes.xlsx",
+        "facilityIdentity": "identidad_del_centro.xlsx"
       }
     },
     "status": {

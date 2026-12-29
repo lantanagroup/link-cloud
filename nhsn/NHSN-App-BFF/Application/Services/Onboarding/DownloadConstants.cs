@@ -27,7 +27,7 @@ public static class DownloadConstants
         public const string ServerConnection = "server-connection";
         public const string HslocMappings = "hsloc-mappings";
         public const string EncounterMappings = "encounter-mappings";
-        public const string PatientsOfInterest = "patients-of-interest";
+        public const string PatientsOfInterest = "patient-of-interest";
         public const string FacilityIdentity = "facility-identity";
     }
 

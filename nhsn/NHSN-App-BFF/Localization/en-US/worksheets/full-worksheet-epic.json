@@ -24,7 +24,7 @@
       "C11": "No - but combined Days/Hours/Minutes must total > 0",
       "D11": "A lag time can be applied for each patient being reported to ensure that data related to the visit has settled prior to acquiring it from the facility FHIR server. For example, applying a lag can ensure that enough time has passed so that lab results can be finalized, medication orders completed, etc. All scheduled reports will wait until each patient in the census is accounted for, even if the lag that's applied goes beyond a reporting period (monthly, daily, etc)"
     },
-    "POI": {
+    "patient_of_interest": {
       "A1": "Configure Patient of Interest List",
       "A2": "The NHSN FHIR dQMs require a standardized cohort of patients from which to derive denominator and numerator data for surveillance measure evaluation. This cohort is defined as the “patients of interest” (POI). NHSNLink identifies the POI (via manual or automated means) and submits this list of patients as part of the daily or monthly FHIR bundle pulled for each facility that is reporting dQMs to NHSN. Below will guide you on the configuration steps needed for NHSNLink to acquire and maintain the POI.",
       "A3": "Patient of Interest (POI) — FHIR List IDs and Census Frequency",

@@ -69,7 +69,7 @@ public static class NhsnAppConstants
     public static class WorksheetTabs
     {
         public const string ServerInfo = "server_info";
-        public const string PatientsOfInterest = "POI";
+        public const string PatientsOfInterest = "patient_of_interest";
         public const string Hsloc = "HSLOC";
         public const string EncounterMappings = "encounter_mappings";
         public const string FacilityIdentity = "facility_identity";

@@ -217,7 +217,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
           overline={t('tasks.page.overline', {step: POI_STEP, title: t(`dashboard.steps.${POI_STEP}.title`)})}
           description={t('help.tasks.poi.lead')}
           status={{...statusChip, label: t(statusLabelKey)}}
-          worksheetActions={<TaskWorksheetActions worksheet={WORKSHEET_DOWNLOAD.FULL} onUpload={onUploadWorksheet} />}
+          worksheetActions={<TaskWorksheetActions worksheet={WORKSHEET_DOWNLOAD.PATIENT_OF_INTEREST} onUpload={onUploadWorksheet} />}
           experts={<Chip tone={CHIP_TONE.EXPERT} icon={ICON_NAME.EXPERT_IT_EHR} label={t('help.expertsView.it.name')} />}
           finish={{
             label: t('tasks.finish.label'),

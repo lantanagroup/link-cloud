@@ -803,7 +803,9 @@
         "full": "full_worksheet.xlsx",
         "server": "set_up_server_connection.xlsx",
         "hsloc": "HSLOC_mappings.xlsx",
-        "encounter": "encounter_mappings.xlsx"
+        "encounter": "encounter_mappings.xlsx",
+        "patientOfInterest": "patient_of_interest.xlsx",
+        "facilityIdentity": "facility_identity.xlsx"
       }
     },
     "status": {

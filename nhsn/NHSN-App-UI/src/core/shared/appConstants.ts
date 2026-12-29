@@ -140,17 +140,25 @@ export const WORKSHEET_ID = {
   FULL: 'full',
   SERVER_CONNECTION: 'server-connection',
   HSLOC_MAPPINGS: 'hsloc-mappings',
-  ENCOUNTER_MAPPINGS: 'encounter-mappings'
+  ENCOUNTER_MAPPINGS: 'encounter-mappings',
+  PATIENT_OF_INTEREST: 'patient-of-interest',
+  FACILITY_IDENTITY: 'facility-identity'
 } as const;
 
 export const WORKSHEET_DOWNLOAD = {
   FULL: {id: WORKSHEET_ID.FULL, fileNameKey: 'tasks.page.worksheetFile.full'},
   SERVER: {id: WORKSHEET_ID.SERVER_CONNECTION, fileNameKey: 'tasks.page.worksheetFile.server'},
   HSLOC: {id: WORKSHEET_ID.HSLOC_MAPPINGS, fileNameKey: 'tasks.page.worksheetFile.hsloc'},
-  ENCOUNTER: {id: WORKSHEET_ID.ENCOUNTER_MAPPINGS, fileNameKey: 'tasks.page.worksheetFile.encounter'}
+  ENCOUNTER: {id: WORKSHEET_ID.ENCOUNTER_MAPPINGS, fileNameKey: 'tasks.page.worksheetFile.encounter'},
+  PATIENT_OF_INTEREST: {id: WORKSHEET_ID.PATIENT_OF_INTEREST, fileNameKey: 'tasks.page.worksheetFile.patientOfInterest'},
+  FACILITY_IDENTITY: {id: WORKSHEET_ID.FACILITY_IDENTITY, fileNameKey: 'tasks.page.worksheetFile.facilityIdentity'}
 } as const;
 
-export const VENDOR_WORKSHEETS: readonly string[] = [WORKSHEET_ID.FULL];
+export const VENDOR_WORKSHEETS: readonly string[] = [
+  WORKSHEET_ID.FULL,
+  WORKSHEET_ID.PATIENT_OF_INTEREST,
+  WORKSHEET_ID.FACILITY_IDENTITY
+];
 
 export type WorksheetDownload = (typeof WORKSHEET_DOWNLOAD)[keyof typeof WORKSHEET_DOWNLOAD];
 export const FHIR_ERRORS_FILE = 'NHSN-Server-Connection-Errors.txt';

@@ -25,7 +25,9 @@ describe('TaskWorksheetActions', () => {
   it.each([
     ['server', WORKSHEET_DOWNLOAD.SERVER, 'server-connection', 'set_up_server_connection.xlsx'],
     ['HSLOC', WORKSHEET_DOWNLOAD.HSLOC, 'hsloc-mappings', 'HSLOC_mappings.xlsx'],
-    ['encounter', WORKSHEET_DOWNLOAD.ENCOUNTER, 'encounter-mappings', 'encounter_mappings.xlsx']
+    ['encounter', WORKSHEET_DOWNLOAD.ENCOUNTER, 'encounter-mappings', 'encounter_mappings.xlsx'],
+    ['patient of interest', WORKSHEET_DOWNLOAD.PATIENT_OF_INTEREST, 'patient-of-interest', 'patient_of_interest.xlsx'],
+    ['facility identity', WORKSHEET_DOWNLOAD.FACILITY_IDENTITY, 'facility-identity', 'facility_identity.xlsx']
   ])('downloads the %s worksheet in the user’s language', async (_, worksheet, id, fileName) => {
     const file = new Blob(['xlsx']);
     stub.getWorksheet.mockResolvedValueOnce(file);

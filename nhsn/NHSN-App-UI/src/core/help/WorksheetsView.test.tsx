@@ -46,6 +46,7 @@ describe('WorksheetsView', () => {
     [ROUTE_ID.SERVER, 'server-connection', 'set_up_server_connection.xlsx'],
     [ROUTE_ID.HSLOC, 'hsloc-mappings', 'HSLOC_mappings.xlsx'],
     [ROUTE_ID.ENCOUNTER, 'encounter-mappings', 'encounter_mappings.xlsx'],
+    [ROUTE_ID.POI, 'patient-of-interest', 'patient_of_interest.xlsx'],
     [ROUTE_ID.DASHBOARD, 'full', 'full_worksheet.xlsx']
   ])('on the %s page, Download the workbook saves %s', async (routeId, id, fileName) => {
     const file = new Blob(['xlsx']);
@@ -88,6 +89,13 @@ describe('WorksheetsView', () => {
 
     expect((screen.getByRole('button', STEP_DOWNLOAD) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', FULL_DOWNLOAD) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('before a vendor is chosen, locks the patient-of-interest download', () => {
+    stub.vendor = null;
+    renderOn(ROUTE_ID.POI);
+
+    expect((screen.getByRole('button', STEP_DOWNLOAD) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('shows no lock message once a vendor is chosen', () => {

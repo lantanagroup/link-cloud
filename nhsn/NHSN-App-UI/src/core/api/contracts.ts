@@ -2,7 +2,7 @@ export type AccessState = 'Allowed' | 'MissingFacility' | 'MissingRequiredRole';
 
 export type EhrVendor = 'Epic' | 'Cerner';
 
-export type WorksheetId = 'full' | 'server-connection' | 'hsloc-mappings' | 'encounter-mappings' | 'patients-of-interest' | 'facility-identity';
+export type WorksheetId = 'full' | 'server-connection' | 'hsloc-mappings' | 'encounter-mappings' | 'patient-of-interest' | 'facility-identity';
 
 export type OnboardingStatus =
   | 'NotStarted'

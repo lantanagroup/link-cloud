@@ -64,8 +64,8 @@ public class WorksheetEndpoints : IApi
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable)
             .WithSummary("Download one onboarding worksheet (.xlsx) in the requested language.")
             .WithDescription("worksheetId: full, server-connection, hsloc-mappings, encounter-mappings, " +
-                "patients-of-interest or facility-identity. Every download is the vendor's full worksheet " +
-                "(Epic or Cerner), or only the step's tabs of it. full, patients-of-interest and " +
+                "patient-of-interest or facility-identity. Every download is the vendor's full worksheet " +
+                "(Epic or Cerner), or only the step's tabs of it. full, patient-of-interest and " +
                 "facility-identity need a vendor; the other steps use the Epic one until one is chosen. " +
                 "locale is optional (default en-US); when there is no text file for it the download is in en-US. " +
                 "Content-Language names the locale used. Tab names, dropdown values and formulas are never " +
