@@ -43,7 +43,7 @@ public class WorksheetEndpoints : IApi
                         statusCode: StatusCodes.Status400BadRequest),
                     WorksheetDownloadStatus.InvalidLocale => Results.ValidationProblem(new Dictionary<string, string[]>
                     {
-                        [NhsnAppConstants.LocaleQueryParameter] = ["The requested locale is not valid."]
+                        [NhsnAppConstants.LocaleQueryParameter] = [NhsnAppConstants.InvalidLocaleMessage]
                     }),
                     WorksheetDownloadStatus.AssetsUnavailable => Results.Problem(
                         title: DownloadConstants.DownloadUnavailableTitle,

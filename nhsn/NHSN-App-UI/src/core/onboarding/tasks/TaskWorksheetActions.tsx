@@ -1,7 +1,14 @@
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../api/ApiClientContext';
 import {Button} from '../../fields';
-import {BUTTON_SIZE, BUTTON_VARIANT, ICON_NAME, type WorksheetDownload} from '../../shared/appConstants';
+import {
+  BUTTON_SIZE,
+  BUTTON_VARIANT,
+  I18N_NS_ONBOARDING,
+  ICON_NAME,
+  WORKSHEET_DOWNLOAD_FAILED_KEY,
+  type WorksheetDownload
+} from '../../shared/appConstants';
 import {useFileDownload} from '../../shared/useFileDownload';
 
 export interface TaskWorksheetActionsProps {
@@ -10,7 +17,7 @@ export interface TaskWorksheetActionsProps {
 }
 
 export function TaskWorksheetActions({worksheet, onUpload}: TaskWorksheetActionsProps) {
-  const {t, i18n} = useTranslation('onboarding');
+  const {t, i18n} = useTranslation(I18N_NS_ONBOARDING);
   const api = useApiClient();
   const {downloading, download} = useFileDownload();
 
@@ -27,7 +34,7 @@ export function TaskWorksheetActions({worksheet, onUpload}: TaskWorksheetActions
           void download(
             () => api.getWorksheet(worksheet.id, i18n.language),
             t(worksheet.fileNameKey),
-            t('tasks.page.downloadWorksheetFailed')
+            t(WORKSHEET_DOWNLOAD_FAILED_KEY)
           )
         }
       />

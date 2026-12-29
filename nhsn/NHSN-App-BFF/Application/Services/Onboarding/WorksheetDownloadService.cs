@@ -214,10 +214,7 @@ public sealed class WorksheetDownloadService : IWorksheetDownloadService
                     return null;
                 }
 
-                var cellsByAddress = sheet.Descendants(XlsxWorkbookParts.Main + "c")
-                    .Where(cell => cell.Attribute("r") is not null)
-                    .GroupBy(cell => (string)cell.Attribute("r")!, StringComparer.OrdinalIgnoreCase)
-                    .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+                var cellsByAddress = XlsxWorkbookParts.CellsByAddress(sheet);
 
                 foreach (var (address, value) in cells)
                 {
@@ -233,7 +230,7 @@ public sealed class WorksheetDownloadService : IWorksheetDownloadService
                         return null;
                     }
 
-                    if (cell.Element(XlsxWorkbookParts.Main + "f") is not null)
+                    if (cell.Element(XlsxConstants.Elements.Formula) is not null)
                     {
                         _logger.LogError("Worksheet text names a formula cell. Worksheet={TextId}; Tab={Tab}; Address={Address}", textId, sheetName, address);
                         return null;
@@ -273,9 +270,9 @@ public sealed class WorksheetDownloadService : IWorksheetDownloadService
         }
 
         var sharedStrings = XlsxWorkbookParts.LoadSharedStrings(archive);
-        foreach (var row in meta.Descendants(XlsxWorkbookParts.Main + "row"))
+        foreach (var row in meta.Descendants(XlsxConstants.Elements.Row))
         {
-            var rowCells = row.Elements(XlsxWorkbookParts.Main + "c").ToList();
+            var rowCells = row.Elements(XlsxConstants.Elements.Cell).ToList();
             var key = rowCells.FirstOrDefault(cell => ColumnOf(cell) == NhsnAppConstants.WorksheetMetaKeyColumn);
             if (key is null || !string.Equals(XlsxWorkbookParts.CellText(key, sharedStrings), NhsnAppConstants.WorksheetMetaLocaleKey, StringComparison.OrdinalIgnoreCase))
             {
@@ -285,7 +282,7 @@ public sealed class WorksheetDownloadService : IWorksheetDownloadService
             var value = rowCells.FirstOrDefault(cell => ColumnOf(cell) == NhsnAppConstants.WorksheetMetaValueColumn);
             if (value is null)
             {
-                value = new XElement(XlsxWorkbookParts.Main + "c", new XAttribute("r", NhsnAppConstants.WorksheetMetaValueColumn + (string?)row.Attribute("r")));
+                value = new XElement(XlsxConstants.Elements.Cell, new XAttribute(XlsxConstants.Attributes.CellReference, NhsnAppConstants.WorksheetMetaValueColumn + (string?)row.Attribute(XlsxConstants.Attributes.RowNumber)));
                 key.AddAfterSelf(value);
             }
 
@@ -296,7 +293,7 @@ public sealed class WorksheetDownloadService : IWorksheetDownloadService
     }
 
     private static string ColumnOf(XElement cell) =>
-        new(((string?)cell.Attribute("r") ?? string.Empty).TakeWhile(char.IsLetter).ToArray());
+        new(((string?)cell.Attribute(XlsxConstants.Attributes.CellReference) ?? string.Empty).TakeWhile(char.IsLetter).ToArray());
 
     private sealed record LoadedText(WorksheetDownloadStatus Status, IReadOnlyDictionary<string, Dictionary<string, string>> Sheets, string? Locale)
     {

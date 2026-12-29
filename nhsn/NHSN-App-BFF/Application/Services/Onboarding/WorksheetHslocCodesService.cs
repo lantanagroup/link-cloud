@@ -11,6 +11,7 @@ namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Onboarding;
 public sealed class WorksheetHslocCodesService : IWorksheetHslocCodesService
 {
     private static readonly string[] FullWorksheets = [EpicFullWorksheet, CernerFullWorksheet];
+    private const string TemporaryFileSuffix = ".tmp";
     private static readonly SemaphoreSlim WriteLock = new(1, 1);
 
     private readonly IReferenceDataService _referenceData;
@@ -66,7 +67,7 @@ public sealed class WorksheetHslocCodesService : IWorksheetHslocCodesService
 
             foreach (var (path, content) in updated)
             {
-                var temporaryPath = path + ".tmp";
+                var temporaryPath = path + TemporaryFileSuffix;
                 await File.WriteAllBytesAsync(temporaryPath, content, cancellationToken);
                 File.Move(temporaryPath, path, overwrite: true);
             }

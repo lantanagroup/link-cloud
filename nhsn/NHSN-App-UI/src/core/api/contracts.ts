@@ -1,8 +1,10 @@
+import type {WORKSHEET_ID} from '../shared/appConstants';
+
 export type AccessState = 'Allowed' | 'MissingFacility' | 'MissingRequiredRole';
 
 export type EhrVendor = 'Epic' | 'Cerner';
 
-export type WorksheetId = 'full' | 'server-connection' | 'hsloc-mappings' | 'encounter-mappings' | 'patient-of-interest' | 'facility-identity';
+export type WorksheetId = (typeof WORKSHEET_ID)[keyof typeof WORKSHEET_ID];
 
 export type OnboardingStatus =
   | 'NotStarted'

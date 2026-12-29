@@ -54,6 +54,7 @@ public static class NhsnAppConstants
     public const string WorksheetTextDirectory = "worksheets";
     public const string WorksheetTextExtension = ".json";
     public const string LocaleQueryParameter = "locale";
+    public const string InvalidLocaleMessage = "The requested locale is not valid.";
 
     public const string WorksheetMetaSheet = "_meta";
     public const string WorksheetMetaLocaleKey = "locale";

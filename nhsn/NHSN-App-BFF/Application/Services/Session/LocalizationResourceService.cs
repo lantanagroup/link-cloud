@@ -31,7 +31,7 @@ public sealed class LocalizationResourceService : ILocalizationResourceService
     {
         if (!LocaleFallback.IsValidLocale(locale))
         {
-            return new LocalizationResourceResult(LocalizationResourceStatus.InvalidLocale, Message: "The requested locale is not valid.");
+            return new LocalizationResourceResult(LocalizationResourceStatus.InvalidLocale, Message: NhsnAppConstants.InvalidLocaleMessage);
         }
 
         if (!AllowedNamespaces.Contains(namespaceName))

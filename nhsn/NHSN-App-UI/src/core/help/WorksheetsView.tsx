@@ -3,7 +3,15 @@ import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../api/ApiClientContext';
 import {Button} from '../fields';
 import {useRouter} from '../routing/RouterProvider';
-import {I18N_NS_ONBOARDING, BUTTON_SIZE, BUTTON_VARIANT, VENDOR_WORKSHEETS, WORKSHEET_DOWNLOAD} from '../shared/appConstants';
+import {
+  I18N_NS_ONBOARDING,
+  BUTTON_SIZE,
+  BUTTON_VARIANT,
+  ICON_NAME,
+  VENDOR_WORKSHEETS,
+  WORKSHEET_DOWNLOAD,
+  WORKSHEET_DOWNLOAD_FAILED_KEY
+} from '../shared/appConstants';
 import {useFileDownload} from '../shared/useFileDownload';
 import {HELP_TEXT, ROUTE_WORKSHEET, WORKBOOK_DOWNLOADS, WORKBOOK_STEPS, WORKBOOK_TABS} from './constants';
 import {useUserInfo} from './useUserInfo';
@@ -55,7 +63,7 @@ export function WorksheetsView() {
               label={t(HELP_TEXT.worksheetsDownload(key))}
               variant={BUTTON_VARIANT.SECONDARY}
               size={BUTTON_SIZE.SM}
-              iconLeft="download"
+              iconLeft={ICON_NAME.DOWNLOAD}
               iconRight={null}
               disabled={downloading || isLocked(key)}
               ariaDescribedBy={isLocked(key) ? lockedId : undefined}
@@ -63,7 +71,7 @@ export function WorksheetsView() {
                 void download(
                   () => api.getWorksheet(worksheets[key].id, i18n.language),
                   t(worksheets[key].fileNameKey),
-                  t('tasks.page.downloadWorksheetFailed')
+                  t(WORKSHEET_DOWNLOAD_FAILED_KEY)
                 )
               }
             />

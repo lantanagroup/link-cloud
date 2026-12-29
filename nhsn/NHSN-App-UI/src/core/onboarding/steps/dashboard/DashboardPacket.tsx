@@ -2,7 +2,7 @@ import {useId} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useApiClient} from '../../../api/ApiClientContext';
 import {Band, Button, Tooltip} from '../../../fields';
-import {ICON_NAME, BUTTON_SIZE, BUTTON_VARIANT, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
+import {ICON_NAME, BUTTON_SIZE, BUTTON_VARIANT, I18N_NS_ONBOARDING, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
 import {useFileDownload} from '../../../shared/useFileDownload';
 
 export interface DashboardPacketProps {
@@ -16,7 +16,7 @@ export interface DashboardPacketProps {
  * full worksheet; Instructions and Upload wait for their Phase 2 endpoints and say so.
  */
 export function DashboardPacket({onLearnMore, locked = false}: DashboardPacketProps) {
-  const {t, i18n} = useTranslation('onboarding');
+  const {t, i18n} = useTranslation(I18N_NS_ONBOARDING);
   const api = useApiClient();
   const {downloading, download} = useFileDownload();
   const unavailableId = useId();

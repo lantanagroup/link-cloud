@@ -154,6 +154,8 @@ export const WORKSHEET_DOWNLOAD = {
   FACILITY_IDENTITY: {id: WORKSHEET_ID.FACILITY_IDENTITY, fileNameKey: 'tasks.page.worksheetFile.facilityIdentity'}
 } as const;
 
+export const WORKSHEET_DOWNLOAD_FAILED_KEY = 'tasks.page.downloadWorksheetFailed';
+
 export const VENDOR_WORKSHEETS: readonly string[] = [
   WORKSHEET_ID.FULL,
   WORKSHEET_ID.PATIENT_OF_INTEREST,

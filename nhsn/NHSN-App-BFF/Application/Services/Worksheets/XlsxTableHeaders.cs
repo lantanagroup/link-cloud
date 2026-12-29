@@ -1,36 +1,30 @@
 using System.IO.Compression;
 using System.Xml.Linq;
+using static LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Worksheets.XlsxConstants;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Worksheets;
 
 public static class XlsxTableHeaders
 {
-    private static readonly XNamespace PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
-    private const string TableRelationshipType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table";
-
     public static void Sync(ZipArchive archive, string sheetEntryName, XDocument sheet)
     {
-        var slash = sheetEntryName.LastIndexOf('/');
-        var directory = sheetEntryName[..slash];
-        var rels = XlsxWorkbookParts.Load(archive, $"{directory}/_rels/{sheetEntryName[(slash + 1)..]}.rels");
+        var rels = XlsxWorkbookParts.Load(archive, XlsxWorkbookParts.RelationshipsEntryFor(sheetEntryName));
         if (rels is null)
         {
             return;
         }
 
+        var directory = sheetEntryName[..(sheetEntryName.LastIndexOf('/') + 1)];
         var sharedStrings = XlsxWorkbookParts.LoadSharedStrings(archive);
-        var cells = sheet.Descendants(XlsxWorkbookParts.Main + "c")
-            .Where(cell => cell.Attribute("r") is not null)
-            .GroupBy(cell => (string)cell.Attribute("r")!, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+        var cells = XlsxWorkbookParts.CellsByAddress(sheet);
 
-        foreach (var relationship in rels.Root!.Elements(PackageRelationships + "Relationship")
-                     .Where(rel => (string?)rel.Attribute("Type") == TableRelationshipType))
+        foreach (var relationship in rels.Root!.Elements(Elements.Relationship)
+                     .Where(rel => (string?)rel.Attribute(Attributes.Type) == RelationshipTypes.Table))
         {
-            var tableEntryName = Resolve(directory, (string)relationship.Attribute("Target")!);
+            var tableEntryName = XlsxWorkbookParts.ResolveTarget(directory, (string)relationship.Attribute(Attributes.Target)!);
             var table = XlsxWorkbookParts.Load(archive, tableEntryName);
-            var reference = (string?)table?.Root?.Attribute("ref");
-            if (table is null || reference is null || (string?)table.Root!.Attribute("headerRowCount") == "0")
+            var reference = (string?)table?.Root?.Attribute(Attributes.Reference);
+            if (table is null || reference is null || (string?)table.Root!.Attribute(Attributes.HeaderRowCount) == Values.NoHeaderRow)
             {
                 continue;
             }
@@ -40,7 +34,7 @@ public static class XlsxTableHeaders
             var headerRow = new string(start.SkipWhile(char.IsLetter).ToArray());
             var changed = false;
             var index = 0;
-            foreach (var column in table.Descendants(XlsxWorkbookParts.Main + "tableColumn"))
+            foreach (var column in table.Descendants(Elements.TableColumn))
             {
                 var address = ColumnLetters(firstColumn + index++) + headerRow;
                 if (!cells.TryGetValue(address, out var cell))
@@ -49,9 +43,9 @@ public static class XlsxTableHeaders
                 }
 
                 var text = XlsxWorkbookParts.CellText(cell, sharedStrings);
-                if (text.Length > 0 && text != (string?)column.Attribute("name"))
+                if (text.Length > 0 && text != (string?)column.Attribute(Attributes.Name))
                 {
-                    column.SetAttributeValue("name", text);
+                    column.SetAttributeValue(Attributes.Name, text);
                     changed = true;
                 }
             }
@@ -61,29 +55,6 @@ public static class XlsxTableHeaders
                 XlsxWorkbookParts.Save(archive, tableEntryName, table);
             }
         }
-    }
-
-    private static string Resolve(string directory, string target)
-    {
-        if (target.StartsWith('/'))
-        {
-            return target.TrimStart('/');
-        }
-
-        var segments = directory.Split('/', StringSplitOptions.RemoveEmptyEntries).ToList();
-        foreach (var segment in target.Split('/'))
-        {
-            if (segment == "..")
-            {
-                segments.RemoveAt(segments.Count - 1);
-            }
-            else if (segment != ".")
-            {
-                segments.Add(segment);
-            }
-        }
-
-        return string.Join('/', segments);
     }
 
     private static int ColumnNumber(string letters) =>

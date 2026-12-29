@@ -1,32 +1,24 @@
 using System.IO.Compression;
 using System.Xml.Linq;
+using static LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Worksheets.XlsxConstants;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Application.Services.Worksheets;
 
 public static class XlsxSheetPruner
 {
-    private static readonly XNamespace OfficeRelationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-    private static readonly XNamespace PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
-    private static readonly XNamespace ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
-
-    private const string WorkbookEntry = "xl/workbook.xml";
-    private const string WorkbookRelationshipsEntry = "xl/_rels/workbook.xml.rels";
-    private const string ContentTypesEntry = "[Content_Types].xml";
-    private const string CalcChainRelationshipType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/calcChain";
-
     public static bool KeepOnly(ZipArchive archive, IReadOnlyCollection<string> keep)
     {
-        var workbook = XlsxWorkbookParts.Load(archive, WorkbookEntry);
-        var rels = XlsxWorkbookParts.Load(archive, WorkbookRelationshipsEntry);
-        var contentTypes = XlsxWorkbookParts.Load(archive, ContentTypesEntry);
-        var sheetsElement = workbook?.Root?.Element(XlsxWorkbookParts.Main + "sheets");
+        var workbook = XlsxWorkbookParts.Load(archive, Entries.Workbook);
+        var rels = XlsxWorkbookParts.Load(archive, Entries.WorkbookRelationships);
+        var contentTypes = XlsxWorkbookParts.Load(archive, Entries.ContentTypes);
+        var sheetsElement = workbook?.Root?.Element(Elements.Sheets);
         if (workbook is null || rels is null || contentTypes is null || sheetsElement is null)
         {
             return false;
         }
 
-        var sheets = sheetsElement.Elements(XlsxWorkbookParts.Main + "sheet").ToList();
-        var kept = sheets.Where(sheet => keep.Contains((string?)sheet.Attribute("name") ?? string.Empty, StringComparer.OrdinalIgnoreCase)).ToList();
+        var sheets = sheetsElement.Elements(Elements.Sheet).ToList();
+        var kept = sheets.Where(sheet => keep.Contains((string?)sheet.Attribute(Attributes.Name) ?? string.Empty, StringComparer.OrdinalIgnoreCase)).ToList();
         if (kept.Count == 0)
         {
             return false;
@@ -34,48 +26,46 @@ public static class XlsxSheetPruner
 
         var removed = sheets.Except(kept).ToList();
         var oldIndexByNewIndex = kept.Select(sheet => sheets.IndexOf(sheet)).ToList();
-        var removedNames = removed.Select(sheet => (string)sheet.Attribute("name")!).ToList();
+        var removedNames = removed.Select(sheet => (string)sheet.Attribute(Attributes.Name)!).ToList();
 
         foreach (var sheet in removed)
         {
-            var relationshipId = (string?)sheet.Attribute(OfficeRelationships + "id");
-            var relationship = rels.Root!.Elements(PackageRelationships + "Relationship")
-                .FirstOrDefault(rel => (string?)rel.Attribute("Id") == relationshipId);
+            var relationship = FindRelationship(rels, (string?)sheet.Attribute(Attributes.RelationshipId));
             if (relationship is not null)
             {
-                DeletePartWithRelated(archive, contentTypes, ResolveTarget("xl/", (string)relationship.Attribute("Target")!));
+                DeletePartWithRelated(archive, contentTypes, XlsxWorkbookParts.ResolveTarget(Entries.PartsDirectory, (string)relationship.Attribute(Attributes.Target)!));
                 relationship.Remove();
             }
 
             sheet.Remove();
         }
 
-        foreach (var calcChain in rels.Root!.Elements(PackageRelationships + "Relationship")
-                     .Where(rel => (string?)rel.Attribute("Type") == CalcChainRelationshipType).ToList())
+        foreach (var calcChain in rels.Root!.Elements(Elements.Relationship)
+                     .Where(rel => (string?)rel.Attribute(Attributes.Type) == RelationshipTypes.CalcChain).ToList())
         {
-            DeletePart(archive, contentTypes, ResolveTarget("xl/", (string)calcChain.Attribute("Target")!));
+            DeletePart(archive, contentTypes, XlsxWorkbookParts.ResolveTarget(Entries.PartsDirectory, (string)calcChain.Attribute(Attributes.Target)!));
             calcChain.Remove();
         }
 
         FixDefinedNames(workbook, removedNames, oldIndexByNewIndex);
-        var first = kept.FirstOrDefault(sheet => (string?)sheet.Attribute("state") is null or "visible") ?? kept[0];
+        var first = kept.FirstOrDefault(sheet => (string?)sheet.Attribute(Attributes.State) is null or Values.Visible) ?? kept[0];
         Select(archive, workbook, rels, kept, first);
 
-        XlsxWorkbookParts.Save(archive, WorkbookEntry, workbook);
-        XlsxWorkbookParts.Save(archive, WorkbookRelationshipsEntry, rels);
-        XlsxWorkbookParts.Save(archive, ContentTypesEntry, contentTypes);
+        XlsxWorkbookParts.Save(archive, Entries.Workbook, workbook);
+        XlsxWorkbookParts.Save(archive, Entries.WorkbookRelationships, rels);
+        XlsxWorkbookParts.Save(archive, Entries.ContentTypes, contentTypes);
         return true;
     }
 
     private static void FixDefinedNames(XDocument workbook, IReadOnlyList<string> removedNames, List<int> oldIndexByNewIndex)
     {
-        var definedNames = workbook.Root!.Element(XlsxWorkbookParts.Main + "definedNames");
+        var definedNames = workbook.Root!.Element(Elements.DefinedNames);
         if (definedNames is null)
         {
             return;
         }
 
-        foreach (var name in definedNames.Elements(XlsxWorkbookParts.Main + "definedName").ToList())
+        foreach (var name in definedNames.Elements(Elements.DefinedName).ToList())
         {
             if (removedNames.Any(sheetName => ReferencesSheet(name.Value, sheetName)))
             {
@@ -83,7 +73,7 @@ public static class XlsxSheetPruner
                 continue;
             }
 
-            if (int.TryParse((string?)name.Attribute("localSheetId"), out var oldIndex))
+            if (int.TryParse((string?)name.Attribute(Attributes.LocalSheetId), out var oldIndex))
             {
                 var newIndex = oldIndexByNewIndex.IndexOf(oldIndex);
                 if (newIndex < 0)
@@ -92,7 +82,7 @@ public static class XlsxSheetPruner
                     continue;
                 }
 
-                name.SetAttributeValue("localSheetId", newIndex);
+                name.SetAttributeValue(Attributes.LocalSheetId, newIndex);
             }
         }
 
@@ -108,70 +98,71 @@ public static class XlsxSheetPruner
 
     public static bool SelectTab(ZipArchive archive, string tabName)
     {
-        var workbook = XlsxWorkbookParts.Load(archive, WorkbookEntry);
-        var rels = XlsxWorkbookParts.Load(archive, WorkbookRelationshipsEntry);
-        var sheets = workbook?.Root?.Element(XlsxWorkbookParts.Main + "sheets")?.Elements(XlsxWorkbookParts.Main + "sheet").ToList();
-        var selected = sheets?.FirstOrDefault(sheet => string.Equals((string?)sheet.Attribute("name"), tabName, StringComparison.OrdinalIgnoreCase));
+        var workbook = XlsxWorkbookParts.Load(archive, Entries.Workbook);
+        var rels = XlsxWorkbookParts.Load(archive, Entries.WorkbookRelationships);
+        var sheets = workbook?.Root?.Element(Elements.Sheets)?.Elements(Elements.Sheet).ToList();
+        var selected = sheets?.FirstOrDefault(sheet => string.Equals((string?)sheet.Attribute(Attributes.Name), tabName, StringComparison.OrdinalIgnoreCase));
         if (workbook is null || rels is null || sheets is null || selected is null)
         {
             return false;
         }
 
         Select(archive, workbook, rels, sheets, selected);
-        XlsxWorkbookParts.Save(archive, WorkbookEntry, workbook);
+        XlsxWorkbookParts.Save(archive, Entries.Workbook, workbook);
         return true;
     }
 
     private static void Select(ZipArchive archive, XDocument workbook, XDocument rels, IReadOnlyList<XElement> sheets, XElement selected)
     {
-        foreach (var view in workbook.Descendants(XlsxWorkbookParts.Main + "workbookView"))
+        foreach (var view in workbook.Descendants(Elements.WorkbookView))
         {
             var activeTab = sheets.ToList().IndexOf(selected);
-            view.SetAttributeValue("activeTab", activeTab == 0 ? null : activeTab);
-            view.SetAttributeValue("firstSheet", null);
+            view.SetAttributeValue(Attributes.ActiveTab, activeTab == 0 ? null : activeTab);
+            view.SetAttributeValue(Attributes.FirstSheet, null);
         }
 
         foreach (var sheet in sheets)
         {
-            var relationshipId = (string?)sheet.Attribute(OfficeRelationships + "id");
-            var target = rels.Root!.Elements(PackageRelationships + "Relationship")
-                .FirstOrDefault(rel => (string?)rel.Attribute("Id") == relationshipId)?.Attribute("Target")?.Value;
+            var target = FindRelationship(rels, (string?)sheet.Attribute(Attributes.RelationshipId))?.Attribute(Attributes.Target)?.Value;
             if (target is null)
             {
                 continue;
             }
 
-            var entryName = ResolveTarget("xl/", target);
+            var entryName = XlsxWorkbookParts.ResolveTarget(Entries.PartsDirectory, target);
             var part = XlsxWorkbookParts.Load(archive, entryName);
             if (part is null)
             {
                 continue;
             }
 
-            foreach (var sheetView in part.Descendants(XlsxWorkbookParts.Main + "sheetView"))
+            foreach (var sheetView in part.Descendants(Elements.SheetView))
             {
-                sheetView.SetAttributeValue("tabSelected", ReferenceEquals(sheet, selected) ? "1" : null);
+                sheetView.SetAttributeValue(Attributes.TabSelected, ReferenceEquals(sheet, selected) ? Values.Selected : null);
             }
 
             XlsxWorkbookParts.Save(archive, entryName, part);
         }
     }
 
+    private static XElement? FindRelationship(XDocument rels, string? relationshipId) =>
+        rels.Root!.Elements(Elements.Relationship).FirstOrDefault(rel => (string?)rel.Attribute(Attributes.Id) == relationshipId);
+
     private static void DeletePartWithRelated(ZipArchive archive, XDocument contentTypes, string entryName)
     {
-        var relsEntryName = RelationshipsEntryFor(entryName);
+        var relsEntryName = XlsxWorkbookParts.RelationshipsEntryFor(entryName);
         var partRels = XlsxWorkbookParts.Load(archive, relsEntryName);
         if (partRels is not null)
         {
             var directory = entryName[..(entryName.LastIndexOf('/') + 1)];
-            foreach (var relationship in partRels.Root!.Elements(PackageRelationships + "Relationship"))
+            foreach (var relationship in partRels.Root!.Elements(Elements.Relationship))
             {
-                if ((string?)relationship.Attribute("TargetMode") == "External")
+                if ((string?)relationship.Attribute(Attributes.TargetMode) == Values.External)
                 {
                     continue;
                 }
 
-                DeletePart(archive, contentTypes, ResolveTarget(directory, (string)relationship.Attribute("Target")!));
+                DeletePart(archive, contentTypes, XlsxWorkbookParts.ResolveTarget(directory, (string)relationship.Attribute(Attributes.Target)!));
             }
 
             archive.GetEntry(relsEntryName)?.Delete();
@@ -183,37 +174,8 @@ public static class XlsxSheetPruner
     private static void DeletePart(ZipArchive archive, XDocument contentTypes, string entryName)
     {
         archive.GetEntry(entryName)?.Delete();
-        contentTypes.Root!.Elements(ContentTypes + "Override")
-            .Where(item => string.Equals((string?)item.Attribute("PartName"), "/" + entryName, StringComparison.OrdinalIgnoreCase))
+        contentTypes.Root!.Elements(Elements.Override)
+            .Where(item => string.Equals((string?)item.Attribute(Attributes.PartName), "/" + entryName, StringComparison.OrdinalIgnoreCase))
             .Remove();
-    }
-
-    private static string RelationshipsEntryFor(string entryName)
-    {
-        var slash = entryName.LastIndexOf('/');
-        return $"{entryName[..(slash + 1)]}_rels/{entryName[(slash + 1)..]}.rels";
-    }
-
-    private static string ResolveTarget(string directory, string target)
-    {
-        if (target.StartsWith('/'))
-        {
-            return target.TrimStart('/');
-        }
-
-        var segments = directory.TrimEnd('/').Split('/', StringSplitOptions.RemoveEmptyEntries).ToList();
-        foreach (var segment in target.Split('/'))
-        {
-            if (segment == "..")
-            {
-                segments.RemoveAt(segments.Count - 1);
-            }
-            else if (segment != ".")
-            {
-                segments.Add(segment);
-            }
-        }
-
-        return string.Join('/', segments);
     }
 }
