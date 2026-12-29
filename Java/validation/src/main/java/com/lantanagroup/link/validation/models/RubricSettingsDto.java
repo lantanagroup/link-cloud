@@ -91,7 +91,10 @@ public class RubricSettingsDto {
     /**
      * @param type           the slug a definition gives as scoringPolicy.type
      * @param rollupRequired true when scoringPolicy.rollup must be given; false when it must be absent
+     * @param isNumeric      true for a type that scores 0-100: thresholds, warningCredit and check weights are allowed
+     *                       only with it
      */
-    public record ScoringPolicySetting(String type, boolean rollupRequired) {
+    public record ScoringPolicySetting(String type, boolean rollupRequired,
+                                       @JsonProperty("isNumeric") boolean isNumeric) {
     }
 }

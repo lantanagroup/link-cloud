@@ -269,8 +269,14 @@ class RubricManagementRepositoriesJpaTest {
         entityManager.clear();
     }
 
+    // a $search (E3) search: titles are not searched
     private static RubricSearch search(Set<RubricVersionStatus> statuses, Set<PiqiDimension> dimensions, String text) {
-        return new RubricSearch(statuses, dimensions, text, null);
+        return new RubricSearch(statuses, dimensions, text, null, Set.of(), false, false);
+    }
+
+    // a $search (E3) search on the versions' own owners only
+    private static RubricSearch byOwner(Set<String> owners, boolean noOwner) {
+        return new RubricSearch(Set.of(), Set.of(), null, null, owners, noOwner, false);
     }
 
     private List<String> listedSemvers(String rubricId, RubricSearch search) {
@@ -307,7 +313,6 @@ class RubricManagementRepositoriesJpaTest {
         // only 2.0.0 is owned by Team B
         assertThat(search(search(Set.of(), Set.of(), "team b"))).containsExactly("vitals-check");
         assertThat(listedSemvers("vitals-check", search(Set.of(), Set.of(), "team b"))).containsExactly("2.0.0");
-        assertThat(listedSemvers("vitals-check", search(Set.of(), Set.of(), "V2"))).containsExactly("2.0.0");
 
         // the rubric itself matches: every version is listed
         assertThat(listedSemvers("vitals-check", search(Set.of(), Set.of(), "Team A"))).containsExactly("1.0.0", "2.0.0");
@@ -329,6 +334,85 @@ class RubricManagementRepositoriesJpaTest {
 
         assertThat(search(new RubricSearch(null, "team b", null))).containsExactly("vitals-check");
         assertThat(search(new RubricSearch(RubricVersionStatus.PUBLISHED, "team b", null))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("$search does not search titles: not the rubric's, not a version's own")
+    void searchLeavesOutTitles() {
+        persistVitalsAndLabs();
+
+        // "Vitals Check" is the rubric's title and 1.0.0's; "v2" is only in 2.0.0's title
+        assertThat(search(search(Set.of(), Set.of(), "Vitals Check"))).isEmpty();
+        assertThat(search(search(Set.of(), Set.of(), "v2"))).isEmpty();
+        assertThat(listedSemvers("vitals-check", search(Set.of(), Set.of(), "v2"))).isEmpty();
+        // the id and owners are still searched
+        assertThat(search(search(Set.of(), Set.of(), "vitals-"))).containsExactly("vitals-check");
+        assertThat(search(search(Set.of(), Set.of(), "team c"))).containsExactly("labs");
+    }
+
+    @Test
+    @DisplayName("the GET list's search still finds titles, the rubric's and a version's own")
+    void getListStillSearchesTitles() {
+        persistVitalsAndLabs();
+
+        assertThat(search(new RubricSearch(null, "Vitals Check", null))).containsExactly("vitals-check");
+        assertThat(search(new RubricSearch(null, "v2", null))).containsExactly("vitals-check");
+        assertThat(listedSemvers("vitals-check", new RubricSearch(null, "v2", null))).containsExactly("2.0.0");
+    }
+
+    @Test
+    @DisplayName("$search owner: versions whose own owner is any of those asked for, exactly with case ignored")
+    void searchByVersionOwner() {
+        persistVitalsAndLabs();
+
+        // only vitals-check's 2.0.0 is owned by Team B, though the rubric's owner is Team A
+        assertThat(search(byOwner(Set.of("Team B"), false))).containsExactly("vitals-check");
+        assertThat(listedSemvers("vitals-check", byOwner(Set.of("TEAM B"), false))).containsExactly("2.0.0");
+        // any of several
+        assertThat(search(byOwner(Set.of("team a", "Team C"), false))).containsExactly("labs", "vitals-check");
+        assertThat(listedSemvers("vitals-check", byOwner(Set.of("team a", "Team C"), false))).containsExactly("1.0.0");
+        // exact, not "contains"
+        assertThat(search(byOwner(Set.of("Team"), false))).isEmpty();
+        assertThat(search(byOwner(Set.of("Team B2"), false))).isEmpty();
+        // on the same version as the other filters: 2.0.0 is the Team B version, and it is a DRAFT
+        assertThat(search(new RubricSearch(Set.of(RubricVersionStatus.PUBLISHED), Set.of(), null, null,
+                Set.of("Team B"), false, false))).isEmpty();
+        assertThat(search(new RubricSearch(Set.of(), Set.of(), "vitals", null, Set.of("Team B"), false, false)))
+                .containsExactly("vitals-check");
+    }
+
+    @Test
+    @DisplayName("$search noOwner: versions without an owner; with owners, those too")
+    void searchByNoOwner() {
+        persistVitalsAndLabs();
+        persistRubric("orphan", "Orphan", null);
+        persistVersion("orphan", "1.0.0", RubricVersionStatus.DRAFT, "Orphan", null, "[\"CONFORMANCE\"]", T1);
+        // a blank owner saved before owners were cleaned counts as none
+        persistVersion("vitals-check", "3.0.0", RubricVersionStatus.DRAFT, "Vitals v3", "  ", "[\"CONFORMANCE\"]", T2);
+        entityManager.clear();
+
+        assertThat(search(byOwner(Set.of(), true))).containsExactly("orphan", "vitals-check");
+        assertThat(listedSemvers("vitals-check", byOwner(Set.of(), true))).containsExactly("3.0.0");
+        assertThat(search(byOwner(Set.of("Team C"), true))).containsExactly("labs", "orphan", "vitals-check");
+        assertThat(listedSemvers("vitals-check", byOwner(Set.of("Team B"), true))).containsExactly("2.0.0", "3.0.0");
+        // false is no filter at all
+        assertThat(search(byOwner(Set.of(), false))).containsExactly("labs", "orphan", "vitals-check");
+    }
+
+    @Test
+    @DisplayName("the owners of live versions, each once as stored; soft deleted versions and no owner left out")
+    void findDistinctLiveVersionOwners() {
+        persistVitalsAndLabs();
+        persistVersion("labs", "2.0.0", RubricVersionStatus.DRAFT, "Labs 2", "Team C", "[\"CONFORMANCE\"]", T3);
+        persistVersion("labs", "3.0.0", RubricVersionStatus.DRAFT, "Labs 3", null, "[\"CONFORMANCE\"]", T3);
+        persistVersion("labs", "4.0.0", RubricVersionStatus.DRAFT, "Labs 4", "Gone team", "[\"CONFORMANCE\"]", T3);
+        RubricVersion gone = versionRepository.findByRubricIdAndSemverAndDeletedFalse("labs", "4.0.0").orElseThrow();
+        assertThat(versionRepository.softDeleteIfStatus(gone.getRubricVersionId(), RubricVersionStatus.DRAFT, null,
+                T3, "deleter")).isEqualTo(1);
+        entityManager.clear();
+
+        assertThat(versionRepository.findDistinctLiveVersionOwners())
+                .containsExactlyInAnyOrder("Team A", "Team B", "Team C");
     }
 
     @Test

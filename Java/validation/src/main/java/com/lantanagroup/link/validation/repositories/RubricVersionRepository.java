@@ -178,6 +178,10 @@ public interface RubricVersionRepository extends JpaRepository<RubricVersion, Lo
                            @Param("deletedAt") OffsetDateTime deletedAt,
                            @Param("deletedBy") String deletedBy);
 
+    // every owner a live version has, for the list's version owner filter. Versions without one are left out
+    @Query("select distinct v.owner from RubricVersion v where v.deleted = false and v.owner is not null")
+    List<String> findDistinctLiveVersionOwners();
+
     // live versions per status, as [status, count] rows in one grouped query. a status with no versions has no row
     @Query("select v.status, count(v) from RubricVersion v where v.deleted = false group by v.status")
     List<Object[]> countGroupedByStatus();

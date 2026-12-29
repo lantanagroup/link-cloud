@@ -109,7 +109,7 @@ public class RubricSettingsService {
                 .severities(List.of(Severity.values()))
                 .scoringPolicies(Arrays.stream(ScoringPolicyType.values())
                         .map(type -> new RubricSettingsDto.ScoringPolicySetting(
-                                type.getValue(), type.isRollupRequired()))
+                                type.getValue(), type.isRollupRequired(), type.isNumeric()))
                         .toList())
                 .rollups(RollupStrategy.allowedValues())
                 .matchModes(RubricDefinitionValidator.COMBINATOR_MATCH_MODES.stream().sorted().toList())

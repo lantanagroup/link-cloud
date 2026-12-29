@@ -20,6 +20,7 @@ import com.lantanagroup.link.validation.models.CheckTestResultDto;
 import com.lantanagroup.link.validation.models.ScoreCardDto;
 import com.lantanagroup.link.validation.models.SummaryDto;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionException;
 import com.lantanagroup.link.validation.exceptions.InvalidRubricRequestException;
@@ -64,6 +65,8 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -402,14 +405,14 @@ class RubricControllerManagementTest {
             when(registry.search(any())).thenReturn(found());
 
             search("""
-                    { "status": ["DRAFT", "PUBLISHED"], "dimension": ["CONFORMANCE"], "search": " vital ",
-                      "page": 2, "size": 5, "sort": "rubricTitle,desc" }
+                    { "status": ["DRAFT", "PUBLISHED"], "dimension": ["CONFORMANCE"], "owner": ["Team A"],
+                      "noOwner": true, "search": " vital ", "page": 2, "size": 5, "sort": "rubricId,desc" }
                     """).andExpect(status().isOk());
 
             verify(registry).search(eq(new RubricSearchRequest(
                     List.of(RubricVersionStatus.DRAFT, RubricVersionStatus.PUBLISHED),
                     List.of(com.lantanagroup.link.validation.enums.PiqiDimension.CONFORMANCE),
-                    " vital ", 2, 5, "rubricTitle,desc")));
+                    List.of("Team A"), true, " vital ", 2, 5, "rubricId,desc")));
         }
 
         @Test
@@ -455,10 +458,38 @@ class RubricControllerManagementTest {
         @Test
         @DisplayName("an unknown field -> 400 naming it, and no query is run")
         void refusesUnknownField() throws Exception {
-            search("{ \"owner\": \"qa\" }")
+            search("{ \"title\": \"qa\" }")
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.detail").value("Invalid rubric search request"))
-                    .andExpect(jsonPath("$.errors[0]").value("unknown property 'owner'"));
+                    .andExpect(jsonPath("$.errors[0]").value("unknown property 'title'"));
+
+            verify(registry, never()).search(any());
+        }
+
+        @Test
+        @DisplayName("an owner that is blank or longer than an owner can be -> 400 naming it, and no query is run")
+        void refusesBadOwner() throws Exception {
+            search("{ \"owner\": [\"Team A\", \"  \"] }")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Invalid rubric search request"))
+                    .andExpect(jsonPath("$.errors[0]").value(startsWith("owner[1]:")));
+            search("{ \"owner\": [\"" + "o".repeat(129) + "\"] }")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value(startsWith("owner[0]:")));
+            search("{ \"owner\": [null] }").andExpect(status().isBadRequest());
+
+            verify(registry, never()).search(any());
+        }
+
+        @Test
+        @DisplayName("more owners than any filter takes (20) -> 400, and no query is run")
+        void refusesTooManyOwners() throws Exception {
+            String owners = IntStream.rangeClosed(1, 21).mapToObj(i -> "\"team " + i + "\"")
+                    .collect(Collectors.joining(","));
+
+            search("{ \"owner\": [" + owners + "] }")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value(startsWith("owner:")));
 
             verify(registry, never()).search(any());
         }
@@ -488,6 +519,32 @@ class RubricControllerManagementTest {
         }
 
         @Test
+        @DisplayName("a value of the wrong type is a 400 saying what was expected, never converted")
+        void refusesValuesOfTheWrongType() throws Exception {
+            search("{ \"page\": \"2\" }")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Invalid rubric search request"))
+                    .andExpect(jsonPath("$.errors[0]").value("page: must be a whole number (got \"2\")"));
+            search("{ \"size\": 2.5 }")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value("size: must be a whole number (got 2.5)"));
+            search("{ \"noOwner\": \"true\" }")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value("noOwner: must be true or false (got \"true\")"));
+            search("{ \"noOwner\": 1 }")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value("noOwner: must be true or false (got 1)"));
+            search("{ \"owner\": [5] }")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value("owner[0]: must be text (got 5)"));
+            search("{ \"status\": [0] }")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value(startsWith("status[0]: '0' is not one of [DRAFT")));
+
+            verify(registry, never()).search(any());
+        }
+
+        @Test
         @DisplayName("a null inside status -> 400 rather than a server error")
         void refusesNullStatus() throws Exception {
             search("{ \"status\": [null] }").andExpect(status().isBadRequest());
@@ -497,7 +554,7 @@ class RubricControllerManagementTest {
         @DisplayName("a sort the registry refuses -> 400 carrying its message")
         void refusesBadSort() throws Exception {
             when(registry.search(any())).thenThrow(new InvalidRubricRequestException(
-                    "Cannot sort by 'owner,asc'; use one of [rubricId, rubricTitle, updatedAt]"));
+                    "Cannot sort by 'owner,asc'; use one of [rubricId, updatedAt]"));
 
             search("{ \"sort\": \"owner,asc\" }")
                     .andExpect(status().isBadRequest())
@@ -552,13 +609,29 @@ class RubricControllerManagementTest {
         }
 
         @Test
+        @DisplayName("$rubric-owners -> 200 with the owners of the versions, not read as a rubric id")
+        void rubricOwners() throws Exception {
+            when(registry.listVersionOwners()).thenReturn(List.of("Team A", "Team B"));
+
+            mockMvc.perform(get(BASE + "/$rubric-owners"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.message").value("Rubric owners fetched successfully"))
+                    .andExpect(jsonPath("$.data", hasSize(2)))
+                    .andExpect(jsonPath("$.data[0]").value("Team A"))
+                    .andExpect(jsonPath("$.data[1]").value("Team B"));
+
+            verify(registry, never()).getRubric(any());
+            verify(registry, never()).listOwners();
+        }
+
+        @Test
         @DisplayName("$settings -> 200 with the settings, not read as a rubric id")
         void settingsRead() throws Exception {
             when(settings.snapshot()).thenReturn(RubricSettingsService.Snapshot.of(RubricSettingsDto.builder()
                     .dryRunRequiredForPublish(true)
                     .pipelineRubricId("measure-report-submission-v1")
                     .maxChecks(200)
-                    .scoringPolicies(List.of(new RubricSettingsDto.ScoringPolicySetting("piqi-pass-fail", false)))
+                    .scoringPolicies(List.of(new RubricSettingsDto.ScoringPolicySetting("piqi-pass-fail", false, false)))
                     .build()));
 
             mockMvc.perform(get(BASE + "/$settings"))
@@ -567,7 +640,8 @@ class RubricControllerManagementTest {
                     .andExpect(jsonPath("$.data.pipelineRubricId").value("measure-report-submission-v1"))
                     .andExpect(jsonPath("$.data.maxChecks").value(200))
                     .andExpect(jsonPath("$.data.scoringPolicies[0].type").value("piqi-pass-fail"))
-                    .andExpect(jsonPath("$.data.scoringPolicies[0].rollupRequired").value(false));
+                    .andExpect(jsonPath("$.data.scoringPolicies[0].rollupRequired").value(false))
+                    .andExpect(jsonPath("$.data.scoringPolicies[0].isNumeric").value(false));
 
             verify(registry, never()).getRubric(any());
         }
@@ -967,6 +1041,18 @@ class RubricControllerManagementTest {
                     .andExpect(jsonPath("$.data.valid").value(false))
                     .andExpect(jsonPath("$.data.errors[0]").value(startsWith("Malformed JSON rubric payload")))
                     .andExpect(jsonPath("$.data.definition").doesNotExist());
+        }
+
+        @Test
+        @DisplayName("a value of the wrong type -> 200, not valid, naming where and what was expected")
+        void wrongType() throws Exception {
+            mockMvc.perform(post(BASE + "/$validate").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"id\":\"piqi.core\",\"semver\":\"1.0.0\",\"checks\":[{\"id\":\"a\",\"weight\":\"50\"}]}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.valid").value(false))
+                    .andExpect(jsonPath("$.data.errors[0]").value("checks[0].weight: must be a number (got \"50\")"))
+                    .andExpect(jsonPath("$.data.definition").doesNotExist());
+            verifyNoInteractions(registry);
         }
 
         @Test
@@ -1469,6 +1555,27 @@ class RubricControllerManagementTest {
                             .content("{\"checks\":[{\"id\":\"a\",\"kind\":\"x\"}]}"))
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.errors[0]").value("checks[0]: unknown property 'kind'"));
+
+            verify(checkTests, never()).test(any(), any(), any(), any());
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "\"weight\":\"50\"   | checks[0].weight: must be a number (got \"50\")",
+                "\"weight\":\"\"     | checks[0].weight: must be a number (got \"\")",
+                "\"ordinal\":2.5     | checks[0].ordinal: must be a whole number (got 2.5)",
+                "\"ordinal\":\"3\"   | checks[0].ordinal: must be a whole number (got \"3\")",
+                "\"enabled\":\"true\"| checks[0].enabled: must be true or false (got \"true\")",
+                "\"enabled\":1       | checks[0].enabled: must be true or false (got 1)",
+                "\"dimension\":3     | checks[0].dimension: '3' is not one of [CONFORMANCE",
+                "\"type\":\"FHIRPATH\",\"id\":123 | checks[0].id: must be text (got 123)"})
+        @DisplayName("a check value of the wrong type is a 400 saying what was expected, never converted")
+        void refusesValuesOfTheWrongType(String field, String error) throws Exception {
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"checks\":[{" + (field.contains("\"id\"") ? "" : "\"id\":\"a\",") + field + "}]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Invalid checks"))
+                    .andExpect(jsonPath("$.errors[0]").value(startsWith(error)));
 
             verify(checkTests, never()).test(any(), any(), any(), any());
         }

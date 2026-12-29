@@ -3,12 +3,16 @@ package com.lantanagroup.link.validation.controllers;
 import java.util.Locale;
 import com.fasterxml.jackson.core.JacksonException;
 import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.exc.InvalidFormatException;
+import com.fasterxml.jackson.databind.cfg.CoercionAction;
+import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
+import com.fasterxml.jackson.databind.exc.MismatchedInputException;
 import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
+import com.fasterxml.jackson.databind.type.LogicalType;
 import com.fasterxml.jackson.databind.util.RawValue;
 import com.fasterxml.jackson.dataformat.yaml.YAMLGenerator;
 import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
@@ -49,6 +53,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validator;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
@@ -72,6 +77,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.math.BigInteger;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
@@ -79,6 +87,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 
 // Rubrics decide what validation enforces for every facility, so reading and changing them is for Link
 // administrators. Enforced when the service does not run with anonymous access (see MethodSecurityConfig).
@@ -96,6 +106,8 @@ public class RubricController {
     // What the list can be sorted by. A sort on anything else is refused rather than passed to the query.
     private static final Set<String> SORTABLE = Set.of("rubricId", "title", "owner", "createdAt", "updatedAt");
     private static final String INVALID_SEARCH = "Invalid rubric search request";
+    // the name the validator gives a value inside a list or map in a violation's path, e.g. ".<list element>"
+    private static final Pattern CONTAINER_ELEMENT = Pattern.compile("\\.<[^>]+>");
     // the message RubricDefinitionValidator.validateChecks gives, so every refusal of a test request reads alike
     private static final String INVALID_CHECKS = RubricDefinitionValidator.INVALID_CHECKS;
 
@@ -138,6 +150,8 @@ public class RubricController {
         this.strictYamlMapper = new YAMLMapper();
         this.strictYamlMapper.enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         this.strictYamlMapper.getFactory().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+        refuseConversions(this.strictJsonMapper);
+        refuseConversions(this.strictYamlMapper);
         // No "---" line, and no quotes except where a string would otherwise read back as something else:
         // text that looks like a number ("001") or a keyword ("true") stays quoted, so it stays a string.
         this.yamlWriter = YAMLMapper.builder()
@@ -145,6 +159,83 @@ public class RubricController {
                 .enable(YAMLGenerator.Feature.MINIMIZE_QUOTES)
                 .enable(YAMLGenerator.Feature.ALWAYS_QUOTE_NUMBERS_AS_STRINGS)
                 .build();
+    }
+
+    // A value of the wrong type is refused, never converted: "50" is not taken for a number, 2.5 is not cut to a
+    // whole number, 1 or "true" is not taken for true, 123 is not taken for text, and 0 is not taken for the
+    // first value of a list of names. readStrictly turns the refusal into a message naming the field.
+    private static void refuseConversions(ObjectMapper mapper) {
+        mapper.enable(DeserializationFeature.FAIL_ON_NUMBERS_FOR_ENUMS);
+        for (LogicalType type : List.of(LogicalType.Integer, LogicalType.Float, LogicalType.Boolean)) {
+            mapper.coercionConfigFor(type)
+                    .setCoercion(CoercionInputShape.String, CoercionAction.Fail)
+                    .setCoercion(CoercionInputShape.EmptyString, CoercionAction.Fail);
+        }
+        mapper.coercionConfigFor(LogicalType.Integer).setCoercion(CoercionInputShape.Float, CoercionAction.Fail);
+        mapper.coercionConfigFor(LogicalType.Boolean).setCoercion(CoercionInputShape.Integer, CoercionAction.Fail);
+        mapper.coercionConfigFor(LogicalType.Textual)
+                .setCoercion(CoercionInputShape.Integer, CoercionAction.Fail)
+                .setCoercion(CoercionInputShape.Float, CoercionAction.Fail)
+                .setCoercion(CoercionInputShape.Boolean, CoercionAction.Fail);
+    }
+
+    /**
+     * Reads a body with a parser of its own, open until the reading ends: when a value has the wrong type the parser
+     * still stands on it, so the message can show it as it was sent.
+     *
+     * @param wrongType makes the exception for a value of the wrong type, from the message describing it
+     */
+    private static <T> T readStrictly(ObjectMapper mapper, String rawBody, Class<T> type,
+                                      Function<String, RuntimeException> wrongType) throws IOException {
+        try (JsonParser parser = mapper.createParser(rawBody)) {
+            try {
+                return mapper.readValue(parser, type);
+            } catch (UnrecognizedPropertyException e) {
+                throw e;
+            } catch (MismatchedInputException e) {
+                String expected = expectedType(e.getTargetType());
+                JsonToken sent = parser.currentToken();
+                // a list or an object where one value belongs is left to the caller, as a body it cannot read
+                if (expected == null || sent == null || !sent.isScalarValue()) {
+                    throw e;
+                }
+                throw wrongType.apply(typeError(e, expected, parser));
+            }
+        }
+    }
+
+    // "checks[0].weight: must be a number (got \"50\")", or for a name "status[0]: 'X' is not one of [...]"
+    private static String typeError(MismatchedInputException e, String expected, JsonParser parser) throws IOException {
+        String sent = parser.getText();
+        if (e.getTargetType().isEnum()) {
+            return jsonPath(e) + ": '" + sent + "' is not one of " + expected;
+        }
+        String shown = parser.currentToken() == JsonToken.VALUE_STRING ? "\"" + sent + "\"" : sent;
+        return jsonPath(e) + ": must be " + expected + " (got " + shown + ")";
+    }
+
+    // What a single value of this type is, for a message; null for anything else (an object, a list).
+    private static String expectedType(Class<?> target) {
+        if (target == null) {
+            return null;
+        }
+        if (target.isEnum()) {
+            return Arrays.toString(target.getEnumConstants());
+        }
+        if (target == Boolean.class || target == boolean.class) {
+            return "true or false";
+        }
+        if (target == String.class) {
+            return "text";
+        }
+        if (target == Integer.class || target == int.class || target == Long.class || target == long.class
+                || target == Short.class || target == short.class || target == BigInteger.class) {
+            return "a whole number";
+        }
+        if (Number.class.isAssignableFrom(target) || target == double.class || target == float.class) {
+            return "a number";
+        }
+        return null;
     }
 
     @Operation(summary = "List rubrics (paged), each with its versions. Optional filters: status (only rubrics "
@@ -192,10 +283,12 @@ public class RubricController {
         return PageRequest.of(pageable.getPageNumber(), size, sort);
     }
 
-    @Operation(summary = "Search rubrics (paged). Every filter is optional: status and dimension keep the versions "
-            + "matching any of their values, search keeps the versions whose rubric's id, title or owner, or whose "
-            + "own title or owner, contains the text. All filters apply to the same version; a rubric is returned "
-            + "with only the versions kept. Sortable by rubricId, rubricTitle and updatedAt (the newest update among "
+    @Operation(summary = "Search rubrics (paged). Every filter is optional: status, dimension and owner keep the "
+            + "versions matching any of their values (owner: the version's own owner, exactly with case ignored, as "
+            + "$rubric-owners lists them), noOwner=true also keeps the versions without an owner, and search keeps "
+            + "the versions whose rubric's id or owner, or whose own owner, contains the text (titles are not "
+            + "searched). All filters apply to the same version; a rubric is returned "
+            + "with only the versions kept. Sortable by rubricId and updatedAt (the newest update among "
             + "the versions kept); default updatedAt,desc. The response also carries statusCounts: the number of "
             + "versions in each status across all rubrics, ignoring every filter")
     @PostMapping(value = "/$search", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -216,18 +309,16 @@ public class RubricController {
         }
         RubricSearchRequest request;
         try {
-            request = strictJsonMapper.readValue(rawBody, RubricSearchRequest.class);
+            request = readStrictly(strictJsonMapper, rawBody, RubricSearchRequest.class,
+                    error -> new InvalidRubricRequestException(INVALID_SEARCH, List.of(error)));
         } catch (UnrecognizedPropertyException e) {
             throw new InvalidRubricRequestException(INVALID_SEARCH,
                     List.of("unknown property '" + e.getPropertyName() + "'"));
-        } catch (InvalidFormatException e) {
-            if (e.getTargetType() == null || !e.getTargetType().isEnum()) {
-                throw new PayloadParseException("Malformed JSON search request: " + e.getOriginalMessage(), e);
-            }
-            throw new InvalidRubricRequestException(INVALID_SEARCH, List.of(jsonPath(e) + ": '" + e.getValue()
-                    + "' is not one of " + Arrays.toString(e.getTargetType().getEnumConstants())));
         } catch (JacksonException e) {
             throw new PayloadParseException("Malformed JSON search request: " + e.getOriginalMessage(), e);
+        } catch (IOException e) {
+            // reading a String does no I/O
+            throw new UncheckedIOException(e);
         }
         if (request == null) {
             return RubricSearchRequest.EMPTY;
@@ -241,10 +332,17 @@ public class RubricController {
         var violations = validator.validate(request);
         if (!violations.isEmpty()) {
             throw new InvalidRubricRequestException(INVALID_SEARCH, violations.stream()
-                    .map(v -> v.getPropertyPath() + ": " + v.getMessage())
+                    .map(RubricController::describe)
                     .sorted()
                     .toList());
         }
+    }
+
+    // "owner[1]: must not be blank": where the rule was broken, without the validator's name for a list element
+    // ("owner[1].<list element>"), then the rule
+    private static String describe(ConstraintViolation<?> violation) {
+        String path = CONTAINER_ELEMENT.matcher(violation.getPropertyPath().toString()).replaceAll("");
+        return path + ": " + violation.getMessage();
     }
 
     // Where in the body a value was rejected, e.g. "status[1]".
@@ -265,6 +363,14 @@ public class RubricController {
     @GetMapping("/$owners")
     public ResponseEntity<ApiResponse<List<String>>> listOwners() {
         return ResponseEntity.ok(ApiResponse.ok("Rubric owners fetched successfully", registry.listOwners()));
+    }
+
+    @Operation(summary = "Every owner a rubric version has, once each whatever its case, in alphabetical order: the "
+            + "values the owner filter of POST $search matches. Soft deleted versions and blank owners are left out; "
+            + "versions without an owner are found with noOwner")
+    @GetMapping("/$rubric-owners")
+    public ResponseEntity<ApiResponse<List<String>>> listVersionOwners() {
+        return ResponseEntity.ok(ApiResponse.ok("Rubric owners fetched successfully", registry.listVersionOwners()));
     }
 
     @Operation(summary = "Find rubric ids containing the search text, case ignored, each with the semver of every "
@@ -650,23 +756,25 @@ public class RubricController {
     }
 
     /**
-     * Reads a request body strictly: a key that is not part of the contract is a 400 listing it, a body that is not
-     * well-formed a 400 saying so.
+     * Reads a request body strictly: a key that is not part of the contract, or a value of the wrong type, is a 400
+     * listing it, a body that is not well-formed a 400 saying so.
      *
      * @param what    what the body is, for the message when it is not well-formed
      * @param invalid the message when it has an unknown key
      */
     private <T> T parseStrictly(String rawBody, boolean isYaml, Class<T> type, String what, String invalid) {
         try {
-            return isYaml
-                    ? strictYamlMapper.readValue(rawBody, type)
-                    : strictJsonMapper.readValue(rawBody, type);
+            return readStrictly(isYaml ? strictYamlMapper : strictJsonMapper, rawBody, type,
+                    error -> new InvalidRubricDefinitionException(invalid, List.of(error)));
         } catch (UnrecognizedPropertyException e) {
             throw new InvalidRubricDefinitionException(invalid,
                     List.of(pathOf(e) + ": unknown property '" + e.getPropertyName() + "'"));
         } catch (JacksonException e) {
             throw new PayloadParseException(
                     "Malformed " + (isYaml ? "YAML" : "JSON") + " " + what + ": " + e.getOriginalMessage(), e);
+        } catch (IOException e) {
+            // reading a String does no I/O
+            throw new UncheckedIOException(e);
         }
     }
 
@@ -693,7 +801,7 @@ public class RubricController {
         var violations = validator.validate(body);
         if (!violations.isEmpty()) {
             List<String> errors = violations.stream()
-                    .map(v -> v.getPropertyPath() + ": " + v.getMessage())
+                    .map(RubricController::describe)
                     .sorted()
                     .toList();
             throw new InvalidRubricDefinitionException(invalid, errors);

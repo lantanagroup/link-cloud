@@ -3,6 +3,7 @@ package com.lantanagroup.link.validation.models;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
+import com.lantanagroup.link.validation.utils.FreeText;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -28,7 +29,7 @@ public class RubricVersionPayloadDto {
     // the limits on the fields a client sets, which the settings tell the client
     public static final int ID_MIN_LENGTH = 3;
     public static final int ID_MAX_LENGTH = 128;
-    public static final int TITLE_MAX_LENGTH = 256;
+    public static final int TITLE_MAX_LENGTH = 600;
     public static final int OWNER_MAX_LENGTH = 128;
     public static final int SEMVER_MAX_LENGTH = 32;
     // the form of a rubric id, shared with the id check (N2) so both accept exactly the same ids
@@ -67,4 +68,16 @@ public class RubricVersionPayloadDto {
     @Valid
     @NotEmpty
     private List<CheckDto> checks;
+
+    // title and owner are kept as FreeText.clean leaves them, from the moment they are read, so the length check, the
+    // stored definition, its checksum and the title and owner columns all see the same text. A title or owner that
+    // is only white space is the same as none: the rubric is then titled by its id.
+
+    public void setTitle(String title) {
+        this.title = FreeText.clean(title);
+    }
+
+    public void setOwner(String owner) {
+        this.owner = FreeText.clean(owner);
+    }
 }

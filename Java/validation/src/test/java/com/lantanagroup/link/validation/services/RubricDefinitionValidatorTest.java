@@ -727,4 +727,29 @@ class RubricDefinitionValidatorTest {
                 .build()).build()));
         assertThat(errors).anyMatch(e -> e.contains("unknown property 'bogus'"));
     }
+
+    @Test
+    @DisplayName("a text parameter sent as a number or true/false is refused, not read as text; null is left alone")
+    void textParametersMustBeText() {
+        var errors = errorsOf(() -> validator.validate(payload(check("c1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
+                .parameters(params("{\"expression\":\"Patient.name.exists()\",\"failureMessage\":5,\"code\":true}"))
+                .build()).build()));
+        assertThat(errors).contains("checks[c1].parameters.failureMessage: must be text (got 5)",
+                "checks[c1].parameters.code: must be text (got true)");
+
+        assertThatCode(() -> validator.validate(payload(check("c1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
+                .parameters(params("{\"expression\":\"Patient.name.exists()\",\"failureMessage\":null}"))
+                .build()).build())).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("a combinator branch's id or parameter sent as a number is refused")
+    void combinatorTextMustBeText() {
+        var errors = errorsOf(() -> validator.validate(payload(check("c1", CheckType.VALUESET, PiqiDimension.TERMINOLOGY)
+                .parameters(params("{\"matchMode\":\"ANY\",\"checks\":[{\"id\":7,\"type\":\"FHIRPATH\","
+                        + "\"parameters\":{\"expression\":12}}]}"))
+                .build()).build()));
+        assertThat(errors).contains("checks[c1.checks[0]].id: must be text (got 7)",
+                "checks[c1.checks[0]].parameters.expression: must be text (got 12)");
+    }
 }
