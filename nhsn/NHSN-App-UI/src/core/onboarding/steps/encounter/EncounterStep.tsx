@@ -19,6 +19,7 @@ import {
 } from '../../../shared/appConstants';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
 import {EditingBanner} from '../../tasks/EditingBanner';
+import {useFocusAfterUndo} from '../../tasks/useFocusAfterUndo';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
 import {isCheckComplete} from '../../tasks/taskCheck';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
@@ -103,8 +104,11 @@ export function EncounterStep({
     dismissActions();
   }, [dismissActions]);
 
+  const focusAfterUndo = useFocusAfterUndo(form.rootRef);
+
   const undoChanges = () => {
     if (completedValues) {
+      focusAfterUndo();
       form.update(ENCOUNTER_FIELD.MAPPINGS, () => completedValues);
       notifySuccess(t('mapEncounterCodes.undone'));
     }

@@ -292,6 +292,7 @@ describe('HslocStep', () => {
     expect(screen.getByText('Changes undone. Everything is as it was.')).toBeTruthy();
     expect(screen.queryByText('You’re editing a completed task')).toBeNull();
     expect(header.getByText('Complete')).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('textbox', {name: 'Location.identifier value, mapping 1'}));
   });
 
   it('undoes a remove by putting the whole table back', async () => {

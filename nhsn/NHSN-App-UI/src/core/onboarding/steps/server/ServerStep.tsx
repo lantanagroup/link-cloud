@@ -23,6 +23,7 @@ import {isCheckComplete} from '../../tasks/taskCheck';
 import {useSessionState, useTaskForm} from '../../tasks/useTaskForm';
 import {useRevertTask} from '../../tasks/TaskPage';
 import {EditingBanner} from '../../tasks/EditingBanner';
+import {useFocusAfterUndo} from '../../tasks/useFocusAfterUndo';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
 import {AcquisitionSection} from './AcquisitionSection';
@@ -99,7 +100,10 @@ export function ServerStep({facilityId, header, task, onSaved, onMoreInHelp, onD
   const ready = complete && testPassed;
   const {labelKey, ...chip} = headerStatus({taskStatus, edited, ready, errorCount});
 
+  const focusAfterUndo = useFocusAfterUndo(form.rootRef);
+
   const undoChanges = () => {
+    focusAfterUndo();
     setLagDraft({});
     if (completedValues) {
       changed.forEach(name =>

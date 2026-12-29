@@ -11,6 +11,7 @@ import {useNotifications} from '../../../notifications/NotificationProvider';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
 import {EditingBanner} from '../../tasks/EditingBanner';
+import {useFocusAfterUndo} from '../../tasks/useFocusAfterUndo';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
 import {isCheckComplete} from '../../tasks/taskCheck';
@@ -178,8 +179,11 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
   };
   useLeaveGuard(leave, isUnsaved(status) || reviewUnsent);
 
+  const focusAfterUndo = useFocusAfterUndo(form.rootRef);
+
   const undoChanges = () => {
     if (completedValues) {
+      focusAfterUndo();
       setFrequencyDraft({});
       form.update(POI_FIELD.LIST_IDS, current => ({...current, patientListIds: completedValues.patientListIds}));
       form.update(POI_FIELD.FREQUENCY, current => ({...current, acquisitionFrequency: completedValues.acquisitionFrequency}));

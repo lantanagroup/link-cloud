@@ -291,6 +291,7 @@ describe('ServerStep', () => {
     await user.click(screen.getByRole('button', {name: 'Undo my changes'}));
 
     expect(hours.value).toBe('0');
+    expect(document.activeElement).toBe(hours);
     expect(header.getByText('Complete')).toBeTruthy();
     expect(screen.queryByText('You’re editing a completed task')).toBeNull();
   });
