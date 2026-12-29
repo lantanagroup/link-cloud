@@ -42,7 +42,7 @@ class ValueSetCheckExecutorTest {
 
     {
         when(registryProvider.getObject()).thenReturn(registry);
-        executor = new ValueSetCheckExecutor(FHIR_PATH, chain, new ObjectMapper(), registryProvider);
+        executor = new ValueSetCheckExecutor(FHIR_PATH, chain, new ObjectMapper(), registryProvider, CodeLookupWarmerTest.sequential(chain));
     }
 
     private static ExecutionContext contextWithCoding(String system, String code) {
@@ -112,7 +112,7 @@ class ValueSetCheckExecutorTest {
     void onlyEntriesOfThePathsTypeAreEvaluated() {
         IFhirPath fhirPath = mock(IFhirPath.class);
         when(fhirPath.evaluate(any(), any(String.class), eq(org.hl7.fhir.instance.model.api.IBase.class))).thenReturn(List.of());
-        ValueSetCheckExecutor filtering = new ValueSetCheckExecutor(fhirPath, chain, new ObjectMapper(), registryProvider);
+        ValueSetCheckExecutor filtering = new ValueSetCheckExecutor(fhirPath, chain, new ObjectMapper(), registryProvider, CodeLookupWarmerTest.sequential(chain));
         Observation observation = new Observation();
         org.hl7.fhir.r4.model.Patient patient = new org.hl7.fhir.r4.model.Patient();
         ExecutionContext context = ExecutionContext.builder().bundleEntries(List.of(patient, observation, patient)).build();

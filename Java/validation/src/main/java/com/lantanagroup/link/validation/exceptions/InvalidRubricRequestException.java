@@ -1,5 +1,7 @@
 package com.lantanagroup.link.validation.exceptions;
 
+import com.lantanagroup.link.validation.utils.BoundedErrors;
+
 import java.util.List;
 
 /**
@@ -17,8 +19,8 @@ public class InvalidRubricRequestException extends RuntimeException {
     }
 
     public InvalidRubricRequestException(String message, List<String> errors) {
-        super(message);
-        this.errors = errors == null ? null : List.copyOf(errors);
+        super(BoundedErrors.shorten(message));
+        this.errors = errors == null ? null : List.copyOf(BoundedErrors.of(errors));
     }
 
     public List<String> getErrors() {

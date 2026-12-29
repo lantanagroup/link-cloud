@@ -10,6 +10,9 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
+
+import static com.lantanagroup.link.validation.utils.BoundedErrors.shown;
+
 /**
  * Validates the declarative {@code scoringPolicy} block of a rubric definition
  * (see Rubric JSON Field Reference §10/§11). The policy is not consumed by any
@@ -24,7 +27,7 @@ import java.util.Set;
  * <p>
  * The numeric types ({@code piqi-check-score}, {@code piqi-dimension-score}) don't take a {@code rollup}. They accept optional
  * {@code thresholds} and {@code warningCredit}, and their checks an optional {@code weight}; those fields are
- * rejected on the other types.
+ * rejected on the other types. An optional field given as null counts as not given.
  */
 @Component
 public class ScoringPolicyValidator {
@@ -39,6 +42,13 @@ public class ScoringPolicyValidator {
     private static final Set<String> THRESHOLD_KEYS = Set.of("acceptable", "acceptableWithWarnings");
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     private static final int MAX_WEIGHT = 100;
+    private static final int MAX_CREDIT_DECIMALS = 1;
+    // a score of 0 (every check failed) must stay UNACCEPTABLE, so the lower threshold starts at 1 and the upper,
+    // which is above it, at 2
+    private static final int MIN_ACCEPTABLE_WITH_WARNINGS = 1;
+    private static final int MIN_ACCEPTABLE = 2;
+    // beyond this many places a number is written with its exponent: 1e999999999 in full is a billion digits
+    private static final int MAX_PLAIN_SCALE = 20;
 
     public void validate(JsonNode scoringPolicy, List<String> errors) {
         if (scoringPolicy == null || scoringPolicy.isNull()) {
@@ -52,7 +62,7 @@ public class ScoringPolicyValidator {
 
         scoringPolicy.fieldNames().forEachRemaining(key -> {
             if (!ALLOWED_KEYS.contains(key)) {
-                errors.add("scoringPolicy: unknown property '" + key + "'");
+                errors.add("scoringPolicy: unknown property '" + shown(key) + "'");
             }
         });
 
@@ -70,7 +80,7 @@ public class ScoringPolicyValidator {
         }
         if (resolvedType != null) {
             for (String key : NUMERIC_ONLY_KEYS) {
-                if (scoringPolicy.has(key)) {
+                if (scoringPolicy.hasNonNull(key)) {
                     errors.add(NUMERIC_FIELD_NOT_ALLOWED + ": scoringPolicy." + key
                             + ": allowed only for the numeric scoring policy types, not " + resolvedType.getValue());
                 }
@@ -118,14 +128,19 @@ public class ScoringPolicyValidator {
                 } else if (!isWholeNumber(weight) || weight.compareTo(BigDecimal.ONE) < 0
                         || weight.compareTo(BigDecimal.valueOf(MAX_WEIGHT)) > 0) {
                     errors.add(NUMERIC_VALUE_INVALID + ": checks[" + label + "].weight: must be a whole number from 1 to "
-                            + MAX_WEIGHT + " (got " + weight.toPlainString() + ")");
+                            + MAX_WEIGHT + " (got " + shown(plain(weight)) + ")");
                 }
             }
-            rejectChildWeights(check.getParameters(), "checks[" + label + "]", errors);
+            rejectChildWeights(check.getParameters(), "checks[" + label + "]", errors, 0);
         }
     }
 
-    private void rejectChildWeights(JsonNode params, String label, List<String> errors) {
+    // Stops at the depth RubricDefinitionValidator refuses, so nothing deeper can be accepted. Each level makes the
+    // label longer, and without a limit the messages grow far beyond the request.
+    private void rejectChildWeights(JsonNode params, String label, List<String> errors, int depth) {
+        if (depth >= RubricDefinitionValidator.MAX_COMBINATOR_DEPTH) {
+            return;
+        }
         JsonNode children = params != null ? params.get("checks") : null;
         if (children == null || !children.isArray()) {
             return;
@@ -133,16 +148,16 @@ public class ScoringPolicyValidator {
         for (int i = 0; i < children.size(); i++) {
             JsonNode child = children.get(i);
             String childLabel = label + ".parameters.checks[" + i + "]";
-            if (child.has("weight")) {
+            if (child.hasNonNull("weight")) {
                 errors.add(NUMERIC_FIELD_NOT_ALLOWED + ": " + childLabel
                         + ".weight: not allowed on a combinator child check; weight the combinator itself");
             }
-            rejectChildWeights(child.get("parameters"), childLabel, errors);
+            rejectChildWeights(child.get("parameters"), childLabel, errors, depth + 1);
         }
     }
 
     private void validateNumeric(JsonNode scoringPolicy, ScoringPolicyType type, List<String> errors) {
-        if (scoringPolicy.has("rollup")) {
+        if (scoringPolicy.hasNonNull("rollup")) {
             errors.add(NUMERIC_FIELD_NOT_ALLOWED + ": scoringPolicy.rollup: must not be present for " + type.getValue()
                     + " (the verdict comes from the score and thresholds)");
         }
@@ -151,21 +166,22 @@ public class ScoringPolicyValidator {
         BigDecimal acceptableWithWarnings = NumericScoreAggregator.DEFAULT_ACCEPTABLE_WITH_WARNINGS;
         boolean thresholdsValid = true;
         JsonNode thresholds = scoringPolicy.get("thresholds");
-        if (thresholds != null) {
+        if (isGiven(thresholds)) {
             if (!thresholds.isObject()) {
                 errors.add(NUMERIC_VALUE_INVALID + ": scoringPolicy.thresholds: must be an object");
                 thresholdsValid = false;
             } else {
                 thresholds.fieldNames().forEachRemaining(key -> {
                     if (!THRESHOLD_KEYS.contains(key)) {
-                        errors.add("scoringPolicy.thresholds: unknown property '" + key + "'");
+                        errors.add("scoringPolicy.thresholds: unknown property '" + shown(key) + "'");
                     }
                 });
-                BigDecimal a = percentage(thresholds.get("acceptable"), "scoringPolicy.thresholds.acceptable", errors);
-                BigDecimal w = percentage(thresholds.get("acceptableWithWarnings"),
-                        "scoringPolicy.thresholds.acceptableWithWarnings", errors);
-                thresholdsValid = (a != null || !thresholds.has("acceptable"))
-                        && (w != null || !thresholds.has("acceptableWithWarnings"));
+                BigDecimal a = threshold(thresholds.get("acceptable"), "scoringPolicy.thresholds.acceptable",
+                        MIN_ACCEPTABLE, errors);
+                BigDecimal w = threshold(thresholds.get("acceptableWithWarnings"),
+                        "scoringPolicy.thresholds.acceptableWithWarnings", MIN_ACCEPTABLE_WITH_WARNINGS, errors);
+                thresholdsValid = (a != null || !thresholds.hasNonNull("acceptable"))
+                        && (w != null || !thresholds.hasNonNull("acceptableWithWarnings"));
                 if (a != null) acceptable = a;
                 if (w != null) acceptableWithWarnings = w;
             }
@@ -180,28 +196,47 @@ public class ScoringPolicyValidator {
         }
 
         JsonNode warningCredit = scoringPolicy.get("warningCredit");
-        if (warningCredit != null) {
-            if (!warningCredit.isNumber()
-                    || warningCredit.decimalValue().signum() < 0
-                    || warningCredit.decimalValue().compareTo(BigDecimal.ONE) > 0
-                    || warningCredit.decimalValue().stripTrailingZeros().scale() > 2) {
+        if (isGiven(warningCredit)) {
+            BigDecimal credit = finiteNumber(warningCredit);
+            if (credit == null
+                    || credit.signum() < 0
+                    || credit.compareTo(BigDecimal.ONE) > 0
+                    || credit.stripTrailingZeros().scale() > MAX_CREDIT_DECIMALS) {
                 errors.add(NUMERIC_VALUE_INVALID + ": scoringPolicy.warningCredit: must be a number from 0 to 1 "
-                        + "with at most 2 decimals (got " + warningCredit + ")");
+                        + "with at most " + MAX_CREDIT_DECIMALS + " decimal (got " + shown(warningCredit) + ")");
             }
         }
     }
 
-    private BigDecimal percentage(JsonNode node, String path, List<String> errors) {
-        if (node == null) {
+    private BigDecimal threshold(JsonNode node, String path, int min, List<String> errors) {
+        if (!isGiven(node)) {
             return null;
         }
         // a whole number: 90 and 90.0 are taken, 90.5 is not
-        if (!node.isNumber() || !isWholeNumber(node.decimalValue()) || node.decimalValue().signum() < 0
-                || node.decimalValue().compareTo(HUNDRED) > 0) {
-            errors.add(NUMERIC_VALUE_INVALID + ": " + path + ": must be a whole number from 0 to 100 (got " + node + ")");
+        BigDecimal value = finiteNumber(node);
+        if (value == null || !isWholeNumber(value) || value.compareTo(BigDecimal.valueOf(min)) < 0
+                || value.compareTo(HUNDRED) > 0) {
+            errors.add(NUMERIC_VALUE_INVALID + ": " + path + ": must be a whole number from " + min + " to 100 (got "
+                    + shown(node) + ")");
+            return null;
+        }
+        return value;
+    }
+
+    private static boolean isGiven(JsonNode node) {
+        return node != null && !node.isNull();
+    }
+
+    /** The number, or null when it is not one. 1e999 is read as an infinite double, which has no decimal value. */
+    private static BigDecimal finiteNumber(JsonNode node) {
+        if (!node.isNumber() || ((node.isDouble() || node.isFloat()) && !Double.isFinite(node.doubleValue()))) {
             return null;
         }
         return node.decimalValue();
+    }
+
+    private static String plain(BigDecimal value) {
+        return Math.abs((long) value.scale()) > MAX_PLAIN_SCALE ? value.toString() : value.toPlainString();
     }
 
     private static boolean isWholeNumber(BigDecimal value) {

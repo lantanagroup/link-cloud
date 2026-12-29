@@ -151,20 +151,7 @@ public class ValidationService {
         validationSupportChain.addValidationSupport(new InMemoryTerminologyServerValidationSupport(fhirContext));
     }
 
-    /**
-     * Builds the validator and pushes a small synthetic bundle through it, so HAPI's core definition loading,
-     * snapshot generation, class loading and JIT happen at startup instead of on the first real patient.
-     * Calls the validator directly: nothing is filtered, persisted or reported. Uses only core resources and
-     * locally-known codes so it does not depend on the remote terminology server.
-     */
-    public void warmUp() throws IOException {
-        Bundle bundle = sampleBundle();
-        ValidationResult result = getValidator().validateWithResult(bundle);
-        logger.info("Validator warm-up validated {} entries, {} messages",
-                bundle.getEntry().size(), result.getMessages().size());
-    }
-
-    /** The synthetic bundle both engines are warmed with; core resources only, nothing persisted. */
+    /** The synthetic bundle the rubric engine is warmed with; core resources only, nothing persisted. */
     static Bundle sampleBundle() {
         Bundle bundle = new Bundle();
         bundle.setType(Bundle.BundleType.COLLECTION);

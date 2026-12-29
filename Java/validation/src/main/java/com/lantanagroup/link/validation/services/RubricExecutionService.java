@@ -21,6 +21,7 @@ import com.lantanagroup.link.validation.services.execution.CheckExecutorRegistry
 import com.lantanagroup.link.validation.services.execution.CheckOutcome;
 import com.lantanagroup.link.validation.services.execution.CheckRun;
 import com.lantanagroup.link.validation.services.execution.EvaluatedFinding;
+import com.lantanagroup.link.validation.enums.CheckType;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.utils.DateTimeUtils;
 import com.lantanagroup.link.shared.utils.LogUtils;
@@ -36,6 +37,7 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 @Service
 @Slf4j
@@ -110,7 +112,7 @@ public class RubricExecutionService {
      * an envelope can look up the checks behind its findings. Detached: never save them.
      */
     public List<RubricCheck> resolveChecks(String rubricId, String semver) {
-        return versionResolver.resolve(rubricId, semver, false).checks();
+        return versionResolver.checksOf(rubricId, semver);
     }
 
     private ValidationResultEnvelope evaluate(
@@ -294,15 +296,26 @@ public class RubricExecutionService {
     }
 
     private List<CheckOutcome> runParallel(List<RubricCheck> checks, ExecutionContext ctx, IBaseResource resource) {
-        List<CompletableFuture<CheckOutcome>> futures = checks.stream()
-                .map(c -> CompletableFuture.supplyAsync(() -> runOne(c, ctx, resource), checkExecutorPool))
-                .collect(Collectors.toList());
+        // The slowest checks are handed out first. When the pool is full a check runs on this thread, and the ones
+        // after it wait: that must not be behind a check that takes seconds. The outcomes keep the order of the checks.
+        List<CompletableFuture<CheckOutcome>> futures = new ArrayList<>(Collections.nCopies(checks.size(), null));
+        IntStream.range(0, checks.size()).boxed()
+                .sorted(Comparator.comparingInt(i -> startOrder(checks.get(i).getType())))
+                .forEach(i -> futures.set(i, CompletableFuture.supplyAsync(
+                        () -> runOne(checks.get(i), ctx, resource), checkExecutorPool)));
 
         CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
 
         return futures.stream()
                 .map(CompletableFuture::join)
                 .collect(Collectors.toList());
+    }
+
+    private static int startOrder(CheckType type) {
+        if (type == CheckType.FHIR_CONFORMANCE) {
+            return 0;
+        }
+        return type == CheckType.TERMINOLOGY || type == CheckType.VALUESET ? 1 : 2;
     }
 
     private CheckOutcome runOne(RubricCheck c, ExecutionContext ctx, IBaseResource resource) {

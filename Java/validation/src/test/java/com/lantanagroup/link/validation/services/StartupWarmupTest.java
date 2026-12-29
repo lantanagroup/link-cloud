@@ -23,7 +23,6 @@ import static org.mockito.Mockito.*;
 
 class StartupWarmupTest {
     private final ArtifactService artifactService = mock(ArtifactService.class);
-    private final ValidationService validationService = mock(ValidationService.class);
     private final KafkaListenerEndpointRegistry registry = mock(KafkaListenerEndpointRegistry.class);
     @SuppressWarnings("unchecked")
     private final ObjectProvider<ConcurrentMessageListenerContainer<String, ShadowCompareEvent>> shadowProvider =
@@ -65,7 +64,7 @@ class StartupWarmupTest {
         when(shadow.isAutoStartup()).thenReturn(false);
         when(shadow.isRunning()).thenReturn(false);
         when(shadowProvider.getIfAvailable()).thenReturn(shadow);
-        return new StartupWarmup(artifactService, validationService, registry, shadowProvider,
+        return new StartupWarmup(artifactService, registry, shadowProvider,
                 provider(rubricValidator), provider(fhirPath), provider(pool), bridge, shadowEnabled, parallel);
     }
 
@@ -77,9 +76,8 @@ class StartupWarmupTest {
     void warmsBeforeStartingHeldBackListeners() throws Exception {
         warmup().warmThenStartListeners();
 
-        var order = inOrder(artifactService, validationService, heldBack);
+        var order = inOrder(artifactService, heldBack);
         order.verify(artifactService).warmValidationSupport();
-        order.verify(validationService).warmUp();
         order.verify(heldBack).start();
         verify(shadow).start();
         verify(alreadyRunning, never()).start();
@@ -107,9 +105,9 @@ class StartupWarmupTest {
 
     @Test
     void startsListenersEvenWhenWarmupFails() throws Exception {
-        doThrow(new RuntimeException("boom")).when(validationService).warmUp();
+        when(rubricValidator.validateWithResult(any(IBaseResource.class))).thenThrow(new RuntimeException("boom"));
 
-        warmup().warmThenStartListeners();
+        warmup(true, false, false, null).warmThenStartListeners();
 
         verify(heldBack).start();
         verify(shadow).start();
@@ -123,7 +121,6 @@ class StartupWarmupTest {
         org.junit.jupiter.api.Assertions.assertThrows(StartupWarmup.ArtifactLoadFailed.class,
                 warmup::warmThenStartListeners);
 
-        verify(validationService, never()).warmUp();
         verify(heldBack, never()).start();
         verify(shadow, never()).start();
     }
@@ -150,16 +147,6 @@ class StartupWarmupTest {
         warmup(true, false, false, null).warmThenStartListeners();
 
         verify(rubricValidator).validateWithResult(any(IBaseResource.class));
-    }
-
-    @Test
-    void aFailingStepDoesNotSkipTheNextOne() throws Exception {
-        doThrow(new RuntimeException("legacy broke")).when(validationService).warmUp();
-
-        warmup(true, false, false, null).warmThenStartListeners();
-
-        verify(rubricValidator).validateWithResult(any(IBaseResource.class));
-        verify(heldBack).start();
     }
 
     @Test

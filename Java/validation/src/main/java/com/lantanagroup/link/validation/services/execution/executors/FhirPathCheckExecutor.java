@@ -9,6 +9,7 @@ import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.models.ExecutionContext;
 import com.lantanagroup.link.validation.models.RawFinding;
 import com.lantanagroup.link.validation.services.execution.CheckExecutor;
+import com.lantanagroup.link.validation.services.execution.CheckParameters;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hl7.fhir.instance.model.api.IBaseResource;
@@ -18,7 +19,6 @@ import org.springframework.stereotype.Component;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Component
 @RequiredArgsConstructor
@@ -41,7 +41,7 @@ public class FhirPathCheckExecutor implements CheckExecutor {
         }
         final JsonNode params;
         try {
-            params = objectMapper.readTree(check.getParametersJson());
+            params = CheckParameters.parse(objectMapper, check.getParametersJson());
         } catch (Exception e) {
             log.error("FHIRPATH check {} has invalid parameters JSON", check.getCheckLocalId(), e);
             return Collections.emptyList();
@@ -124,9 +124,7 @@ public class FhirPathCheckExecutor implements CheckExecutor {
         if (root != null && resourceType.equals(root.fhirType())) {
             return List.of(root);
         }
-        return context.getBundleEntries().stream()
-                .filter(e -> e.fhirType().equals(resourceType))
-                .collect(Collectors.toList());
+        return context.getBundleEntriesOfType(resourceType);
     }
 
 }

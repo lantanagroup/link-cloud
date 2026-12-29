@@ -67,7 +67,7 @@ class CategoryOverrideEngineTest {
             List<Result> results = invocation.getArgument(0);
             results.forEach(r -> r.setCategories(List.of(categories)));
             return null;
-        }).when(categorizationService).categorize(anyList());
+        }).when(categorizationService).categorizeSingleQuery(anyList());
     }
 
     private void enable() {
@@ -204,7 +204,7 @@ class CategoryOverrideEngineTest {
     void aCategorizationFailureFallsBackToUntouchedFindings() {
         enable();
         doThrow(new IllegalStateException("No pattern specified"))
-                .when(categorizationService).categorize(anyList());
+                .when(categorizationService).categorizeSingleQuery(anyList());
 
         List<EvaluatedFinding> evaluated = engine.apply(List.of(finding("c1", Severity.ERROR)));
 

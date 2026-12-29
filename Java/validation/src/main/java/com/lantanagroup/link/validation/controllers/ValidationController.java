@@ -131,7 +131,7 @@ public class ValidationController {
     public List<?> categorize(
             @RequestParam(defaultValue = "false") boolean summarize,
             @RequestBody List<Result> results) {
-        categorizationService.categorize(results);
+        categorizationService.categorizeSingleQuery(results);
         return getCategorizeResponse(summarize, results);
     }
 
