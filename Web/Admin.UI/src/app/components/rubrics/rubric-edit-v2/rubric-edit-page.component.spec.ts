@@ -517,7 +517,7 @@ describe('RubricEditPageComponent', () => {
       spyOn(api, 'saveDraft').and.callThrough();
       typeAndLeave('#ov-id', 'brand.new');
       const store = (fixture.componentInstance as unknown as { store: { draft(): IRubricDefinition; setDraft(d: IRubricDefinition): void } }).store;
-      store.setDraft({ ...store.draft(), checks: [{ id: 'c1', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', parameters: { expression: 'true' } }] });
+      store.setDraft({ ...store.draft(), checks: [{ id: 'ck-1', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', parameters: { expression: 'true' } }] });
       fixture.detectChanges();
 
       let answer: boolean | undefined;

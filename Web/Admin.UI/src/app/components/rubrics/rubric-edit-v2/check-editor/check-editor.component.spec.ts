@@ -141,6 +141,22 @@ describe('CheckEditorComponent', () => {
     expect((el().querySelector('#t-id') as HTMLInputElement).getAttribute('aria-invalid')).toBe('true');
   });
 
+  it('shows the id\'s problems as it is typed, before Save check, and only the id\'s', () => {
+    const problems = [
+      { path: 'checks[c1].id', message: 'Only lowercase letters, numbers, dots and hyphens', field: 'id', checkIndex: 0 },
+      { path: 'checks[c1].parameters.expression', message: 'Expression is required', field: 'parameters.expression', checkIndex: 0 }
+    ];
+    create({ problems });
+    expect(el().textContent).not.toContain('Only lowercase letters');
+    const idBox = el().querySelector('#t-id') as HTMLInputElement;
+    idBox.value = 'Bad_Id';
+    idBox.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(el().textContent).toContain('Only lowercase letters, numbers, dots and hyphens');
+    expect(idBox.getAttribute('aria-invalid')).toBe('true');
+    expect(el().textContent).withContext('the other fields wait for Save check').not.toContain('Expression is required');
+  });
+
   it('shows the type, dimension and severity in dropdowns, and changes the severity', () => {
     create();
     expect(el().querySelector('#t-type')?.textContent?.trim()).toBe('FHIRPath');

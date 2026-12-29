@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 
 import {
   IRubricCheck,
@@ -101,6 +101,11 @@ export class CheckEditorComponent {
     const kind = checkKind(this.check());
     return this.shown().filter(problem => !OWN_FIELDS.has(problem.field) && !shownByParameters(kind, problem.field));
   });
+
+  /** The id has been typed in: its problems show as it is typed, like the rubric id's, not only after Save check. */
+  protected readonly idEdited = signal(false);
+  protected readonly idProblems = computed(() => this.showProblems() ? this.problemsOf('id')
+    : this.idEdited() ? issuesFor(this.problems(), 'id', this.index()) : []);
 
   protected problemsOf(field: string): RubricIssue[] {
     return issuesFor(this.shown(), field, this.index());

@@ -23,7 +23,7 @@ import {
 
 function check(overrides: Partial<IRubricCheck> = {}): IRubricCheck {
   return {
-    id: 'c1', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', enabled: true,
+    id: 'ck-1', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', enabled: true,
     parameters: { expression: 'Patient.name.exists()' }, ...overrides
   };
 }
@@ -282,7 +282,7 @@ describe('rubric draft', () => {
 
       expect(normalized).toEqual(whole);
       normalized.checks[0].id = 'changed';
-      expect(whole.checks[0].id).toBe('c1');
+      expect(whole.checks[0].id).toBe('ck-1');
     });
   });
 
@@ -397,7 +397,7 @@ describe('rubric draft', () => {
     it('needs a check, at least one enabled, and no more than the limit', () => {
       expect(fields(definition({ checks: [] }))).toEqual(['|checks']);
       expect(fields(definition({ checks: [check({ enabled: false })] }))).toEqual(['|checks']);
-      const many = Array.from({ length: 3 }, (_, i) => check({ id: `c${i}` }));
+      const many = Array.from({ length: 3 }, (_, i) => check({ id: `ck-${i}` }));
       expect(fields(definition({ checks: many }), { maxChecks: 2 } as IRubricSettings)).toEqual(['|checks']);
     });
 
@@ -468,9 +468,22 @@ describe('rubric draft', () => {
         expect(messages(definition({ id: 'abcd' }), settings)).toEqual([]);
       });
 
+      it('holds a check id to the rubric id\'s rules', () => {
+        const checkId = (id: string, given?: IRubricSettings) => messages(definition({ checks: [check({ id })] }), given);
+        expect(checkId(' ')).toEqual(['Check id is required']);
+        expect(checkId('Name_Present')).toEqual(['Only lowercase letters, numbers, dots and hyphens']);
+        expect(checkId('-name')).toEqual(["Can't start or end with a dot or hyphen"]);
+        expect(checkId('name..present')).toEqual(['Use one dot or hyphen between words']);
+        expect(checkId('ab')).toEqual(['Must be 3 to 128 characters']);
+        expect(checkId('a'.repeat(129))).toEqual(['Must be 3 to 128 characters']);
+        expect(checkId('name-present')).toEqual([]);
+        expect(checkId('name.v2')).toEqual([]);
+        expect(checkId('abc', settings)).withContext('the service\'s id limits apply too').toEqual(['Must be 4 to 10 characters']);
+      });
+
       it('names the first check that already uses an id', () => {
         expect(messages(definition({ checks: [check(), check()] })))
-          .toEqual(['Check id must be different. "c1" is already used by check #1']);
+          .toEqual(['Check id must be different. "ck-1" is already used by check #1']);
       });
 
       it('names a pinned dimension by the service\'s labels', () => {
@@ -515,7 +528,7 @@ describe('rubric draft', () => {
   });
 
   describe('issuesFor and issuesForCheck', () => {
-    const issues = findIssues(definition({ id: '', checks: [check({ id: '' }), check({ id: 'ok', parameters: {} })] }));
+    const issues = findIssues(definition({ id: '', checks: [check({ id: '' }), check({ id: 'ok-check', parameters: {} })] }));
 
     it('picks out the problems of one field, of the rubric or of a check', () => {
       expect(issuesFor(issues, 'id').length).toBe(1);

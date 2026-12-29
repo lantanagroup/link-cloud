@@ -516,7 +516,6 @@ export const RUBRIC_ISSUE_TEXT = {
   noneTurnedOn: 'Turn on at least one check',
   checkIdTaken: (id: string, position: number) => `Check id must be different. "${id}" is already used by check #${position}`,
   checkIdRequired: 'Check id is required',
-  checkIdTooLong: (max: number) => `Check id must be ${max} characters or fewer`,
   severityRequired: 'Pick a severity',
   dimensionRequired: 'Pick a dimension',
   dimensionPinned: (type: string, dimension: string) => `${type} checks always score ${dimension}`,
@@ -727,10 +726,16 @@ function findCheckIssues(
   const at = (suffix: string) => `checks[${label}]${suffix}`;
   const add = (field: string, message: string) => issues.push(issue(at(field ? `.${field}` : ''), message, field, index));
 
-  if (!check.id.trim()) {
+  // a check id follows the rubric id's rules (agreed 28 Dec), though the service only limits its length
+  const checkId = check.id.trim();
+  const minId = settings?.idMinLength || MIN_ID;
+  const maxId = settings?.idMaxLength || MAX_ID;
+  if (!checkId) {
     add('id', text.checkIdRequired);
-  } else if (check.id.trim().length > MAX_ID) {
-    add('id', text.checkIdTooLong(MAX_ID));
+  } else if (checkId.length < minId || checkId.length > maxId) {
+    add('id', text.idLength(minId, maxId));
+  } else if (!RUBRIC_ID_PATTERN.test(checkId)) {
+    add('id', idProblem(checkId));
   }
   if (!check.severityOverride) {
     add('severityOverride', text.severityRequired);
