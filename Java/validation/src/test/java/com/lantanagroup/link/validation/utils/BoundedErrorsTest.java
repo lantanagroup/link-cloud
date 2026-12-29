@@ -34,12 +34,26 @@ class BoundedErrorsTest {
     }
 
     @Test
-    @DisplayName("a long message is cut and gives its full length, without splitting a character")
+    @DisplayName("a long value is quoted by its start and length, a short one whole")
+    void values() {
+        assertThat(BoundedErrors.shown("x".repeat(100))).isEqualTo("x".repeat(100));
+        assertThat(BoundedErrors.shown("0.5" + "0".repeat(10_000)))
+                .isEqualTo("0.5" + "0".repeat(27) + "... [10003 characters]");
+        assertThat(BoundedErrors.shown("x".repeat(29) + "\uD83D\uDE00" + "x".repeat(100)))
+                .isEqualTo("x".repeat(29) + "... [131 characters]");
+        assertThat(BoundedErrors.shown(null)).isEqualTo("null");
+    }
+
+    @Test
+    @DisplayName("a long message loses its middle, never its start or end, and no character is split")
     void tooLong() {
-        assertThat(BoundedErrors.shorten("x".repeat(MAX_LENGTH + 1)))
-                .isEqualTo("x".repeat(MAX_LENGTH) + "... (" + (MAX_LENGTH + 1) + " characters in all)");
-        assertThat(BoundedErrors.shorten("x".repeat(MAX_LENGTH - 1) + "\uD83D\uDE00"))
-                .startsWith("x".repeat(MAX_LENGTH - 1) + "... (");
+        assertThat(BoundedErrors.shorten("start " + "x".repeat(5_000) + " end"))
+                .startsWith("start xxx").endsWith("xxx end").contains("... [4010 characters left out] ...");
+        String emoji = "\uD83D\uDE00".repeat(2_000);
+        for (String text : List.of(emoji, "x" + emoji, emoji + "x", "x" + emoji + "x")) {
+            assertThat(BoundedErrors.shorten(text).codePoints())
+                    .noneMatch(c -> c >= Character.MIN_SURROGATE && c <= Character.MAX_SURROGATE);
+        }
     }
 
     @Test

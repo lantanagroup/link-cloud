@@ -814,4 +814,25 @@ class RubricDefinitionValidatorTest {
                 + matchMode + "','checks':[{'id':'a','parameters':{'expression':'Patient.name'}," + childFields + "}]}")
                 .replace('\'', '"'))).build()).build();
     }
+
+    @Test
+    @DisplayName("an absurdly long value is shortened in every message that quotes one")
+    void longValuesAreShortened() {
+        String x = "x".repeat(50_000);
+        for (String fields : List.of("'type':'" + x + "'", "'type':'FHIRPATH','" + x + "':1",
+                "'type':'FHIRPATH','severityOverride':'" + x + "'", "'type':'CUSTOM','parameters':{'customCheckId':'" + x + "'}",
+                "'type':'FHIRPATH','parameters':{'expression':'Patient.name','code':['" + x + "']}",
+                "'type':'FHIRPATH','parameters':{'expression':'Patient.name','" + x + "':1}", "'type':'FHIRPATH','id':['" + x + "']")) {
+            assertThat(errorsOf(() -> validator.validate(combinator("ANY", fields)))).isNotEmpty()
+                    .allSatisfy(e -> assertThat(e).hasSizeLessThan(300).doesNotContain("left out"))
+                    .anySatisfy(e -> assertThat(e).contains("... [50").contains(" characters]"));
+        }
+        assertThat(errorsOf(() -> validator.validate(combinator(x.substring(0, 3_000), "'type':'FHIRPATH'")))).singleElement().asString()
+                .endsWith("(got '" + "x".repeat(30) + "... [3000 characters]')");
+        var context = payload(check("c1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
+                .parameters(params("{\"expression\":\"Patient.name\"}")).build())
+                .applicableContext(params("{\"fhirResources\":[\"" + x + "\"]}")).build();
+        assertThat(errorsOf(() -> validator.validate(context))).singleElement().asString()
+                .endsWith("... [50000 characters]' is not a valid FHIR R4 resource type");
+    }
 }

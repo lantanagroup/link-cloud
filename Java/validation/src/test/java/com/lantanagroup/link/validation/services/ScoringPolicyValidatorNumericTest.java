@@ -259,4 +259,18 @@ class ScoringPolicyValidatorNumericTest {
     void creditWithOneDecimal(String credit) {
         assertThat(validate("{\"type\":\"piqi-check-score\",\"warningCredit\":" + credit + "}")).isEmpty();
     }
+
+    @Test
+    @DisplayName("an absurdly long value is shortened in the message, and the message around it stays whole")
+    void longValues() {
+        String zeros = "0".repeat(27);
+        assertThat(validate("{\"type\":\"piqi-check-score\",\"warningCredit\":\"0.5" + "0".repeat(10_000) + "\"}"))
+                .containsExactly(NUMERIC_VALUE_INVALID + ": scoringPolicy.warningCredit: must be a number from 0 to 1 "
+                        + "with at most 1 decimal (got \"0.5" + "0".repeat(26) + "... [10005 characters])");
+        assertThat(validate("{\"type\":\"piqi-check-score\",\"thresholds\":{\"acceptable\":100" + "0".repeat(500) + "}}"))
+                .containsExactly(NUMERIC_VALUE_INVALID + ": scoringPolicy.thresholds.acceptable: "
+                        + "must be a whole number from 2 to 100 (got 100" + zeros + "... [503 characters])");
+        assertThat(validateWeights("{\"type\":\"piqi-check-score\"}", check("a", "0.5" + "1".repeat(500))))
+                .singleElement().asString().endsWith("(got 0.5" + "1".repeat(27) + "... [503 characters])");
+    }
 }

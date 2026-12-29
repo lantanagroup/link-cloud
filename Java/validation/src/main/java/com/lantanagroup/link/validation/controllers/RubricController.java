@@ -51,6 +51,7 @@ import com.lantanagroup.link.validation.services.RubricDefinitionValidator;
 import com.lantanagroup.link.validation.services.RubricRegistryService;
 import com.lantanagroup.link.validation.services.RubricSampleService;
 import com.lantanagroup.link.validation.services.RubricSettingsService;
+import com.lantanagroup.link.validation.utils.BoundedErrors;
 import com.lantanagroup.link.validation.utils.DecimalYamlFactory;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
@@ -216,7 +217,7 @@ public class RubricController {
 
     // "checks[0].weight: must be a number (got \"50\")", or for a name "status[0]: 'X' is not one of [...]"
     private static String typeError(MismatchedInputException e, String expected, JsonParser parser) throws IOException {
-        String sent = parser.getText();
+        String sent = BoundedErrors.shown(parser.getText());
         if (e.getTargetType().isEnum()) {
             return jsonPath(e) + ": '" + sent + "' is not one of " + expected;
         }
@@ -323,7 +324,7 @@ public class RubricController {
                     error -> new InvalidRubricRequestException(INVALID_SEARCH, List.of(error)));
         } catch (UnrecognizedPropertyException e) {
             throw new InvalidRubricRequestException(INVALID_SEARCH,
-                    List.of("unknown property '" + e.getPropertyName() + "'"));
+                    List.of("unknown property '" + BoundedErrors.shown(e.getPropertyName()) + "'"));
         } catch (JacksonException e) {
             throw new PayloadParseException("Malformed JSON search request: " + e.getOriginalMessage(), e);
         } catch (IOException e) {
@@ -779,7 +780,7 @@ public class RubricController {
                     error -> new InvalidRubricDefinitionException(invalid, List.of(error)));
         } catch (UnrecognizedPropertyException e) {
             throw new InvalidRubricDefinitionException(invalid,
-                    List.of(pathOf(e) + ": unknown property '" + e.getPropertyName() + "'"));
+                    List.of(pathOf(e) + ": unknown property '" + BoundedErrors.shown(e.getPropertyName()) + "'"));
         } catch (JacksonException e) {
             throw new PayloadParseException(
                     "Malformed " + (isYaml ? "YAML" : "JSON") + " " + what + ": " + e.getOriginalMessage(), e);

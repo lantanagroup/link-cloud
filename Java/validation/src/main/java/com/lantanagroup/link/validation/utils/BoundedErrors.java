@@ -6,13 +6,16 @@ import java.util.List;
 
 /**
  * The problems found in a request, held to a size that can be returned and logged whatever was sent. The first
- * {@link #MAX_ERRORS} are kept, each cut to {@link #MAX_LENGTH} characters; the rest are only counted, and the last
- * entry says how many there were.
+ * {@link #MAX_ERRORS} are kept; the rest are only counted, and the last entry says how many there were. A message
+ * quotes what was sent through {@link #shown}, so a long value is shortened and the message around it stays whole.
+ * {@link #shorten} is the fallback for a message that is still longer than {@link #MAX_LENGTH}.
  */
 public final class BoundedErrors extends AbstractList<String> {
 
     public static final int MAX_ERRORS = 200;
     public static final int MAX_LENGTH = 1000;
+    public static final int MAX_VALUE_LENGTH = 100;
+    private static final int VALUE_START = 30;
 
     private final List<String> kept = new ArrayList<>();
     private long notShown;
@@ -27,14 +30,30 @@ public final class BoundedErrors extends AbstractList<String> {
         return bounded;
     }
 
-    /** The message, cut when it is longer than {@link #MAX_LENGTH}, with its full length given. */
+    /** A value that was sent, for a message to quote: whole, or only its start and its length when it is long. */
+    public static String shown(Object value) {
+        String text = String.valueOf(value);
+        return text.length() <= MAX_VALUE_LENGTH ? text
+                : start(text, VALUE_START) + "... [" + text.length() + " characters]";
+    }
+
+    /** The message, without its middle when it is longer than {@link #MAX_LENGTH}: its start and end say what is wrong. */
     public static String shorten(String message) {
         if (message == null || message.length() <= MAX_LENGTH) {
             return message;
         }
-        // not between the two halves of one character
-        int end = Character.isHighSurrogate(message.charAt(MAX_LENGTH - 1)) ? MAX_LENGTH - 1 : MAX_LENGTH;
-        return message.substring(0, end) + "... (" + message.length() + " characters in all)";
+        int half = MAX_LENGTH / 2;
+        int end = message.length() - half;
+        if (Character.isLowSurrogate(message.charAt(end))) {
+            end++;
+        }
+        String start = start(message, half);
+        return start + "... [" + (end - start.length()) + " characters left out] ..." + message.substring(end);
+    }
+
+    // not between the two halves of one character
+    private static String start(String text, int length) {
+        return text.substring(0, Character.isHighSurrogate(text.charAt(length - 1)) ? length - 1 : length);
     }
 
     @Override

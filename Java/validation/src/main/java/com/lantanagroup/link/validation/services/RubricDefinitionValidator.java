@@ -25,6 +25,8 @@ import java.util.Set;
 import com.google.re2j.Pattern;
 import com.google.re2j.PatternSyntaxException;
 
+import static com.lantanagroup.link.validation.utils.BoundedErrors.shown;
+
 
 @Service
 public class RubricDefinitionValidator {
@@ -314,7 +316,7 @@ public class RubricDefinitionValidator {
                     errors.add("checks[" + label + "]: CUSTOM requires parameters.customCheckId or parameters.className");
                 } else if (!customCheckExecutor.canResolve(customCheckId, className)) {
                     errors.add("checks[" + label + "]: no CustomCheck plug-in found for "
-                            + (customCheckId != null ? "customCheckId '" + customCheckId + "'" : "className '" + className + "'"));
+                            + (customCheckId != null ? "customCheckId '" + shown(customCheckId) + "'" : "className '" + shown(className) + "'"));
                 }
                 String path = text(params, "path");
                 if (path != null) {
@@ -367,7 +369,7 @@ public class RubricDefinitionValidator {
         String matchMode = text(params, "matchMode");
         if (matchMode != null && !COMBINATOR_MATCH_MODES.contains(matchMode)) {
             errors.add("checks[" + label + "].parameters.matchMode: must be one of " + COMBINATOR_MATCH_MODES
-                    + " (got '" + matchMode + "')");
+                    + " (got '" + shown(matchMode) + "')");
         }
         validateCodeLength(params, label, errors);
 
@@ -391,7 +393,7 @@ public class RubricDefinitionValidator {
             }
             child.fieldNames().forEachRemaining(key -> {
                 if (!CHILD_CHECK_KEYS.contains(key)) {
-                    errors.add("checks[" + childLabel + "]: unknown property '" + key + "'");
+                    errors.add("checks[" + childLabel + "]: unknown property '" + shown(key) + "'");
                 }
             });
             validateChildName(child, "dimension", PiqiDimension.values(), childLabel, errors);
@@ -405,12 +407,12 @@ public class RubricDefinitionValidator {
             try {
                 childType = CheckType.valueOf(childTypeText);
             } catch (IllegalArgumentException e) {
-                errors.add("checks[" + childLabel + "]: unknown type '" + childTypeText + "'");
+                errors.add("checks[" + childLabel + "]: unknown type '" + shown(childTypeText) + "'");
                 continue;
             }
             String childId = child.path("id").asText(null);
             if (!isTextOrAbsent(child.get("id"))) {
-                errors.add("checks[" + childLabel + "].id: must be text (got " + child.get("id") + ")");
+                errors.add("checks[" + childLabel + "].id: must be text (got " + shown(child.get("id")) + ")");
             } else if (childId == null || childId.isBlank()) {
                 errors.add("checks[" + childLabel + "]: id is required");
             } else if (childId.length() > MAX_CODE_LENGTH) {
@@ -434,7 +436,7 @@ public class RubricDefinitionValidator {
         if (child.hasNonNull(field)
                 && Arrays.stream(names).noneMatch(name -> name.name().equals(child.get(field).asText()))) {
             errors.add("checks[" + childLabel + "]." + field + ": must be one of " + Arrays.toString(names)
-                    + " (got " + child.get(field) + ")");
+                    + " (got " + shown(child.get(field)) + ")");
         }
     }
 
@@ -448,7 +450,7 @@ public class RubricDefinitionValidator {
         }
         params.fieldNames().forEachRemaining(key -> {
             if (!allowed.contains(key)) {
-                errors.add("checks[" + label + "].parameters: unknown property '" + key + "'");
+                errors.add("checks[" + label + "].parameters: unknown property '" + shown(key) + "'");
             }
         });
     }
@@ -460,7 +462,7 @@ public class RubricDefinitionValidator {
         params.fields().forEachRemaining(field -> {
             if (TEXT_PARAMETER_KEYS.contains(field.getKey()) && !isTextOrAbsent(field.getValue())) {
                 errors.add("checks[" + label + "].parameters." + field.getKey() + ": must be text (got "
-                        + field.getValue() + ")");
+                        + shown(field.getValue()) + ")");
             } else if (TEXT_PARAMETER_KEYS.contains(field.getKey())
                     && field.getValue().asText().length() > MAX_TEXT_PARAMETER_LENGTH) {
                 errors.add("checks[" + label + "].parameters." + field.getKey() + ": must be at most "
@@ -506,7 +508,7 @@ public class RubricDefinitionValidator {
                 errors.add("checks[" + label + "].parameters.profiles[" + i
                         + "]: must be a canonical URL (absolute URI, optionally versioned with |version)");
             } else if (!seen.add(profile.asText())) {
-                errors.add("checks[" + label + "].parameters.profiles: duplicate profile '" + profile.asText() + "'");
+                errors.add("checks[" + label + "].parameters.profiles: duplicate profile '" + shown(profile.asText()) + "'");
             }
         }
     }

@@ -1625,10 +1625,8 @@ class RubricControllerManagementTest {
             mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON)
                             .content("{\"checks\":[{\"weight\":\"" + "9".repeat(100_000) + "\"}]}"))
                     .andExpect(status().isBadRequest())
-                    .andExpect(jsonPath("$.errors[0]").value(org.hamcrest.Matchers.allOf(
-                            org.hamcrest.Matchers.startsWith("checks[0].weight: must be a number (got \"999"),
-                            org.hamcrest.Matchers.endsWith("characters in all)"),
-                            org.hamcrest.Matchers.hasLength(org.hamcrest.Matchers.lessThan(1_100)))));
+                    .andExpect(jsonPath("$.errors[0]").value("checks[0].weight: must be a number (got \""
+                            + "9".repeat(30) + "... [100000 characters]\")"));
         }
 
         @Test
