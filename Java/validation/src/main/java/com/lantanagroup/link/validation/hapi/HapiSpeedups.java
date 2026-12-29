@@ -8,6 +8,7 @@ import net.bytebuddy.dynamic.DynamicType;
 import net.bytebuddy.jar.asm.ClassReader;
 import net.bytebuddy.jar.asm.ClassVisitor;
 import net.bytebuddy.jar.asm.ClassWriter;
+import net.bytebuddy.jar.asm.FieldVisitor;
 import net.bytebuddy.jar.asm.MethodVisitor;
 import net.bytebuddy.jar.asm.Opcodes;
 import net.bytebuddy.pool.TypePool;
@@ -21,6 +22,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 import static net.bytebuddy.matcher.ElementMatchers.isConstructor;
@@ -33,14 +35,18 @@ import static net.bytebuddy.matcher.ElementMatchers.takesArguments;
  * speed-up is added to the class as it loads. Anything else (HAPI changed that code, moved it, or is gone): HAPI is left
  * exactly as shipped, which is slower and gives the same results. It never stops the service from starting.
  *
- * <p>To get a speed-up back after HAPI changed its code: read the new code and delete the speed-up if HAPI fixed the
- * problem. Otherwise check that {@link HapiFastPath} still gives the same answers, and add the fingerprint from the
+ * <p>When HAPI has fixed the problem itself, the status says so and the speed-up can be deleted. To get a speed-up back
+ * after HAPI changed its code in any other way: read the new code and check that {@link HapiFastPath} still gives the same answers, and add the fingerprint from the
  * startup warning to that speed-up's {@code tested} set.
  */
 public final class HapiSpeedups {
 
-    /** What became of one speed-up, for the log. */
-    public record Status(String name, boolean applied, String detail) {
+    /**
+     * What became of one speed-up, for the log.
+     *
+     * @param fixedByHapi not applied because the installed HAPI no longer has the problem
+     */
+    public record Status(String name, boolean applied, boolean fixedByHapi, String detail) {
     }
 
     /**
@@ -49,10 +55,12 @@ public final class HapiSpeedups {
      *                    code compared
      * @param compared    which of the target's methods (access flags, name) the speed-up depends on
      * @param tested      fingerprints of the versions of that code the speed-up was tested against
+     * @param fixed       whether HAPI's target class no longer has the problem. Only decides what is logged
      * @param instrument  adds the speed-up
      */
     private record Speedup(String name, String target, String helper, BiPredicate<Integer, String> compared,
-                           Set<String> tested, UnaryOperator<DynamicType.Builder<?>> instrument) {
+                           Set<String> tested, Predicate<byte[]> fixed,
+                           UnaryOperator<DynamicType.Builder<?>> instrument) {
     }
 
     private static final List<Speedup> SPEEDUPS = List.of(
@@ -62,6 +70,7 @@ public final class HapiSpeedups {
                     (access, name) -> name.equals("matches") || name.equals("executeWithTimeout")
                             || name.startsWith("lambda$matches$") || name.equals("<clinit>"),
                     Set.of("8703e798ea85c44a0f3a8a0149b74514"),
+                    HapiSpeedups::matchesWithoutThreads,
                     builder -> builder.visit(Advice.to(MatchesAdvice.class).on(named("matches")
                             .and(takesArguments(CharSequence.class, String.class, long.class))))),
             new Speedup("one OID registry for all entries",
@@ -71,6 +80,7 @@ public final class HapiSpeedups {
                     (access, name) -> (access & Opcodes.ACC_STATIC) == 0 || (access & Opcodes.ACC_SYNTHETIC) != 0
                             || name.equals("<clinit>"),
                     Set.of("e222e4cdda386e1a3a52355b97f83811"),
+                    HapiSpeedups::sharesOidRegistry,
                     builder -> builder
                             .visit(Advice.to(LoadRegistryAdvice.class).on(named("loadOIDsFromCSV")))
                             .visit(Advice.to(ConstructorAdvice.class).on(isConstructor()))));
@@ -98,12 +108,15 @@ public final class HapiSpeedups {
     }
 
     private static Status install(Speedup speedup) {
+        ClassLoader loader = HapiSpeedups.class.getClassLoader();
+        ClassFileLocator locator = ClassFileLocator.ForClassLoader.of(loader);
         try {
-            ClassLoader loader = HapiSpeedups.class.getClassLoader();
-            ClassFileLocator locator = ClassFileLocator.ForClassLoader.of(loader);
+            if (speedup.fixed().test(locator.locate(speedup.target()).resolve())) {
+                return new Status(speedup.name(), false, true, "HAPI does this itself now");
+            }
             String found = fingerprint(speedup, locator);
             if (!speedup.tested().contains(found)) {
-                return new Status(speedup.name(), false,
+                return new Status(speedup.name(), false, false,
                         "HAPI's code differs from the code this was tested against (fingerprint " + found + ")");
             }
             TypeDescription target = TypePool.Default.of(locator).describe(speedup.target()).resolve();
@@ -114,10 +127,60 @@ public final class HapiSpeedups {
             }
             Class<?> neighbour = Class.forName(speedup.helper(), false, loader);
             MethodHandles.privateLookupIn(neighbour, MethodHandles.lookup()).defineClass(faster);
-            return new Status(speedup.name(), true, "HAPI's code is the code this was tested against");
+            return new Status(speedup.name(), true, false, "HAPI's code is the code this was tested against");
         } catch (Exception | LinkageError e) {
-            return new Status(speedup.name(), false, e.toString());
+            return new Status(speedup.name(), false, false, e.toString());
         }
+    }
+
+    /** HAPI matches on the calling thread: it still has the method, and the class uses nothing that runs threads. */
+    private static boolean matchesWithoutThreads(byte[] regexTimeout) {
+        boolean[] seen = new boolean[2];
+        new ClassReader(regexTimeout).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                                             String[] exceptions) {
+                seen[0] |= name.equals("matches")
+                        && descriptor.equals("(Ljava/lang/CharSequence;Ljava/lang/String;J)Z");
+                return new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(int opcode, String owner, String called, String calledDescriptor,
+                                                boolean isInterface) {
+                        seen[1] |= owner.startsWith("java/lang/Thread")
+                                || (owner.startsWith("java/util/concurrent/")
+                                && !owner.startsWith("java/util/concurrent/Concurrent")
+                                && !owner.equals("java/util/concurrent/TimeUnit")
+                                && !owner.equals("java/util/concurrent/TimeoutException"));
+                    }
+                };
+            }
+        }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return seen[0] && !seen[1];
+    }
+
+    /** HAPI keeps one registry for all instances: there is a static map, and the constructor does not read the file. */
+    private static boolean sharesOidRegistry(byte[] oidUtilities) {
+        boolean[] seen = new boolean[2];
+        new ClassReader(oidUtilities).accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public FieldVisitor visitField(int access, String name, String descriptor, String signature, Object value) {
+                seen[0] |= (access & Opcodes.ACC_STATIC) != 0 && descriptor.equals("Ljava/util/Map;");
+                return null;
+            }
+
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature,
+                                             String[] exceptions) {
+                return !name.equals("<init>") ? null : new MethodVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visitMethodInsn(int opcode, String owner, String called, String calledDescriptor,
+                                                boolean isInterface) {
+                        seen[1] |= called.equals("loadOIDsFromCSV");
+                    }
+                };
+            }
+        }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return seen[0] && !seen[1];
     }
 
     /** A hash of the compared code alone: no line numbers, annotations, or methods the speed-up doesn't depend on. */

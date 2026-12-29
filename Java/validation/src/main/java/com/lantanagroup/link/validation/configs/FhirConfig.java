@@ -235,6 +235,8 @@ public class FhirConfig {
         for (HapiSpeedups.Status status : HapiSpeedups.statuses()) {
             if (status.applied()) {
                 logger.info("HAPI speed-up in use: {}", status.name());
+            } else if (status.fixedByHapi()) {
+                logger.info("HAPI speed-up no longer needed: {}. {}", status.name(), status.detail());
             } else {
                 logger.warn("HAPI speed-up not in use: {}. Rubric results are the same but validation is slower. {}",
                         status.name(), status.detail());
