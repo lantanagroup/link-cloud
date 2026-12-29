@@ -127,11 +127,16 @@ public class ScoringPolicyValidator {
                             + MAX_WEIGHT + " (got " + shown(weight) + ")");
                 }
             }
-            rejectChildWeights(check.getParameters(), "checks[" + label + "]", errors);
+            rejectChildWeights(check.getParameters(), "checks[" + label + "]", errors, 0);
         }
     }
 
-    private void rejectChildWeights(JsonNode params, String label, List<String> errors) {
+    // Stops at the depth RubricDefinitionValidator refuses, so nothing deeper can be accepted. Each level makes the
+    // label longer, and without a limit the messages grow far beyond the request.
+    private void rejectChildWeights(JsonNode params, String label, List<String> errors, int depth) {
+        if (depth >= RubricDefinitionValidator.MAX_COMBINATOR_DEPTH) {
+            return;
+        }
         JsonNode children = params != null ? params.get("checks") : null;
         if (children == null || !children.isArray()) {
             return;
@@ -143,7 +148,7 @@ public class ScoringPolicyValidator {
                 errors.add(NUMERIC_FIELD_NOT_ALLOWED + ": " + childLabel
                         + ".weight: not allowed on a combinator child check; weight the combinator itself");
             }
-            rejectChildWeights(child.get("parameters"), childLabel, errors);
+            rejectChildWeights(child.get("parameters"), childLabel, errors, depth + 1);
         }
     }
 

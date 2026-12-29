@@ -23,6 +23,7 @@ import com.lantanagroup.link.validation.exceptions.InvalidRubricDefinitionExcept
 import com.lantanagroup.link.validation.exceptions.InvalidRubricRequestException;
 import com.lantanagroup.link.validation.exceptions.PayloadParseException;
 import com.lantanagroup.link.validation.exceptions.RubricVersionNotFoundException;
+import com.lantanagroup.link.validation.models.CheckDto;
 import com.lantanagroup.link.validation.models.CheckTestRequestDto;
 import com.lantanagroup.link.validation.models.CheckTestResultDto;
 import com.lantanagroup.link.validation.models.PageParams;
@@ -126,6 +127,7 @@ public class RubricController {
     private final int maxPayloadBytes;
     // $test-checks can carry a whole FHIR resource, so it takes the sample's limit (see RubricPayloadLimitConfig)
     private final long testChecksMaxPayloadBytes;
+    private final int maxChecks;
 
     public RubricController(RubricRegistryService registry,
                             RubricSettingsService settings,
@@ -135,7 +137,8 @@ public class RubricController {
                             Validator validator,
                             @Value("${link.rubric.max-payload-bytes:262144}") int maxPayloadBytes,
                             @Value("${link.rubric.sample-max-bytes:" + RubricSampleService.DEFAULT_MAX_BYTES + "}")
-                            long testChecksMaxPayloadBytes) {
+                            long testChecksMaxPayloadBytes,
+                            @Value("${link.rubric.max-checks:200}") int maxChecks) {
         this.registry = registry;
         this.settings = settings;
         this.samples = samples;
@@ -144,6 +147,7 @@ public class RubricController {
         this.validator = validator;
         this.maxPayloadBytes = maxPayloadBytes;
         this.testChecksMaxPayloadBytes = testChecksMaxPayloadBytes;
+        this.maxChecks = maxChecks;
         this.strictJsonMapper = objectMapper.copy()
                 .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
         this.strictJsonMapper.getFactory().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
@@ -468,6 +472,7 @@ public class RubricController {
         CheckTestRequestDto request = parseStrictly(rawBody, false, CheckTestRequestDto.class, "request", INVALID_CHECKS);
         // a body of just null reads as no request: it has no checks, which the checks' own rules refuse
         if (request != null) {
+            requireWithinMaxChecks(request.getChecks(), INVALID_CHECKS);
             validateBean(request, INVALID_CHECKS);
         }
         return ResponseEntity.ok(ApiResponse.ok("Checks tested",
@@ -794,7 +799,17 @@ public class RubricController {
 
     // Manual binding (raw String body) bypasses @Valid, so run bean validation explicitly.
     private void validatePayload(RubricVersionPayloadDto payload) {
+        requireWithinMaxChecks(payload.getChecks(), "Invalid rubric definition");
         validateBean(payload, "Invalid rubric definition");
+    }
+
+    // Before bean validation, which reports every missing field of every check: a small body can hold millions of
+    // empty ones. The message is the one RubricDefinitionValidator gives.
+    private void requireWithinMaxChecks(List<CheckDto> checks, String invalid) {
+        if (checks != null && checks.size() > maxChecks) {
+            throw new InvalidRubricDefinitionException(invalid,
+                    List.of("checks: at most " + maxChecks + " checks are allowed (got " + checks.size() + ")"));
+        }
     }
 
     private void validateBean(Object body, String invalid) {

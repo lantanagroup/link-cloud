@@ -752,4 +752,37 @@ class RubricDefinitionValidatorTest {
         assertThat(errors).contains("checks[c1.checks[0]].id: must be text (got 7)",
                 "checks[c1.checks[0]].parameters.expression: must be text (got 12)");
     }
+
+    @Test
+    @DisplayName("text parameters: at most 4000 characters, in a check and in a combinator child")
+    void longTextParameter() {
+        String longest = "x".repeat(RubricDefinitionValidator.MAX_TEXT_PARAMETER_LENGTH);
+        var atLimit = payload(check("c1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
+                .parameters(params("{\"expression\":\"Patient.name\",\"failureMessage\":\"" + longest + "\"}")).build()).build();
+        assertThatCode(() -> validator.validate(atLimit)).doesNotThrowAnyException();
+
+        var over = payload(check("c1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
+                .parameters(params("{\"expression\":\"Patient.name\",\"failureMessage\":\"" + longest + "x\"}")).build()).build();
+        assertThat(errorsOf(() -> validator.validate(over))).containsExactly(
+                "checks[c1].parameters.failureMessage: must be at most 4000 characters (got 4001)");
+
+        var child = payload(check("c1", CheckType.VALUESET, PiqiDimension.TERMINOLOGY)
+                .parameters(params("{\"checks\":[{\"id\":\"a\",\"type\":\"FHIRPATH\",\"parameters\":{\"expression\":\"Patient.name\","
+                        + "\"failureMessage\":\"" + longest + "x\"}}]}")).build()).build();
+        assertThat(errorsOf(() -> validator.validate(child))).containsExactly(
+                "checks[c1.checks[0]].parameters.failureMessage: must be at most 4000 characters (got 4001)");
+    }
+
+    @Test
+    @DisplayName("a definition with thousands of problems is refused with a short list")
+    void thousandsOfProblems() {
+        // deep nesting, and far more children than a combinator may have, each with a weight it must not have
+        String children = "{\"weight\":1},".repeat(20_000) + "{\"weight\":1}";
+        String nested = "{\"checks\":[{\"parameters\":".repeat(300) + "{\"checks\":[" + children + "]}" + "}]}".repeat(300);
+        for (String parameters : List.of(nested, "{\"checks\":[" + children + "]}")) {
+            var p = payload(check("c1", CheckType.VALUESET, PiqiDimension.TERMINOLOGY).parameters(params(parameters)).build())
+                    .scoringPolicy(params("{\"type\":\"piqi-check-score\"}")).build();
+            assertThat(String.join("", errorsOf(() -> validator.validate(p)))).hasSizeLessThan(50_000);
+        }
+    }
 }

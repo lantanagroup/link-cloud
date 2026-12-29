@@ -10,11 +10,11 @@ import com.lantanagroup.link.validation.models.CheckDto;
 import com.lantanagroup.link.validation.models.RubricVersionPayloadDto;
 import com.lantanagroup.link.validation.models.Semver;
 import com.lantanagroup.link.validation.services.execution.executors.CustomCheckExecutor;
+import com.lantanagroup.link.validation.utils.BoundedErrors;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -30,6 +30,8 @@ import com.google.re2j.PatternSyntaxException;
 public class RubricDefinitionValidator {
 
     private static final int MAX_CODE_LENGTH = 128;
+    // A finding repeats the check's text (failureMessage, expression, path), once for every resource that fails it
+    public static final int MAX_TEXT_PARAMETER_LENGTH = 4000;
     public static final int MAX_PROFILES = 20;
     private static final int MAX_SEMVER_LENGTH = RubricVersionPayloadDto.SEMVER_MAX_LENGTH;
     public static final int MAX_COMBINATOR_CHECKS = 20;
@@ -97,7 +99,7 @@ public class RubricDefinitionValidator {
     }
 
     public void validate(RubricVersionPayloadDto payload) {
-        List<String> errors = new ArrayList<>();
+        List<String> errors = new BoundedErrors();
 
         if (payload.getId() == null || payload.getId().isBlank()) {
             errors.add("id: must not be blank");
@@ -140,7 +142,7 @@ public class RubricDefinitionValidator {
      * @throws InvalidRubricDefinitionException listing every rule broken, the policy's with the checks'
      */
     public void validateChecks(List<CheckDto> checks, JsonNode scoringPolicy) {
-        List<String> errors = new ArrayList<>();
+        List<String> errors = new BoundedErrors();
         if (checks == null || checks.isEmpty()) {
             errors.add("checks: at least one check is required");
         } else {
@@ -267,7 +269,7 @@ public class RubricDefinitionValidator {
             return;
         }
         rejectUnknownParameterKeys(check.getType(), params, label, errors);
-        rejectNonTextParameters(params, label, errors);
+        validateTextParameters(params, label, errors);
 
         switch (check.getType()) {
             case FHIRPATH, COMPLETENESS, PLAUSIBILITY, CURRENCY -> {
@@ -430,7 +432,7 @@ public class RubricDefinitionValidator {
         });
     }
 
-    private void rejectNonTextParameters(JsonNode params, String label, List<String> errors) {
+    private void validateTextParameters(JsonNode params, String label, List<String> errors) {
         if (params == null || !params.isObject()) {
             return;
         }
@@ -438,6 +440,10 @@ public class RubricDefinitionValidator {
             if (TEXT_PARAMETER_KEYS.contains(field.getKey()) && !isTextOrAbsent(field.getValue())) {
                 errors.add("checks[" + label + "].parameters." + field.getKey() + ": must be text (got "
                         + field.getValue() + ")");
+            } else if (TEXT_PARAMETER_KEYS.contains(field.getKey())
+                    && field.getValue().asText().length() > MAX_TEXT_PARAMETER_LENGTH) {
+                errors.add("checks[" + label + "].parameters." + field.getKey() + ": must be at most "
+                        + MAX_TEXT_PARAMETER_LENGTH + " characters (got " + field.getValue().asText().length() + ")");
             }
         });
     }

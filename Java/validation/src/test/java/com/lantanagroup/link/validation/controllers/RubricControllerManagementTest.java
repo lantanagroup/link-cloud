@@ -1562,6 +1562,37 @@ class RubricControllerManagementTest {
         }
 
         @Test
+        @DisplayName("more checks than allowed is one error, not one for each field each check is missing")
+        void tooManyChecks() throws Exception {
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"checks\":[" + "{},".repeat(5_000) + "{}]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Invalid checks"))
+                    .andExpect(jsonPath("$.errors", hasSize(1)))
+                    .andExpect(jsonPath("$.errors[0]").value("checks: at most 200 checks are allowed (got 5001)"));
+            mockMvc.perform(post(BASE + "/$validate").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"checks\":[" + "{},".repeat(5_000) + "{}]}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.valid").value(false))
+                    .andExpect(jsonPath("$.data.errors", hasSize(1)))
+                    .andExpect(jsonPath("$.data.errors[0]").value("checks: at most 200 checks are allowed (got 5001)"));
+
+            verify(checkTests, never()).test(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("a value of the wrong type is quoted only in part when it is long")
+        void longWrongValue() throws Exception {
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"checks\":[{\"weight\":\"" + "9".repeat(100_000) + "\"}]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value(org.hamcrest.Matchers.allOf(
+                            org.hamcrest.Matchers.startsWith("checks[0].weight: must be a number (got \"999"),
+                            org.hamcrest.Matchers.endsWith("characters in all)"),
+                            org.hamcrest.Matchers.hasLength(org.hamcrest.Matchers.lessThan(1_100)))));
+        }
+
+        @Test
         @DisplayName("a key that is not part of the contract is a 400 naming it, at the top or in a check")
         void unknownKeys() throws Exception {
             mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).content("{\"checks\":[],\"rubric\":\"x\"}"))

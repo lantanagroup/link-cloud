@@ -241,4 +241,15 @@ class ScoringPolicyValidatorNumericTest {
         assertThat(errors).anyMatch(e -> e.contains("checks[combo].parameters.checks[0].weight"));
         assertThat(errors).anyMatch(e -> e.contains("checks[combo].parameters.checks[1].parameters.checks[0].weight"));
     }
+
+    @Test
+    @DisplayName("weights: child checks are looked at only as deep as a combinator may be nested")
+    void weightOnDeeplyNestedChild() {
+        int levels = 300;
+        String nested = "{\"checks\":[{\"weight\":1,\"parameters\":".repeat(levels) + "{}" + "}]}".repeat(levels);
+        CheckDto combinator = CheckDto.builder().id("combo").type(CheckType.VALUESET).parameters(json(nested)).build();
+        assertThat(validateWeights("{\"type\":\"piqi-check-score\"}", combinator))
+                .hasSize(RubricDefinitionValidator.MAX_COMBINATOR_DEPTH)
+                .allSatisfy(e -> assertThat(e).startsWith(NUMERIC_FIELD_NOT_ALLOWED).hasSizeLessThan(400));
+    }
 }
