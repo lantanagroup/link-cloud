@@ -219,7 +219,7 @@ describe('ServerStep', () => {
     [/^Max Concurrent Requests/, '9', 'Enter a whole number from 1 to 8.'],
     [/^Max Retries/, '-8', 'Enter a whole number from 0 to 10, or leave it blank.'],
     ['Days', '-5', 'Enter a whole number.'],
-    ['Days', '60', 'The lag can be up to 60 days.'],
+    ['Days', '60', 'Enter a whole number from 0 to 59.'],
     ['Hours', '-7', 'Enter a whole number from 0 to 23.'],
     ['Minutes', '-7', 'Enter a whole number from 0 to 59.']
   ])('keeps an out-of-range %s of %s and says what to enter', async (name, typed, message) => {

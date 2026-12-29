@@ -78,12 +78,12 @@ const SERVER_ERROR_MESSAGES: Record<string, Partial<Record<string, ErrorMessageK
     [TASK_ERROR.pullTimeOrder]: {key: 'server.errors.maxPullOrder'}
   },
   [SERVER_FIELD.LAG]: {
-    [TASK_ERROR.outOfRange]: {key: 'server.errors.lagTooLong'}
+    [TASK_ERROR.outOfRange]: {key: 'server.errors.lagPartInvalid', values: LAG_LIMITS[LAG_PART.DAYS]}
   },
   [lagPartPath(LAG_PART.DAYS)]: {
     [REQUIRED_CODE]: {key: 'server.errors.lagDaysRequired'},
     [TASK_ERROR.invalidFormat]: {key: 'server.errors.lagDaysInvalid'},
-    [TASK_ERROR.outOfRange]: {key: 'server.errors.lagTooLong'}
+    [TASK_ERROR.outOfRange]: {key: 'server.errors.lagPartInvalid', values: LAG_LIMITS[LAG_PART.DAYS]}
   },
   [lagPartPath(LAG_PART.HOURS)]: {
     [REQUIRED_CODE]: {key: 'server.errors.lagHoursRequired'},

@@ -982,7 +982,6 @@
       "lagMinutesRequired": "Ingrese los minutos. Use 0 si no hay.",
       "lagDaysInvalid": "Ingrese un número entero.",
       "lagPartInvalid": "Ingrese un número entero del {{min}} al {{max}}.",
-      "lagTooLong": "El retraso puede ser de hasta 60 días.",
       "authRequired": "Confirme que TI ha completado la autenticación."
     },
     "fixBeforeLeaving": "Corrija los campos resaltados antes de salir.",

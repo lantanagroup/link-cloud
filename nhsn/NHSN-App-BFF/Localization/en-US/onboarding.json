@@ -1552,7 +1552,6 @@
       "lagMinutesRequired": "Enter minutes. Use 0 for none.",
       "lagDaysInvalid": "Enter a whole number.",
       "lagPartInvalid": "Enter a whole number from {{min}} to {{max}}.",
-      "lagTooLong": "The lag can be up to 60 days.",
       "authRequired": "Confirm that IT has completed authentication."
     },
     "fixBeforeLeaving": "Fix the highlighted fields before leaving.",
