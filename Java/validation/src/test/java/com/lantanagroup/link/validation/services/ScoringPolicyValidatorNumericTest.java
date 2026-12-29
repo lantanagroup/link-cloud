@@ -64,7 +64,7 @@ class ScoringPolicyValidatorNumericTest {
         assertThat(validate("{\"type\":\"piqi-check-score\","
                 + "\"thresholds\":{\"acceptable\":90,\"acceptableWithWarnings\":70},\"warningCredit\":0.5}")).isEmpty();
         assertThat(validate("{\"type\":\"piqi-dimension-score\","
-                + "\"thresholds\":{\"acceptable\":100,\"acceptableWithWarnings\":0},\"warningCredit\":0}")).isEmpty();
+                + "\"thresholds\":{\"acceptable\":100,\"acceptableWithWarnings\":1},\"warningCredit\":0}")).isEmpty();
         assertThat(validate("{\"type\":\"piqi-dimension-score\",\"warningCredit\":1}")).isEmpty();
         assertThat(validate("{\"type\":\"piqi-dimension-score\",\"warningCredit\":0.25}")).isEmpty();
     }
@@ -102,7 +102,8 @@ class ScoringPolicyValidatorNumericTest {
             "{\"acceptable\":101}",
             "{\"acceptable\":90,\"acceptableWithWarnings\":-1}",
             "{\"acceptable\":\"90\"}",
-            "{\"acceptable\":null}",
+            "{\"acceptable\":1e999}",
+            "{\"acceptableWithWarnings\":-1e999}",
             "{\"acceptable\":90.5}",
             "{\"acceptable\":90,\"acceptableWithWarnings\":70.25}",
             "{\"acceptable\":true}"})
@@ -120,7 +121,41 @@ class ScoringPolicyValidatorNumericTest {
                 + "\"thresholds\":{\"acceptable\":90.0,\"acceptableWithWarnings\":70.00}}")).isEmpty();
         assertThat(validate("{\"type\":\"piqi-check-score\",\"thresholds\":{\"acceptable\":90.5}}"))
                 .singleElement().asString().isEqualTo(NUMERIC_VALUE_INVALID
-                        + ": scoringPolicy.thresholds.acceptable: must be a whole number from 0 to 100 (got 90.5)");
+                        + ": scoringPolicy.thresholds.acceptable: must be a whole number from 2 to 100 (got 90.5)");
+    }
+
+    @Test
+    @DisplayName("acceptableWithWarnings starts at 1, so a score of 0 is never a pass; acceptable is above it, from 2")
+    void lowestThresholds() {
+        assertThat(validate("{\"type\":\"piqi-check-score\","
+                + "\"thresholds\":{\"acceptable\":2,\"acceptableWithWarnings\":1}}")).isEmpty();
+        assertThat(validate("{\"type\":\"piqi-check-score\","
+                + "\"thresholds\":{\"acceptable\":90,\"acceptableWithWarnings\":0}}"))
+                .containsExactly(NUMERIC_VALUE_INVALID + ": scoringPolicy.thresholds.acceptableWithWarnings: "
+                        + "must be a whole number from 1 to 100 (got 0)");
+        // one message that says what to change, not also that the default 70 must be below it
+        assertThat(validate("{\"type\":\"piqi-check-score\",\"thresholds\":{\"acceptable\":0}}"))
+                .containsExactly(NUMERIC_VALUE_INVALID + ": scoringPolicy.thresholds.acceptable: "
+                        + "must be a whole number from 2 to 100 (got 0)");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"type\":\"piqi-check-score\",\"thresholds\":null,\"warningCredit\":null,\"rollup\":null}",
+            "{\"type\":\"piqi-check-score\",\"thresholds\":{\"acceptable\":null,\"acceptableWithWarnings\":null}}",
+            "{\"type\":\"piqi-check-score\",\"thresholds\":{\"acceptable\":80,\"acceptableWithWarnings\":null}}",
+            "{\"type\":\"piqi-check-status\",\"rollup\":\"worst-of\",\"thresholds\":null,\"warningCredit\":null}"})
+    @DisplayName("an optional field given as null counts as not given")
+    void nullIsNotGiven(String policy) {
+        assertThat(validate(policy)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a null threshold takes its default, which the other is still compared with")
+    void nullThresholdTakesDefault() {
+        assertThat(validate("{\"type\":\"piqi-check-score\","
+                + "\"thresholds\":{\"acceptable\":60,\"acceptableWithWarnings\":null}}"))
+                .singleElement().asString().contains("acceptableWithWarnings (70) must be below acceptable (60)");
     }
 
     @Test
@@ -135,7 +170,7 @@ class ScoringPolicyValidatorNumericTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"1.5", "-0.1", "0.555", "\"0.5\""})
+    @ValueSource(strings = {"1.5", "-0.1", "0.555", "\"0.5\"", "1e999"})
     @DisplayName("warningCredit outside 0..1, with more than 2 decimals, or not a number is rejected")
     void badWarningCredit(String credit) {
         assertThat(validate("{\"type\":\"piqi-check-score\",\"warningCredit\":" + credit + "}"))
@@ -155,6 +190,31 @@ class ScoringPolicyValidatorNumericTest {
     void badWeights(String weight) {
         assertThat(validateWeights("{\"type\":\"piqi-dimension-score\"}", check("a", weight)))
                 .singleElement().asString().startsWith(NUMERIC_VALUE_INVALID).contains("checks[a].weight");
+    }
+
+    @Test
+    @DisplayName("weights: a huge exponent is rejected in a short message, not written out in full")
+    void hugeWeight() {
+        assertThat(validateWeights("{\"type\":\"piqi-check-score\"}", check("a", "1e999999999")))
+                .containsExactly(NUMERIC_VALUE_INVALID
+                        + ": checks[a].weight: must be a whole number from 1 to 100 (got 1E+999999999)");
+    }
+
+    @Test
+    @DisplayName("weights: a refused huge weight can still be returned in the definition; ordinary ones stay integers")
+    void weightWrittenAsJson() {
+        assertThat(JSON.valueToTree(check("a", "1e999999999")).get("weight").decimalValue())
+                .isEqualByComparingTo("1e999999999");
+        assertThat(JSON.valueToTree(check("a", "1e1")).get("weight").toString()).isEqualTo("10");
+        assertThat(JSON.valueToTree(check("a", "100.0")).get("weight").toString()).isEqualTo("100");
+    }
+
+    @Test
+    @DisplayName("weights: null on a combinator child counts as not given")
+    void nullWeightOnCombinatorChild() {
+        CheckDto combinator = CheckDto.builder().id("combo").type(CheckType.VALUESET)
+                .parameters(json("{\"checks\":[{\"id\":\"x\",\"weight\":null}]}")).build();
+        assertThat(validateWeights("{\"type\":\"piqi-check-score\"}", combinator)).isEmpty();
     }
 
     @Test

@@ -963,6 +963,23 @@ class RubricControllerManagementTest {
         }
 
         @Test
+        @DisplayName("a weight with a huge exponent -> 200, not valid, and the definition still comes back")
+        void hugeWeightIsReported() throws Exception {
+            when(registry.preview(any())).thenThrow(new InvalidRubricDefinitionException("Invalid rubric definition",
+                    List.of("NUMERIC_VALUE_INVALID: checks[a].weight")));
+            String body = validJson("piqi.core", "1.0.0").replaceFirst("\"checks\"\\s*:\\s*\\[\\s*\\{",
+                    "\"checks\":[{\"weight\":1e999999999,");
+            assertTrue(body.contains("1e999999999"));
+
+            String response = mockMvc.perform(post(BASE + "/$validate").contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.valid").value(false))
+                    .andReturn().getResponse().getContentAsString();
+            assertTrue(response.contains("\"weight\":1E+999999999"), response);
+        }
+
+        @Test
         @DisplayName("YAML in -> the definition comes back as JSON")
         void yamlComesBackAsJson() throws Exception {
             when(registry.preview(any())).thenReturn(new DefinitionPreview("sum-1", null, false));
