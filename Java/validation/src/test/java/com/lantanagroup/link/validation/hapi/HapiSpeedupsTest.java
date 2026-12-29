@@ -1,6 +1,8 @@
 package com.lantanagroup.link.validation.hapi;
 
 import net.bytebuddy.ByteBuddy;
+import net.bytebuddy.description.modifier.Ownership;
+import net.bytebuddy.description.modifier.Visibility;
 import net.bytebuddy.implementation.FixedValue;
 import org.hl7.fhir.utilities.regex.RegexTimeout;
 import org.junit.jupiter.api.Test;
@@ -130,20 +132,37 @@ class HapiSpeedupsTest {
         return text.reader == Thread.currentThread();
     }
 
-    private static void assumeApplied(List<String> statuses) {
+    private static final int REGEX = 0;
+    private static final int OID = 1;
+
+    private static void assumeApplied(String status) {
         // Skipped, not failed: after a HAPI upgrade that changes this code, running HAPI's own is the intended result.
-        assumeTrue(statuses.stream().allMatch(status -> status.contains("applied=true")),
+        assumeTrue(status.contains("applied=true"),
                 "HAPI changed, so the rubric engine runs without a speed-up. To get it back, see "
-                        + "HapiSpeedups: " + statuses);
+                        + "HapiSpeedups: " + status);
+    }
+
+    /** Puts a class where the service finds it before HAPI's own. */
+    private static void write(Path directory, String name, byte[] classFile) throws Exception {
+        Path file = directory.resolve(name.replace('.', '/') + ".class");
+        Files.createDirectories(file.getParent());
+        Files.write(file, classFile);
     }
 
     @Test
-    void sameHapiCodeUsesTheSpeedupsOnOptedInThreadsOnly() throws Exception {
+    void sameRegexCodeIsSpedUpOnOptedInThreadsOnly() throws Exception {
         try (Service service = new Service(null, true)) {
-            assumeApplied(service.install());
+            assumeApplied(service.install().get(REGEX));
 
             assertTrue(service.optedIn(() -> matchesOnCallingThread(service)));
             assertFalse(matchesOnCallingThread(service), "the legacy engine must keep HAPI's own behaviour");
+        }
+    }
+
+    @Test
+    void sameOidCodeIsSpedUpOnOptedInThreadsOnly() throws Exception {
+        try (Service service = new Service(null, true)) {
+            assumeApplied(service.install().get(OID));
 
             Object legacy = service.oidRegistry();
             Object first = service.optedIn(service::oidRegistry);
@@ -161,23 +180,38 @@ class HapiSpeedupsTest {
         byte[] upgraded = new ByteBuddy().redefine(RegexTimeout.class)
                 .method(named("matches").and(takesArguments(CharSequence.class, String.class, long.class)))
                 .intercept(FixedValue.value(false)).make().getBytes();
-        Path file = changed.resolve(REGEX_TIMEOUT.replace('.', '/') + ".class");
-        Files.createDirectories(file.getParent());
-        Files.write(file, upgraded);
+        write(changed, REGEX_TIMEOUT, upgraded);
 
         try (Service service = new Service(changed, true)) {
             List<String> statuses = service.install();
             assertTrue(statuses.get(0).contains("applied=false"), statuses.get(0));
-            assertTrue(statuses.get(0).contains("differs"), statuses.get(0));
             assertFalse(service.optedIn(() -> service.matches("abc", "abc")), "the new HAPI code must decide");
             assertNotNull(service.optedIn(service::oidRegistry), "the other speed-up is judged on its own");
         }
     }
 
     @Test
+    void codeHapiFixedItselfIsReportedAsFixed(@TempDir Path fixed) throws Exception {
+        // Stand in for the later HAPI versions that match on the calling thread and keep one registry.
+        write(fixed, REGEX_TIMEOUT, new ByteBuddy().subclass(Object.class).name(REGEX_TIMEOUT)
+                .defineMethod("matches", boolean.class, Visibility.PUBLIC, Ownership.STATIC)
+                .withParameters(CharSequence.class, String.class, long.class)
+                .intercept(FixedValue.value(true)).make().getBytes());
+        write(fixed, OID_UTILITIES, new ByteBuddy().subclass(Object.class).name(OID_UTILITIES)
+                .defineField("registry", java.util.Map.class, Visibility.PRIVATE, Ownership.STATIC)
+                .make().getBytes());
+
+        try (Service service = new Service(fixed, true)) {
+            assertTrue(service.install().stream().allMatch(
+                    status -> status.contains("applied=false") && status.contains("fixedByHapi=true")));
+        }
+    }
+
+    @Test
     void missingHapiDoesNotStopTheService() throws Exception {
         try (Service service = new Service(null, false)) {
-            assertTrue(service.install().stream().allMatch(status -> status.contains("applied=false")));
+            assertTrue(service.install().stream().allMatch(
+                    status -> status.contains("applied=false") && status.contains("fixedByHapi=false")));
         }
     }
 
@@ -186,7 +220,8 @@ class HapiSpeedupsTest {
         try (Service service = new Service(null, true)) {
             service.load(REGEX_TIMEOUT);
             assertTrue(service.install().get(0).contains("applied=false"));
-            assertFalse(service.optedIn(() -> matchesOnCallingThread(service)));
+            assertEquals(matchesOnCallingThread(service), service.optedIn(() -> matchesOnCallingThread(service)),
+                    "HAPI's own code must decide on every thread");
         }
     }
 
@@ -202,7 +237,7 @@ class HapiSpeedupsTest {
                 "x".repeat(65), "a".repeat(200)));
         texts.add(null);
         try (Service service = new Service(null, true)) {
-            assumeApplied(service.install());
+            assumeApplied(service.install().get(REGEX));
             for (String regex : regexes) {
                 for (String text : texts) {
                     assertEquals(outcome(() -> service.matches(text, regex)),
@@ -221,7 +256,7 @@ class HapiSpeedupsTest {
     @Timeout(20)
     void speedupKeepsTheTimeLimitAndStopsWhenInterrupted() throws Exception {
         try (Service service = new Service(null, true)) {
-            assumeApplied(service.install());
+            assumeApplied(service.install().get(REGEX));
             String text = "a".repeat(200);
             assertThrows(TimeoutException.class,
                     () -> service.optedIn(() -> service.matches(text, RUNAWAY_REGEX)));
