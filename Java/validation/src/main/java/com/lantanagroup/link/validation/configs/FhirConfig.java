@@ -9,6 +9,7 @@ import ca.uhn.fhir.validation.FhirValidator;
 import com.lantanagroup.link.validation.providers.ValidationCacheService;
 import com.lantanagroup.link.validation.services.ArtifactService;
 import com.lantanagroup.link.validation.services.ValidationService;
+import com.lantanagroup.link.validation.hapi.AnalysisCachingWorkerContext;
 import com.lantanagroup.link.validation.hapi.HapiFastPath;
 import com.lantanagroup.link.validation.hapi.HapiSpeedups;
 import com.lantanagroup.link.validation.services.execution.ThreadLocalFhirPath;
@@ -249,9 +250,13 @@ public class FhirConfig {
      */
     @Bean
     public FhirValidator fhirValidator(FhirContext fhirContext, ValidationSupportChain validationSupportChain,
-            @Qualifier("conformanceValidationExecutor") ExecutorService conformanceValidationExecutor) {
+            @Qualifier("conformanceValidationExecutor") ExecutorService conformanceValidationExecutor,
+            @Value("${vaas.checks.hapi-speedups:true}") boolean hapiSpeedups) {
         CachingValidationSupport cachingSupport = new CachingValidationSupport(validationSupportChain);
         FhirInstanceValidator instanceValidator = new FhirInstanceValidator(cachingSupport);
+        if (hapiSpeedups) {
+            instanceValidator.setWrappedWorkerContext(cachingSupport, new AnalysisCachingWorkerContext(cachingSupport));
+        }
         instanceValidator.setAnyExtensionsAllowed(true);
         FhirValidator validator = fhirContext.newValidator();
         validator.registerValidatorModule(instanceValidator);
