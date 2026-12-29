@@ -282,14 +282,14 @@
 
 /* ---------------------------------------------- Worksheets band */
 
-/* The note for the buttons that wait for their endpoints sits under them, so the band's text keeps its width. */
+/* The unavailable note sits under the buttons and adds no width of its own, so the band's text gets the rest. */
 .nhsn-link__dashboard .nhsn-link__ds-band-actions {
   justify-content: flex-end;
-  max-width: 540px;
 }
 
 .nhsn-link__dashboard .nhsn-link__ds-band-actions .nhsn-link__dashboard-unavailable {
   flex-basis: 100%;
+  contain: inline-size;
   text-align: right;
 }
 
