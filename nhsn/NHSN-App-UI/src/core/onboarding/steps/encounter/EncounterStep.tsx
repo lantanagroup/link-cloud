@@ -26,6 +26,7 @@ import {useTaskFooter} from '../../TaskFooterHost';
 import {useTaskForm} from '../../tasks/useTaskForm';
 import {headerStatus} from '../../tasks/headerStatus';
 import {taskOverline} from '../../taskSteps';
+import {firstIssueRow} from '../../tasks/useMappingTable';
 import {
   ADD_SYSTEM_NOTE_ID,
   ENCOUNTER_DEPENDENTS,
@@ -52,6 +53,7 @@ export function EncounterStep({
   const {notifySuccess, dismissActions} = useNotifications();
   const [expertsOpen, setExpertsOpen] = useState(false);
   const [referenceOpen, setReferenceOpen] = useState(false);
+  const [issueRow, setIssueRow] = useState<{index: number} | null>(null);
   const [taskStatus, setTaskStatus] = useState(task.status);
   const [completedValues, setCompletedValues] = useState<EncounterTaskValues | null>(() =>
     task.status === TASK_COMPLETE ? task.values : null
@@ -128,6 +130,11 @@ export function EncounterStep({
   const goNext = () => {
     if (issues > 0) {
       form.showIssues();
+      const hasRowIssue = [...Object.keys(check.errors), ...check.missing].some(path => path.startsWith(`${ENCOUNTER_FIELD.MAPPINGS}[`));
+      const index = hasRowIssue ? firstIssueRow(ENCOUNTER_FIELD.MAPPINGS, check) : undefined;
+      if (index !== undefined) {
+        setIssueRow({index});
+      }
     } else {
       void goTo(routeForTask(TASK_KEY.POI) ?? ROUTE_ID.DASHBOARD);
     }
@@ -196,6 +203,7 @@ export function EncounterStep({
             form={form}
             group={group}
             position={position}
+            issueRow={issueRow}
             onBrowse={() => setReferenceOpen(true)}
             onRemoveSystem={at => withUndo(t('mapEncounterCodes.systemRemoved'), current => removeSystem(current, at))}
             onRemoveRow={index => withUndo(t('mapEncounterCodes.mappingRemoved'), current => removeRow(current, index))}

@@ -44,6 +44,7 @@ export interface GroupSectionProps {
   group: EncounterGroup;
   /** Position among the groups. */
   position: number;
+  issueRow: {index: number} | null;
   onBrowse: () => void;
   onRemoveSystem: (position: number) => void;
   onRemoveRow: (index: number) => void;

@@ -10,7 +10,7 @@ import bundledCommon from '../../../localization/bundled/common.json';
 import bundledOnboarding from '../../../localization/bundled/onboarding.json';
 import {NotificationProvider} from '../../../notifications/NotificationProvider';
 import {ROUTE_ID} from '../../../routing/constants';
-import {ENCOUNTER_TASK} from '../../../shared/appConstants';
+import {ENCOUNTER_TASK, MAPPING_TABLE_PAGE_SIZE} from '../../../shared/appConstants';
 import {TaskFooterHost, TaskFooterProvider} from '../../TaskFooterHost';
 import {EncounterStep} from './EncounterStep';
 import type {EncounterStepProps} from './types';
@@ -124,6 +124,24 @@ describe('EncounterStep', () => {
     expect(screen.queryByRole('button', {name: /^Remove mapping/})).toBeNull();
     await user.click(screen.getByRole('button', {name: 'Undo'}));
     expect(screen.getAllByRole('textbox', {name: /^Encounter\.type code, mapping/})).toHaveLength(2);
+  });
+
+  it('pages the mappings, opening the page with a new row', async () => {
+    const user = userEvent.setup();
+    renderStep({
+      codeSystems: [SYSTEM],
+      mappings: Array.from({length: MAPPING_TABLE_PAGE_SIZE}, (_, at) => ({system: SYSTEM, code: `C${at}`, encounterType: TARGET}))
+    });
+    const codes = () => screen.getAllByRole('textbox', {name: /^Encounter\.type code, mapping/});
+    expect(screen.queryByRole('button', {name: 'Next page'})).toBeNull();
+
+    await user.click(screen.getByRole('button', {name: 'Add Mapping'}));
+
+    expect(codes()).toHaveLength(1);
+    expect(screen.getByRole('textbox', {name: `Encounter.type code, mapping ${MAPPING_TABLE_PAGE_SIZE + 1}`})).toBeTruthy();
+
+    await user.click(screen.getByRole('button', {name: 'Previous page'}));
+    expect(codes()).toHaveLength(MAPPING_TABLE_PAGE_SIZE);
   });
 
   it('holds Add Code System until the existing address is filled in', async () => {

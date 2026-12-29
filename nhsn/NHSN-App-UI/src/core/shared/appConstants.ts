@@ -572,7 +572,7 @@ export const PAGER_ICON_SIZE = 16;
 
 export const SELECT_SCROLL_END_THRESHOLD = 24;
 
-export const MAPPING_TABLE_PAGE_SIZE = 25;
+export const MAPPING_TABLE_PAGE_SIZE = 12;
 
 export const SELECT_POPUP_MARKER_PREFIX = 'nhsn-link__ds-select-popup--';
 export const SELECT_POPUP_MARKER_STRIP = /[^a-zA-Z0-9_-]/g;

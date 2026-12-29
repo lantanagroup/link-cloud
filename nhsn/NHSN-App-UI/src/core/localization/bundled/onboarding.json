@@ -1221,6 +1221,7 @@
     "title": "Map Encounter Codes",
     "lead": "Map each local Encounter.type code to a standard CPT or SNOMED code.",
     "mappings": {
+      "pagesLabel": "Encounter mapping pages",
       "title": "Encounter.type Code Mappings",
       "body": "Enter each code exactly as it appears in your EHR, including capitals.",
       "groupTitle": "Local Encounter.type Code Mappings",

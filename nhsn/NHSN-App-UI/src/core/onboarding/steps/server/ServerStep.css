@@ -10,6 +10,8 @@
   font-family: var(--nhsn-font);
   color: var(--nhsn-ink);
   container-type: inline-size;
+  flex: 1;
+  overflow: auto;
 }
 
 .nhsn-link__server-main {

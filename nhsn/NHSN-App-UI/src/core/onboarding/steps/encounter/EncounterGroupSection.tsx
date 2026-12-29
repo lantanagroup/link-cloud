@@ -1,8 +1,10 @@
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {Button, DataTable, Section, TextField} from '../../../fields';
 import type {DataTableColumn, DataTableRow} from '../../../fields';
 import {BUTTON_KIND, BUTTON_SIZE, BUTTON_VARIANT, ICON_NAME} from '../../../shared/appConstants';
+import {usePagerLabels} from '../../../shared/usePagerLabels';
+import {useMappingTable} from '../../tasks/useMappingTable';
 import {cellPath, ENCOUNTER_FIELD, FIRST_GROUP, rowPath, systemPath} from './encounter.constants';
 import {EncounterTargetCell} from './EncounterTargetCell';
 import {addRow, encounterTypeValue, patchRow, setSystem} from './mappings';
@@ -12,12 +14,22 @@ const COLUMN = {CODE: 'code', TARGET: 'target', REMOVE: 'remove'} as const;
 const CODE_COLUMN_WIDTH = '40%';
 const REMOVE_COLUMN_WIDTH = '56px';
 
-export function EncounterGroupSection({form, group, position, onBrowse, onRemoveSystem, onRemoveRow}: GroupSectionProps) {
+export function EncounterGroupSection({form, group, position, issueRow, onBrowse, onRemoveSystem, onRemoveRow}: GroupSectionProps) {
   const {t} = useTranslation('onboarding');
   const [popupRoot, setPopupRoot] = useState<HTMLDivElement | null>(null);
   const first = position === FIRST_GROUP;
   const rows = group.rows.length > 0 ? group.rows : [{row: {}, index: form.values.mappings?.length ?? 0}];
   const systemError = form.error(systemPath(position));
+  const pagerLabels = usePagerLabels(t('mapEncounterCodes.mappings.pagesLabel'));
+  const table = useMappingTable({rows, tableRef: {current: popupRoot}});
+  const {revealRow} = table;
+
+  useEffect(() => {
+    const at = group.rows.findIndex(({index}) => index === issueRow?.index);
+    if (at >= 0) {
+      revealRow(at);
+    }
+  }, [issueRow]);
 
   const columns: DataTableColumn[] = [
     {key: COLUMN.CODE, label: t('mapEncounterCodes.fields.code'), width: CODE_COLUMN_WIDTH},
@@ -25,7 +37,8 @@ export function EncounterGroupSection({form, group, position, onBrowse, onRemove
     {key: COLUMN.REMOVE, label: t('mapEncounterCodes.remove'), width: REMOVE_COLUMN_WIDTH}
   ];
 
-  const tableRows: DataTableRow[] = rows.map(({row, index}, at) => {
+  const tableRows: DataTableRow[] = table.pageIndices.map(at => {
+    const {row, index} = rows[at];
     const n = at + 1;
     const title = t('mapEncounterCodes.mappings.rowTitle', {n});
     const codeError = form.error(cellPath(index, ENCOUNTER_FIELD.CODE));
@@ -127,6 +140,13 @@ export function EncounterGroupSection({form, group, position, onBrowse, onRemove
           getRowKey={row => String(row.key)}
           isRowInvalid={row => row.invalid === true}
           emptyLabel={t('mapEncounterCodes.fields.code')}
+          paging={{
+            page: table.page,
+            pageSize: table.pageSize,
+            totalCount: table.totalCount,
+            onPageChange: table.setPage,
+            labels: pagerLabels
+          }}
         />
       </div>
       <div className="nhsn-link__mapping-actions">
@@ -136,7 +156,10 @@ export function EncounterGroupSection({form, group, position, onBrowse, onRemove
           iconLeft={ICON_NAME.PLUS}
           iconRight={null}
           label={t('mapEncounterCodes.add')}
-          onClick={() => form.update(ENCOUNTER_FIELD.MAPPINGS, values => addRow(values, position))}
+          onClick={() => {
+            form.update(ENCOUNTER_FIELD.MAPPINGS, values => addRow(values, position));
+            revealRow(rows.length);
+          }}
         />
       </div>
     </Section>
