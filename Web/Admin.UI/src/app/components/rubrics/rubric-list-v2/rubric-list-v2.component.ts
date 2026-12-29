@@ -60,6 +60,15 @@ const DEFAULT_COLUMN_WIDTH = 150;
 const RUBRIC_COLUMN_WIDTH = 320;
 const ACTIONS_COLUMN_WIDTH = 190;
 
+/** The columns always shown, in the service's order: the first leads each row (the rubric), the last ends it (its actions). */
+export function fixedColumns(settings: IRubricSettings | null | undefined): IRubricListColumnSetting[] {
+  return (settings?.rubricListColumns ?? []).filter(column => !column.isOptional);
+}
+
+/** The Owner filter's choice for versions without an owner. Sent as noOwner, never as an owner: owners are never blank. */
+export const NO_OWNER = '';
+const NO_OWNER_LABEL = 'No owner';
+
 /** The columns the user may show or hide, in the service's order. */
 export function listColumns(settings: IRubricSettings | null | undefined): ListColumn[] {
   return (settings?.rubricListColumns ?? []).filter(column => column.isOptional)
@@ -77,13 +86,15 @@ type SortKey = string;
 /** The search for one page: every filter, the paging and the sort go to the API. */
 export function searchRequest(page: number, size: number, search: string, statuses: RubricVersionStatus[],
                               dimensions: RubricDimension[], owners: string[], sort: { key: SortKey; dir: 'asc' | 'desc' } | null): IRubricSearchRequest {
+  const named = owners.filter(owner => owner !== NO_OWNER);
   return {
     page: page - 1,
     size,
     search: search.trim() || undefined,
     status: statuses.length ? statuses : undefined,
     dimension: dimensions.length ? dimensions : undefined,
-    owner: owners.length ? owners : undefined,
+    owner: named.length ? named : undefined,
+    noOwner: owners.includes(NO_OWNER) || undefined,
     sort: sort ? `${sort.key},${sort.dir}` : undefined
   };
 }
@@ -181,6 +192,11 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   settings: IRubricSettings | null = null;
   listColumns: ListColumn[] = [];
   defaultColumns: string[] = [];
+  /** The always-shown column that leads each row (the rubric) and the one that ends it (its actions), as the service lists them. */
+  leadColumn: IRubricListColumnSetting | null = null;
+  endColumn: IRubricListColumnSetting | null = null;
+  /** The always-shown columns' labels, for the column picker. */
+  fixedLabels = ['Rubric', 'Actions'];
   dimensionOptions: FilterOption[] = [];
   readonly statusOptions: FilterOption[] = STATUSES.map(value => ({ value, label: statusLabel(value) }));
 
@@ -197,7 +213,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   statusFilter: RubricVersionStatus[] = [];
   dimensionFilter: RubricDimension[] = [];
   ownerFilter: string[] = [];
-  /** The owners to filter on, from the service; none when they could not be read. */
+  /** The owners the versions have, from the service, and No owner; none when they could not be read. */
   ownerOptions: FilterOption[] = [];
   /** Keys of the optional columns shown, in order; remembered for the browser tab. */
   shownColumns: string[] = [];
@@ -245,10 +261,20 @@ export class RubricListV2Component implements OnInit, OnDestroy {
       this.defaultColumns = defaultColumns(this.listColumns);
       this.shownColumns = shownColumnsFrom(this.savedColumns, this.listColumns, this.defaultColumns);
       this.dimensionOptions = (settings?.dimensionDetails ?? []).map(d => ({ value: d.code, label: d.label }));
+      const fixed = fixedColumns(settings);
+      this.leadColumn = fixed[0] ?? null;
+      this.endColumn = fixed.length > 1 ? fixed[fixed.length - 1] : null;
+      if (fixed.length) {
+        this.fixedLabels = fixed.map(column => column.label);
+      }
+      this.dropUnsupported();
       this.changeDetector.markForCheck();
     });
-    this.ownersRequest = this.rubricService.getOwners().pipe(catchError(() => of([] as string[]))).subscribe(owners => {
-      this.ownerOptions = owners.map(owner => ({ value: owner, label: owner }));
+    // the owner filter matches each version's own owner, so it offers the owners the versions have
+    this.ownersRequest = this.rubricService.getVersionOwners().pipe(catchError(() => of(null))).subscribe(owners => {
+      this.ownerOptions = owners
+        ? [...owners.map(owner => ({ value: owner, label: owner })), { value: NO_OWNER, label: NO_OWNER_LABEL }]
+        : [];
       this.changeDetector.markForCheck();
     });
     this.load();
@@ -309,9 +335,50 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     return this.shownColumns.map(key => this.listColumns.find(column => column.key === key)!).filter(Boolean);
   }
 
-  /** An always-shown column's label (the rubric, its actions) as the service names it. */
-  fixedLabel(name: string, fallback: string): string {
-    return this.settings?.rubricListColumns?.find(column => column.name === name)?.label ?? fallback;
+  /** The leading column's heading, and whether and by what it sorts; before the settings arrive, the rubric id. */
+  get leadLabel(): string {
+    return this.leadColumn?.label ?? 'Rubric';
+  }
+  get leadSort(): SortKey | null {
+    return !this.settings ? 'rubricId' : this.leadColumn?.isSortable ? this.leadColumn.name : null;
+  }
+  get endLabel(): string {
+    return this.endColumn?.label ?? 'Actions';
+  }
+
+  /** True when the service's settings list a column of this name that sorts, or filters. */
+  private columnAllows(name: string, what: 'isSortable' | 'isFilterable'): boolean {
+    return (this.settings?.rubricListColumns ?? []).some(column => column.name === name && column[what]);
+  }
+
+  /**
+   * Once the settings are in, a remembered sort or filter the service no longer offers is dropped, so the search
+   * is not refused for it (a sort by rubricTitle from before titles stopped being sortable, say).
+   */
+  private dropUnsupported(): void {
+    if (!this.settings?.rubricListColumns?.length) {
+      return;
+    }
+    let changed = false;
+    if (this.sort && !this.columnAllows(this.sort.key, 'isSortable')) {
+      this.sort = null;
+      changed = true;
+    }
+    if (this.statusFilter.length && !this.columnAllows('status', 'isFilterable')) {
+      this.statusFilter = [];
+      changed = true;
+    }
+    if (this.dimensionFilter.length && !this.columnAllows('dimensions', 'isFilterable')) {
+      this.dimensionFilter = [];
+      changed = true;
+    }
+    if (this.ownerFilter.length && !this.columnAllows('rubricOwner', 'isFilterable')) {
+      this.ownerFilter = [];
+      changed = true;
+    }
+    if (changed) {
+      this.reload();
+    }
   }
 
   dimensionLabel(dimension: RubricDimension): string {
@@ -461,7 +528,8 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     const semvers = (rubric.versions ?? []).map(existing => existing.semver);
     const created = await firstValueFrom(openNewVersion(this.dialog, {
       rubricId: rubric.rubricId,
-      name: rubric.rubricTitle?.trim() || rubric.rubricId,
+      // named by its id, as the editor names it: the title is a description, up to 600 characters over several lines
+      name: rubric.rubricId,
       fromSemver: version.semver,
       suggestedSemver: nextVersion(semvers.length ? semvers : [version.semver])
     }));

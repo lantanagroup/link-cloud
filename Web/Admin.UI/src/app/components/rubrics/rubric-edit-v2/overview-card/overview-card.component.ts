@@ -101,7 +101,7 @@ export class OverviewCardComponent {
     description: RUBRIC_V2_TEXT.rollups[rollup]?.description
   })));
   protected readonly showRollup = computed(() => !!this.policy().type && hasRollup(this.policy().type, this.settings()));
-  protected readonly numeric = computed(() => isNumericScoring(this.policy().type));
+  protected readonly numeric = computed(() => isNumericScoring(this.policy().type, this.settings()));
 
   protected issuesOf(field: string): RubricIssue[] {
     return issuesFor(this.issues(), field);

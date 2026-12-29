@@ -22,7 +22,7 @@ export function keptOwnIds(current: Pick<IRubricDefinition, 'id' | 'semver'>, im
  * the id and version are left out, as those are not taken; a numeric scoring type has no roll-up to ask for.
  */
 export function importProblems(draft: IRubricDefinition, settings: IRubricSettings | null | undefined, serverErrors: string[] = []): RubricIssue[] {
-  const numeric = isNumericScoring(draft.scoringPolicy?.type);
+  const numeric = isNumericScoring(draft.scoringPolicy?.type, settings);
   const client = findIssues(draft, settings, issueOptions(settings)).filter(issue => !(numeric && issue.field === 'scoringPolicy.rollup'));
   const server = serverErrors.map(error => placeServerError(error, draft)).filter(issue => !NOT_TAKEN.includes(issue.path));
   return mergeIssues(server, client);

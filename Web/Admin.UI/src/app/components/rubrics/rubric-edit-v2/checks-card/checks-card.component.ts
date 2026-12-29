@@ -80,7 +80,7 @@ export class ChecksCardComponent {
   protected readonly checks = computed(() => this.definition().checks);
   /** Kept as the same array while the dimensions do not change, so typing a title re-renders no row. */
   protected readonly dimensions = computed(() => this.definition().dimensions);
-  protected readonly numeric = computed(() => isNumericScoring(this.definition().scoringPolicy.type));
+  protected readonly numeric = computed(() => isNumericScoring(this.definition().scoringPolicy.type, this.settings()));
   protected readonly newRows = computed(() => {
     const count = this.checks().length;
     return [...this.editors()].filter(([key]) => typeof key === 'string').map(([key, entry], n) => ({ key: key as string, entry, index: count + n }));

@@ -25,7 +25,7 @@ export function rollups(settings: IRubricSettings | null | undefined): string[] 
 
 /** Whether "combined using" (a roll-up) is shown for this type. Numeric types have none. */
 export function hasRollup(type: string, settings: IRubricSettings | null | undefined): boolean {
-  return !isNumericScoring(type) && rollupRequired(type, settings);
+  return !isNumericScoring(type, settings) && rollupRequired(type, settings);
 }
 
 /**
@@ -35,7 +35,7 @@ export function hasRollup(type: string, settings: IRubricSettings | null | undef
  * out of the unsaved-changes key) for any type that is not numeric.
  */
 export function withScoringType(policy: IRubricScoringPolicy, type: string, settings: IRubricSettings | null | undefined): IRubricScoringPolicy {
-  if (isNumericScoring(type)) {
+  if (isNumericScoring(type, settings)) {
     return {
       type,
       thresholds: policy.thresholds ?? { acceptable: NUMERIC_DEFAULTS.acceptable, acceptableWithWarnings: NUMERIC_DEFAULTS.acceptableWithWarnings },
@@ -62,8 +62,8 @@ export function withScoringType(policy: IRubricScoringPolicy, type: string, sett
  * What is wrong with a numeric policy's settings, as issues on the fields the service names, so they join the
  * editor's one list of issues (the issues card, its count, Save draft and Publish). Empty for other types.
  */
-export function numericIssues(policy: IRubricScoringPolicy): RubricIssue[] {
-  if (!isNumericScoring(policy.type)) {
+export function numericIssues(policy: IRubricScoringPolicy, settings?: IRubricSettings | null): RubricIssue[] {
+  if (!isNumericScoring(policy.type, settings)) {
     return [];
   }
   const text = RUBRIC_V2_TEXT.numeric;
@@ -90,15 +90,15 @@ export function numericIssues(policy: IRubricScoringPolicy): RubricIssue[] {
 }
 
 /** The same problems as words, for the numeric settings box to show under itself. */
-export function numericProblems(policy: IRubricScoringPolicy): string[] {
-  return numericIssues(policy).map(issue => issue.message);
+export function numericProblems(policy: IRubricScoringPolicy, settings?: IRubricSettings | null): string[] {
+  return numericIssues(policy, settings).map(issue => issue.message);
 }
 
 /** A definition the editor can work on: the V1 normalizing, plus the numeric fields it does not know. */
-export function toDraft(definition: IRubricDefinition): IRubricDefinition {
+export function toDraft(definition: IRubricDefinition, settings?: IRubricSettings | null): IRubricDefinition {
   const draft = normalizeDefinition(definition);
   const policy = definition.scoringPolicy;
-  if (policy && isNumericScoring(policy.type)) {
+  if (policy && isNumericScoring(policy.type, settings)) {
     draft.scoringPolicy = { ...draft.scoringPolicy, thresholds: policy.thresholds, warningCredit: policy.warningCredit };
   }
   return draft;
@@ -108,10 +108,10 @@ export function toDraft(definition: IRubricDefinition): IRubricDefinition {
  * What Save draft sends: the V1 cleaning, plus the thresholds, warning credit and check weights it does not know.
  * Those go only with a numeric type, which has no roll-up; the service refuses them on the other types.
  */
-export function toSaved(definition: IRubricDefinition): IRubricDefinition {
+export function toSaved(definition: IRubricDefinition, settings?: IRubricSettings | null): IRubricDefinition {
   const saved = cleanDefinition(definition);
   const policy = definition.scoringPolicy;
-  if (!isNumericScoring(policy.type)) {
+  if (!isNumericScoring(policy.type, settings)) {
     return saved;
   }
   saved.scoringPolicy = { type: policy.type };
@@ -128,6 +128,6 @@ export function toSaved(definition: IRubricDefinition): IRubricDefinition {
 }
 
 /** Two definitions with the same key would be stored as the same thing: used to tell unsaved changes. */
-export function definitionKey(definition: IRubricDefinition): string {
-  return JSON.stringify(toSaved(definition));
+export function definitionKey(definition: IRubricDefinition, settings?: IRubricSettings | null): string {
+  return JSON.stringify(toSaved(definition, settings));
 }

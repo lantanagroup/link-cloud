@@ -13,6 +13,21 @@ describe('scoring helpers', () => {
     expect(isNumericScoring('piqi-pass-fail')).toBeFalse();
   });
 
+  it('takes which types are numeric from the settings, and the known list when they do not say', () => {
+    const settings = { scoringPolicies: [
+      { type: 'piqi-check-score', rollupRequired: false, isNumeric: true },
+      { type: 'new-points-type', rollupRequired: false, isNumeric: true },
+      { type: 'piqi-dimension-score', rollupRequired: false, isNumeric: false },
+      { type: 'piqi-pass-fail', rollupRequired: false }
+    ] };
+    expect(isNumericScoring('new-points-type', settings)).withContext('a type only the service knows').toBeTrue();
+    expect(isNumericScoring('piqi-dimension-score', settings)).withContext('the service has the last word').toBeFalse();
+    expect(isNumericScoring('piqi-pass-fail', settings)).toBeFalse();
+    expect(isNumericScoring('piqi-dimension-score', null)).withContext('no settings: the known list').toBeTrue();
+    expect(isNumericScoring('piqi-check-score', { scoringPolicies: [{ type: 'piqi-check-score' }] })).withContext('not said: the known list').toBeTrue();
+    expect(isNumericScoring(null, settings)).toBeFalse();
+  });
+
   it('has a roll-up for the scorecards, not for pass-fail or numeric', () => {
     expect(hasRollup('piqi-dimension-status', null)).toBeTrue();
     expect(hasRollup('piqi-pass-fail', null)).toBeFalse();

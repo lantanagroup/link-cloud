@@ -127,7 +127,7 @@ export function checkProblems(draft: IRubricCheck, index: number, definition: IR
   if (id && checks.some((other, at) => at !== index && other.id.trim() === id)) {
     problems.push({ path: `checks[${id}]`, message: `${DUPLICATE_ID_TEXT} "${id}".`, field: 'id', checkIndex: index });
   }
-  const weight = isNumericScoring(definition.scoringPolicy.type) ? weightProblem(draft.weight) : null;
+  const weight = isNumericScoring(definition.scoringPolicy.type, settings) ? weightProblem(draft.weight) : null;
   if (weight) {
     problems.push({ path: `checks[${id}].weight`, message: weight, field: 'weight', checkIndex: index });
   }

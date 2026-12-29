@@ -1,16 +1,29 @@
 import {
-  defaultColumns, LIST_STATE_KEY, ListState, listColumns, loadFonts, readListState, rubricKpis, saveListState, searchRequest,
-  shownColumnsFrom
+  defaultColumns, fixedColumns, LIST_STATE_KEY, ListState, listColumns, loadFonts, NO_OWNER, readListState, rubricKpis, saveListState,
+  searchRequest, shownColumnsFrom
 } from './rubric-list-v2.component';
 
 describe('rubric list v2', () => {
   it('sends the page, the search, every filter and the sort to the API', () => {
-    expect(searchRequest(2, 10, '  labs ', ['DRAFT', 'RETIRED'], ['TERMINOLOGY'], ['QA team'], { key: 'rubricTitle', dir: 'asc' })).toEqual({
-      page: 1, size: 10, search: 'labs', status: ['DRAFT', 'RETIRED'], dimension: ['TERMINOLOGY'], owner: ['QA team'], sort: 'rubricTitle,asc'
+    expect(searchRequest(2, 10, '  labs ', ['DRAFT', 'RETIRED'], ['TERMINOLOGY'], ['QA team'], { key: 'rubricId', dir: 'asc' })).toEqual({
+      page: 1, size: 10, search: 'labs', status: ['DRAFT', 'RETIRED'], dimension: ['TERMINOLOGY'], owner: ['QA team'], noOwner: undefined,
+      sort: 'rubricId,asc'
     });
     expect(searchRequest(1, 25, '', [], [], [], null)).toEqual({
-      page: 0, size: 25, search: undefined, status: undefined, dimension: undefined, owner: undefined, sort: undefined
+      page: 0, size: 25, search: undefined, status: undefined, dimension: undefined, owner: undefined, noOwner: undefined, sort: undefined
     });
+  });
+
+  it('sends No owner as noOwner, never as an owner', () => {
+    expect(searchRequest(1, 10, '', [], [], ['QA team', NO_OWNER], null)).toEqual(jasmine.objectContaining({ owner: ['QA team'], noOwner: true }));
+    expect(searchRequest(1, 10, '', [], [], [NO_OWNER], null)).toEqual(jasmine.objectContaining({ owner: undefined, noOwner: true }));
+  });
+
+  it('finds the always-shown columns by the settings, not by their names', () => {
+    const column = (name: string, isOptional: boolean) => ({ name, label: name.toUpperCase(), isFilterable: false, isSortable: false, isOptional });
+    const settings = { rubricListColumns: [column('rubricId', false), column('status', true), column('actions', false)] };
+    expect(fixedColumns(settings as never).map(c => c.label)).toEqual(['RUBRICID', 'ACTIONS']);
+    expect(fixedColumns(null)).toEqual([]);
   });
 
   it('takes the optional columns from the settings, in their order, and nothing without them', () => {

@@ -202,7 +202,8 @@ export class RubricDryRunV2Component {
 
   /** The saved version's definition, or under a check test the draft holding the checks to test. */
   protected readonly definition = computed(() => this.test?.definition ?? this.version()?.definition);
-  protected readonly title = computed(() => this.definition()?.title || this.rubricId());
+  /** The rubric's name on screen: its id. The title is a description now, up to 600 characters over several lines. */
+  protected readonly title = computed(() => this.rubricId());
   protected readonly policy = computed(() => this.definition()?.scoringPolicy);
   protected readonly numeric = computed(() => isNumericScoring(this.policy()?.type));
   protected readonly byDimension = computed(() => scoresByDimension(this.policy()?.type));

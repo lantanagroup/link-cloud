@@ -170,6 +170,14 @@ export class RubricService {
   }
 
   /** The owners rubrics have, in order. */
+  /** Every owner a rubric version has, once each, in order: the values the search's owner filter matches. */
+  getVersionOwners(): Observable<string[]> {
+    return this.http.get<IRubricApiResponse<string[]>>(`${this.baseUrl}/$rubric-owners`).pipe(
+      map(response => response?.data ?? []),
+      catchError(RubricService.toApiError)
+    );
+  }
+
   getOwners(): Observable<string[]> {
     return this.http.get<IRubricApiResponse<string[]>>(`${this.baseUrl}/$owners`).pipe(
       map(response => response?.data ?? []),

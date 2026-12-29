@@ -90,14 +90,16 @@ export interface IRubricSummary {
 export interface IRubricSearchRequest {
   status?: RubricVersionStatus[];
   dimension?: RubricDimension[];
-  /** Rubrics with any of these owners. */
+  /** Versions whose own owner is any of these, case ignored, as $rubric-owners lists them. */
   owner?: string[];
-  /** Text in the id, title or owner of the rubric or its version. */
+  /** True to also keep the versions without an owner. */
+  noOwner?: boolean;
+  /** Text in the rubric's id or owner, or a version's own owner. Titles are not searched. */
   search?: string;
   /** Zero-based. */
   page?: number;
   size?: number;
-  /** `field,dir`, the field one of rubricId, rubricTitle, updatedAt; default updatedAt,desc. */
+  /** `field,dir`, the field a sortable list column's name (rubricId, updatedAt); default updatedAt,desc. */
   sort?: string;
 }
 
@@ -279,6 +281,8 @@ export interface IRubricScoringPolicySetting {
   type: string;
   /** True when a roll-up must be given; false when it must be absent. */
   rollupRequired: boolean;
+  /** True for a type scored 0-100: thresholds, warning credit and check weights apply only to it. */
+  isNumeric?: boolean;
 }
 
 /** How the service treats rubrics: its limits, the values it accepts, and what changes what an action does. */

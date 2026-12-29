@@ -122,7 +122,7 @@ export class RubricEditorStore {
    */
   private readonly draftKey = computed(() => {
     const draft = this.draft();
-    return draft ? definitionKey(draft) : null;
+    return draft ? definitionKey(draft, this.settings()) : null;
   });
   /** What the service would refuse in the draft, found as the user types. None for a locked version. */
   private readonly clientIssues = computed(() => {
@@ -131,10 +131,10 @@ export class RubricEditorStore {
       return [];
     }
     // the V1 check asks a roll-up of any type it does not know; a numeric type has none, but thresholds and a credit
-    const numeric = isNumericScoring(draft.scoringPolicy.type);
+    const numeric = isNumericScoring(draft.scoringPolicy.type, this.settings());
     return [
       ...findIssues(draft, this.settings(), issueOptions(this.settings())).filter(issue => !(numeric && issue.field === 'scoringPolicy.rollup')),
-      ...numericIssues(draft.scoringPolicy)
+      ...numericIssues(draft.scoringPolicy, this.settings())
     ];
   });
   /** The service's findings from a refused save, while the draft is still as it was sent; empty after any edit. */
@@ -149,7 +149,7 @@ export class RubricEditorStore {
   /** The numeric scoring problems again, as words for the settings box (they are in `issues` too). */
   readonly numericProblems = computed(() => {
     const draft = this.draft();
-    return draft && !this.readOnly() ? numericProblems(draft.scoringPolicy) : [];
+    return draft && !this.readOnly() ? numericProblems(draft.scoringPolicy, this.settings()) : [];
   });
   /** The editor's heading: the rubric id, as typed for a new rubric. */
   readonly heading = computed(() => (this.draft()?.id ?? this.version()?.rubricId ?? '').trim());
@@ -214,9 +214,9 @@ export class RubricEditorStore {
       settings: this.api.getSettings().pipe(catchError(() => of(null)))
     }).subscribe({
       next: ({ version, settings }) => {
-        const draft = version.definition ? toDraft(version.definition) : null;
+        const draft = version.definition ? toDraft(version.definition, settings) : null;
         this.draftState.set(draft);
-        this.savedKey.set(draft ? definitionKey(draft) : null);
+        this.savedKey.set(draft ? definitionKey(draft, settings) : null);
         this.state.set({ version, settings, loading: false, error: null });
         this.loads.update(n => n + 1);
       },
@@ -242,7 +242,7 @@ export class RubricEditorStore {
     this.actingState.set(false);
     this.serverCheck.set(null);
     const version = { rubricId: definition.id, semver: definition.semver, status: 'DRAFT', definition } as IRubricVersionDetail;
-    this.draftState.set(toDraft(definition));
+    this.draftState.set(toDraft(definition, this.settings()));
     // nothing saved: the draft counts as unsaved changes from the start
     this.savedKey.set(null);
     this.state.set({ version, settings: null, loading: true, error: null });
@@ -282,8 +282,8 @@ export class RubricEditorStore {
     if (!draft || !version || this.readOnly() || this.saving()) {
       return Promise.resolve({ kind: 'failed', message: 'There is nothing to save.' });
     }
-    const sent = toSaved(draft);
-    const sentKey = definitionKey(draft);
+    const sent = toSaved(draft, this.settings());
+    const sentKey = definitionKey(draft, this.settings());
     this.savingState.set(true);
     return new Promise(resolve => {
       const isNew = this.isNew();

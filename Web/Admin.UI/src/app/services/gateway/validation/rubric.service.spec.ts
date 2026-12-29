@@ -123,6 +123,15 @@ describe('RubricService', () => {
     expect(second).toEqual([]);
   });
 
+  it('getVersionOwners returns the owners the versions have', () => {
+    let received: unknown;
+
+    service.getVersionOwners().subscribe(result => received = result);
+    http.expectOne(`${BASE}/$rubric-owners`).flush(envelope(['QA team', 'Radiology']));
+
+    expect(received).toEqual(['QA team', 'Radiology']);
+  });
+
   it('getOwners returns the owners', () => {
     let received: unknown;
 

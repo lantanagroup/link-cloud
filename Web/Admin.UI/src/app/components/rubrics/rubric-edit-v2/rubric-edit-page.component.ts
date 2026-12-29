@@ -403,6 +403,10 @@ export class RubricEditPageComponent implements LeaveConfirmable {
    * so the user types another, and the version goes back to 1.0.0, where every new rubric starts.
    */
   private restartNewRubric(): void {
+    // the popup answered after the user left the page: nothing is left to restart
+    if (this.destroyRef.destroyed) {
+      return;
+    }
     const draft = this.store.draft();
     if (draft) {
       this.store.setDraft({ ...draft, id: '', semver: FIRST_SEMVER });
@@ -508,7 +512,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
     if (!draft || !checks.length || this.store.scoringInvalid()) {
       return;
     }
-    const tested = toSaved({ ...draft, checks });
+    const tested = toSaved({ ...draft, checks }, this.store.settings());
     const { RubricDryRunV2Component } = await import('../rubric-dry-run-v2/rubric-dry-run-v2.component');
     this.dialog.open<unknown, CheckTestData>(RubricDryRunV2Component, {
       data: { definition: { ...draft, checks: tested.checks, scoringPolicy: tested.scoringPolicy } }, width: '1280px', maxWidth: '96vw', height: '92vh',
