@@ -6,7 +6,7 @@ import type {FacilityTaskValues, OnboardingTaskState, ReportingPlan, UserInfoRes
 import {Alert, Button, Chip, Dialog, Icon, PageHeader, Section, Select, Tooltip} from '../../../fields';
 import {useHelp} from '../../../help';
 import {useNotifications} from '../../../notifications/NotificationProvider';
-import {NAVIGATION_OUTCOME, ROUTE_ID} from '../../../routing/constants';
+import {ROUTE_ID} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
 import {ARIA_HAS_POPUP, CHIP_TONE, ICON_NAME, BUTTON_SIZE, BUTTON_VARIANT, ONBOARDING_TASKS_QUERY_KEY, TASK_KEY} from '../../../shared/appConstants';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
@@ -24,8 +24,6 @@ import type {FacilityStatus} from './facilityInfo.constants';
 import {SaveChangesDialog} from './SaveChangesDialog';
 import {ReportingPlanTable} from './ReportingPlanTable';
 import './FacilityInfoScreen.css';
-
-type ExitDestination = typeof ROUTE_ID.DASHBOARD | typeof ROUTE_ID.SERVER;
 
 interface FacilityInfoFormProps {
   user: UserInfoResponse;
@@ -67,10 +65,11 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
     onSaved: (saved: OnboardingTaskState[]) => queryClient.setQueryData(ONBOARDING_TASKS_QUERY_KEY, saved)
   });
   const {kind} = form.autosave.status;
-  useLeaveGuard(form.leave, isUnsaved(kind));
   const [baseline, setBaseline] = useState<FacilityTaskValues | null | undefined>(undefined);
-  const [leaveTarget, setLeaveTarget] = useState<ExitDestination | null>(null);
-  const [discardedTarget, setDiscardedTarget] = useState<ExitDestination | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [answering, setAnswering] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
+  const answer = useRef<((left: boolean) => void) | null>(null);
   useEffect(() => {
     if (baseline === undefined && tasks.data) {
       setBaseline(savedStatus === 'Complete' ? initialValues : null);
@@ -126,8 +125,18 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
     }));
   };
 
-  const goTo = (id: ExitDestination) => void navigate({to: {id}});
-  const requestLeave = (id: ExitDestination) => (editing ? setLeaveTarget(id) : goTo(id));
+  // Every way off the page runs this: the footer, the sidebar, the header and the host.
+  const leave = () => {
+    if (!editing || stuck) {
+      return form.leave();
+    }
+    setAsking(true);
+    return new Promise<boolean>(resolve => {
+      answer.current = resolve;
+    });
+  };
+  useLeaveGuard(leave, isUnsaved(kind), () => answer.current !== null);
+  const goTo = (id: typeof ROUTE_ID.DASHBOARD | typeof ROUTE_ID.SERVER) => void navigate({to: {id}});
 
   useTaskFooter(
     {
@@ -143,8 +152,8 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
       doneLabel: canContinue ? t('facility.saved.complete') : null
     },
     {
-      onPrevious: () => requestLeave(ROUTE_ID.DASHBOARD),
-      onNext: () => requestLeave(ROUTE_ID.SERVER),
+      onPrevious: () => goTo(ROUTE_ID.DASHBOARD),
+      onNext: () => goTo(ROUTE_ID.SERVER),
       onShowIssues: showMe
     }
   );
@@ -162,32 +171,47 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
     restoreBaseline();
     notifySuccess(t('facilityDetails.editing.undone'));
   };
+  const settle = (left: boolean) => {
+    const resolve = answer.current;
+    answer.current = null;
+    resolve?.(left);
+    // Closed a tick later, once the router has re-enabled the buttons, so the dialog can give focus back.
+    window.setTimeout(() => {
+      setAsking(false);
+      setAnswering(false);
+    });
+  };
+  const keepEditing = () => {
+    if (!answering) {
+      settle(false);
+    }
+  };
   const discardAndLeave = () => {
+    setAnswering(true);
     restoreBaseline();
-    setDiscardedTarget(leaveTarget);
-    setLeaveTarget(null);
+    setDiscarding(true);
     notifySuccess(t('facilityDetails.editing.discarded'));
   };
   const saveAndLeave = async () => {
-    const target = leaveTarget;
-    if (!target) {
-      return;
-    }
-    const outcome = await navigate({to: {id: target}});
-    setLeaveTarget(null);
-    if (outcome === NAVIGATION_OUTCOME.COMMITTED) {
+    setAnswering(true);
+    const left = await form.leave();
+    if (left) {
       setBaseline(canContinue ? form.values : null);
       notifySuccess(
         t(canContinue ? 'facilityDetails.editing.saved' : 'facilityDetails.editing.savedIncomplete', {task: t('dashboard.tasks.facility')})
       );
     }
+    settle(left);
   };
+  // Saves the restored value only once it has rendered.
   useEffect(() => {
-    if (discardedTarget && !editing) {
-      setDiscardedTarget(null);
-      goTo(discardedTarget);
+    if (discarding && !editing) {
+      setDiscarding(false);
+      void form.leave().then(settle);
     }
-  }, [discardedTarget, editing]);
+  }, [discarding, editing]);
+  // The screen can close under the question (browser Back); the router must not be left waiting.
+  useEffect(() => () => answer.current?.(false), []);
 
   return (
     <div className="nhsn-link__facility" ref={form.rootRef as React.RefObject<HTMLDivElement>}>
@@ -365,10 +389,10 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
       </main>
 
       <SaveChangesDialog
-        open={leaveTarget !== null}
+        open={asking}
         complete={canContinue}
-        busy={navigating}
-        onKeepEditing={() => setLeaveTarget(null)}
+        busy={answering}
+        onKeepEditing={keepEditing}
         onDiscard={discardAndLeave}
         onSave={() => void saveAndLeave()}
       />

@@ -1,7 +1,8 @@
 import i18n from 'i18next';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {render, screen, waitFor, within} from '@testing-library/react';
+import {act, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type {ReactNode} from 'react';
 import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 import {ApiClientProvider} from '../../../api/ApiClientContext';
 import type {ReportingPlan, UserInfoResponse} from '../../../api/contracts';
@@ -10,9 +11,9 @@ import bundledOnboarding from '../../../localization/bundled/onboarding.json';
 import {HelpProvider} from '../../../help';
 import {TaskFooterHost, TaskFooterProvider} from '../../TaskFooterHost';
 import {NotificationProvider} from '../../../notifications/NotificationProvider';
-import {ROOT_BASE_URL} from '../../../routing/constants';
+import {ROOT_BASE_URL, ROUTE_ID} from '../../../routing/constants';
 import {createMemoryHistory} from '../../../routing/history';
-import {RouterProvider} from '../../../routing/RouterProvider';
+import {RouterProvider, useRouter} from '../../../routing/RouterProvider';
 import {MockApiClient} from '../../../../shell/mocks/MockApiClient';
 import {FacilityInfoScreen} from './FacilityInfoScreen';
 
@@ -44,12 +45,24 @@ const PLAN: ReportingPlan = {
   ]
 };
 
+/** Stands in for the sidebar and header links, which navigate without going through the footer. */
+function OtherExit() {
+  const {navigate} = useRouter();
+  return <button onClick={() => void navigate({to: {id: ROUTE_ID.DASHBOARD}})}>Other exit</button>;
+}
+
+/** As the app does: the screen closes when the route changes. */
+function OnFacilityRoute() {
+  const {route} = useRouter();
+  return route.id === ROUTE_ID.FACILITY ? <FacilityInfoScreen user={USER} /> : <p>Elsewhere</p>;
+}
+
 async function changeTimeZone(name: RegExp) {
   await userEvent.click((await screen.findAllByRole('combobox'))[0]);
   await userEvent.click(await screen.findByRole('option', {name}));
 }
 
-function renderScreen(plan: ReportingPlan, completed = false) {
+function renderScreen(plan: ReportingPlan, completed = false, extra?: ReactNode, history = createMemoryHistory('/onboarding/facility')) {
   const client = new MockApiClient();
   vi.spyOn(client, 'getReportingPlan').mockResolvedValue(plan);
   vi.spyOn(client, 'getOnboardingTasks').mockResolvedValue([{key: 'Facility', status: completed ? 'Complete' : 'Ready'}]);
@@ -68,11 +81,12 @@ function renderScreen(plan: ReportingPlan, completed = false) {
     <QueryClientProvider client={queryClient}>
       <ApiClientProvider client={client}>
         <NotificationProvider>
-          <RouterProvider baseUrl={ROOT_BASE_URL} history={createMemoryHistory('/onboarding/facility')} user={USER}>
+          <RouterProvider baseUrl={ROOT_BASE_URL} history={history} user={USER}>
             <HelpProvider>
               <TaskFooterProvider>
-                <FacilityInfoScreen user={USER} />
+                <OnFacilityRoute />
                 <TaskFooterHost />
+                {extra}
               </TaskFooterProvider>
             </HelpProvider>
           </RouterProvider>
@@ -195,6 +209,37 @@ describe('FacilityInfoScreen', () => {
     await userEvent.click(within(dialog).getByRole('button', {name: 'Keep editing'}));
     await waitFor(() => expect(screen.queryByRole('dialog', {name: 'Save changes to Facility Details?'})).toBeNull());
     expect(screen.getByText('You’re editing a completed task')).toBeTruthy();
+  });
+
+  it('asks on any way out, and keeping on editing gives focus back', async () => {
+    renderScreen(PLAN, true, <OtherExit />);
+    await screen.findByText('Task complete');
+    await changeTimeZone(/America\/Chicago/);
+    const exit = screen.getByRole('button', {name: 'Other exit'});
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await userEvent.click(exit);
+      const dialog = await screen.findByRole('dialog', {name: 'Save changes to Facility Details?'});
+      await userEvent.click(within(dialog).getByRole('button', {name: 'Keep editing'}));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(document.activeElement).toBe(exit);
+    }
+  });
+
+  it('lets browser Back leave from under the question, without stranding the router', async () => {
+    const history = createMemoryHistory('/onboarding');
+    history.push('/onboarding/facility');
+    renderScreen(PLAN, true, <OtherExit />, history);
+    await screen.findByText('Task complete');
+    await changeTimeZone(/America\/Chicago/);
+    await userEvent.click(screen.getByRole('button', {name: 'Other exit'}));
+    await screen.findByRole('dialog', {name: 'Save changes to Facility Details?'});
+
+    act(() => history.go(-1));
+    expect(await screen.findByText('Elsewhere')).toBeTruthy();
+
+    act(() => history.go(1));
+    expect(await screen.findByRole('heading', {name: 'Facility Details', level: 1})).toBeTruthy();
   });
 
   it('saves the edit and leaves, saying it was saved', async () => {

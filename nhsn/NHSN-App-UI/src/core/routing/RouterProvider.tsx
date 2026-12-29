@@ -22,6 +22,8 @@ export interface NavigateIntent {
 
 export interface LeaveGuard {
   leave: () => Promise<boolean>;
+  /** True while `leave` is waiting for the user's answer. */
+  isAsking?: () => boolean;
 }
 
 export interface RouteChange {
@@ -55,10 +57,14 @@ export function useRouter(): RouterContextValue {
 }
 
 /** Registers the screen's leave guard and reports whether it holds unsaved edits. */
-export function useLeaveGuard(leave: () => Promise<boolean>, dirty: boolean) {
+export function useLeaveGuard(leave: () => Promise<boolean>, dirty: boolean, isAsking?: () => boolean) {
   const {registerLeaveGuard, setDirty} = useRouter();
   const stableLeave = useStableCallback(leave);
-  useEffect(() => registerLeaveGuard({leave: stableLeave}), [registerLeaveGuard, stableLeave]);
+  const stableIsAsking = useStableCallback(() => isAsking?.() ?? false);
+  useEffect(
+    () => registerLeaveGuard({leave: stableLeave, isAsking: stableIsAsking}),
+    [registerLeaveGuard, stableLeave, stableIsAsking]
+  );
   useEffect(() => {
     setDirty(dirty);
     return () => setDirty(false);
@@ -131,7 +137,9 @@ export function RouterProvider({baseUrl, history, user, onRouteChange, onDirtyCh
 
   const navigate = useStableCallback(
     async ({to, source = NAVIGATION_SOURCE.USER, replace = false}: NavigateIntent): Promise<NavigationOutcome> => {
-      if (lockRef.current) {
+      // Back and Forward can't be held while a guard waits on the user: the address has already changed.
+      const abandonsQuestion = source === NAVIGATION_SOURCE.POP && leaveGuardRef.current?.isAsking?.() === true;
+      if (lockRef.current && !abandonsQuestion) {
         return NAVIGATION_OUTCOME.BLOCKED;
       }
       const owned = typeof to !== 'string' || ownPath(to, baseUrl) !== undefined;
