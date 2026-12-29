@@ -159,7 +159,7 @@ describe('HslocStep', () => {
     expect(screen.getByText('No mappings yet. Select Add Mapping to start.')).toBeTruthy();
 
     await user.click(screen.getByRole('button', {name: 'Next: Map Encounter Codes'}));
-    expect(await screen.findByText('Add at least one mapping to continue to Map Encounter Codes.')).toBeTruthy();
+    expect(await screen.findByText('Add at least one mapping to complete this task.')).toBeTruthy();
     expect(stub.navigate).not.toHaveBeenCalled();
   });
 
@@ -169,7 +169,7 @@ describe('HslocStep', () => {
 
     await user.click(screen.getByRole('button', {name: 'Next: Map Encounter Codes'}));
 
-    expect(await screen.findByText('Add at least one mapping to continue to Map Encounter Codes.')).toBeTruthy();
+    expect(await screen.findByText('Add at least one mapping to complete this task.')).toBeTruthy();
     expect(stub.navigate).not.toHaveBeenCalled();
   });
 

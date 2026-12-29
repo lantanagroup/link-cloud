@@ -43,7 +43,8 @@
       "D11": "This setting determines the frequency in which NHSNLink will attempt to get the latest census results."
     },
     "HSLOC": {
-      "A1": "HSLOC Location Code Mappings - (Maps each of your facility's location codes to its standard HSLOC (Healthcare Service Location) code.)",
+      "A1": "Map Location Codes (HSLOC)",
+      "A2": "NHSN requires facilities map each patient care area in their facility to a CDC location code defined by NHSN (i.e., HSLOC) in order to report surveillance data collected from these areas. Information about CDC location mapping can be found in _hslocCodes tab. To support this, your IT department can gather your location codes as they appear in FHIR to HSLOC.",
       "A3": "Your (local) Code",
       "B3": "Location.identifier system",
       "C3": "Location.identifier value",
@@ -57,16 +58,18 @@
       "C1": "CDC_label"
     },
     "encounter_mappings": {
-      "A1": "Encounter Type Code Mappings - (Maps your local Encounter.type codes to their standard reference code system and code.)",
+      "A1": "Map Encounter Codes",
+      "A2": "The NHSN FHIR dQMs conform to the FHIR US Core implementation guide. This guide is a set of rules and best practices that help healthcare providers share patient information across the United States. In this rule set, all patient FHIR Encounters must have an Encounter Type (e.g., hospital admission, emergency department patient visit, admission to observation) that maps to Patient Encounter Procedure SNOMED or CPT codes. Below is a form to associate your local Encounter.type codes to their corresponding SNOMED or CPT codes.",
       "A3": "Encounter.type Code System",
       "B3": "Local Encounter.type Code",
       "C3": "Reference Code System",
       "D3": "Reference Code"
     },
     "facility_identity": {
-      "A1": "Facility Identity",
-      "A2": "A. Resolution Method - (The method used to resolve which FHIR Location resources belong to the reporting facility.)",
-      "A3": "Facility Identity — Resolution Method"
+      "A1": "Confirm Facility’s Identity",
+      "A2": "If your healthcare organization has more than one facility, FHIR data can be shared across the health system. NHSN needs to determine which facility in the healthcare organization each patient or encounter belongs to. To address this, use the worksheet or tool below so that you are reporting for a single facility (your NHSN OrgID).",
+      "A3": "A. Resolution Method - (The method used to resolve which FHIR Location resources belong to the reporting facility.)",
+      "A4": "Facility Identity — Resolution Method"
     }
   }
 }
