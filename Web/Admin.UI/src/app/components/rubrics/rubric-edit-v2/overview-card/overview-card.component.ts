@@ -18,8 +18,6 @@ import { hasRollup, isNumericScoring, rollups, scoringTypes, withScoringType } f
 
 /** The service's limits, used when its settings could not be read. */
 const MAX_TAG = 128;
-const DEFAULT_TITLE_MAX = 256;
-const DEFAULT_OWNER_MAX = 128;
 const DEFAULT_MAX_ENTRIES = 50;
 
 type ContextList = 'fhirResources' | 'workflowTags';
@@ -51,8 +49,9 @@ export class OverviewCardComponent {
 
   protected readonly text = RUBRIC_V2_TEXT.overview;
   /** The service's limits on the title and owner; the service refuses longer ones. */
-  protected readonly titleMax = computed(() => this.settings()?.titleMaxLength ?? DEFAULT_TITLE_MAX);
-  protected readonly ownerMax = computed(() => this.settings()?.ownerMaxLength ?? DEFAULT_OWNER_MAX);
+  /** The service's limits, from its settings; without them the box takes any length and the service judges it on save. */
+  protected readonly titleMax = computed(() => this.settings()?.titleMaxLength ?? null);
+  protected readonly ownerMax = computed(() => this.settings()?.ownerMaxLength ?? null);
   protected readonly maxTag = MAX_TAG;
   /** Why the typed tag was not added; cleared as soon as the user types again. */
   protected readonly tagError = signal<string | null>(null);

@@ -13,6 +13,13 @@
 }
 .message-actions { display: flex; gap: 8px; }
 
+// The settings could not be read: the version shows read-only until Try again reads them.
+.settings-alert {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; padding: 12px 16px;
+  background: t.$warning-soft; border: 1px solid t.$warning-ink; border-radius: t.$radius-lg; color: t.$warning-ink;
+  p { margin: 0; font-weight: 600; }
+}
+
 .btn {
   display: inline-flex; align-items: center; height: 38px; padding: 0 14px; font: 600 15px t.$font; border-radius: t.$radius;
   border: 1px solid t.$line-strong; background: t.$panel; color: t.$ink; text-decoration: none; cursor: pointer;

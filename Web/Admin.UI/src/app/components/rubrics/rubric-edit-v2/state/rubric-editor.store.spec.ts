@@ -105,12 +105,46 @@ describe('RubricEditorStore', () => {
     expect(store.loading()).toBeFalse();
   }));
 
-  it('still loads when the settings cannot be read', fakeAsync(() => {
-    spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
+  it('shows a draft read-only while the settings cannot be read, and editable once Try again reads them', fakeAsync(() => {
+    const real = api.getSettings.bind(api);
+    const settings = spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
     store.load('piqi.patient', '1.2.0');
     tick(300);
     expect(store.version()).not.toBeNull();
     expect(store.settings()).toBeNull();
+    expect(store.settingsFailed()).toBeTrue();
+    expect(store.readOnly()).withContext('no editing against guessed rules').toBeTrue();
+    expect(store.canPublish()).toBeFalse();
+    expect(store.dirty()).toBeFalse();
+    const before = store.draft();
+    store.setDraft({ ...before!, title: 'Changed' });
+    expect(store.draft()).toBe(before);
+
+    settings.and.callFake(real);
+    store.retrySettings();
+    expect(store.settingsFailed()).toBeFalse();
+    tick(300);
+    expect(store.settings()).not.toBeNull();
+    expect(store.readOnly()).toBeFalse();
+    expect(store.dirty()).withContext('reading the settings changes nothing').toBeFalse();
+  }));
+
+  it('keeps a new rubric unsaved and read-only until the settings are read', fakeAsync(() => {
+    store.load('piqi.patient', '1.2.0');
+    tick(300);
+    const copy = { ...store.draft()!, id: 'piqi.new', semver: '1.0.0' };
+    const real = api.getSettings.bind(api);
+    const settings = spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
+    store.loadNew(copy);
+    tick(300);
+    expect(store.settingsFailed()).toBeTrue();
+    expect(store.readOnly()).toBeTrue();
+    expect(store.dirty()).withContext('leaving still warns: the copy is not saved').toBeTrue();
+    settings.and.callFake(real);
+    store.retrySettings();
+    tick(300);
+    expect(store.readOnly()).toBeFalse();
+    expect(store.dirty()).toBeTrue();
   }));
 
   it('drops the answer of an older load when a newer one starts', fakeAsync(() => {
@@ -253,6 +287,9 @@ describe('RubricEditorStore', () => {
     expect(outcome).toEqual({ kind: 'saved', semver: '1.0.0' });
 
     store.loadNew({ ...copy, id: 'piqi.patient', semver: '1.2.0' });
+    store.save().then(result => outcome = result);
+    tick(300);
+    expect(outcome).withContext('nothing is saved before the settings are read').toEqual({ kind: 'failed', message: 'There is nothing to save.' });
     store.save().then(result => outcome = result);
     tick(300);
     expect(outcome).toEqual({ kind: 'conflict' });

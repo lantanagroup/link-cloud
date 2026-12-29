@@ -59,6 +59,29 @@ describe('RubricEditPageComponent', () => {
     expect(buttons()).not.toContain('+ New version');
   }));
 
+  it('shows a draft read-only with Try again while the settings cannot be read, and editable after', fakeAsync(() => {
+    const api = TestBed.inject(FakeRubricEditorApi);
+    const real = api.getSettings.bind(api);
+    const settings = spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
+    create();
+    tick(300);
+    fixture.detectChanges();
+    const alert = () => (fixture.nativeElement as HTMLElement).querySelector('.settings-alert');
+    const title = () => (fixture.nativeElement as HTMLElement).querySelector('#ov-title') as HTMLTextAreaElement;
+    expect(alert()?.textContent).toContain("Couldn't load the rubric settings");
+    expect(title().disabled).toBeTrue();
+    const publish = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
+      .find(b => b.textContent?.trim() === 'Publish version') as HTMLButtonElement;
+    expect(publish.disabled).toBeTrue();
+
+    settings.and.callFake(real);
+    (alert()!.querySelector('button') as HTMLButtonElement).click();
+    tick(300);
+    fixture.detectChanges();
+    expect(alert()).toBeNull();
+    expect(title().disabled).toBeFalse();
+  }));
+
   it('shows a published version locked, with + New version and no Save', fakeAsync(() => {
     create();
     open('piqi.patient', '1.1.0');

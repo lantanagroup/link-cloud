@@ -11,7 +11,7 @@
       </header>
     } @else {
       <header class="head">
-        <nav aria-label="Breadcrumb">
+        <nav [attr.aria-label]="text.breadcrumb">
           <p class="crumb">
             <a routerLink="/rubrics-v2">&larr; {{ text.allRubrics }}</a><span aria-hidden="true">›</span>
             <a [routerLink]="['/rubrics-v2', rubricId(), 'versions', semver()]">{{ title() }} · {{ text.version(semver()) }}</a><span aria-hidden="true">›</span>
@@ -43,7 +43,7 @@
           <button type="button" class="btn ghost" [disabled]="running()" (click)="useSample(false)">{{ text.useSample }}</button>
           <button type="button" class="btn ghost" [disabled]="running()" (click)="useSample(true)">{{ text.useBadSample }}</button>
           <span class="grow"></span>
-          <span class="mute">{{ sampleInfo() ? sampleInfo() + ' · ' : '' }}{{ sampleSize() }} KB</span>
+          <span class="mute">{{ sampleInfo() ? sampleInfo() + ' · ' : '' }}{{ text.kilobytes(sampleSize()) }}</span>
         </div>
         <textarea class="input" spellcheck="false" [attr.aria-label]="text.sampleLabel" [readOnly]="running()"
                   [attr.aria-invalid]="!!sampleError()" aria-describedby="rdr-sample-err"

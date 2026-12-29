@@ -7,7 +7,7 @@
     <span class="spacer"></span>
     @if (checks().length) {
       <div class="bulk">
-        <app-search-popover [query]="query()" (queryChange)="query.set($event)" [matchCount]="visibleChecks().length" noun="check"
+        <app-search-popover [query]="query()" (queryChange)="query.set($event)" [matchCount]="visibleChecks().length" [noun]="text.searchNoun"
           [label]="text.search" [placeholder]="text.searchPlaceholder" [hint]="text.searchHint"></app-search-popover>
         <button type="button" class="link" (click)="anyOpen() ? collapseAll() : expandAll()">{{ anyOpen() ? text.collapseAll : text.expandAll }}</button>
         <span class="vsep" aria-hidden="true"></span>

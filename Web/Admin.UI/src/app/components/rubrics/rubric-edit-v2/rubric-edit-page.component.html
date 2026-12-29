@@ -6,7 +6,7 @@
       [menuSections]="store.menuSections()"
       [dirty]="store.dirty()"
       [canPublish]="store.canPublish()"
-      [busy]="store.busy()"
+      [busy]="store.busy() || !store.settings()"
       (action)="onAction($event)"
       (saveDraft)="saveDraft()"
       (publish)="publish()"
@@ -14,6 +14,12 @@
 
     <div class="container page-grid">
       <div class="main">
+        @if (store.settingsFailed()) {
+          <div class="settings-alert" role="alert">
+            <p>{{ text.settingsFailed }}</p>
+            <button type="button" class="btn" (click)="store.retrySettings()">{{ text.tryAgain }}</button>
+          </div>
+        }
         @if (showIssues()) {
           <rb-issues-card id="rv2-issues" [issues]="store.issues()" [checks]="store.checks()"
             (goTo)="goToIssue($event)" (hide)="closeIssues()" />

@@ -355,10 +355,11 @@ describe('rubric draft', () => {
     });
 
     it('checks the id', () => {
-      expect(fields(definition({ id: 'ab' }))).toEqual(['|id']);
+      const limits = { idMinLength: 3, idMaxLength: 128 } as IRubricSettings;
+      expect(fields(definition({ id: 'ab' }), limits)).toEqual(['|id']);
       expect(fields(definition({ id: 'Has Spaces' }))).toEqual(['|id']);
       expect(fields(definition({ id: 'trailing.' }))).toEqual(['|id']);
-      expect(fields(definition({ id: 'a'.repeat(129) }))).toEqual(['|id']);
+      expect(fields(definition({ id: 'a'.repeat(129) }), limits)).toEqual(['|id']);
       expect(fields(definition({ id: 'bundle-all-dimensions-v1' }))).toEqual([]);
     });
 
@@ -371,8 +372,12 @@ describe('rubric draft', () => {
       expect(fields(definition({ semver: '01.0.0' }))).withContext('the service would strip the zero').toEqual(['|semver']);
     });
 
-    it('checks the lengths of the title and the owner', () => {
-      expect(fields(definition({ title: 't'.repeat(257), owner: 'o'.repeat(129) }))).toEqual(['|title', '|owner']);
+    it('checks the lengths of the title and the owner against the service\'s limits', () => {
+      const limits = { titleMaxLength: 600, ownerMaxLength: 128 } as IRubricSettings;
+      const long = definition({ title: 't'.repeat(601), owner: 'o'.repeat(129) });
+      expect(fields(long, limits)).toEqual(['|title', '|owner']);
+      expect(fields(definition({ title: 't'.repeat(600), owner: 'o'.repeat(128) }), limits)).toEqual([]);
+      expect(fields(long)).withContext('without settings the service judges the lengths on save').toEqual([]);
     });
 
     it('needs a dimension, a scoring policy, and a roll-up where the policy has one', () => {
@@ -460,12 +465,12 @@ describe('rubric draft', () => {
         expect(messages(definition({ id: 'Has-Caps' }))).toEqual(['Only lowercase letters, numbers, dots and hyphens']);
         expect(messages(definition({ id: 'sampl-' }))).toEqual(["Can't start or end with a dot or hyphen"]);
         expect(messages(definition({ id: 'two--hyphens' }))).toEqual(['Use one dot or hyphen between words']);
-        expect(messages(definition({ id: 'ab' }))).toEqual(['Must be 3 to 128 characters']);
       });
 
       it('takes the id length limits from the service', () => {
         expect(messages(definition({ id: 'abc' }), settings)).toEqual(['Must be 4 to 10 characters']);
         expect(messages(definition({ id: 'abcd' }), settings)).toEqual([]);
+        expect(messages(definition({ id: 'ab' }))).withContext('without settings the service judges the length').toEqual([]);
       });
 
       it('holds a check id to the rubric id\'s rules', () => {
@@ -474,11 +479,23 @@ describe('rubric draft', () => {
         expect(checkId('Name_Present')).toEqual(['Only lowercase letters, numbers, dots and hyphens']);
         expect(checkId('-name')).toEqual(["Can't start or end with a dot or hyphen"]);
         expect(checkId('name..present')).toEqual(['Use one dot or hyphen between words']);
-        expect(checkId('ab')).toEqual(['Must be 3 to 128 characters']);
-        expect(checkId('a'.repeat(129))).toEqual(['Must be 3 to 128 characters']);
         expect(checkId('name-present')).toEqual([]);
         expect(checkId('name.v2')).toEqual([]);
         expect(checkId('abc', settings)).withContext('the service\'s id limits apply too').toEqual(['Must be 4 to 10 characters']);
+        expect(checkId('a'.repeat(11), settings)).toEqual(['Must be 4 to 10 characters']);
+      });
+
+      it('holds a condition id to the rubric id\'s rules', () => {
+        const conditionIds = (ids: string[], given?: IRubricSettings) => messages(definition({ checks: [check({ id: 'combo',
+          type: 'VALUESET', dimension: 'TERMINOLOGY',
+          parameters: { checks: ids.map(id => ({ id, type: 'FHIRPATH' as const, parameters: { expression: 'true' } })) } })] }), given);
+        expect(conditionIds([''])).toEqual(['Condition 1: id is required']);
+        expect(conditionIds(['Has Text'])).toEqual(['Condition 1 (Has Text): Only lowercase letters, numbers, dots and hyphens']);
+        expect(conditionIds(['has-text-'])).toEqual(["Condition 1 (has-text-): Can't start or end with a dot or hyphen"]);
+        expect(conditionIds(['has..text'])).toEqual(['Condition 1 (has..text): Use one dot or hyphen between words']);
+        expect(conditionIds(['abc'], settings)).toEqual(['Condition 1 (abc): Must be 4 to 10 characters']);
+        expect(conditionIds(['has-text', 'has-text'])).toEqual(['Condition 2 (has-text): id is already used in this group']);
+        expect(conditionIds(['has-text', 'has.code'])).toEqual([]);
       });
 
       it('names the first check that already uses an id', () => {

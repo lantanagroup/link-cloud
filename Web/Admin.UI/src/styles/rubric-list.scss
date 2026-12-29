@@ -101,6 +101,12 @@ $shadow-lg: 0 8px 24px rgba(40, 42, 60, .12);
 
 .rubric-list__card { background: $panel; border: 1px solid $line; border-radius: 14px; box-shadow: $shadow-md; }
 .rubric-list__alert { padding: 16px 20px; margin-bottom: 14px; border-left: 4px solid #e3204f; p { margin: 0 0 10px; } }
+// The settings could not be read: the same notice as the editor's (warning colours of rubric-v2-shared/_tokens.scss).
+.rubric-list__settings-alert {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; padding: 12px 16px;
+  background: #fff1ea; border: 1px solid #b4521c; border-radius: 14px; color: #b4521c;
+  p { margin: 0; font-weight: 600; }
+}
 
 .rubric-list__table-card { border-radius: 16px; }
 .rubric-list__scroll { overflow-x: auto; border-radius: 16px 16px 0 0; }

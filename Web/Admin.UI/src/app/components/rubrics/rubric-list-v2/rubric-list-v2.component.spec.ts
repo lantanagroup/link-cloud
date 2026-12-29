@@ -1,6 +1,13 @@
+import { TestBed } from '@angular/core/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+
+import { IRubricSearchPage, IRubricSettings } from '../../../interfaces/validation/rubric.interface';
+import { RubricService } from '../../../services/gateway/validation/rubric.service';
 import {
   defaultColumns, fixedColumns, LIST_STATE_KEY, ListState, listColumns, loadFonts, NO_OWNER, readListState, rubricKpis, saveListState,
-  searchRequest, shownColumnsFrom
+  RubricListV2Component, searchRequest, shownColumnsFrom
 } from './rubric-list-v2.component';
 
 describe('rubric list v2', () => {
@@ -83,5 +90,44 @@ describe('rubric list v2', () => {
     loadFonts(doc, 'https://fonts.example/css');
     loadFonts(doc, 'https://fonts.example/css');
     expect(doc.head.querySelectorAll('link[rel="stylesheet"]').length).toBe(1);
+  });
+
+  describe('when the settings cannot be read', () => {
+    const page: IRubricSearchPage = { content: [], page: 0, size: 10, totalElements: 0, totalPages: 0, statusCounts: {} } as IRubricSearchPage;
+    const settings = { rubricListColumns: [
+      { name: 'rubricId', label: 'Rubric', isFilterable: false, isSortable: true, isOptional: false, isDefaultSelected: true },
+      { name: 'status', label: 'Status', isFilterable: true, isSortable: false, isOptional: true, isDefaultSelected: true },
+      { name: 'actions', label: 'Actions', isFilterable: false, isSortable: false, isOptional: false, isDefaultSelected: true }
+    ] } as IRubricSettings;
+    let service: jasmine.SpyObj<RubricService>;
+
+    beforeEach(() => {
+      sessionStorage.removeItem(LIST_STATE_KEY);
+      service = jasmine.createSpyObj<RubricService>('RubricService', ['getSettings', 'getVersionOwners', 'searchRubrics']);
+      service.getSettings.and.returnValue(of(null));
+      service.getVersionOwners.and.returnValue(of([]));
+      service.searchRubrics.and.returnValue(of(page));
+      TestBed.configureTestingModule({
+        imports: [RubricListV2Component],
+        providers: [provideRouter([]), provideNoopAnimations(), { provide: RubricService, useValue: service }]
+      });
+    });
+    afterEach(() => sessionStorage.removeItem(LIST_STATE_KEY));
+
+    it('says so, as the editor does, and shows the columns once Try again reads them', () => {
+      const fixture = TestBed.createComponent(RubricListV2Component);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const alert = () => el.querySelector('.rubric-list__settings-alert');
+      expect(alert()?.getAttribute('role')).toBe('alert');
+      expect(alert()?.textContent).toContain("Couldn't load the rubric settings");
+      expect(el.querySelector('table')).withContext('the rubrics are still listed').not.toBeNull();
+
+      service.getSettings.and.returnValue(of(settings));
+      (alert()!.querySelector('button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(alert()).toBeNull();
+      expect(Array.from(el.querySelectorAll('table thead th')).map(th => th.textContent?.trim())).toContain('Status');
+    });
   });
 });

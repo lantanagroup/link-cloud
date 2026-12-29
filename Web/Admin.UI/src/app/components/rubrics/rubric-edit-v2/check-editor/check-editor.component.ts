@@ -84,6 +84,8 @@ export class CheckEditorComponent {
 
   protected readonly enabled = computed(() => this.check().enabled !== false);
   protected readonly maxDepth = computed(() => this.settings()?.maxCombinatorDepth || DEFAULT_MAX_DEPTH);
+  /** The service's id limit, for the check and its conditions; none when its settings could not be read. */
+  protected readonly idMaxLength = computed(() => this.settings()?.idMaxLength ?? null);
   protected readonly maxConditions = computed(() => this.settings()?.maxCombinatorChecks || 20);
   protected readonly maxProfiles = computed(() => this.settings()?.maxProfiles || 20);
   protected readonly matchModes = computed(() => matchModes(this.settings()));

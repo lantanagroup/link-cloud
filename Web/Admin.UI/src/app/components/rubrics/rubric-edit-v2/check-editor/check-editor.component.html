@@ -2,7 +2,7 @@
   <div class="grid three">
     <div class="field">
       <label [for]="uid() + '-id'">{{ text.checkId }} <span class="req" aria-hidden="true">*</span></label>
-      <input appFullTextTitle class="control" type="text" [id]="uid() + '-id'" [value]="check().id" maxlength="128" [placeholder]="readOnly() ? '' : text.checkIdPlaceholder"
+      <input appFullTextTitle class="control" type="text" [id]="uid() + '-id'" [value]="check().id" [attr.maxlength]="idMaxLength()" [placeholder]="readOnly() ? '' : text.checkIdPlaceholder"
              [disabled]="readOnly()" [attr.aria-invalid]="idProblems().length > 0" (input)="idEdited.set(true); set({ id: $any($event.target).value })">
       <div class="hint">{{ text.checkIdHint }}</div>
       @for (problem of idProblems(); track problem.message) { <p class="err">{{ problem.message }}</p> }
@@ -60,7 +60,7 @@
     </div>
   </div>
 
-  <rb-check-parameters [type]="check().type" [parameters]="check().parameters" [readOnly]="readOnly()" [customEditable]="customEditable()" [issues]="shown()"
+  <rb-check-parameters [type]="check().type" [parameters]="check().parameters" [readOnly]="readOnly()" [customEditable]="customEditable()" [issues]="shown()" [problems]="problems()" [idMaxLength]="idMaxLength()"
                        [maxDepth]="maxDepth()" [maxConditions]="maxConditions()" [maxProfiles]="maxProfiles()" [matchModes]="matchModes()" [ownerId]="check().id"
                        [typeOptions]="conditionTypeOptions()" [uid]="uid()" (parametersChange)="setParameters($event)" />
 

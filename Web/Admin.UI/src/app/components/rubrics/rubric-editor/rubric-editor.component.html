@@ -114,7 +114,7 @@
               <div class="rubric-editor-field rubric-editor-field--wide">
                 <label for="rubricIdField">Rubric id</label>
                 <input id="rubricIdField" type="text" class="rubric-mono" [(ngModel)]="definition.id"
-                  (ngModelChange)="onChanged()" [disabled]="!idEditable" maxlength="128" autocomplete="off"
+                  (ngModelChange)="onChanged()" [disabled]="!idEditable" [maxlength]="idMaxLength" autocomplete="off"
                   spellcheck="false" [attr.aria-invalid]="errors('id').length > 0"
                   aria-describedby="rubricIdHelp rubricIdError">
                 <span id="rubricIdHelp" class="rubric-editor-help">
@@ -148,7 +148,7 @@
               <div class="rubric-editor-field rubric-editor-field--wide">
                 <label for="rubricTitleField">Title</label>
                 <input id="rubricTitleField" type="text" [(ngModel)]="definition.title" (ngModelChange)="onChanged()"
-                  maxlength="256" autocomplete="off" [attr.aria-invalid]="errors('title').length > 0"
+                  [maxlength]="titleMax" autocomplete="off" [attr.aria-invalid]="errors('title').length > 0"
                   aria-describedby="rubricTitleError">
                 <span id="rubricTitleError" class="rubric-editor-error">
                   @for (error of errors('title'); track $index) { {{ error.message }} }
@@ -158,7 +158,7 @@
               <div class="rubric-editor-field">
                 <label for="rubricOwnerField">Owner</label>
                 <input id="rubricOwnerField" type="text" [(ngModel)]="definition.owner" (ngModelChange)="onChanged()"
-                  maxlength="128" autocomplete="off" [attr.aria-invalid]="errors('owner').length > 0"
+                  [maxlength]="ownerMax" autocomplete="off" [attr.aria-invalid]="errors('owner').length > 0"
                   aria-describedby="rubricOwnerError">
                 <span id="rubricOwnerError" class="rubric-editor-error">
                   @for (error of errors('owner'); track $index) { {{ error.message }} }

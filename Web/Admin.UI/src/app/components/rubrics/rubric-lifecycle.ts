@@ -6,6 +6,7 @@ import {
 } from '../../interfaces/validation/rubric.interface';
 import { pipelineUse } from './rubric-display';
 import { compareVersions } from './rubric-draft';
+import { RUBRIC_V2_TEXT } from './rubric-v2-shared/rubric-v2-text.constants';
 
 // What publishing, retiring and deleting a version do, worked out before the person confirms, so the
 // confirmation can say it. The service decides in the end; this is what it will decide, as far as the
@@ -25,10 +26,12 @@ export function actionsFor(status: RubricVersionStatus | null | undefined): Rubr
   }
 }
 
+const PLAN = RUBRIC_V2_TEXT.plan;
+
 export const ACTION_NAMES: Record<RubricAction, string> = {
-  publish: 'Publish',
-  retire: 'Retire',
-  delete: 'Delete'
+  publish: PLAN.publish,
+  retire: PLAN.retire,
+  delete: PLAN.delete
 };
 
 /** The version as the plan needs it: either a row of the rubric's versions or the version page's own. */
@@ -91,7 +94,7 @@ export function planAction(
 
   const plan: RubricActionPlan = {
     action,
-    heading: `${ACTION_NAMES[action]} version ${version.semver}?`,
+    heading: PLAN.heading(ACTION_NAMES[action], version.semver),
     confirmLabel: ACTION_NAMES[action],
     consequences: [],
     warnings: [],
@@ -105,34 +108,30 @@ export function planAction(
   switch (action) {
     case 'publish': {
       if (version.status !== 'DRAFT') {
-        plan.blocked = 'Only a draft can be published.';
+        plan.blocked = PLAN.onlyDraftPublish;
         return plan;
       }
-      plan.consequences.push(`${version.semver} becomes the active version of this rubric: the one validation uses.`);
+      plan.consequences.push(PLAN.becomesActive(version.semver));
       if (active) {
-        plan.consequences.push(`${active} stays published but is no longer used.`);
+        plan.consequences.push(PLAN.staysPublished(active));
       }
-      plan.consequences.push('A published version can never be edited. To change it later, create a new version from it.');
+      plan.consequences.push(PLAN.neverEdited);
       if (use === 'decides') {
-        plan.warnings.push('The reporting pipeline validates patient data against this rubric. '
-          + 'Once published, this version decides whether that data passes.');
+        plan.warnings.push(PLAN.publishDecides);
       } else if (use === 'compared') {
-        plan.warnings.push('The reporting pipeline runs this rubric beside the validator that decides. '
-          + 'Once published, this version is the one compared.');
+        plan.warnings.push(PLAN.publishCompared);
       }
       if (enabledCheckCount === 0) {
-        plan.warnings.push('None of its checks is enabled, so it will find nothing.');
+        plan.warnings.push(PLAN.noneEnabled);
       }
       if (!version.dryRunCompletedAt) {
         if (settings?.dryRunRequiredForPublish) {
-          plan.blocked = 'This environment requires a dry run before publishing, and this draft has not had one '
-            + 'since it was last saved.';
+          plan.blocked = PLAN.dryRunRequired;
           plan.needsDryRun = true;
         } else if (settings) {
-          plan.warnings.push('This draft has not been dry-run since it was last saved. It can still be published.');
+          plan.warnings.push(PLAN.notDryRun);
         } else {
-          plan.warnings.push('This draft has not been dry-run since it was last saved. '
-            + 'If this environment requires a dry run, publishing will be refused.');
+          plan.warnings.push(PLAN.notDryRunMaybe);
         }
       }
       return plan;
@@ -140,54 +139,52 @@ export function planAction(
 
     case 'retire': {
       if (version.status !== 'PUBLISHED') {
-        plan.blocked = version.status === 'DRAFT' ? 'Only a published version can be retired. Delete the draft instead.' : 'This version is already retired.';
+        plan.blocked = version.status === 'DRAFT' ? PLAN.draftNotRetired : PLAN.alreadyRetired;
         return plan;
       }
       const next = activeAfterRetiring(rubric, version.semver);
       const noneLeft = !!rubric && !next;
       // The service refuses this one: the pipeline would have no version to validate against.
       if (use === 'decides' && noneLeft) {
-        plan.blocked = 'The reporting pipeline validates patient data against this rubric, and this is its only '
-          + 'published version. Publish another version before retiring this one.';
+        plan.blocked = PLAN.lastForPipeline;
         return plan;
       }
       if (!rubric) {
-        plan.consequences.push('Validation stops using this version.');
+        plan.consequences.push(PLAN.stopsUsing);
       } else if (version.semver !== active) {
         plan.consequences.push(active
-          ? `${active} stays the active version.`
-          : 'Validation stops using this version.');
+          ? PLAN.staysActive(active)
+          : PLAN.stopsUsing);
       } else if (next) {
-        plan.consequences.push(`${next} becomes the active version again.`);
+        plan.consequences.push(PLAN.activeAgain(next));
       } else {
-        plan.consequences.push('No published version will remain, so validation against this rubric has nothing to run.');
+        plan.consequences.push(PLAN.noneLeft);
       }
-      plan.consequences.push('A retired version cannot be published again. To bring it back, create a new version from it.');
+      plan.consequences.push(PLAN.retiredFinal);
       if (use === 'decides' && !rubric) {
         // With the rubric unread the page cannot tell whether a version would remain; the service can.
-        plan.warnings.push('The reporting pipeline validates patient data against this rubric. '
-          + 'If this is its only published version, retiring it will be refused.');
+        plan.warnings.push(PLAN.retireDecides);
       } else if (use === 'compared' && (noneLeft || !rubric)) {
         // Nothing stops this one: the comparison stops, but the validator that decides carries on.
         plan.warnings.push(noneLeft
-          ? 'The reporting pipeline compares this rubric with the validator that decides. With no published version, that comparison has nothing to run.'
-          : 'The reporting pipeline compares this rubric with the validator that decides. If no other version is published, that comparison has nothing to run.');
+          ? PLAN.retireComparedNone
+          : PLAN.retireComparedMaybe);
         plan.typeToConfirm = rubricId;
       }
       return plan;
     }
 
     case 'delete': {
-      plan.heading = `Delete draft ${version.semver}?`;
+      plan.heading = PLAN.deleteHeading(version.semver);
       if (version.status !== 'DRAFT') {
-        plan.blocked = 'Only a draft can be deleted. A published version is retired.';
+        plan.blocked = PLAN.onlyDraftDelete;
         return plan;
       }
-      plan.consequences.push('The draft and its checks are removed. This cannot be undone.');
+      plan.consequences.push(PLAN.deleteFinal);
       if (rubric && (rubric.versions ?? []).length <= 1) {
-        plan.consequences.push('It is the rubric\'s only version, so the rubric is removed with it, history included.');
+        plan.consequences.push(PLAN.deleteLast);
       } else {
-        plan.consequences.push('Its version number can be used again, and the deletion is recorded in the rubric\'s history.');
+        plan.consequences.push(PLAN.deleteReuse);
       }
       return plan;
     }

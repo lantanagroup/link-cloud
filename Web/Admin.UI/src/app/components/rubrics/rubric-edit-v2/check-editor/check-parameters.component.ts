@@ -29,6 +29,12 @@ export class CheckParametersComponent {
   readonly customEditable = input(false);
   /** Every problem with the check; this level shows the ones under `fieldPrefix`. */
   readonly issues = input<RubricIssue[]>([]);
+  /** Every problem, shown yet or not: a condition id's are shown as soon as it is typed in, as the check id's are. */
+  readonly problems = input<RubricIssue[]>([]);
+  /** The service's id limit, from its settings; none when they could not be read. */
+  readonly idMaxLength = input<number | null>(null);
+  /** The conditions whose id has been typed in. */
+  private readonly idsEdited = signal<ReadonlySet<number>>(new Set());
   /** Where this level's fields sit in the check: '' at the top, `parameters.checks[0].` for a condition. */
   readonly fieldPrefix = input('');
   readonly depth = input(1);
@@ -85,12 +91,17 @@ export class CheckParametersComponent {
   }
 
   protected conditionIssues(index: number): RubricIssue[] {
-    return this.issuesAt(`${this.childPrefix(index)}id`);
+    return this.issuesAt(`${this.childPrefix(index)}id`, this.idsEdited().has(index) ? this.problems() : this.issues());
   }
 
   /** The issues all belong to one check, so only the field is compared. */
-  private issuesAt(field: string): RubricIssue[] {
-    return this.issues().filter(issue => issue.field === field);
+  private issuesAt(field: string, issues = this.issues()): RubricIssue[] {
+    return issues.filter(issue => issue.field === field);
+  }
+
+  protected setConditionId(index: number, id: string): void {
+    this.idsEdited.update(edited => new Set(edited).add(index));
+    this.updateCondition(index, { id });
   }
 
   protected set(name: keyof IRubricCheckParameters, value: unknown): void {
@@ -123,6 +134,8 @@ export class CheckParametersComponent {
   }
 
   protected removeCondition(index: number): void {
+    // the conditions after it move up one place, and their edited marks with them
+    this.idsEdited.update(edited => new Set([...edited].filter(at => at !== index).map(at => at > index ? at - 1 : at)));
     this.set('checks', this.conditions().filter((_, at) => at !== index));
   }
 

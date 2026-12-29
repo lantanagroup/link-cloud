@@ -106,12 +106,9 @@ export function weightProblem(weight: number | undefined): string | null {
   return weight === undefined || (Number.isInteger(weight) && weight >= 1 && weight <= 100) ? null : RUBRIC_V2_TEXT.checks.weightRange;
 }
 
-/** How a problem about an id used by another check starts. */
-export const DUPLICATE_ID_TEXT = 'Another check already has the id';
-
 /** The problem is that another check already has this id. */
 export function isDuplicateId(problem: RubricIssue): boolean {
-  return problem.message.startsWith(DUPLICATE_ID_TEXT);
+  return problem.message.startsWith(RUBRIC_V2_TEXT.checks.duplicateIdStart);
 }
 
 /**
@@ -125,7 +122,7 @@ export function checkProblems(draft: IRubricCheck, index: number, definition: IR
   const problems = issuesForCheck(findIssues({ ...definition, checks }, settings, issueOptions(settings)), index).filter(issue => !isDuplicateId(issue));
   const id = draft.id.trim();
   if (id && checks.some((other, at) => at !== index && other.id.trim() === id)) {
-    problems.push({ path: `checks[${id}]`, message: `${DUPLICATE_ID_TEXT} "${id}".`, field: 'id', checkIndex: index });
+    problems.push({ path: `checks[${id}]`, message: RUBRIC_V2_TEXT.checks.duplicateId(id), field: 'id', checkIndex: index });
   }
   const weight = isNumericScoring(definition.scoringPolicy.type, settings) ? weightProblem(draft.weight) : null;
   if (weight) {

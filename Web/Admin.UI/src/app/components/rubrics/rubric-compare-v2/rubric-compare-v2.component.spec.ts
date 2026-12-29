@@ -38,7 +38,7 @@ describe('compare v2', () => {
 
   it('relabels the changes and puts them in display order', () => {
     const changes = [{ label: 'Scoring', before: 'a', after: 'b' }, { label: 'Resource types', before: '', after: 'Patient' }, { label: 'Title', before: 'x', after: 'y' }];
-    expect(displayChanges(changes, ['Title', 'Applies to', 'Scored by']).map(c => c.label)).toEqual(['Title', 'Applies to', 'Scored by']);
+    expect(displayChanges(changes, ['Description', 'Applies to', 'Scored by']).map(c => c.label)).toEqual(['Description', 'Applies to', 'Scored by']);
     expect(displayChanges([{ label: 'Expression', before: 'a', after: 'b' }, { label: 'Enabled', before: 'Yes', after: 'No' }], ['Turned on']).map(c => c.label)).toEqual(['Turned on', 'Expression']);
   });
 

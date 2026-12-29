@@ -41,10 +41,10 @@ const SEARCH_DELAY_MS = 300;
 export function rubricKpis(counts: IRubricSearchPage['statusCounts']): { label: string; value: number; accent: string }[] {
   const draft = counts.DRAFT ?? 0, published = counts.PUBLISHED ?? 0, retired = counts.RETIRED ?? 0;
   return [
-    { label: 'All versions', value: draft + published + retired, accent: '#8fb0d6' },
-    { label: 'Draft', value: draft, accent: '#f4a37c' },
-    { label: 'Published', value: published, accent: '#9cc56b' },
-    { label: 'Retired', value: retired, accent: '#c9ccd8' }
+    { label: RUBRIC_V2_TEXT.list.kpis.all, value: draft + published + retired, accent: '#8fb0d6' },
+    { label: RUBRIC_V2_TEXT.list.kpis.draft, value: draft, accent: '#f4a37c' },
+    { label: RUBRIC_V2_TEXT.list.kpis.published, value: published, accent: '#9cc56b' },
+    { label: RUBRIC_V2_TEXT.list.kpis.retired, value: retired, accent: '#c9ccd8' }
   ];
 }
 
@@ -67,7 +67,7 @@ export function fixedColumns(settings: IRubricSettings | null | undefined): IRub
 
 /** The Owner filter's choice for versions without an owner. Sent as noOwner, never as an owner: owners are never blank. */
 export const NO_OWNER = '';
-const NO_OWNER_LABEL = 'No owner';
+const NO_OWNER_LABEL = RUBRIC_V2_TEXT.list.noOwner;
 
 /** The columns the user may show or hide, in the service's order. */
 export function listColumns(settings: IRubricSettings | null | undefined): ListColumn[] {
@@ -190,13 +190,17 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   readonly pageSizes = [10, 25, 50];
   /** The service's settings, fetched once for every rubric page (RubricService caches them). */
   settings: IRubricSettings | null = null;
+  /** The settings could not be read: the list says so, with Try again, as the editor does. */
+  settingsFailed = false;
+  protected readonly text = RUBRIC_V2_TEXT.list;
+  protected readonly none = RUBRIC_V2_TEXT.none;
   listColumns: ListColumn[] = [];
   defaultColumns: string[] = [];
   /** The always-shown column that leads each row (the rubric) and the one that ends it (its actions), as the service lists them. */
   leadColumn: IRubricListColumnSetting | null = null;
   endColumn: IRubricListColumnSetting | null = null;
   /** The always-shown columns' labels, for the column picker. */
-  fixedLabels = ['Rubric', 'Actions'];
+  fixedLabels: string[] = [this.text.rubricColumn, this.text.actionsColumn];
   dimensionOptions: FilterOption[] = [];
   readonly statusOptions: FilterOption[] = STATUSES.map(value => ({ value, label: statusLabel(value) }));
 
@@ -255,8 +259,28 @@ export class RubricListV2Component implements OnInit, OnDestroy {
         sort: saved.sort, page: saved.page, pageSize: saved.pageSize, expanded: saved.expanded, savedColumns: saved.columns
       });
     }
+    this.readSettings();
+    // the owner filter matches each version's own owner, so it offers the owners the versions have
+    this.ownersRequest = this.rubricService.getVersionOwners().pipe(catchError(() => of(null))).subscribe(owners => {
+      this.ownerOptions = owners
+        ? [...owners.map(owner => ({ value: owner, label: owner })), { value: NO_OWNER, label: NO_OWNER_LABEL }]
+        : [];
+      this.changeDetector.markForCheck();
+    });
+    this.load();
+  }
+
+  /** Reads the settings again after they failed (RubricService keeps no failed answer). */
+  retrySettings(): void {
+    this.settingsFailed = false;
+    this.readSettings();
+  }
+
+  private readSettings(): void {
+    this.settingsRequest?.unsubscribe();
     this.settingsRequest = this.rubricService.getSettings().subscribe(settings => {
       this.settings = settings;
+      this.settingsFailed = !settings;
       this.listColumns = listColumns(settings);
       this.defaultColumns = defaultColumns(this.listColumns);
       this.shownColumns = shownColumnsFrom(this.savedColumns, this.listColumns, this.defaultColumns);
@@ -270,14 +294,6 @@ export class RubricListV2Component implements OnInit, OnDestroy {
       this.dropUnsupported();
       this.changeDetector.markForCheck();
     });
-    // the owner filter matches each version's own owner, so it offers the owners the versions have
-    this.ownersRequest = this.rubricService.getVersionOwners().pipe(catchError(() => of(null))).subscribe(owners => {
-      this.ownerOptions = owners
-        ? [...owners.map(owner => ({ value: owner, label: owner })), { value: NO_OWNER, label: NO_OWNER_LABEL }]
-        : [];
-      this.changeDetector.markForCheck();
-    });
-    this.load();
   }
 
   ngOnDestroy(): void {
@@ -337,13 +353,13 @@ export class RubricListV2Component implements OnInit, OnDestroy {
 
   /** The leading column's heading, and whether and by what it sorts; before the settings arrive, the rubric id. */
   get leadLabel(): string {
-    return this.leadColumn?.label ?? 'Rubric';
+    return this.leadColumn?.label ?? this.text.rubricColumn;
   }
   get leadSort(): SortKey | null {
     return !this.settings ? 'rubricId' : this.leadColumn?.isSortable ? this.leadColumn.name : null;
   }
   get endLabel(): string {
-    return this.endColumn?.label ?? 'Actions';
+    return this.endColumn?.label ?? this.text.actionsColumn;
   }
 
   /** True when the service's settings list a column of this name that sorts, or filters. */
@@ -403,11 +419,8 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   }
 
   get rangeText(): string {
-    if (!this.total) {
-      return '0 rubrics';
-    }
     const from = (this.page - 1) * this.pageSize + 1;
-    return `${from}–${Math.min(this.page * this.pageSize, this.total)} of ${this.total} rubric${this.total === 1 ? '' : 's'}`;
+    return this.text.range(from, Math.min(this.page * this.pageSize, this.total), this.total);
   }
 
   latest(rubric: IRubricSearchResult): IRubricSearchVersion | undefined {
@@ -496,10 +509,10 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     let menu = this.rowMenus.get(key);
     if (!menu) {
       menu = [[
-        ...(version.status === 'PUBLISHED' ? [{ action: 'newVersion' as const, label: 'New version', icon: 'add' as const, primary: true }] : []),
-        { action: 'duplicate', label: `Duplicate v${version.semver}`, icon: 'copy', disabled: this.duplicating !== null },
-        { action: 'history', label: 'View history', icon: 'history' },
-        ...(canCompare ? [{ action: 'compare' as const, label: 'Compare versions', icon: 'compare' as const }] : [])
+        ...(version.status === 'PUBLISHED' ? [{ action: 'newVersion' as const, label: this.text.menu.newVersion, icon: 'add' as const, primary: true }] : []),
+        { action: 'duplicate', label: this.text.menu.duplicate(version.semver), icon: 'copy', disabled: this.duplicating !== null },
+        { action: 'history', label: this.text.menu.history, icon: 'history' },
+        ...(canCompare ? [{ action: 'compare' as const, label: this.text.menu.compare, icon: 'compare' as const }] : [])
       ]];
       this.rowMenus.set(key, menu);
     }
@@ -566,7 +579,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
       next: detail => {
         this.duplicating = null;
         if (!detail.definition) {
-          this.error = 'This version\'s definition could not be read.';
+          this.error = this.text.definitionUnreadable;
           return;
         }
         // shortcut: only the loaded page's ids are checked; a taken id is refused when the draft is saved
@@ -575,7 +588,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
           id = `${rubricId}-copy-${n}`;
         }
         void openInEditor(this.router, { ...detail.definition, id, semver: '1.0.0' },
-          `Copy of ${rubricId} v${semver}. Check the id, then save.`, rubricId);
+          this.text.copyNotice(rubricId, semver), rubricId);
       },
       error: (error: RubricApiError) => {
         this.duplicating = null;

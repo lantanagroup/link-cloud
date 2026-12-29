@@ -89,7 +89,7 @@ const SETTINGS: IRubricSettings = {
     { code: 'PLAUSIBILITY', label: 'Plausibility', description: 'Values are believable and consistent with each other.' },
     { code: 'CURRENCY', label: 'Currency', description: 'Data is recent enough to be relied on.' }
   ],
-  titleMaxLength: 256,
+  titleMaxLength: 600,
   ownerMaxLength: 128,
   severities: DEFAULT_SEVERITIES,
   scoringPolicies: DEFAULT_SCORING_POLICIES,

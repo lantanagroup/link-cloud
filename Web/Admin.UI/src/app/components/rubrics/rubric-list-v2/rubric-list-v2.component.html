@@ -10,7 +10,7 @@
 
 <ng-template #sortHeader let-key="key" let-label="label">
   <th [attr.aria-sort]="sortState(key)">
-    <button type="button" class="rubric-list__header-button" [class.rubric-list__header-button--on]="sortState(key)" (click)="sortBy(key)" [title]="'Sort by ' + label.toLowerCase()">
+    <button type="button" class="rubric-list__header-button" [class.rubric-list__header-button--on]="sortState(key)" (click)="sortBy(key)" [title]="text.sortBy(label)">
       {{ label }}<span class="rubric-list__header-icon"><ng-container *ngTemplateOutlet="sortIcon; context: { $implicit: sortState(key) }"></ng-container></span>
     </button>
   </th>
@@ -27,8 +27,8 @@
     }
     @if (dimensionPopover === key) {
       <div class="rubric-list__backdrop" (click)="dimensionPopover = null" (wheel)="dimensionPopover = null"></div>
-      <div class="rubric-list__dimension-popover" role="dialog" (wheel)="$event.preventDefault()" [style.top.px]="popoverAt.top" [style.left.px]="popoverAt.left" aria-label="All dimensions">
-        <div class="rubric-list__menu-heading">All dimensions</div>
+      <div class="rubric-list__dimension-popover" role="dialog" (wheel)="$event.preventDefault()" [style.top.px]="popoverAt.top" [style.left.px]="popoverAt.left" [attr.aria-label]="text.allDimensions">
+        <div class="rubric-list__menu-heading">{{ text.allDimensions }}</div>
         <div class="rubric-list__dimension-list">
           @for (dimension of dimensions; track dimension) { <span class="rubric-list__dimension">{{ dimensionLabel(dimension) }}</span> }
         </div>
@@ -51,10 +51,10 @@
       }
       @case ('rubricOwner') {
         <!-- each version's own owner; the rubric row shows its newest listed version's -->
-        <td>@if (version?.owner) { {{ version.owner }} } @else { <span class="rubric-list__none">—</span> }</td>
+        <td>@if (version?.owner) { {{ version.owner }} } @else { <span class="rubric-list__none">{{ none }}</span> }</td>
       }
       @case ('createdAt') {
-        <td class="rubric-list__date">@if (isRubricRow && rubric.createdAt) { {{ rubric.createdAt | date: 'd MMM y' }} } @else if (isRubricRow) { <span class="rubric-list__none">—</span> }</td>
+        <td class="rubric-list__date">@if (isRubricRow && rubric.createdAt) { {{ rubric.createdAt | date: 'd MMM y' }} } @else if (isRubricRow) { <span class="rubric-list__none">{{ none }}</span> }</td>
       }
       @default {
         <td>{{ fieldValue(isRubricRow ? rubric : version, column.name) }}</td>
@@ -68,14 +68,14 @@
   @if (version) {
     <span class="rubric-list__row-actions">
       <a class="rubric-list__row-main" [routerLink]="versionLink(rubric, version)"
-        [attr.aria-label]="(version.status === 'DRAFT' ? 'Edit draft v' : 'View v') + version.semver">
+        [attr.aria-label]="version.status === 'DRAFT' ? text.editLabel(version.semver) : text.viewLabel(version.semver)">
         @if (version.status === 'DRAFT') {
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Edit
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>{{ text.edit }}
         } @else {
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/></svg>View
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="1.8"/></svg>{{ text.view }}
         }
       </a>
-      <app-actions-menu compact [label]="'More actions for ' + rubric.rubricId + ' v' + version.semver"
+      <app-actions-menu compact [label]="text.moreActions(rubric.rubricId, version.semver)"
         [sections]="rowMenu(rubric, version)" (action)="rowAction($event, rubric, version, isRubricRow)" />
     </span>
   }
@@ -90,24 +90,30 @@
         }
       </div>
       <div class="rubric-list__actions">
-        <app-search-popover [(query)]="search" (queryChange)="searchChanged()" [matchCount]="total" noun="rubric"
-          label="Search rubrics" placeholder="Search by id or owner"></app-search-popover>
+        <app-search-popover [(query)]="search" (queryChange)="searchChanged()" [matchCount]="total" [noun]="text.searchNoun"
+          [label]="text.searchLabel" [placeholder]="text.searchPlaceholder"></app-search-popover>
         <app-column-picker [columns]="listColumns" [fixed]="fixedLabels" [defaults]="defaultColumns"
           [(shown)]="shownColumns"></app-column-picker>
-        <button type="button" class="rubric-v2-button rubric-v2-button--primary rubric-list__new" (click)="newRubricOpen = true">+ New rubric</button>
+        <button type="button" class="rubric-v2-button rubric-v2-button--primary rubric-list__new" (click)="newRubricOpen = true">{{ text.newRubric }}</button>
       </div>
     </div>
 
+    @if (settingsFailed) {
+      <div class="rubric-list__settings-alert" role="alert">
+        <p>{{ text.settingsFailed }}</p>
+        <button type="button" class="rubric-v2-button" (click)="retrySettings()">{{ text.tryAgain }}</button>
+      </div>
+    }
     @if (error) {
       <div class="rubric-list__card rubric-list__alert" role="alert">
-        <p><strong>The rubrics could not be loaded.</strong> {{ error }}</p>
-        <button type="button" class="rubric-v2-button" (click)="load()">Try again</button>
+        <p><strong>{{ text.loadFailed }}</strong> {{ error }}</p>
+        <button type="button" class="rubric-v2-button" (click)="load()">{{ text.tryAgain }}</button>
       </div>
     }
 
     <div class="rubric-list__card rubric-list__table-card">
       <div class="rubric-list__scroll">
-        <table class="rubric-list__table" aria-label="Validation rubrics" [style.min-width.px]="columnWidths.total">
+        <table class="rubric-list__table" [attr.aria-label]="text.tableLabel" [style.min-width.px]="columnWidths.total">
           <colgroup>
             <col [style.width.%]="columnWidths.rubric">
             @for (width of columnWidths.columns; track $index) { <col [style.width.%]="width"> }
@@ -120,13 +126,13 @@
               <!-- a filter or a sort only where the service's settings allow one -->
               @for (column of columns; track column.key) {
                 @if (column.isFilterable && column.key === 'dimensions') {
-                  <th><app-filter-menu [label]="column.label" heading="Show rubrics that score" [options]="dimensionOptions"
+                  <th><app-filter-menu [label]="column.label" [heading]="text.filterDimensions" [options]="dimensionOptions"
                     [selected]="dimensionFilter" (selectedChange)="setDimensionFilter($any($event))"></app-filter-menu></th>
                 } @else if (column.isFilterable && column.key === 'status') {
-                  <th><app-filter-menu [label]="column.label" heading="Show rubrics with" [options]="statusOptions"
+                  <th><app-filter-menu [label]="column.label" [heading]="text.filterStatus" [options]="statusOptions"
                     [selected]="statusFilter" (selectedChange)="setStatusFilter($any($event))"></app-filter-menu></th>
                 } @else if (column.isFilterable && column.key === 'rubricOwner' && ownerOptions.length) {
-                  <th><app-filter-menu [label]="column.label" heading="Show versions owned by" [options]="ownerOptions"
+                  <th><app-filter-menu [label]="column.label" [heading]="text.filterOwner" [options]="ownerOptions"
                     [selected]="ownerFilter" (selectedChange)="setOwnerFilter($event)"></app-filter-menu></th>
                 } @else if (column.isSortable) {
                   <ng-container *ngTemplateOutlet="sortHeader; context: { key: column.name, label: column.label }"></ng-container>
@@ -139,13 +145,13 @@
           </thead>
           <tbody>
             @if (loading) {
-              <tr class="rubric-list__empty-row"><td [attr.colspan]="columns.length + 2">Loading rubrics…</td></tr>
+              <tr class="rubric-list__empty-row"><td [attr.colspan]="columns.length + 2">{{ text.loading }}</td></tr>
             } @else if (!rows.length) {
               <tr class="rubric-list__empty-row"><td [attr.colspan]="columns.length + 2">
                 @if (search || statusFilter.length || dimensionFilter.length || ownerFilter.length) {
-                  No rubrics match. <button type="button" class="rubric-v2-link" (click)="clearAll()">Clear search and filters</button>
+                  {{ text.noMatch }} <button type="button" class="rubric-v2-link" (click)="clearAll()">{{ text.clearAll }}</button>
                 } @else if (!error) {
-                  No rubrics yet.
+                  {{ text.empty }}
                 }
               </td></tr>
             }
@@ -158,7 +164,7 @@
                   <div class="rubric-list__rubric-cell">
                     @if (versionCount > 1) {
                       <button type="button" class="rubric-list__expand" [attr.aria-expanded]="open" (click)="toggle(rubric)"
-                        [attr.aria-label]="(open ? 'Hide' : 'Show') + ' versions of ' + rubric.rubricId">
+                        [attr.aria-label]="text.showVersions(open, rubric.rubricId)">
                         <ng-container *ngTemplateOutlet="chevron"></ng-container>
                       </button>
                     } @else {
@@ -170,7 +176,7 @@
                         @if (latestVersion) { <span class="rubric-list__semver">v{{ latestVersion.semver }}</span> }
                         @if (versionCount > 1) {
                           <button type="button" class="rubric-list__versions-toggle" (click)="toggle(rubric)">
-                            {{ versionCount }} versions
+                            {{ text.versionCount(versionCount) }}
                           </button>
                         }
                       </div>
@@ -184,8 +190,8 @@
                   <tr class="rubric-list__version-row">
                     <td>
                       <span class="rubric-list__semver">v{{ version.semver }}</span>
-                      @if (version === latestVersion) { <span class="rubric-list__tag">Latest</span> }
-                      @if (version.status === 'PUBLISHED') { <span class="rubric-list__tag rubric-list__tag--live">Live</span> }
+                      @if (version === latestVersion) { <span class="rubric-list__tag">{{ text.latest }}</span> }
+                      @if (version.status === 'PUBLISHED') { <span class="rubric-list__tag rubric-list__tag--live">{{ text.live }}</span> }
                     </td>
                     <ng-container *ngTemplateOutlet="cells; context: { rubric: rubric, version: version, isRubricRow: false }"></ng-container>
                   </tr>
@@ -196,29 +202,29 @@
         </table>
       </div>
 
-      <div class="rubric-list__pager" role="navigation" aria-label="Pagination">
+      <div class="rubric-list__pager" role="navigation" [attr.aria-label]="text.pagination">
         <span>
           {{ rangeText }}
           @if (search) {
-            <span class="rubric-list__search-chip">matching “{{ search }}”<button type="button" (click)="clearSearch()" aria-label="Clear search">
+            <span class="rubric-list__search-chip">{{ text.matching(search) }}<button type="button" (click)="clearSearch()" [attr.aria-label]="text.clearSearch">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
             </button></span>
           }
         </span>
         <div class="rubric-list__pager-controls">
-          <label class="rubric-list__page-size">Rows per page
+          <label class="rubric-list__page-size">{{ text.rowsPerPage }}
             <select [(ngModel)]="pageSize" (ngModelChange)="reload()">
               @for (size of pageSizes; track size) { <option [ngValue]="size">{{ size }}</option> }
             </select>
           </label>
-          <button type="button" class="rubric-list__page-button" [disabled]="page <= 1" (click)="goTo(page - 1)" aria-label="Previous page">
+          <button type="button" class="rubric-list__page-button" [disabled]="page <= 1" (click)="goTo(page - 1)" [attr.aria-label]="text.previousPage">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
           @for (number of pageNumbers; track number) {
             <button type="button" class="rubric-list__page-button" [class.rubric-list__page-button--current]="number === page"
               [attr.aria-current]="number === page ? 'page' : null" (click)="goTo(number)">{{ number }}</button>
           }
-          <button type="button" class="rubric-list__page-button" [disabled]="page >= pages" (click)="goTo(page + 1)" aria-label="Next page">
+          <button type="button" class="rubric-list__page-button" [disabled]="page >= pages" (click)="goTo(page + 1)" [attr.aria-label]="text.nextPage">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
         </div>
