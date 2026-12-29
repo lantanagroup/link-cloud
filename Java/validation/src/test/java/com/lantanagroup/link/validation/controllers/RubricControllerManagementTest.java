@@ -1562,6 +1562,74 @@ class RubricControllerManagementTest {
         }
 
         @Test
+        @DisplayName("more checks than allowed is one error, not one for each field each check is missing")
+        void tooManyChecks() throws Exception {
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"checks\":[" + "{},".repeat(5_000) + "{}]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("Invalid checks"))
+                    .andExpect(jsonPath("$.errors", hasSize(1)))
+                    .andExpect(jsonPath("$.errors[0]").value("checks: at most 200 checks are allowed (got 5001)"));
+            mockMvc.perform(post(BASE + "/$validate").contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"checks\":[" + "{},".repeat(5_000) + "{}]}"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.valid").value(false))
+                    .andExpect(jsonPath("$.data.errors", hasSize(1)))
+                    .andExpect(jsonPath("$.data.errors[0]").value("checks: at most 200 checks are allowed (got 5001)"));
+
+            verify(checkTests, never()).test(any(), any(), any(), any());
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+                "{'checks':[{'id':'a','weight':5,'WEIGHT':7}]}          | checks[0]: unknown property 'WEIGHT'",
+                "{'Checks':[]}                                          | payload: unknown property 'Checks'",
+                "{'checks':[{'id':'a','severityOverride':'error'}]}     | checks[0].severityOverride: 'error' is not one of [ERROR, WARNING, INFORMATION]"
+        })
+        @DisplayName("names in JSON must be exact, capitals included, though the shared mapper ignores them")
+        void namesAreExact(String body, String error) throws Exception {
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).content(body.replace('\'', '"')))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors", hasSize(1)))
+                    .andExpect(jsonPath("$.errors[0]").value(error));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"{\"status\":[\"published\"]}", "{\"STATUS\":[\"PUBLISHED\"]}", "{\"dimension\":[\"currency\"]}"})
+        @DisplayName("names in a $search body must be exact too")
+        void searchNamesAreExact(String body) throws Exception {
+            mockMvc.perform(post(BASE + "/$search").contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors", hasSize(1)));
+        }
+
+        @Test
+        @DisplayName("numbers of the scoring policy reach the rules as sent, not rounded")
+        void policyNumbersAreExact() throws Exception {
+            when(checkTests.test(any(), any(), any(), any())).thenReturn(oneResult());
+            String policy = "{\"warningCredit\":0.500000000000000000001,\"thresholds\":{\"acceptable\":90.0}}";
+
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"checks\":[],\"scoringPolicy\":" + policy + "}"))
+                    .andExpect(status().isOk());
+
+            ArgumentCaptor<com.fasterxml.jackson.databind.JsonNode> sent =
+                    ArgumentCaptor.forClass(com.fasterxml.jackson.databind.JsonNode.class);
+            verify(checkTests).test(any(), sent.capture(), any(), any());
+            assertThat(sent.getValue()).hasToString(policy);
+        }
+
+        @Test
+        @DisplayName("a value of the wrong type is quoted only in part when it is long")
+        void longWrongValue() throws Exception {
+            mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"checks\":[{\"weight\":\"" + "9".repeat(100_000) + "\"}]}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.errors[0]").value("checks[0].weight: must be a number (got \""
+                            + "9".repeat(30) + "... [100000 characters]\")"));
+        }
+
+        @Test
         @DisplayName("a key that is not part of the contract is a 400 naming it, at the top or in a check")
         void unknownKeys() throws Exception {
             mockMvc.perform(post(ROUTE).contentType(MediaType.APPLICATION_JSON).content("{\"checks\":[],\"rubric\":\"x\"}"))

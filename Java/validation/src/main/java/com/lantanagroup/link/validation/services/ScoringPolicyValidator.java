@@ -10,6 +10,9 @@ import org.springframework.stereotype.Component;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
+
+import static com.lantanagroup.link.validation.utils.BoundedErrors.shown;
+
 /**
  * Validates the declarative {@code scoringPolicy} block of a rubric definition
  * (see Rubric JSON Field Reference §10/§11). The policy is not consumed by any
@@ -39,6 +42,7 @@ public class ScoringPolicyValidator {
     private static final Set<String> THRESHOLD_KEYS = Set.of("acceptable", "acceptableWithWarnings");
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
     private static final int MAX_WEIGHT = 100;
+    private static final int MAX_CREDIT_DECIMALS = 1;
     // a score of 0 (every check failed) must stay UNACCEPTABLE, so the lower threshold starts at 1 and the upper,
     // which is above it, at 2
     private static final int MIN_ACCEPTABLE_WITH_WARNINGS = 1;
@@ -58,7 +62,7 @@ public class ScoringPolicyValidator {
 
         scoringPolicy.fieldNames().forEachRemaining(key -> {
             if (!ALLOWED_KEYS.contains(key)) {
-                errors.add("scoringPolicy: unknown property '" + key + "'");
+                errors.add("scoringPolicy: unknown property '" + shown(key) + "'");
             }
         });
 
@@ -124,14 +128,19 @@ public class ScoringPolicyValidator {
                 } else if (!isWholeNumber(weight) || weight.compareTo(BigDecimal.ONE) < 0
                         || weight.compareTo(BigDecimal.valueOf(MAX_WEIGHT)) > 0) {
                     errors.add(NUMERIC_VALUE_INVALID + ": checks[" + label + "].weight: must be a whole number from 1 to "
-                            + MAX_WEIGHT + " (got " + shown(weight) + ")");
+                            + MAX_WEIGHT + " (got " + shown(plain(weight)) + ")");
                 }
             }
-            rejectChildWeights(check.getParameters(), "checks[" + label + "]", errors);
+            rejectChildWeights(check.getParameters(), "checks[" + label + "]", errors, 0);
         }
     }
 
-    private void rejectChildWeights(JsonNode params, String label, List<String> errors) {
+    // Stops at the depth RubricDefinitionValidator refuses, so nothing deeper can be accepted. Each level makes the
+    // label longer, and without a limit the messages grow far beyond the request.
+    private void rejectChildWeights(JsonNode params, String label, List<String> errors, int depth) {
+        if (depth >= RubricDefinitionValidator.MAX_COMBINATOR_DEPTH) {
+            return;
+        }
         JsonNode children = params != null ? params.get("checks") : null;
         if (children == null || !children.isArray()) {
             return;
@@ -143,7 +152,7 @@ public class ScoringPolicyValidator {
                 errors.add(NUMERIC_FIELD_NOT_ALLOWED + ": " + childLabel
                         + ".weight: not allowed on a combinator child check; weight the combinator itself");
             }
-            rejectChildWeights(child.get("parameters"), childLabel, errors);
+            rejectChildWeights(child.get("parameters"), childLabel, errors, depth + 1);
         }
     }
 
@@ -164,7 +173,7 @@ public class ScoringPolicyValidator {
             } else {
                 thresholds.fieldNames().forEachRemaining(key -> {
                     if (!THRESHOLD_KEYS.contains(key)) {
-                        errors.add("scoringPolicy.thresholds: unknown property '" + key + "'");
+                        errors.add("scoringPolicy.thresholds: unknown property '" + shown(key) + "'");
                     }
                 });
                 BigDecimal a = threshold(thresholds.get("acceptable"), "scoringPolicy.thresholds.acceptable",
@@ -192,9 +201,9 @@ public class ScoringPolicyValidator {
             if (credit == null
                     || credit.signum() < 0
                     || credit.compareTo(BigDecimal.ONE) > 0
-                    || credit.stripTrailingZeros().scale() > 2) {
+                    || credit.stripTrailingZeros().scale() > MAX_CREDIT_DECIMALS) {
                 errors.add(NUMERIC_VALUE_INVALID + ": scoringPolicy.warningCredit: must be a number from 0 to 1 "
-                        + "with at most 2 decimals (got " + warningCredit + ")");
+                        + "with at most " + MAX_CREDIT_DECIMALS + " decimal (got " + shown(warningCredit) + ")");
             }
         }
     }
@@ -208,7 +217,7 @@ public class ScoringPolicyValidator {
         if (value == null || !isWholeNumber(value) || value.compareTo(BigDecimal.valueOf(min)) < 0
                 || value.compareTo(HUNDRED) > 0) {
             errors.add(NUMERIC_VALUE_INVALID + ": " + path + ": must be a whole number from " + min + " to 100 (got "
-                    + node + ")");
+                    + shown(node) + ")");
             return null;
         }
         return value;
@@ -226,7 +235,7 @@ public class ScoringPolicyValidator {
         return node.decimalValue();
     }
 
-    private static String shown(BigDecimal value) {
+    private static String plain(BigDecimal value) {
         return Math.abs((long) value.scale()) > MAX_PLAIN_SCALE ? value.toString() : value.toPlainString();
     }
 

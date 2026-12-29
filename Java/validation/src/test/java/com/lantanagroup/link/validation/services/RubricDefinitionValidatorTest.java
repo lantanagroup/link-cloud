@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import java.util.ArrayList;
@@ -751,5 +752,87 @@ class RubricDefinitionValidatorTest {
                 .build()).build()));
         assertThat(errors).contains("checks[c1.checks[0]].id: must be text (got 7)",
                 "checks[c1.checks[0]].parameters.expression: must be text (got 12)");
+    }
+
+    @Test
+    @DisplayName("text parameters: at most 4000 characters, in a check and in a combinator child")
+    void longTextParameter() {
+        String longest = "x".repeat(RubricDefinitionValidator.MAX_TEXT_PARAMETER_LENGTH);
+        var atLimit = payload(check("c1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
+                .parameters(params("{\"expression\":\"Patient.name\",\"failureMessage\":\"" + longest + "\"}")).build()).build();
+        assertThatCode(() -> validator.validate(atLimit)).doesNotThrowAnyException();
+
+        var over = payload(check("c1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
+                .parameters(params("{\"expression\":\"Patient.name\",\"failureMessage\":\"" + longest + "x\"}")).build()).build();
+        assertThat(errorsOf(() -> validator.validate(over))).containsExactly(
+                "checks[c1].parameters.failureMessage: must be at most 4000 characters (got 4001)");
+
+        var child = payload(check("c1", CheckType.VALUESET, PiqiDimension.TERMINOLOGY)
+                .parameters(params("{\"checks\":[{\"id\":\"a\",\"type\":\"FHIRPATH\",\"parameters\":{\"expression\":\"Patient.name\","
+                        + "\"failureMessage\":\"" + longest + "x\"}}]}")).build()).build();
+        assertThat(errorsOf(() -> validator.validate(child))).containsExactly(
+                "checks[c1.checks[0]].parameters.failureMessage: must be at most 4000 characters (got 4001)");
+    }
+
+    @Test
+    @DisplayName("a definition with thousands of problems is refused with a short list")
+    void thousandsOfProblems() {
+        // deep nesting, and far more children than a combinator may have, each with a weight it must not have
+        String children = "{\"weight\":1},".repeat(20_000) + "{\"weight\":1}";
+        String nested = "{\"checks\":[{\"parameters\":".repeat(300) + "{\"checks\":[" + children + "]}" + "}]}".repeat(300);
+        for (String parameters : List.of(nested, "{\"checks\":[" + children + "]}")) {
+            var p = payload(check("c1", CheckType.VALUESET, PiqiDimension.TERMINOLOGY).parameters(params(parameters)).build())
+                    .scoringPolicy(params("{\"type\":\"piqi-check-score\"}")).build();
+            assertThat(String.join("", errorsOf(() -> validator.validate(p)))).hasSizeLessThan(50_000);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "'type':'fhirpath'                                 | checks[c1.checks[0]]: unknown type 'fhirpath'",
+            "'type':'FHIRPATH','Weight':2                      | checks[c1.checks[0]]: unknown property 'Weight'",
+            "'type':'FHIRPATH','SeverityOverride':'WARNING'    | checks[c1.checks[0]]: unknown property 'SeverityOverride'",
+            "'type':'FHIRPATH','severityOverride':'warning'    | checks[c1.checks[0]].severityOverride: must be one of [ERROR, WARNING, INFORMATION] (got \"warning\")",
+            "'type':'FHIRPATH','dimension':'Currency'          | checks[c1.checks[0]].dimension: must be one of [CONFORMANCE, TERMINOLOGY, COMPLETENESS, PLAUSIBILITY, CURRENCY] (got \"Currency\")"
+    }, quoteCharacter = '`')
+    @DisplayName("a combinator child's names must be exact, capitals included")
+    void childNamesAreExact(String fields, String error) {
+        assertThat(errorsOf(() -> validator.validate(combinator("ANY", fields)))).containsExactly(error);
+    }
+
+    @Test
+    @DisplayName("matchMode must be exact; a child may give any field a check has")
+    void matchModeIsExact() {
+        assertThat(errorsOf(() -> validator.validate(combinator("any", "'type':'FHIRPATH'")))).singleElement().asString()
+                .startsWith("checks[c1].parameters.matchMode: must be one of ").endsWith("(got 'any')");
+        assertThatCode(() -> validator.validate(combinator("ALL", "'type':'FHIRPATH','dimension':'CURRENCY',"
+                + "'severityOverride':'WARNING','ordinal':1,'enabled':true"))).doesNotThrowAnyException();
+    }
+
+    private static RubricVersionPayloadDto combinator(String matchMode, String childFields) {
+        return payload(check("c1", CheckType.VALUESET, PiqiDimension.TERMINOLOGY).parameters(params(("{'matchMode':'"
+                + matchMode + "','checks':[{'id':'a','parameters':{'expression':'Patient.name'}," + childFields + "}]}")
+                .replace('\'', '"'))).build()).build();
+    }
+
+    @Test
+    @DisplayName("an absurdly long value is shortened in every message that quotes one")
+    void longValuesAreShortened() {
+        String x = "x".repeat(50_000);
+        for (String fields : List.of("'type':'" + x + "'", "'type':'FHIRPATH','" + x + "':1",
+                "'type':'FHIRPATH','severityOverride':'" + x + "'", "'type':'CUSTOM','parameters':{'customCheckId':'" + x + "'}",
+                "'type':'FHIRPATH','parameters':{'expression':'Patient.name','code':['" + x + "']}",
+                "'type':'FHIRPATH','parameters':{'expression':'Patient.name','" + x + "':1}", "'type':'FHIRPATH','id':['" + x + "']")) {
+            assertThat(errorsOf(() -> validator.validate(combinator("ANY", fields)))).isNotEmpty()
+                    .allSatisfy(e -> assertThat(e).hasSizeLessThan(300).doesNotContain("left out"))
+                    .anySatisfy(e -> assertThat(e).contains("... [50").contains(" characters]"));
+        }
+        assertThat(errorsOf(() -> validator.validate(combinator(x.substring(0, 3_000), "'type':'FHIRPATH'")))).singleElement().asString()
+                .endsWith("(got '" + "x".repeat(30) + "... [3000 characters]')");
+        var context = payload(check("c1", CheckType.FHIRPATH, PiqiDimension.CONFORMANCE)
+                .parameters(params("{\"expression\":\"Patient.name\"}")).build())
+                .applicableContext(params("{\"fhirResources\":[\"" + x + "\"]}")).build();
+        assertThat(errorsOf(() -> validator.validate(context))).singleElement().asString()
+                .endsWith("... [50000 characters]' is not a valid FHIR R4 resource type");
     }
 }
