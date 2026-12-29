@@ -160,6 +160,7 @@ export function FacilityInfoForm({user, initialValues, rowVersion, timezones, ti
   };
   const undoEdits = () => {
     restoreBaseline();
+    document.getElementById(timeZone.id)?.focus();
     notifySuccess(t('facilityDetails.editing.undone'));
   };
   const discardAndLeave = () => {

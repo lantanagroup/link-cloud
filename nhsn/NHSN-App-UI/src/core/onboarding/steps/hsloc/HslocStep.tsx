@@ -10,6 +10,7 @@ import {useTaskFooter} from '../../TaskFooterHost';
 import {taskOverline} from '../../taskSteps';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
 import {EditingBanner} from '../../tasks/EditingBanner';
+import {useFocusAfterUndo} from '../../tasks/useFocusAfterUndo';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
 import {headerStatus} from '../../tasks/headerStatus';
 import {isCheckComplete} from '../../tasks/taskCheck';
@@ -76,7 +77,10 @@ export function HslocStep({facilityId, header, task, onSaved, onMoreInHelp, onDo
     dismissActions();
   }, [dismissActions]);
 
+  const focusAfterUndo = useFocusAfterUndo(form.rootRef);
+
   const undoChanges = () => {
+    focusAfterUndo();
     if (completedValues) {
       rows.replaceAll(completedValues.mappings ?? []);
       notifySuccess(t('hslocStep.undone'));

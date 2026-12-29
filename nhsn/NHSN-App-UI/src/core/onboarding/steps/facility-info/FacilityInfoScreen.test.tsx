@@ -197,6 +197,14 @@ describe('FacilityInfoScreen', () => {
     expect(screen.getByText('You’re editing a completed task')).toBeTruthy();
   });
 
+  it('moves focus to the time zone after undoing', async () => {
+    renderScreen(PLAN, true);
+    await screen.findByText('Task complete');
+    await changeTimeZone(/America\/Chicago/);
+    await userEvent.click(screen.getByRole('button', {name: 'Undo my changes'}));
+    expect(document.activeElement).toBe(screen.getAllByRole('combobox')[0]);
+  });
+
   it('saves the edit and leaves, saying it was saved', async () => {
     renderScreen(PLAN, true);
     await screen.findByText('Task complete');

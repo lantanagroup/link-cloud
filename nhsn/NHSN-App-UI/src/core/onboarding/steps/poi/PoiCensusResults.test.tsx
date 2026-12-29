@@ -203,6 +203,7 @@ describe('PoiStep census results', () => {
       await user.click(screen.getByRole('button', {name: 'Undo my changes'}));
 
       expect(box(FIRST_LABEL).value).toBe('LIST-1');
+      expect(document.activeElement).toBe(box(FIRST_LABEL));
       await waitFor(() => expect(screen.queryByText('You’re editing a completed task')).toBeNull());
     });
   });
