@@ -102,6 +102,10 @@
   list-style: none;
 }
 
+.nhsn-link__summary-nav-list > li {
+  min-width: 0;
+}
+
 .nhsn-link .nhsn-link__summary-nav-item {
   display: flex;
   align-items: center;
@@ -121,6 +125,10 @@
 
 .nhsn-link .nhsn-link__summary-nav-item .k-button-text {
   display: contents;
+}
+
+.nhsn-link .nhsn-link__summary-nav-item :is(.nhsn-link__ds-status, svg) {
+  flex-shrink: 0;
 }
 
 .nhsn-link .nhsn-link__summary-nav-item:hover {
@@ -168,6 +176,15 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2) var(--s-3);
+}
+
+.nhsn-link__summary-card-head > * {
+  flex-shrink: 0;
+}
+
+.nhsn-link__summary-card-head > .nhsn-link__summary-card-heading {
+  flex-shrink: 1;
+  min-width: 0;
 }
 
 .nhsn-link .nhsn-link__summary-card-title {

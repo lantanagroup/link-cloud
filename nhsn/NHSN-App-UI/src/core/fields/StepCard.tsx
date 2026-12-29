@@ -95,7 +95,7 @@ export function StepCard({
           icon={locked ? ICON_NAME.LOCK : complete ? ICON_NAME.CHECK : undefined}
         />
       </div>
-      <h2 id={headingId} className="nhsn-link__ds-step-card-title">
+      <h2 id={headingId} className="nhsn-link__ds-step-card-title nhsn-link__truncate" title={title}>
         {title}
       </h2>
       {description && <p className="nhsn-link__ds-step-card-description">{description}</p>}
@@ -123,7 +123,9 @@ export function StepCard({
                 <span className="nhsn-link__ds-step-card-name">
                   {readOnly ? (
                     <span className="nhsn-link__ds-step-card-label">
-                      <span aria-hidden="true">{task.label}</span>
+                      <span className="nhsn-link__truncate" title={task.label} aria-hidden="true">
+                        {task.label}
+                      </span>
                       <span className="nhsn-link__visually-hidden">{task.linkLabel}</span>
                     </span>
                   ) : (
@@ -135,8 +137,11 @@ export function StepCard({
                       unavailable={unavailable}
                       ariaDescribedBy={task.description && detailId}
                       onClick={() => onTaskSelect(task.id)}
-                      onUnavailableClick={onLockedTaskSelect && (() => onLockedTaskSelect(task.id))}
-                    />
+                      onUnavailableClick={onLockedTaskSelect && (() => onLockedTaskSelect(task.id))}>
+                      <span className="nhsn-link__truncate" title={task.label}>
+                        {task.label}
+                      </span>
+                    </Button>
                   )}
                   {task.support && task.support.length > 0 && (
                     <span className="nhsn-link__ds-step-card-support">

@@ -139,6 +139,14 @@
   color: var(--nhsn-ink-2);
 }
 
+.nhsn-link .nhsn-link__ds-task-rail-group-head > * {
+  flex-shrink: 0;
+}
+
+.nhsn-link .nhsn-link__ds-task-rail-group-head > .nhsn-link__ds-task-rail-group-title {
+  flex: 1;
+}
+
 .nhsn-link .nhsn-link__ds-task-rail-group-why {
   margin: 0;
   padding: 0 var(--s-5) 6px;

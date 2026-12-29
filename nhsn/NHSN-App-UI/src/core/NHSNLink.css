@@ -1290,10 +1290,7 @@
 }
 
 @media (max-width: 768px) {
-  .nhsn-link {
-    height: auto;
-    overflow: visible;
-  }
+  
 
   .nhsn-link__layout {
     grid-template-columns: 1fr;
@@ -4569,6 +4566,18 @@ a.nhsn-link__report-results-link {
   gap: var(--s-2);
 }
 
+.nhsn-link__truncate {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nhsn-link__ds-step-card-top > .nhsn-link__ds-chip {
+  flex-shrink: 0;
+}
+
 .nhsn-link__ds-step-card-step {
   font: 800 var(--fs-xs) / var(--lh-xs) var(--nhsn-font);
   letter-spacing: 0.08em;
@@ -4626,6 +4635,7 @@ a.nhsn-link__report-results-link {
 
 .nhsn-link__ds-step-card-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   min-width: 0;
 }
@@ -4642,6 +4652,15 @@ a.nhsn-link__report-results-link {
   text-decoration-color: var(--nhsn-border-2);
   text-underline-offset: 3px;
   cursor: pointer;
+}
+
+.nhsn-link .nhsn-link__ds-step-card-link,
+.nhsn-link__ds-step-card-label {
+  min-width: 0;
+}
+
+.nhsn-link .nhsn-link__ds-step-card-link .k-button-text {
+  display: contents;
 }
 
 .nhsn-link__ds-step-card-link:hover {
@@ -4661,13 +4680,14 @@ a.nhsn-link__report-results-link {
 
 .nhsn-link__ds-step-card-name {
   display: flex;
-  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
   gap: 0 6px;
 }
 
 .nhsn-link__ds-step-card-support {
   display: inline-flex;
+  flex-shrink: 0;
   gap: var(--s-1);
   color: var(--nhsn-ink-2);
 }

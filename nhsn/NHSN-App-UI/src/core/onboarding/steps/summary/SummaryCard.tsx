@@ -23,9 +23,9 @@ export const SummaryCard = forwardRef<HTMLElement, SummaryCardProps>(function Su
       aria-labelledby={headingId}
       className={locked ? 'nhsn-link__summary-card nhsn-link__summary-card--locked' : 'nhsn-link__summary-card'}>
       <div className="nhsn-link__summary-card-head">
-        <div>
+        <div className="nhsn-link__summary-card-heading">
           {overline && <p className="nhsn-link__summary-overline">{overline}</p>}
-          <h2 id={headingId} className="nhsn-link__summary-card-title">
+          <h2 id={headingId} className="nhsn-link__summary-card-title nhsn-link__truncate" title={title}>
             {title}
           </h2>
         </div>
