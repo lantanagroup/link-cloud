@@ -390,11 +390,10 @@
       "status": "Después de generar un informe"
     },
     "packet": {
-      "title": "Instrucciones y hojas de trabajo técnicas",
+      "title": "Hojas de trabajo técnicas",
       "body": "Descargue el paquete de incorporación de dQM de NHSN para compartirlo con TI y sus socios; cargue las hojas de trabajo completadas para rellenar los campos.",
       "learnMore": "Más información: cómo funciona",
       "download": "Descargar",
-      "instructions": "Instrucciones",
       "upload": "Cargar hojas de trabajo completadas",
       "downloadFailed": "No se pudo descargar el paquete de incorporación. Inténtelo de nuevo.",
       "locked": "Seleccione su sistema EHR e inicie la configuración para descargar o cargar hojas de trabajo."

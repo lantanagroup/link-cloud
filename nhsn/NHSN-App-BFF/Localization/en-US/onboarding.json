@@ -1001,11 +1001,10 @@
       "status": "After a report is generated"
     },
     "packet": {
-      "title": "Instructions and Technical Worksheets",
+      "title": "Technical Worksheets",
       "body": "Download the NHSN dQM Onboarding Packet to share with IT and partners; upload completed worksheets to fill in the fields.",
       "learnMore": "Learn more: How it works",
       "download": "Download",
-      "instructions": "Instructions",
       "upload": "Upload completed worksheets",
       "downloadFailed": "The onboarding packet couldn’t be downloaded. Try again.",
       "locked": "Select your EHR system and start setup to download or upload worksheets."

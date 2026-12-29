@@ -111,7 +111,7 @@ describe('DashboardStep', () => {
     stub.getWorksheet.mockResolvedValueOnce(worksheet).mockRejectedValueOnce(new Error('down'));
     render(<DashboardStep user={USER} />);
 
-    const band = screen.getByRole('region', {name: 'Instructions and Technical Worksheets'});
+    const band = screen.getByRole('region', {name: 'Technical Worksheets'});
     await userEvent.click(within(band).getByRole('button', {name: 'Download'}));
     expect(stub.getWorksheet).toHaveBeenCalledWith('full', i18n.language);
     expect(stub.saveBlob).toHaveBeenCalledWith(worksheet, 'full_worksheet.xlsx');
@@ -120,22 +120,21 @@ describe('DashboardStep', () => {
     expect(stub.notifyError).toHaveBeenCalledWith('The onboarding packet couldn’t be downloaded. Try again.');
   });
 
-  it('says Instructions and Upload are not available yet', () => {
+  it('says Upload is not available yet, and has no Instructions button', () => {
     render(<DashboardStep user={USER} />);
 
-    const band = screen.getByRole('region', {name: 'Instructions and Technical Worksheets'});
+    const band = screen.getByRole('region', {name: 'Technical Worksheets'});
     const note = within(band).getByText('This isn’t available in the app yet.');
-    for (const name of ['Instructions', 'Upload completed worksheets']) {
-      const button = within(band).getByRole('button', {name}) as HTMLButtonElement;
-      expect(button.disabled).toBe(true);
-      expect(button.getAttribute('aria-describedby')).toBe(note.id);
-    }
+    const upload = within(band).getByRole('button', {name: 'Upload completed worksheets'}) as HTMLButtonElement;
+    expect(upload.disabled).toBe(true);
+    expect(upload.getAttribute('aria-describedby')).toBe(note.id);
+    expect(within(band).queryByRole('button', {name: 'Instructions'})).toBeNull();
   });
 
   it('says nothing about the EHR system once one is chosen', () => {
     render(<DashboardStep user={USER} />);
 
-    const band = screen.getByRole('region', {name: 'Instructions and Technical Worksheets'});
+    const band = screen.getByRole('region', {name: 'Technical Worksheets'});
     expect(within(band).queryByText(/Select your EHR system/)).toBeNull();
     expect((within(band).getByRole('button', {name: 'Download'}) as HTMLButtonElement).disabled).toBe(false);
   });
@@ -264,7 +263,7 @@ describe('DashboardStep', () => {
   it('keeps the worksheet download and upload locked until setup starts', async () => {
     loaded(states({}));
     render(<DashboardStep user={{...USER, vendor: undefined}} />);
-    const band = screen.getByRole('region', {name: 'Instructions and Technical Worksheets'});
+    const band = screen.getByRole('region', {name: 'Technical Worksheets'});
     for (const name of ['Download', 'Upload completed worksheets']) {
       const button = within(band).getByRole('button', {name}) as HTMLButtonElement;
       expect(button.disabled).toBe(true);
