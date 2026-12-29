@@ -152,6 +152,7 @@ export const HELP_TEXT = {
   workbookTabName: (id: string) => `help.worksheetsView.workbookTabs.${id}.name`,
   workbookTabWho: (id: string) => `help.worksheetsView.workbookTabs.${id}.who`,
   worksheetsDownload: (key: string) => `help.worksheetsView.${key}`,
+  worksheetsLocked: 'dashboard.packet.locked',
   worksheetsCsvNote: 'help.worksheetsView.csvNote',
 
   ticketBack: 'help.ticket.back',

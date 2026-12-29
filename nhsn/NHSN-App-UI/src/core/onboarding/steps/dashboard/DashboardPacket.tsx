@@ -13,7 +13,7 @@ export interface DashboardPacketProps {
 
 /**
  * The Instructions and Technical Worksheets band under the legend. Download saves the facility's
- * onboarding packet; Instructions and Upload wait for their Phase 2 endpoints and say so.
+ * full worksheet; Instructions and Upload wait for their Phase 2 endpoints and say so.
  */
 export function DashboardPacket({onLearnMore, locked = false}: DashboardPacketProps) {
   const {t, i18n} = useTranslation('onboarding');

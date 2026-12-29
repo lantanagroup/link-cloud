@@ -150,6 +150,8 @@ export const WORKSHEET_DOWNLOAD = {
   ENCOUNTER: {id: WORKSHEET_ID.ENCOUNTER_MAPPINGS, fileNameKey: 'tasks.page.worksheetFile.encounter'}
 } as const;
 
+export const VENDOR_WORKSHEETS: readonly string[] = [WORKSHEET_ID.FULL];
+
 export type WorksheetDownload = (typeof WORKSHEET_DOWNLOAD)[keyof typeof WORKSHEET_DOWNLOAD];
 export const FHIR_ERRORS_FILE = 'NHSN-Server-Connection-Errors.txt';
 export const TEXT_FILE_TYPE = 'text/plain;charset=utf-8';

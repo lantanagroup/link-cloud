@@ -7,12 +7,13 @@ import bundledOnboarding from '../localization/bundled/onboarding.json';
 import {ROUTE_ID, type RouteId} from '../routing/constants';
 import {WorksheetsView} from './WorksheetsView';
 
-const stub = vi.hoisted(() => ({getWorksheet: vi.fn(), notifyError: vi.fn(), saveBlob: vi.fn(), routeId: 'dashboard' as string}));
+const stub = vi.hoisted(() => ({getWorksheet: vi.fn(), notifyError: vi.fn(), saveBlob: vi.fn(), routeId: 'dashboard' as string, vendor: 'Epic' as string | null}));
 
 vi.mock('../api/ApiClientContext', () => ({useApiClient: () => ({getWorksheet: stub.getWorksheet})}));
 vi.mock('../notifications/NotificationProvider', () => ({useNotifications: () => ({notifyError: stub.notifyError})}));
 vi.mock('../routing/RouterProvider', () => ({useRouter: () => ({route: {id: stub.routeId}})}));
 vi.mock('../shared/saveBlob', () => ({saveBlob: stub.saveBlob}));
+vi.mock('./useUserInfo', () => ({useUserInfo: () => ({data: {vendor: stub.vendor}})}));
 
 const STEP_DOWNLOAD = {name: 'Download the workbook'};
 const FULL_DOWNLOAD = {name: 'Download full workbook (.xlsx)'};
@@ -31,6 +32,7 @@ describe('WorksheetsView', () => {
     stub.getWorksheet.mockReset();
     stub.notifyError.mockReset();
     stub.saveBlob.mockReset();
+    stub.vendor = 'Epic';
   });
 
   it('offers both downloads, enabled', () => {
@@ -65,6 +67,33 @@ describe('WorksheetsView', () => {
 
     expect(stub.getWorksheet).toHaveBeenCalledWith('full', i18n.language);
     expect(stub.saveBlob).toHaveBeenCalledWith(file, 'full_worksheet.xlsx');
+  });
+
+  it('before a vendor is chosen, locks the full workbook and says why', () => {
+    stub.vendor = null;
+    renderOn(ROUTE_ID.HSLOC);
+
+    const full = screen.getByRole('button', FULL_DOWNLOAD) as HTMLButtonElement;
+    expect(full.disabled).toBe(true);
+    expect(full.getAttribute('aria-describedby')).toBeTruthy();
+    expect(document.getElementById(full.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      'Select your EHR system and start setup to download or upload worksheets.'
+    );
+    expect((screen.getByRole('button', STEP_DOWNLOAD) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('before a vendor is chosen, locks the page download where it falls back to the full workbook', () => {
+    stub.vendor = null;
+    renderOn(ROUTE_ID.DASHBOARD);
+
+    expect((screen.getByRole('button', STEP_DOWNLOAD) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', FULL_DOWNLOAD) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('shows no lock message once a vendor is chosen', () => {
+    renderOn(ROUTE_ID.DASHBOARD);
+
+    expect(screen.queryByText('Select your EHR system and start setup to download or upload worksheets.')).toBeNull();
   });
 
   it('says when a download fails', async () => {
