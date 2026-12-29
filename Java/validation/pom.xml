@@ -17,6 +17,11 @@
     <description>Microservice for validating report submission data</description>
 
     <dependencies>
+        <!-- Adds the rubric engine's speed-ups to HAPI at startup (HapiSpeedups); Hibernate already brings it in. -->
+        <dependency>
+            <groupId>net.bytebuddy</groupId>
+            <artifactId>byte-buddy</artifactId>
+        </dependency>
         <!-- User-configured whitelist expressions must not backtrack over clinical data. -->
         <dependency>
             <groupId>com.google.re2j</groupId>

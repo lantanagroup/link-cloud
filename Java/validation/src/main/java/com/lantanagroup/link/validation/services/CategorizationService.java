@@ -20,11 +20,21 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Service;
 
+import com.lantanagroup.link.validation.entities.ResultField;
+import com.lantanagroup.link.validation.matchers.CompositeMatcher;
+import com.lantanagroup.link.validation.matchers.Matcher;
+import com.lantanagroup.link.validation.matchers.RegexMatcher;
+import org.hl7.fhir.r4.model.OperationOutcome;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 import java.io.InputStream;
 import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -109,6 +119,15 @@ public class CategorizationService {
     }
 
     private void doCategorize(List<Result> results, List<CategoryRule> categoryRules) {
+        doCategorize(results, categoryRules, result -> categoryRules.stream()
+                .filter(Objects::nonNull)
+                .filter(categoryRule -> categoryRule.getMatcher().isMatch(result))
+                .map(CategoryRule::getCategory)
+                .toList());
+    }
+
+    private void doCategorize(List<Result> results, List<CategoryRule> categoryRules,
+                              Function<Result, List<Category>> categoriesOf) {
         int total = results.size();
         if (total == 0) {
             return;
@@ -117,12 +136,7 @@ public class CategorizationService {
         logger.info("Categorizing validation results: 0/{}", total);
         AtomicInteger done = new AtomicInteger();
         results.parallelStream().forEach(result -> {
-            List<Category> categories = categoryRules.stream()
-                    .filter(Objects::nonNull)
-                    .filter(categoryRule -> categoryRule.getMatcher().isMatch(result))
-                    .map(CategoryRule::getCategory)
-                    .toList();
-            result.setCategories(categories);
+            result.setCategories(categoriesOf.apply(result));
             int n = done.incrementAndGet();
             if (n == total || n % 5000 == 0) {
                 logger.info("Categorizing validation results: {}/{}", n, total);
@@ -153,14 +167,62 @@ public class CategorizationService {
     }
 
     /**
-     * Used by the rubric engine and the $categorize API (not the legacy $validate path): same categorization, but categories and their rules come from one query
-     * ({@code findAllWithRules}) instead of one extra select per category.
+     * Used by the rubric engine and the $categorize API (not the legacy $validate path). Gives the same categories
+     * as {@link #categorize(List)} with less work: categories and their rules come from one query
+     * ({@code findAllWithRules}) instead of one extra select per category, and rules that don't look at the
+     * expression run once per distinct finding text instead of once per finding. A patient's thousands of findings
+     * share a few hundred texts, and nearly every rule looks only at the text.
      */
     public void categorizeSingleQuery(List<Result> results) {
-        doCategorize(results, categoryRepository.findAllWithRules().stream()
+        List<CategoryRule> rules = categoryRepository.findAllWithRules().stream()
                 .map(Category::getLatestRule)
                 .filter(Objects::nonNull)
-                .toList());
+                .toList();
+        boolean[] perResult = new boolean[rules.size()];
+        for (int i = 0; i < perResult.length; i++) {
+            perResult[i] = mayReadExpression(rules.get(i).getMatcher());
+        }
+        Map<FindingText, boolean[]> matchesByText = new ConcurrentHashMap<>();
+        doCategorize(results, rules, result -> {
+            boolean[] shared = matchesByText.computeIfAbsent(FindingText.of(result), text -> {
+                boolean[] matches = new boolean[perResult.length];
+                for (int i = 0; i < matches.length; i++) {
+                    matches[i] = !perResult[i] && rules.get(i).getMatcher().isMatch(result);
+                }
+                return matches;
+            });
+            List<Category> categories = new ArrayList<>();
+            for (int i = 0; i < shared.length; i++) {
+                if (perResult[i] ? rules.get(i).getMatcher().isMatch(result) : shared[i]) {
+                    categories.add(rules.get(i).getCategory());
+                }
+            }
+            return Collections.unmodifiableList(categories);
+        });
+    }
+
+    /** The fields FindingText holds. */
+    private static final Set<ResultField> SHARED_FIELDS = Collections.unmodifiableSet(EnumSet.of(
+            ResultField.SEVERITY, ResultField.CODE, ResultField.MESSAGE, ResultField.PROFILE));
+
+    /** Every field a rule can match on (see ResultField) except the expression, which differs for each finding. */
+    private record FindingText(OperationOutcome.IssueSeverity severity, OperationOutcome.IssueType code,
+                               String message, String profile) {
+        static FindingText of(Result result) {
+            return new FindingText(result.getSeverity(), result.getCode(), result.getMessage(), result.getProfile());
+        }
+    }
+
+    /** False only when every regex in the rule reads a field FindingText holds; an unknown matcher counts as true. */
+    private static boolean mayReadExpression(Matcher matcher) {
+        if (matcher instanceof RegexMatcher regex) {
+            // Named one by one, so a field added to ResultField later is matched per finding until it joins FindingText.
+            return !(regex.getField() != null && SHARED_FIELDS.contains(regex.getField()));
+        }
+        if (matcher instanceof CompositeMatcher composite && composite.getChildren() != null) {
+            return composite.getChildren().stream().anyMatch(CategorizationService::mayReadExpression);
+        }
+        return true;
     }
 
     public void categorize(List<Result> results, List<CategorySnapshot> categorySnapshots) {

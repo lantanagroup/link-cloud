@@ -251,6 +251,7 @@ vaas:
     # Threads the rubric engine's FHIR validators spread a bundle's entries over (their own pool, not the
     # JVM's common pool).
     conformance-parallelism: 4
+    hapi-speedups: true
   bridge:
     enabled: false
     rubric-id: measure-report-submission-v1

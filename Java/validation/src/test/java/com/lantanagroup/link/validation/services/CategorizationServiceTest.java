@@ -15,6 +15,7 @@ import org.mockito.MockitoAnnotations;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -76,6 +77,78 @@ public class CategorizationServiceTest {
 
         assertTrue(result.getCategories().contains(category));
         verify(categoryRepository, never()).findAll();
+    }
+
+    @Test
+    void categorizeSingleQueryGivesTheSameCategoriesAsMatchingEveryFinding() throws IOException {
+        List<Category> shipped = CategoryFixtures.loadShippedCategories();
+        when(categoryRepository.findAll()).thenReturn(shipped);
+        when(categoryRepository.findAllWithRules()).thenReturn(shipped);
+
+        // Same texts on different elements, so rules that also look at the expression must tell them apart.
+        List<String> messages = Arrays.asList(
+                "The concept '423666004' has a status of inactive and its use should be reviewed.",
+                "URL value 'http://foo' does not resolve",
+                "CodeSystem is unknown and can't be validated: http://loinc.org for 'http://loinc.org#8867-4'",
+                "Unknown Code System 'foo'",
+                "Something unrelated",
+                null);
+        List<String> expressions = Arrays.asList(
+                "Bundle.entry[0].resource.ofType(Encounter).type[0].coding[0]",
+                "Bundle.entry[1].resource.ofType(Condition).code.coding[0].system",
+                "Bundle.entry[2].resource.ofType(Observation).code",
+                null);
+        List<Result> expected = new ArrayList<>();
+        List<Result> actual = new ArrayList<>();
+        for (int repeat = 0; repeat < 3; repeat++) {
+            for (String message : messages) {
+                for (String expression : expressions) {
+                    for (List<Result> list : List.of(expected, actual)) {
+                        Result result = new Result();
+                        result.setMessage(message);
+                        result.setExpression(expression);
+                        list.add(result);
+                    }
+                }
+            }
+        }
+
+        categorizationService.categorize(expected);
+        categorizationService.categorizeSingleQuery(actual);
+
+        assertTrue(expected.stream().anyMatch(result -> !result.getCategories().isEmpty()));
+        for (int i = 0; i < expected.size(); i++) {
+            assertEquals(expected.get(i).getCategories(), actual.get(i).getCategories(),
+                    actual.get(i).getMessage() + " at " + actual.get(i).getExpression());
+        }
+    }
+
+    @Test
+    void categorizeSingleQueryRunsExpressionRulesForEveryFinding() {
+        RegexMatcher onExpression = new RegexMatcher();
+        onExpression.setField(ResultField.EXPRESSION);
+        onExpression.setRegex("^Encounter");
+        CompositeMatcher composite = new CompositeMatcher();
+        composite.setChildren(List.of(onExpression));
+        composite.setInverted(true);
+        Category category = new Category();
+        category.setId("not_encounter");
+        CategoryRule rule = new CategoryRule();
+        rule.setCategory(category);
+        rule.setMatcher(composite);
+        category.setRules(List.of(rule));
+        when(categoryRepository.findAllWithRules()).thenReturn(List.of(category));
+
+        Result encounter = new Result();
+        encounter.setMessage("same text");
+        encounter.setExpression("Encounter.type");
+        Result condition = new Result();
+        condition.setMessage("same text");
+        condition.setExpression("Condition.code");
+        categorizationService.categorizeSingleQuery(List.of(encounter, condition));
+
+        assertEquals(List.of(), encounter.getCategories());
+        assertEquals(List.of(category), condition.getCategories());
     }
 
     @Test

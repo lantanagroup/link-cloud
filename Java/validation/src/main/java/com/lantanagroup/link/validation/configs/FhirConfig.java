@@ -9,6 +9,8 @@ import ca.uhn.fhir.validation.FhirValidator;
 import com.lantanagroup.link.validation.providers.ValidationCacheService;
 import com.lantanagroup.link.validation.services.ArtifactService;
 import com.lantanagroup.link.validation.services.ValidationService;
+import com.lantanagroup.link.validation.hapi.HapiFastPath;
+import com.lantanagroup.link.validation.hapi.HapiSpeedups;
 import com.lantanagroup.link.validation.services.execution.ThreadLocalFhirPath;
 import org.hl7.fhir.common.hapi.validation.support.CachingValidationSupport;
 import org.hl7.fhir.common.hapi.validation.support.SnapshotGeneratingValidationSupport;
@@ -186,15 +188,38 @@ public class FhirConfig {
      */
     @Bean(name = "conformanceValidationExecutor", destroyMethod = "shutdown")
     public ExecutorService conformanceValidationExecutor(
-            @Value("${vaas.checks.conformance-parallelism:4}") int conformanceParallelism) {
+            @Value("${vaas.checks.conformance-parallelism:4}") int conformanceParallelism,
+            @Value("${vaas.checks.hapi-speedups:true}") boolean hapiSpeedups) {
         int parallelism = Math.max(1, conformanceParallelism);
         AtomicInteger threadIndex = new AtomicInteger();
         logger.info("Rubric conformance validation runs on {} dedicated thread(s)", parallelism);
+        logHapiSpeedups(hapiSpeedups);
         return Executors.newFixedThreadPool(parallelism, runnable -> {
-            Thread thread = new Thread(runnable, "rubric-conformance-" + threadIndex.incrementAndGet());
+            // Only these threads use the speed-ups, so the legacy engine keeps HAPI's own behaviour.
+            Thread thread = new Thread(() -> {
+                if (hapiSpeedups) {
+                    HapiFastPath.enableOnThisThread();
+                }
+                runnable.run();
+            }, "rubric-conformance-" + threadIndex.incrementAndGet());
             thread.setDaemon(true);
             return thread;
         });
+    }
+
+    private static void logHapiSpeedups(boolean enabled) {
+        if (!enabled) {
+            logger.info("HAPI speed-ups are switched off (vaas.checks.hapi-speedups=false)");
+            return;
+        }
+        for (HapiSpeedups.Status status : HapiSpeedups.statuses()) {
+            if (status.applied()) {
+                logger.info("HAPI speed-up in use: {}", status.name());
+            } else {
+                logger.warn("HAPI speed-up not in use: {}. Rubric results are the same but validation is slower. {}",
+                        status.name(), status.detail());
+            }
+        }
     }
 
     /**
