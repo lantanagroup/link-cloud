@@ -6,7 +6,7 @@ import type {CensusListKey, EhrVendor, OnboardingTaskDetail, OnboardingTaskState
 import {Alert, Chip, GroupFrame, Link, PageHeader, Section, TextField, Tooltip} from '../../../fields';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
-import {ALERT_TONE, CHIP_TONE, ICON_NAME, LINK_VARIANT, ONBOARDING_TASKS_QUERY_KEY, TASK_COMPLETE, TASK_IN_PROGRESS} from '../../../shared/appConstants';
+import {ALERT_TONE, CHIP_TONE, ICON_NAME, LINK_VARIANT, ONBOARDING_TASKS_QUERY_KEY, TASK_COMPLETE, TASK_IN_PROGRESS, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
@@ -46,11 +46,10 @@ export interface PoiStepProps {
   task: OnboardingTaskDetail<typeof POI_TASK>;
   onSaved: (tasks: OnboardingTaskState[]) => void;
   onMoreInHelp?: () => void;
-  onDownloadWorksheet?: () => void;
   onUploadWorksheet?: () => void;
 }
 
-export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDownloadWorksheet, onUploadWorksheet}: PoiStepProps) {
+export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUploadWorksheet}: PoiStepProps) {
   const {t} = useTranslation(['onboarding', 'common']);
   const {navigate} = useRouter();
   const [expertsOpen, setExpertsOpen] = useState(false);
@@ -222,7 +221,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onDown
           overline={t('tasks.page.overline', {step: POI_STEP, title: t(`dashboard.steps.${POI_STEP}.title`)})}
           description={t('help.tasks.poi.lead')}
           status={{...statusChip, label: t(statusLabelKey)}}
-          worksheetActions={<TaskWorksheetActions onDownload={onDownloadWorksheet} onUpload={onUploadWorksheet} />}
+          worksheetActions={<TaskWorksheetActions worksheet={WORKSHEET_DOWNLOAD.PATIENT_OF_INTEREST} onUpload={onUploadWorksheet} />}
           experts={<Chip tone={CHIP_TONE.EXPERT} icon={ICON_NAME.EXPERT_IT_EHR} label={t('help.expertsView.it.name')} />}
           finish={{
             label: t('tasks.finish.label'),

@@ -30,7 +30,30 @@ public class MappingTaskHandlerTests
     [Fact]
     public void Hsloc_OneCompleteRow_IsComplete()
     {
-        _hsloc.Evaluate(Json(Hsloc(("ICU-1", "1025-6")))).IsComplete.Should().BeTrue();
+        var values = new HslocTaskValues
+        {
+            Mappings =
+            [
+                new HslocTaskRow
+                {
+                    SourceCode = "ICU-1",
+                    IdentifierSystem = "urn:oid:2.16.840.1.113883.4.642",
+                    IdentifierValue = "ICU-1",
+                    HslocCode = "1025-6"
+                }
+            ]
+        };
+
+        _hsloc.Evaluate(Json(values)).IsComplete.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Hsloc_RowWithoutLocationIdentifier_IsIncompleteNotInvalid()
+    {
+        var evaluation = _hsloc.Evaluate(Json(Hsloc(("ICU-1", "1025-6"))));
+
+        evaluation.IsInvalid.Should().BeFalse();
+        evaluation.IsComplete.Should().BeFalse();
     }
 
     [Fact]

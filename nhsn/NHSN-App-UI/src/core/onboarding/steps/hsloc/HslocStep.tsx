@@ -5,7 +5,7 @@ import {Alert, Chip, Link, PageHeader} from '../../../fields';
 import {useNotifications} from '../../../notifications/NotificationProvider';
 import {ROUTE_ID, type RouteId} from '../../../routing/constants';
 import {useLeaveGuard, useRouter} from '../../../routing/RouterProvider';
-import {ALERT_TONE, CHIP_TONE, HSLOC_TASK, ICON_NAME, LINK_VARIANT, TASK_COMPLETE, TASK_KEY} from '../../../shared/appConstants';
+import {ALERT_TONE, CHIP_TONE, HSLOC_TASK, ICON_NAME, LINK_VARIANT, TASK_COMPLETE, TASK_KEY, WORKSHEET_DOWNLOAD} from '../../../shared/appConstants';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {taskOverline} from '../../taskSteps';
 import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../tasks/constants';
@@ -26,7 +26,7 @@ import type {HslocStepProps} from './types';
 import {useHslocRows} from './useHslocRows';
 import './HslocStep.css';
 
-export function HslocStep({facilityId, header, task, onSaved, onMoreInHelp, onDownloadWorksheet, onUploadWorksheet}: HslocStepProps) {
+export function HslocStep({facilityId, header, task, onSaved, onMoreInHelp, onUploadWorksheet}: HslocStepProps) {
   const {t} = useTranslation(['onboarding', 'common']);
   const {navigate} = useRouter();
   const {notifySuccess, dismissActions} = useNotifications();
@@ -136,7 +136,7 @@ export function HslocStep({facilityId, header, task, onSaved, onMoreInHelp, onDo
           overline={taskOverline(t, TASK_KEY.HSLOC)}
           description={t('mapLocationCodes.lead')}
           status={{...chip, label: t(labelKey, {count: errorCount})}}
-          worksheetActions={<TaskWorksheetActions onDownload={onDownloadWorksheet} onUpload={onUploadWorksheet} />}
+          worksheetActions={<TaskWorksheetActions worksheet={WORKSHEET_DOWNLOAD.HSLOC} onUpload={onUploadWorksheet} />}
           experts={<Chip tone={CHIP_TONE.EXPERT} icon={ICON_NAME.EXPERT_MAPPING} label={t('help.expertsView.mapping.name')} />}
           finish={{
             label: t('tasks.finish.label'),

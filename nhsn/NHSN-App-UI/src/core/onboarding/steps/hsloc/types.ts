@@ -14,7 +14,6 @@ export interface HslocStepProps {
   task: OnboardingTaskDetail<typeof HSLOC_TASK>;
   onSaved: (tasks: OnboardingTaskState[]) => void;
   onMoreInHelp?: () => void;
-  onDownloadWorksheet?: () => void;
   onUploadWorksheet?: () => void;
 }
 

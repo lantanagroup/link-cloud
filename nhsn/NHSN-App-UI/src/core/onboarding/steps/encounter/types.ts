@@ -33,10 +33,6 @@ export interface EncounterStepProps {
   task: OnboardingTaskDetail<typeof ENCOUNTER_TASK>;
   onSaved: (tasks: OnboardingTaskState[]) => void;
   onMoreInHelp?: () => void;
-  /** TODO(worksheets): does nothing until the download is wired. */
-  onDownloadWorksheet?: () => void;
-  /** TODO(worksheets): does nothing until the import is wired. */
-  onUploadWorksheet?: () => void;
 }
 
 export interface GroupSectionProps {

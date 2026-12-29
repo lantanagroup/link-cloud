@@ -26,7 +26,7 @@
       "body": "Some tasks require information from technical or clinical experts within your organization. We’ll help you identify the right contributors and collect what you need.",
       "worksheets": {
         "title": "Collecting information",
-        "body": "Download and share worksheets (CSV) with the appropriate experts, then upload the completed files to populate the related fields.",
+        "body": "Download and share worksheets (Excel) with the appropriate experts, then upload the completed files to populate the related fields.",
         "link": "Collecting information"
       },
       "experts": {
@@ -539,7 +539,6 @@
       },
       "downloadWorkbook": "Download the workbook",
       "downloadFullWorkbook": "Download full workbook (.xlsx)",
-      "unavailable": "Not available yet.",
       "csvNote": "CSV files with the columns section, key, value, extra are also accepted."
     }
   },
@@ -896,7 +895,16 @@
       "backToHome": "Back to Home",
       "optional": "(optional)",
       "downloadWorksheet": "Download worksheet",
-      "uploadWorksheet": "Upload worksheet"
+      "uploadWorksheet": "Upload worksheet",
+      "downloadWorksheetFailed": "The worksheet couldn’t be downloaded. Try again.",
+      "worksheetFile": {
+        "full": "full_worksheet.xlsx",
+        "server": "set_up_server_connection.xlsx",
+        "hsloc": "HSLOC_mappings.xlsx",
+        "encounter": "encounter_mappings.xlsx",
+        "patientOfInterest": "patient_of_interest.xlsx",
+        "facilityIdentity": "facility_identity.xlsx"
+      }
     },
     "status": {
       "notStarted": "Not started",
@@ -1138,7 +1146,7 @@
   },
   "mapLocationCodes": {
     "errors": {
-      "mappingsRequired": "Add at least one mapping to continue to Map Encounter Codes.",
+      "mappingsRequired": "Add at least one mapping to complete this task.",
       "codeRequired": "Enter a local code.",
       "codeDuplicate": "This code is already mapped.",
       "systemRequired": "Enter the identifier system.",

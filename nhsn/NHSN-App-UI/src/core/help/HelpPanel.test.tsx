@@ -2,13 +2,15 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from 'i18next';
-import {beforeAll, describe, expect, it} from 'vitest';
+import {beforeAll, describe, expect, it, vi} from 'vitest';
 import {MockApiClient} from '../../shell/mocks/MockApiClient';
 import {ApiClientProvider} from '../api/ApiClientContext';
 import bundledCommon from '../localization/bundled/common.json';
 import bundledOnboarding from '../localization/bundled/onboarding.json';
 import {NotificationProvider} from '../notifications/NotificationProvider';
 import {HelpButton, HelpProvider} from './index';
+
+vi.mock('../routing/RouterProvider', () => ({useRouter: () => ({route: {id: 'dashboard'}, navigate: vi.fn()})}));
 
 function renderPanel(onSubmitTicket?: Parameters<typeof HelpProvider>[0]['onSubmitTicket']) {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});

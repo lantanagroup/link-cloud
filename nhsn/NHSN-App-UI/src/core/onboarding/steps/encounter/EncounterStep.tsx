@@ -14,6 +14,7 @@ import {
   ENCOUNTER_TASK,
   ICON_NAME,
   LINK_VARIANT,
+  WORKSHEET_DOWNLOAD,
   TASK_COMPLETE,
   TASK_KEY
 } from '../../../shared/appConstants';
@@ -21,8 +22,8 @@ import {AUTOSAVE_STATUS, AUTOSAVE_STATUS_LABEL_KEYS, isUnsaved} from '../../task
 import {EditingBanner} from '../../tasks/EditingBanner';
 import {useFocusAfterUndo} from '../../tasks/useFocusAfterUndo';
 import {ExpertsDialog} from '../../tasks/ExpertsDialog';
-import {isCheckComplete} from '../../tasks/taskCheck';
 import {TaskWorksheetActions} from '../../tasks/TaskWorksheetActions';
+import {isCheckComplete} from '../../tasks/taskCheck';
 import {useTaskFooter} from '../../TaskFooterHost';
 import {useTaskForm} from '../../tasks/useTaskForm';
 import {headerStatus} from '../../tasks/headerStatus';
@@ -39,15 +40,7 @@ import {addSystem, groupsOf, hasBlankSystem, mappingsFingerprint, removeRow, rem
 import type {EncounterStepProps} from './types';
 import './EncounterStep.css';
 
-export function EncounterStep({
-  facilityId,
-  header,
-  task,
-  onSaved,
-  onMoreInHelp,
-  onDownloadWorksheet,
-  onUploadWorksheet
-}: EncounterStepProps) {
+export function EncounterStep({facilityId, header, task, onSaved, onMoreInHelp}: EncounterStepProps) {
   const {t} = useTranslation(['onboarding', 'common']);
   const {navigate} = useRouter();
   const {notifySuccess, dismissActions} = useNotifications();
@@ -163,7 +156,7 @@ export function EncounterStep({
           overline={taskOverline(t, TASK_KEY.ENCOUNTER)}
           status={{...chip, label: t(labelKey, {count: errorCount})}}
           description={t('mapEncounterCodes.lead')}
-          worksheetActions={<TaskWorksheetActions onDownload={onDownloadWorksheet} onUpload={onUploadWorksheet} />}
+          worksheetActions={<TaskWorksheetActions worksheet={WORKSHEET_DOWNLOAD.ENCOUNTER} />}
           experts={<Chip tone={CHIP_TONE.EXPERT} icon={ICON_NAME.EXPERT_MAPPING} label={t('tasks.experts.mapping.name')} />}
           finish={{
             label: t('tasks.finish.label'),

@@ -50,7 +50,8 @@ import type {
   SftpFile,
   Timezone,
   UserInfoResponse,
-  VendorProfile
+  VendorProfile,
+  WorksheetId
 } from './contracts';
 
 export interface ApiClient {
@@ -59,11 +60,7 @@ export interface ApiClient {
 
   // draft
   importDraft(file: File): Promise<ImportResult>;
-  /**
-   * The vendor's import package — a zip of the import sheet and its instruction documents,
-   * assembled server-side from the facility's vendor. Rejects until a vendor is chosen.
-   */
-  exportDraft(): Promise<Blob>;
+  getWorksheet(id: WorksheetId, locale: string): Promise<Blob>;
   completeOnboarding(): Promise<CommitResult>;
   getCommitState(): Promise<CommitResult | null>;
 
@@ -183,7 +180,5 @@ export interface ApiClient {
   // vendor instruction PDFs — served from the BFF's anonymous static-asset routes, not `getDocument`
   getJwksInstructionsPdf(vendor: string): Promise<Blob>;
   getLocationOrgResolutionPdf(): Promise<Blob>;
-  getHslocWorksheet(): Promise<Blob>;
-  getEncounterWorksheet(): Promise<Blob>;
   getCensusInstructionsPdf(vendor: string): Promise<Blob>;
 }
