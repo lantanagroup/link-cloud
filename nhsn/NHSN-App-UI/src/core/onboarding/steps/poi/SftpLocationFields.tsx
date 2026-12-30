@@ -47,6 +47,7 @@ export function SftpLocationFields({values, host, directory, removeFiles, portDr
         label={t('poi.sftp.directory')}
         value={directory.value ?? ''}
         placeholder={t('poi.sftp.directoryPlaceholder')}
+        required={false}
         optional={t('tasks.page.optional')}
         hint={t('poi.sftp.directoryHint')}
         error={directory.error}

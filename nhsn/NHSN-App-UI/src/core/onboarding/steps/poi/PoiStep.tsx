@@ -28,7 +28,8 @@ import {
   POI_FIELD,
   POI_LIST_GROUPS,
   POI_STEP,
-  POI_TASK
+  POI_TASK,
+  SFTP_DEFAULT_PORT
 } from './constants';
 import {poiErrorKey} from './errorMessage';
 import {CensusResults} from './CensusResults';
@@ -73,7 +74,8 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
   const form = useTaskForm({
     facilityId,
     task: POI_TASK,
-    initialValues: task.values,
+    initialValues:
+      task.values.vendor === CERNER_VENDOR ? {...task.values, sftpPort: task.values.sftpPort ?? Number(SFTP_DEFAULT_PORT)} : task.values,
     rowVersion: task.rowVersion,
     onSaved: tasks => {
       const saved = tasks.find(state => state.key === POI_TASK);
@@ -195,8 +197,8 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
     if (completedValues) {
       focusAfterUndo();
       setFrequencyDraft({});
-      form.update(POI_FIELD.LIST_IDS, current => ({...current, patientListIds: completedValues.patientListIds}));
-      form.update(POI_FIELD.FREQUENCY, current => ({...current, acquisitionFrequency: completedValues.acquisitionFrequency}));
+      setPortDraft(undefined);
+      Object.values(POI_FIELD).forEach(name => form.update(name, current => ({...current, [name]: completedValues[name]})));
       notifySuccess(t('poi.edit.undone'));
     }
   };
@@ -230,7 +232,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
         <PageHeader
           title={t('dashboard.tasks.poi')}
           overline={t('tasks.page.overline', {step: POI_STEP, title: t(`dashboard.steps.${POI_STEP}.title`)})}
-          description={t('help.tasks.poi.lead')}
+          description={t(cerner ? 'help.tasks.poi.leadCerner' : 'help.tasks.poi.lead')}
           status={{...statusChip, label: t(statusLabelKey)}}
           worksheetActions={<TaskWorksheetActions worksheet={WORKSHEET_DOWNLOAD.PATIENT_OF_INTEREST} onUpload={onUploadWorksheet} />}
           experts={<Chip tone={CHIP_TONE.EXPERT} icon={ICON_NAME.EXPERT_IT_EHR} label={t('help.expertsView.it.name')} />}
@@ -239,10 +241,10 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
             content: (
               <>
                 <p>
-                  <strong>{t('tasks.finish.doneWhen')}</strong> {t('help.tasks.poi.done')}
+                  <strong>{t('tasks.finish.doneWhen')}</strong> {t(cerner ? 'help.tasks.poi.doneCerner' : 'help.tasks.poi.done')}
                 </p>
                 <p>
-                  <strong>{t('tasks.finish.whoCanHelp')}</strong> {t('help.tasks.poi.who')}
+                  <strong>{t('tasks.finish.whoCanHelp')}</strong> {t(cerner ? 'help.tasks.poi.whoCerner' : 'help.tasks.poi.who')}
                 </p>
                 <p>
                   <Link variant={LINK_VARIANT.INLINE} label={t('tasks.finish.learnMore')} onClick={() => setExpertsOpen(true)} />
@@ -310,6 +312,7 @@ export function PoiStep({facilityId, vendor, task, onSaved, onMoreInHelp, onUplo
           )}
 
           <FrequencyFields
+            cerner={cerner}
             duration={frequency.value}
             draft={frequencyDraft}
             onChange={changeFrequency}

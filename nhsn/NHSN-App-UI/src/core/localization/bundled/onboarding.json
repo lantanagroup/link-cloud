@@ -448,7 +448,10 @@
         "label": "Configure Patient of Interest List",
         "lead": "Tell NHSNLink which EHR patient lists hold your patients, then check the census it pulls from them.",
         "done": "Six FHIR List IDs, a Census Acquisition Frequency, all lists located, and the census results confirmed valid.",
-        "who": "Whoever built the patient lists in your EHR."
+        "who": "Whoever built the patient lists in your EHR.",
+        "leadCerner": "Tell NHSNLink where your census extract files are, then check the patients it reads from them.",
+        "doneCerner": "The SFTP details, a Census Acquisition Frequency, every census file read, and the census results acknowledged.",
+        "whoCerner": "Whoever sets up the census extract in your EHR."
       },
       "identity": {
         "label": "Confirm Your Facility’s Identity",
@@ -1071,6 +1074,7 @@
     "frequency": {
       "title": "Census Acquisition Frequency",
       "hint": "How often NHSNLink reads your lists. Between {{minMinutes}} minutes and {{maxHours}} hours.",
+      "hintCerner": "How often NHSNLink reads your census files. Between {{minMinutes}} minutes and {{maxHours}} hours.",
       "current": "Currently every {{value}}.",
       "hours": "Hours",
       "minutes": "Minutes"
@@ -1160,7 +1164,7 @@
       "idTooLong": "A FHIR List ID can be at most 64 characters.",
       "idDuplicate": "This List ID is already used for another list.",
       "hostRequired": "Enter the SFTP host.",
-      "hostInvalid": "Use a server address such as sftp.example-hospital.test, with no sftp:// and no path.",
+      "hostInvalid": "Use a server address such as sftp.example-hospital.test, with no sftp://, port or path.",
       "hostTooLong": "The host is too long.",
       "portRequired": "Enter the port.",
       "portInvalid": "Enter the port as a whole number.",

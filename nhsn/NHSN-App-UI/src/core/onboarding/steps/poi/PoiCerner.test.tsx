@@ -31,7 +31,7 @@ describe('PoiStep for a Cerner facility', () => {
     expect(box('Remote directory')).toBeTruthy();
     expect(screen.queryByRole('group', {name: /Admit lists/})).toBeNull();
     expect(screen.queryByRole('button', {name: /Validate Census Results/})).toBeNull();
-    expect(screen.getByText(/How often NHSNLink reads your lists/)).toBeTruthy();
+    expect(screen.getByText(/How often NHSNLink reads your census files/)).toBeTruthy();
   });
 
   it('starts with remove-files ticked, as the BFF assumes', () => {
@@ -64,6 +64,16 @@ describe('PoiStep for a Cerner facility', () => {
     renderCerner();
 
     await user.type(box('SFTP Host URL'), 'sftp://files.example.org');
+    await user.tab();
+
+    expect(await screen.findByText(/Use a server address such as/)).toBeTruthy();
+  });
+
+  it('refuses a host with a port on the end', async () => {
+    const user = userEvent.setup();
+    renderCerner();
+
+    await user.type(box('SFTP Host URL'), 'files.example.org:22');
     await user.tab();
 
     expect(await screen.findByText(/Use a server address such as/)).toBeTruthy();

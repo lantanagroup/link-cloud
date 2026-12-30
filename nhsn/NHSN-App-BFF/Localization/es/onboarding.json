@@ -674,7 +674,10 @@
         "label": "Configurar la lista de pacientes de interés",
         "lead": "Indique a NHSNLink qué listas de pacientes del EHR contienen a sus pacientes y luego revise el censo que obtiene de ellas.",
         "done": "Seis ID de listas FHIR, una frecuencia de adquisición del censo, todas las listas encontradas y los resultados del censo confirmados como válidos.",
-        "who": "Quien haya creado las listas de pacientes en su EHR."
+        "who": "Quien haya creado las listas de pacientes en su EHR.",
+        "leadCerner": "Indique a NHSNLink dónde están sus archivos de extracción del censo y luego revise los pacientes que lee de ellos.",
+        "doneCerner": "Los datos de SFTP, una frecuencia de adquisición del censo, todos los archivos del censo leídos y los resultados del censo reconocidos.",
+        "whoCerner": "Quien configure la extracción del censo en su EHR."
       },
       "identity": {
         "label": "Confirmar la identidad de su centro",
@@ -1120,6 +1123,7 @@
     "frequency": {
       "title": "Frecuencia de adquisición del censo",
       "hint": "Con qué frecuencia NHSNLink lee sus listas. Entre {{minMinutes}} minutos y {{maxHours}} horas.",
+      "hintCerner": "Con qué frecuencia NHSNLink lee sus archivos del censo. Entre {{minMinutes}} minutos y {{maxHours}} horas.",
       "current": "Actualmente cada {{value}}.",
       "hours": "Horas",
       "minutes": "Minutos"
@@ -1209,7 +1213,7 @@
       "idTooLong": "Un ID de lista FHIR puede tener como máximo 64 caracteres.",
       "idDuplicate": "Este ID de lista ya se usa para otra lista.",
       "hostRequired": "Ingrese el host SFTP.",
-      "hostInvalid": "Use una dirección de servidor como sftp.example-hospital.test, sin sftp:// y sin ruta.",
+      "hostInvalid": "Use una dirección de servidor como sftp.example-hospital.test, sin sftp://, sin puerto y sin ruta.",
       "hostTooLong": "El host es demasiado largo.",
       "portRequired": "Ingrese el puerto.",
       "portInvalid": "Ingrese el puerto como un número entero.",
