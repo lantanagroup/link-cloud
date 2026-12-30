@@ -51,6 +51,8 @@ public sealed class HslocTaskHandler : OnboardingTaskHandler<HslocTaskValues>
 
         FlagDuplicateRows(rows, row => Trimmed(row.SourceCode),
             index => TaskValidation.RowField(NhsnAppConstants.Shared.Mappings, index, NhsnAppConstants.Hsloc.SourceCode), validation);
+        FlagDuplicateRows(rows, row => RowKey(row.IdentifierSystem, row.IdentifierValue),
+            index => TaskValidation.RowField(NhsnAppConstants.Shared.Mappings, index, NhsnAppConstants.Hsloc.IdentifierValue), validation);
     }
 
     // Row order means nothing to Normalization. Half-filled rows are kept, so adding one to a

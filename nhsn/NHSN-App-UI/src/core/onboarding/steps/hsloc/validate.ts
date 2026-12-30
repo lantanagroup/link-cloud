@@ -1,6 +1,6 @@
 import type {HslocTaskValues} from '../../../api/contracts';
 import {isValidFhirServerUrl, MAX_URL_LENGTH} from '../../tasks/rules';
-import {rowField, TASK_ERROR, TaskChecker, trimmed, type TaskCheck} from '../../tasks/taskCheck';
+import {rowField, rowKey, TASK_ERROR, TaskChecker, trimmed, type TaskCheck} from '../../tasks/taskCheck';
 import {HSLOC_MAPPINGS, HSLOC_ROW_FIELD} from './constants';
 
 export function validateHsloc(values: HslocTaskValues): TaskCheck {
@@ -27,6 +27,11 @@ export function validateHsloc(values: HslocTaskValues): TaskCheck {
     rows,
     row => trimmed(row.sourceCode),
     index => rowField(HSLOC_MAPPINGS, index, HSLOC_ROW_FIELD.CODE)
+  );
+  checker.duplicates(
+    rows,
+    row => rowKey(row.identifierSystem, row.identifierValue),
+    index => rowField(HSLOC_MAPPINGS, index, HSLOC_ROW_FIELD.VALUE)
   );
   return checker.result();
 }

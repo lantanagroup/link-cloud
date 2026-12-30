@@ -1229,6 +1229,7 @@
       "codeDuplicate": "This code is already mapped.",
       "systemRequired": "Enter the identifier system.",
       "valueRequired": "Enter the identifier value.",
+      "identifierDuplicate": "This identifier system and value are already mapped.",
       "hslocRequired": "Choose an HSLOC code.",
       "hslocInvalid": "Choose a code from the list."
     },

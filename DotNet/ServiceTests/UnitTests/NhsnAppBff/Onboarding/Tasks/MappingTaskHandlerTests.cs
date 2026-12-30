@@ -85,6 +85,24 @@ public class MappingTaskHandlerTests
     }
 
     [Fact]
+    public void Hsloc_RepeatedIdentifierSystemAndValue_IsInvalidOnTheLaterRow()
+    {
+        var values = new HslocTaskValues
+        {
+            Mappings =
+            [
+                new HslocTaskRow { SourceCode = "ICU-3W", HslocCode = "1025-6", IdentifierSystem = "https://hospital.org/fhir/location-id", IdentifierValue = "LOC-3W" },
+                new HslocTaskRow { SourceCode = "NICU", HslocCode = "1027-2", IdentifierSystem = "https://hospital.org/fhir/location-id", IdentifierValue = " loc-3w " }
+            ]
+        };
+
+        var evaluation = _hsloc.Evaluate(Json(values));
+
+        evaluation.Errors.Should().ContainSingle()
+            .Which.Key.Should().Be("mappings[1].identifierValue");
+    }
+
+    [Fact]
     public void Hsloc_Hash_IgnoresRowOrderAndWhitespace_ButSeesANewRow()
     {
         var baseline = _hsloc.Evaluate(Json(Hsloc(("A", "1"), ("B", "2")))).DataHash;
