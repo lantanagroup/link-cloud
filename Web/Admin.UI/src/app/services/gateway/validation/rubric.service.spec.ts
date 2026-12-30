@@ -177,6 +177,15 @@ describe('RubricService', () => {
       expect(first).toBeNull();
       expect(second).toEqual({ pipelineRubricId: 'piqi.core' });
     });
+
+    it('remembers why the settings could not be read, and forgets it once they are', () => {
+      service.getSettings().subscribe();
+      http.expectOne(`${BASE}/$settings`).flush('nope', { status: 503, statusText: 'Unavailable' });
+      expect(service.settingsError).toBe('The Validation service returned an error (503).');
+      service.getSettings().subscribe();
+      http.expectOne(`${BASE}/$settings`).flush(envelope({ pipelineRubricId: 'piqi.core' }));
+      expect(service.settingsError).toBeNull();
+    });
   });
 
   describe('exportDefinition', () => {

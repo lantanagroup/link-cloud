@@ -4,7 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, RouterLink } from '@angular/router';
-import { catchError, firstValueFrom, of, Subscription } from 'rxjs';
+import { catchError, firstValueFrom, of, Subscription, switchMap, timer } from 'rxjs';
 
 import {
   IRubricSearchPage,
@@ -26,7 +26,7 @@ import { NewRubricPanelComponent } from '../new-rubric-panel/new-rubric-panel.co
 import { StatusBadgeComponent } from '../rubric-v2-shared/status-badge/status-badge.component';
 import { openRubricHistory } from '../rubric-history-dialog/rubric-history-dialog.component';
 import { statusLabel } from '../rubric-display';
-import { dimensionName } from '../rubric-v2-shared/settings-labels';
+import { dimensionName, SETTINGS_RETRY_MS } from '../rubric-v2-shared/settings-labels';
 import { openInEditor } from '../rubric-editor/rubric-editor-state';
 import { openNewVersion } from '../rubric-edit-v2/new-version-dialog/new-version-dialog.component';
 import { nextVersion } from '../rubric-draft';
@@ -192,7 +192,12 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   settings: IRubricSettings | null = null;
   /** The settings could not be read: the list says so, with Try again, as the editor does. */
   settingsFailed = false;
+  /** Try again was used and the settings still could not be read. */
+  settingsRetried = false;
+  /** Why the settings could not be read, for the banner's details. */
+  settingsReason: string | null = null;
   protected readonly text = RUBRIC_V2_TEXT.list;
+  protected readonly alertText = RUBRIC_V2_TEXT.settingsAlert;
   protected readonly none = RUBRIC_V2_TEXT.none;
   listColumns: ListColumn[] = [];
   defaultColumns: string[] = [];
@@ -273,14 +278,20 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   /** Reads the settings again after they failed (RubricService keeps no failed answer). */
   retrySettings(): void {
     this.settingsFailed = false;
-    this.readSettings();
+    this.readSettings(true);
   }
 
-  private readSettings(): void {
+  /** Reads the settings; the first read asks once more, quietly, after a short wait before it counts as failed. */
+  private readSettings(retried = false): void {
     this.settingsRequest?.unsubscribe();
-    this.settingsRequest = this.rubricService.getSettings().subscribe(settings => {
+    const read = () => this.rubricService.getSettings();
+    this.settingsRequest = read().pipe(
+      switchMap(settings => settings || retried ? of(settings) : timer(SETTINGS_RETRY_MS).pipe(switchMap(read)))
+    ).subscribe(settings => {
       this.settings = settings;
       this.settingsFailed = !settings;
+      this.settingsRetried = !settings && retried;
+      this.settingsReason = settings ? null : this.rubricService.settingsError;
       this.listColumns = listColumns(settings);
       this.defaultColumns = defaultColumns(this.listColumns);
       this.shownColumns = shownColumnsFrom(this.savedColumns, this.listColumns, this.defaultColumns);

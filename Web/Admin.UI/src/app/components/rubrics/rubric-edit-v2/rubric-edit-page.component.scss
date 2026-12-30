@@ -17,8 +17,12 @@
 .settings-alert {
   display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; padding: 12px 16px;
   background: t.$warning-soft; border: 1px solid t.$warning-ink; border-radius: t.$radius-lg; color: t.$warning-ink;
-  p { margin: 0; font-weight: 600; }
+  p { margin: 0; }
+  strong { font-weight: 600; }
+  details { margin-top: 4px; font-size: 14px; }
+  summary { cursor: pointer; text-decoration: underline; width: max-content; }
 }
+.settings-alert__text { display: grid; gap: 4px; }
 
 .btn {
   display: inline-flex; align-items: center; height: 38px; padding: 0 14px; font: 600 15px t.$font; border-radius: t.$radius;

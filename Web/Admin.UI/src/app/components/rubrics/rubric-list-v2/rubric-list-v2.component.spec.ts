@@ -1,10 +1,12 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
 import { IRubricSearchPage, IRubricSettings } from '../../../interfaces/validation/rubric.interface';
 import { RubricService } from '../../../services/gateway/validation/rubric.service';
+import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
+import { SETTINGS_RETRY_MS } from '../rubric-v2-shared/settings-labels';
 import {
   defaultColumns, fixedColumns, LIST_STATE_KEY, ListState, listColumns, loadFonts, NO_OWNER, readListState, rubricKpis, saveListState,
   RubricListV2Component, searchRequest, shownColumnsFrom
@@ -103,7 +105,8 @@ describe('rubric list v2', () => {
 
     beforeEach(() => {
       sessionStorage.removeItem(LIST_STATE_KEY);
-      service = jasmine.createSpyObj<RubricService>('RubricService', ['getSettings', 'getVersionOwners', 'searchRubrics']);
+      service = jasmine.createSpyObj<RubricService>('RubricService', ['getSettings', 'getVersionOwners', 'searchRubrics'],
+        { settingsError: 'The Validation service could not be reached.' });
       service.getSettings.and.returnValue(of(null));
       service.getVersionOwners.and.returnValue(of([]));
       service.searchRubrics.and.returnValue(of(page));
@@ -114,20 +117,32 @@ describe('rubric list v2', () => {
     });
     afterEach(() => sessionStorage.removeItem(LIST_STATE_KEY));
 
-    it('says so, as the editor does, and shows the columns once Try again reads them', () => {
+    it('says so in plain words once a quiet second read fails too, and shows the columns once Try again reads them', fakeAsync(() => {
+      const words = RUBRIC_V2_TEXT.settingsAlert;
       const fixture = TestBed.createComponent(RubricListV2Component);
       fixture.detectChanges();
       const el = fixture.nativeElement as HTMLElement;
       const alert = () => el.querySelector('.rubric-list__settings-alert');
+      expect(alert()).withContext('nothing shows while the second read waits').toBeNull();
+      tick(SETTINGS_RETRY_MS);
+      fixture.detectChanges();
+      expect(service.getSettings).toHaveBeenCalledTimes(2);
       expect(alert()?.getAttribute('role')).toBe('alert');
-      expect(alert()?.textContent).toContain("Couldn't load the rubric settings");
+      expect(alert()?.textContent).toContain(words.heading);
+      expect(alert()?.textContent).toContain(words.list);
+      expect(alert()?.querySelector('details')?.textContent).toContain(words.reason('The Validation service could not be reached.'));
+      expect(alert()?.textContent).not.toContain(words.keepsFailing);
       expect(el.querySelector('table')).withContext('the rubrics are still listed').not.toBeNull();
+
+      (alert()!.querySelector('button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(alert()?.textContent).withContext('Try again failed too').toContain(words.keepsFailing);
 
       service.getSettings.and.returnValue(of(settings));
       (alert()!.querySelector('button') as HTMLButtonElement).click();
       fixture.detectChanges();
       expect(alert()).toBeNull();
       expect(Array.from(el.querySelectorAll('table thead th')).map(th => th.textContent?.trim())).toContain('Status');
-    });
+    }));
   });
 });

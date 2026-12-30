@@ -64,6 +64,7 @@ export class RubricEditPageComponent implements LeaveConfirmable {
   private readonly destroyRef = inject(DestroyRef);
 
   protected readonly text = RUBRIC_V2_TEXT.page;
+  protected readonly alertText = RUBRIC_V2_TEXT.settingsAlert;
   private readonly messages = RUBRIC_V2_TEXT.messages;
   private readonly saveText = RUBRIC_V2_TEXT.save;
   private readonly publishText = RUBRIC_V2_TEXT.publish;

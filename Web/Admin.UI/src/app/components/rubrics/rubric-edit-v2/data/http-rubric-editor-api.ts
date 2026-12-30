@@ -1,5 +1,5 @@
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 
 import {
   IRubricDefinition,
@@ -11,7 +11,7 @@ import {
   IRubricVersionSummary,
   RubricDefinitionFormat
 } from '../../../../interfaces/validation/rubric.interface';
-import { RubricService } from '../../../../services/gateway/validation/rubric.service';
+import { RubricApiError, RubricService } from '../../../../services/gateway/validation/rubric.service';
 // a type-only import: rubric-editor-api.ts imports this class for its default, so a value import would be circular
 import type { RubricEditorApi } from './rubric-editor-api';
 
@@ -28,8 +28,14 @@ export class HttpRubricEditorApi implements RubricEditorApi {
     return this.rubrics.getVersion(rubricId, semver);
   }
 
+  /** The settings, or an error saying why they could not be read (RubricService answers a failure with null). */
   getSettings(): Observable<IRubricSettings | null> {
-    return this.rubrics.getSettings();
+    return this.rubrics.getSettings().pipe(map(settings => {
+      if (!settings) {
+        throw new RubricApiError(this.rubrics.settingsError ?? '', 0);
+      }
+      return settings;
+    }));
   }
 
   exportDefinition(rubricId: string, semver: string, format: RubricDefinitionFormat): Observable<string> {

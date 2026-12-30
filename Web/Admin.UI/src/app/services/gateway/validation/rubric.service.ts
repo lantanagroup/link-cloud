@@ -81,6 +81,12 @@ export function checkTestToRun(test: IRubricCheckTestRun): IRubricRunResult {
 })
 export class RubricService {
   private settings$?: Observable<IRubricSettings | null>;
+  private lastSettingsError: string | null = null;
+
+  /** Why the last read of the settings failed, in the words of a RubricApiError; null once they are read. */
+  get settingsError(): string | null {
+    return this.lastSettingsError;
+  }
 
   constructor(private http: HttpClient, private appConfigService: AppConfigService) {
   }
@@ -193,9 +199,13 @@ export class RubricService {
   getSettings(): Observable<IRubricSettings | null> {
     if (!this.settings$) {
       this.settings$ = this.http.get<IRubricApiResponse<IRubricSettings>>(`${this.baseUrl}/$settings`).pipe(
-        map(response => response?.data ?? null),
-        catchError(() => {
+        map(response => {
+          this.lastSettingsError = null;
+          return response?.data ?? null;
+        }),
+        catchError((error: unknown) => {
           this.settings$ = undefined;
+          this.lastSettingsError = RubricService.apiError(error).message;
           return of(null);
         }),
         shareReplay(1)
@@ -322,8 +332,13 @@ export class RubricService {
   }
 
   private static toApiError(error: unknown): Observable<never> {
+    return throwError(() => RubricService.apiError(error));
+  }
+
+  /** Any failure of a call, as the RubricApiError the screens show. */
+  private static apiError(error: unknown): RubricApiError {
     if (error instanceof RubricApiError) {
-      return throwError(() => error);
+      return error;
     }
     if (error instanceof HttpErrorResponse) {
       const body = RubricService.errorBodyOf(error.error);
@@ -334,9 +349,9 @@ export class RubricService {
           ? 'The Validation service could not be reached.'
           : `The Validation service returned an error (${error.status}).`;
       const errors = Array.isArray(body?.errors) ? body.errors.filter(e => typeof e === 'string') : [];
-      return throwError(() => new RubricApiError(message, error.status, errors));
+      return new RubricApiError(message, error.status, errors);
     }
-    return throwError(() => new RubricApiError(error instanceof Error ? error.message : 'An unknown error occurred.', 0));
+    return new RubricApiError(error instanceof Error ? error.message : 'An unknown error occurred.', 0);
   }
 
   // HttpClient returns the error as text when the request expects a text response.

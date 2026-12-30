@@ -1,5 +1,5 @@
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
-import { catchError, forkJoin, Observable, of, Subscription } from 'rxjs';
+import { catchError, forkJoin, map, Observable, of, Subscription, switchMap, timer } from 'rxjs';
 
 import {
   IRubricDefinition,
@@ -12,6 +12,7 @@ import { findIssues, mergeIssues, placeServerError, RubricIssue } from '../../ru
 import { latestPublished, RubricVersionList } from '../../rubric-lifecycle';
 import { editorMenuSections } from '../../rubric-v2-shared/rubric-v2-actions';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
+import { SETTINGS_RETRY_MS } from '../../rubric-v2-shared/settings-labels';
 import { RUBRIC_EDITOR_API } from '../data/rubric-editor-api';
 import { issueOptions } from './checks';
 import { intoDraft } from './import';
@@ -54,6 +55,20 @@ export type LifecycleOutcome =
  * in flight, and the working copy (`draft`) the form edits. Provided by the editor page, so each visit gets
  * its own instance (like a React context provider placed at the route).
  */
+/** One read of the settings: what came back, or why nothing did. */
+interface SettingsAnswer {
+  settings: IRubricSettings | null;
+  reason: string | null;
+}
+
+const NO_SETTINGS_PROBLEM = { settingsFailed: false, settingsReason: null, settingsRetried: false };
+
+/** The store's settings fields after a read; `retried` when the read was Try again. */
+function settingsState(answer: SettingsAnswer, retried: boolean) {
+  const failed = !answer.settings;
+  return { settings: answer.settings, settingsFailed: failed, settingsReason: failed ? answer.reason : null, settingsRetried: failed && retried };
+}
+
 @Injectable()
 export class RubricEditorStore {
   private readonly api = inject(RUBRIC_EDITOR_API);
@@ -65,9 +80,13 @@ export class RubricEditorStore {
     settings: IRubricSettings | null;
     /** The settings could not be read: the version is shown, but cannot be changed until they are. */
     settingsFailed: boolean;
+    /** Why the settings could not be read, for the banner's details; null when no reason was given. */
+    settingsReason: string | null;
+    /** Try again was used and the settings still could not be read. */
+    settingsRetried: boolean;
     loading: boolean;
     error: RubricApiError | null;
-  }>({ version: null, settings: null, settingsFailed: false, loading: false, error: null });
+  }>({ ...NO_SETTINGS_PROBLEM, version: null, settings: null, loading: false, error: null });
 
   /**
    * The rubric's versions (numbers and statuses) and its active version, for the lifecycle rules, History and
@@ -82,6 +101,8 @@ export class RubricEditorStore {
   readonly version = computed(() => this.state().version);
   readonly settings = computed(() => this.state().settings);
   readonly settingsFailed = computed(() => this.state().settingsFailed);
+  readonly settingsReason = computed(() => this.state().settingsReason);
+  readonly settingsRetried = computed(() => this.state().settingsRetried);
   readonly loading = computed(() => this.state().loading);
   readonly error = computed(() => this.state().error);
 
@@ -220,19 +241,20 @@ export class RubricEditorStore {
     this.request = forkJoin({
       version: this.api.getVersion(rubricId, semver),
       // without the settings the version is still shown, read-only, with a way to try them again
-      settings: this.api.getSettings().pipe(catchError(() => of(null)))
+      settings: this.settingsAnswer(true)
     }).subscribe({
-      next: ({ version, settings }) => {
+      next: ({ version, settings: answer }) => {
+        const settings = answer.settings;
         const draft = version.definition ? toDraft(version.definition, settings) : null;
         this.draftState.set(draft);
         this.savedKey.set(draft ? definitionKey(draft, settings) : null);
-        this.state.set({ version, settings, settingsFailed: !settings, loading: false, error: null });
+        this.state.set({ version, ...settingsState(answer, false), loading: false, error: null });
         this.loads.update(n => n + 1);
       },
       error: (error: RubricApiError) => {
         this.draftState.set(null);
         this.savedKey.set(null);
-        this.state.set({ version: null, settings: null, settingsFailed: false, loading: false, error });
+        this.state.set({ ...NO_SETTINGS_PROBLEM, version: null, settings: null, loading: false, error });
       }
     });
   }
@@ -254,16 +276,16 @@ export class RubricEditorStore {
     this.draftState.set(toDraft(definition, this.settings()));
     // nothing saved: the draft counts as unsaved changes from the start
     this.savedKey.set(null);
-    this.state.set({ version, settings: null, settingsFailed: false, loading: true, error: null });
+    this.state.set({ ...NO_SETTINGS_PROBLEM, version, settings: null, loading: true, error: null });
     this.loads.update(n => n + 1);
-    this.readSettings();
+    this.readSettings(false);
   }
 
   /** Reads the settings again after they failed, so the version can be edited. */
   retrySettings(): void {
     if (this.settingsFailed()) {
       this.state.update(s => ({ ...s, settingsFailed: false, loading: true }));
-      this.readSettings();
+      this.readSettings(true);
     }
   }
 
@@ -271,9 +293,11 @@ export class RubricEditorStore {
    * Reads the settings for the version already open. Nothing could be edited without them, so the working copy
    * is only brought in line with them (as a load does) and a saved version's key is worked out again.
    */
-  private readSettings(): void {
+  private readSettings(retried: boolean): void {
     this.request?.unsubscribe();
-    this.request = this.api.getSettings().pipe(catchError(() => of(null))).subscribe(settings => {
+    // Try again asks once; the first read also asks again quietly
+    this.request = this.settingsAnswer(!retried).subscribe(answer => {
+      const settings = answer.settings;
       const draft = this.draftState();
       if (settings && draft) {
         const aligned = toDraft(draft, settings);
@@ -282,8 +306,16 @@ export class RubricEditorStore {
           this.savedKey.set(definitionKey(aligned, settings));
         }
       }
-      this.state.update(s => ({ ...s, settings, settingsFailed: !settings, loading: false }));
+      this.state.update(s => ({ ...s, ...settingsState(answer, retried), loading: false }));
     });
+  }
+
+  /** Reads the settings; when `quietRetry`, a failed read is asked once more after a short wait before it counts. */
+  private settingsAnswer(quietRetry: boolean): Observable<SettingsAnswer> {
+    const once = (): Observable<SettingsAnswer> => this.api.getSettings().pipe(
+      map(settings => ({ settings, reason: null })),
+      catchError((error: unknown) => of({ settings: null, reason: error instanceof RubricApiError && error.message ? error.message : null })));
+    return once().pipe(switchMap(answer => answer.settings || !quietRetry ? of(answer) : timer(SETTINGS_RETRY_MS).pipe(switchMap(once))));
   }
 
   /** Replaces the working copy with an edited one. Ignored for a published or retired version. */

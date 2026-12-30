@@ -10,6 +10,12 @@ import { isNumericScoring, NUMERIC_SCORING_TYPES } from '../../scoring-types';
 export { isNumericScoring, NUMERIC_SCORING_TYPES } from '../../scoring-types';
 export const NUMERIC_DEFAULTS = { acceptable: 90, acceptableWithWarnings: 70, warningCredit: 0.5, weight: 1 };
 
+/**
+ * The service's limits on a numeric policy (ScoringPolicyValidator). With warnings must stay below Acceptable, so
+ * Acceptable starts one higher. Not in $settings yet: listed in API gap 17, to come from there once it is.
+ */
+export const NUMERIC_LIMITS = { acceptableMin: 2, withWarningsMin: 1, thresholdMax: 100, creditDecimals: 1 };
+
 /** The scoring types to offer: the service's, or when its settings could not be read, the known ones. */
 export function scoringTypes(settings: IRubricSettings | null | undefined): string[] {
   if (settings?.scoringPolicies?.length) {
@@ -69,21 +75,24 @@ export function numericIssues(policy: IRubricScoringPolicy, settings?: IRubricSe
   const text = RUBRIC_V2_TEXT.numeric;
   const issues: RubricIssue[] = [];
   const add = (path: string, message: string) => issues.push({ path, message, field: path });
-  const whole = (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= 100;
+  const { acceptableMin, withWarningsMin, thresholdMax, creditDecimals } = NUMERIC_LIMITS;
+  const whole = (value: unknown, min: number): value is number =>
+    Number.isInteger(value) && (value as number) >= min && (value as number) <= thresholdMax;
   const acceptable = policy.thresholds?.acceptable;
   const withWarnings = policy.thresholds?.acceptableWithWarnings;
-  if (!whole(acceptable)) {
-    add('scoringPolicy.thresholds.acceptable', text.acceptableRange);
+  if (!whole(acceptable, acceptableMin)) {
+    add('scoringPolicy.thresholds.acceptable', text.acceptableRange(acceptableMin, thresholdMax));
   }
-  if (!whole(withWarnings)) {
-    add('scoringPolicy.thresholds.acceptableWithWarnings', text.withWarningsRange);
+  if (!whole(withWarnings, withWarningsMin)) {
+    add('scoringPolicy.thresholds.acceptableWithWarnings', text.withWarningsRange(withWarningsMin, thresholdMax));
   }
-  if (whole(acceptable) && whole(withWarnings) && withWarnings >= acceptable) {
+  if (whole(acceptable, acceptableMin) && whole(withWarnings, withWarningsMin) && withWarnings >= acceptable) {
     add('scoringPolicy.thresholds.acceptableWithWarnings', text.withWarningsLower);
   }
   const credit = policy.warningCredit;
-  // at most 2 decimals, as the service allows (compared with a tolerance: 0.29 * 100 is 28.999999999999996)
-  if (typeof credit !== 'number' || !(credit >= 0 && credit <= 1) || Math.abs(credit * 100 - Math.round(credit * 100)) > 1e-9) {
+  // at most the decimals the service allows (compared with a tolerance: 0.29 * 100 is 28.999999999999996)
+  const scale = 10 ** creditDecimals;
+  if (typeof credit !== 'number' || !(credit >= 0 && credit <= 1) || Math.abs(credit * scale - Math.round(credit * scale)) > 1e-9) {
     add('scoringPolicy.warningCredit', text.creditRange);
   }
   return issues;

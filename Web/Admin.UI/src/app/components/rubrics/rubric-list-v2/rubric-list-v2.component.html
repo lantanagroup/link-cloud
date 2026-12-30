@@ -100,8 +100,12 @@
 
     @if (settingsFailed) {
       <div class="rubric-list__settings-alert" role="alert">
-        <p>{{ text.settingsFailed }}</p>
-        <button type="button" class="rubric-v2-button" (click)="retrySettings()">{{ text.tryAgain }}</button>
+        <div class="rubric-list__settings-alert-text">
+          <p><strong>{{ alertText.heading }}</strong> {{ alertText.list }}</p>
+          @if (settingsRetried) { <p>{{ alertText.keepsFailing }}</p> }
+          <details><summary>{{ alertText.details }}</summary>{{ alertText.reason(settingsReason) }}</details>
+        </div>
+        <button type="button" class="rubric-v2-button" (click)="retrySettings()">{{ alertText.tryAgain }}</button>
       </div>
     }
     @if (error) {

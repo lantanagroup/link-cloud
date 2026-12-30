@@ -246,7 +246,6 @@ export const RUBRIC_V2_TEXT = {
     newVersion: '+ New version'
   },
   list: {
-    settingsFailed: "Couldn't load the rubric settings, so the list's columns and filters can't be shown yet.",
     tryAgain: 'Try again',
     tableLabel: 'Validation rubrics',
     newRubric: '+ New rubric',
@@ -292,6 +291,17 @@ export const RUBRIC_V2_TEXT = {
     },
     definitionUnreadable: "This version's definition could not be read.",
     copyNotice: (rubricId: string, semver: string) => `Copy of ${rubricId} v${semver}. Check the id, then save.`
+  },
+  /** The banner shown while the rubric settings (limits, columns, option lists) cannot be read. */
+  settingsAlert: {
+    heading: "Part of this page didn't load.",
+    version: "You can read this version, but you can't change it until it does.",
+    newRubric: 'You can start a new rubric once it does.',
+    list: 'Some columns and filters are missing until it does.',
+    keepsFailing: 'If this keeps happening, contact your administrator.',
+    details: 'Details',
+    reason: (reason: string | null) => `Rubric settings: ${reason ?? 'no answer was received.'}`,
+    tryAgain: 'Try again'
   },
   newRubric: {
     heading: 'New rubric',
@@ -407,8 +417,7 @@ export const RUBRIC_V2_TEXT = {
     notFoundTitle: 'This version does not exist',
     loadFailedTitle: 'The version could not be loaded',
     tryAgain: 'Try again',
-    backToList: 'Back to all rubrics',
-    settingsFailed: "Couldn't load the rubric settings, so this version can't be changed yet."
+    backToList: 'Back to all rubrics'
   },
   issues: {
     title: (n: number) => `${n} issue${n === 1 ? '' : 's'} to fix`,
@@ -604,10 +613,10 @@ export const RUBRIC_V2_TEXT = {
     unacceptable: 'Unacceptable',
     inconclusive: 'Inconclusive',
     notCounted: 'not counted',
-    acceptableRange: 'Acceptable must be a whole number from 0 to 100',
-    withWarningsRange: 'With warnings must be a whole number from 0 to 100',
+    acceptableRange: (min: number, max: number) => `Acceptable must be a whole number from ${min} to ${max}`,
+    withWarningsRange: (min: number, max: number) => `With warnings must be a whole number from ${min} to ${max}`,
     withWarningsLower: 'With warnings must be lower than Acceptable',
-    creditRange: 'Warning credit must be from 0 to 1, with at most two decimals'
+    creditRange: 'Warning credit must be from 0 to 1, with at most one decimal'
   },
   rail: {
     progress: 'Progress',

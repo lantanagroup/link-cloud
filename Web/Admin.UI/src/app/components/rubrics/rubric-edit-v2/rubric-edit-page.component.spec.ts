@@ -11,6 +11,8 @@ import { FakeRubricEditorApi } from './data/fake-rubric-editor-api';
 import { RUBRIC_EDITOR_API } from './data/rubric-editor-api';
 import { RubricHistoryDialogComponent } from '../rubric-history-dialog/rubric-history-dialog.component';
 import { RubricEditPageComponent } from './rubric-edit-page.component';
+import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
+import { SETTINGS_RETRY_MS } from '../rubric-v2-shared/settings-labels';
 
 describe('RubricEditPageComponent', () => {
   let fixture: ComponentFixture<RubricEditPageComponent>;
@@ -64,15 +66,25 @@ describe('RubricEditPageComponent', () => {
     const real = api.getSettings.bind(api);
     const settings = spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
     create();
-    tick(300);
+    tick(300 + SETTINGS_RETRY_MS);
     fixture.detectChanges();
     const alert = () => (fixture.nativeElement as HTMLElement).querySelector('.settings-alert');
     const title = () => (fixture.nativeElement as HTMLElement).querySelector('#ov-title') as HTMLTextAreaElement;
-    expect(alert()?.textContent).toContain("Couldn't load the rubric settings");
+    const words = RUBRIC_V2_TEXT.settingsAlert;
+    expect(alert()?.textContent).toContain(words.heading);
+    expect(alert()?.textContent).toContain(words.version);
+    expect(alert()?.querySelector('p')?.textContent).withContext('only the details name the settings').not.toContain('settings');
+    expect(alert()?.querySelector('details')?.textContent).toContain(words.reason('down'));
+    expect(alert()?.textContent).not.toContain(words.keepsFailing);
     expect(title().disabled).toBeTrue();
     const publish = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
       .find(b => b.textContent?.trim() === 'Publish version') as HTMLButtonElement;
     expect(publish.disabled).toBeTrue();
+
+    (alert()!.querySelector('button') as HTMLButtonElement).click();
+    tick(0);
+    fixture.detectChanges();
+    expect(alert()?.textContent).withContext('Try again failed too').toContain(words.keepsFailing);
 
     settings.and.callFake(real);
     (alert()!.querySelector('button') as HTMLButtonElement).click();
@@ -582,14 +594,14 @@ describe('RubricEditPageComponent', () => {
       const draft = store.draft();
       store.setDraft({
         ...draft,
-        scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 },
+        scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.4 },
         checks: draft.checks.map((check, index) => index === 0 ? { ...check, weight: 3 } : check)
       });
       fixture.detectChanges();
       saveButton().click();
       tick(300);
       const sent = (api.saveDraft as jasmine.Spy).calls.mostRecent().args[0] as IRubricDefinition;
-      expect(sent.scoringPolicy).toEqual({ type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 });
+      expect(sent.scoringPolicy).toEqual({ type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.4 });
       expect(sent.checks[0].weight).toBe(3);
       expect(sent.checks.slice(1).every(check => check.weight === 1)).withContext('untouched weights are sent as the 1 shown').toBeTrue();
       tick(500);
@@ -615,7 +627,7 @@ describe('RubricEditPageComponent', () => {
       it('a non-numeric type: no thresholds, credit or weights, even those the draft keeps from numeric', async () => {
         store.setDraft({
           ...store.draft(),
-          scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 }
+          scoringPolicy: { type: 'piqi-dimension-status', rollup: 'worst-of', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.4 }
         });
         const tested = await testFirstCheck({ weight: 4 });
         expect(tested.scoringPolicy).toEqual({ type: 'piqi-dimension-status', rollup: 'worst-of' });
@@ -626,10 +638,10 @@ describe('RubricEditPageComponent', () => {
       it('numeric: an untouched weight is the 1 shown, and text is trimmed as a save trims it', async () => {
         store.setDraft({
           ...store.draft(),
-          scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 }
+          scoringPolicy: { type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.4 }
         });
         const tested = await testFirstCheck({ id: '  us-core-patient  ', weight: undefined });
-        expect(tested.scoringPolicy).toEqual({ type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 });
+        expect(tested.scoringPolicy).toEqual({ type: 'piqi-check-score', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.4 });
         expect(tested.checks[0].weight).toBe(1);
         expect(tested.checks[0].id).toBe('us-core-patient');
       });

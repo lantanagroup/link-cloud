@@ -44,7 +44,7 @@ describe('scoring helpers', () => {
   });
 
   describe('switching away from numeric and back', () => {
-    const ownSettings = { type: numeric, thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 };
+    const ownSettings = { type: numeric, thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.4 };
     const rubric = (scoringPolicy: IRubricDefinition['scoringPolicy']): IRubricDefinition => ({
       id: 'a.b', semver: '1.0.0', dimensions: ['CONFORMANCE'], scoringPolicy,
       checks: [{ id: 'c1', type: 'FHIRPATH', dimension: 'CONFORMANCE', severityOverride: 'ERROR', weight: 4, parameters: { expression: 'true' } }]
@@ -77,11 +77,21 @@ describe('scoring helpers', () => {
     expect(numericProblems({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.5 })).toEqual([]);
     expect(numericProblems({ type: numeric, thresholds: { acceptable: 60, acceptableWithWarnings: 70 }, warningCredit: 0.5 }))
       .toEqual(['With warnings must be lower than Acceptable']);
-    expect(numericProblems({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.25 })).withContext('2 decimals, as the service allows').toEqual([]);
-    expect(numericProblems({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.29 })).toEqual([]);
-    expect(numericProblems({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.255 }).length).toBe(1);
+    expect(numericProblems({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.7 })).withContext('1 decimal, as the service allows').toEqual([]);
+    expect(numericProblems({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.3 })).toEqual([]);
+    expect(numericProblems({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: 0.25 }))
+      .toEqual(['Warning credit must be from 0 to 1, with at most one decimal']);
     expect(numericProblems({ type: numeric, thresholds: { acceptable: 90, acceptableWithWarnings: 70 }, warningCredit: Number.NaN }).length).toBe(1);
     expect(numericProblems({ type: 'piqi-pass-fail' })).toEqual([]);
+  });
+
+  it('holds the thresholds to the service\'s lowest values: Acceptable from 2, With warnings from 1', () => {
+    const policy = (acceptable: number, acceptableWithWarnings: number) =>
+      ({ type: numeric, thresholds: { acceptable, acceptableWithWarnings }, warningCredit: 0.5 });
+    expect(numericProblems(policy(2, 1))).toEqual([]);
+    expect(numericProblems(policy(1, 0))).toEqual([
+      'Acceptable must be a whole number from 2 to 100', 'With warnings must be a whole number from 1 to 100'
+    ]);
   });
 
   it('puts each numeric problem on the field the service names, for the issues card', () => {
@@ -113,14 +123,14 @@ describe('scoring helpers', () => {
     it('sends the thresholds, warning credit and check weights of a numeric rubric, with no roll-up', () => {
       const sent = toSaved({
         id: 'a.b', semver: '1.0.0', dimensions: ['CONFORMANCE'], checks: [check('c1', 5), check('c2')],
-        scoringPolicy: { type: numeric, rollup: 'worst-of', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 }
+        scoringPolicy: { type: numeric, rollup: 'worst-of', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.4 }
       });
-      expect(sent.scoringPolicy).toEqual({ type: numeric, thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 });
+      expect(sent.scoringPolicy).toEqual({ type: numeric, thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.4 });
       expect(sent.checks.map(c => c.weight)).withContext('a weight never touched is the 1 the form shows').toEqual([5, 1]);
     });
 
     it('does not count a missing weight as a change, since it is saved as 1 either way', () => {
-      const policy = { type: numeric, thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 };
+      const policy = { type: numeric, thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.4 };
       const base = { id: 'a.b', semver: '1.0.0', dimensions: ['CONFORMANCE' as const], scoringPolicy: policy };
       expect(definitionKey({ ...base, checks: [check('c1')] })).toBe(definitionKey({ ...base, checks: [check('c1', 1)] }));
     });
@@ -128,7 +138,7 @@ describe('scoring helpers', () => {
     it('leaves them out for the other types, which the service refuses them on', () => {
       const sent = toSaved({
         id: 'a.b', semver: '1.0.0', dimensions: ['CONFORMANCE'], checks: [check('c1', 5)],
-        scoringPolicy: { type: 'piqi-check-status', rollup: 'worst-of', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.25 }
+        scoringPolicy: { type: 'piqi-check-status', rollup: 'worst-of', thresholds: { acceptable: 85, acceptableWithWarnings: 60 }, warningCredit: 0.4 }
       });
       expect(sent.scoringPolicy).toEqual({ type: 'piqi-check-status', rollup: 'worst-of' });
       expect('weight' in sent.checks[0]).toBeFalse();

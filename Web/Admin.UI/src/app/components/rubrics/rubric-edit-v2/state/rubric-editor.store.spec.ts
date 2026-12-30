@@ -4,6 +4,7 @@ import { map, of, switchMap, throwError, timer } from 'rxjs';
 import { RubricApiError } from '../../../../services/gateway/validation/rubric.service';
 import { FakeRubricEditorApi } from '../data/fake-rubric-editor-api';
 import { RUBRIC_EDITOR_API } from '../data/rubric-editor-api';
+import { SETTINGS_RETRY_MS } from '../../rubric-v2-shared/settings-labels';
 import { RubricEditorStore } from './rubric-editor.store';
 
 describe('RubricEditorStore', () => {
@@ -110,9 +111,14 @@ describe('RubricEditorStore', () => {
     const settings = spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
     store.load('piqi.patient', '1.2.0');
     tick(300);
+    expect(store.version()).withContext('the settings are asked for again before anything shows').toBeNull();
+    tick(SETTINGS_RETRY_MS);
+    expect(settings).toHaveBeenCalledTimes(2);
     expect(store.version()).not.toBeNull();
     expect(store.settings()).toBeNull();
     expect(store.settingsFailed()).toBeTrue();
+    expect(store.settingsReason()).toBe('down');
+    expect(store.settingsRetried()).toBeFalse();
     expect(store.readOnly()).withContext('no editing against guessed rules').toBeTrue();
     expect(store.canPublish()).toBeFalse();
     expect(store.dirty()).toBeFalse();
@@ -120,11 +126,17 @@ describe('RubricEditorStore', () => {
     store.setDraft({ ...before!, title: 'Changed' });
     expect(store.draft()).toBe(before);
 
+    store.retrySettings();
+    tick(0);
+    expect(store.settingsFailed()).withContext('Try again asks once, with no quiet retry').toBeTrue();
+    expect(store.settingsRetried()).toBeTrue();
+
     settings.and.callFake(real);
     store.retrySettings();
-    expect(store.settingsFailed()).toBeFalse();
     tick(300);
     expect(store.settings()).not.toBeNull();
+    expect(store.settingsRetried()).toBeFalse();
+    expect(store.settingsReason()).toBeNull();
     expect(store.readOnly()).toBeFalse();
     expect(store.dirty()).withContext('reading the settings changes nothing').toBeFalse();
   }));
@@ -136,7 +148,7 @@ describe('RubricEditorStore', () => {
     const real = api.getSettings.bind(api);
     const settings = spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
     store.loadNew(copy);
-    tick(300);
+    tick(300 + SETTINGS_RETRY_MS);
     expect(store.settingsFailed()).toBeTrue();
     expect(store.readOnly()).toBeTrue();
     expect(store.dirty()).withContext('leaving still warns: the copy is not saved').toBeTrue();
@@ -145,6 +157,17 @@ describe('RubricEditorStore', () => {
     tick(300);
     expect(store.readOnly()).toBeFalse();
     expect(store.dirty()).toBeTrue();
+  }));
+
+  it('shows nothing wrong when the settings fail once and the quiet second read gets them', fakeAsync(() => {
+    const real = api.getSettings.bind(api);
+    let calls = 0;
+    spyOn(api, 'getSettings').and.callFake(() => ++calls === 1 ? throwError(() => new RubricApiError('blip', 0)) : real());
+    store.load('piqi.patient', '1.2.0');
+    tick(SETTINGS_RETRY_MS + 300);
+    expect(calls).toBe(2);
+    expect(store.settingsFailed()).toBeFalse();
+    expect(store.readOnly()).toBeFalse();
   }));
 
   it('drops the answer of an older load when a newer one starts', fakeAsync(() => {
@@ -235,7 +258,7 @@ describe('RubricEditorStore', () => {
   it('still asks for a dry run when the settings cannot be read', fakeAsync(() => {
     spyOn(api, 'getSettings').and.returnValue(throwError(() => new RubricApiError('down', 503)));
     store.load('piqi.patient', '1.2.0');
-    tick(300);
+    tick(300 + SETTINGS_RETRY_MS);
     expect(store.dryRunRequired()).toBeTrue();
     expect(store.readiness().map(item => item.key)).toContain('dryRun');
   }));
