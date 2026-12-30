@@ -13,6 +13,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 using Task = System.Threading.Tasks.Task;
 
 namespace UnitTests.Report;
@@ -99,6 +100,28 @@ public class ReportScheduleControllerStuckSearchTests
         Assert.Null(page.Records.Single(r => r.Id == scheduled.Id).StuckSince);
     }
 
+    // LEGLINK-1236: the list is filtered by the report's lifecycle status, which reaches the manager as given.
+    [Fact]
+    public async Task Search_ReportStatus_ReachesTheManager()
+    {
+        var harness = new Harness("P7D");
+
+        await harness.Controller.Search(reportStatus: [LifecycleReportStatus.Failure, LifecycleReportStatus.Pending]);
+
+        Assert.Equal([LifecycleReportStatus.Failure, LifecycleReportStatus.Pending], harness.ReportStatuses);
+    }
+
+    [Fact]
+    public async Task Search_NoReportStatus_LeavesTheFilterOut()
+    {
+        var harness = new Harness("P7D");
+
+        await harness.Controller.Search();
+
+        Assert.True(harness.Searched);
+        Assert.Null(harness.ReportStatuses);
+    }
+
     private static ReportScheduleModel Schedule(ScheduleStatus status,
                                                 bool isDeleted = false,
                                                 DateTime? created = null,
@@ -138,16 +161,19 @@ public class ReportScheduleControllerStuckSearchTests
                     It.IsAny<ScheduleStatus[]?>(), It.IsAny<bool?>(),
                     It.IsAny<bool>(), It.IsAny<string?>(), It.IsAny<SortOrder?>(),
                     It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>(),
-                    It.IsAny<DateOnly?>(), It.IsAny<Guid?>(), It.IsAny<DateTimeOffset?>()))
-                .Returns((string? _, Frequency? _, string? _, DateTime? _, DateTime? _, ScheduleStatus[]? _,
-                          bool? _, bool _, string? _, SortOrder? _, int pageSize, int pageNumber,
-                          CancellationToken _, DateOnly? _, Guid? _, DateTimeOffset? stuckBefore) =>
+                    It.IsAny<DateOnly?>(), It.IsAny<Guid?>(), It.IsAny<DateTimeOffset?>(),
+                    It.IsAny<LifecycleReportStatus[]?>()))
+                // Read by position: the search takes more arguments than a typed Moq callback can.
+                .Returns(new InvocationFunc(invocation =>
                 {
+                    var pageSize = (int)invocation.Arguments[10];
+                    var pageNumber = (int)invocation.Arguments[11];
                     Searched = true;
-                    StuckBefore = stuckBefore;
+                    StuckBefore = (DateTimeOffset?)invocation.Arguments[15];
+                    ReportStatuses = (LifecycleReportStatus[]?)invocation.Arguments[16];
                     return Task.FromResult(new PagedConfigModel<ReportScheduleModel>(
                         _records, new PaginationMetadata(pageSize, pageNumber, _records.Count)));
-                });
+                }));
 
             Controller = new ReportScheduleController(
                 Mock.Of<ILogger<ReportScheduleController>>(),
@@ -166,6 +192,8 @@ public class ReportScheduleControllerStuckSearchTests
         public bool Searched { get; private set; }
 
         public DateTimeOffset? StuckBefore { get; private set; }
+
+        public LifecycleReportStatus[]? ReportStatuses { get; private set; }
 
         public void Returns(params ReportScheduleModel[] records) => _records = [.. records];
 

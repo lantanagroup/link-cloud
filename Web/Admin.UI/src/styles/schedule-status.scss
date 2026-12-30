@@ -1,11 +1,8 @@
-// Badge styling for ScheduleStatus, the report schedule's lifecycle state.
+// Badge styling for a report's data retention status.
 //
-// Deliberately prefixed to keep this vocabulary apart from the per-patient Reporting Status
-// badges in patient-reporting-status.scss, which are a different set of values. The two once
-// shared bare .status-* names, so one status name carried two meanings and two palettes.
-//
-// The class names are referenced from interfaces/report/schedule-status.ts, which is the
-// single place that maps a status to its label and its class.
+// The report's own lifecycle status (Pending, Completed, ...) is styled in report-status.scss, which is
+// loaded once from src/styles.scss. The older ScheduleStatus badges that used to live here are gone with
+// the screens that showed them.
 
 %schedule-status-badge {
   padding: 6px 6px;
@@ -13,35 +10,7 @@
   white-space: nowrap;
 }
 
-.schedule-status-new {
-  @extend %schedule-status-badge;
-  background-color: #eef2ff;
-  color: #4338ca;
-  box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.2);
-}
-
-.schedule-status-scheduled {
-  @extend %schedule-status-badge;
-  background-color: #eef2ff;
-  color: #007D74;
-  box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.2);
-}
-
-.schedule-status-endOfPeriod {
-  @extend %schedule-status-badge;
-  background-color: #eef2ff;
-  color: #5f6672;
-  box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.2);
-}
-
-.schedule-status-submitted {
-  @extend %schedule-status-badge;
-  background-color: #ecfdf5;
-  color: #047857;
-  box-shadow: 0 0 0 1px rgba(5, 150, 105, 0.2);
-}
-
-// Data retention, shown beside the schedule status rather than in place of it: the report keeps its
+// Data retention, shown beside the report status rather than in place of it: the report keeps its
 // status and its history, and only its clinical data is going or gone. The class names are referenced
 // from interfaces/report/retention-status.ts.
 .retention-status-row {
@@ -61,13 +30,4 @@
   background-color: #f3f4f6;
   color: #374151;
   box-shadow: 0 0 0 1px rgba(55, 65, 81, 0.25);
-}
-
-// Terminal like Submitted, but nothing was published externally, so it reads as its own
-// colour rather than borrowing the success green.
-.schedule-status-completedNotSubmitted {
-  @extend %schedule-status-badge;
-  background-color: #f5f3ff;
-  color: #5b21b6;
-  box-shadow: 0 0 0 1px rgba(109, 40, 217, 0.2);
 }

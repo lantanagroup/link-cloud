@@ -13,8 +13,9 @@ import {DonutChartComponent} from 'src/app/components/core/donut-chart/donut-cha
 import {FileDownloadService} from "../../../core/file-downlaod/file-download.service";
 import {AppConfigService} from "../../../../services/app-config.service";
 import {MatSnackBar} from "@angular/material/snack-bar";
-import { IReportEntry, SubmissionStatus } from '../../../../interfaces/report/report-entry.interface';
+import { IReportEntry } from '../../../../interfaces/report/report-entry.interface';
 import {
+  canDownloadPatientFiles,
   isFailedPatientReportingStatus,
   patientReportingStatusBadgeClass,
   patientReportingStatusLabel
@@ -127,12 +128,11 @@ export class ViewMeasureReportComponent implements OnInit {
   }
 
   /**
-   * Still decided by the older submission status rather than the Reporting Status: a patient from
-   * before the Reporting Status existed has none, and its bundle must stay downloadable.
+   * Decided by the patient's Reporting Status, as the Submission service decides it. A patient from before
+   * the Reporting Status existed has none, so its bundle is unavailable until the status is backfilled.
    */
   get patientBundleBlockedReason(): string {
-    const status = this.measureReport.submissionStatus;
-    const completed = status === SubmissionStatus.Submitted || status === SubmissionStatus.NotSubmitted;
+    const completed = canDownloadPatientFiles(this.measureReport.patientReportingStatus);
     return this.downloadBlockedReason || (completed ? '' : 'Unavailable: this report entry has not completed.');
   }
 

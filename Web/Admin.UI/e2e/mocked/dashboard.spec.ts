@@ -27,7 +27,7 @@ test('dashboard renders the shell and asks only for the stuck report count', asy
 });
 
 test('warns how many reports are stuck and links to the list of them', async ({ page, api }) => {
-  const stuck = { ...reportSchedules[1], status: 'EndOfPeriod', stuckSince: '2026-07-07T23:59:59Z' };
+  const stuck = { ...reportSchedules[1], endOfReportPeriodJobHasRun: true, stuckSince: '2026-07-07T23:59:59Z' };
   api.mock(`GET ${SUMMARIES}`, async (route) => {
     const onDashboard = new URL(route.request().url()).searchParams.get('pageSize') === '1';
     await route.fulfill({ status: 200, json: onDashboard ? stuckReportCount(3) : pagedReportSchedules([stuck]) });

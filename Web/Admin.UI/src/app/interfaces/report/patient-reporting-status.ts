@@ -88,6 +88,14 @@ export function patientReportingStatusBadgeClass(status: string | null | undefin
   return `${BADGE_CLASS} ${BADGE_CLASS}-${display(status)?.tone ?? 'neutral'}`;
 }
 
+/**
+ * Whether one patient's files can be downloaded: the patient was submitted, or finished in a report whose
+ * submission was skipped. The Submission service applies the same rule (ReportStatusRules in DotNet/Shared).
+ */
+export function canDownloadPatientFiles(status: string | null | undefined): boolean {
+  return status === PatientReportingStatus.Submitted || status === PatientReportingStatus.NotSubmitted;
+}
+
 /** True when the patient failed and has not been resolved. */
 export function isFailedPatientReportingStatus(status: string | null | undefined): boolean {
   return status === PatientReportingStatus.Failed;

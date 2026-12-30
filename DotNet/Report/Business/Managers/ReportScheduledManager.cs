@@ -55,7 +55,8 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             ScheduleStatus[]? statuses, bool? endOfReportPeriodJobHasRun,
             bool includeDeleted, string? sortBy, SortOrder? sortOrder,
             int pageSize, int pageNumber, CancellationToken cancellationToken = default,
-            DateOnly? createDate = null, Guid? id = null, DateTimeOffset? stuckBefore = null);
+            DateOnly? createDate = null, Guid? id = null, DateTimeOffset? stuckBefore = null,
+            LifecycleReportStatus[]? reportStatuses = null);
 
         Task<ReportActivityCounts> GetActivityCountsAsync(
             int days,
@@ -312,7 +313,8 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             ScheduleStatus[]? statuses, bool? endOfReportPeriodJobHasRun,
             bool includeDeleted, string? sortBy, SortOrder? sortOrder,
             int pageSize, int pageNumber, CancellationToken cancellationToken = default,
-            DateOnly? createDate = null, Guid? id = null, DateTimeOffset? stuckBefore = null)
+            DateOnly? createDate = null, Guid? id = null, DateTimeOffset? stuckBefore = null,
+            LifecycleReportStatus[]? reportStatuses = null)
         {
             Expression<Func<ReportSchedule, bool>> predicate = x => true;
 
@@ -361,6 +363,10 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             if (statuses != null && statuses.Length > 0)
                 predicate = predicate.And(q => statuses.Contains(q.Status));
 
+            // A report with no report status yet (created before the status existed) matches none of them.
+            if (reportStatuses != null && reportStatuses.Length > 0)
+                predicate = predicate.And(q => q.ReportStatus.HasValue && reportStatuses.Contains(q.ReportStatus.Value));
+
             if (endOfReportPeriodJobHasRun.HasValue)
                 predicate = predicate.And(q => q.EndOfReportPeriodJobHasRun == endOfReportPeriodJobHasRun.Value);
 
@@ -408,6 +414,11 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     "reportstartdate" => sortOrder == SortOrder.Descending ? query.OrderByDescending(r => r.ReportStartDate) : query.OrderBy(r => r.ReportStartDate),
                     "reportenddate" => sortOrder == SortOrder.Descending ? query.OrderByDescending(r => r.ReportEndDate) : query.OrderBy(r => r.ReportEndDate),
                     "status" => sortOrder == SortOrder.Descending ? query.OrderByDescending(r => r.Status) : query.OrderBy(r => r.Status),
+                    // Stored by name, so this is alphabetical. Many reports share a status; the id settles
+                    // the order, or a page boundary could repeat one report and skip another.
+                    "reportstatus" => sortOrder == SortOrder.Descending
+                        ? query.OrderByDescending(r => r.ReportStatus).ThenByDescending(r => r.Id)
+                        : query.OrderBy(r => r.ReportStatus).ThenBy(r => r.Id),
                     // Reports of one schedule share a reporting period end, so many tie on this date. The id
                     // settles the order, or a page boundary could repeat one report and skip another.
                     "stucksince" => sortOrder == SortOrder.Descending
@@ -594,10 +605,31 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             if (entity == null)
                 throw new InvalidOperationException($"Report schedule with ID '{reportTrackingId}' not found.");
 
-            if (!allowInProgress && (entity.Status == ScheduleStatus.New || entity.Status == ScheduleStatus.EndOfPeriod))
-                throw new InvalidOperationException($"Report schedule '{reportTrackingId}' is currently in progress and cannot be deleted.");
+            // The status is recalculated by a job every 30 seconds, so a report whose last patient has just
+            // finished can still read Pending. Deciding on that would refuse a clean-up that is allowed, or
+            // record a finished report as Canceled, which cannot be undone. Bring the status up to date first.
+            // Only when the report has patients: with none the calculation answers Completed, and a report
+            // that was only just generated has none yet. That report is in progress, not finished.
+            if (ReportStatusRules.IsInProgress(entity.ReportStatus, entity.EndOfReportPeriodJobHasRun) &&
+                await _context.ReportEntry.AnyAsync(entry => entry.ReportScheduleId == entity.Id, cancellationToken))
+            {
+                await ReportScheduleStatusRollup.RefreshAsync(_context, [entity.Id], cancellationToken);
+                await _context.Entry(entity).ReloadAsync(cancellationToken);
+            }
 
-            if (entity.Status == ScheduleStatus.Scheduled)
+            // Decided from the report status and the end-of-period flag. See ReportStatusRules.
+            if (!allowInProgress)
+            {
+                if (ReportStatusRules.IsInProgress(entity.ReportStatus, entity.EndOfReportPeriodJobHasRun))
+                    throw new InvalidOperationException($"Report schedule '{reportTrackingId}' is currently in progress and cannot be deleted.");
+
+                if (!ReportStatusRules.CanCleanUp(entity.ReportStatus, entity.EndOfReportPeriodJobHasRun, isDeleted: false))
+                    throw new InvalidOperationException(
+                        $"Report schedule '{reportTrackingId}' cannot be deleted: its report status is {entity.ReportStatus?.ToString() ?? "not recorded"}.");
+            }
+
+            // Still waiting for its period to end, so its end-of-period job is still scheduled.
+            if (ReportStatusRules.IsAwaitingPeriodEnd(entity.ReportStatus, entity.EndOfReportPeriodJobHasRun))
             {
                 try
                 {
@@ -611,6 +643,14 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             }
 
             var now = DateTimeOffset.UtcNow;
+
+            // Deleting a report that is in progress is an abort, and the report records it: Canceled says
+            // its work was stopped part way, which is why it cannot be restored. A report that is cleaned up
+            // keeps the status it had reached. The status job skips deleted reports, so neither is recalculated.
+            if (ReportStatusRules.IsInProgress(entity.ReportStatus, entity.EndOfReportPeriodJobHasRun))
+            {
+                entity.ReportStatus = LifecycleReportStatus.Canceled;
+            }
 
             // Tracked: SaveChanges writes only these columns, so a concurrent retention claim is kept.
             entity.IsDeleted = true;
@@ -627,11 +667,15 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             if (entity == null)
                 throw new InvalidOperationException($"Soft-deleted report schedule with ID '{reportTrackingId}' not found.");
 
-            if (!entity.Status.CanRestore())
+            // An aborted report (Canceled) stays deleted. So does one still stored as Pending with its
+            // end-of-period job run, which is how a report aborted before Canceled was stored looks. See
+            // ReportStatusRules.
+            if (ReportStatusRules.RestoreBlockedReason(entity.ReportStatus, entity.EndOfReportPeriodJobHasRun) is { } blockedReason)
                 throw new InvalidOperationException(
-                    $"{ScheduleStatusExtensions.RestoreBlockedDetail} Report schedule '{reportTrackingId}' is {entity.Status}.");
+                    $"{blockedReason} Report schedule '{reportTrackingId}' is {entity.ReportStatus?.ToString() ?? "not recorded"}.");
 
-            if (entity.Status == ScheduleStatus.Scheduled)
+            // It was deleted while waiting for its period to end, so its end-of-period job was removed.
+            if (ReportStatusRules.IsAwaitingPeriodEnd(entity.ReportStatus, entity.EndOfReportPeriodJobHasRun))
             {
                 if (entity.ReportEndDate > DateTime.UtcNow)
                 {
@@ -741,9 +785,10 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                                       reportSchedule.Status == ScheduleStatus.EndOfPeriod
                                     ? ReportStatus.Pending
                                     : ReportStatus.Unknown,
-                            ReportStatus = reportSchedule.IsDeleted == true
-                                ? LifecycleReportStatus.Canceled
-                                : reportSchedule.ReportStatus,
+                            // The status the report reached, deleted or not. Canceled is stored when a report
+                            // is aborted; it is not put in for every deleted report. IsDeleted says it is deleted.
+                            ReportStatus = reportSchedule.ReportStatus,
+                            IsDeleted = reportSchedule.IsDeleted == true,
                             PatientCount = reportSchedule.ReportEntries.Count(),
                             InitialPopulationCount = reportSchedule.ReportPopulations
                                 .SelectMany(reportPopulation => reportPopulation.GroupPopulations)

@@ -90,6 +90,8 @@ public static class AggregationMapping
             .ProducesProblem(StatusCodes.Status500InternalServerError)
             .WithSummary("Get Report Summaries")
             .WithDescription("Retrieves a list of report summaries. " +
+                "reportStatus filters by the report's lifecycle status (Pending, Completed, CompletedNotSubmitted, " +
+                "Failure, Canceled) and takes several values; sortBy=ReportStatus orders by it. " +
                 "With stuck=true, returns only stuck reports: not finished, not soft-deleted, and past the " +
                 "Report service's Report:StuckReportThreshold. For a New (ad hoc) report the threshold runs from " +
                 "the creation date; for any other report it runs from the later of the reporting period end and " +

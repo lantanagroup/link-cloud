@@ -66,7 +66,12 @@ import {
 import {
   CriticalReportingIssuesComponent
 } from '../../../reports/critical-reporting-issues/critical-reporting-issues.component';
-import { ScheduleStatus, scheduleStatusBadgeClass, scheduleStatusLabel } from '../../../../interfaces/report/schedule-status';
+import {
+  canDownloadReport,
+  isReportingPeriodOpen,
+  reportStatusBadgeClass,
+  reportStatusLabel
+} from '../../../../interfaces/report/report-status';
 import {
   downloadBlockedReason,
   retentionStatusBadgeClass,
@@ -164,8 +169,9 @@ export class ViewReportComponent implements OnInit {
   readonly validationMessageCount = validationMessageCountLabel;
   // Schedule status display comes from the shared map; bound as fields so the template
   // can call them.
-  readonly statusLabel = scheduleStatusLabel;
-  readonly statusBadgeClass = scheduleStatusBadgeClass;
+  // The report's lifecycle status. See interfaces/report/report-status.ts.
+  readonly statusLabel = reportStatusLabel;
+  readonly statusBadgeClass = reportStatusBadgeClass;
 
   constructor(
     private location: Location,
@@ -348,9 +354,13 @@ export class ViewReportComponent implements OnInit {
   /** Why the report download is unavailable, or an empty string when it is available. */
   get downloadBlockedReason(): string {
     const retentionReason = downloadBlockedReason(this.reportSummary?.retentionStatus);
-    const status = this.reportSummary?.status;
-    const completed = status === ScheduleStatus.Submitted || status === ScheduleStatus.CompletedNotSubmitted;
+    const completed = !!this.reportSummary && canDownloadReport(this.reportSummary);
     return retentionReason || (completed ? '' : 'Unavailable: this report has not completed.');
+  }
+
+  /** Whether to say the report is still inside its reporting period, under a Pending status. */
+  get reportingPeriodOpen(): boolean {
+    return !!this.reportSummary && isReportingPeriodOpen(this.reportSummary);
   }
 
   clearFilters(): void {

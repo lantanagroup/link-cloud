@@ -14,10 +14,15 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
+using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
 using Task = System.Threading.Tasks.Task;
 
 namespace UnitTests.Submission;
 
+/// <summary>
+/// One patient's files download by the patient's Reporting Status (LEGLINK-1236). The older submission
+/// status is not consulted: several tests set it to the opposite of the outcome to show that.
+/// </summary>
 [Trait("Category", "UnitTests")]
 public class SubmissionControllerEntryDownloadTests
 {
@@ -25,16 +30,18 @@ public class SubmissionControllerEntryDownloadTests
     private const string ScheduleId = "55555555-5555-5555-5555-555555555555";
 
     [Theory]
-    [InlineData(SubmissionStatus.Submitted)]
-    [InlineData(SubmissionStatus.NotSubmitted)]
-    public async Task DownloadReportEntryFiles_WritesEntryArtifactsToZipAttachment(SubmissionStatus status)
+    [InlineData(PatientReportingStatus.Submitted)]
+    [InlineData(PatientReportingStatus.NotSubmitted)]
+    public async Task DownloadReportEntryFiles_WritesEntryArtifactsToZipAttachment(PatientReportingStatus status)
     {
         var harness = new Harness(
             new ReportEntryApiModel
             {
                 Id = Guid.Parse(EntryId),
                 PatientId = "patient-1",
-                SubmissionStatus = status,
+                // Still mid-submission by the older status, which no longer decides.
+                SubmissionStatus = SubmissionStatus.Submitting,
+                PatientReportingStatus = status,
                 ReportScheduleId = Guid.Parse(ScheduleId),
                 AggregateReportBlobName = "report/patient-1.ndjson",
                 MeasureReports =
@@ -109,17 +116,22 @@ public class SubmissionControllerEntryDownloadTests
     }
 
     [Theory]
+    // A patient from before the Reporting Status existed, not yet backfilled.
     [InlineData(null)]
-    [InlineData(SubmissionStatus.PendingValidation)]
-    [InlineData(SubmissionStatus.Submitting)]
-    public async Task DownloadReportEntryFiles_IncompleteEntryWithArtifacts_ReturnsConflict(SubmissionStatus? status)
+    [InlineData(PatientReportingStatus.Validation)]
+    [InlineData(PatientReportingStatus.Submission)]
+    [InlineData(PatientReportingStatus.Failed)]
+    [InlineData(PatientReportingStatus.NotReportable)]
+    public async Task DownloadReportEntryFiles_IncompleteEntryWithArtifacts_ReturnsConflict(PatientReportingStatus? status)
     {
         var harness = new Harness(
             new ReportEntryApiModel
             {
                 Id = Guid.Parse(EntryId),
                 ReportScheduleId = Guid.Parse(ScheduleId),
-                SubmissionStatus = status,
+                // Submitted by the older status, which no longer decides.
+                SubmissionStatus = SubmissionStatus.Submitted,
+                PatientReportingStatus = status,
                 AggregateReportBlobName = "report/patient-1.ndjson"
             },
             new ReportScheduleApiModel
@@ -145,7 +157,7 @@ public class SubmissionControllerEntryDownloadTests
             {
                 Id = Guid.Parse(EntryId),
                 ReportScheduleId = Guid.Parse(ScheduleId),
-                SubmissionStatus = SubmissionStatus.Submitted
+                PatientReportingStatus = PatientReportingStatus.Submitted
             },
             new ReportScheduleApiModel
             {

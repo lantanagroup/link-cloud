@@ -100,7 +100,7 @@ describe('ReportScheduleGridBase facility labels', () => {
 
     // A report restored on its own is no longer deleted, while its facility still is.
     it('is blocked, with the reason, once Tenant says the facility is deleted', () => {
-      reports.searchReportSchedules.and.returnValue(page([{ ...report, isDeleted: false, status: 'Submitted' }]) as never);
+      reports.searchReportSchedules.and.returnValue(page([{ ...report, isDeleted: false, reportStatus: 'Completed' }]) as never);
       tenant.listFacilities.and.returnValue(of({ records: [deleted], metadata: {} }) as never);
 
       grid.loadReportSchedules();

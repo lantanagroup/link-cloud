@@ -12,7 +12,14 @@ export interface IReportSchedule {
   adHocType?: string;
   frequency: string;
   payloadRootUri?: string;
-  status: string;
+  /**
+   * The report's lifecycle status: Pending, Completed, CompletedNotSubmitted, Failure or Canceled. A deleted
+   * report keeps the status it had reached. Null or absent for a report created before the status existed.
+   * See interfaces/report/report-status.ts, which also says what can be done with a report in each one.
+   */
+  reportStatus?: string | null;
+  /** When the report's files became whole, as an ISO-8601 date. A Completed report downloads only once it is set. */
+  completedDate?: string | null;
   isDeleted?: boolean;
   censusCount: number;
   initialPopulationCount: number;

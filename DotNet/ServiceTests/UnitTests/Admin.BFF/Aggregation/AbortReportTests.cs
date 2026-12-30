@@ -20,6 +20,10 @@ public class AbortReportTests
 {
     private const string ReportId = "11111111-1111-1111-1111-111111111111";
 
+    // A report that is in progress: Pending, with its end-of-period job run. LEGLINK-1236: abort goes by
+    // this, and the older status beside it is not consulted.
+    private const string InProgress = "{\"status\":\"New\",\"reportStatus\":\"Pending\",\"endOfReportPeriodJobHasRun\":true}";
+
     private readonly ILoggerFactory _loggerFactory = NullLoggerFactory.Instance;
     private readonly IOptions<ServiceRegistry> _serviceRegistry;
     private readonly IOptions<AuthenticationSchemaConfig> _authConfig;
@@ -95,7 +99,7 @@ public class AbortReportTests
             if (request.Method == HttpMethod.Get && path.Contains($"api/schedules/{ReportId}"))
             {
                 getSchedulePath = path;
-                return OkJson("{\"status\":\"New\"}");
+                return OkJson(InProgress);
             }
             if (request.Method == HttpMethod.Post && path.Contains("cancel-by-filter"))
             {
@@ -141,14 +145,14 @@ public class AbortReportTests
     }
 
     [Fact]
-    public async Task Handle_EndOfPeriod_Aborts()
+    public async Task Handle_PascalCaseSchedule_Aborts()
     {
         var abort = new InMemoryPipelineAbortRegistry();
         var handler = new MockHttpMessageHandler(request =>
         {
             var path = request.RequestUri!.PathAndQuery;
             if (request.Method == HttpMethod.Get && path.Contains($"api/schedules/{ReportId}"))
-                return OkJson("{\"Status\":\"EndOfPeriod\"}");
+                return OkJson("{\"Status\":\"EndOfPeriod\",\"ReportStatus\":\"Pending\",\"EndOfReportPeriodJobHasRun\":true}");
             if (request.Method == HttpMethod.Post && path.Contains("cancel-by-filter"))
                 return Accepted();
             if (request.Method == HttpMethod.Delete)
@@ -163,14 +167,25 @@ public class AbortReportTests
         Assert.True(await abort.IsAbortedAsync(null, ReportId));
     }
 
-    [Fact]
-    public async Task Handle_Submitted_Returns409_AndDoesNotAbort()
+    [Theory]
+    [InlineData("{\"status\":\"Submitted\",\"reportStatus\":\"Completed\",\"endOfReportPeriodJobHasRun\":true}")]
+    [InlineData("{\"status\":\"CompletedNotSubmitted\",\"reportStatus\":\"CompletedNotSubmitted\",\"endOfReportPeriodJobHasRun\":true}")]
+    // The older status still says EndOfPeriod for a Failure report, and that must not make it abortable.
+    [InlineData("{\"status\":\"EndOfPeriod\",\"reportStatus\":\"Failure\",\"endOfReportPeriodJobHasRun\":true}")]
+    [InlineData("{\"status\":\"New\",\"reportStatus\":\"Canceled\",\"endOfReportPeriodJobHasRun\":true}")]
+    // Pending, but still inside its reporting period: that one is cleaned up, not aborted.
+    [InlineData("{\"status\":\"Scheduled\",\"reportStatus\":\"Pending\",\"endOfReportPeriodJobHasRun\":false}")]
+    [InlineData("{\"status\":\"Scheduled\",\"reportStatus\":\"Pending\"}")]
+    // A report from before the status existed, not yet backfilled: there is no fallback to the older status.
+    [InlineData("{\"status\":\"New\",\"endOfReportPeriodJobHasRun\":true}")]
+    [InlineData("{\"status\":\"New\",\"reportStatus\":null,\"endOfReportPeriodJobHasRun\":true}")]
+    public async Task Handle_NotInProgress_Returns409_AndDoesNotAbort(string schedule)
     {
         var abort = new InMemoryPipelineAbortRegistry();
         var handler = new MockHttpMessageHandler(request =>
         {
             if (request.Method == HttpMethod.Get)
-                return OkJson("{\"status\":\"Submitted\"}");
+                return OkJson(schedule);
             throw new InvalidOperationException($"Unexpected request: {request.Method} {request.RequestUri}");
         });
 
@@ -201,7 +216,7 @@ public class AbortReportTests
         {
             var path = request.RequestUri!.PathAndQuery;
             if (request.Method == HttpMethod.Get && path.Contains($"api/schedules/{ReportId}"))
-                return OkJson("{\"status\":\"New\"}");
+                return OkJson(InProgress);
             if (request.Method == HttpMethod.Post && path.Contains("cancel-by-filter"))
                 return Accepted();
             if (request.Method == HttpMethod.Delete && path.Contains($"api/schedules/{ReportId}"))
@@ -225,7 +240,7 @@ public class AbortReportTests
         {
             var path = request.RequestUri!.PathAndQuery;
             if (request.Method == HttpMethod.Get && path.Contains($"api/schedules/{ReportId}"))
-                return OkJson("{\"status\":\"New\"}");
+                return OkJson(InProgress);
             if (request.Method == HttpMethod.Post && path.Contains("cancel-by-filter"))
                 return Accepted();
             if (request.Method == HttpMethod.Delete && path.Contains($"api/schedules/{ReportId}"))

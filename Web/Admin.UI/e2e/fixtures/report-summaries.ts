@@ -11,7 +11,9 @@ export const reportSchedules: IReportSchedule[] = [
     endOfReportPeriodJobHasRun: true,
     reportTypes: ['NHSNdQMAcuteCareHospitalInitialPopulation'],
     frequency: 'Monthly',
-    status: 'Submitted',
+    // Finished, and its files are whole: it can be rerun, cleaned up and downloaded.
+    reportStatus: 'Completed',
+    completedDate: '2026-06-01T01:00:00Z',
     censusCount: 120,
     initialPopulationCount: 45,
   },
@@ -25,7 +27,8 @@ export const reportSchedules: IReportSchedule[] = [
     endOfReportPeriodJobHasRun: false,
     reportTypes: ['NHSNGlycemicControlHypoglycemicInitialPopulation'],
     frequency: 'Monthly',
-    status: 'InProgress',
+    // Pending with endOfReportPeriodJobHasRun false: still inside its reporting period, so it can only be cleaned up.
+    reportStatus: 'Pending',
     censusCount: 87,
     initialPopulationCount: 12,
   },
@@ -41,7 +44,7 @@ export function pagedReportSchedules(records: IReportSchedule[] = reportSchedule
 /** What the landing page gets back when it asks how many reports are stuck: one record at most, and the total. */
 export function stuckReportCount(totalCount: number): IPagedReportSchedule {
   return {
-    records: totalCount > 0 ? [{ ...reportSchedules[1], status: 'EndOfPeriod', stuckSince: '2026-07-07T23:59:59Z' }] : [],
+    records: totalCount > 0 ? [{ ...reportSchedules[1], endOfReportPeriodJobHasRun: true, stuckSince: '2026-07-07T23:59:59Z' }] : [],
     metadata: { pageSize: 1, pageNumber: 1, totalCount, totalPages: totalCount },
   };
 }

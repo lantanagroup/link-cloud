@@ -97,12 +97,14 @@
       </div>
       <div>
          <span class="data-value">
-          <span [ngClass]="statusBadgeClass(reportSummary?.status ?? '')">{{ statusLabel(reportSummary?.status ?? '') }}</span>
+          <span [ngClass]="statusBadgeClass(reportSummary?.reportStatus)" data-testid="report-status">{{ statusLabel(reportSummary?.reportStatus) }}</span>
         </span>
+        <!-- Pending covers a report still inside its reporting period and one in progress. This marks the first. -->
+        <div *ngIf="reportingPeriodOpen" class="report-status-detail" data-testid="reporting-period-open">Reporting period open</div>
         <div *ngIf="retentionLabel" class="retention-status-row">
           <span [ngClass]="retentionBadgeClass" data-testid="retention-status">{{ retentionLabel }}</span>
         </div>
-        <!-- Says the report needs a look. Its own status stays above, unchanged. -->
+        <!-- Says the report needs a look while it is still Pending, and how many patients failed once it is Failure. -->
         <app-critical-reporting-issues [failedPatientCount]="failedPatientCount"
                                        actionHint="Show them in the patient list."
                                        (viewDetails)="onShowFailedPatients()">

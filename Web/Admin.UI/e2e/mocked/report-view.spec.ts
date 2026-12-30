@@ -3,7 +3,8 @@ import { test, expect } from '../support/test';
 import { ApiMock } from '../support/api-mock';
 import { reportSchedules } from '../fixtures/report-summaries';
 import { IReportEntry, IReportEntrySummary, SubmissionStatus } from '../../src/app/interfaces/report/report-entry.interface';
-import { ScheduleStatus } from '../../src/app/interfaces/report/schedule-status';
+import { IReportSchedule } from '../../src/app/interfaces/report/report-schedule.interface';
+import { ReportStatus } from '../../src/app/interfaces/report/report-status';
 import { PatientReportingStatus } from '../../src/app/interfaces/report/patient-reporting-status';
 import { failedReportEntry, reportEntry } from '../fixtures/report-entries';
 
@@ -25,6 +26,8 @@ const patientEntry: IReportEntry = {
   patientId: 'test-patient-1',
   reportingStatus: 3,
   submissionStatus: SubmissionStatus.Submitted,
+  // The bundle download follows this one, not the older submission status above.
+  patientReportingStatus: PatientReportingStatus.Submitted,
   aggregateReportUri: '',
   aggregateReportBlobName: '',
   measureReports: [{
@@ -38,10 +41,16 @@ const patientEntry: IReportEntry = {
 };
 
 /** Everything the report view requests on load — nothing else, so the tripwire stays meaningful. */
-function mockReportView(api: ApiMock, retentionStatus?: string, entries: IReportEntry[] = [], status = ScheduleStatus.Submitted): void {
+function mockReportView(api: ApiMock, retentionStatus?: string, entries: IReportEntry[] = [],
+                        reportStatus: ReportStatus | null = ReportStatus.Completed,
+                        changes: Partial<IReportSchedule> = {}): void {
+  // A report gets its completed date when its files are whole, which is what the download waits for.
+  const finished = reportStatus === ReportStatus.Completed || reportStatus === ReportStatus.CompletedNotSubmitted;
   api.mock(`GET /api/aggregate/reports/summaries/${report.id}`, {
-    ...report, retentionStatus, status,
-    submitReportDateTime: status === ScheduleStatus.Submitted ? new Date('2026-06-01T01:00:00Z') : undefined,
+    ...report, retentionStatus, reportStatus,
+    completedDate: finished ? '2026-06-01T01:00:00Z' : null,
+    submitReportDateTime: reportStatus === ReportStatus.Completed ? new Date('2026-06-01T01:00:00Z') : undefined,
+    ...changes,
   });
   api.mock('GET /api/entries/search', {
     records: entries,
@@ -63,7 +72,7 @@ for (const [retentionStatus, notice, badge] of [
     await expect(page.getByTestId('retention-notice')).toHaveText(notice);
     await expect(page.getByTestId('retention-notice')).toHaveAttribute('role', 'status');
     await expect(page.getByTestId('retention-status')).toHaveText(badge);
-    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+    await expect(page.getByTestId('report-status')).toHaveText('Completed');
   });
 }
 
@@ -71,15 +80,19 @@ test('a report that has never been in a cleanup shows no retention notice or bad
   mockReportView(api, 'None');
   await page.goto(path);
 
-  await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+  await expect(page.getByTestId('report-status')).toHaveText('Completed');
   await expect(page.getByRole('link', { name: 'Download Report' })).toHaveAttribute('href', `/api/Submission/${report.facilityId}/${report.id}`);
   await expect(page.getByTestId('retention-notice')).toHaveCount(0);
   await expect(page.getByTestId('retention-status')).toHaveCount(0);
 });
 
 test('an incomplete report shows a disabled download with a reason', async ({ page, api }) => {
-  mockReportView(api, 'None', [], ScheduleStatus.EndOfPeriod);
+  mockReportView(api, 'None', [], ReportStatus.Pending);
   await page.goto(path);
+
+  await expect(page.getByTestId('report-status')).toHaveText('Pending');
+  // This report's end-of-period job has run, so it is in progress, not waiting for its period.
+  await expect(page.getByTestId('reporting-period-open')).toHaveCount(0);
 
   const control = page.getByTestId('download-report-control');
   const link = control.getByRole('link', { name: 'Download Report' });
@@ -93,9 +106,37 @@ test('an incomplete report shows a disabled download with a reason', async ({ pa
   await expect(page.locator('.mat-mdc-tooltip-surface')).toHaveText('Unavailable: this report has not completed.');
 });
 
-test('a completed report that skipped submission can be downloaded', async ({ page, api }) => {
-  mockReportView(api, 'None', [], ScheduleStatus.CompletedNotSubmitted);
+// LEGLINK-1236: the download follows the report's lifecycle status, and nothing reads the older status.
+for (const [name, reportStatus, changes, label] of [
+  ['a Failure report, which never gets a manifest', ReportStatus.Failure, {}, 'Failure'],
+  // The status turns Completed when the last patient is final, before the manifest is written.
+  ['a Completed report whose files are not whole yet', ReportStatus.Completed, { completedDate: null }, 'Completed'],
+  ['a report with no status', null, {}, 'Not recorded'],
+] as [string, ReportStatus | null, Partial<IReportSchedule>, string][]) {
+  test(`the download is unavailable for ${name}`, async ({ page, api }) => {
+    mockReportView(api, 'None', [], reportStatus, changes);
+    await page.goto(path);
+
+    await expect(page.getByTestId('report-status')).toHaveText(label);
+    const link = page.getByTestId('download-report-control').getByRole('link', { name: 'Download Report' });
+    await expect(link).toBeDisabled();
+    await expect(link).not.toHaveAttribute('href');
+  });
+}
+
+test('a Pending report still inside its reporting period says so', async ({ page, api }) => {
+  mockReportView(api, 'None', [], ReportStatus.Pending, { endOfReportPeriodJobHasRun: false });
   await page.goto(path);
+
+  await expect(page.getByTestId('report-status')).toHaveText('Pending');
+  await expect(page.getByTestId('reporting-period-open')).toHaveText('Reporting period open');
+});
+
+test('a completed report that skipped submission can be downloaded', async ({ page, api }) => {
+  mockReportView(api, 'None', [], ReportStatus.CompletedNotSubmitted);
+  await page.goto(path);
+
+  await expect(page.getByTestId('report-status')).toHaveText('Completed (Submission Skipped)');
 
   await expect(page.getByRole('link', { name: 'Download Report' })).toHaveAttribute('href', `/api/Submission/${report.facilityId}/${report.id}`);
 });
@@ -136,8 +177,20 @@ test('the patient dialog offers the evaluation input download for a report that 
   await expect(entryFilesControl).not.toHaveAttribute('tabindex');
 });
 
-test('the patient dialog disables the bundle while submission is in progress', async ({ page, api }) => {
-  mockReportView(api, 'None', [{ ...patientEntry, submissionStatus: SubmissionStatus.Submitting }]);
+// A patient from before the Reporting Status existed has none until it is backfilled; nothing is assumed about it.
+test('the patient dialog disables the bundle for a patient with no Reporting Status', async ({ page, api }) => {
+  mockReportView(api, 'None', [{ ...patientEntry, patientReportingStatus: null }]);
+  await page.goto(path);
+  await page.getByRole('button', { name: 'View Details' }).click();
+
+  const control = page.getByTestId('download-report-entry-files-control');
+  await expect(control.getByRole('link', { name: 'Download Patient Bundle' })).toBeDisabled();
+  await expect(control).toHaveAttribute('aria-label', 'Unavailable: this report entry has not completed.');
+});
+
+test('the patient dialog disables the bundle while the patient is still in progress', async ({ page, api }) => {
+  // The older submission status says Submitted here, to show that it is no longer what decides.
+  mockReportView(api, 'None', [{ ...patientEntry, patientReportingStatus: PatientReportingStatus.Submission }]);
   await page.goto(path);
   await page.getByRole('button', { name: 'View Details' }).click();
   const control = page.getByTestId('download-report-entry-files-control');
@@ -172,7 +225,7 @@ test('the patient dialog downloads the report entry files as a ZIP', async ({ pa
 });
 
 test('a patient bundle conflict displays the error in the main page', async ({ page, api }) => {
-  mockReportView(api, 'None', [{ ...patientEntry, submissionStatus: SubmissionStatus.NotSubmitted }]);
+  mockReportView(api, 'None', [{ ...patientEntry, patientReportingStatus: PatientReportingStatus.NotSubmitted }]);
   api.mock(`GET /api/submission/entries/${patientEntry.id}/files`, route => route.fulfill({
     status: 409,
     contentType: 'application/problem+json',
@@ -377,7 +430,7 @@ test.describe('patient reporting status', () => {
     await expect(indicator).toHaveAccessibleName(
       'Critical reporting issues: 2 failed patients. Show them in the patient list.');
     // The report keeps its own status beside the indicator.
-    await expect(page.getByText('Submitted', { exact: true }).first()).toBeVisible();
+    await expect(page.getByTestId('report-status')).toHaveText('Completed');
 
     await indicator.click();
 

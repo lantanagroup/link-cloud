@@ -125,7 +125,7 @@ export class ReportService {
     reportType?: string,
     reportStartDate?: Date,
     reportEndDate?: Date,
-    statuses?: string[],
+    reportStatuses?: string[],
     endOfReportPeriodJobHasRun?: boolean,
     includeDeleted?: boolean,
     sortBy?: string,
@@ -159,8 +159,9 @@ export class ReportService {
     if (reportEndDate) {
       params = params.set('reportEndDate', reportEndDate.toISOString());
     }
-    if (statuses && statuses.length > 0) {
-      statuses.forEach(s => params = params.append('status', s));
+    // The report's lifecycle status (Pending, Completed, ...), one parameter per value.
+    if (reportStatuses && reportStatuses.length > 0) {
+      reportStatuses.forEach(s => params = params.append('reportStatus', s));
     }
     if (endOfReportPeriodJobHasRun !== undefined) {
       params = params.set('endOfReportPeriodJobHasRun', endOfReportPeriodJobHasRun.toString());

@@ -9,6 +9,7 @@
 @use 'styles/core.scss';
 @use 'styles/rubrics.scss';
 @use 'styles/patient-reporting-status.scss';
+@use 'styles/report-status.scss';
 
 /* Account for the height of the fixed position toolbar */
 html, body { height: calc(100vh - 64px); }

@@ -1,0 +1,54 @@
+// Badge styling for ReportStatus, the report's lifecycle status (Pending, Completed, ...).
+//
+// Loaded once from src/styles.scss, not from a component stylesheet: both report listings and the report
+// page use it, and the production build caps each component's styles at 12 kB.
+//
+// The class names are referenced from interfaces/report/report-status.ts, the single place that maps a
+// status to its label and its classes. They are prefixed to keep this vocabulary apart from the per-patient
+// Reporting Status badges in patient-reporting-status.scss.
+
+.report-status {
+  padding: 6px 6px;
+  border-radius: 0.375rem;
+  white-space: nowrap;
+}
+
+.report-status-pending {
+  background-color: #eef2ff;
+  color: #4338ca;
+  box-shadow: 0 0 0 1px rgba(79, 70, 229, 0.2);
+}
+
+.report-status-completed {
+  background-color: #ecfdf5;
+  color: #047857;
+  box-shadow: 0 0 0 1px rgba(5, 150, 105, 0.2);
+}
+
+// Finished like Completed, but nothing was published externally, so it reads as its own colour rather
+// than borrowing the success green.
+.report-status-completedNotSubmitted {
+  background-color: #f5f3ff;
+  color: #5b21b6;
+  box-shadow: 0 0 0 1px rgba(109, 40, 217, 0.2);
+}
+
+.report-status-failure {
+  background-color: #fef2f2;
+  color: #b91c1c;
+  box-shadow: 0 0 0 1px rgba(185, 28, 28, 0.25);
+}
+
+.report-status-canceled,
+.report-status-none {
+  background-color: #f3f4f6;
+  color: #374151;
+  box-shadow: 0 0 0 1px rgba(55, 65, 81, 0.25);
+}
+
+// The line under a Pending badge that says the report is still inside its reporting period.
+.report-status-detail {
+  margin-top: 8px;
+  font-size: 0.75rem;
+  color: #5f6672;
+}

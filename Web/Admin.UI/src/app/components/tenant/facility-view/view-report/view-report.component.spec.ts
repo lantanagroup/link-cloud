@@ -379,7 +379,9 @@ describe('ViewReportComponent retention', () => {
   });
 
   function load(retentionStatus?: string | null): void {
-    component.reportSummary = { id: 'report-1', status: 'Submitted', retentionStatus } as IReportSchedule;
+    component.reportSummary = {
+      id: 'report-1', reportStatus: 'Completed', completedDate: '2026-12-01T00:00:00Z', retentionStatus
+    } as IReportSchedule;
   }
 
   [undefined, null, 'None'].forEach(status => {

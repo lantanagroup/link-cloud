@@ -9,7 +9,7 @@ export interface IReportEntry {
   patientId: string;
   /** Superseded by patientReportingStatus and no longer shown. Still sent, as a number. */
   reportingStatus: ReportingStatus;
-  /** Superseded by patientReportingStatus and no longer shown. The patient bundle download still reads it. */
+  /** Superseded by patientReportingStatus: no longer shown, and nothing decides by it. Still sent. */
   submissionStatus?: SubmissionStatus;
   /**
    * Where the patient stands in the report's lifecycle, sent by name. Null or absent for a patient

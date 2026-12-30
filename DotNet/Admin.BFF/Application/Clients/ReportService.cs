@@ -79,7 +79,8 @@ namespace LantanaGroup.Link.LinkAdmin.BFF.Application.Clients
             int pageSize = 10,
             DateOnly? createDate = null,
             string? reportScheduleId = null,
-            bool stuck = false
+            bool stuck = false,
+            LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus[]? reportStatuses = null
             )
         {
             // HTTP GET
@@ -169,6 +170,12 @@ namespace LantanaGroup.Link.LinkAdmin.BFF.Application.Clients
             {
                 foreach (var s in statuses)
                     relativeUrl = QueryHelpers.AddQueryString(relativeUrl, "status", s.ToString());
+            }
+
+            if (reportStatuses != null && reportStatuses.Length > 0)
+            {
+                foreach (var s in reportStatuses)
+                    relativeUrl = QueryHelpers.AddQueryString(relativeUrl, "reportStatus", s.ToString());
             }
 
             var response = await _client.GetAsync(relativeUrl, cancellationToken);

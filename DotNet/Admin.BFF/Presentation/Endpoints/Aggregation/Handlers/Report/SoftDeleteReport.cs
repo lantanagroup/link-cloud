@@ -1,6 +1,6 @@
 ﻿using LantanaGroup.Link.LinkAdmin.BFF.Application.Clients;
 using LantanaGroup.Link.LinkAdmin.BFF.Infrastructure.Extensions;
-using LantanaGroup.Link.Shared.Application.Enums;
+using ReportStatusRules = LantanaGroup.Link.Shared.Application.Extensions.ReportStatusRules;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using System.Net;
 using System.Text.Json;
@@ -44,18 +44,15 @@ public static class SoftDeleteReport
         try
         {
             var body = await getResponse.Content.ReadAsStringAsync(context.RequestAborted);
-            var schedule = JsonSerializer.Deserialize<JsonElement>(body);
-            if (schedule.TryGetProperty("status", out var statusEl) || schedule.TryGetProperty("Status", out statusEl))
+            // In progress is report status Pending with the end-of-period job already run. Any other reason a
+            // report cannot be cleaned up is the Report service's to refuse, with its own message.
+            var lifecycle = ReportScheduleLifecycle.Read(JsonSerializer.Deserialize<JsonElement>(body));
+            if (ReportStatusRules.IsInProgress(lifecycle.ReportStatus, lifecycle.EndOfReportPeriodJobHasRun))
             {
-                var statusStr = statusEl.GetString();
-                if (string.Equals(statusStr, nameof(ScheduleStatus.New), StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(statusStr, nameof(ScheduleStatus.EndOfPeriod), StringComparison.OrdinalIgnoreCase))
-                {
-                    logger.LogWarning("Soft-delete blocked for report schedule {ReportScheduleId}: status is {Status}", reportScheduleId.SanitizeForLog(), statusStr.SanitizeForLog());
-                    return Results.Problem(
-                        $"Report schedule '{reportScheduleId}' cannot be deleted because it is currently in progress (status: {statusStr}).",
-                        statusCode: StatusCodes.Status409Conflict);
-                }
+                logger.LogWarning("Soft-delete blocked for report schedule {ReportScheduleId}: it is in progress", reportScheduleId.SanitizeForLog());
+                return Results.Problem(
+                    $"Report schedule '{reportScheduleId}' cannot be deleted because it is currently in progress (report status: {lifecycle.StatusText}).",
+                    statusCode: StatusCodes.Status409Conflict);
             }
         }
         catch (Exception ex)

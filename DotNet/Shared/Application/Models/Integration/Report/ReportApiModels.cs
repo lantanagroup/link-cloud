@@ -353,8 +353,20 @@ public class ReportSummaryApiModel
     public DateTimeOffset ReportStartDate { get; set; }
     public DateTimeOffset ReportEndDate { get; set; }
     public List<string> ReportTypes { get; set; } = [];
+    /// <summary>
+    /// The older facility-facing status (Pending, Completed, Canceled), worked out from the older schedule
+    /// status. It reads Canceled for every deleted report.
+    /// </summary>
     public ReportStatus Status { get; set; }
+
+    /// <summary>
+    /// The report status as stored: the status the report reached, whether or not it is deleted. Canceled
+    /// means the report was aborted while in progress. See <see cref="IsDeleted"/> for whether it is deleted.
+    /// </summary>
     public LifecycleReportStatus? ReportStatus { get; set; }
+
+    /// <summary>True when the report has been cleaned up or aborted.</summary>
+    public bool IsDeleted { get; set; }
     public int PatientCount { get; set; }
     public int InitialPopulationCount { get; set; }
     public DateTime? LastUpdatedDate { get; set; }

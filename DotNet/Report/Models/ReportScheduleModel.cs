@@ -95,7 +95,10 @@ public class ReportScheduleModel
             ReportEndDate = ReportEndDate.UtcDateTime,
             SubmitReportDateTime = SubmitReportDateTime,
             Status = Status,
-            ReportStatus = IsDeleted == true ? LifecycleReportStatus.Canceled : ReportStatus,
+            // The stored status, for a deleted report too: IsDeleted says it is deleted. A report that was
+            // cleaned up keeps the status it had reached, and only an aborted one is Canceled. That decides
+            // whether it can be restored (ReportStatusRules.CanRestore).
+            ReportStatus = ReportStatus,
             FailedPatientCount = FailedPatientCount,
             AdHocType = AdHocType,
             EndOfReportPeriodJobHasRun = EndOfReportPeriodJobHasRun,

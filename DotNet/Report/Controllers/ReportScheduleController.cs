@@ -21,6 +21,7 @@ using Link.Authorization.Policies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Text.Json;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 
 namespace LantanaGroup.Link.Report.Controllers
 {
@@ -163,9 +164,11 @@ namespace LantanaGroup.Link.Report.Controllers
         /// </summary>
         /// <param name="id">The ID of the report schedule to soft delete.</param>
         /// <param name="allowInProgress">
-        /// When true, allows soft-delete of an in-progress schedule (New or EndOfPeriod).
-        /// Used by Admin abort so pipeline work can be stopped and the schedule removed.
-        /// Defaults to false; regular deletes still return 409 for in-progress reports.
+        /// When true, allows soft-delete of an in-progress schedule: report status Pending with its
+        /// end-of-period job already run. Used by Admin abort so pipeline work can be stopped and the
+        /// schedule removed; the schedule's report status becomes Canceled. Defaults to false; a regular
+        /// delete returns 409 for an in-progress report, and for one whose report status does not allow a
+        /// clean-up (none recorded, or Canceled). A schedule that is cleaned up keeps its report status.
         /// </param>
         [HttpDelete("{id}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -204,8 +207,9 @@ namespace LantanaGroup.Link.Report.Controllers
 
         /// <summary>
         /// Restores a single soft-deleted report schedule by its ID.
-        /// Only a schedule that had not started (Scheduled) or had finished submission
-        /// (Submitted) can be restored. Any other status returns 409.
+        /// A schedule can be restored unless it was aborted: report status Canceled, or, for one aborted
+        /// before Canceled was stored, Pending with its end-of-period job already run. A schedule with no
+        /// report status is refused too. A refusal returns 409.
         /// </summary>
         /// <remarks>
         /// Restoring does not repopulate the resource cache. Data Acquisition removes a report's cached resources
@@ -235,7 +239,8 @@ namespace LantanaGroup.Link.Report.Controllers
             {
                 return NotFound(ex.Message);
             }
-            catch (InvalidOperationException ex) when (ex.Message.Contains(ScheduleStatusExtensions.RestoreBlockedDetail))
+            catch (InvalidOperationException ex) when (ex.Message.Contains(ReportStatusRules.RestoreBlockedDetail)
+                                                       || ex.Message.Contains(ReportStatusRules.RestoreNoStatusDetail))
             {
                 _logger.LogWarning(new EventId(ReportConstants.LoggingIds.UpdateItem, "Restore"), "Refused to restore report schedule {Id}: {Detail}", HtmlInputSanitizer.Sanitize(id), HtmlInputSanitizer.Sanitize(ex.Message));
                 return Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
@@ -282,11 +287,16 @@ namespace LantanaGroup.Link.Report.Controllers
         /// <param name="reportStartDate">Optional report start date filter (inclusive)</param>
         /// <param name="reportEndDate">Optional report end date filter (inclusive)</param>
         /// <param name="status">Optional status filter � supports multiple values (e.g. status=New&amp;status=Submitted)</param>
+        /// <param name="reportStatus">
+        /// Optional report status filter (Pending, Completed, CompletedNotSubmitted, Failure, Canceled). Supports
+        /// multiple values (e.g. reportStatus=Pending&amp;reportStatus=Failure). A report with no report status
+        /// recorded matches none of them.
+        /// </param>
         /// <param name="endOfReportPeriodJobHasRun">Optional end of report period job flag filter</param>
         /// <param name="includeDeleted">Optional include deleted filter</param>
         /// <param name="sortBy">
-        /// Optional sort field: "CreateDate", "FacilityId", "ReportStartDate", "ReportEndDate", "Status" or
-        /// "StuckSince". "StuckSince" orders by the date each report became stuck, or would become stuck if it
+        /// Optional sort field: "CreateDate", "FacilityId", "ReportStartDate", "ReportEndDate", "Status",
+        /// "ReportStatus" or "StuckSince". "StuckSince" orders by the date each report became stuck, or would become stuck if it
         /// never finished, so use it with <paramref name="stuck"/>.
         /// </param>
         /// <param name="sortOrder">Optional sort order (Ascending or Descending)</param>
@@ -316,7 +326,8 @@ namespace LantanaGroup.Link.Report.Controllers
             int pageNumber = 1,
             DateOnly? createDate = null,
             string? id = null,
-            bool stuck = false)
+            bool stuck = false,
+            [FromQuery] List<LifecycleReportStatus>? reportStatus = null)
         {
             try
             {
@@ -354,7 +365,8 @@ namespace LantanaGroup.Link.Report.Controllers
                     cancellationToken: HttpContext.RequestAborted,
                     createDate: createDate,
                     id: parsedId,
-                    stuckBefore: stuck ? StuckReportRule.Cutoff(now, threshold) : null);
+                    stuckBefore: stuck ? StuckReportRule.Cutoff(now, threshold) : null,
+                    reportStatuses: reportStatus?.ToArray());
 
                 Response.Headers.Append("X-Pagination", JsonSerializer.Serialize(result.Metadata));
 

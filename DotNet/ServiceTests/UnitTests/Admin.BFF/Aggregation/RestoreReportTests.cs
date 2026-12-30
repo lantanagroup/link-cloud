@@ -143,7 +143,7 @@ public class RestoreReportTests
                 return new HttpResponseMessage(HttpStatusCode.Conflict)
                 {
                     Content = new StringContent(
-                        $"{{\"detail\":\"{ScheduleStatusExtensions.RestoreBlockedDetail} Report schedule '{ReportId}' is New.\"}}",
+                        $"{{\"detail\":\"{ScheduleStatusExtensions.RestoreBlockedDetail} Report schedule '{ReportId}' is Pending.\"}}",
                         Encoding.UTF8,
                         "application/problem+json")
                 };
