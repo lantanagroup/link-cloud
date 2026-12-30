@@ -94,6 +94,15 @@ export function Select<T extends string = string>({
     return () => popupContainer.removeEventListener('scroll', handleScroll, true);
   }, [popupContainer, popupMarker, onScrollEnd]);
 
+  useEffect(() => {
+    const control = field?.querySelector('[role="combobox"]');
+    if (error) {
+      control?.setAttribute('aria-invalid', 'true');
+    } else {
+      control?.removeAttribute('aria-invalid');
+    }
+  }, [field, error, searchable]);
+
   function choose(option: SelectOption<T> | null) {
     if (option && option.value !== '') {
       onChange(option.value);
