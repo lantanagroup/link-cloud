@@ -54,14 +54,16 @@ public class NumericScoreAggregator {
         scored.forEach(overall::add);
 
         // nothing to score: ACCEPTABLE if there were no enabled checks (same as the other types),
-        // otherwise INCONCLUSIVE. value stays null rather than 0
+        // otherwise INCONCLUSIVE. The totals and percentage stay null rather than 0
         RubricResultStatus interpretation = checkResults.isEmpty()
                 ? RubricResultStatus.ACCEPTABLE
                 : overall.status(policy);
 
         ScoreCardDto.ScoreCardDtoBuilder card = ScoreCardDto.builder()
                 .interpretation(interpretation)
-                .value(overall.score());
+                .totalWeight(overall.counted() ? overall.weight : null)
+                .totalEarnedWeight(overall.counted() ? display(overall.earned) : null)
+                .valueInPercentage(overall.score());
         if (policy.getType() == ScoringPolicyType.PIQI_NUMERIC_DIMENSION_SCORECARD) {
             groupByDimension(scored, policy, card);
         } else {
@@ -79,7 +81,7 @@ public class NumericScoreAggregator {
                     .checkId(s.checkId())
                     .weight(s.weight())
                     .status(s.status())
-                    .earned(s.counted() ? display(s.earned()) : null)
+                    .earnedWeight(s.counted() ? display(s.earned()) : null)
                     .build());
         }
         breakdown.sort(byLossThen(ScoreBreakdownEntryDto::getCheckId));
@@ -108,7 +110,7 @@ public class NumericScoreAggregator {
                     .dimension(dimension)
                     .weight(tally.counted() ? tally.weight : null)
                     .status(status)
-                    .earned(tally.counted() ? display(tally.earned) : null)
+                    .earnedWeight(tally.counted() ? display(tally.earned) : null)
                     .build());
         });
         breakdown.sort(byLossThen(e -> e.getDimension().name()));
@@ -141,16 +143,16 @@ public class NumericScoreAggregator {
         return RubricResultStatus.UNACCEPTABLE;
     }
 
-    // biggest loss (weight - earned) first, then by id, INCONCLUSIVE rows last
+    // biggest loss (weight - earnedWeight) first, then by id, INCONCLUSIVE rows last
     private static Comparator<ScoreBreakdownEntryDto> byLossThen(java.util.function.Function<ScoreBreakdownEntryDto, String> id) {
-        return Comparator.<ScoreBreakdownEntryDto>comparingInt(e -> e.getEarned() == null ? 1 : 0)
-                .thenComparing(e -> e.getEarned() == null
+        return Comparator.<ScoreBreakdownEntryDto>comparingInt(e -> e.getEarnedWeight() == null ? 1 : 0)
+                .thenComparing(e -> e.getEarnedWeight() == null
                         ? BigDecimal.ZERO
-                        : BigDecimal.valueOf(e.getWeight()).subtract(e.getEarned()), Comparator.reverseOrder())
+                        : BigDecimal.valueOf(e.getWeight()).subtract(e.getEarnedWeight()), Comparator.reverseOrder())
                 .thenComparing(id);
     }
 
-    // keep at least one decimal so earned reads as points (2.0, 0.5, 0.25)
+    // keep at least one decimal so an earned weight reads as points (2.0, 0.5, 0.25)
     private static BigDecimal display(BigDecimal earned) {
         BigDecimal stripped = earned.stripTrailingZeros();
         return stripped.scale() < 1 ? stripped.setScale(1) : stripped;

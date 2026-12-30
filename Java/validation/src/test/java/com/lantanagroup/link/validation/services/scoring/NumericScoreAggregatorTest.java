@@ -84,8 +84,10 @@ class NumericScoreAggregatorTest {
     @DisplayName("A/B/C/D example: 3.5 / 4 = 87.50, ACCEPTABLE_WITH_WARNINGS, for both types")
     void example_scores8750(ScoringPolicyType type) {
         ScoreCardDto card = score(example(), type);
-        assertThat(card.getValue()).isEqualByComparingTo("87.50");
-        assertThat(card.getValue().scale()).isEqualTo(2);
+        assertThat(card.getValueInPercentage()).isEqualByComparingTo("87.50");
+        assertThat(card.getValueInPercentage().scale()).isEqualTo(2);
+        assertThat(card.getTotalWeight()).isEqualTo(4);
+        assertThat(card.getTotalEarnedWeight()).isEqualByComparingTo("3.5");
         assertThat(card.getInterpretation()).isEqualTo(ACCEPTABLE_WITH_WARNINGS);
     }
 
@@ -102,12 +104,12 @@ class NumericScoreAggregatorTest {
                 java.util.Map.entry("D", INCONCLUSIVE));
         assertThat(card.getBreakdown()).extracting(ScoreBreakdownEntryDto::getCheckId).containsExactly("B", "A", "C", "D");
         assertThat(row(card, "A").getWeight()).isEqualTo(2);
-        assertThat(row(card, "A").getEarned()).isEqualByComparingTo("2.0");
-        assertThat(row(card, "B").getEarned()).isEqualByComparingTo("0.5");
-        assertThat(row(card, "C").getEarned()).isEqualByComparingTo("1.0");
-        // an INCONCLUSIVE check shows its weight but no earned
+        assertThat(row(card, "A").getEarnedWeight()).isEqualByComparingTo("2.0");
+        assertThat(row(card, "B").getEarnedWeight()).isEqualByComparingTo("0.5");
+        assertThat(row(card, "C").getEarnedWeight()).isEqualByComparingTo("1.0");
+        // an INCONCLUSIVE check shows its weight but no earnedWeight
         assertThat(row(card, "D").getWeight()).isEqualTo(1);
-        assertThat(row(card, "D").getEarned()).isNull();
+        assertThat(row(card, "D").getEarnedWeight()).isNull();
         assertThat(row(card, "D").getStatus()).isEqualTo(INCONCLUSIVE);
     }
 
@@ -126,12 +128,12 @@ class NumericScoreAggregatorTest {
         assertThat(card.getBreakdown()).extracting(ScoreBreakdownEntryDto::getDimension)
                 .containsExactly(TERMINOLOGY, CONFORMANCE, COMPLETENESS);
         assertThat(row(card, CONFORMANCE).getWeight()).isEqualTo(3);
-        assertThat(row(card, CONFORMANCE).getEarned()).isEqualByComparingTo("3.0");
+        assertThat(row(card, CONFORMANCE).getEarnedWeight()).isEqualByComparingTo("3.0");
         assertThat(row(card, TERMINOLOGY).getWeight()).isEqualTo(1);
-        assertThat(row(card, TERMINOLOGY).getEarned()).isEqualByComparingTo("0.5");
-        // a dimension whose checks are all INCONCLUSIVE has neither weight nor earned
+        assertThat(row(card, TERMINOLOGY).getEarnedWeight()).isEqualByComparingTo("0.5");
+        // a dimension whose checks are all INCONCLUSIVE has neither weight nor earnedWeight
         assertThat(row(card, COMPLETENESS).getWeight()).isNull();
-        assertThat(row(card, COMPLETENESS).getEarned()).isNull();
+        assertThat(row(card, COMPLETENESS).getEarnedWeight()).isNull();
     }
 
     @ParameterizedTest
@@ -141,13 +143,13 @@ class NumericScoreAggregatorTest {
         List<CheckExecutionResult> checks = example();
         checks.set(2, check("C", CONFORMANCE, 1, UNACCEPTABLE));
         ScoreCardDto card = score(checks, type);
-        assertThat(card.getValue()).isEqualByComparingTo("62.50");
+        assertThat(card.getValueInPercentage()).isEqualByComparingTo("62.50");
         assertThat(card.getInterpretation()).isEqualTo(UNACCEPTABLE);
         if (type == DIMENSION) {
             // 2 of 3 is 66.67, below 70
             assertThat(card.getByDimension()).containsEntry(CONFORMANCE, UNACCEPTABLE);
             assertThat(row(card, CONFORMANCE).getWeight()).isEqualTo(3);
-            assertThat(row(card, CONFORMANCE).getEarned()).isEqualByComparingTo("2.0");
+            assertThat(row(card, CONFORMANCE).getEarnedWeight()).isEqualByComparingTo("2.0");
             // CONFORMANCE lost 1.0, TERMINOLOGY 0.5: CONFORMANCE first
             assertThat(card.getBreakdown().get(0).getDimension()).isEqualTo(CONFORMANCE);
         } else {
@@ -162,16 +164,16 @@ class NumericScoreAggregatorTest {
         List<CheckExecutionResult> checks = example();
         checks.set(2, crashed("C", CONFORMANCE, 1));
         ScoreCardDto card = score(checks, type);
-        assertThat(card.getValue()).isEqualByComparingTo("83.33");
+        assertThat(card.getValueInPercentage()).isEqualByComparingTo("83.33");
         assertThat(card.getInterpretation()).isEqualTo(ACCEPTABLE_WITH_WARNINGS);
         if (type == DIMENSION) {
             assertThat(card.getByDimension()).containsEntry(CONFORMANCE, ACCEPTABLE);
             assertThat(row(card, CONFORMANCE).getWeight()).isEqualTo(2);
-            assertThat(row(card, CONFORMANCE).getEarned()).isEqualByComparingTo("2.0");
+            assertThat(row(card, CONFORMANCE).getEarnedWeight()).isEqualByComparingTo("2.0");
         } else {
             assertThat(card.getByCheck()).containsEntry("C", INCONCLUSIVE);
             assertThat(row(card, "C").getStatus()).isEqualTo(INCONCLUSIVE);
-            assertThat(row(card, "C").getEarned()).isNull();
+            assertThat(row(card, "C").getEarnedWeight()).isNull();
             assertThat(card.getBreakdown()).extracting(ScoreBreakdownEntryDto::getCheckId).containsExactly("B", "A", "C", "D");
         }
     }
@@ -183,7 +185,7 @@ class NumericScoreAggregatorTest {
         List<CheckExecutionResult> checks = example();
         checks.set(1, check("B", TERMINOLOGY, 1, ACCEPTABLE));
         ScoreCardDto card = score(checks, type);
-        assertThat(card.getValue()).isEqualByComparingTo("100.00");
+        assertThat(card.getValueInPercentage()).isEqualByComparingTo("100.00");
         assertThat(card.getInterpretation()).isEqualTo(ACCEPTABLE_WITH_INFORMATION);
     }
 
@@ -193,10 +195,10 @@ class NumericScoreAggregatorTest {
     void conformanceUnacceptable_earnsZero(ScoringPolicyType type) {
         // worst finding is an ERROR, so the check is already UNACCEPTABLE before scoring
         ScoreCardDto card = score(List.of(check("fhir", CONFORMANCE, 3, UNACCEPTABLE), check("ok", TERMINOLOGY, 1, ACCEPTABLE)), type);
-        assertThat(card.getValue()).isEqualByComparingTo("25.00");
+        assertThat(card.getValueInPercentage()).isEqualByComparingTo("25.00");
         assertThat(card.getInterpretation()).isEqualTo(UNACCEPTABLE);
         ScoreBreakdownEntryDto first = card.getBreakdown().get(0);
-        assertThat(first.getEarned()).isEqualByComparingTo("0");
+        assertThat(first.getEarnedWeight()).isEqualByComparingTo("0");
         assertThat(first.getWeight()).isEqualTo(3);
     }
 
@@ -215,7 +217,7 @@ class NumericScoreAggregatorTest {
                 .containsEntry(COMPLETENESS, UNACCEPTABLE);
         assertThat(row(card, CONFORMANCE).getStatus()).isEqualTo(ACCEPTABLE);
         // the overall score is over all checks (112 of 120), not the average of 99, 80 and 50
-        assertThat(card.getValue()).isEqualByComparingTo("93.33");
+        assertThat(card.getValueInPercentage()).isEqualByComparingTo("93.33");
         assertThat(card.getInterpretation()).isEqualTo(ACCEPTABLE);
     }
 
@@ -235,12 +237,14 @@ class NumericScoreAggregatorTest {
 
     @ParameterizedTest
     @EnumSource(value = ScoringPolicyType.class, names = {"PIQI_NUMERIC_CHECK_SCORECARD", "PIQI_NUMERIC_DIMENSION_SCORECARD"})
-    @DisplayName("every check INCONCLUSIVE or crashed: INCONCLUSIVE, no value")
+    @DisplayName("every check INCONCLUSIVE or crashed: INCONCLUSIVE, no totals or percentage")
     void allInconclusive(ScoringPolicyType type) {
         ScoreCardDto card = score(List.of(check("x", CONFORMANCE, 2, INCONCLUSIVE), crashed("y", TERMINOLOGY, 1)), type);
         assertThat(card.getInterpretation()).isEqualTo(INCONCLUSIVE);
-        assertThat(card.getValue()).isNull();
-        assertThat(card.getBreakdown()).allSatisfy(e -> assertThat(e.getEarned()).isNull());
+        assertThat(card.getTotalWeight()).isNull();
+        assertThat(card.getTotalEarnedWeight()).isNull();
+        assertThat(card.getValueInPercentage()).isNull();
+        assertThat(card.getBreakdown()).allSatisfy(e -> assertThat(e.getEarnedWeight()).isNull());
     }
 
     @ParameterizedTest
@@ -249,7 +253,7 @@ class NumericScoreAggregatorTest {
     void noChecks(ScoringPolicyType type) {
         ScoreCardDto card = score(List.of(), type);
         assertThat(card.getInterpretation()).isEqualTo(ACCEPTABLE);
-        assertThat(card.getValue()).isNull();
+        assertThat(card.getValueInPercentage()).isNull();
         assertThat(card.getBreakdown()).isEmpty();
     }
 
@@ -258,7 +262,7 @@ class NumericScoreAggregatorTest {
     @DisplayName("every check UNACCEPTABLE: value 0.00, distinct from no score")
     void allUnacceptable(ScoringPolicyType type) {
         ScoreCardDto card = score(List.of(check("x", CONFORMANCE, 2, UNACCEPTABLE)), type);
-        assertThat(card.getValue()).isEqualByComparingTo("0.00");
+        assertThat(card.getValueInPercentage()).isEqualByComparingTo("0.00");
         assertThat(card.getInterpretation()).isEqualTo(UNACCEPTABLE);
     }
 
@@ -267,11 +271,11 @@ class NumericScoreAggregatorTest {
     void defaultThresholdBoundaries() {
         // 9 / 10
         ScoreCardDto ninety = score(List.of(check("a", CONFORMANCE, 9, ACCEPTABLE), check("b", CONFORMANCE, 1, UNACCEPTABLE)), CHECK);
-        assertThat(ninety.getValue()).isEqualByComparingTo("90.00");
+        assertThat(ninety.getValueInPercentage()).isEqualByComparingTo("90.00");
         assertThat(ninety.getInterpretation()).isEqualTo(ACCEPTABLE);
         // 7 / 10
         ScoreCardDto seventy = score(List.of(check("a", CONFORMANCE, 7, ACCEPTABLE), check("b", CONFORMANCE, 3, UNACCEPTABLE)), CHECK);
-        assertThat(seventy.getValue()).isEqualByComparingTo("70.00");
+        assertThat(seventy.getValueInPercentage()).isEqualByComparingTo("70.00");
         assertThat(seventy.getInterpretation()).isEqualTo(ACCEPTABLE_WITH_WARNINGS);
         // 69 / 100
         ScoreCardDto below = score(List.of(check("a", CONFORMANCE, 69, ACCEPTABLE), check("b", CONFORMANCE, 31, UNACCEPTABLE)), CHECK);
@@ -287,7 +291,7 @@ class NumericScoreAggregatorTest {
                 .build();
         ScoreCardDto card = aggregator.aggregate(
                 List.of(check("a", CONFORMANCE, 2, ACCEPTABLE), check("b", CONFORMANCE, 1, UNACCEPTABLE)), policy);
-        assertThat(card.getValue()).isEqualByComparingTo("66.67");
+        assertThat(card.getValueInPercentage()).isEqualByComparingTo("66.67");
         assertThat(card.getInterpretation()).isEqualTo(ACCEPTABLE);
     }
 
@@ -301,9 +305,9 @@ class NumericScoreAggregatorTest {
                 .build();
         ScoreCardDto card = aggregator.aggregate(List.of(
                 check("a", CONFORMANCE, 1, ACCEPTABLE), check("b", TERMINOLOGY, 1, ACCEPTABLE_WITH_WARNINGS)), policy);
-        assertThat(card.getValue()).isEqualByComparingTo("62.50");
+        assertThat(card.getValueInPercentage()).isEqualByComparingTo("62.50");
         assertThat(card.getInterpretation()).isEqualTo(ACCEPTABLE);
-        assertThat(row(card, "b").getEarned()).isEqualByComparingTo("0.25");
+        assertThat(row(card, "b").getEarnedWeight()).isEqualByComparingTo("0.25");
     }
 
     @Test
@@ -312,10 +316,10 @@ class NumericScoreAggregatorTest {
         List<CheckExecutionResult> checks = List.of(check("w", TERMINOLOGY, 1, ACCEPTABLE_WITH_WARNINGS));
         ScoreCardDto zero = aggregator.aggregate(checks,
                 ScoringPolicyDto.builder().type(CHECK).warningCredit(BigDecimal.ZERO).build());
-        assertThat(zero.getValue()).isEqualByComparingTo("0.00");
+        assertThat(zero.getValueInPercentage()).isEqualByComparingTo("0.00");
         ScoreCardDto one = aggregator.aggregate(checks,
                 ScoringPolicyDto.builder().type(CHECK).warningCredit(BigDecimal.ONE).build());
-        assertThat(one.getValue()).isEqualByComparingTo("100.00");
+        assertThat(one.getValueInPercentage()).isEqualByComparingTo("100.00");
     }
 
     @Test
@@ -337,13 +341,13 @@ class NumericScoreAggregatorTest {
             BigDecimal earned = BigDecimal.ZERO;
             BigDecimal weight = BigDecimal.ZERO;
             for (ScoreBreakdownEntryDto e : card.getBreakdown()) {
-                if (e.getEarned() != null) {
-                    earned = earned.add(e.getEarned());
+                if (e.getEarnedWeight() != null) {
+                    earned = earned.add(e.getEarnedWeight());
                     weight = weight.add(BigDecimal.valueOf(e.getWeight()));
                 }
             }
             assertThat(earned.multiply(BigDecimal.valueOf(100)).divide(weight, 2, java.math.RoundingMode.HALF_UP))
-                    .isEqualByComparingTo(card.getValue());
+                    .isEqualByComparingTo(card.getValueInPercentage());
         }
     }
 
@@ -356,23 +360,23 @@ class NumericScoreAggregatorTest {
                 ScoringPolicyDto.builder().type(ScoringPolicyType.PIQI_CHECK_SCORECARD).rollup(RollupStrategy.WORST_OF).build());
         assertThat(card.getInterpretation()).isEqualTo(UNACCEPTABLE);
         assertThat(card.getByCheck()).containsEntry("c", UNACCEPTABLE);
-        assertThat(card.getValue()).isNull();
+        assertThat(card.getValueInPercentage()).isNull();
         assertThat(card.getBreakdown()).isNull();
     }
 
     // ---- JSON shape --------------------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("serializes value as 87.50 and leaves earned out of INCONCLUSIVE rows")
+    @DisplayName("serializes the totals and valueInPercentage, and leaves earnedWeight out of INCONCLUSIVE rows")
     void json_checkType() throws Exception {
         String text = JSON.writeValueAsString(score(example(), CHECK));
-        assertThat(text).contains("\"value\":87.50");
+        assertThat(text).contains("\"totalWeight\":4,\"totalEarnedWeight\":3.5,\"valueInPercentage\":87.50");
         JsonNode json = JSON.readTree(text);
         JsonNode first = json.get("breakdown").get(0);
         assertThat(JSON.writeValueAsString(first))
-                .isEqualTo("{\"checkId\":\"B\",\"weight\":1,\"status\":\"ACCEPTABLE_WITH_WARNINGS\",\"earned\":0.5}");
-        assertThat(JSON.writeValueAsString(json.get("breakdown").get(1))).contains("\"earned\":2.0");
-        assertThat(json.get("breakdown").get(3).has("earned")).isFalse();
+                .isEqualTo("{\"checkId\":\"B\",\"weight\":1,\"status\":\"ACCEPTABLE_WITH_WARNINGS\",\"earnedWeight\":0.5}");
+        assertThat(JSON.writeValueAsString(json.get("breakdown").get(1))).contains("\"earnedWeight\":2.0");
+        assertThat(json.get("breakdown").get(3).has("earnedWeight")).isFalse();
         assertThat(json.has("byDimension")).isFalse();
     }
 
@@ -386,19 +390,30 @@ class NumericScoreAggregatorTest {
     }
 
     @Test
-    @DisplayName("no score: value is absent from the JSON, not 0")
+    @DisplayName("no score: the totals and percentage are absent from the JSON, not 0")
     void json_noValue() {
         JsonNode json = JSON.valueToTree(score(List.of(check("x", CONFORMANCE, 1, INCONCLUSIVE)), CHECK));
-        assertThat(json.has("value")).isFalse();
+        assertThat(json.has("totalWeight")).isFalse();
+        assertThat(json.has("totalEarnedWeight")).isFalse();
+        assertThat(json.has("valueInPercentage")).isFalse();
         assertThat(json.get("interpretation").asText()).isEqualTo("INCONCLUSIVE");
     }
 
     @Test
-    @DisplayName("value round-trips through score_json with its 2 decimals")
+    @DisplayName("valueInPercentage round-trips through score_json with its 2 decimals")
     void json_roundTrip() throws Exception {
         String stored = JSON.writeValueAsString(score(example(), DIMENSION));
         ScoreCardDto read = JSON.readValue(stored, ScoreCardDto.class);
-        assertThat(read.getValue()).isEqualTo(new BigDecimal("87.50"));
+        assertThat(read.getValueInPercentage()).isEqualTo(new BigDecimal("87.50"));
         assertThat(read.getBreakdown()).hasSize(3);
+    }
+
+    @Test
+    @DisplayName("a score_json saved with the old names (value, earned) is still read")
+    void json_readsOldNames() throws Exception {
+        ScoreCardDto read = JSON.readValue("{\"interpretation\":\"ACCEPTABLE_WITH_WARNINGS\",\"value\":87.50,"
+                + "\"breakdown\":[{\"checkId\":\"B\",\"weight\":1,\"earned\":0.5}]}", ScoreCardDto.class);
+        assertThat(read.getValueInPercentage()).isEqualByComparingTo("87.50");
+        assertThat(row(read, "B").getEarnedWeight()).isEqualByComparingTo("0.5");
     }
 }

@@ -1507,7 +1507,7 @@ class RubricControllerManagementTest {
                     .andExpect(jsonPath("$.data.score.interpretation").value("UNACCEPTABLE"))
                     .andExpect(jsonPath("$.data.score.byDimension.PLAUSIBILITY").value("UNACCEPTABLE"))
                     .andExpect(jsonPath("$.data.score.byCheck").doesNotExist())
-                    .andExpect(jsonPath("$.data.score.value").doesNotExist())
+                    .andExpect(jsonPath("$.data.score.valueInPercentage").doesNotExist())
                     .andExpect(jsonPath("$.data.summary.errorCount").value(1))
                     .andExpect(jsonPath("$.data.results", hasSize(1)))
                     .andExpect(jsonPath("$.data.results[0].checkId").value("temp"))

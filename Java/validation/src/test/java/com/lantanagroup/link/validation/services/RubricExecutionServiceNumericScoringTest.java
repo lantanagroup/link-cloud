@@ -121,7 +121,7 @@ class RubricExecutionServiceNumericScoringTest {
         ValidationResultEnvelope envelope = evaluate("{\"type\":\"piqi-check-score\"}");
 
         assertThat(envelope.getStatus()).isEqualTo(RubricResultStatus.ACCEPTABLE_WITH_WARNINGS);
-        assertThat(envelope.getScore().getValue()).isEqualByComparingTo("87.50");
+        assertThat(envelope.getScore().getValueInPercentage()).isEqualByComparingTo("87.50");
         assertThat(envelope.getScore().getByCheck())
                 .containsEntry("A", RubricResultStatus.ACCEPTABLE)
                 .containsEntry("B", RubricResultStatus.ACCEPTABLE_WITH_WARNINGS)
@@ -141,7 +141,8 @@ class RubricExecutionServiceNumericScoringTest {
         RubricResult result = persisted();
         assertThat(result.getScoreValue()).isEqualByComparingTo("87.50");
         assertThat(result.getStatus()).isEqualTo(RubricResultStatus.ACCEPTABLE_WITH_WARNINGS);
-        assertThat(result.getScoreJson()).contains("\"value\":87.50").contains("\"breakdown\":[");
+        assertThat(result.getScoreJson()).contains("\"totalWeight\":4")
+                .contains("\"totalEarnedWeight\":3.5").contains("\"valueInPercentage\":87.50").contains("\"breakdown\":[");
     }
 
     @Test
@@ -150,7 +151,7 @@ class RubricExecutionServiceNumericScoringTest {
         ValidationResultEnvelope envelope = evaluate("{\"type\":\"piqi-dimension-score\"}");
 
         assertThat(envelope.getStatus()).isEqualTo(RubricResultStatus.ACCEPTABLE_WITH_WARNINGS);
-        assertThat(envelope.getScore().getValue()).isEqualByComparingTo("87.50");
+        assertThat(envelope.getScore().getValueInPercentage()).isEqualByComparingTo("87.50");
         assertThat(envelope.getScore().getByCheck()).isNull();
         assertThat(envelope.getScore().getByDimension())
                 .containsEntry(PiqiDimension.CONFORMANCE, RubricResultStatus.ACCEPTABLE_WITH_INFORMATION)
@@ -161,7 +162,7 @@ class RubricExecutionServiceNumericScoringTest {
                 .filter(r -> r.getDimension() == PiqiDimension.CONFORMANCE).findFirst().orElseThrow();
         // A (2) + C (1); the crashed E (5) is left out
         assertThat(conformance.getWeight()).isEqualTo(3);
-        assertThat(conformance.getEarned()).isEqualByComparingTo("3.0");
+        assertThat(conformance.getEarnedWeight()).isEqualByComparingTo("3.0");
         assertThat(persisted().getScoreValue()).isEqualByComparingTo("87.50");
     }
 
@@ -171,7 +172,7 @@ class RubricExecutionServiceNumericScoringTest {
         // credit 0: (2 + 0 + 1) / 4 = 75.00; acceptable at 75
         ValidationResultEnvelope envelope = evaluate("{\"type\":\"piqi-check-score\","
                 + "\"thresholds\":{\"acceptable\":75,\"acceptableWithWarnings\":50},\"warningCredit\":0}");
-        assertThat(envelope.getScore().getValue()).isEqualByComparingTo("75.00");
+        assertThat(envelope.getScore().getValueInPercentage()).isEqualByComparingTo("75.00");
         assertThat(envelope.getStatus()).isEqualTo(RubricResultStatus.ACCEPTABLE_WITH_INFORMATION);
     }
 
@@ -181,11 +182,12 @@ class RubricExecutionServiceNumericScoringTest {
         ValidationResultEnvelope envelope = evaluate("{\"type\":\"piqi-check-status\",\"rollup\":\"worst-of\"}");
         assertThat(envelope.getStatus()).isEqualTo(RubricResultStatus.UNACCEPTABLE);
         assertThat(envelope.getScore().getByCheck()).containsEntry("E", RubricResultStatus.UNACCEPTABLE);
-        assertThat(envelope.getScore().getValue()).isNull();
+        assertThat(envelope.getScore().getValueInPercentage()).isNull();
         assertThat(envelope.getScore().getBreakdown()).isNull();
         assertThat(envelope.getScoringPolicyRollup()).isNotNull();
         RubricResult result = persisted();
         assertThat(result.getScoreValue()).isNull();
-        assertThat(result.getScoreJson()).doesNotContain("value").doesNotContain("breakdown");
+        assertThat(result.getScoreJson()).doesNotContain("valueInPercentage").doesNotContain("totalWeight")
+                .doesNotContain("totalEarnedWeight").doesNotContain("breakdown");
     }
 }

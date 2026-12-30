@@ -500,7 +500,7 @@ class RubricCheckTestServiceTest {
             assertThat(result.results().get(0).children()).hasSize(2);
             assertThat(result.score().getByCheck()).containsOnlyKeys("chk-dx", "chk-g");
             // the failing combinator weighs 3, the passing check 1: 1 of 4 points
-            assertThat(result.score().getValue()).isEqualByComparingTo("25.00");
+            assertThat(result.score().getValueInPercentage()).isEqualByComparingTo("25.00");
         }
 
         @Test
@@ -773,7 +773,7 @@ class RubricCheckTestServiceTest {
                     entry(PiqiDimension.CONFORMANCE, RubricResultStatus.ACCEPTABLE),
                     entry(PiqiDimension.PLAUSIBILITY, RubricResultStatus.UNACCEPTABLE));
             assertThat(result.score().getByCheck()).isNull();
-            assertThat(result.score().getValue()).isNull();
+            assertThat(result.score().getValueInPercentage()).isNull();
             assertThat(result.summary().getErrorCount()).isEqualTo(1);
             assertThat(result.summary().getWarningCount()).isZero();
         }
@@ -831,12 +831,12 @@ class RubricCheckTestServiceTest {
                     {"type":"piqi-check-score","thresholds":{"acceptable":70,"acceptableWithWarnings":50}}""",
                     heavy, light);
 
-            assertThat(withDefaults.score().getValue()).isEqualByComparingTo("75.00");
+            assertThat(withDefaults.score().getValueInPercentage()).isEqualByComparingTo("75.00");
             assertThat(withDefaults.status()).isEqualTo(RubricResultStatus.ACCEPTABLE_WITH_WARNINGS);
             assertThat(withDefaults.scoringPolicyRollup()).isNull();
             assertThat(withDefaults.score().getBreakdown()).extracting(ScoreBreakdownEntryDto::getCheckId)
                     .containsExactly("temp", "gender");
-            assertThat(withThresholds.score().getValue()).isEqualByComparingTo("75.00");
+            assertThat(withThresholds.score().getValueInPercentage()).isEqualByComparingTo("75.00");
             assertThat(withThresholds.status()).isEqualTo(RubricResultStatus.ACCEPTABLE);
         }
 
