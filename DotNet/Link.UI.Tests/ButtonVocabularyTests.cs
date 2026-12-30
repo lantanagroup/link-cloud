@@ -82,9 +82,9 @@ public class ButtonVocabularyTests
     [Fact]
     public void Status_pills_are_not_blue()
     {
-        StatusPills.ForSchedule(LantanaGroup.Link.Shared.Application.Enums.ScheduleStatus.New)
+        StatusPills.ForReport(LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus.Pending, endOfReportPeriodJobHasRun: false)
             .Should().Be("au-badge-muted");
-        StatusPills.ForSchedule(LantanaGroup.Link.Shared.Application.Enums.ScheduleStatus.Submitted)
+        StatusPills.ForReport(LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus.Completed, endOfReportPeriodJobHasRun: true)
             .Should().Be("au-badge-success");
         StatusPills.ForRun("Running").Should().Be("au-badge-active");
 

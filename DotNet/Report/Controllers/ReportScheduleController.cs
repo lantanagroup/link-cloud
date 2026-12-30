@@ -21,6 +21,7 @@ using Link.Authorization.Policies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Text.Json;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 
 namespace LantanaGroup.Link.Report.Controllers
 {
@@ -90,13 +91,13 @@ namespace LantanaGroup.Link.Report.Controllers
         /// <summary>
         /// Returns scheduled reports for the given facility Id.
         /// An optional 'active' parameter is available to only return current active reports.
-        /// An optional 'blocking' parameter filters to only reports with statuses that block facility deletion (New, EndOfPeriod).
+        /// An optional 'blocking' parameter filters to only reports that block facility deletion: the ones in progress.
         /// An optional 'includeDeleted' parameter is available to include soft-deleted reports.
         /// </summary>
         /// <param name="facilityId"></param>
         /// <param name="active"></param>
         /// <param name="blocking">
-        /// When set to <c>true</c>, returns only report schedules with a status of <c>New</c> or <c>EndOfPeriod</c>
+        /// When set to <c>true</c>, returns only report schedules with report status <c>Pending</c> whose end-of-period job has run
         /// � the statuses that indicate a report is actively in progress and would block a facility soft-delete.
         /// Defaults to <c>false</c>.
         /// </param>
@@ -123,13 +124,10 @@ namespace LantanaGroup.Link.Report.Controllers
 
                 if (blocking)
                 {
-                    // Only statuses that cannot be safely cleaned up: New and EndOfPeriod.
-                    // Scheduled reports are handled by deleting their Quartz jobs; Submitted are terminal.
-                    reportSchedules = await _reportScheduledManager.FindAsync(x =>
-                        x.FacilityId == facilityId &&
-                        (x.Status == Shared.Application.Enums.ScheduleStatus.New ||
-                         x.Status == Shared.Application.Enums.ScheduleStatus.EndOfPeriod) &&
-                        (includeDeleted || !x.IsDeleted.HasValue || x.IsDeleted == false));
+                    // Only reports in progress. A report still inside its reporting period is handled by
+                    // deleting its Quartz job, and a finished one can be cleaned up.
+                    reportSchedules = await _reportScheduledManager.FindAsync(
+                        ReportScheduleFilters.InProgressForFacility(facilityId, includeDeleted));
                 }
                 else if (active == true)
                 {
@@ -163,9 +161,11 @@ namespace LantanaGroup.Link.Report.Controllers
         /// </summary>
         /// <param name="id">The ID of the report schedule to soft delete.</param>
         /// <param name="allowInProgress">
-        /// When true, allows soft-delete of an in-progress schedule (New or EndOfPeriod).
-        /// Used by Admin abort so pipeline work can be stopped and the schedule removed.
-        /// Defaults to false; regular deletes still return 409 for in-progress reports.
+        /// When true, allows soft-delete of an in-progress schedule: report status Pending with its
+        /// end-of-period job already run. Used by Admin abort so pipeline work can be stopped and the
+        /// schedule removed; the schedule's report status becomes Canceled. Defaults to false; a regular
+        /// delete returns 409 for an in-progress report, and for one whose report status does not allow a
+        /// clean-up (none recorded, or Canceled). A schedule that is cleaned up keeps its report status.
         /// </param>
         [HttpDelete("{id}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -204,8 +204,9 @@ namespace LantanaGroup.Link.Report.Controllers
 
         /// <summary>
         /// Restores a single soft-deleted report schedule by its ID.
-        /// Only a schedule that had not started (Scheduled) or had finished submission
-        /// (Submitted) can be restored. Any other status returns 409.
+        /// A schedule can be restored unless it was aborted: report status Canceled, or, for one aborted
+        /// before Canceled was stored, Pending with its end-of-period job already run. A schedule with no
+        /// report status is refused too. A refusal returns 409.
         /// </summary>
         /// <remarks>
         /// Restoring does not repopulate the resource cache. Data Acquisition removes a report's cached resources
@@ -235,7 +236,8 @@ namespace LantanaGroup.Link.Report.Controllers
             {
                 return NotFound(ex.Message);
             }
-            catch (InvalidOperationException ex) when (ex.Message.Contains(ScheduleStatusExtensions.RestoreBlockedDetail))
+            catch (InvalidOperationException ex) when (ex.Message.Contains(ReportStatusRules.RestoreBlockedDetail)
+                                                       || ex.Message.Contains(ReportStatusRules.RestoreNoStatusDetail))
             {
                 _logger.LogWarning(new EventId(ReportConstants.LoggingIds.UpdateItem, "Restore"), "Refused to restore report schedule {Id}: {Detail}", HtmlInputSanitizer.Sanitize(id), HtmlInputSanitizer.Sanitize(ex.Message));
                 return Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
@@ -258,19 +260,39 @@ namespace LantanaGroup.Link.Report.Controllers
         /// The unique identifier of the facility.
         /// </param>
         /// <param name="deleted">
-        /// When set to <c>true</c>, marks all report schedules for the facility as deleted.
-        /// When set to <c>false</c>, restores all previously deleted report schedules.
+        /// When set to <c>true</c>, marks all report schedules for the facility as deleted. This is a soft delete,
+        /// like cleaning up a report: it is refused with 409, and nothing is changed, while a report of the
+        /// facility is in progress (report status Pending with its end-of-period job run) or has no report status.
+        /// When set to <c>false</c>, restores the facility's deleted report schedules, except aborted ones
+        /// (Canceled, or Pending with the end-of-period job run) and ones with no report status.
+        /// </param>
+        /// <param name="allowInProgress">
+        /// Only with <c>deleted=true</c>. When set, reports in progress are deleted as well and stored as
+        /// Canceled, which is an abort. Meant for tearing down a facility whose pipeline has already been stopped.
         /// </param>
         /// <returns>
         /// Returns <see cref="StatusCodes.Status204NoContent"/> when the operation completes successfully.
         /// </returns>
         [HttpPatch("facility/{facilityId}/status")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<IActionResult> SetReportsDeletedStatusForFacility(
             string facilityId,
-            [FromQuery] bool deleted)
+            [FromQuery] bool deleted,
+            [FromQuery] bool allowInProgress = false,
+            CancellationToken cancellationToken = default)
         {
-            await _reportScheduledManager.UpdateReportsDeletedStatusForFacility(facilityId, deleted);
-            return NoContent();
+            try
+            {
+                await _reportScheduledManager.UpdateReportsDeletedStatusForFacility(facilityId, deleted, cancellationToken, allowInProgress);
+                return NoContent();
+            }
+            catch (FacilityReportsDeleteRefusedException ex)
+            {
+                _logger.LogWarning(new EventId(ReportConstants.LoggingIds.UpdateItem, "SetReportsDeletedStatusForFacility"), ex,
+                    "Refused to soft delete the report schedules of facility {FacilityId}", HtmlInputSanitizer.Sanitize(facilityId));
+                return Problem(detail: ex.Message, statusCode: StatusCodes.Status409Conflict);
+            }
         }
 
         /// <summary>
@@ -282,11 +304,16 @@ namespace LantanaGroup.Link.Report.Controllers
         /// <param name="reportStartDate">Optional report start date filter (inclusive)</param>
         /// <param name="reportEndDate">Optional report end date filter (inclusive)</param>
         /// <param name="status">Optional status filter � supports multiple values (e.g. status=New&amp;status=Submitted)</param>
+        /// <param name="reportStatus">
+        /// Optional report status filter (Pending, Completed, CompletedNotSubmitted, Failure, Canceled). Supports
+        /// multiple values (e.g. reportStatus=Pending&amp;reportStatus=Failure). A report with no report status
+        /// recorded matches none of them.
+        /// </param>
         /// <param name="endOfReportPeriodJobHasRun">Optional end of report period job flag filter</param>
         /// <param name="includeDeleted">Optional include deleted filter</param>
         /// <param name="sortBy">
-        /// Optional sort field: "CreateDate", "FacilityId", "ReportStartDate", "ReportEndDate", "Status" or
-        /// "StuckSince". "StuckSince" orders by the date each report became stuck, or would become stuck if it
+        /// Optional sort field: "CreateDate", "FacilityId", "ReportStartDate", "ReportEndDate", "Status",
+        /// "ReportStatus" or "StuckSince". "StuckSince" orders by the date each report became stuck, or would become stuck if it
         /// never finished, so use it with <paramref name="stuck"/>.
         /// </param>
         /// <param name="sortOrder">Optional sort order (Ascending or Descending)</param>
@@ -294,9 +321,10 @@ namespace LantanaGroup.Link.Report.Controllers
         /// <param name="pageNumber">Page number (default: 1)</param>
         /// <param name="stuck">
         /// When true, returns only stuck reports: not finished, not soft-deleted (whatever
-        /// <paramref name="includeDeleted"/> says), and past Report:StuckReportThreshold. For a New (ad hoc)
-        /// report the threshold runs from the creation date; for any other report it runs from the later of the
-        /// reporting period end and the creation date. Each record's <c>stuckSince</c> is filled either way.
+        /// <paramref name="includeDeleted"/> says), and past Report:StuckReportThreshold. Not finished means a
+        /// report status of Pending. For an ad hoc report the threshold runs from the creation date; for any
+        /// other report it runs from the later of the reporting period end and the creation date. Each record's
+        /// <c>stuckSince</c> is filled either way.
         /// </param>
         [HttpGet("search")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedConfigModel<ReportScheduleApiModel>))]
@@ -316,7 +344,8 @@ namespace LantanaGroup.Link.Report.Controllers
             int pageNumber = 1,
             DateOnly? createDate = null,
             string? id = null,
-            bool stuck = false)
+            bool stuck = false,
+            [FromQuery] List<LifecycleReportStatus>? reportStatus = null)
         {
             try
             {
@@ -354,7 +383,8 @@ namespace LantanaGroup.Link.Report.Controllers
                     cancellationToken: HttpContext.RequestAborted,
                     createDate: createDate,
                     id: parsedId,
-                    stuckBefore: stuck ? StuckReportRule.Cutoff(now, threshold) : null);
+                    stuckBefore: stuck ? StuckReportRule.Cutoff(now, threshold) : null,
+                    reportStatuses: reportStatus?.ToArray());
 
                 Response.Headers.Append("X-Pagination", JsonSerializer.Serialize(result.Metadata));
 
@@ -363,7 +393,7 @@ namespace LantanaGroup.Link.Report.Controllers
                     {
                         var apiModel = s.ToApiModel();
                         apiModel.StuckSince = StuckReportRule.StuckSince(
-                            s.Status, s.IsDeleted, s.CreateDate, s.ReportEndDate, threshold, now);
+                            s.ReportStatus, s.IsDeleted, s.AdHocType.HasValue, s.CreateDate, s.ReportEndDate, threshold, now);
                         return apiModel;
                     }).ToList(),
                     result.Metadata);
@@ -420,12 +450,30 @@ namespace LantanaGroup.Link.Report.Controllers
             }
         }
 
+        /// <summary>
+        /// Lists report summaries. Each summary's <c>status</c> is the report status the report reached
+        /// (Pending, Completed, CompletedNotSubmitted, Failure, Canceled), whether or not it is deleted, with
+        /// <c>isDeleted</c> saying whether it is. Canceled means the report was aborted while in progress.
+        /// </summary>
+        /// <param name="facilityId">Optional facility ID filter</param>
+        /// <param name="status">
+        /// Optional report status filter. A deleted report is matched on the status it reached, so Canceled
+        /// returns aborted reports only. A report with no report status recorded matches no value.
+        /// </param>
+        /// <param name="sortBy">
+        /// Optional sort field: "FacilityId", "ReportStartDate", "ReportEndDate", "ReportType", "Status",
+        /// "PatientCount", "InitialPopulationCount" or "LastUpdatedDate" (the default, newest first).
+        /// </param>
+        /// <param name="sortOrder">Optional sort order (Ascending or Descending)</param>
+        /// <param name="pageSize">Number of records per page (default: 10, at most 100)</param>
+        /// <param name="pageNumber">Page number (default: 1)</param>
+        /// <param name="cancellationToken">Cancels the request</param>
         [HttpGet("summaries")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedConfigModel<ReportSummaryApiModel>))]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<PagedConfigModel<ReportSummaryApiModel>>> GetReportSummaries(
             string? facilityId = null,
-            ReportStatus? status = null,
+            LifecycleReportStatus? status = null,
             string? sortBy = null,
             SortOrder? sortOrder = null,
             int pageSize = 10,

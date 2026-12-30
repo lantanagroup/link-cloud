@@ -11,17 +11,23 @@ import { debounceTime, distinctUntilChanged, take } from 'rxjs/operators';
 import { AlertDialogComponent } from '../core/alert-dialog/alert-dialog.component';
 import { DeleteConfirmationDialogComponent } from '../core/delete-confirmation-dialog/delete-confirmation-dialog.component';
 import { ResubmitDialogComponent } from '../tenant/facility-view/resubmit-dialog.component';
+import {
+  FailedPatientsDialogComponent,
+  failedPatientsDialogConfig
+} from './failed-patients-dialog/failed-patients-dialog.component';
 import { IReportSchedule } from '../../interfaces/report/report-schedule.interface';
 import { IFacilityConfigModel } from '../../interfaces/tenant/facility-config-model.interface';
 import {
-  RESTORE_BLOCKED_REASON,
-  SCHEDULE_STATUS_OPTIONS,
-  canCleanUpScheduleStatus,
-  canRestoreScheduleStatus,
-  isInProgressScheduleStatus,
-  scheduleStatusBadgeClass,
-  scheduleStatusLabel
-} from '../../interfaces/report/schedule-status';
+  REPORT_STATUS_OPTIONS,
+  canAbortReport,
+  canCleanUpReport,
+  canRerunReport,
+  canRestoreReport,
+  isReportingPeriodOpen,
+  reportRestoreBlockedReason,
+  reportStatusBadgeClass,
+  reportStatusLabel
+} from '../../interfaces/report/report-status';
 import {
   rerunBlockedReason as retentionRerunBlockedReason,
   retentionStatusBadgeClass,
@@ -98,13 +104,17 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
   reportEndDateFilter: Date | null = null;
   createDateFilter: Date | null = null;
 
-  readonly statusOptions = SCHEDULE_STATUS_OPTIONS;
-  readonly statusLabel = scheduleStatusLabel;
-  readonly statusBadgeClass = scheduleStatusBadgeClass;
-  readonly isInProgressStatus = isInProgressScheduleStatus;
-  readonly canCleanUp = canCleanUpScheduleStatus;
-  readonly canRestore = canRestoreScheduleStatus;
-  readonly restoreBlockedReason = RESTORE_BLOCKED_REASON;
+  // The report's lifecycle status and what each row offers, all from interfaces/report/report-status.ts.
+  // Each rule takes the row: Pending alone does not say whether a report can be aborted or cleaned up.
+  readonly statusOptions = REPORT_STATUS_OPTIONS;
+  readonly statusLabel = reportStatusLabel;
+  readonly statusBadgeClass = reportStatusBadgeClass;
+  readonly isReportingPeriodOpen = isReportingPeriodOpen;
+  readonly canRerun = canRerunReport;
+  readonly canAbort = canAbortReport;
+  readonly canCleanUp = canCleanUpReport;
+  readonly canRestore = canRestoreReport;
+  readonly restoreBlockedReason = reportRestoreBlockedReason;
   readonly retentionLabel = retentionStatusLabel;
   readonly retentionBadgeClass = retentionStatusBadgeClass;
   readonly frequencyOptions = ['Monthly', 'Weekly', 'Daily', 'Adhoc'];
@@ -148,6 +158,18 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
    * is no longer deleted while its facility still is. Only what Tenant has answered counts against a
    * facility, so a lookup that is still on its way, or that failed, leaves the rerun available.
    */
+  /**
+   * Opens the errors behind a report's critical reporting issues indicator: why its patients failed.
+   * The dialog loads them itself, so the list never carries an error message per row.
+   */
+  onViewFailedPatients(report: Pick<IReportSchedule, 'id' | 'facilityId'>): void {
+    this.dialog.open(FailedPatientsDialogComponent, failedPatientsDialogConfig({
+      facilityId: report.facilityId,
+      reportId: report.id,
+      linkToReport: true
+    }));
+  }
+
   rerunBlockedReason(report: Pick<IReportSchedule, 'facilityId' | 'retentionStatus'>): string {
     return retentionRerunBlockedReason(report.retentionStatus)
       || (this.facilities.get(report.facilityId)?.rerunBlockedReason ?? '');
@@ -391,7 +413,7 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
         'reportStartDate': 'ReportStartDate',
         'createDate': 'CreateDate',
         'frequency': 'Frequency',
-        'status': 'Status',
+        'status': 'ReportStatus',
         'stuckSince': 'StuckSince',
         'isDeleted': 'IsDeleted'
       };
@@ -513,15 +535,13 @@ export abstract class ReportScheduleGridBase implements OnDestroy {
     });
   }
 
-  onSoftDeleteReport(reportScheduleId: string, status: string): void {
-    const restoreNote = this.canRestore(status)
-      ? 'It can be restored later.'
-      : RESTORE_BLOCKED_REASON;
+  onSoftDeleteReport(reportScheduleId: string): void {
+    // Whatever can be cleaned up can be restored: only an aborted report stays deleted.
     const dialogRef = this.dialog.open(DeleteConfirmationDialogComponent, {
       width: '400px',
       data: {
         title: 'Clean Up Report',
-        message: `Remove this report and its associated acquisition logs? ${restoreNote}`,
+        message: 'Remove this report and its associated acquisition logs? It can be restored later.',
         confirmButtonText: 'Clean up'
       }
     });

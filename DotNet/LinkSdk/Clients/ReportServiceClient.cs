@@ -8,6 +8,7 @@ using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
+using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
 using Microsoft.Extensions.Options;
 
 namespace LantanaGroup.Link.Sdk.Clients;
@@ -93,6 +94,12 @@ public class ReportServiceClient : LinkApiClientBase, IReportServiceClient
                 request.Url.QueryParams.Add("status", status.ToString());
         }
 
+        if (query.ReportStatuses is { Count: > 0 })
+        {
+            foreach (var reportStatus in query.ReportStatuses)
+                request.Url.QueryParams.Add("reportStatus", reportStatus.ToString());
+        }
+
         return SendAsync<PagedConfigModel<ReportScheduleApiModel>>(() => request.GetAsync(cancellationToken: cancellationToken));
     }
 
@@ -104,7 +111,7 @@ public class ReportServiceClient : LinkApiClientBase, IReportServiceClient
 
     public Task<LinkApiResponse<PagedConfigModel<ReportSummaryApiModel>>> GetReportSummariesAsync(
         string? facilityId = null,
-        ReportStatus? status = null,
+        LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus? status = null,
         string? sortBy = null,
         SortOrder? sortOrder = null,
         int pageSize = 10,
@@ -137,8 +144,13 @@ public class ReportServiceClient : LinkApiClientBase, IReportServiceClient
     public Task<LinkApiResponse> RestoreScheduleAsync(string reportId, CancellationToken cancellationToken = default) =>
         SendAsync(() => Request($"/schedules/{reportId}/restore").PatchAsync(cancellationToken: cancellationToken));
 
-    public Task<LinkApiResponse> SetReportsDeletedStatusForFacilityAsync(string facilityId, bool deleted, CancellationToken cancellationToken = default) =>
-        SendAsync(() => Request($"/schedules/facility/{facilityId}/status").SetQueryParam("deleted", deleted).PatchAsync(cancellationToken: cancellationToken));
+    public Task<LinkApiResponse> SetReportsDeletedStatusForFacilityAsync(string facilityId, bool deleted, CancellationToken cancellationToken = default, bool allowInProgress = false)
+    {
+        var request = Request($"/schedules/facility/{facilityId}/status").SetQueryParam("deleted", deleted);
+        if (allowInProgress)
+            request = request.SetQueryParam("allowInProgress", "true");
+        return SendAsync(() => request.PatchAsync(cancellationToken: cancellationToken));
+    }
 
     public Task<LinkApiResponse<string>> GetScheduleManifestAsync(string reportScheduleId, ReportManifestFormat format = ReportManifestFormat.Ndjson, bool force = false, CancellationToken cancellationToken = default) =>
         SendStringAsync(() => Request($"/schedules/{reportScheduleId}/manifest")
@@ -173,7 +185,8 @@ public class ReportServiceClient : LinkApiClientBase, IReportServiceClient
         int pageSize = 10,
         int pageNumber = 1,
         SortOrder? sortOrder = null,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<PatientReportingStatus>? patientReportingStatuses = null) =>
         SendAsync<PagedConfigModel<ReportEntryApiModel>>(() => Request("/entries/search")
             .SetQueryParam("facilityId", facilityId)
             .SetQueryParam("patientId", patientId)
@@ -183,6 +196,10 @@ public class ReportServiceClient : LinkApiClientBase, IReportServiceClient
             .SetQueryParam("sortOrder", sortOrder?.ToString())
             .SetQueryParam("pageSize", pageSize)
             .SetQueryParam("pageNumber", pageNumber)
+            // One parameter per status; none when the filter is not asked for.
+            .SetQueryParam("patientReportingStatuses", patientReportingStatuses is { Count: > 0 }
+                ? patientReportingStatuses.Select(status => status.ToString()).ToArray()
+                : null)
             .GetAsync(cancellationToken: cancellationToken));
 
     public Task<LinkApiResponse<ReportResourceApiModel>> GetResourceByIdAsync(string id, CancellationToken cancellationToken = default) =>

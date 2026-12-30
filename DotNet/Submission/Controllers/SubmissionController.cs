@@ -86,8 +86,9 @@ public class SubmissionController(
                 statusCode: StatusCodes.Status409Conflict);
         }
 
+        // Completed or CompletedNotSubmitted, with its files whole. See ReportStatusRules.CanDownload.
         var internalDiagnosticsDownload = allowPartial && !external;
-        if (!internalDiagnosticsDownload && schedule.Status is not (ScheduleStatus.Submitted or ScheduleStatus.CompletedNotSubmitted))
+        if (!internalDiagnosticsDownload && !ReportStatusRules.CanDownload(schedule.ReportStatus, schedule.CompletedDate))
         {
             return Problem(
                 detail: "This report has not completed.",
@@ -190,7 +191,7 @@ public class SubmissionController(
                 statusCode: StatusCodes.Status409Conflict);
         }
 
-        if (entry.SubmissionStatus is not (SubmissionStatus.Submitted or SubmissionStatus.NotSubmitted))
+        if (!ReportStatusRules.CanDownloadPatientFiles(entry.PatientReportingStatus))
         {
             return Problem(
                 detail: "This report entry has not completed.",

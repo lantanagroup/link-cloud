@@ -2,12 +2,14 @@ using LantanaGroup.Link.Sdk.ApiClient;
 using LantanaGroup.Link.Sdk.Clients;
 using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Normalization;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using Link.UI.Models;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 
 namespace Link.UI.Services;
 
@@ -53,20 +55,31 @@ public sealed class ReportProgressService
             services.GetRequiredService<ILogger<ReportProgressService>>());
     }
 
-    public static bool IsTerminal(ScheduleStatus status) =>
-        status is ScheduleStatus.Submitted or ScheduleStatus.CompletedNotSubmitted;
+    /// <summary>
+    /// Nothing more will happen to the report, so its page can stop refreshing. Decided from the report
+    /// status: it failed, it was aborted (Canceled), or it completed and its completed date is stamped.
+    /// </summary>
+    /// <remarks>
+    /// The status turns Completed as soon as the last patient is final, which is before the report's files
+    /// are whole; the completed date is stamped once they are, and that is also when Download becomes
+    /// available. Stopping on the status alone would leave the page saying the report has not completed.
+    /// A report with no report status is not final: nothing is assumed about it.
+    /// </remarks>
+    public static bool IsTerminal(LifecycleReportStatus? status, DateTimeOffset? completedDate) =>
+        status is LifecycleReportStatus.Failure or LifecycleReportStatus.Canceled
+        || (status is LifecycleReportStatus.Completed or LifecycleReportStatus.CompletedNotSubmitted && completedDate.HasValue);
 
     /// <summary>Validation results keep landing for a short while after submission, so the validation page stays live that long.</summary>
     public static readonly TimeSpan ValidationGrace = TimeSpan.FromMinutes(3);
 
     public static bool ValidationSettled(FacilityReportRow? report, DateTime utcNow) =>
         report is null
-        || (IsTerminal(report.Status) && (report.SubmittedUtc is not DateTime done || utcNow - Utc(done) > ValidationGrace));
+        || (report.Final && (report.SubmittedUtc is not DateTime done || utcNow - Utc(done) > ValidationGrace));
 
     public async Task<ReportProgress> LoadAsync(ReportScheduleApiModel schedule, DateTime utcNow, CancellationToken cancellationToken)
     {
         var reportId = schedule.Id.ToString();
-        var terminal = IsTerminal(schedule.Status);
+        var terminal = IsTerminal(schedule.ReportStatus, schedule.CompletedDate);
 
         var entriesTask = Guard("Report", () => _reports?.GetEntrySummaryByScheduleAsync(reportId, cancellationToken));
         var summaryTask = Guard("Report", () => _reports?.GetReportSummaryAsync(reportId, cancellationToken));
@@ -88,7 +101,10 @@ public sealed class ReportProgressService
         IReadOnlyDictionary<string, int>? initialPopulation,
         DateTime utcNow)
     {
-        var terminal = IsTerminal(schedule.Status);
+        var terminal = IsTerminal(schedule.ReportStatus, schedule.CompletedDate);
+        // An aborted report is final too, but its work did not run to the end, so its stages are not shown
+        // as done on that account.
+        var finished = terminal && schedule.ReportStatus != LifecycleReportStatus.Canceled;
         var progress = new ReportProgress { Terminal = terminal };
 
         // Timing: time to submit runs from whichever is later, the period end or the report's creation.
@@ -136,7 +152,7 @@ public sealed class ReportProgressService
             acquisitionRow.Counts.Add(new PipelineCount("Resources", acquisition.TotalResourcesAcquired));
             acquisitionRow.State = open > 0 ? PipelineState.Active
                 : acquisition.TotalLogs > 0 ? PipelineState.Done
-                : terminal ? PipelineState.Done : PipelineState.Waiting;
+                : finished ? PipelineState.Done : PipelineState.Waiting;
             acquisitionRow.Pending = open;
         }
 
@@ -152,7 +168,7 @@ public sealed class ReportProgressService
             normalizationRow.LastActivityUtc = normalization.LastNormalizedUtc is DateTime n ? Utc(n) : null;
             var recent = normalizationRow.LastActivityUtc is DateTime last && utcNow - last < RecentActivity;
             normalizationRow.State = normalization.Passes == 0
-                ? (terminal ? PipelineState.Done : PipelineState.Waiting)
+                ? (finished ? PipelineState.Done : PipelineState.Waiting)
                 : (!terminal && (acquisitionRow.State == PipelineState.Active || recent)) ? PipelineState.Active : PipelineState.Done;
         }
 
@@ -168,7 +184,7 @@ public sealed class ReportProgressService
             if (notReportable > 0) evaluationRow.Counts.Add(new PipelineCount("Not reportable", notReportable));
             evaluationRow.Pending = identified;
             evaluationRow.State = identified > 0 ? PipelineState.Active
-                : evaluated > 0 || terminal ? PipelineState.Done : PipelineState.Waiting;
+                : evaluated > 0 || finished ? PipelineState.Done : PipelineState.Waiting;
         }
 
         // Validation.
@@ -182,7 +198,7 @@ public sealed class ReportProgressService
             if (pendingValidation > 0) validationRow.Counts.Add(new PipelineCount("Waiting", pendingValidation, "au-badge-warning"));
             validationRow.Pending = pendingValidation;
             validationRow.State = pendingValidation > 0 ? PipelineState.Active
-                : passed + failed > 0 || terminal ? PipelineState.Done : PipelineState.Waiting;
+                : passed + failed > 0 || finished ? PipelineState.Done : PipelineState.Waiting;
         }
 
         // Submission.
@@ -199,7 +215,7 @@ public sealed class ReportProgressService
             if (failedSubmission > 0) submissionRow.Counts.Add(new PipelineCount("Failed", failedSubmission, "au-badge-danger"));
             submissionRow.Pending = submitting;
             submissionRow.LastActivityUtc = submitted;
-            submissionRow.State = terminal ? PipelineState.Done
+            submissionRow.State = finished ? PipelineState.Done
                 : submitting > 0 ? PipelineState.Active : PipelineState.Waiting;
         }
 
@@ -207,20 +223,26 @@ public sealed class ReportProgressService
 
         // Current stage: the first stage still working; otherwise where the report is waiting.
         var active = progress.Pipeline.FirstOrDefault(row => row.State == PipelineState.Active);
-        progress.Stage = schedule.Status switch
+        // Decided from the report status. A completed report reads as such only once it is final (its
+        // completed date is stamped); until then it is still being finished. A Pending report with no stage
+        // at work is collecting census when it is a recurring report still inside its reporting period (its
+        // end-of-period job has not run) or has no patients yet; otherwise it is being finished.
+        progress.Stage = schedule.ReportStatus switch
         {
-            ScheduleStatus.Submitted => "Submitted",
-            ScheduleStatus.CompletedNotSubmitted => "Completed, not submitted",
+            LifecycleReportStatus.Failure => "Failed",
+            LifecycleReportStatus.Canceled => "Canceled",
+            LifecycleReportStatus.Completed when terminal => "Submitted",
+            LifecycleReportStatus.CompletedNotSubmitted when terminal => "Completed, not submitted",
             _ when active is not null => active.Name,
-            ScheduleStatus.New or ScheduleStatus.Scheduled => "Collecting census",
+            LifecycleReportStatus.Pending when !schedule.EndOfReportPeriodJobHasRun || entryTotal == 0 => "Collecting census",
+            null => FacilityViewRules.NoStatusLabel,
             _ => "Finishing the report"
         };
-        progress.StageBadge = schedule.Status switch
-        {
-            ScheduleStatus.Submitted => "au-badge-success",
-            ScheduleStatus.CompletedNotSubmitted => "au-badge-danger",
-            _ => "au-badge-active"
-        };
+        // A final report, and one with no status and nothing at work, get the pill the report lists use.
+        // Anything still being worked on is active.
+        progress.StageBadge = terminal || (schedule.ReportStatus is null && active is null)
+            ? StatusPills.ForReport(schedule.ReportStatus, schedule.EndOfReportPeriodJobHasRun)
+            : "au-badge-active";
 
         var lastSeen = new List<DateTime?>
         {

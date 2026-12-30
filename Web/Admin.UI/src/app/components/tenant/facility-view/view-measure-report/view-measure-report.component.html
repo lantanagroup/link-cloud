@@ -35,13 +35,26 @@
       </div>
 
       <div class="data-label">
-        Validation Status
-        <span class="data-value">{{getReportingStatusText(measureReport.reportingStatus)}}</span>
+        Reporting Status
+        <span class="data-value" data-testid="patient-reporting-status">
+          <span [class]="reportingStatusBadgeClass(measureReport.patientReportingStatus)">{{ reportingStatusLabel(measureReport.patientReportingStatus) }}</span>
+        </span>
       </div>
-      <div class="data-label">
-        Submission Status
-        <span class="data-value">{{getSubmissionStatusText(measureReport.submissionStatus)}}</span>
-      </div>
+      @if (validationOutcome(measureReport.validationPassed); as outcome) {
+        <div class="data-label">
+          Validation
+          <span class="data-value" data-testid="patient-validation">
+            <span [class]="outcome.class">{{ outcome.label }}</span>&ngsp;
+            @if (validationMessageCount(measureReport.validationMessageCount); as messages) {
+              <span class="validation-message-count">{{ messages }}</span>
+            }
+          </span>
+        </div>
+      }
+      @if (isFailedReportingStatus(measureReport.patientReportingStatus)) {
+        <div class="data-label">Error</div>
+        <pre class="failed-patient-error" data-testid="failed-patient-error">{{ measureReport.errorMessage || 'No error message was recorded for this failure.' }}</pre>
+      }
       <div class="data-label">
         <!-- A disabled button leaves the tab order, so the wrapper takes focus and carries the reason when
                          the report's clinical data is pending deletion or has been removed. -->

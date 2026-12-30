@@ -14,6 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 using Task = System.Threading.Tasks.Task;
 
 namespace UnitTests.Submission;
@@ -27,6 +28,9 @@ namespace UnitTests.Submission;
 public class SubmissionControllerRetentionTests
 {
     private const string ReportId = "44444444-4444-4444-4444-444444444444";
+
+    // A report whose files are whole: the Report service stamps this once the manifest is written.
+    private const string Completed = "\"completedDate\":\"2026-12-01T00:00:00+00:00\"";
 
     [Theory]
     [InlineData("Scrubbed", false, ReportRetentionStatusExtensions.ScrubbedDetail)]
@@ -59,12 +63,13 @@ public class SubmissionControllerRetentionTests
     }
 
     [Theory]
-    [InlineData(ScheduleStatus.Submitted, ",\"retentionStatus\":\"None\"")]
-    [InlineData(ScheduleStatus.CompletedNotSubmitted, "")]
-    public async Task DownloadReport_ClinicalDataAvailable_IsNotRefused(ScheduleStatus status, string retentionStatusJson)
+    [InlineData(LifecycleReportStatus.Completed, ",\"retentionStatus\":\"None\"")]
+    [InlineData(LifecycleReportStatus.CompletedNotSubmitted, "")]
+    public async Task DownloadReport_ClinicalDataAvailable_IsNotRefused(LifecycleReportStatus status, string retentionStatusJson)
     {
+        // The older status still says the report is in progress, to show that it is not what decides.
         var harness = new Harness(
-            $"{{\"id\":\"{ReportId}\",\"status\":{(int)status},\"payloadRootUri\":\"root\",\"reportTypes\":[\"ACH\"]{retentionStatusJson}}}");
+            $"{{\"id\":\"{ReportId}\",\"status\":{(int)ScheduleStatus.EndOfPeriod},\"reportStatus\":\"{status}\",{Completed},\"payloadRootUri\":\"root\",\"reportTypes\":[\"ACH\"]{retentionStatusJson}}}");
         harness.Storage.Setup(s => s.HasInternalClient()).Returns(true);
 
         var result = await harness.Controller.DownloadReport("facility-1", ReportId);
@@ -80,9 +85,31 @@ public class SubmissionControllerRetentionTests
     public async Task DownloadReport_IncompleteReport_ReturnsConflict(bool external)
     {
         var harness = new Harness(
-            $"{{\"id\":\"{ReportId}\",\"status\":{(int)ScheduleStatus.New},\"payloadRootUri\":\"root\"}}");
+            $"{{\"id\":\"{ReportId}\",\"status\":{(int)ScheduleStatus.New},\"reportStatus\":\"Pending\",\"payloadRootUri\":\"root\"}}");
 
         var result = await harness.Controller.DownloadReport("facility-1", ReportId, external);
+
+        Assert.Equal("This report has not completed.", AssertConflict(result).Detail);
+        harness.Storage.VerifyNoOtherCalls();
+    }
+
+    // LEGLINK-1236: the download goes by the report's lifecycle status and its completed date. The older
+    // status is not consulted, so a report it calls Submitted is still refused when the new one disagrees.
+    [Theory]
+    // A Failure report never gets a manifest.
+    [InlineData("\"reportStatus\":\"Failure\"," + Completed)]
+    [InlineData("\"reportStatus\":\"Canceled\"," + Completed)]
+    // Completed as soon as the last patient is final, but its files are not whole yet.
+    [InlineData("\"reportStatus\":\"Completed\"")]
+    [InlineData("\"reportStatus\":\"CompletedNotSubmitted\",\"completedDate\":null")]
+    // A report from before the status existed, not yet backfilled.
+    [InlineData(Completed)]
+    public async Task DownloadReport_NotCompletedByTheReportStatus_ReturnsConflict_WhateverTheOlderStatusSays(string lifecycleJson)
+    {
+        var harness = new Harness(
+            $"{{\"id\":\"{ReportId}\",\"status\":{(int)ScheduleStatus.Submitted},{lifecycleJson},\"payloadRootUri\":\"root\",\"reportTypes\":[\"ACH\"]}}");
+
+        var result = await harness.Controller.DownloadReport("facility-1", ReportId);
 
         Assert.Equal("This report has not completed.", AssertConflict(result).Detail);
         harness.Storage.VerifyNoOtherCalls();
@@ -93,7 +120,7 @@ public class SubmissionControllerRetentionTests
     [InlineData(true)]
     public async Task DownloadReport_PartialOption_OnlyAllowsInternalDownloads(bool external)
     {
-        var harness = new Harness("""{"status":"EndOfPeriod","payloadRootUri":"root"}""");
+        var harness = new Harness("""{"status":"EndOfPeriod","reportStatus":"Pending","payloadRootUri":"root"}""");
         harness.Storage.Setup(s => s.HasInternalClient()).Returns(true);
 
         var result = await harness.Controller.DownloadReport("facility-1", ReportId, external, allowPartial: true);

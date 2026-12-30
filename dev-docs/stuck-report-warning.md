@@ -13,31 +13,43 @@ The warning only reports. It deletes nothing and changes no report.
 
 A report is stuck when all three hold:
 
-- its status is not `Submitted` or `CompletedNotSubmitted` (`ScheduleStatusExtensions.TerminalStatuses`),
-  so `New`, `Scheduled` and `EndOfPeriod` all count;
+- its report status is `Pending`: it has not finished. That covers a report still waiting for its
+  reporting period to end and a report in progress;
 - it is not soft-deleted, because a soft-deleted report has started its retention clock;
 - the threshold has passed since the date the report was due to start finishing, which depends on
-  its status:
+  whether it is ad hoc:
 
-  | Status | The threshold runs from |
+  | Report | The threshold runs from |
   | --- | --- |
-  | `New` | its creation date |
-  | `Scheduled`, `EndOfPeriod` | the **later** of its reporting period end and its creation date |
+  | Ad hoc (`AdHocType` is set) | its creation date |
+  | Any other | the **later** of its reporting period end and its creation date |
 
 The date it became stuck is that date plus the threshold. A report exactly on the boundary is not
 stuck yet.
 
-`New` is the status of an ad hoc report and of nothing else. `GenerateReportListener` creates it
-with the end-of-period flag already set, so it starts as soon as it is requested and does not wait
-for its reporting period to end. Counting from the period end would delay the warning by however
-much of the period is left ([LEGLINK-2045](https://lantana.atlassian.net/browse/LEGLINK-2045)). A
-scheduled report is created `Scheduled` and moves to `EndOfPeriod` when its end-of-period job runs;
-it cannot finish before its period ends, so its period end counts. It is never `New`.
+The rule reads the report status and the ad hoc type, not the older schedule status
+([LEGLINK-1236](https://lantana.atlassian.net/browse/LEGLINK-1236)). Two things follow:
+
+- A report whose patients have all finished is not stuck, whatever the outcome. That includes
+  `Failure`, a report in which at least one patient failed: nothing more will happen to it, so it
+  is not waiting on anything, and it gets no warning. Retention normally keeps it, with its data,
+  until it is rerun or cleaned up. That comes from the older schedule status, which the retention
+  dates are stamped from, not from the report status; see
+  [report-retention-dates.md](report-retention-dates.md).
+- A report with no report status is not stuck: nothing says it has not finished. Reports from
+  before the report status existed are in that state until they are backfilled
+  ([LEGLINK-1224](https://lantana.atlassian.net/browse/LEGLINK-1224)).
+
+`GenerateReportListener` creates an ad hoc report with its `AdHocType` and with the end-of-period
+flag already set, so it starts as soon as it is requested and does not wait for its reporting
+period to end. Counting from the period end would delay the warning by however much of the period
+is left ([LEGLINK-2045](https://lantana.atlassian.net/browse/LEGLINK-2045)). A scheduled report has
+no `AdHocType`; it cannot finish before its period ends, so its period end counts.
 
 The rule lives in `StuckReportRule` (`DotNet/Report/Domain`). The search applies it in SQL without
-date arithmetic in the database: the creation date is before now minus the threshold, and the
-report either is `New` or has its reporting period end before that moment too.
-`StuckReportRule.StuckSince` works out the date for each record returned.
+date arithmetic in the database: the report status is `Pending`, the creation date is before now
+minus the threshold, and the report either is ad hoc or has its reporting period end before that
+moment too. `StuckReportRule.StuckSince` works out the date for each record returned.
 
 ## The setting
 
@@ -85,8 +97,8 @@ uses `metadata.totalCount`.
   to the default order, newest first. The filter is kept in the address (`?stuck=true`), so the list
   can be linked to. While it is
   on, "Show deleted" is cleared and disabled, because a deleted report is never stuck. The existing
-  row actions are how a stuck report is dealt with: Abort for `New` and `EndOfPeriod`, Clean up for
-  `Scheduled`.
+  row actions are how a stuck report is dealt with: Abort for a report in progress, Clean up for a
+  report still waiting for its reporting period to end.
 
 ## Tests
 
@@ -107,7 +119,7 @@ SQLite cannot translate.
 ## Trying it locally
 
 Set `Report__StuckReportThreshold=PT5M` on the Report service and restart it. An unfinished ad hoc
-report (`New`) then counts as stuck five minutes after it was created, whenever its reporting
+report then counts as stuck five minutes after it was created, whenever its reporting
 period ends. Any other unfinished report counts as stuck once its reporting period ended, and it
 was created, more than five minutes ago.
 

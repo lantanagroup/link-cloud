@@ -365,7 +365,9 @@ public sealed class HomeOverviewService : IHomeOverview
                 counts.Submitted,
                 true,
                 counts.NotSubmitted,
-                trend);
+                trend,
+                failedReachable: true,
+                failed: counts.Failed);
         }, _ => new ActivityCard(), cancellationToken);
 
     private Task<ServicePulseCard> LoadPulseAsync(CancellationToken cancellationToken) =>

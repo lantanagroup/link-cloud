@@ -4,6 +4,7 @@ using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
+using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
 
 namespace LantanaGroup.Link.Sdk.Clients;
 
@@ -26,11 +27,17 @@ public interface IReportServiceClient
     Task<LinkApiResponse<ReportActivityCounts>> GetActivityCountsAsync(
         ReportActivityCountRequest request,
         CancellationToken cancellationToken = default);
-    Task<LinkApiResponse<PagedConfigModel<ReportSummaryApiModel>>> GetReportSummariesAsync(string? facilityId = null, ReportStatus? status = null, string? sortBy = null, SortOrder? sortOrder = null, int pageSize = 10, int pageNumber = 1, CancellationToken cancellationToken = default);
+    Task<LinkApiResponse<PagedConfigModel<ReportSummaryApiModel>>> GetReportSummariesAsync(string? facilityId = null, LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus? status = null, string? sortBy = null, SortOrder? sortOrder = null, int pageSize = 10, int pageNumber = 1, CancellationToken cancellationToken = default);
     Task<LinkApiResponse<ReportSummaryApiModel>> GetReportSummaryAsync(string reportScheduleId, CancellationToken cancellationToken = default);
     Task<LinkApiResponse> SoftDeleteScheduleAsync(string reportId, CancellationToken cancellationToken = default, bool allowInProgress = false);
     Task<LinkApiResponse> RestoreScheduleAsync(string reportId, CancellationToken cancellationToken = default);
-    Task<LinkApiResponse> SetReportsDeletedStatusForFacilityAsync(string facilityId, bool deleted, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Soft deletes (<paramref name="deleted"/> true) or restores the report schedules of a facility. A delete is
+    /// refused with 409 while a report is in progress or has no report status. With
+    /// <paramref name="allowInProgress"/>, reports in progress are deleted as well and stored as Canceled: use it
+    /// only to tear down a facility whose pipeline has already been stopped.
+    /// </summary>
+    Task<LinkApiResponse> SetReportsDeletedStatusForFacilityAsync(string facilityId, bool deleted, CancellationToken cancellationToken = default, bool allowInProgress = false);
 
     /// <summary>
     /// Generates a schedule's manifest on demand (<c>GET /schedules/{id}/manifest</c>). Nothing is
@@ -78,7 +85,8 @@ public interface IReportServiceClient
         int pageSize = 10,
         int pageNumber = 1,
         SortOrder? sortOrder = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<PatientReportingStatus>? patientReportingStatuses = null);
 
     // --- Resources ---
     Task<LinkApiResponse<ReportResourceApiModel>> GetResourceByIdAsync(string id, CancellationToken cancellationToken = default);

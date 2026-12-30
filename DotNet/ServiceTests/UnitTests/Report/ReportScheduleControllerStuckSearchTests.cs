@@ -13,6 +13,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Moq;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 using Task = System.Threading.Tasks.Task;
 
 namespace UnitTests.Report;
@@ -81,10 +82,32 @@ public class ReportScheduleControllerStuckSearchTests
         Assert.Null(page.Records.Single(r => r.Id == recent.Id).StuckSince);
     }
 
-    // LEGLINK-2045: a New report is ad hoc and does not wait for its reporting period to end, so its stuck
-    // date counts from its creation. A scheduled report with the same dates is still waiting for its period.
+    // LEGLINK-1236: the stuck date is worked out from the report status and the ad hoc type. The older
+    // schedule status is not read, so a report it calls finished is stuck while its report status is Pending,
+    // and a report it calls unfinished is not once its report status says it failed. No report status: not stuck.
     [Fact]
-    public async Task Search_PeriodStillOpen_ReturnsStuckSinceForTheNewReportOnly()
+    public async Task Search_StuckSince_FollowsTheReportStatus_WhateverTheOlderStatusSays()
+    {
+        var harness = new Harness("P7D");
+        var pendingThoughSubmitted = Schedule(ScheduleStatus.Submitted);
+        pendingThoughSubmitted.ReportStatus = LifecycleReportStatus.Pending;
+        var failed = Schedule(ScheduleStatus.EndOfPeriod);
+        failed.ReportStatus = LifecycleReportStatus.Failure;
+        var noStatus = Schedule(ScheduleStatus.EndOfPeriod);
+        noStatus.ReportStatus = null;
+        harness.Returns(pendingThoughSubmitted, failed, noStatus);
+
+        var page = await harness.SearchAsync(stuck: false);
+
+        Assert.Equal(PeriodEnd + TimeSpan.FromDays(7), page.Records.Single(r => r.Id == pendingThoughSubmitted.Id).StuckSince);
+        Assert.Null(page.Records.Single(r => r.Id == failed.Id).StuckSince);
+        Assert.Null(page.Records.Single(r => r.Id == noStatus.Id).StuckSince);
+    }
+
+    // LEGLINK-2045: an ad hoc report does not wait for its reporting period to end, so its stuck date counts
+    // from its creation. A scheduled report with the same dates is still waiting for its period.
+    [Fact]
+    public async Task Search_PeriodStillOpen_ReturnsStuckSinceForTheAdHocReportOnly()
     {
         var harness = new Harness("P7D");
         var created = Now.UtcDateTime.AddDays(-10);
@@ -99,6 +122,28 @@ public class ReportScheduleControllerStuckSearchTests
         Assert.Null(page.Records.Single(r => r.Id == scheduled.Id).StuckSince);
     }
 
+    // LEGLINK-1236: the list is filtered by the report's lifecycle status, which reaches the manager as given.
+    [Fact]
+    public async Task Search_ReportStatus_ReachesTheManager()
+    {
+        var harness = new Harness("P7D");
+
+        await harness.Controller.Search(reportStatus: [LifecycleReportStatus.Failure, LifecycleReportStatus.Pending]);
+
+        Assert.Equal([LifecycleReportStatus.Failure, LifecycleReportStatus.Pending], harness.ReportStatuses);
+    }
+
+    [Fact]
+    public async Task Search_NoReportStatus_LeavesTheFilterOut()
+    {
+        var harness = new Harness("P7D");
+
+        await harness.Controller.Search();
+
+        Assert.True(harness.Searched);
+        Assert.Null(harness.ReportStatuses);
+    }
+
     private static ReportScheduleModel Schedule(ScheduleStatus status,
                                                 bool isDeleted = false,
                                                 DateTime? created = null,
@@ -111,6 +156,15 @@ public class ReportScheduleControllerStuckSearchTests
             Id = Guid.NewGuid(),
             FacilityId = "facility-a",
             Status = status,
+            // What a report in that state has in the fields the stuck rule reads: only an ad hoc report is
+            // created New, and a report is Pending until it finishes.
+            AdHocType = status == ScheduleStatus.New ? AdHocType.Manual : null,
+            ReportStatus = status switch
+            {
+                ScheduleStatus.Submitted => LifecycleReportStatus.Completed,
+                ScheduleStatus.CompletedNotSubmitted => LifecycleReportStatus.CompletedNotSubmitted,
+                _ => LifecycleReportStatus.Pending
+            },
             IsDeleted = isDeleted,
             CreateDate = created ?? Created,
             ReportStartDate = reportEndDate.AddMonths(-1),
@@ -138,16 +192,19 @@ public class ReportScheduleControllerStuckSearchTests
                     It.IsAny<ScheduleStatus[]?>(), It.IsAny<bool?>(),
                     It.IsAny<bool>(), It.IsAny<string?>(), It.IsAny<SortOrder?>(),
                     It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>(),
-                    It.IsAny<DateOnly?>(), It.IsAny<Guid?>(), It.IsAny<DateTimeOffset?>()))
-                .Returns((string? _, Frequency? _, string? _, DateTime? _, DateTime? _, ScheduleStatus[]? _,
-                          bool? _, bool _, string? _, SortOrder? _, int pageSize, int pageNumber,
-                          CancellationToken _, DateOnly? _, Guid? _, DateTimeOffset? stuckBefore) =>
+                    It.IsAny<DateOnly?>(), It.IsAny<Guid?>(), It.IsAny<DateTimeOffset?>(),
+                    It.IsAny<LifecycleReportStatus[]?>()))
+                // Read by position: the search takes more arguments than a typed Moq callback can.
+                .Returns(new InvocationFunc(invocation =>
                 {
+                    var pageSize = (int)invocation.Arguments[10];
+                    var pageNumber = (int)invocation.Arguments[11];
                     Searched = true;
-                    StuckBefore = stuckBefore;
+                    StuckBefore = (DateTimeOffset?)invocation.Arguments[15];
+                    ReportStatuses = (LifecycleReportStatus[]?)invocation.Arguments[16];
                     return Task.FromResult(new PagedConfigModel<ReportScheduleModel>(
                         _records, new PaginationMetadata(pageSize, pageNumber, _records.Count)));
-                });
+                }));
 
             Controller = new ReportScheduleController(
                 Mock.Of<ILogger<ReportScheduleController>>(),
@@ -166,6 +223,8 @@ public class ReportScheduleControllerStuckSearchTests
         public bool Searched { get; private set; }
 
         public DateTimeOffset? StuckBefore { get; private set; }
+
+        public LifecycleReportStatus[]? ReportStatuses { get; private set; }
 
         public void Returns(params ReportScheduleModel[] records) => _records = [.. records];
 

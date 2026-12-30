@@ -67,7 +67,8 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             SortOrder? sortOrder,
             int pageSize,
             int pageNumber,
-            CancellationToken cancellationToken = default);
+            CancellationToken cancellationToken = default,
+            List<PatientReportingStatus>? patientReportingStatuses = null);
 
         Task<int> CountAsync(Expression<Func<ReportEntry, bool>> predicate,
             CancellationToken cancellationToken = default);
@@ -118,6 +119,9 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             SubmissionStatus? SubmissionStatus,
             PatientReportingStatus? PatientReportingStatus,
             DateTime? PatientReportingStatusUpdatedOn,
+            // Unbounded in storage, but one string, and blank unless the last status update carried a
+            // failure. Read with the row so the grid can show why a patient failed without a call per patient.
+            string? ErrorMessage,
             bool? ValidationPassed,
             long? ValidationMessageCount,
             DateTime? ValidationResultUpdatedOn,
@@ -177,6 +181,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 PatientReportingStatusUpdatedOn = proj.PatientReportingStatusUpdatedOn is { } statusUpdatedOn
                     ? DateTime.SpecifyKind(statusUpdatedOn, DateTimeKind.Utc)
                     : null,
+                ErrorMessage = proj.ErrorMessage,
                 ValidationPassed = proj.ValidationPassed,
                 ValidationMessageCount = proj.ValidationMessageCount,
                 ValidationResultUpdatedOn = proj.ValidationResultUpdatedOn is { } validationUpdatedOn
@@ -243,6 +248,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 SubmissionStatus = entry.SubmissionStatus,
                 PatientReportingStatus = entry.PatientReportingStatus,
                 PatientReportingStatusUpdatedOn = entry.PatientReportingStatusUpdatedOn,
+                ErrorMessage = entry.ErrorMessage,
                 ValidationPassed = entry.ValidationPassed,
                 ValidationMessageCount = entry.ValidationMessageCount,
                 ValidationResultUpdatedOn = entry.ValidationResultUpdatedOn,
@@ -318,6 +324,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     e.SubmissionStatus,
                     e.PatientReportingStatus,
                     e.PatientReportingStatusUpdatedOn,
+                    e.ErrorMessage,
                     e.ValidationPassed,
                     e.ValidationMessageCount,
                     e.ValidationResultUpdatedOn,
@@ -364,6 +371,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     e.SubmissionStatus,
                     e.PatientReportingStatus,
                     e.PatientReportingStatusUpdatedOn,
+                    e.ErrorMessage,
                     e.ValidationPassed,
                     e.ValidationMessageCount,
                     e.ValidationResultUpdatedOn,
@@ -410,6 +418,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                     e.SubmissionStatus,
                     e.PatientReportingStatus,
                     e.PatientReportingStatusUpdatedOn,
+                    e.ErrorMessage,
                     e.ValidationPassed,
                     e.ValidationMessageCount,
                     e.ValidationResultUpdatedOn,
@@ -775,7 +784,8 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             SortOrder? sortOrder,
             int pageSize,
             int pageNumber,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            List<PatientReportingStatus>? patientReportingStatuses = null)
         {
             Expression<Func<ReportEntry, bool>> predicate = x => true;
 
@@ -812,6 +822,13 @@ namespace LantanaGroup.Link.Report.Domain.Managers
             if (reportingStatuses != null && reportingStatuses.Count > 0)
             {
                 predicate = predicate.And(q => reportingStatuses.Contains(q.ReportingStatus));
+            }
+
+            if (patientReportingStatuses != null && patientReportingStatuses.Count > 0)
+            {
+                // A patient from before the status existed has none, and matches no value asked for here.
+                predicate = predicate.And(q => q.PatientReportingStatus != null &&
+                                               patientReportingStatuses.Contains(q.PatientReportingStatus.Value));
             }
 
             Expression<Func<ReportEntry, bool>>? submissionPredicate = null;
@@ -854,6 +871,9 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 "reportingstatus" => sortOrder == SortOrder.Descending
                     ? entityQuery.OrderByDescending(x => x.ReportingStatus)
                     : entityQuery.OrderBy(x => x.ReportingStatus),
+                "patientreportingstatus" => sortOrder == SortOrder.Descending
+                    ? entityQuery.OrderByDescending(x => x.PatientReportingStatus)
+                    : entityQuery.OrderBy(x => x.PatientReportingStatus),
                 "submissionstatus" => sortOrder == SortOrder.Descending
                     ? entityQuery.OrderByDescending(x => x.SubmissionStatus)
                     : entityQuery.OrderBy(x => x.SubmissionStatus),
@@ -877,6 +897,7 @@ namespace LantanaGroup.Link.Report.Domain.Managers
                 e.SubmissionStatus,
                 e.PatientReportingStatus,
                 e.PatientReportingStatusUpdatedOn,
+                e.ErrorMessage,
                 e.ValidationPassed,
                 e.ValidationMessageCount,
                 e.ValidationResultUpdatedOn,

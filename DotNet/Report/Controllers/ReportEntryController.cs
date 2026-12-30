@@ -6,6 +6,7 @@ using LantanaGroup.Link.Shared.Application.Enums;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using ReportingStatus = LantanaGroup.Link.Report.Domain.Enums.ReportingStatus;
 using SubmissionStatus = LantanaGroup.Link.Report.Domain.Enums.SubmissionStatus;
+using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using Link.Authorization.Policies;
@@ -267,10 +268,15 @@ namespace LantanaGroup.Link.Report.Controllers
         /// <param name="submissionStatus">Optional submission status filter</param>
         /// <param name="submissionStatusIsNull">Optional flag to filter entries with no submission status</param>
         /// <param name="reportType">Optional report type filter</param>
-        /// <param name="sortBy">Optional sort field (e.g., "CreateDate", "PatientId")</param>
+        /// <param name="sortBy">Optional sort field (e.g., "CreateDate", "PatientId", "PatientReportingStatus")</param>
         /// <param name="sortOrder">Optional sort order (Ascending or Descending)</param>
         /// <param name="pageSize">Number of records per page (default: 10)</param>
         /// <param name="pageNumber">Page number (default: 1)</param>
+        /// <param name="patientReportingStatuses">
+        /// Optional filter on the patient's reporting status, the one that follows the patient from
+        /// PatientIdentified to Submitted, Failed, NotReportable or NotSubmitted. Repeat the parameter to ask
+        /// for more than one. A patient with no status yet matches none of them.
+        /// </param>
         [HttpGet("search")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedConfigModel<ReportEntryModel>))]
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -285,7 +291,8 @@ namespace LantanaGroup.Link.Report.Controllers
             string? sortBy = null,
             SortOrder? sortOrder = null,
             int pageSize = 10,
-            int pageNumber = 1)
+            int pageNumber = 1,
+            [FromQuery] List<PatientReportingStatus>? patientReportingStatuses = null)
         {
             Guid? parsedScheduleId = null;
             if (!string.IsNullOrWhiteSpace(reportScheduleId) && Guid.TryParse(reportScheduleId, out Guid temp))
@@ -314,7 +321,9 @@ namespace LantanaGroup.Link.Report.Controllers
                     sortBy,
                     sortOrder,
                     pageSize,
-                    pageNumber);
+                    pageNumber,
+                    HttpContext.RequestAborted,
+                    patientReportingStatuses);
 
                 Response.Headers.Append("X-Pagination", JsonSerializer.Serialize(result.Metadata));
 

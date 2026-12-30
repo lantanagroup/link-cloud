@@ -30,7 +30,30 @@ public class ScheduledReportListSummary
     /// summary. See <c>ReportScheduleApiModel.StuckSince</c>.
     /// </summary>
     public DateTimeOffset? StuckSince { get; set; }
+
+    /// <summary>
+    /// The report's lifecycle status, as stored: a deleted report keeps the status it had reached, and
+    /// <see cref="IsDeleted"/> says it is deleted. Null for a report created before the status existed.
+    /// </summary>
     public ReportStatus? ReportStatus { get; set; }
+
+    /// <summary>
+    /// Whether the report's end-of-period job has run. It splits a Pending report in two: false is a recurring
+    /// report still inside its reporting period, true is a report in progress. See <c>ReportStatusRules</c>.
+    /// </summary>
+    public bool EndOfReportPeriodJobHasRun { get; set; }
+
+    /// <summary>
+    /// When the report's files became whole, or null while they are not. A Completed report can be downloaded
+    /// only once this is set. See <c>ReportStatusRules.CanDownload</c>.
+    /// </summary>
+    public DateTimeOffset? CompletedDate { get; set; }
+
+    /// <summary>
+    /// How many of the report's patients are in the Failed reporting status. Filled by the list, not by the
+    /// single summary, where it is null. See <c>ReportScheduleApiModel.FailedPatientCount</c>.
+    /// </summary>
+    public int? FailedPatientCount { get; set; }
 
     /// <summary>
     /// Where the report stands in data retention. Filled by both the list and the single summary. See

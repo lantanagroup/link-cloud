@@ -33,7 +33,7 @@
         </div>
     }
     <div class="row g-3 mb-3">
-        <div class="col-6 col-md-4 col-xl-2">
+        <div class="col-6 col-md-4 col-xl">
             <a class="au-kpi-card au-kpi-link" asp-controller="Tenants" asp-action="Index" asp-route-scope="@Model.RealScope" asp-route-returnUrl="@origin">
                 <div class="au-kpi-value">@HomeOverviewRules.PrimaryFacilityText(facilities, Model.AutomationVisible)</div>
                 <div class="au-kpi-label">@HomeOverviewRules.PrimaryFacilityLabel(facilities, Model.AutomationVisible)</div>
@@ -43,35 +43,42 @@
                 }
             </a>
         </div>
-        <div class="col-6 col-md-4 col-xl-2">
-            <a class="au-kpi-card au-kpi-link" asp-controller="Reports" asp-action="Index" asp-route-status="New,Scheduled,EndOfPeriod" asp-route-returnUrl="@origin">
+        <div class="col-6 col-md-4 col-xl">
+            <a class="au-kpi-card au-kpi-link" asp-controller="Reports" asp-action="Index" asp-route-status="@HomeOverviewRules.InFlightStatus" asp-route-returnUrl="@origin">
                 <div class="au-kpi-value">@activity.InFlightText</div>
                 <div class="au-kpi-label">In flight</div>
-                <div class="au-kpi-note">New, scheduled, or end of period</div>
+                <div class="au-kpi-note">Pending reports</div>
             </a>
         </div>
-        <div class="col-6 col-md-4 col-xl-2">
-            <a class="au-kpi-card au-kpi-link" asp-controller="Reports" asp-action="Index" asp-route-status="Submitted" asp-route-returnUrl="@origin">
+        <div class="col-6 col-md-4 col-xl">
+            <a class="au-kpi-card au-kpi-link" asp-controller="Reports" asp-action="Index" asp-route-status="@HomeOverviewRules.SubmittedStatus" asp-route-returnUrl="@origin">
                 <div class="au-kpi-value">@activity.SubmittedText</div>
                 <div class="au-kpi-label">Submitted</div>
                 <div class="au-kpi-note">Reports that were submitted</div>
             </a>
         </div>
-        <div class="col-6 col-md-4 col-xl-2">
-            <a class="au-kpi-card au-kpi-link @(activity.CompletedReachable && activity.CompletedNotSubmitted > 0 ? "au-kpi-auto" : "")" asp-controller="Reports" asp-action="Index" asp-route-status="CompletedNotSubmitted" asp-route-returnUrl="@origin">
+        <div class="col-6 col-md-4 col-xl">
+            <a class="au-kpi-card au-kpi-link @(activity.CompletedReachable && activity.CompletedNotSubmitted > 0 ? "au-kpi-auto" : "")" asp-controller="Reports" asp-action="Index" asp-route-status="@HomeOverviewRules.CompletedStatus" asp-route-returnUrl="@origin">
                 <div class="au-kpi-value">@activity.CompletedText</div>
                 <div class="au-kpi-label">Not submitted</div>
                 <div class="au-kpi-note">Completed, still to send</div>
             </a>
         </div>
-        <div class="col-6 col-md-4 col-xl-2">
+        <div class="col-6 col-md-4 col-xl">
+            <a class="au-kpi-card au-kpi-link @(activity.FailedReachable && activity.Failed > 0 ? "au-kpi-bad" : "")" asp-controller="Reports" asp-action="Index" asp-route-status="@HomeOverviewRules.FailedStatus" asp-route-returnUrl="@origin">
+                <div class="au-kpi-value">@activity.FailedText</div>
+                <div class="au-kpi-label">Failed reports</div>
+                <div class="au-kpi-note">Rerun or clean up</div>
+            </a>
+        </div>
+        <div class="col-6 col-md-4 col-xl">
             <a class="au-kpi-card au-kpi-link @(logs.Reachable && logs.Total > 0 ? "au-kpi-bad" : "")" asp-controller="Logs" asp-action="Acquisition" asp-route-status="Failed,MaxRetriesReached" asp-route-returnUrl="@origin">
                 <div class="au-kpi-value">@logs.TotalText</div>
                 <div class="au-kpi-label">Failed acquisition</div>
                 <div class="au-kpi-note">Open the filtered logs</div>
             </a>
         </div>
-        <div class="col-6 col-md-4 col-xl-2">
+        <div class="col-6 col-md-4 col-xl">
             <a class="au-kpi-card au-kpi-link @(health.Reachable && health.Unhealthy > 0 ? "au-kpi-bad" : "")" asp-controller="System" asp-action="Health" asp-route-returnUrl="@origin">
                 <div class="au-kpi-value">@health.UnhealthyText</div>
                 <div class="au-kpi-label">Unhealthy</div>

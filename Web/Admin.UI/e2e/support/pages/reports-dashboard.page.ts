@@ -43,6 +43,11 @@ export class ReportsDashboardPage {
     await this.header.waitFor();
   }
 
+  /** A row's critical reporting issues indicator, there only while the report has failed patients. */
+  criticalReportingIssues(row: Locator): Locator {
+    return row.getByTestId('critical-reporting-issues');
+  }
+
   /** A sortable column header, which is a button inside the header cell. */
   sortHeader(name: string): Locator {
     return this.table.getByRole('button', { name, exact: true });

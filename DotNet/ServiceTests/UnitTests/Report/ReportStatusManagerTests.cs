@@ -534,10 +534,13 @@ public class ReportStatusManagerTests
         await using var dbContext = new ReportDbContext(options);
         await dbContext.Database.EnsureCreatedAsync(cancellationToken);
 
+        // A finished report whose stored status is out of date: with no failed patient left, the next
+        // recalculation would make it Completed. Failure is a status that can be cleaned up and restored.
         var schedule = new ReportSchedule
         {
             FacilityId = "facility-a",
             Status = ScheduleStatus.Submitted,
+            ReportStatus = ReportStatus.Failure,
             EnableSubmission = true,
             EndOfReportPeriodJobHasRun = true
         };
@@ -551,10 +554,15 @@ public class ReportStatusManagerTests
 
         Assert.Empty(await dbContext.ReportScheduleStatusRefreshRequest.ToListAsync(cancellationToken));
         var deletedSchedule = await manager.SingleAsync(row => row.Id == schedule.Id, cancellationToken);
-        Assert.Equal(ReportStatus.Pending, deletedSchedule.ReportStatus);
-        Assert.Equal(ReportStatus.Canceled, deletedSchedule.ToApiModel().ReportStatus);
+        // Skipped: the status was not recalculated while the report was deleted.
+        Assert.Equal(ReportStatus.Failure, deletedSchedule.ReportStatus);
+        // LEGLINK-1236: a deleted report returns the status it had reached, which is what decides whether it
+        // can be restored. Deleted is said by IsDeleted, not by swapping the status for Canceled.
+        Assert.Equal(ReportStatus.Failure, deletedSchedule.ToApiModel().ReportStatus);
+        // The facility-facing summary returns the same stored status and says deleted on its own field.
         var summary = await manager.GetReportSummary(schedule.Id.ToString(), cancellationToken);
-        Assert.Equal(ReportStatus.Canceled, summary!.ReportStatus);
+        Assert.Equal(ReportStatus.Failure, summary!.Status);
+        Assert.True(summary.IsDeleted);
 
         if (restoreByFacility)
             await manager.UpdateReportsDeletedStatusForFacility(schedule.FacilityId, false, cancellationToken);

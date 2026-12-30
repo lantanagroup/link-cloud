@@ -164,11 +164,15 @@ public sealed class ActivityCard
     public long Submitted { get; init; }
     public bool CompletedReachable { get; init; }
     public long CompletedNotSubmitted { get; init; }
+    public bool FailedReachable { get; init; }
+    /// <summary>Reports with report status Failure: every patient finished and at least one failed.</summary>
+    public long Failed { get; init; }
     public IReadOnlyList<TrendDay> Trend { get; init; } = [];
 
     public string InFlightText => InFlightReachable ? InFlight.ToString() : "—";
     public string SubmittedText => SubmittedReachable ? Submitted.ToString() : "—";
     public string CompletedText => CompletedReachable ? CompletedNotSubmitted.ToString() : "—";
+    public string FailedText => FailedReachable ? Failed.ToString() : "—";
 }
 
 public sealed class TrendDay

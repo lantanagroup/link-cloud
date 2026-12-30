@@ -2,7 +2,7 @@ using System.Reflection;
 using FluentAssertions;
 using LantanaGroup.Link.Sdk.ApiClient;
 using LantanaGroup.Link.Sdk.Clients;
-using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using Link.UI.Models;
@@ -15,69 +15,109 @@ using Xunit;
 namespace Link.UI.Tests;
 
 /// <summary>
-/// A soft-deleted report can be restored only when it had not started (Scheduled) or had
-/// finished submission (Submitted). The UI disables Restore with a reason and the service refuses too.
+/// A soft-deleted report can be restored when it had finished (Completed, Completed Not Submitted, Failure)
+/// or was still waiting for its reporting period to end. One deleted while in progress was aborted and
+/// cannot be, and neither can one with no report status. The rule is read from the report status and
+/// EndOfReportPeriodJobHasRun, never from the older schedule status. The UI disables Restore with a reason
+/// and the service refuses too.
 /// </summary>
 public class ReportRestoreRuleTests
 {
     private const string FacilityId = "facility-1";
     private static readonly Guid ReportId = Guid.Parse("0f4bb0b5-3c1b-4f62-9f38-2d6d1b1b7a11");
 
-    [Theory]
-    [InlineData(ScheduleStatus.New, false)]
-    [InlineData(ScheduleStatus.Scheduled, true)]
-    [InlineData(ScheduleStatus.EndOfPeriod, false)]
-    [InlineData(ScheduleStatus.Submitted, true)]
-    [InlineData(ScheduleStatus.CompletedNotSubmitted, false)]
-    public void Deleted_report_restores_only_when_scheduled_or_submitted(ScheduleStatus status, bool expected)
+    private const string Aborted = ReportStatusRules.RestoreBlockedDetail;
+    private const string NoStatus = ReportStatusRules.RestoreNoStatusDetail;
+
+    // status, EndOfReportPeriodJobHasRun, why restore is refused (null when it is allowed)
+    public static TheoryData<ReportStatus?, bool, string?> Cases => new()
     {
-        FacilityViewRules.CanRestore(status, deleted: true).Should().Be(expected);
-        FacilityViewRules.CanRestore(status, deleted: true).Should().Be(status.CanRestore());
-        FacilityViewRules.CanRestore(status, deleted: false).Should().BeFalse();
+        { ReportStatus.Pending, false, null },          // cleaned up while waiting for its period to end
+        { ReportStatus.Pending, true, Aborted },        // aborted before Canceled was stored
+        { ReportStatus.Canceled, true, Aborted },       // aborted
+        { ReportStatus.Completed, true, null },
+        { ReportStatus.CompletedNotSubmitted, true, null },
+        { ReportStatus.Failure, true, null },
+        { null, false, NoStatus },
+        { null, true, NoStatus }
+    };
+
+    [Theory]
+    [MemberData(nameof(Cases))]
+    public void Deleted_report_restores_unless_it_was_aborted_or_has_no_status(ReportStatus? status, bool jobHasRun, string? blocked)
+    {
+        FacilityViewRules.CanRestore(status, jobHasRun, deleted: true).Should().Be(blocked is null);
+        FacilityViewRules.CanRestore(status, jobHasRun, deleted: true).Should().Be(ReportStatusRules.CanRestore(status, jobHasRun, isDeleted: true));
+        FacilityViewRules.CanRestore(status, jobHasRun, deleted: false).Should().BeFalse();
+        FacilityViewRules.RestoreBlockedReason(status, jobHasRun).Should().Be(blocked);
     }
 
     [Theory]
-    [InlineData(ScheduleStatus.New, false)]
-    [InlineData(ScheduleStatus.Scheduled, true)]
-    [InlineData(ScheduleStatus.EndOfPeriod, false)]
-    [InlineData(ScheduleStatus.Submitted, true)]
-    [InlineData(ScheduleStatus.CompletedNotSubmitted, false)]
-    public void Deleted_rows_carry_the_restore_rule(ScheduleStatus status, bool expected)
+    [MemberData(nameof(Cases))]
+    public void Deleted_rows_carry_the_restore_rule_and_its_reason(ReportStatus? status, bool jobHasRun, string? blocked)
     {
-        var row = FacilityViewService.ToReportRow(Schedule(status, deleted: true), census: null, population: null);
+        var row = FacilityViewService.ToReportRow(Schedule(status, jobHasRun, deleted: true), census: null, population: null);
 
         row.Deleted.Should().BeTrue();
-        row.CanRestore.Should().Be(expected);
+        row.CanRestore.Should().Be(blocked is null);
+        row.RestoreBlockedReason.Should().Be(blocked);
+    }
+
+    [Fact]
+    public void A_row_that_is_not_deleted_carries_no_restore_reason()
+    {
+        var row = FacilityViewService.ToReportRow(Schedule(ReportStatus.Pending, jobHasRun: true, deleted: false), census: null, population: null);
+
+        row.CanRestore.Should().BeFalse();
+        row.RestoreBlockedReason.Should().BeNull();
     }
 
     [Theory]
-    [InlineData(ScheduleStatus.New, false)]
-    [InlineData(ScheduleStatus.Scheduled, true)]
-    [InlineData(ScheduleStatus.EndOfPeriod, false)]
-    [InlineData(ScheduleStatus.Submitted, true)]
-    [InlineData(ScheduleStatus.CompletedNotSubmitted, false)]
-    public async Task Restore_calls_admin_only_for_a_restorable_status(ScheduleStatus status, bool expected)
+    [MemberData(nameof(Cases))]
+    public async Task Restore_calls_admin_only_for_a_restorable_report(ReportStatus? status, bool jobHasRun, string? blocked)
     {
         var restored = 0;
-        var service = View(status, () => restored++);
+        var service = View(status, jobHasRun, () => restored++);
 
         var result = await service.RestoreReportAsync(FacilityId, ReportId.ToString(), CancellationToken.None);
 
-        result.Succeeded.Should().Be(expected);
-        restored.Should().Be(expected ? 1 : 0);
-        if (!expected)
-            result.Message.Should().Be(ScheduleStatusExtensions.RestoreBlockedDetail);
+        result.Succeeded.Should().Be(blocked is null);
+        restored.Should().Be(blocked is null ? 1 : 0);
+        if (blocked is not null)
+            result.Message.Should().Be(blocked);
     }
 
+    // The older schedule status says the opposite of the report status in each case, and is not read.
     [Theory]
-    [InlineData(ScheduleStatus.Submitted, "can be restored later")]
-    [InlineData(ScheduleStatus.Scheduled, "can be restored later")]
-    [InlineData(ScheduleStatus.CompletedNotSubmitted, "Reports deleted mid flight cannot be restored.")]
-    [InlineData(ScheduleStatus.New, "Reports deleted mid flight cannot be restored.")]
-    [InlineData(ScheduleStatus.EndOfPeriod, "Reports deleted mid flight cannot be restored.")]
-    public void Delete_and_abort_confirmations_say_whether_restore_will_work(ScheduleStatus status, string expected)
+    [InlineData(LantanaGroup.Link.Shared.Application.Enums.ScheduleStatus.Submitted, ReportStatus.Canceled, false)]
+    [InlineData(LantanaGroup.Link.Shared.Application.Enums.ScheduleStatus.EndOfPeriod, ReportStatus.Completed, true)]
+    [InlineData(LantanaGroup.Link.Shared.Application.Enums.ScheduleStatus.CompletedNotSubmitted, ReportStatus.CompletedNotSubmitted, true)]
+    public void The_older_schedule_status_does_not_decide_restore(
+        LantanaGroup.Link.Shared.Application.Enums.ScheduleStatus older, ReportStatus status, bool expected)
     {
-        FacilityViewRules.RestoreNote(status).Should().Contain(expected);
+        var schedule = Schedule(status, jobHasRun: true, deleted: true);
+        schedule.Status = older;
+
+        FacilityViewService.ToReportRow(schedule, census: null, population: null).CanRestore.Should().Be(expected);
+    }
+
+    [Fact]
+    public void Delete_and_abort_confirmations_say_whether_restore_will_work()
+    {
+        // A report that can be cleaned up can always be restored; an aborted one never can.
+        FacilityViewRules.CleanUpRestoreNote.Should().Contain("can be restored later");
+        FacilityViewRules.AbortRestoreNote.Should().Contain("Reports deleted mid flight cannot be restored.");
+
+        foreach (var relative in new[]
+        {
+            "DotNet/Link.UI/Views/Reports/Index.cshtml",
+            "DotNet/Link.UI/Views/Tenants/_ViewReports.cshtml"
+        })
+        {
+            var text = File.ReadAllText(RepoFile(relative));
+            text.Should().Contain("new[] { FacilityViewRules.AbortRestoreNote }, \"\", \"Hold to stop\")");
+            text.Should().Contain("new[] { FacilityViewRules.CleanUpRestoreNote, \"Acquisition logs for this report are removed with it.\" }");
+        }
     }
 
     [Fact]
@@ -92,33 +132,34 @@ public class ReportRestoreRuleTests
             var text = File.ReadAllText(RepoFile(relative));
             text.Should().Contain("@if (report.Deleted && report.CanRestore)");
             text.Should().Contain("else if (report.Deleted)");
-            text.Should().Contain("<span class=\"d-inline-block\" tabindex=\"0\" data-bs-toggle=\"tooltip\" title=\"@FacilityViewRules.RestoreBlockedReason\"");
+            text.Should().Contain("<span class=\"d-inline-block\" tabindex=\"0\" data-bs-toggle=\"tooltip\" title=\"@report.RestoreBlockedReason\"");
             text.Should().Contain("data-restore-blocked><button type=\"button\" class=\"btn btn-sm btn-success lu-icon-btn\" disabled");
             text.Should().NotContain("The report is soft-deleted and can be restored later.");
         }
 
-        // The status list lives in Shared only.
+        // The rule lives in Shared only, and this page does not read the older schedule status.
         var rules = File.ReadAllText(RepoFile("DotNet/Link.UI/Services/FacilityViewRules.cs"));
-        rules.Should().Contain("status.CanRestore()");
-        rules.Should().NotContain("ScheduleStatus.Scheduled or ScheduleStatus.Submitted");
+        rules.Should().Contain("ReportStatusRules.CanRestore(status, endOfReportPeriodJobHasRun, deleted)");
+        rules.Should().NotContain("ScheduleStatus");
     }
 
-    private static ReportScheduleApiModel Schedule(ScheduleStatus status, bool deleted) => new()
+    private static ReportScheduleApiModel Schedule(ReportStatus? status, bool jobHasRun, bool deleted) => new()
     {
         Id = ReportId,
         FacilityId = FacilityId,
-        Status = status,
+        ReportStatus = status,
+        EndOfReportPeriodJobHasRun = jobHasRun,
         IsDeleted = deleted
     };
 
-    private static FacilityViewService View(ScheduleStatus status, Action restored)
+    private static FacilityViewService View(ReportStatus? status, bool jobHasRun, Action restored)
     {
         var reports = Stub.Create<IReportServiceClient>(new Dictionary<string, Func<object?[]?, object?>>(StringComparer.Ordinal)
         {
             ["GetScheduleAsync"] = _ => Task.FromResult(new LinkApiResponse<ReportScheduleApiModel>
             {
                 StatusCode = StatusCodes.Status200OK,
-                Body = Schedule(status, deleted: true)
+                Body = Schedule(status, jobHasRun, deleted: true)
             })
         });
         var admin = Stub.Create<IAdminBffIntegrationClient>(new Dictionary<string, Func<object?[]?, object?>>(StringComparer.Ordinal)

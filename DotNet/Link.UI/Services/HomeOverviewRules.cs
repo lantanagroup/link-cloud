@@ -24,13 +24,20 @@ public static class HomeOverviewRules
     public static readonly TimeSpan CardBudget = TimeSpan.FromSeconds(6);
 
     public static readonly string[] ErrorLogStatuses = ["Failed", "MaxRetriesReached"];
-    public static readonly string[] InFlightStatuses = ["New", "Scheduled", "EndOfPeriod"];
-    public const string SubmittedStatus = "Submitted";
+    // The report statuses behind the home page's report counts, as the Reports list filters by them. They
+    // match what the Report service counts: Pending is in flight, Completed was submitted, and
+    // CompletedNotSubmitted finished with its submission skipped.
+    public const string InFlightStatus = "Pending";
+    public const string SubmittedStatus = "Completed";
     public const string CompletedStatus = "CompletedNotSubmitted";
+    // Failure is a report whose patients all finished and at least one failed. It stays until someone
+    // reruns it or cleans it up, so the home page shows how many there are.
+    public const string FailedStatus = "Failure";
 
-    public const string InFlightHref = "/Reports?status=New,Scheduled,EndOfPeriod";
-    public const string SubmittedHref = "/Reports?status=Submitted";
-    public const string CompletedHref = "/Reports?status=CompletedNotSubmitted";
+    public const string InFlightHref = "/Reports?status=" + InFlightStatus;
+    public const string SubmittedHref = "/Reports?status=" + SubmittedStatus;
+    public const string CompletedHref = "/Reports?status=" + CompletedStatus;
+    public const string FailedHref = "/Reports?status=" + FailedStatus;
     public const string FailedLogsHref = "/Logs/Acquisition?status=Failed,MaxRetriesReached";
     public const string HealthHref = "/System/Health";
     public const string MetricsHref = "/Metrics";
@@ -227,7 +234,7 @@ public static class HomeOverviewRules
                 Id = row.Id.ToString(),
                 FacilityId = row.FacilityId,
                 Status = row.StatusLabel,
-                Badge = FacilityViewRules.StatusBadge(row.Status),
+                Badge = FacilityViewRules.StatusBadge(row.Status, row.EndOfReportPeriodJobHasRun),
                 When = row.Created,
                 IsTest = testFacilityIds is not null
                     && !string.IsNullOrWhiteSpace(row.FacilityId)
@@ -485,7 +492,9 @@ public static class HomeOverviewRules
         long submitted,
         bool completedReachable,
         long completedNotSubmitted,
-        IReadOnlyList<TrendDay>? trend) => new()
+        IReadOnlyList<TrendDay>? trend,
+        bool failedReachable = false,
+        long failed = 0) => new()
     {
         InFlightReachable = inFlightReachable,
         InFlight = inFlightReachable ? Math.Max(0, inFlight) : 0,
@@ -494,6 +503,8 @@ public static class HomeOverviewRules
         Submitted = submittedReachable ? Math.Max(0, submitted) : 0,
         CompletedReachable = completedReachable,
         CompletedNotSubmitted = completedReachable ? Math.Max(0, completedNotSubmitted) : 0,
+        FailedReachable = failedReachable,
+        Failed = failedReachable ? Math.Max(0, failed) : 0,
         Trend = (trend ?? []).Take(TrendLength).ToList()
     };
 
@@ -570,6 +581,17 @@ public static class HomeOverviewRules
                 Title = "A report has been in flight for more than a day",
                 Detail = LinkUiTime.Display(oldest),
                 Href = InFlightHref
+            });
+        }
+
+        // A failed report is kept until someone acts on it: retention does not remove it.
+        if (activity.FailedReachable && activity.Failed > 0)
+        {
+            issues.Add(new HomeIssue
+            {
+                Title = activity.Failed == 1 ? "1 report failed" : $"{activity.Failed} reports failed",
+                Detail = "Rerun or clean up.",
+                Href = FailedHref
             });
         }
 

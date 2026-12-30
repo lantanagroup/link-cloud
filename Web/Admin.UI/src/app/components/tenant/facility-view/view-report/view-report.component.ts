@@ -46,13 +46,32 @@ import {
 import { ReportAnalysisComponent } from './report-analysis/report-analysis.component';
 import { IReportSchedule } from '../../../../interfaces/report/report-schedule.interface';
 import { ReportService } from '../../../../services/gateway/report/report.service';
+import { IReportEntry, IReportEntrySummary } from '../../../../interfaces/report/report-entry.interface';
 import {
-  IReportEntry,
-  IReportEntrySummary,
-  ReportingStatus,
-  SubmissionStatus
-} from '../../../../interfaces/report/report-entry.interface';
-import { ScheduleStatus, scheduleStatusBadgeClass, scheduleStatusLabel } from '../../../../interfaces/report/schedule-status';
+  PATIENT_REPORTING_STATUS_CHART_COLORS,
+  PATIENT_REPORTING_STATUS_OPTIONS,
+  PatientReportingStatus,
+  isFailedPatientReportingStatus,
+  patientReportingStatusBadgeClass,
+  patientReportingStatusFromLabel,
+  patientReportingStatusLabel,
+  toPatientReportingStatus
+} from '../../../../interfaces/report/patient-reporting-status';
+import { validationMessageCountLabel, validationOutcomeDisplay } from '../../../../interfaces/report/validation-outcome';
+import {
+  FailedPatientsDialogComponent,
+  REPORTING_STATUS_QUERY_PARAM,
+  failedPatientsDialogConfig
+} from '../../../reports/failed-patients-dialog/failed-patients-dialog.component';
+import {
+  CriticalReportingIssuesComponent
+} from '../../../reports/critical-reporting-issues/critical-reporting-issues.component';
+import {
+  canDownloadReport,
+  isReportingPeriodOpen,
+  reportStatusBadgeClass,
+  reportStatusLabel
+} from '../../../../interfaces/report/report-status';
 import {
   downloadBlockedReason,
   retentionStatusBadgeClass,
@@ -82,7 +101,8 @@ import {
     RouterLinkActive,
     ViewReportTableCommandComponent,
     ReportAnalysisComponent,
-    DonutChartComponent
+    DonutChartComponent,
+    CriticalReportingIssuesComponent
   ],
   templateUrl: './view-report.component.html',
   styleUrl: './view-report.component.scss'
@@ -115,28 +135,14 @@ export class ViewReportComponent implements OnInit {
   measureIpCountsData: Record<string, number> = {};
   // Stable colors per report type, persisted across refreshes via ChartColorService.
   measureIpColors: Record<string, string> = {};
-  reportStatusData: Record<string, number> = {};
-  submissionStatusData: Record<string, number> = {};
-
-  // Fixed donut-chart colors keyed by the labels produced by
-  // getReportingStatusText / getSubmissionStatusText. Labels not listed
-  // fall back to the chart's default palette.
-  reportStatusColors: Record<string, string> = {
-    'Patient Identified': '#1f77b4', // blue - in pipeline
-    'Pending Validation': '#ff9800', // amber - in progress
-    'Passed Validation': '#2ca02c',  // green - good
-    'Failed Validation': '#d62728',  // red - bad
-    'Not Reportable': '#9e9e9e',     // grey - neutral
-  };
-  submissionStatusColors: Record<string, string> = {
-    'Pending Validation': '#ff9800', // amber - in progress
-    'Submitting': '#1f77b4',         // blue - in progress
-    'Submitted': '#2ca02c',          // green - good
-    'Failed Submission': '#d62728',  // red - bad
-    'Not Eligible': '#9e9e9e',       // grey - neutral
-    'Submission Skipped': '#7e57c2', // purple - deliberate, not a failure
-    'Pending': '#bdbdbd',            // light grey - neutral
-  };
+  /** Patients per Reporting Status, keyed by the status label and in lifecycle order. */
+  patientReportingStatusData: Record<string, number> = {};
+  readonly patientReportingStatusColors = PATIENT_REPORTING_STATUS_CHART_COLORS;
+  /**
+   * How many of the report's patients failed, from the patient summary: the single-report call does
+   * not count them. Above zero, the report shows its critical reporting issues indicator.
+   */
+  failedPatientCount = 0;
 
   defaultPageNumber: number = 0
   defaultPageSize: number = 10;
@@ -144,37 +150,28 @@ export class ViewReportComponent implements OnInit {
   sortOrder: 'ascending' | 'descending' | null = null;
   measureReports: IMeasureReportSummary[] = [];
   paginationMetadata: PaginationMetadata = new PaginationMetadata;
-  displayedColumns: string[] = ['id', 'measure', 'resourceCount', 'reportingStatus', 'submissionStatus', 'submitReportDateTime', 'action'];
+  displayedColumns: string[] = ['id', 'measure', 'resourceCount', 'patientReportingStatus', 'validation', 'submitReportDateTime', 'action'];
   dataSource = new MatTableDataSource<IReportEntry>([]);
 
   //filters
   patientFilter: string = '';
   reportFilter: string = '';
   selectedMeasureFilter: string = 'any';
-  selectedReportStatusFilter: ReportingStatus[] = [];
-  selectedSubmissionStatusFilters: Array<SubmissionStatus | 'pending'> = [];
+  selectedPatientReportingStatuses: PatientReportingStatus[] = [];
   measures: string[] = [];
-  reportStatuses: ReportingStatus[] = [
-    ReportingStatus.PatientIdentified,
-    ReportingStatus.NotReportable,
-    ReportingStatus.PendingValidation,
-    ReportingStatus.PassedValidation,
-    ReportingStatus.FailedValidation
-  ];
+  readonly patientReportingStatuses = PATIENT_REPORTING_STATUS_OPTIONS;
+  // Reporting Status display comes from the shared map; bound as fields so the template can call them.
+  readonly reportingStatusLabel = patientReportingStatusLabel;
+  readonly reportingStatusBadgeClass = patientReportingStatusBadgeClass;
+  readonly isFailedReportingStatus = isFailedPatientReportingStatus;
+  // The validation result is shown beside the Reporting Status, not as part of it.
+  readonly validationOutcome = validationOutcomeDisplay;
+  readonly validationMessageCount = validationMessageCountLabel;
   // Schedule status display comes from the shared map; bound as fields so the template
   // can call them.
-  readonly statusLabel = scheduleStatusLabel;
-  readonly statusBadgeClass = scheduleStatusBadgeClass;
-
-  submissionStatuses: Array<SubmissionStatus | 'pending'> = [
-    'pending',
-    SubmissionStatus.PendingValidation,
-    SubmissionStatus.Submitting,
-    SubmissionStatus.Submitted,
-    SubmissionStatus.FailedSubmission,
-    SubmissionStatus.NotEligable,
-    SubmissionStatus.NotSubmitted
-  ];
+  // The report's lifecycle status. See interfaces/report/report-status.ts.
+  readonly statusLabel = reportStatusLabel;
+  readonly statusBadgeClass = reportStatusBadgeClass;
 
   constructor(
     private location: Location,
@@ -197,6 +194,12 @@ export class ViewReportComponent implements OnInit {
 
     this.facilityId = this.route.snapshot.paramMap.get('facilityId') || '';
     this.reportId = this.route.snapshot.paramMap.get('reportId') || '';
+    // A report listing opens the report on its failed patients by naming the status in the address.
+    const requestedStatus = toPatientReportingStatus(
+      this.route.snapshot.queryParamMap.get(REPORTING_STATUS_QUERY_PARAM));
+    if (requestedStatus) {
+      this.selectedPatientReportingStatuses = [requestedStatus];
+    }
     this.loadReportSchedule();
     this.loadReportEntries();
     this.loadReportEntrySummary();
@@ -234,13 +237,9 @@ export class ViewReportComponent implements OnInit {
     // Build filter parameters
     const patientId = this.patientFilter || undefined;
     const reportScheduleId = this.reportFilter || this.reportId;
-    const reportingStatuses = this.selectedReportStatusFilter.length > 0
-      ? this.selectedReportStatusFilter
+    const patientReportingStatuses = this.selectedPatientReportingStatuses.length > 0
+      ? this.selectedPatientReportingStatuses
       : undefined;
-
-    const submissionStatusIsNull = this.selectedSubmissionStatusFilters.includes('pending');
-    const submissionStatuses = this.selectedSubmissionStatusFilters
-      .filter(s => s !== 'pending') as SubmissionStatus[];
 
     const reportType = this.selectedMeasureFilter !== 'any'
       ? this.selectedMeasureFilter
@@ -250,9 +249,7 @@ export class ViewReportComponent implements OnInit {
       this.facilityId,
       patientId,
       reportScheduleId,
-      reportingStatuses,
-      submissionStatuses.length > 0 ? submissionStatuses : undefined,
-      submissionStatusIsNull,
+      patientReportingStatuses,
       reportType,
       this.sortBy || undefined,
       this.sortOrder || undefined,
@@ -286,31 +283,15 @@ export class ViewReportComponent implements OnInit {
             'measure-report-type',
             Object.keys(data.reportTypeCounts)
           );
-          this.reportStatusData = Object.fromEntries(
-            Object.entries(data.reportingStatusCounts)
-              .map(([statusKey, count]) => {
-                const statusValue = this.toReportingStatus(statusKey);
-                const label = statusValue !== null
-                  ? this.getReportingStatusText(statusValue)
-                  : statusKey;
-
-                return [label, count] as const;
-              })
-              .sort(([labelA], [labelB]) => labelA.localeCompare(labelB))
-          ) as Record<string, number>;
-
-          this.submissionStatusData = Object.fromEntries(
-            Object.entries(data.submissionStatusCounts)
-              .map(([statusKey, count]) => {
-                const statusValue = this.toSubmissionStatus(statusKey);
-                const label = statusValue !== null
-                  ? this.getSubmissionStatusText(statusValue)
-                  : statusKey;
-
-                return [label, count] as const;
-              })
-              .sort(([labelA], [labelB]) => labelA.localeCompare(labelB))
-          ) as Record<string, number>;
+          const statusCounts = data.patientReportingStatusCounts ?? {};
+          this.failedPatientCount = statusCounts[PatientReportingStatus.Failed] ?? 0;
+          // Lifecycle order rather than alphabetical, so the chart reads from first stage to last. A
+          // status this build does not know keeps its own name and goes last.
+          const knownStatuses: string[] = PATIENT_REPORTING_STATUS_OPTIONS;
+          this.patientReportingStatusData = Object.fromEntries([
+            ...knownStatuses.filter(status => statusCounts[status] > 0),
+            ...Object.keys(statusCounts).filter(status => !knownStatuses.includes(status) && statusCounts[status] > 0)
+          ].map(status => [patientReportingStatusLabel(status), statusCounts[status]] as const));
         },
         error: (error) => {
           console.error('Error loading report entry summary:', error);
@@ -336,6 +317,22 @@ export class ViewReportComponent implements OnInit {
     this.dialog.open(ViewMeasureReportComponent, dialogConfig);
   }
 
+  /** Shows why one patient failed. */
+  onViewFailure(entry: IReportEntry): void {
+    this.dialog.open(FailedPatientsDialogComponent, failedPatientsDialogConfig({
+      facilityId: this.facilityId,
+      reportId: this.reportId,
+      entry
+    }));
+  }
+
+  /** Narrows the patient list to the failed patients, each of which opens its own error. */
+  onShowFailedPatients(): void {
+    this.selectedPatientReportingStatuses = [PatientReportingStatus.Failed];
+    this.paginationMetadata.pageNumber = 0;
+    this.loadReportEntries();
+  }
+
   get reportDownloadUrl(): string | null {
     if (this.downloadBlockedReason) return null;
     return this.facilityViewService.getReportDownloadUrl(this.facilityId, this.reportId);
@@ -357,17 +354,20 @@ export class ViewReportComponent implements OnInit {
   /** Why the report download is unavailable, or an empty string when it is available. */
   get downloadBlockedReason(): string {
     const retentionReason = downloadBlockedReason(this.reportSummary?.retentionStatus);
-    const status = this.reportSummary?.status;
-    const completed = status === ScheduleStatus.Submitted || status === ScheduleStatus.CompletedNotSubmitted;
+    const completed = !!this.reportSummary && canDownloadReport(this.reportSummary);
     return retentionReason || (completed ? '' : 'Unavailable: this report has not completed.');
+  }
+
+  /** Whether to say the report is still inside its reporting period, under a Pending status. */
+  get reportingPeriodOpen(): boolean {
+    return !!this.reportSummary && isReportingPeriodOpen(this.reportSummary);
   }
 
   clearFilters(): void {
     this.patientFilter = '';
     this.reportFilter = '';
     this.selectedMeasureFilter = 'any';
-    this.selectedReportStatusFilter = [];
-    this.selectedSubmissionStatusFilters = [];
+    this.selectedPatientReportingStatuses = [];
     this.paginationMetadata.pageNumber = 0;
     this.sortBy = null;
     this.sortOrder = null;
@@ -390,12 +390,7 @@ export class ViewReportComponent implements OnInit {
     this.loadReportEntries();
   }
 
-  onReportStatusFilterChange(event: any): void {
-    this.paginationMetadata.pageNumber = 0;
-    this.loadReportEntries();
-  }
-
-  onSubmissionStatusFilterChange(event: any): void {
+  onPatientReportingStatusFilterChange(): void {
     this.paginationMetadata.pageNumber = 0;
     this.loadReportEntries();
   }
@@ -417,8 +412,7 @@ export class ViewReportComponent implements OnInit {
       // Map UI column names to API field names
       const sortFieldMap: Record<string, string> = {
         'id': 'PatientId',
-        'reportingStatus': 'ReportingStatus',
-        'submissionStatus': 'SubmissionStatus',
+        'patientReportingStatus': 'PatientReportingStatus',
         'submitReportDateTime': 'SubmitReportDateTime'
       };
 
@@ -460,28 +454,13 @@ export class ViewReportComponent implements OnInit {
     }
   }
 
-  onReportStatusSliceSelected(label: string): void {
-    const status = this.findReportingStatusByLabel(label);
+  onPatientReportingStatusSliceSelected(label: string): void {
+    const status = patientReportingStatusFromLabel(label);
     if (status === null) {
       return;
     }
 
-    this.selectedReportStatusFilter = [status];
-    this.paginationMetadata.pageNumber = 0;
-    this.loadReportEntries();
-  }
-
-  onSubmissionStatusSliceSelected(label: string): void {
-    if (this.isPendingSubmissionLabel(label)) {
-      this.selectedSubmissionStatusFilters = ['pending'];
-    } else {
-      const status = this.findSubmissionStatusByLabel(label);
-      if (status === null) {
-        return;
-      }
-      this.selectedSubmissionStatusFilters = [status];
-    }
-
+    this.selectedPatientReportingStatuses = [status];
     this.paginationMetadata.pageNumber = 0;
     this.loadReportEntries();
   }
@@ -498,127 +477,6 @@ export class ViewReportComponent implements OnInit {
       }
       return total;
     }, 0);
-  }
-
-  getReportingStatusClass(status: ReportingStatus): string {
-    switch (status) {
-      case ReportingStatus.PatientIdentified:
-        return 'status-processing';
-      case ReportingStatus.NotReportable:
-        return 'status-not-reportable';
-      case ReportingStatus.PendingValidation:
-        return 'status-pending';
-      case ReportingStatus.PassedValidation:
-        return 'status-passed';
-      case ReportingStatus.FailedValidation:
-        return 'status-failed';
-      default:
-        return '';
-    }
-  }
-
-  getSubmissionStatusClass(status: SubmissionStatus): string {
-    switch (status) {
-      case SubmissionStatus.Submitting:
-        return 'status-processing';
-      case SubmissionStatus.Submitted:
-        return 'status-submitted';
-      case SubmissionStatus.FailedSubmission:
-        return 'status-failed';
-      case SubmissionStatus.NotEligable:
-        return 'status-not-reportable';
-      case SubmissionStatus.NotSubmitted:
-        return 'status-not-submitted';
-      default:
-        return 'status-pending';
-    }
-  }
-
-  getReportingStatusText(status: ReportingStatus): string {
-    switch (status) {
-      case ReportingStatus.PatientIdentified:
-        return 'Patient Identified';
-      case ReportingStatus.NotReportable:
-        return 'Not Reportable';
-      case ReportingStatus.PendingValidation:
-        return 'Pending Validation';
-      case ReportingStatus.PassedValidation:
-        return 'Passed Validation';
-      case ReportingStatus.FailedValidation:
-        return 'Failed Validation';
-      default:
-        return '';
-    }
-  }
-
-  getSubmissionStatusText(status: SubmissionStatus): string {
-    switch (status) {
-      case SubmissionStatus.PendingValidation:
-        return 'Pending Validation';
-      case SubmissionStatus.Submitting:
-        return 'Submitting';
-      case SubmissionStatus.Submitted:
-        return 'Submitted';
-      case SubmissionStatus.FailedSubmission:
-        return 'Failed Submission';
-      case SubmissionStatus.NotEligable:
-        return 'Not Eligible';
-      case SubmissionStatus.NotSubmitted:
-        return 'Submission Skipped';
-      default:
-        return 'Pending';
-    }
-  }
-
-  getSubmissionStatusFilterText(status: SubmissionStatus | 'pending'): string {
-    if (status === 'pending') {
-      return 'Pending';
-    }
-
-    return this.getSubmissionStatusText(status);
-  }
-
-  private findReportingStatusByLabel(label: string): ReportingStatus | null {
-    const match = this.reportStatuses.find((status) => this.getReportingStatusText(status) === label);
-    if (match !== undefined) {
-      return match;
-    }
-
-    return this.toReportingStatus(label);
-  }
-
-  private findSubmissionStatusByLabel(label: string): SubmissionStatus | null {
-    const match = this.submissionStatuses.find((status) =>
-      status !== 'pending' && this.getSubmissionStatusText(status as SubmissionStatus) === label);
-    if (match !== undefined && match !== 'pending') {
-      return match;
-    }
-
-    return this.toSubmissionStatus(label);
-  }
-
-  private isPendingSubmissionLabel(label: string): boolean {
-    return label.trim().toLowerCase() === 'pending';
-  }
-
-  private toReportingStatus(statusKey: string): ReportingStatus | null {
-    const numericValue = Number(statusKey);
-    if (!Number.isNaN(numericValue)) {
-      return numericValue as ReportingStatus;
-    }
-
-    const enumValue = ReportingStatus[statusKey as keyof typeof ReportingStatus];
-    return typeof enumValue === 'number' ? (enumValue as ReportingStatus) : null;
-  }
-
-  private toSubmissionStatus(statusKey: string): SubmissionStatus | null {
-    const numericValue = Number(statusKey);
-    if (!Number.isNaN(numericValue)) {
-      return numericValue as SubmissionStatus;
-    }
-
-    const enumValue = SubmissionStatus[statusKey as keyof typeof SubmissionStatus];
-    return typeof enumValue === 'number' ? (enumValue as SubmissionStatus) : null;
   }
 
   navBack(): void {

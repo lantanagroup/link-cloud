@@ -3,11 +3,13 @@ import { ApiMock } from '../support/api-mock';
 import { FacilityViewPage } from '../support/pages/facility-view.page';
 import { facilitySearch, testFacilities } from '../fixtures/facilities';
 import { pagedReportSchedules, reportSchedules } from '../fixtures/report-summaries';
+import { failedReportEntry, pagedReportEntries } from '../fixtures/report-entries';
 import { locationMappings, pagedLocationMappings, pagedOperations } from '../fixtures/facility-detail';
 import { measureDefinitions } from '../fixtures/measure-defs';
 import { IPagedReportSchedule, IReportSchedule } from '../../src/app/interfaces/report/report-schedule.interface';
 
 const RESTORE_BLOCKED = 'Reports deleted mid flight cannot be restored.';
+const RESTORE_NO_STATUS = 'This report has no report status, so it cannot be restored.';
 const RERUN_BLOCKED_SCRUBBED = 'This report cannot be rerun: its clinical data has been removed.';
 const RERUN_BLOCKED_PENDING = 'This report cannot be rerun: its clinical data is pending deletion.';
 const RERUN_BLOCKED_FACILITY_DELETED = 'This report cannot be rerun: its facility has been deleted.';
@@ -80,9 +82,16 @@ test('lists the facility report schedules and links each id to its report', asyn
   );
   await expect(submitted).toContainText(schedules[0].frequency);
   await expect(submitted).toContainText(String(schedules[0].censusCount));
-  // Rerun is offered only for reports that already reached Submitted.
+  // Rerun is offered only for a report that has finished. The second one is Pending, still inside its
+  // reporting period: it says so, and can only be cleaned up.
+  await expect(submitted.getByTestId('report-status')).toHaveText('Completed');
   await expect(submitted.getByRole('button', { name: /Rerun/ })).toBeVisible();
-  await expect(view.reportRow(schedules[1].id).getByRole('button', { name: /Rerun/ })).toHaveCount(0);
+  const pending = view.reportRow(schedules[1].id);
+  await expect(pending.getByTestId('report-status')).toHaveText('Pending');
+  await expect(pending.getByTestId('reporting-period-open')).toHaveText('Reporting period open');
+  await expect(pending.getByRole('button', { name: /Rerun/ })).toHaveCount(0);
+  await expect(pending.getByRole('button', { name: 'Abort' })).toHaveCount(0);
+  await expect(pending.getByRole('button', { name: 'Clean up this report' })).toBeVisible();
 });
 
 test('filtering by status refetches the schedules with that status', async ({ page, api }) => {
@@ -90,37 +99,49 @@ test('filtering by status refetches the schedules with that status', async ({ pa
 
   const view = new FacilityViewPage(page);
   await view.goto(facilityId);
-  expect(lastSummariesQuery(api).getAll('status')).toEqual([]);
+  expect(lastSummariesQuery(api).getAll('reportStatus')).toEqual([]);
 
   await view.statusFilter.click();
-  await page.getByRole('option', { name: 'Submitted', exact: true }).click();
+  await page.getByRole('option', { name: 'Completed', exact: true }).click();
   await page.keyboard.press('Escape'); // close the multi-select overlay
 
   await expect.poll(() => api.callsTo('GET', SUMMARIES).length).toBe(2);
-  expect(lastSummariesQuery(api).getAll('status')).toEqual(['Submitted']);
+  expect(lastSummariesQuery(api).getAll('reportStatus')).toEqual(['Completed']);
+  // The older status filter is no longer sent.
+  expect(lastSummariesQuery(api).getAll('status')).toEqual([]);
 });
 
-test('restore is enabled only for deleted reports that had not started or had finished', async ({ page, api }) => {
+// A report that is cleaned up keeps the status it had reached, and can come back. An aborted report is
+// Canceled, and cannot; one aborted before Canceled was stored is still Pending with its end-of-period job run.
+test('restore is enabled for every deleted report except one deleted mid flight', async ({ page, api }) => {
+  const deleted = (id: string, reportStatus: string | null, endOfReportPeriodJobHasRun = true): IReportSchedule =>
+    ({ ...reportSchedules[0], id, facilityId, reportStatus, endOfReportPeriodJobHasRun, isDeleted: true });
   const rows: IReportSchedule[] = [
-    { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000021', facilityId, status: 'Scheduled', isDeleted: true },
-    { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000022', facilityId, status: 'Submitted', isDeleted: true },
-    { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000023', facilityId, status: 'New', isDeleted: true },
-    { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000024', facilityId, status: 'EndOfPeriod', isDeleted: true },
-    { ...reportSchedules[0], id: 'aaaaaaaa-0000-0000-0000-000000000025', facilityId, status: 'CompletedNotSubmitted', isDeleted: true },
+    deleted('aaaaaaaa-0000-0000-0000-000000000021', 'Pending', false),
+    deleted('aaaaaaaa-0000-0000-0000-000000000022', 'Completed'),
+    // LEGLINK-2214: a report that finished without submission was never mid flight.
+    deleted('aaaaaaaa-0000-0000-0000-000000000023', 'CompletedNotSubmitted'),
+    deleted('aaaaaaaa-0000-0000-0000-000000000024', 'Failure'),
+    deleted('aaaaaaaa-0000-0000-0000-000000000025', 'Canceled'),
+    deleted('aaaaaaaa-0000-0000-0000-000000000026', null),
+    deleted('aaaaaaaa-0000-0000-0000-000000000027', 'Pending', true),
   ];
+  const aborted = rows[4];
   mockFacilityView(api, pagedReportSchedules(rows));
 
   const view = new FacilityViewPage(page);
   await view.goto(facilityId);
   await view.showDeletedCheckbox.check();
 
-  await expect(view.reportRow(rows[0].id).getByRole('button', { name: 'Restore this report' })).toBeEnabled();
-  await expect(view.reportRow(rows[1].id).getByRole('button', { name: 'Restore this report' })).toBeEnabled();
-  for (const row of rows.slice(2)) {
-    await expect(view.reportRow(row.id).getByRole('button', { name: RESTORE_BLOCKED })).toBeDisabled();
+  for (const row of rows.slice(0, 4)) {
+    await expect(view.reportRow(row.id).getByRole('button', { name: 'Restore this report' }), String(row.reportStatus)).toBeEnabled();
   }
+  await expect(view.reportRow(aborted.id).getByTestId('report-status')).toHaveText('Canceled');
+  await expect(view.reportRow(aborted.id).getByRole('button', { name: RESTORE_BLOCKED })).toBeDisabled();
+  await expect(view.reportRow(rows[6].id).getByRole('button', { name: RESTORE_BLOCKED })).toBeDisabled();
+  await expect(view.reportRow(rows[5].id).getByRole('button', { name: RESTORE_NO_STATUS })).toBeDisabled();
 
-  const blockedWrapper = view.reportRow(rows[2].id).getByRole('button', { name: RESTORE_BLOCKED }).locator('xpath=..');
+  const blockedWrapper = view.reportRow(aborted.id).getByRole('button', { name: RESTORE_BLOCKED }).locator('xpath=..');
   await expect(blockedWrapper).toHaveAttribute('tabindex', '0');
   await expect(blockedWrapper).toHaveAttribute('aria-label', RESTORE_BLOCKED);
   await blockedWrapper.hover();
@@ -261,8 +282,8 @@ test('a report whose clinical data is going or gone says so and cannot be rerun'
   const pendingRow = view.reportRow(rows[1].id);
   const untouchedRow = view.reportRow(rows[2].id);
 
-  // The schedule status is still there, with the retention badge beside it.
-  await expect(scrubbedRow).toContainText('Submitted');
+  // The report status is still there, with the retention badge beside it.
+  await expect(scrubbedRow.getByTestId('report-status')).toHaveText('Completed');
   await expect(scrubbedRow.getByTestId('retention-status')).toHaveText('Clinical data removed');
   await expect(pendingRow.getByTestId('retention-status')).toHaveText('Clinical data pending deletion');
   await expect(untouchedRow.getByTestId('retention-status')).toHaveCount(0);
@@ -303,4 +324,31 @@ test('Refresh picks up that the facility was deleted since the page opened', asy
 
   await expect(row.getByRole('button', { name: RERUN_BLOCKED_FACILITY_DELETED })).toBeDisabled();
   await expect(row.getByTestId('rerun-control')).toHaveAttribute('aria-label', RERUN_BLOCKED_FACILITY_DELETED);
+});
+
+// LEGLINK-1236: the facility's own report list carries the same indicator as the reports dashboard.
+test('a report with failed patients shows the critical reporting issues indicator, which opens their errors', async ({ page, api }) => {
+  mockFacilityView(api, pagedReportSchedules([
+    { ...schedules[0], failedPatientCount: 0 },
+    { ...schedules[1], failedPatientCount: 1 },
+  ]));
+  api.mock('GET /api/entries/search', pagedReportEntries([failedReportEntry('patient-1', 'Validation failed: bundle too large')]));
+
+  const view = new FacilityViewPage(page);
+  await view.goto(facilityId);
+
+  await expect(view.criticalReportingIssues(view.reportRow(schedules[0].id))).toHaveCount(0);
+  const indicator = view.criticalReportingIssues(view.reportRow(schedules[1].id));
+  await expect(indicator).toHaveText('1 failed patient');
+
+  await indicator.click();
+
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByTestId('failed-patient')).toHaveCount(1);
+  await expect(dialog.getByTestId('failed-patient-error')).toHaveText('Validation failed: bundle too large');
+  const asked = new URL(api.callsTo('GET', '/api/entries/search')[0].url).searchParams;
+  expect(asked.get('reportScheduleId')).toBe(schedules[1].id);
+  expect(asked.getAll('patientReportingStatuses')).toEqual(['Failed']);
+  await expect(dialog.getByTestId('view-failed-patients-in-report')).toHaveAttribute(
+    'href', `/tenant/facility/${facilityId}/report/${schedules[1].id}?reportingStatus=Failed`);
 });

@@ -1,4 +1,5 @@
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Normalization;
@@ -86,19 +87,25 @@ public static class FacilityViewRules
             : null;
     }
 
-    public static ScheduleStatus[] ParseStatuses(IEnumerable<string>? values)
+    /// <summary>
+    /// The report statuses chosen in the Status filter. A value that is not a report status is dropped, so an
+    /// older link that names a schedule status (New, Scheduled, EndOfPeriod, Submitted) filters by nothing.
+    /// </summary>
+    public static ReportStatus[] ParseStatuses(IEnumerable<string>? values)
     {
         if (values is null)
             return [];
 
-        var parsed = new List<ScheduleStatus>();
+        var parsed = new List<ReportStatus>();
         foreach (var value in values)
         {
             foreach (var part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 var text = Clean(part);
+                // Matched by name: Enum.TryParse alone would also take a number.
                 if (text is not null
-                    && Enum.TryParse<ScheduleStatus>(text, ignoreCase: true, out var status)
+                    && Enum.GetNames<ReportStatus>().Contains(text, StringComparer.OrdinalIgnoreCase)
+                    && Enum.TryParse<ReportStatus>(text, ignoreCase: true, out var status)
                     && !parsed.Contains(status))
                 {
                     parsed.Add(status);
@@ -170,14 +177,25 @@ public static class FacilityViewRules
         return string.Equals(currentDirection, "asc", StringComparison.OrdinalIgnoreCase) ? "desc" : "asc";
     }
 
-    public static string StatusLabel(ScheduleStatus status) => status switch
+    /// <summary>
+    /// The Status filter's choices: every report status. Canceled is an aborted report, which is always
+    /// deleted, so it finds reports only with deleted reports shown.
+    /// </summary>
+    public static readonly ReportStatus[] StatusOptions = Enum.GetValues<ReportStatus>();
+
+    /// <summary>Shown for a report that has no report status: one created before the status existed and not yet backfilled.</summary>
+    public const string NoStatusLabel = "Not recorded";
+
+    /// <summary>The report status as text. The same wording as the Admin UI.</summary>
+    public static string StatusLabel(ReportStatus? status) => status switch
     {
-        ScheduleStatus.EndOfPeriod => "End of Period",
-        ScheduleStatus.CompletedNotSubmitted => "Completed (Submission Skipped)",
-        _ => status.ToString()
+        null => NoStatusLabel,
+        ReportStatus.CompletedNotSubmitted => "Completed (Submission Skipped)",
+        _ => status.Value.ToString()
     };
 
-    public static string StatusBadge(ScheduleStatus status) => StatusPills.ForSchedule(status);
+    public static string StatusBadge(ReportStatus? status, bool endOfReportPeriodJobHasRun) =>
+        StatusPills.ForReport(status, endOfReportPeriodJobHasRun);
 
     /// <summary>
     /// Why a rerun is refused for a report whose facility is soft-deleted. Soft-deleting a facility deletes
@@ -185,31 +203,38 @@ public static class FacilityViewRules
     /// </summary>
     public const string FacilityDeletedRerunBlocked = "This report cannot be rerun: its facility has been deleted.";
 
-    /// <summary>
-    /// A submitted report can be resubmitted. A test facility cannot:
-    /// those reports change only inside a scenario run.
-    /// </summary>
-    public static bool CanResubmit(ScheduleStatus status, bool deleted, bool isTest = false) =>
-        !isTest && !deleted && status is ScheduleStatus.Submitted or ScheduleStatus.CompletedNotSubmitted;
-
-    public static bool CanAbort(ScheduleStatus status, bool deleted) =>
-        !deleted && status is ScheduleStatus.New or ScheduleStatus.EndOfPeriod;
-
-    public static bool CanCleanUp(ScheduleStatus status, bool deleted) =>
-        !deleted && status is ScheduleStatus.Submitted or ScheduleStatus.CompletedNotSubmitted or ScheduleStatus.Scheduled;
+    // What can be done with a report is decided from its report status, EndOfReportPeriodJobHasRun and
+    // whether it is deleted, never from the older schedule status. The rules themselves live in
+    // ReportStatusRules, shared with the Report service and the Admin BFF, so this page cannot grow its own.
 
     /// <summary>
-    /// A deleted report can be restored only if it had not started or had finished submission.
-    /// The status list lives in <see cref="ScheduleStatusExtensions.CanRestore"/>.
+    /// A finished report can be rerun: Completed, Completed (Submission Skipped) or Failure. A test facility
+    /// cannot: those reports change only inside a scenario run.
     /// </summary>
-    public static bool CanRestore(ScheduleStatus status, bool deleted) => deleted && status.CanRestore();
+    public static bool CanResubmit(ReportStatus? status, bool deleted, bool isTest = false) =>
+        !isTest && ReportStatusRules.CanRerun(status, deleted);
 
-    /// <summary>Why Restore is disabled on a deleted report that cannot come back.</summary>
-    public const string RestoreBlockedReason = ScheduleStatusExtensions.RestoreBlockedDetail;
+    /// <summary>Only a report that is in progress can be aborted.</summary>
+    public static bool CanAbort(ReportStatus? status, bool endOfReportPeriodJobHasRun, bool deleted) =>
+        ReportStatusRules.CanAbort(status, endOfReportPeriodJobHasRun, deleted);
 
-    /// <summary>The restore line on the delete and abort confirmations.</summary>
-    public static string RestoreNote(ScheduleStatus status) =>
-        status.CanRestore() ? "The report is soft-deleted and can be restored later." : "The report is soft-deleted. " + RestoreBlockedReason;
+    /// <summary>A finished report, or one still waiting for its reporting period to end, can be cleaned up.</summary>
+    public static bool CanCleanUp(ReportStatus? status, bool endOfReportPeriodJobHasRun, bool deleted) =>
+        ReportStatusRules.CanCleanUp(status, endOfReportPeriodJobHasRun, deleted);
+
+    /// <summary>A deleted report can be restored unless it was aborted, or has no report status.</summary>
+    public static bool CanRestore(ReportStatus? status, bool endOfReportPeriodJobHasRun, bool deleted) =>
+        ReportStatusRules.CanRestore(status, endOfReportPeriodJobHasRun, deleted);
+
+    /// <summary>Why Restore is disabled on a deleted report that cannot come back. Null when it can.</summary>
+    public static string? RestoreBlockedReason(ReportStatus? status, bool endOfReportPeriodJobHasRun) =>
+        ReportStatusRules.RestoreBlockedReason(status, endOfReportPeriodJobHasRun);
+
+    /// <summary>The restore line on the delete confirmation. A report that can be cleaned up can always be restored.</summary>
+    public const string CleanUpRestoreNote = "The report is soft-deleted and can be restored later.";
+
+    /// <summary>The restore line on the abort confirmation. An aborted report cannot be restored.</summary>
+    public const string AbortRestoreNote = "The report is soft-deleted. " + ReportStatusRules.RestoreBlockedDetail;
 
     public static IReadOnlyList<EnrolledCadence> Enrolled(TenantScheduledReportConfig? schedule)
     {

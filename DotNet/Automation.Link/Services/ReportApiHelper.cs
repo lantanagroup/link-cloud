@@ -34,6 +34,12 @@ public class ReportApiHelper
     private readonly AutomationConfig _automationConfig;
     private readonly KafkaConnection _kafkaConnection;
 
+    /// <summary>How long a download waits for the report's lifecycle status to allow it. See <see cref="WaitUntilDownloadableAsync"/>.</summary>
+    public TimeSpan DownloadReadyTimeout { get; init; } = TimeSpan.FromSeconds(90);
+
+    /// <summary>How often the report's lifecycle status is read while a download waits for it.</summary>
+    public TimeSpan DownloadReadyPollInterval { get; init; } = TimeSpan.FromSeconds(2);
+
     public ReportApiHelper(
         IReportServiceClient reportClient,
         IFacilityServiceClient facilityClient,
@@ -733,6 +739,56 @@ public class ReportApiHelper
     /// one entry at a time. Dispose it before downloading another package so
     /// the two censuses are not in memory together.
     /// </summary>
+    /// <summary>
+    /// Waits until the Submission service will allow the report's download.
+    /// </summary>
+    /// <remarks>
+    /// Submission decides by the report's lifecycle status and its completed date
+    /// (<see cref="ReportStatusRules.CanDownload"/>). The Report service recalculates that status with a job
+    /// every 30 seconds, so it can trail the older status the callers of the download wait on, and a download
+    /// asked for in that gap is refused with 409. The wait is bounded: when it runs out, or the schedule
+    /// cannot be read, the download is attempted anyway and its own answer says what is wrong.
+    /// </remarks>
+    private async Task WaitUntilDownloadableAsync(string reportId, CancellationToken cancellationToken)
+    {
+        var start = DateTime.UtcNow;
+        var waited = false;
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var response = await _reportClient.GetScheduleAsync(reportId, cancellationToken);
+            if (!response.IsSuccessStatusCode || response.Body == null)
+                return;
+
+            if (ReportStatusRules.CanDownload(response.Body.ReportStatus, response.Body.CompletedDate))
+            {
+                if (waited)
+                    _output.WriteLine($"Report {reportId} can be downloaded (after {(DateTime.UtcNow - start).TotalSeconds:F0}s).");
+                return;
+            }
+
+            if (DateTime.UtcNow - start >= DownloadReadyTimeout)
+            {
+                _output.WriteLine(
+                    $"Report {reportId} still has report status {response.Body.ReportStatus?.ToString() ?? "not recorded"} " +
+                    $"after {DownloadReadyTimeout.TotalSeconds:F0}s; attempting the download anyway.");
+                return;
+            }
+
+            if (!waited)
+            {
+                _output.WriteLine(
+                    $"Waiting for report {reportId} to reach a downloadable report status " +
+                    $"(now {response.Body.ReportStatus?.ToString() ?? "not recorded"})...");
+                waited = true;
+            }
+
+            await Task.Delay(DownloadReadyPollInterval, cancellationToken);
+        }
+    }
+
     public async Task<ReportPackage> DownloadReportAsync(
         string facilityId,
         string reportId,
@@ -740,6 +796,8 @@ public class ReportApiHelper
         bool external = true,
         CancellationToken cancellationToken = default)
     {
+        await WaitUntilDownloadableAsync(reportId, cancellationToken);
+
         _output.WriteLine($"Downloading report {reportId}...");
 
         var tempPath = ReportPackage.CreateTempPath();

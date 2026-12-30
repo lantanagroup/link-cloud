@@ -212,7 +212,7 @@ test('walkthrough: tenant list → facility → filters → tabs → configurati
 
   await stage('filter the report schedules by status, then clear', async () => {
     await view.statusFilter.click();
-    await page.getByRole('option', { name: 'Submitted', exact: true }).click();
+    await page.getByRole('option', { name: 'Completed', exact: true }).click();
     await page.keyboard.press('Escape');
     await expect(view.clearFiltersButton).toBeVisible();
 

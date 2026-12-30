@@ -1,6 +1,6 @@
 using LantanaGroup.Link.LinkAdmin.BFF.Application.Clients;
 using LantanaGroup.Link.LinkAdmin.BFF.Infrastructure.Extensions;
-using LantanaGroup.Link.Shared.Application.Enums;
+using ReportStatusRules = LantanaGroup.Link.Shared.Application.Extensions.ReportStatusRules;
 using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using System.Net;
@@ -47,13 +47,11 @@ public static class AbortReport
             return Results.Problem(statusCode: (int)getResponse.StatusCode);
         }
 
-        string? statusStr = null;
+        ReportScheduleLifecycle lifecycle;
         try
         {
             var body = await getResponse.Content.ReadAsStringAsync(context.RequestAborted);
-            var schedule = JsonSerializer.Deserialize<JsonElement>(body);
-            if (schedule.TryGetProperty("status", out var statusEl) || schedule.TryGetProperty("Status", out statusEl))
-                statusStr = statusEl.GetString();
+            lifecycle = ReportScheduleLifecycle.Read(JsonSerializer.Deserialize<JsonElement>(body));
         }
         catch (Exception ex)
         {
@@ -61,10 +59,12 @@ public static class AbortReport
             return Results.Problem(statusCode: StatusCodes.Status500InternalServerError);
         }
 
-        if (!IsInProgress(statusStr))
+        // In progress is report status Pending with the end-of-period job already run. The schedule was read
+        // without deleted ones, so it is not deleted.
+        if (!ReportStatusRules.CanAbort(lifecycle.ReportStatus, lifecycle.EndOfReportPeriodJobHasRun, isDeleted: false))
         {
             return Results.Problem(
-                $"Report schedule '{reportScheduleId}' is not in progress (status: {statusStr ?? "unknown"}). Use soft delete for completed or scheduled reports.",
+                $"Report schedule '{reportScheduleId}' is not in progress (report status: {lifecycle.StatusText}). Use soft delete for a finished report or one still waiting for its reporting period to end.",
                 statusCode: StatusCodes.Status409Conflict);
         }
 
@@ -166,10 +166,6 @@ public static class AbortReport
         logger.LogInformation("Aborted in-progress report {ReportScheduleId} and stopped its acquisition work.", reportScheduleId.SanitizeForLog());
         return Results.NoContent();
     }
-
-    private static bool IsInProgress(string? status) =>
-        string.Equals(status, nameof(ScheduleStatus.New), StringComparison.OrdinalIgnoreCase) ||
-        string.Equals(status, nameof(ScheduleStatus.EndOfPeriod), StringComparison.OrdinalIgnoreCase);
 
     private static async Task<string?> ReadDetailAsync(HttpResponseMessage response)
     {

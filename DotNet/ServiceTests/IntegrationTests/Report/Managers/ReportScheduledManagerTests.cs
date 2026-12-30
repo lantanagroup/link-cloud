@@ -9,6 +9,10 @@ using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
+using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
+using ReportingStatus = LantanaGroup.Link.Report.Domain.Enums.ReportingStatus;
 using Task = System.Threading.Tasks.Task;
 
 namespace IntegrationTests.Report.Managers;
@@ -18,9 +22,11 @@ namespace IntegrationTests.Report.Managers;
 public class ReportScheduledManagerTests
 {
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ReportIntegrationTestFixture _fixture;
 
     public ReportScheduledManagerTests(ReportIntegrationTestFixture fixture)
     {
+        _fixture = fixture;
         _scopeFactory = fixture.ScopeFactory;
     }
 
@@ -106,7 +112,7 @@ public class ReportScheduledManagerTests
     [InlineData(ScheduleStatus.New, null)]
     [InlineData(ScheduleStatus.EndOfPeriod, false)]
     [InlineData(ScheduleStatus.EndOfPeriod, null)]
-    public async Task UpdateReportsDeletedStatusForFacility_WithInProgressReport_WhenDeleted_SetsDeletionDates(
+    public async Task UpdateReportsDeletedStatusForFacility_WithInProgressReport_WhenTornDown_SetsDeletionDatesAndStoresCanceled(
         ScheduleStatus status, bool? isDeleted)
     {
         using var scope = _scopeFactory.CreateScope();
@@ -119,13 +125,16 @@ public class ReportScheduledManagerTests
 
         await SeedAsync(context, report);
 
+        // allowInProgress: the caller has stopped the pipeline and asks for running reports to go too.
         var before = DateTimeOffset.UtcNow;
-        await sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true);
+        await sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true, allowInProgress: true);
         var after = DateTimeOffset.UtcNow;
 
         context.ChangeTracker.Clear();
         var updated = await context.ReportSchedule.FindAsync(report.Id);
         Assert.True(updated!.IsDeleted);
+        // Deleting a report in progress is an abort, and the report records it.
+        Assert.Equal(LifecycleReportStatus.Canceled, updated.ReportStatus);
         Assert.Equal(status, updated.Status);
         Assert.Null(updated.CompletedDate);
         Assert.NotNull(updated.SoftDeletedDate);
@@ -184,7 +193,8 @@ public class ReportScheduledManagerTests
         report.CompletedDate = completedDate;
         await SeedAsync(context, report);
 
-        await sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true);
+        // A report in progress goes only with a teardown, which records it as aborted. It then stays deleted.
+        await sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true, allowInProgress: staysDeleted);
         context.ChangeTracker.Clear();
         var deletedReport = await context.ReportSchedule.FindAsync(report.Id);
         var deletionDate = deletedReport!.SoftDeletedDate;
@@ -241,7 +251,12 @@ public class ReportScheduledManagerTests
         var deleteContext = deleteScope.ServiceProvider.GetRequiredService<ReportDbContext>();
         var deletingManager = deleteScope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
         var report = CreateReport(Guid.NewGuid().ToString(), ScheduleStatus.EndOfPeriod);
+        var submits = terminalStatus == ScheduleStatus.Submitted;
+        report.EnableSubmission = submits;
         await SeedAsync(deleteContext, report);
+        // Its one patient has finished, but the report status has not been recalculated yet: it still reads Pending.
+        await SeedPatientsAsync(deleteContext, report,
+            submits ? PatientReportingStatus.Submitted : PatientReportingStatus.NotSubmitted);
         await deleteContext.ReportSchedule.FindAsync(report.Id);
 
         DateTimeOffset? completedDate;
@@ -260,6 +275,8 @@ public class ReportScheduledManagerTests
         var verificationContext = verificationScope.ServiceProvider.GetRequiredService<ReportDbContext>();
         var updated = await verificationContext.ReportSchedule.FindAsync(report.Id);
         Assert.True(updated!.IsDeleted);
+        // The delete brought the report status up to date before deciding, so it was not refused as in progress.
+        Assert.Equal(submits ? LifecycleReportStatus.Completed : LifecycleReportStatus.CompletedNotSubmitted, updated.ReportStatus);
         Assert.Equal(terminalStatus, updated.Status);
         Assert.NotNull(completedDate);
         Assert.Equal(completedDate, updated.CompletedDate);
@@ -269,6 +286,8 @@ public class ReportScheduledManagerTests
     [Theory]
     [InlineData(ScheduleStatus.New)]
     [InlineData(ScheduleStatus.EndOfPeriod)]
+    [InlineData(ScheduleStatus.Scheduled)]
+    [InlineData(ScheduleStatus.Submitted)]
     public async Task UpdateReportsDeletedStatusForFacility_WhenDeleted_LeavesOtherFacilitiesUntouched(ScheduleStatus status)
     {
         using var scope = _scopeFactory.CreateScope();
@@ -280,18 +299,19 @@ public class ReportScheduledManagerTests
         var other = CreateReport(Guid.NewGuid().ToString(), status);
         await SeedAsync(context, target, other);
 
-        await sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true);
+        await sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true, allowInProgress: true);
 
         context.ChangeTracker.Clear();
         Assert.True((await context.ReportSchedule.FindAsync(target.Id))!.IsDeleted);
         var unchanged = await context.ReportSchedule.FindAsync(other.Id);
         Assert.False(unchanged!.IsDeleted);
+        Assert.Equal(other.ReportStatus, unchanged.ReportStatus);
         Assert.Null(unchanged.SoftDeletedDate);
         Assert.Null(unchanged.ModifyDate);
     }
 
     [Fact]
-    public async Task UpdateReportsDeletedStatusForFacility_WithMixedStatuses_WhenDeleted_HandlesEachStatusCorrectly()
+    public async Task UpdateReportsDeletedStatusForFacility_WithMixedStatuses_WhenTornDown_HandlesEachStatusCorrectly()
     {
         using var scope = _scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
@@ -301,18 +321,336 @@ public class ReportScheduledManagerTests
         var scheduledReport = CreateReport(facilityId, ScheduleStatus.Scheduled);
         var endOfPeriodReport = CreateReport(facilityId, ScheduleStatus.EndOfPeriod, isDeleted: false);
         var newReport = CreateReport(facilityId, ScheduleStatus.New, isDeleted: false);
+        var submittedReport = CreateReport(facilityId, ScheduleStatus.Submitted);
 
-        await SeedAsync(context, scheduledReport, endOfPeriodReport, newReport);
+        await SeedAsync(context, scheduledReport, endOfPeriodReport, newReport, submittedReport);
 
-        await sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true);
+        await sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true, allowInProgress: true);
 
+        context.ChangeTracker.Clear();
         var updatedScheduled = await context.ReportSchedule.FindAsync(scheduledReport.Id);
         var updatedEndOfPeriod = await context.ReportSchedule.FindAsync(endOfPeriodReport.Id);
         var updatedNew = await context.ReportSchedule.FindAsync(newReport.Id);
+        var updatedSubmitted = await context.ReportSchedule.FindAsync(submittedReport.Id);
 
         Assert.True(updatedScheduled!.IsDeleted);
         Assert.True(updatedEndOfPeriod!.IsDeleted);
         Assert.True(updatedNew!.IsDeleted);
+        Assert.True(updatedSubmitted!.IsDeleted);
+        // Only the reports that were in progress are recorded as aborted. The others keep their status.
+        Assert.Equal(LifecycleReportStatus.Pending, updatedScheduled.ReportStatus);
+        Assert.Equal(LifecycleReportStatus.Canceled, updatedEndOfPeriod.ReportStatus);
+        Assert.Equal(LifecycleReportStatus.Canceled, updatedNew.ReportStatus);
+        Assert.Equal(LifecycleReportStatus.Completed, updatedSubmitted.ReportStatus);
+    }
+
+    /// <summary>
+    /// LEGLINK-1236: deleting a facility is a soft delete, like cleaning up a report, and a report in progress
+    /// is never cleaned up. While one is in progress the whole delete is refused and nothing is changed: not the
+    /// running report, and not the facility's other reports either. Canceled is not written.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UpdateReportsDeletedStatusForFacility_WithAReportInProgress_IsRefusedAndChangesNothing(bool withPatientInFlight)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        var running = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        var periodOpen = CreateReport(facilityId, ScheduleStatus.Scheduled);
+        var finished = CreateReport(facilityId, ScheduleStatus.Submitted);
+        await SeedAsync(context, running, periodOpen, finished);
+        if (withPatientInFlight)
+        {
+            // Otherwise it has no patients yet: a report that was only just generated.
+            await SeedPatientsAsync(context, running, PatientReportingStatus.Validation);
+        }
+
+        var ex = await Assert.ThrowsAsync<FacilityReportsDeleteRefusedException>(() =>
+            sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true));
+
+        Assert.Contains("1 report(s) are currently in progress", ex.Message);
+        context.ChangeTracker.Clear();
+        foreach (var report in new[] { running, periodOpen, finished })
+        {
+            var stored = await context.ReportSchedule.FindAsync(report.Id);
+            Assert.NotEqual(true, stored!.IsDeleted);
+            Assert.Equal(report.ReportStatus, stored.ReportStatus);
+            Assert.Null(stored.SoftDeletedDate);
+            Assert.Null(stored.ModifyDate);
+        }
+    }
+
+    /// <summary>
+    /// A report can start after the check, while the delete is under way. The delete is still refused, and it
+    /// still changes nothing: the reports it had already marked are not deleted, and the end-of-period job it
+    /// had removed is put back, so the report it belongs to still reaches the end of its period.
+    /// </summary>
+    [Fact]
+    public async Task UpdateReportsDeletedStatusForFacility_AReportStartsDuringTheDelete_IsRefusedAndUndoesWhatItDid()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        var periodOpen = CreateReport(facilityId, ScheduleStatus.Scheduled);
+        periodOpen.ReportEndDate = DateTimeOffset.UtcNow.AddDays(3);
+        var finished = CreateReport(facilityId, ScheduleStatus.Submitted);
+        await SeedAsync(context, periodOpen, finished);
+
+        // Removing the end-of-period job happens after the check and before the reports are marked, so a
+        // report added here is one that started during the delete. Matched on this report's id only, because
+        // the mock is shared with the other tests.
+        var lateRunner = CreateReport(facilityId, ScheduleStatus.New);
+        _fixture.QuartzJobHelperMock
+            .Setup(q => q.DeleteJob(periodOpen.Id.ToString(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                using var otherScope = _scopeFactory.CreateScope();
+                await SeedAsync(otherScope.ServiceProvider.GetRequiredService<ReportDbContext>(), lateRunner);
+            });
+
+        var ex = await Assert.ThrowsAsync<FacilityReportsDeleteRefusedException>(() =>
+            sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true));
+
+        Assert.Contains("currently in progress", ex.Message);
+        context.ChangeTracker.Clear();
+        foreach (var report in new[] { periodOpen, finished, lateRunner })
+        {
+            var stored = await context.ReportSchedule.FindAsync(report.Id);
+            Assert.NotEqual(true, stored!.IsDeleted);
+            Assert.Equal(report.ReportStatus, stored.ReportStatus);
+            Assert.Null(stored.SoftDeletedDate);
+        }
+
+        _fixture.QuartzJobHelperMock.Verify(q => q.ScheduleJob<LantanaGroup.Link.Report.Jobs.EndOfReportPeriodJob>(
+            It.IsAny<IDictionary<string, object>>(),
+            periodOpen.ReportEndDate,
+            periodOpen.Id.ToString(),
+            It.IsAny<string>(),
+            It.IsAny<string?>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// A report can be past its end date with its end-of-period job still waiting, after a missed run or a
+    /// retry. When the delete fails that job is put back too, at its own date, so the scheduler runs it at
+    /// once. Left out, the report would wait for an end of period that never comes.
+    /// </summary>
+    [Fact]
+    public async Task UpdateReportsDeletedStatusForFacility_TheDeleteFails_PutsBackAnOverdueJobToo()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        var overdue = CreateReport(facilityId, ScheduleStatus.Scheduled);
+        overdue.ReportEndDate = DateTimeOffset.UtcNow.AddHours(-1);
+        await SeedAsync(context, overdue);
+
+        // A report that starts while the delete is under way makes the delete fail after the job is removed.
+        var lateRunner = CreateReport(facilityId, ScheduleStatus.New);
+        _fixture.QuartzJobHelperMock
+            .Setup(q => q.DeleteJob(overdue.Id.ToString(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                using var otherScope = _scopeFactory.CreateScope();
+                await SeedAsync(otherScope.ServiceProvider.GetRequiredService<ReportDbContext>(), lateRunner);
+            });
+
+        await Assert.ThrowsAsync<FacilityReportsDeleteRefusedException>(() =>
+            sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true));
+
+        _fixture.QuartzJobHelperMock.Verify(q => q.ScheduleJob<LantanaGroup.Link.Report.Jobs.EndOfReportPeriodJob>(
+            It.IsAny<IDictionary<string, object>>(),
+            overdue.ReportEndDate,
+            overdue.Id.ToString(),
+            It.IsAny<string>(),
+            It.IsAny<string?>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// An overdue job can run between the delete reading the report and removing its job. It is then not
+    /// put back: a second run would repeat what the job sends.
+    /// </summary>
+    [Fact]
+    public async Task UpdateReportsDeletedStatusForFacility_TheDeleteFails_DoesNotPutBackAJobThatHasRun()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        var overdue = CreateReport(facilityId, ScheduleStatus.Scheduled);
+        overdue.ReportEndDate = DateTimeOffset.UtcNow.AddHours(-1);
+        await SeedAsync(context, overdue);
+
+        // The job runs just before it is removed. The report is then in progress, so the delete is refused.
+        _fixture.QuartzJobHelperMock
+            .Setup(q => q.DeleteJob(overdue.Id.ToString(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                using var otherScope = _scopeFactory.CreateScope();
+                await otherScope.ServiceProvider.GetRequiredService<ReportDbContext>().ReportSchedule
+                    .Where(r => r.Id == overdue.Id)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.EndOfReportPeriodJobHasRun, true));
+            });
+
+        await Assert.ThrowsAsync<FacilityReportsDeleteRefusedException>(() =>
+            sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true));
+
+        _fixture.QuartzJobHelperMock.Verify(q => q.ScheduleJob<LantanaGroup.Link.Report.Jobs.EndOfReportPeriodJob>(
+            It.IsAny<IDictionary<string, object>>(),
+            It.IsAny<DateTimeOffset>(),
+            overdue.Id.ToString(),
+            It.IsAny<string>(),
+            It.IsAny<string?>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
+    /// The decision is made on the report status and the end-of-period flag alone. The older schedule status
+    /// is not read, so it can say anything.
+    /// </summary>
+    [Fact]
+    public async Task UpdateReportsDeletedStatusForFacility_DecidesOnTheReportStatus_WhateverTheOlderStatusSays()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        // Older status says finished, report status says in progress: refused.
+        var runningFacility = Guid.NewGuid().ToString();
+        var running = CreateReport(runningFacility, ScheduleStatus.Submitted);
+        running.ReportStatus = LifecycleReportStatus.Pending;
+        await SeedAsync(context, running);
+        await SeedPatientsAsync(context, running, PatientReportingStatus.Validation);
+
+        await Assert.ThrowsAsync<FacilityReportsDeleteRefusedException>(() =>
+            sut.UpdateReportsDeletedStatusForFacility(runningFacility, deleted: true));
+
+        // Older status says in progress, report status says finished: deleted, and restorable.
+        var finishedFacility = Guid.NewGuid().ToString();
+        var finished = CreateReport(finishedFacility, ScheduleStatus.EndOfPeriod);
+        finished.ReportStatus = LifecycleReportStatus.Failure;
+        await SeedAsync(context, finished);
+
+        await sut.UpdateReportsDeletedStatusForFacility(finishedFacility, deleted: true);
+
+        context.ChangeTracker.Clear();
+        var deleted = await context.ReportSchedule.FindAsync(finished.Id);
+        Assert.True(deleted!.IsDeleted);
+        Assert.Equal(LifecycleReportStatus.Failure, deleted.ReportStatus);
+
+        await sut.UpdateReportsDeletedStatusForFacility(finishedFacility, deleted: false);
+
+        context.ChangeTracker.Clear();
+        Assert.False((await context.ReportSchedule.FindAsync(finished.Id))!.IsDeleted);
+    }
+
+    /// <summary>
+    /// A report with no report status cannot be cleaned up, so the facility delete is refused, saying so. This
+    /// is the state of a report from before the status existed, until it is backfilled.
+    /// </summary>
+    [Fact]
+    public async Task UpdateReportsDeletedStatusForFacility_WithAReportThatHasNoReportStatus_IsRefusedSayingSo()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        var noStatus = CreateReport(facilityId, ScheduleStatus.Submitted);
+        noStatus.ReportStatus = null;
+        var finished = CreateReport(facilityId, ScheduleStatus.Submitted);
+        await SeedAsync(context, noStatus, finished);
+
+        var ex = await Assert.ThrowsAsync<FacilityReportsDeleteRefusedException>(() =>
+            sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true));
+
+        Assert.Contains("1 report(s) have no report status", ex.Message);
+        context.ChangeTracker.Clear();
+        Assert.NotEqual(true, (await context.ReportSchedule.FindAsync(noStatus.Id))!.IsDeleted);
+        Assert.NotEqual(true, (await context.ReportSchedule.FindAsync(finished.Id))!.IsDeleted);
+    }
+
+    /// <summary>
+    /// Restoring a facility brings back the reports the restore rule allows. An aborted report stays deleted:
+    /// one stored as Canceled, and one aborted before Canceled was stored (Pending with its end-of-period job
+    /// run). A report with no report status stays deleted too.
+    /// </summary>
+    [Fact]
+    public async Task UpdateReportsDeletedStatusForFacility_WhenRestored_FollowsTheRestoreRule()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        ReportSchedule Deleted(ScheduleStatus olderStatus, LifecycleReportStatus? reportStatus, bool endOfPeriodJobHasRun)
+        {
+            var report = CreateReport(facilityId, olderStatus, isDeleted: true);
+            report.ReportStatus = reportStatus;
+            report.EndOfReportPeriodJobHasRun = endOfPeriodJobHasRun;
+            return report;
+        }
+
+        var completed = Deleted(ScheduleStatus.Submitted, LifecycleReportStatus.Completed, true);
+        var notSubmitted = Deleted(ScheduleStatus.CompletedNotSubmitted, LifecycleReportStatus.CompletedNotSubmitted, true);
+        var failure = Deleted(ScheduleStatus.EndOfPeriod, LifecycleReportStatus.Failure, true);
+        var periodOpen = Deleted(ScheduleStatus.Scheduled, LifecycleReportStatus.Pending, false);
+        var canceled = Deleted(ScheduleStatus.Submitted, LifecycleReportStatus.Canceled, true);
+        var abortedEarlier = Deleted(ScheduleStatus.Submitted, LifecycleReportStatus.Pending, true);
+        var noStatus = Deleted(ScheduleStatus.Submitted, null, true);
+        await SeedAsync(context, completed, notSubmitted, failure, periodOpen, canceled, abortedEarlier, noStatus);
+
+        await sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: false);
+
+        context.ChangeTracker.Clear();
+        async Task<bool?> IsDeleted(ReportSchedule report) => (await context.ReportSchedule.FindAsync(report.Id))!.IsDeleted;
+        Assert.False(await IsDeleted(completed));
+        Assert.False(await IsDeleted(notSubmitted));
+        Assert.False(await IsDeleted(failure));
+        Assert.False(await IsDeleted(periodOpen));
+        Assert.True(await IsDeleted(canceled));
+        Assert.True(await IsDeleted(abortedEarlier));
+        Assert.True(await IsDeleted(noStatus));
+    }
+
+    /// <summary>
+    /// The filter behind the facility delete check (<c>blocking=true</c>) runs in the database and picks only
+    /// the reports in progress, by the report status and the end-of-period flag.
+    /// </summary>
+    [Fact]
+    public async Task InProgressForFacility_ReturnsOnlyReportsInProgress()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        var running = CreateReport(facilityId, ScheduleStatus.Submitted);
+        running.ReportStatus = LifecycleReportStatus.Pending;
+        var runningDeleted = CreateReport(facilityId, ScheduleStatus.EndOfPeriod, isDeleted: true);
+        var periodOpen = CreateReport(facilityId, ScheduleStatus.Scheduled);
+        var finished = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        finished.ReportStatus = LifecycleReportStatus.Completed;
+        var noStatus = CreateReport(facilityId, ScheduleStatus.New);
+        noStatus.ReportStatus = null;
+        var otherFacility = CreateReport(Guid.NewGuid().ToString(), ScheduleStatus.EndOfPeriod);
+        await SeedAsync(context, running, runningDeleted, periodOpen, finished, noStatus, otherFacility);
+
+        var blocking = await sut.FindAsync(LantanaGroup.Link.Report.Domain.ReportScheduleFilters.InProgressForFacility(facilityId, includeDeleted: false));
+        var withDeleted = await sut.FindAsync(LantanaGroup.Link.Report.Domain.ReportScheduleFilters.InProgressForFacility(facilityId, includeDeleted: true));
+
+        Assert.Equal(running.Id, Assert.Single(blocking).Id);
+        Assert.Equal(new[] { running.Id, runningDeleted.Id }.OrderBy(id => id), withDeleted.Select(r => r.Id).OrderBy(id => id));
     }
 
     [Fact]
@@ -434,13 +772,12 @@ public class ReportScheduledManagerTests
 
 
     /// <summary>
-    /// A bypassed report completed its work, so the facility-facing status is Completed --
-    /// the same value a submitted report reads. LEGLINK-1009 defines that vocabulary as
-    /// exactly Pending, Completed and Canceled, projected over the internal state machine
-    /// rather than mirroring it, so no fourth value is added for the bypass.
+    /// LEGLINK-1236: the summary's status is the report status as stored, so a bypassed report reads
+    /// CompletedNotSubmitted. The facility-facing wording (LEGLINK-1009), where a bypassed report reads the
+    /// same as a submitted one, is applied where it is shown: the NHSN App BFF maps both to Complete.
     /// </summary>
     [Fact]
-    public async Task GetReportSummaries_WithCompletedNotSubmittedReport_ProjectsToCompleted()
+    public async Task GetReportSummaries_WithCompletedNotSubmittedReport_ReturnsCompletedNotSubmitted()
     {
         using var scope = _scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
@@ -455,11 +792,10 @@ public class ReportScheduledManagerTests
         var result = await sut.GetReportSummaries(facilityId, null, null, null, 10, 1);
 
         var summary = Assert.Single(result.Records);
-        Assert.Equal(ReportStatus.Completed, summary.Status);
-        Assert.Equal(lifecycleStatus, summary.ReportStatus);
+        Assert.Equal(lifecycleStatus, summary.Status);
         var detail = await sut.GetReportSummary(report.Id.ToString());
         Assert.NotNull(detail);
-        Assert.Equal(lifecycleStatus, detail.ReportStatus);
+        Assert.Equal(lifecycleStatus, detail.Status);
 
         var schedules = await sut.FindAsync(r => r.Id == report.Id);
         var schedule = Assert.Single(schedules).ToApiModel();
@@ -468,63 +804,122 @@ public class ReportScheduledManagerTests
     }
 
     /// <summary>
-    /// The projection's else branch falls through to Unknown, and every status declared
-    /// before this ticket was named explicitly, so CompletedNotSubmitted is the first value
-    /// that could ever reach it. Landing there would read as a bug rather than a decision.
+    /// LEGLINK-1236: the summary's status is read from the report status alone. The older schedule status is
+    /// not read, so it can say anything, and a report with no report status has no status in its summary.
     /// </summary>
     [Fact]
-    public async Task GetReportSummaries_WithCompletedNotSubmittedReport_DoesNotProjectToUnknown()
+    public async Task GetReportSummaries_ReturnsTheReportStatus_WhateverTheOlderStatusSays()
     {
         using var scope = _scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
         var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
 
         var facilityId = Guid.NewGuid().ToString();
-        await SeedAsync(context, CreateReport(facilityId, ScheduleStatus.CompletedNotSubmitted));
+        var failedThoughSubmitted = CreateReport(facilityId, ScheduleStatus.Submitted);
+        failedThoughSubmitted.ReportStatus = LifecycleReportStatus.Failure;
+        var pendingThoughBypassed = CreateReport(facilityId, ScheduleStatus.CompletedNotSubmitted);
+        pendingThoughBypassed.ReportStatus = LifecycleReportStatus.Pending;
+        var completedThoughEndOfPeriod = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        completedThoughEndOfPeriod.ReportStatus = LifecycleReportStatus.Completed;
+        var noStatus = CreateReport(facilityId, ScheduleStatus.Submitted);
+        noStatus.ReportStatus = null;
+        await SeedAsync(context, failedThoughSubmitted, pendingThoughBypassed, completedThoughEndOfPeriod, noStatus);
 
-        var result = await sut.GetReportSummaries(facilityId, null, null, null, 10, 1);
+        var records = (await sut.GetReportSummaries(facilityId, null, null, null, 10, 1)).Records;
+        // SQL Server writes the id in upper case.
+        LifecycleReportStatus? StatusOf(ReportSchedule report) =>
+            records.Single(r => Guid.Parse(r.ReportScheduleId) == report.Id).Status;
 
-        Assert.NotEqual(ReportStatus.Unknown, Assert.Single(result.Records).Status);
+        Assert.Equal(LifecycleReportStatus.Failure, StatusOf(failedThoughSubmitted));
+        Assert.Equal(LifecycleReportStatus.Pending, StatusOf(pendingThoughBypassed));
+        Assert.Equal(LifecycleReportStatus.Completed, StatusOf(completedThoughEndOfPeriod));
+        Assert.Null(StatusOf(noStatus));
     }
 
     /// <summary>
-    /// Filtering by Completed has to return bypassed reports alongside submitted ones,
-    /// otherwise a bypassed report is reachable by no status filter at all.
+    /// LEGLINK-1236: the status filter matches the report status. Each value returns its own reports, so a
+    /// bypassed report is reached through CompletedNotSubmitted and a failed one through Failure. A deleted
+    /// report is matched on the status it reached, so Canceled returns aborted reports only, and a report
+    /// with no report status matches no value.
     /// </summary>
     [Fact]
-    public async Task GetReportSummaries_FilteredByCompleted_ReturnsBothSubmittedAndBypassed()
+    public async Task GetReportSummaries_FilteredByStatus_MatchesTheReportStatus()
     {
         using var scope = _scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
         var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
 
         var facilityId = Guid.NewGuid().ToString();
-        await SeedAsync(context, CreateReport(facilityId, ScheduleStatus.Submitted));
-        await SeedAsync(context, CreateReport(facilityId, ScheduleStatus.CompletedNotSubmitted));
-        await SeedAsync(context, CreateReport(facilityId, ScheduleStatus.EndOfPeriod));
+        ReportSchedule With(LifecycleReportStatus? reportStatus, bool isDeleted = false)
+        {
+            // The older status says End Of Period for every one of them.
+            var report = CreateReport(facilityId, ScheduleStatus.EndOfPeriod, isDeleted: isDeleted);
+            report.ReportStatus = reportStatus;
+            return report;
+        }
 
-        var result = await sut.GetReportSummaries(facilityId, ReportStatus.Completed, null, null, 10, 1);
+        var pending = With(LifecycleReportStatus.Pending);
+        var completed = With(LifecycleReportStatus.Completed);
+        var completedCleanedUp = With(LifecycleReportStatus.Completed, isDeleted: true);
+        var bypassed = With(LifecycleReportStatus.CompletedNotSubmitted);
+        var failed = With(LifecycleReportStatus.Failure);
+        var aborted = With(LifecycleReportStatus.Canceled, isDeleted: true);
+        var noStatus = With(null);
+        await SeedAsync(context, pending, completed, completedCleanedUp, bypassed, failed, aborted, noStatus);
 
-        Assert.Equal(2, result.Records.Count);
+        async Task<List<Guid>> FilteredBy(LifecycleReportStatus status) =>
+            (await sut.GetReportSummaries(facilityId, status, null, null, 100, 1)).Records
+                .Select(r => Guid.Parse(r.ReportScheduleId)).Order().ToList();
+
+        Assert.Equal(new[] { pending.Id }, await FilteredBy(LifecycleReportStatus.Pending));
+        Assert.Equal(new[] { completed.Id, completedCleanedUp.Id }.Order(), await FilteredBy(LifecycleReportStatus.Completed));
+        Assert.Equal(new[] { bypassed.Id }, await FilteredBy(LifecycleReportStatus.CompletedNotSubmitted));
+        Assert.Equal(new[] { failed.Id }, await FilteredBy(LifecycleReportStatus.Failure));
+        Assert.Equal(new[] { aborted.Id }, await FilteredBy(LifecycleReportStatus.Canceled));
+        Assert.Equal(7, (await sut.GetReportSummaries(facilityId, null, null, null, 100, 1)).Metadata.TotalCount);
     }
 
     /// <summary>
-    /// Canceled is derived from IsDeleted and is evaluated first, so it still wins over a
-    /// terminal status.
+    /// LEGLINK-1236: the summary returns the report status as stored. A report cleaned up after finishing
+    /// keeps the status it reached, an aborted report reads Canceled, and IsDeleted says both are deleted.
+    /// Canceled is not given to every deleted report.
     /// </summary>
     [Fact]
-    public async Task GetReportSummaries_WithDeletedCompletedNotSubmittedReport_ProjectsToCanceled()
+    public async Task GetReportSummaries_DeletedReports_ReturnTheStoredReportStatusAndIsDeleted()
     {
         using var scope = _scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
         var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
 
         var facilityId = Guid.NewGuid().ToString();
-        await SeedAsync(context, CreateReport(facilityId, ScheduleStatus.CompletedNotSubmitted, isDeleted: true));
+        var finished = CreateReport(facilityId, ScheduleStatus.Submitted);
+        var running = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        var live = CreateReport(facilityId, ScheduleStatus.Submitted);
+        await SeedAsync(context, finished);
+        await SeedAsync(context, running);
+        await SeedAsync(context, live);
+        await SeedPatientsAsync(context, running, PatientReportingStatus.Validation);
 
-        var result = await sut.GetReportSummaries(facilityId, null, null, null, 10, 1);
+        await sut.SoftDeleteByReportTrackingIdAsync(finished.Id);
+        await sut.SoftDeleteByReportTrackingIdAsync(running.Id, allowInProgress: true);
 
-        Assert.Equal(ReportStatus.Canceled, Assert.Single(result.Records).Status);
+        var records = (await sut.GetReportSummaries(facilityId, null, null, null, 10, 1)).Records;
+        // SQL Server writes the id in upper case.
+        ReportSummaryApiModel For(ReportSchedule report) => records.Single(r => Guid.Parse(r.ReportScheduleId) == report.Id);
+        var cleanedUp = For(finished);
+        var aborted = For(running);
+        var notDeleted = For(live);
+
+        Assert.Equal(LifecycleReportStatus.Completed, cleanedUp.Status);
+        Assert.True(cleanedUp.IsDeleted);
+        Assert.Equal(LifecycleReportStatus.Canceled, aborted.Status);
+        Assert.True(aborted.IsDeleted);
+        Assert.Equal(LifecycleReportStatus.Completed, notDeleted.Status);
+        Assert.False(notDeleted.IsDeleted);
+
+        var single = await sut.GetReportSummary(running.Id.ToString());
+        Assert.Equal(LifecycleReportStatus.Canceled, single!.Status);
+        Assert.True(single.IsDeleted);
     }
 
     /// <summary>
@@ -584,6 +979,9 @@ public class ReportScheduledManagerTests
         var report = CreateReport(Guid.NewGuid().ToString(), status);
         await SeedAsync(context, report);
 
+        // One patient still in flight, so the report really is in progress.
+        await SeedPatientsAsync(context, report, PatientReportingStatus.Validation);
+
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             sut.SoftDeleteByReportTrackingIdAsync(report.Id));
 
@@ -592,10 +990,14 @@ public class ReportScheduledManagerTests
         Assert.False((await context.ReportSchedule.FindAsync(report.Id))!.IsDeleted);
     }
 
+    /// <summary>
+    /// Deleting a report that is in progress is an abort, and the report records it: its status becomes
+    /// Canceled, which the API returns and which keeps it from being restored.
+    /// </summary>
     [Theory]
     [InlineData(ScheduleStatus.New)]
     [InlineData(ScheduleStatus.EndOfPeriod)]
-    public async Task SoftDeleteByReportTrackingIdAsync_WithInProgressReport_AllowInProgress_Succeeds(ScheduleStatus status)
+    public async Task SoftDeleteByReportTrackingIdAsync_WithInProgressReport_AllowInProgress_DeletesAndStoresCanceled(ScheduleStatus status)
     {
         using var scope = _scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
@@ -604,15 +1006,280 @@ public class ReportScheduledManagerTests
         var report = CreateReport(Guid.NewGuid().ToString(), status);
         await SeedAsync(context, report);
 
+        // One patient still in flight, so the report really is in progress.
+        await SeedPatientsAsync(context, report, PatientReportingStatus.Validation);
+
         await sut.SoftDeleteByReportTrackingIdAsync(report.Id, allowInProgress: true);
+
+        context.ChangeTracker.Clear();
+        var aborted = await context.ReportSchedule.FindAsync(report.Id);
+        Assert.True(aborted!.IsDeleted);
+        Assert.Equal(LifecycleReportStatus.Canceled, aborted.ReportStatus);
+        // The older status is left as it was.
+        Assert.Equal(status, aborted.Status);
+
+        var returned = await sut.SingleOrDefaultAsync(r => r.Id == report.Id);
+        Assert.Equal(LifecycleReportStatus.Canceled, returned!.ToApiModel().ReportStatus);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => sut.RestoreByReportTrackingIdAsync(report.Id));
+        Assert.Contains(ReportStatusRules.RestoreBlockedDetail, ex.Message);
+        Assert.Contains("is Canceled.", ex.Message);
+    }
+
+    /// <summary>
+    /// A report that was only just generated has no patients yet. The status calculation answers Completed
+    /// for a report with none, so a delete must not take that answer: the report is in progress. An abort
+    /// records it as Canceled and a clean-up is refused.
+    /// </summary>
+    [Fact]
+    public async Task SoftDeleteByReportTrackingIdAsync_InProgressReportWithNoPatientsYet_AbortStoresCanceled()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var report = CreateReport(Guid.NewGuid().ToString(), ScheduleStatus.New);
+        report.EnableSubmission = true;
+        await SeedAsync(context, report);
+
+        await sut.SoftDeleteByReportTrackingIdAsync(report.Id, allowInProgress: true);
+
+        context.ChangeTracker.Clear();
+        var aborted = await context.ReportSchedule.FindAsync(report.Id);
+        Assert.True(aborted!.IsDeleted);
+        Assert.Equal(LifecycleReportStatus.Canceled, aborted.ReportStatus);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => sut.RestoreByReportTrackingIdAsync(report.Id));
+    }
+
+    [Fact]
+    public async Task SoftDeleteByReportTrackingIdAsync_InProgressReportWithNoPatientsYet_CleanUpIsRefused()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var report = CreateReport(Guid.NewGuid().ToString(), ScheduleStatus.New);
+        report.EnableSubmission = true;
+        await SeedAsync(context, report);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            sut.SoftDeleteByReportTrackingIdAsync(report.Id));
+
+        Assert.Contains("currently in progress", ex.Message);
+        context.ChangeTracker.Clear();
+        var stored = await context.ReportSchedule.FindAsync(report.Id);
+        Assert.NotEqual(true, stored!.IsDeleted);
+        Assert.Equal(LifecycleReportStatus.Pending, stored.ReportStatus);
+    }
+
+    /// <summary>
+    /// The status is recalculated by a job every 30 seconds, so a report whose last patient has just finished
+    /// can still be stored as Pending. A delete decides on the status as it is now, not as it was stored:
+    /// the finished report is cleaned up, not refused as in progress, and an abort does not record it as
+    /// Canceled, which could never be undone.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SoftDeleteByReportTrackingIdAsync_ReportThatJustFinished_IsCleanedUpWithItsRealStatus(bool allowInProgress)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        // Stored as Pending with its end-of-period job run, though every patient is final.
+        var report = CreateReport(Guid.NewGuid().ToString(), ScheduleStatus.EndOfPeriod);
+        report.EnableSubmission = true;
+        await SeedAsync(context, report);
+        await SeedPatientsAsync(context, report, PatientReportingStatus.Submitted, PatientReportingStatus.NotReportable);
+
+        await sut.SoftDeleteByReportTrackingIdAsync(report.Id, allowInProgress: allowInProgress);
+
+        context.ChangeTracker.Clear();
+        var deleted = await context.ReportSchedule.FindAsync(report.Id);
+        Assert.True(deleted!.IsDeleted);
+        Assert.Equal(LifecycleReportStatus.Completed, deleted.ReportStatus);
+
+        // It finished, so it can come back.
+        await sut.RestoreByReportTrackingIdAsync(report.Id);
+        context.ChangeTracker.Clear();
+        Assert.False((await context.ReportSchedule.FindAsync(report.Id))!.IsDeleted);
+    }
+
+    /// <summary>
+    /// A report that is cleaned up keeps the status it had reached, whichever way the delete was asked for:
+    /// only a report that is in progress is Canceled. The API returns that status with the report deleted.
+    /// </summary>
+    [Theory]
+    // Still inside its reporting period.
+    [InlineData(ScheduleStatus.Scheduled, LifecycleReportStatus.Pending, false)]
+    [InlineData(ScheduleStatus.Scheduled, LifecycleReportStatus.Pending, true)]
+    [InlineData(ScheduleStatus.Submitted, LifecycleReportStatus.Completed, false)]
+    [InlineData(ScheduleStatus.Submitted, LifecycleReportStatus.Completed, true)]
+    [InlineData(ScheduleStatus.CompletedNotSubmitted, LifecycleReportStatus.CompletedNotSubmitted, false)]
+    [InlineData(ScheduleStatus.EndOfPeriod, LifecycleReportStatus.Failure, false)]
+    public async Task SoftDeleteByReportTrackingIdAsync_ReportNotInProgress_KeepsItsReportStatus(
+        ScheduleStatus status, LifecycleReportStatus reportStatus, bool allowInProgress)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var report = CreateReport(Guid.NewGuid().ToString(), status);
+        report.ReportStatus = reportStatus;
+        await SeedAsync(context, report);
+
+        await sut.SoftDeleteByReportTrackingIdAsync(report.Id, allowInProgress: allowInProgress);
+
+        context.ChangeTracker.Clear();
+        var deleted = await sut.SingleOrDefaultAsync(r => r.Id == report.Id);
+        Assert.True(deleted!.IsDeleted);
+        Assert.Equal(reportStatus, deleted.ReportStatus);
+        Assert.Equal(reportStatus, deleted.ToApiModel().ReportStatus);
+        Assert.True(deleted.ToApiModel().IsDeleted);
+    }
+
+    /// <summary>
+    /// LEGLINK-1236: the list is filtered by the report's lifecycle status. A report with no status matches no
+    /// status filter, and the older status is not what is compared.
+    /// </summary>
+    [Fact]
+    public async Task SearchAsync_ReportStatuses_ReturnsOnlyReportsInThoseStatuses()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        var pending = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        var completed = CreateReport(facilityId, ScheduleStatus.Submitted);
+        var skipped = CreateReport(facilityId, ScheduleStatus.CompletedNotSubmitted);
+        // Still EndOfPeriod by the older status, like the pending one.
+        var failure = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        failure.ReportStatus = LifecycleReportStatus.Failure;
+        var noStatus = CreateReport(facilityId, ScheduleStatus.Submitted);
+        noStatus.ReportStatus = null;
+        await SeedAsync(context, pending, completed, skipped, failure, noStatus);
+
+        async Task<Guid[]> Search(params LifecycleReportStatus[] reportStatuses) =>
+            [.. (await sut.SearchAsync(facilityId, null, null, null, null, null, null,
+                includeDeleted: false, sortBy: null, sortOrder: null, pageSize: 10, pageNumber: 1,
+                reportStatuses: reportStatuses)).Records.Select(r => r.Id).Order()];
+
+        Assert.Equal([failure.Id], await Search(LifecycleReportStatus.Failure));
+        Assert.Equal([pending.Id], await Search(LifecycleReportStatus.Pending));
+        Assert.Equal(new[] { completed.Id, skipped.Id }.Order(),
+            await Search(LifecycleReportStatus.Completed, LifecycleReportStatus.CompletedNotSubmitted));
+        Assert.Empty(await Search(LifecycleReportStatus.Canceled));
+        // No filter: every report, the one with no status included.
+        Assert.Equal(5, (await Search()).Length);
+    }
+
+    [Theory]
+    [InlineData(SortOrder.Ascending)]
+    [InlineData(SortOrder.Descending)]
+    public async Task SearchAsync_SortByReportStatus_OrdersByTheLifecycleStatus(SortOrder sortOrder)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        var pending = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        var completed = CreateReport(facilityId, ScheduleStatus.Submitted);
+        var failure = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        failure.ReportStatus = LifecycleReportStatus.Failure;
+        await SeedAsync(context, completed, failure, pending);
+
+        var searched = await sut.SearchAsync(facilityId, null, null, null, null, null, null,
+            includeDeleted: false, sortBy: "ReportStatus", sortOrder: sortOrder, pageSize: 10, pageNumber: 1);
+
+        // The status is stored by name, so the order is alphabetical.
+        string[] ascending = ["Completed", "Failure", "Pending"];
+        Assert.Equal(sortOrder == SortOrder.Ascending ? ascending : ascending.Reverse(),
+            searched.Records.Select(r => r.ReportStatus.ToString()));
+    }
+
+    /// <summary>
+    /// LEGLINK-1236: clean up goes by the report's lifecycle status, and the older status is not consulted.
+    /// A Failure report still carries the older EndOfPeriod, and it has finished, so it can be cleaned up.
+    /// </summary>
+    [Fact]
+    public async Task SoftDeleteByReportTrackingIdAsync_WithFailureReport_Succeeds_WhateverTheOlderStatusSays()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var report = CreateReport(Guid.NewGuid().ToString(), ScheduleStatus.EndOfPeriod);
+        report.ReportStatus = LifecycleReportStatus.Failure;
+        await SeedAsync(context, report);
+
+        await sut.SoftDeleteByReportTrackingIdAsync(report.Id);
 
         context.ChangeTracker.Clear();
         Assert.True((await context.ReportSchedule.FindAsync(report.Id))!.IsDeleted);
     }
 
+    /// <summary>
+    /// The older status says the report finished; the lifecycle status says it is still in progress, and decides.
+    /// </summary>
+    [Fact]
+    public async Task SoftDeleteByReportTrackingIdAsync_PendingAfterItsPeriod_Throws_WhateverTheOlderStatusSays()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var report = CreateReport(Guid.NewGuid().ToString(), ScheduleStatus.Submitted);
+        report.ReportStatus = LifecycleReportStatus.Pending;
+        await SeedAsync(context, report);
+
+        // One patient still in flight, so the report really is in progress.
+        await SeedPatientsAsync(context, report, PatientReportingStatus.Validation);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            sut.SoftDeleteByReportTrackingIdAsync(report.Id));
+
+        Assert.Contains("currently in progress", ex.Message);
+        context.ChangeTracker.Clear();
+        Assert.False((await context.ReportSchedule.FindAsync(report.Id))!.IsDeleted);
+    }
+
+    /// <summary>
+    /// A report from before the lifecycle status existed has none until it is backfilled. Nothing is assumed
+    /// about it: there is no falling back to the older status.
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData(LifecycleReportStatus.Canceled)]
+    public async Task SoftDeleteByReportTrackingIdAsync_NoUsableReportStatus_Throws(LifecycleReportStatus? reportStatus)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var report = CreateReport(Guid.NewGuid().ToString(), ScheduleStatus.Submitted);
+        report.ReportStatus = reportStatus;
+        await SeedAsync(context, report);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            sut.SoftDeleteByReportTrackingIdAsync(report.Id));
+
+        Assert.Contains($"its report status is {reportStatus?.ToString() ?? "not recorded"}", ex.Message);
+        context.ChangeTracker.Clear();
+        Assert.False((await context.ReportSchedule.FindAsync(report.Id))!.IsDeleted);
+    }
+
+    /// <summary>
+    /// A deleted report comes back unless it was in progress when it was deleted. CompletedNotSubmitted
+    /// finished without submission and was never mid flight (LEGLINK-2214).
+    /// </summary>
     [Theory]
     [InlineData(ScheduleStatus.Scheduled)]
     [InlineData(ScheduleStatus.Submitted)]
+    [InlineData(ScheduleStatus.CompletedNotSubmitted)]
     public async Task RestoreByReportTrackingIdAsync_WithRestorableStatus_ClearsIsDeleted(ScheduleStatus status)
     {
         using var scope = _scopeFactory.CreateScope();
@@ -628,24 +1295,66 @@ public class ReportScheduledManagerTests
         Assert.False((await context.ReportSchedule.FindAsync(report.Id))!.IsDeleted);
     }
 
+    /// <summary>
+    /// A Failure report has finished, so it can be restored, though the older status beside it is EndOfPeriod.
+    /// </summary>
+    [Fact]
+    public async Task RestoreByReportTrackingIdAsync_WithFailureReport_ClearsIsDeleted_WhateverTheOlderStatusSays()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var report = CreateReport(Guid.NewGuid().ToString(), ScheduleStatus.EndOfPeriod, isDeleted: true);
+        report.ReportStatus = LifecycleReportStatus.Failure;
+        await SeedAsync(context, report);
+
+        await sut.RestoreByReportTrackingIdAsync(report.Id);
+
+        context.ChangeTracker.Clear();
+        Assert.False((await context.ReportSchedule.FindAsync(report.Id))!.IsDeleted);
+    }
+
+    // A report that was in progress when it was deleted is an aborted report.
     [Theory]
     [InlineData(ScheduleStatus.New)]
     [InlineData(ScheduleStatus.EndOfPeriod)]
-    [InlineData(ScheduleStatus.CompletedNotSubmitted)]
-    public async Task RestoreByReportTrackingIdAsync_WithNonRestorableStatus_ThrowsAndStaysDeleted(ScheduleStatus status)
+    // The older status says it finished; the lifecycle status says it had not, and decides.
+    [InlineData(ScheduleStatus.Submitted)]
+    public async Task RestoreByReportTrackingIdAsync_DeletedMidFlight_ThrowsAndStaysDeleted(ScheduleStatus status)
     {
         using var scope = _scopeFactory.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
         var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
 
         var report = CreateReport(Guid.NewGuid().ToString(), status, isDeleted: true);
+        report.ReportStatus = LifecycleReportStatus.Pending;
         await SeedAsync(context, report);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             sut.RestoreByReportTrackingIdAsync(report.Id));
 
-        Assert.Contains("cannot be restored", ex.Message);
-        Assert.Contains(status.ToString(), ex.Message);
+        Assert.Contains(ReportStatusRules.RestoreBlockedDetail, ex.Message);
+        Assert.Contains("is Pending.", ex.Message);
+        context.ChangeTracker.Clear();
+        Assert.True((await context.ReportSchedule.FindAsync(report.Id))!.IsDeleted);
+    }
+
+    [Fact]
+    public async Task RestoreByReportTrackingIdAsync_NoReportStatus_ThrowsSayingSo_AndStaysDeleted()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var report = CreateReport(Guid.NewGuid().ToString(), ScheduleStatus.Submitted, isDeleted: true);
+        report.ReportStatus = null;
+        await SeedAsync(context, report);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            sut.RestoreByReportTrackingIdAsync(report.Id));
+
+        Assert.Contains(ReportStatusRules.RestoreNoStatusDetail, ex.Message);
         context.ChangeTracker.Clear();
         Assert.True((await context.ReportSchedule.FindAsync(report.Id))!.IsDeleted);
     }
@@ -679,7 +1388,8 @@ public class ReportScheduledManagerTests
         using (var deleteScope = _scopeFactory.CreateScope())
         {
             var deletingManager = deleteScope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
-            await deletingManager.UpdateReportsDeletedStatusForFacility(report.FacilityId, deleted: true);
+            // A report in progress is deleted with its facility only by a teardown (allowInProgress).
+            await deletingManager.UpdateReportsDeletedStatusForFacility(report.FacilityId, deleted: true, allowInProgress: true);
             var deleteContext = deleteScope.ServiceProvider.GetRequiredService<ReportDbContext>();
             deleteContext.ChangeTracker.Clear();
             deletionDate = (await deleteContext.ReportSchedule.FindAsync(report.Id))!.SoftDeletedDate;
@@ -696,6 +1406,8 @@ public class ReportScheduledManagerTests
         Assert.NotNull(deletionDate);
         Assert.Equal(deletionDate, updated.SoftDeletedDate);
         Assert.Equal(terminalStatus, updated.Status);
+        // The worker's late update does not undo the abort either.
+        Assert.Equal(LifecycleReportStatus.Canceled, updated.ReportStatus);
         Assert.NotNull(updated.CompletedDate);
         Assert.True(result.IsDeleted);
         Assert.Equal(updated.SoftDeletedDate, result.SoftDeletedDate);
@@ -870,8 +1582,9 @@ public class ReportScheduledManagerTests
         var bypassed = CreateReport(facilityId, ScheduleStatus.CompletedNotSubmitted);
         await SeedAsync(context, scheduled, newReport, endOfPeriod, submitted, bypassed);
 
+        // allowInProgress, so that the two reports in progress are deleted as well.
         var before = DateTimeOffset.UtcNow;
-        await sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true);
+        await sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true, allowInProgress: true);
         var after = DateTimeOffset.UtcNow;
 
         context.ChangeTracker.Clear();
@@ -959,6 +1672,96 @@ public class ReportScheduledManagerTests
             Status = status,
             IsDeleted = report.IsDeleted
         };
+    }
+
+    #endregion
+
+    #region Failed patient count (LEGLINK-1236)
+
+    [Fact]
+    public async Task SearchAsync_CountsTheFailedPatientsOfEachReport()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        var withFailures = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        var withoutFailures = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        var withoutPatients = CreateReport(facilityId, ScheduleStatus.Scheduled);
+        await SeedAsync(context, withFailures, withoutFailures, withoutPatients);
+
+        // A patient with no status is one from before the status existed. It is not a failed patient.
+        await SeedPatientsAsync(context, withFailures,
+            PatientReportingStatus.Failed,
+            PatientReportingStatus.Failed,
+            PatientReportingStatus.Submitted,
+            PatientReportingStatus.Validation,
+            null);
+        await SeedPatientsAsync(context, withoutFailures,
+            PatientReportingStatus.Submitted,
+            PatientReportingStatus.NotReportable);
+
+        var searched = await sut.SearchAsync(facilityId, null, null, null, null, null, null,
+            includeDeleted: false, sortBy: null, sortOrder: null, pageSize: 10, pageNumber: 1);
+
+        Assert.Equal(3, searched.Metadata.TotalCount);
+        Assert.Equal(2, searched.Records.Single(r => r.Id == withFailures.Id).FailedPatientCount);
+        Assert.Equal(0, searched.Records.Single(r => r.Id == withoutFailures.Id).FailedPatientCount);
+        Assert.Equal(0, searched.Records.Single(r => r.Id == withoutPatients.Id).FailedPatientCount);
+    }
+
+    // Null means "not counted". Only the search pays for the count; a zero here would read as "none failed".
+    [Fact]
+    public async Task OtherReadMethods_LeaveTheFailedPatientCountEmpty()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        var report = CreateReport(facilityId, ScheduleStatus.EndOfPeriod);
+        await SeedAsync(context, report);
+        await SeedPatientsAsync(context, report, PatientReportingStatus.Failed);
+
+        Assert.Null((await sut.GetReportSchedule(facilityId, report.Id))!.FailedPatientCount);
+        Assert.Null((await sut.SingleOrDefaultAsync(r => r.Id == report.Id))!.FailedPatientCount);
+        Assert.Null((await sut.FindAsync(r => r.Id == report.Id)).Single().FailedPatientCount);
+    }
+
+    [Fact]
+    public void ToApiModel_CarriesTheFailedPatientCount()
+    {
+        var counted = new ReportScheduleModel { Id = Guid.NewGuid(), FailedPatientCount = 4 };
+        var notCounted = new ReportScheduleModel { Id = Guid.NewGuid() };
+
+        Assert.Equal(4, counted.ToApiModel().FailedPatientCount);
+        Assert.Null(notCounted.ToApiModel().FailedPatientCount);
+    }
+
+    /// <summary>
+    /// Adds one patient to the report for each status given. Null is a patient with no status.
+    /// </summary>
+    private static async Task SeedPatientsAsync(ReportDbContext context,
+                                                ReportSchedule report,
+                                                params PatientReportingStatus?[] statuses)
+    {
+        foreach (var status in statuses)
+        {
+            context.ReportEntry.Add(new ReportEntry
+            {
+                Id = Guid.NewGuid(),
+                FacilityId = report.FacilityId,
+                ReportScheduleId = report.Id,
+                PatientId = Guid.NewGuid().ToString(),
+                CreateDate = DateTime.UtcNow,
+                ReportingStatus = ReportingStatus.PatientIdentified,
+                PatientReportingStatus = status
+            });
+        }
+
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
     }
 
     #endregion
@@ -1088,6 +1891,11 @@ public class ReportScheduledManagerTests
             .SingleAsync();
     }
 
+    /// <summary>
+    /// A report as the service would hold it: its lifecycle status and its end-of-period flag agree with the
+    /// older status it is created with. Scheduled is Pending and still inside its period; New and EndOfPeriod
+    /// are Pending and in progress; the two finished statuses are Completed and CompletedNotSubmitted.
+    /// </summary>
     private static ReportSchedule CreateReport(string facilityId,
                                                ScheduleStatus status,
                                                bool isDeleted = false,
@@ -1098,6 +1906,13 @@ public class ReportScheduledManagerTests
             Id = Guid.NewGuid(),
             FacilityId = facilityId,
             Status = status,
+            ReportStatus = status switch
+            {
+                ScheduleStatus.Submitted => LifecycleReportStatus.Completed,
+                ScheduleStatus.CompletedNotSubmitted => LifecycleReportStatus.CompletedNotSubmitted,
+                _ => LifecycleReportStatus.Pending
+            },
+            EndOfReportPeriodJobHasRun = status != ScheduleStatus.Scheduled,
             IsDeleted = isDeleted,
             SoftDeletedDate = softDeletedDate,
             CreateDate = DateTime.UtcNow,

@@ -3,6 +3,7 @@ using FluentAssertions;
 using LantanaGroup.Link.Sdk.ApiClient;
 using LantanaGroup.Link.Sdk.Clients;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using Link.UI.Models;
@@ -24,7 +25,7 @@ public class ReportLivePollingTests
     {
         var page = new ReportDetailModel
         {
-            Report = new FacilityReportRow { Status = ScheduleStatus.EndOfPeriod }
+            Report = new FacilityReportRow { Status = ReportStatus.Pending, EndOfReportPeriodJobHasRun = true }
         };
 
         ReportLiveRules.ShouldRetry(page).Should().BeTrue();
@@ -36,7 +37,7 @@ public class ReportLivePollingTests
     {
         var page = new ReportDetailModel
         {
-            Report = new FacilityReportRow { Status = ScheduleStatus.Submitted }
+            Report = new FacilityReportRow { Status = ReportStatus.Completed, EndOfReportPeriodJobHasRun = true, Final = true }
         };
 
         ReportLiveRules.ShouldRetry(page).Should().BeFalse();
@@ -99,7 +100,7 @@ public class ReportLivePollingTests
                 return Task.FromResult(new ReportDetailModel
                 {
                     LoadError = failed ? "Tenant returned HTTP 503." : null,
-                    Report = failed ? null : new FacilityReportRow { Status = ScheduleStatus.EndOfPeriod },
+                    Report = failed ? null : new FacilityReportRow { Status = ReportStatus.Pending, EndOfReportPeriodJobHasRun = true },
                     Progress = failed ? null : new ReportProgress { Terminal = false }
                 });
             },
@@ -145,7 +146,7 @@ public class ReportLivePollingTests
                 calls++;
                 return Task.FromResult(new ReportDetailModel
                 {
-                    Report = new FacilityReportRow { Status = ScheduleStatus.EndOfPeriod }
+                    Report = new FacilityReportRow { Status = ReportStatus.Pending, EndOfReportPeriodJobHasRun = true }
                 });
             },
             (_, _) => Task.CompletedTask,
@@ -246,7 +247,7 @@ public class ReportLivePollingTests
                     {
                         Id = ReportId,
                         FacilityId = FacilityId,
-                        Status = ScheduleStatus.EndOfPeriod
+                        ReportStatus = ReportStatus.Pending, EndOfReportPeriodJobHasRun = true
                     }
                     : null
             })

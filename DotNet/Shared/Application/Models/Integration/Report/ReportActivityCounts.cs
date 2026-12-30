@@ -3,12 +3,11 @@ using LantanaGroup.Link.Shared.Application.Models;
 namespace LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 
 /// <summary>
-/// Schedule aggregates for the dashboard. Status mapping, from <c>ScheduleStatus</c>:
-/// in flight is New, Scheduled, and EndOfPeriod; submitted is Submitted;
-/// not submitted is CompletedNotSubmitted. ScheduleStatus has no failed member.
-/// <see cref="ReportActivityCounts.Failed"/> counts rows whose stored status is outside that enum,
-/// which is zero for every value the enum defines. Patient-entry
-/// FailedValidation and FailedSubmission are a different grain and are not included.
+/// Schedule aggregates for the dashboard. Status mapping, from the report status
+/// (<c>Enums.Reporting.ReportStatus</c>): in flight is Pending; submitted is Completed;
+/// not submitted is CompletedNotSubmitted; failed is Failure, a report whose patients have all
+/// finished and at least one of them failed. A report with no report status, or one that is
+/// Canceled, is in none of the four. Soft-deleted reports are not counted.
 /// Days are UTC calendar days.
 /// </summary>
 public sealed class ReportActivityCountRequest

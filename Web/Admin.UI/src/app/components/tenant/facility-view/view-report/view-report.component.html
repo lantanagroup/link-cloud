@@ -97,11 +97,18 @@
       </div>
       <div>
          <span class="data-value">
-          <span [ngClass]="statusBadgeClass(reportSummary?.status ?? '')">{{ statusLabel(reportSummary?.status ?? '') }}</span>
+          <span [ngClass]="statusBadgeClass(reportSummary?.reportStatus)" data-testid="report-status">{{ statusLabel(reportSummary?.reportStatus) }}</span>
         </span>
+        <!-- Pending covers a report still inside its reporting period and one in progress. This marks the first. -->
+        <div *ngIf="reportingPeriodOpen" class="report-status-detail" data-testid="reporting-period-open">Reporting period open</div>
         <div *ngIf="retentionLabel" class="retention-status-row">
           <span [ngClass]="retentionBadgeClass" data-testid="retention-status">{{ retentionLabel }}</span>
         </div>
+        <!-- Says the report needs a look while it is still Pending, and how many patients failed once it is Failure. -->
+        <app-critical-reporting-issues [failedPatientCount]="failedPatientCount"
+                                       actionHint="Show them in the patient list."
+                                       (viewDetails)="onShowFailedPatients()">
+        </app-critical-reporting-issues>
         <div style="margin-top:5px" *ngIf="reportSummary?.submitReportDateTime">
           {{reportSummary.submitReportDateTime | date:'M/d/yy h:mm a'}}
         </div>
@@ -113,26 +120,18 @@
   <div class="link-card report-chart-card">
     <div class="report-chart-labels">
       <div class="report-chart-label data-label">Measures IP Count</div>
-      <div class="report-chart-label data-label">Report Status</div>
-      <div class="report-chart-label data-label">Submission Status</div>
+      <div class="report-chart-label data-label">Reporting Status</div>
     </div>
     <div class="report-chart-row">
       <div class="report-chart-cell">
         <app-donut-chart [data]="measureIpCountsData" [colorMap]="measureIpColors"></app-donut-chart>
       </div>
-      <div class="report-chart-cell">
+      <div class="report-chart-cell" data-testid="patient-reporting-status-chart">
         <app-donut-chart
-          [data]="reportStatusData"
-          [colorMap]="reportStatusColors"
+          [data]="patientReportingStatusData"
+          [colorMap]="patientReportingStatusColors"
           [enableSelection]="true"
-          (sliceSelected)="onReportStatusSliceSelected($event)"></app-donut-chart>
-      </div>
-      <div class="report-chart-cell">
-        <app-donut-chart
-          [data]="submissionStatusData"
-          [colorMap]="submissionStatusColors"
-          [enableSelection]="true"
-          (sliceSelected)="onSubmissionStatusSliceSelected($event)"></app-donut-chart>
+          (sliceSelected)="onPatientReportingStatusSliceSelected($event)"></app-donut-chart>
       </div>
     </div>
   </div>
@@ -169,18 +168,9 @@
           <div class="filter-bar-col">
             <div class="filter-bar-item">
               <mat-form-field appearance="outline" class="full-width compact-filter">
-                <mat-label>Report Status</mat-label>
-                <mat-select id="reportStatusFilter" [(ngModel)]="selectedReportStatusFilter" (selectionChange)="onReportStatusFilterChange($event)" multiple placeholder="Any">
-                  <mat-option *ngFor="let status of reportStatuses" [value]="status">{{getReportingStatusText(status)}}</mat-option>
-                </mat-select>
-              </mat-form-field>
-            </div>
-            <div class="filter-bar-item">
-              <mat-form-field appearance="outline" class="full-width compact-filter">
-                <mat-label>Submission Status</mat-label>
-                <mat-select id="submissionStatusFilter" [(ngModel)]="selectedSubmissionStatusFilters" (selectionChange)="onSubmissionStatusFilterChange($event)" multiple placeholder="Any">
-                  <mat-option value="pending">Pending Submission</mat-option>
-                  <mat-option *ngFor="let status of submissionStatuses" [value]="status">{{getSubmissionStatusFilterText(status)}}</mat-option>
+                <mat-label>Reporting Status</mat-label>
+                <mat-select id="patientReportingStatusFilter" [(ngModel)]="selectedPatientReportingStatuses" (selectionChange)="onPatientReportingStatusFilterChange()" multiple placeholder="Any">
+                  <mat-option *ngFor="let status of patientReportingStatuses" [value]="status">{{ reportingStatusLabel(status) }}</mat-option>
                 </mat-select>
               </mat-form-field>
             </div>
@@ -231,23 +221,37 @@
             </td>
           </ng-container>
 
-          <!-- Reporting Status Column -->
-          <ng-container matColumnDef="reportingStatus">
+          <!-- Reporting Status Column: where the patient stands in the report's lifecycle. A failed one opens its error. -->
+          <ng-container matColumnDef="patientReportingStatus">
             <th mat-header-cell *matHeaderCellDef mat-sort-header>Reporting Status</th>
-            <td mat-cell *matCellDef="let element">
-              <span [ngClass]="getReportingStatusClass(element.reportingStatus)">
-                {{getReportingStatusText(element.reportingStatus)}}
-              </span>
+            <td mat-cell *matCellDef="let element" data-testid="patient-reporting-status">
+              <button *ngIf="isFailedReportingStatus(element.patientReportingStatus); else plainStatus"
+                      type="button"
+                      [ngClass]="reportingStatusBadgeClass(element.patientReportingStatus)"
+                      matTooltip="View the error details"
+                      [attr.aria-label]="reportingStatusLabel(element.patientReportingStatus) + ': view the error details for patient ' + element.patientId"
+                      (click)="onViewFailure(element)">
+                {{ reportingStatusLabel(element.patientReportingStatus) }}
+              </button>
+              <ng-template #plainStatus>
+                <span [ngClass]="reportingStatusBadgeClass(element.patientReportingStatus)">
+                  {{ reportingStatusLabel(element.patientReportingStatus) }}
+                </span>
+              </ng-template>
             </td>
           </ng-container>
 
-          <!-- Submission Status Column -->
-          <ng-container matColumnDef="submissionStatus">
-            <th mat-header-cell *matHeaderCellDef mat-sort-header>Submission Status</th>
-            <td mat-cell *matCellDef="let element">
-              <span [ngClass]="getSubmissionStatusClass(element.submissionStatus)">
-                {{getSubmissionStatusText(element.submissionStatus)}}
-              </span>
+          <!-- Validation Column: whether the patient passed validation, and how many messages it produced.
+               Not sortable: the API has no sort for it. -->
+          <ng-container matColumnDef="validation">
+            <th mat-header-cell *matHeaderCellDef>Validation</th>
+            <td mat-cell *matCellDef="let element" data-testid="patient-validation">
+              <ng-container *ngIf="validationOutcome(element.validationPassed) as outcome; else notValidated">
+                <!-- &ngsp; keeps a real space between the two, so they are not read or copied as one word. -->
+                <span [ngClass]="outcome.class">{{ outcome.label }}</span>&ngsp;
+                <span class="validation-message-count" *ngIf="validationMessageCount(element.validationMessageCount) as messages">{{ messages }}</span>
+              </ng-container>
+              <ng-template #notValidated><span>-</span></ng-template>
             </td>
           </ng-container>
 

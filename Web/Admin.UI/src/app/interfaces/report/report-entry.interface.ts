@@ -1,3 +1,5 @@
+import { PatientReportingStatus } from './patient-reporting-status';
+
 export interface IReportEntry {
   id: string;
   createDate: Date;
@@ -5,8 +7,23 @@ export interface IReportEntry {
   facilityId: string;
   reportScheduleId: string;
   patientId: string;
+  /** Superseded by patientReportingStatus and no longer shown. Still sent, as a number. */
   reportingStatus: ReportingStatus;
+  /** Superseded by patientReportingStatus: no longer shown, and nothing decides by it. Still sent. */
   submissionStatus?: SubmissionStatus;
+  /**
+   * Where the patient stands in the report's lifecycle, sent by name. Null or absent for a patient
+   * from before the status existed, until it is filled in.
+   */
+  patientReportingStatus?: PatientReportingStatus | null;
+  /** When the status last changed. */
+  patientReportingStatusUpdatedOn?: string | null;
+  /** Why the patient failed, as the failing service reported it. Only a Failed patient has one. */
+  errorMessage?: string | null;
+  /** Whether the patient passed validation. Null or absent until validation has run. */
+  validationPassed?: boolean | null;
+  /** How many validation messages the patient produced, of every kind. Null or absent until validation has run. */
+  validationMessageCount?: number | null;
   submitReportDateTime?: Date;
   aggregateReportUri: string;
   aggregateReportBlobName: string;
@@ -36,6 +53,11 @@ export interface IReportEntrySummary {
   reportTypeCounts: Record<string, number>;
   reportingStatusCounts: Record<string, number>;
   submissionStatusCounts: Record<string, number>;
+  /**
+   * Patients per Reporting Status, keyed by the status name. A patient with no status is in none of
+   * them. Absent from a Report service that predates the status.
+   */
+  patientReportingStatusCounts?: Record<string, number>;
 }
 
 export enum ReportingStatus {

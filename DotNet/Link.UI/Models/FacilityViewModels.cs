@@ -1,4 +1,5 @@
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Models;
 using Link.UI.Services;
 
@@ -225,8 +226,19 @@ public sealed class FacilityReportRow
     public string PeriodEnd { get; init; } = string.Empty;
     public string Created { get; init; } = string.Empty;
     public string? Submitted { get; init; }
-    public ScheduleStatus Status { get; init; }
+    /// <summary>The report status. Null for a report that has none recorded.</summary>
+    public ReportStatus? Status { get; init; }
+    /// <summary>
+    /// Tells the two kinds of Pending report apart: false while a recurring report waits for its reporting
+    /// period to end, true once the report is in progress.
+    /// </summary>
+    public bool EndOfReportPeriodJobHasRun { get; init; }
     public string StatusLabel { get; init; } = string.Empty;
+    /// <summary>
+    /// Nothing more will happen to the report, so its page stops refreshing: it failed, was aborted, or
+    /// completed and has its completed date. See <c>ReportProgressService.IsTerminal</c>.
+    /// </summary>
+    public bool Final { get; init; }
     public bool Deleted { get; init; }
     public int? CensusCount { get; init; }
     public int? InitialPopulationCount { get; init; }
@@ -235,6 +247,8 @@ public sealed class FacilityReportRow
     public bool CanCleanUp { get; init; }
     /// <summary>Deleted and restorable. A deleted row that is not restorable shows Restore disabled.</summary>
     public bool CanRestore { get; init; }
+    /// <summary>Why a deleted row cannot be restored. Null when it can.</summary>
+    public string? RestoreBlockedReason { get; init; }
     public string? DownloadBlockedReason { get; init; }
     public bool IsTest { get; set; }
 

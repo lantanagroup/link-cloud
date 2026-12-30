@@ -184,7 +184,7 @@ public sealed class ReportsService
                 Frequency = FacilityViewRules.ParseFrequency(query.Frequency),
                 ReportStartDate = FacilityViewRules.PeriodStart(FacilityViewRules.ParseDate(query.PeriodFrom)),
                 ReportEndDate = FacilityViewRules.PeriodEnd(FacilityViewRules.ParseDate(query.PeriodTo)),
-                Statuses = FacilityViewRules.ParseStatuses(query.Status),
+                ReportStatuses = FacilityViewRules.ParseStatuses(query.Status),
                 IncludeDeleted = query.ShowDeleted,
                 Stuck = query.Stuck,
                 SortBy = sortBy,

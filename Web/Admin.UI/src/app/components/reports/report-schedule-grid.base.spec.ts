@@ -9,6 +9,7 @@ import {
   FACILITY_MISSING_RERUN_BLOCKED_REASON,
   ReportScheduleGridBase
 } from './report-schedule-grid.base';
+import { FailedPatientsDialogComponent } from './failed-patients-dialog/failed-patients-dialog.component';
 import { IFacilityConfigModel } from '../../interfaces/tenant/facility-config-model.interface';
 import { IReportSchedule } from '../../interfaces/report/report-schedule.interface';
 import { AggregationService } from '../../services/gateway/aggregation/aggregation.service';
@@ -99,7 +100,7 @@ describe('ReportScheduleGridBase facility labels', () => {
 
     // A report restored on its own is no longer deleted, while its facility still is.
     it('is blocked, with the reason, once Tenant says the facility is deleted', () => {
-      reports.searchReportSchedules.and.returnValue(page([{ ...report, isDeleted: false, status: 'Submitted' }]) as never);
+      reports.searchReportSchedules.and.returnValue(page([{ ...report, isDeleted: false, reportStatus: 'Completed' }]) as never);
       tenant.listFacilities.and.returnValue(of({ records: [deleted], metadata: {} }) as never);
 
       grid.loadReportSchedules();
@@ -395,5 +396,29 @@ describe('ReportScheduleGridBase facility labels', () => {
     grid.loadReportSchedules();
 
     expect(grid.reportSchedules.map(r => r.id)).toEqual(['r1']);
+  });
+});
+
+// LEGLINK-1236: both report lists open the same errors behind the critical reporting issues indicator.
+describe('ReportScheduleGridBase critical reporting issues', () => {
+  it('opens the failed patients of the report that was picked, with a way to the report', () => {
+    const dialog = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: TenantService, useValue: {} },
+        { provide: ReportService, useValue: {} },
+        { provide: LoadingService, useValue: { isLoading: { next: () => {} } } },
+        { provide: AggregationService, useValue: {} },
+        { provide: MatDialog, useValue: dialog },
+        { provide: MatSnackBar, useValue: {} }
+      ]
+    });
+    const grid = runInInjectionContext(TestBed.inject(Injector), () => new TestGrid());
+
+    grid.onViewFailedPatients({ id: 'report-7', facilityId: 'facility-b' });
+
+    const [component, config] = dialog.open.calls.mostRecent().args;
+    expect(component).toBe(FailedPatientsDialogComponent);
+    expect(config!.data).toEqual({ facilityId: 'facility-b', reportId: 'report-7', linkToReport: true });
   });
 });

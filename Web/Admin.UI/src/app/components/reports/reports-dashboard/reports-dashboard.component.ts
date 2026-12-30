@@ -21,6 +21,7 @@ import {MatSelectModule} from '@angular/material/select';
 import {MatDatepickerModule} from '@angular/material/datepicker';
 import {MatAutocompleteModule} from '@angular/material/autocomplete';
 import {ReportScheduleGridBase} from '../report-schedule-grid.base';
+import {CriticalReportingIssuesComponent} from '../critical-reporting-issues/critical-reporting-issues.component';
 
 @Component({
   selector: 'app-reports-dashboard',
@@ -45,7 +46,8 @@ import {ReportScheduleGridBase} from '../report-schedule-grid.base';
     MatInputModule,
     MatSelectModule,
     MatDatepickerModule,
-    MatAutocompleteModule
+    MatAutocompleteModule,
+    CriticalReportingIssuesComponent
   ],
   templateUrl: './reports-dashboard.component.html',
   styleUrls: ['./reports-dashboard.component.scss']

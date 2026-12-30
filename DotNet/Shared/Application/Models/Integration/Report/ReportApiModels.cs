@@ -19,6 +19,13 @@ public class ReportScheduleApiModel
     public DateTime? SubmitReportDateTime { get; set; }
     public ScheduleStatus Status { get; set; }
     public LifecycleReportStatus? ReportStatus { get; set; }
+
+    /// <summary>
+    /// How many of the report's patients are in the Failed reporting status. Above zero, the report needs
+    /// attention even while its own status is still Pending. Filled only by the schedule search; null from
+    /// any other read, which means "not counted", not "none failed".
+    /// </summary>
+    public int? FailedPatientCount { get; set; }
     public AdHocType? AdHocType { get; set; }
     public bool EndOfReportPeriodJobHasRun { get; set; }
     public bool EnableSubmission { get; set; }
@@ -66,6 +73,12 @@ public class ReportEntryApiModel
     public SubmissionStatus? SubmissionStatus { get; set; }
     public PatientReportingStatus? PatientReportingStatus { get; set; }
     public DateTime? PatientReportingStatusUpdatedOn { get; set; }
+
+    /// <summary>
+    /// The error the last status update carried. Set when <see cref="PatientReportingStatus"/> is Failed;
+    /// null when the last update reported no error.
+    /// </summary>
+    public string? ErrorMessage { get; set; }
     public bool? ValidationPassed { get; set; }
     public long? ValidationMessageCount { get; set; }
     public DateTime? ValidationResultUpdatedOn { get; set; }
@@ -270,15 +283,6 @@ public enum SubmissionStatus
     NotSubmitted
 }
 
-[JsonConverter(typeof(JsonStringEnumConverter))]
-public enum ReportStatus
-{
-    Unknown,
-    Canceled,
-    Completed,
-    Pending
-}
-
 public class EntryMeasureReportApiModel
 {
     public string? MeasureReportId { get; set; }
@@ -340,8 +344,20 @@ public class ReportSummaryApiModel
     public DateTimeOffset ReportStartDate { get; set; }
     public DateTimeOffset ReportEndDate { get; set; }
     public List<string> ReportTypes { get; set; } = [];
-    public ReportStatus Status { get; set; }
-    public LifecycleReportStatus? ReportStatus { get; set; }
+    /// <summary>
+    /// The report status as stored (Pending, Completed, CompletedNotSubmitted, Failure, Canceled): the status
+    /// the report reached, whether or not it is deleted. Canceled means the report was aborted while in
+    /// progress; it is not given to every deleted report. See <see cref="IsDeleted"/> for whether the report
+    /// is deleted. Null for a report that has no report status recorded.
+    /// </summary>
+    /// <remarks>
+    /// Until LEGLINK-1236 this was a separate set of values (Unknown, Canceled, Completed, Pending) worked out
+    /// from the older schedule status, and every deleted report read Canceled.
+    /// </remarks>
+    public LifecycleReportStatus? Status { get; set; }
+
+    /// <summary>True when the report has been cleaned up or aborted.</summary>
+    public bool IsDeleted { get; set; }
     public int PatientCount { get; set; }
     public int InitialPopulationCount { get; set; }
     public DateTime? LastUpdatedDate { get; set; }

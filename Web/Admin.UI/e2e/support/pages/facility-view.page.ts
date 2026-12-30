@@ -57,6 +57,11 @@ export class FacilityViewPage {
     return this.reportRows.filter({ hasText: reportId });
   }
 
+  /** A row's critical reporting issues indicator, there only while the report has failed patients. */
+  criticalReportingIssues(row: Locator): Locator {
+    return row.getByTestId('critical-reporting-issues');
+  }
+
   tab(name: string): Locator {
     return this.page.getByRole('tab', { name });
   }

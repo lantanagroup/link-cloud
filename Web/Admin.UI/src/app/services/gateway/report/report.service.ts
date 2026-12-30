@@ -7,12 +7,8 @@ import {catchError, map, Observable, tap} from 'rxjs';
 import {IEntityCreatedResponse} from 'src/app/interfaces/entity-created-response.model';
 import {IEntityDeletedResponse} from 'src/app/interfaces/entity-deleted-response.interface';
 import {AppConfigService} from '../../app-config.service';
-import {
-  IPagedReportEntry,
-  IReportEntrySummary,
-  ReportingStatus,
-  SubmissionStatus
-} from 'src/app/interfaces/report/report-entry.interface';
+import {IPagedReportEntry, IReportEntrySummary} from 'src/app/interfaces/report/report-entry.interface';
+import {PatientReportingStatus} from 'src/app/interfaces/report/patient-reporting-status';
 
 @Injectable({
   providedIn: 'root'
@@ -129,7 +125,7 @@ export class ReportService {
     reportType?: string,
     reportStartDate?: Date,
     reportEndDate?: Date,
-    statuses?: string[],
+    reportStatuses?: string[],
     endOfReportPeriodJobHasRun?: boolean,
     includeDeleted?: boolean,
     sortBy?: string,
@@ -163,8 +159,9 @@ export class ReportService {
     if (reportEndDate) {
       params = params.set('reportEndDate', reportEndDate.toISOString());
     }
-    if (statuses && statuses.length > 0) {
-      statuses.forEach(s => params = params.append('status', s));
+    // The report's lifecycle status (Pending, Completed, ...), one parameter per value.
+    if (reportStatuses && reportStatuses.length > 0) {
+      reportStatuses.forEach(s => params = params.append('reportStatus', s));
     }
     if (endOfReportPeriodJobHasRun !== undefined) {
       params = params.set('endOfReportPeriodJobHasRun', endOfReportPeriodJobHasRun.toString());
@@ -198,9 +195,7 @@ export class ReportService {
     facilityId?: string,
     patientId?: string,
     reportScheduleId?: string,
-    reportingStatuses?: ReportingStatus[],
-    submissionStatuses?: SubmissionStatus[],
-    submissionStatusIsNull?: boolean,
+    patientReportingStatuses?: PatientReportingStatus[],
     reportType?: string,
     sortBy?: string,
     sortOrder?: 'ascending' | 'descending',
@@ -220,18 +215,10 @@ export class ReportService {
     if (reportScheduleId) {
       params = params.set('reportScheduleId', reportScheduleId);
     }
-    if (reportingStatuses && reportingStatuses.length > 0) {
-      reportingStatuses.forEach(status => {
-        params = params.append('reportingStatuses', status);
+    if (patientReportingStatuses && patientReportingStatuses.length > 0) {
+      patientReportingStatuses.forEach(status => {
+        params = params.append('patientReportingStatuses', status);
       });
-    }
-    if (submissionStatuses && submissionStatuses.length > 0) {
-      submissionStatuses.forEach(status => {
-        params = params.append('submissionStatuses', status);
-      });
-    }
-    if (submissionStatusIsNull) {
-      params = params.set('submissionStatusIsNull', 'true');
     }
     if (reportType) {
       params = params.set('reportType', reportType);

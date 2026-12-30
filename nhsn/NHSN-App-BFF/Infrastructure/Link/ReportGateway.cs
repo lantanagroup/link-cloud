@@ -5,6 +5,7 @@ using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Onboarding;
 using LantanaGroup.Link.Nhsn.App.Bff.Application.Models.Reporting;
 using LantanaGroup.Link.Sdk.Clients;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
+using ReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 
 namespace LantanaGroup.Link.Nhsn.App.Bff.Infrastructure.Link;
 
@@ -200,13 +201,17 @@ internal sealed class ReportGateway : IReportGateway
         };
     }
 
-    // Report's ReportStatus has no distinct "Failed" value -- Unknown (including "no summary yet")
-    // is the closest fit and surfaces as the UI's Failed pill rather than silently reading Pending.
-    private static string ToUiStatus(ReportStatus? status) => status switch
+    // The summary carries the report status (LEGLINK-1236). Completed and CompletedNotSubmitted are
+    // both a finished report: the second only says its submission was skipped, which this pill does
+    // not show. Failure is a report in which every patient finished and at least one failed.
+    // Canceled is a report that was aborted while in progress. No summary, or a report with no
+    // report status recorded, surfaces as the Failed pill rather than silently reading Pending.
+    internal static string ToUiStatus(ReportStatus? status) => status switch
     {
-        ReportStatus.Completed => "Complete",
+        ReportStatus.Completed or ReportStatus.CompletedNotSubmitted => "Complete",
         ReportStatus.Pending => "Pending",
         ReportStatus.Canceled => "Cancelled",
+        ReportStatus.Failure => "Failed",
         _ => "Failed"
     };
 

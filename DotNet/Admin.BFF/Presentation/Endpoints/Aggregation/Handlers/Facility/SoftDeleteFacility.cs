@@ -19,21 +19,29 @@ public static class SoftDeleteFacility
     {
         var logger = loggerFactory.CreateLogger("SoftDeleteFacility");
 
-        // Pre-check: block if the facility has reports currently running (New or EndOfPeriod)
+        // Pre-check: block if the facility has reports in progress (report status Pending with the end-of-period
+        // job run). Deleting a facility is a soft delete, like cleaning up a report, and a report in progress is
+        // never cleaned up. If the check cannot be made the delete is refused: going ahead unchecked could delete
+        // a report in progress. The Report service checks again when it deletes the reports.
         try
         {
             using var activeResponse = await reportService.GetActiveReportSchedulesAsync(context.User, facilityId, context.RequestAborted);
-            if (activeResponse.IsSuccessStatusCode)
+            if (!activeResponse.IsSuccessStatusCode)
             {
-                var body = await activeResponse.Content.ReadAsStringAsync(context.RequestAborted);
-                var schedules = JsonSerializer.Deserialize<JsonElement>(body);
-                if (schedules.ValueKind == JsonValueKind.Array && schedules.GetArrayLength() > 0)
-                {
-                    logger.LogWarning("Soft-delete blocked for facility {FacilityId}: {Count} report(s) currently running", facilityId.SanitizeForLog(), schedules.GetArrayLength());
-                    return Results.Problem(
-                        $"This tenant cannot be soft-deleted because there are {schedules.GetArrayLength()} report(s) currently in progress. Please wait for all reports to complete before trying again.",
-                        statusCode: StatusCodes.Status409Conflict);
-                }
+                logger.LogWarning("Soft-delete refused for facility {FacilityId}: the check for reports in progress returned {StatusCode}", facilityId.SanitizeForLog(), activeResponse.StatusCode);
+                return ProblemDetailsExtension.UserFacingProblem(
+                    "This tenant was not soft-deleted because its reports could not be checked for any still in progress. Please try again.",
+                    StatusCodes.Status502BadGateway);
+            }
+
+            var body = await activeResponse.Content.ReadAsStringAsync(context.RequestAborted);
+            var schedules = JsonSerializer.Deserialize<JsonElement>(body);
+            if (schedules.ValueKind == JsonValueKind.Array && schedules.GetArrayLength() > 0)
+            {
+                logger.LogWarning("Soft-delete blocked for facility {FacilityId}: {Count} report(s) currently running", facilityId.SanitizeForLog(), schedules.GetArrayLength());
+                return Results.Problem(
+                    $"This tenant cannot be soft-deleted because there are {schedules.GetArrayLength()} report(s) currently in progress. Please wait for all reports to complete before trying again.",
+                    statusCode: StatusCodes.Status409Conflict);
             }
         }
         catch (Exception ex)
@@ -59,7 +67,7 @@ public static class SoftDeleteFacility
 
         if (!tenantResponse.IsSuccessStatusCode)
         {
-            var tenantDetail = await ReadDetailAsync(tenantResponse);
+            var tenantDetail = await ReadDetailAsync(tenantResponse, context.RequestAborted);
             logger.LogWarning("Tenant soft-delete failed for facility {FacilityId} with status {StatusCode}", facilityId.SanitizeForLog(), tenantResponse.StatusCode);
             return ProblemDetailsExtension.UserFacingProblem(tenantDetail ?? "Failed to soft-delete tenant.", (int)tenantResponse.StatusCode);
         }
@@ -78,6 +86,18 @@ public static class SoftDeleteFacility
         }
 
         using var reportResponseScope = reportResponse;
+        if ((int)reportResponse.StatusCode == StatusCodes.Status409Conflict)
+        {
+            // The Report service refused: a report is in progress (one may have started since the pre-check) or
+            // has no report status. It changed nothing, so only the tenant is rolled back, and its reason is passed on.
+            var refusal = await ReadDetailAsync(reportResponse, context.RequestAborted);
+            logger.LogWarning("Report schedule soft-delete refused for facility {FacilityId} — rolling back step 1", facilityId.SanitizeForLog());
+            await RollbackTenantAsync(tenantService, context, facilityId, logger);
+            return ProblemDetailsExtension.UserFacingProblem(
+                (refusal ?? "The reports of this tenant cannot be soft-deleted.") + " Tenant soft-delete has been rolled back.",
+                StatusCodes.Status409Conflict);
+        }
+
         if (!reportResponse.IsSuccessStatusCode)
         {
             logger.LogWarning("Report schedule soft-delete failed for facility {FacilityId} with status {StatusCode} — rolling back step 1", facilityId.SanitizeForLog(), reportResponse.StatusCode);
@@ -148,11 +168,12 @@ public static class SoftDeleteFacility
         });
     }
 
-    private static async Task<string?> ReadDetailAsync(HttpResponseMessage response)
+    // A read that fails or is cancelled gives no detail; the caller still rolls back and answers.
+    private static async Task<string?> ReadDetailAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         try
         {
-            var body = await response.Content.ReadAsStringAsync();
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
             var json = JsonSerializer.Deserialize<JsonElement>(body);
             return json.TryGetProperty("detail", out var detail) ? detail.GetString() : null;
         }

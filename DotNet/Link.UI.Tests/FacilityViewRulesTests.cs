@@ -1,6 +1,8 @@
 using FluentAssertions;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Models;
+using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DMRP;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Normalization;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
@@ -67,41 +69,104 @@ public class FacilityViewRulesTests
     [Fact]
     public void Status_filter_accepts_a_comma_list_and_ignores_unknown_names()
     {
-        var parsed = FacilityViewRules.ParseStatuses(["New, Submitted", "nope", "New"]);
-        parsed.Should().Equal(ScheduleStatus.New, ScheduleStatus.Submitted);
+        var parsed = FacilityViewRules.ParseStatuses(["Pending, Failure", "nope", "pending", "CompletedNotSubmitted"]);
+        parsed.Should().Equal(ReportStatus.Pending, ReportStatus.Failure, ReportStatus.CompletedNotSubmitted);
     }
 
+    // An older link names schedule statuses. They are not report statuses, so they filter by nothing;
+    // neither does a number, which Enum.TryParse would otherwise take.
+    [Fact]
+    public void Status_filter_drops_the_older_schedule_statuses_and_numbers()
+    {
+        FacilityViewRules.ParseStatuses(["New,Scheduled,EndOfPeriod", "Submitted", "1", "99"]).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Status_filter_offers_every_report_status()
+    {
+        FacilityViewRules.StatusOptions.Should().Equal(
+            ReportStatus.Pending,
+            ReportStatus.Completed,
+            ReportStatus.CompletedNotSubmitted,
+            ReportStatus.Failure,
+            ReportStatus.Canceled);
+    }
+
+    // The same wording as the Admin UI.
     [Theory]
-    [InlineData(ScheduleStatus.EndOfPeriod, "End of Period")]
-    [InlineData(ScheduleStatus.CompletedNotSubmitted, "Completed (Submission Skipped)")]
-    [InlineData(ScheduleStatus.Submitted, "Submitted")]
-    public void Status_labels_match_the_facility_view(ScheduleStatus status, string label)
+    [InlineData(ReportStatus.Pending, "Pending")]
+    [InlineData(ReportStatus.Completed, "Completed")]
+    [InlineData(ReportStatus.CompletedNotSubmitted, "Completed (Submission Skipped)")]
+    [InlineData(ReportStatus.Failure, "Failure")]
+    [InlineData(ReportStatus.Canceled, "Canceled")]
+    [InlineData(null, "Not recorded")]
+    public void Status_labels_come_from_the_report_status(ReportStatus? status, string label)
     {
         FacilityViewRules.StatusLabel(status).Should().Be(label);
     }
 
-    [Fact]
-    public void Report_actions_follow_status_and_deleted()
+    // Pending covers two reports: one in progress (EndOfReportPeriodJobHasRun) and one still waiting for its
+    // reporting period to end.
+    [Theory]
+    [InlineData(ReportStatus.Pending, true, "au-badge-active")]
+    [InlineData(ReportStatus.Pending, false, "au-badge-muted")]
+    [InlineData(ReportStatus.Completed, true, "au-badge-success")]
+    [InlineData(ReportStatus.CompletedNotSubmitted, true, "au-badge-muted")]
+    [InlineData(ReportStatus.Failure, true, "au-badge-danger")]
+    [InlineData(ReportStatus.Canceled, true, "au-badge-warning")]
+    [InlineData(null, false, "au-badge-muted")]
+    [InlineData(null, true, "au-badge-muted")]
+    public void Status_pills_come_from_the_report_status(ReportStatus? status, bool jobHasRun, string pill)
     {
-        FacilityViewRules.CanResubmit(ScheduleStatus.Submitted, deleted: false).Should().BeTrue();
-        FacilityViewRules.CanResubmit(ScheduleStatus.CompletedNotSubmitted, deleted: false).Should().BeTrue();
-        FacilityViewRules.CanResubmit(ScheduleStatus.Submitted, deleted: true).Should().BeFalse();
-        FacilityViewRules.CanResubmit(ScheduleStatus.New, deleted: false).Should().BeFalse();
-        FacilityViewRules.CanResubmit(ScheduleStatus.Submitted, deleted: false, isTest: true).Should().BeFalse();
-        FacilityViewRules.CanResubmit(ScheduleStatus.CompletedNotSubmitted, deleted: false, isTest: true).Should().BeFalse();
-        FacilityViewRules.CanResubmit(ScheduleStatus.Submitted, deleted: false, isTest: false).Should().BeTrue();
+        FacilityViewRules.StatusBadge(status, jobHasRun).Should().Be(pill);
+        StatusPills.ForReport(status, jobHasRun).Should().Be(pill);
+    }
 
-        FacilityViewRules.CanAbort(ScheduleStatus.New, deleted: false).Should().BeTrue();
-        FacilityViewRules.CanAbort(ScheduleStatus.EndOfPeriod, deleted: false).Should().BeTrue();
-        FacilityViewRules.CanAbort(ScheduleStatus.Submitted, deleted: false).Should().BeFalse();
-        FacilityViewRules.CanAbort(ScheduleStatus.New, deleted: true).Should().BeFalse();
+    // status, EndOfReportPeriodJobHasRun, deleted -> rerun, abort, clean up, restore
+    [Theory]
+    [InlineData(ReportStatus.Pending, false, false, false, false, true, false)]   // waiting for its period to end
+    [InlineData(ReportStatus.Pending, true, false, false, true, false, false)]    // in progress
+    [InlineData(ReportStatus.Completed, true, false, true, false, true, false)]
+    [InlineData(ReportStatus.CompletedNotSubmitted, true, false, true, false, true, false)]
+    [InlineData(ReportStatus.Failure, true, false, true, false, true, false)]
+    [InlineData(null, false, false, false, false, false, false)]                  // no report status
+    [InlineData(null, true, false, false, false, false, false)]
+    [InlineData(ReportStatus.Pending, false, true, false, false, false, true)]    // cleaned up while waiting
+    [InlineData(ReportStatus.Pending, true, true, false, false, false, false)]    // aborted before Canceled was stored
+    [InlineData(ReportStatus.Canceled, true, true, false, false, false, false)]   // aborted
+    [InlineData(ReportStatus.Completed, true, true, false, false, false, true)]
+    [InlineData(ReportStatus.CompletedNotSubmitted, true, true, false, false, false, true)]
+    [InlineData(ReportStatus.Failure, true, true, false, false, false, true)]
+    [InlineData(null, true, true, false, false, false, false)]
+    public void Report_actions_follow_the_report_status(
+        ReportStatus? status, bool jobHasRun, bool deleted, bool rerun, bool abort, bool cleanUp, bool restore)
+    {
+        FacilityViewRules.CanResubmit(status, deleted).Should().Be(rerun);
+        FacilityViewRules.CanAbort(status, jobHasRun, deleted).Should().Be(abort);
+        FacilityViewRules.CanCleanUp(status, jobHasRun, deleted).Should().Be(cleanUp);
+        FacilityViewRules.CanRestore(status, jobHasRun, deleted).Should().Be(restore);
 
-        FacilityViewRules.CanCleanUp(ScheduleStatus.Scheduled, deleted: false).Should().BeTrue();
-        FacilityViewRules.CanCleanUp(ScheduleStatus.New, deleted: false).Should().BeFalse();
-        FacilityViewRules.CanCleanUp(ScheduleStatus.Submitted, deleted: true).Should().BeFalse();
+        // A test facility's reports change only inside a scenario run.
+        FacilityViewRules.CanResubmit(status, deleted, isTest: true).Should().BeFalse();
 
-        FacilityViewRules.CanRestore(ScheduleStatus.Submitted, deleted: true).Should().BeTrue();
-        FacilityViewRules.CanRestore(ScheduleStatus.Submitted, deleted: false).Should().BeFalse();
+        // The row carries the same answers, whatever the older schedule status says.
+        foreach (var older in Enum.GetValues<ScheduleStatus>())
+        {
+            var row = FacilityViewService.ToReportRow(new ReportScheduleApiModel
+            {
+                Status = older,
+                ReportStatus = status,
+                EndOfReportPeriodJobHasRun = jobHasRun,
+                IsDeleted = deleted
+            }, census: null, population: null);
+
+            row.Status.Should().Be(status);
+            row.StatusLabel.Should().Be(FacilityViewRules.StatusLabel(status));
+            row.CanResubmit.Should().Be(rerun);
+            row.CanAbort.Should().Be(abort);
+            row.CanCleanUp.Should().Be(cleanUp);
+            row.CanRestore.Should().Be(restore);
+        }
     }
 
     [Fact]

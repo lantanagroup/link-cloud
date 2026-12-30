@@ -28,6 +28,12 @@ public class ReportScheduleModel
     public string? NhsnOrgId { get; set; }
     public ScheduleStatus Status { get; set; } = ScheduleStatus.New;
     public LifecycleReportStatus? ReportStatus { get; set; }
+
+    /// <summary>
+    /// How many of the report's patients are in the Failed reporting status. Filled only by the schedule
+    /// search; null everywhere else, which means "not counted", not "none failed".
+    /// </summary>
+    public int? FailedPatientCount { get; set; }
     public bool? IsDeleted { get; set; } = false;
     public DateTimeOffset? CompletedDate { get; set; }
     public DateTimeOffset? SoftDeletedDate { get; set; }
@@ -89,7 +95,11 @@ public class ReportScheduleModel
             ReportEndDate = ReportEndDate.UtcDateTime,
             SubmitReportDateTime = SubmitReportDateTime,
             Status = Status,
-            ReportStatus = IsDeleted == true ? LifecycleReportStatus.Canceled : ReportStatus,
+            // The stored status, for a deleted report too: IsDeleted says it is deleted. A report that was
+            // cleaned up keeps the status it had reached, and only an aborted one is Canceled. That decides
+            // whether it can be restored (ReportStatusRules.CanRestore).
+            ReportStatus = ReportStatus,
+            FailedPatientCount = FailedPatientCount,
             AdHocType = AdHocType,
             EndOfReportPeriodJobHasRun = EndOfReportPeriodJobHasRun,
             EnableSubmission = EnableSubmission,

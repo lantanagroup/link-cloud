@@ -4,6 +4,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 
 import { ViewMeasureReportComponent } from './view-measure-report.component';
 import { IReportEntry, SubmissionStatus } from '../../../../interfaces/report/report-entry.interface';
+import { PatientReportingStatus } from '../../../../interfaces/report/patient-reporting-status';
 import { FileDownloadService } from '../../../core/file-downlaod/file-download.service';
 import { AppConfigService } from '../../../../services/app-config.service';
 
@@ -30,7 +31,9 @@ describe('ViewMeasureReportComponent evaluation input download', () => {
       {} as MatSnackBar);
     component.facilityId = 'facility-1';
     component.measureReport = component.data.measureReport;
+    // The older submission status, which no longer decides anything here.
     component.measureReport.submissionStatus = SubmissionStatus.Submitted;
+    component.measureReport.patientReportingStatus = PatientReportingStatus.Submitted;
     return component;
   }
 
@@ -76,5 +79,41 @@ describe('ViewMeasureReportComponent evaluation input download', () => {
 
       expect(component.patientBundleUrl).toBeNull();
     });
+  });
+
+  // LEGLINK-1236: the dialog shows the one Reporting Status, and the bundle download goes by it too, as the
+  // Submission service does. A patient from before the Reporting Status existed has none until it is
+  // backfilled, and nothing is assumed about it, whatever its older submission status says.
+  it('shows a patient with no Reporting Status as not recorded, and does not offer its bundle', () => {
+    const component = create('None');
+    component.measureReport.id = 'entry-1';
+    component.measureReport.patientReportingStatus = null;
+
+    expect(component.reportingStatusLabel(component.measureReport.patientReportingStatus)).toBe('Not recorded');
+    expect(component.isFailedReportingStatus(component.measureReport.patientReportingStatus)).toBeFalse();
+    expect(component.patientBundleBlockedReason).toBe('Unavailable: this report entry has not completed.');
+    expect(component.patientBundleUrl).toBeNull();
+  });
+
+  Object.values(PatientReportingStatus).forEach(status => {
+    const offered = status === PatientReportingStatus.Submitted || status === PatientReportingStatus.NotSubmitted;
+
+    it(`${offered ? 'offers' : 'does not offer'} the bundle of a patient that is ${status}`, () => {
+      const component = create('None');
+      component.measureReport.id = 'entry-1';
+      component.measureReport.patientReportingStatus = status;
+
+      expect(component.patientBundleUrl).toBe(offered ? '/api/submission/entries/entry-1/files' : null);
+    });
+  });
+
+  it('shows a failed patient as Failed, in the failure colour', () => {
+    const component = create('None');
+    component.measureReport.patientReportingStatus = PatientReportingStatus.Failed;
+
+    expect(component.reportingStatusLabel(component.measureReport.patientReportingStatus)).toBe('Failed');
+    expect(component.reportingStatusBadgeClass(component.measureReport.patientReportingStatus))
+      .toContain('patient-reporting-status-failure');
+    expect(component.isFailedReportingStatus(component.measureReport.patientReportingStatus)).toBeTrue();
   });
 });

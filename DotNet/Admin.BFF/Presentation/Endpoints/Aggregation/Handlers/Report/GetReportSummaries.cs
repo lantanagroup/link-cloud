@@ -4,6 +4,7 @@ using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Report;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using System.Net;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 
 namespace LantanaGroup.Link.LinkAdmin.BFF.Presentation.Endpoints.Aggregation.Handlers.Report;
 
@@ -27,7 +28,8 @@ public static class GetReportSummaries
         int pageSize = 10,
         DateOnly? createDate = null,
         string? reportScheduleId = null,
-        bool stuck = false
+        bool stuck = false,
+        LifecycleReportStatus[]? reportStatus = null
         )
     {
         try
@@ -55,7 +57,8 @@ public static class GetReportSummaries
                 pageSize,
                 createDate,
                 reportScheduleId,
-                stuck
+                stuck,
+                reportStatuses: reportStatus
                 );
 
             if (!response.IsSuccessStatusCode)

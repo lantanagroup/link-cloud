@@ -1,4 +1,5 @@
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Normalization;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
@@ -14,7 +15,10 @@ public class ReportProgressTests
     private static readonly DateTime Now = new(2026, 10, 11, 23, 30, 0, DateTimeKind.Utc);
     private const string Ip = "NHSNAcuteCareHospitalMonthlyInitialPopulation";
 
-    private static ReportScheduleApiModel Schedule(ScheduleStatus status, DateTime? created = null, DateTime? submitted = null) => new()
+    // The older schedule status is left at its default (New) throughout: the progress view does not read it.
+    // A completed report gets its completed date unless filesReady is false: the date is stamped once the
+    // report's files are whole, which is after the status turns Completed.
+    private static ReportScheduleApiModel Schedule(ReportStatus? status, DateTime? created = null, DateTime? submitted = null, bool jobHasRun = true, bool filesReady = true) => new()
     {
         Id = Guid.NewGuid(),
         FacilityId = "mercy-general",
@@ -23,7 +27,9 @@ public class ReportProgressTests
         ReportEndDate = new DateTime(2022, 12, 31, 23, 59, 59, DateTimeKind.Utc),
         CreateDate = created ?? new DateTime(2026, 10, 11, 23, 0, 0, DateTimeKind.Utc),
         SubmitReportDateTime = submitted,
-        Status = status
+        ReportStatus = status,
+        EndOfReportPeriodJobHasRun = jobHasRun,
+        CompletedDate = filesReady && status is ReportStatus.Completed or ReportStatus.CompletedNotSubmitted ? new DateTimeOffset(Now) : null
     };
 
     private static ReportEntrySummaryApiModel Entries(int identified, int pending, int passed, int submitted, int submitting = 0) => new()
@@ -54,7 +60,7 @@ public class ReportProgressTests
     public void In_progress_report_shows_the_first_stage_still_working_with_running_counts()
     {
         var progress = ReportProgressService.Build(
-            Schedule(ScheduleStatus.EndOfPeriod),
+            Schedule(ReportStatus.Pending),
             Entries(identified: 7, pending: 3, passed: 10, submitted: 0),
             null,
             Acquisition(completed: 200, processing: 20),
@@ -85,7 +91,7 @@ public class ReportProgressTests
     {
         var created = new DateTime(2026, 10, 11, 23, 0, 0, DateTimeKind.Utc);
         var progress = ReportProgressService.Build(
-            Schedule(ScheduleStatus.Submitted, created, created.AddMinutes(4)),
+            Schedule(ReportStatus.Completed, created, created.AddMinutes(4)),
             Entries(0, 0, 20, 20), null, Acquisition(220, 0),
             new NormalizationReportSummaryApiModel { Passes = 220, ResourcesNormalized = 653 },
             new Dictionary<string, int> { [Ip] = 20 }, Now);
@@ -103,7 +109,7 @@ public class ReportProgressTests
     [Fact]
     public void Report_created_before_its_period_ended_measures_from_the_period_end()
     {
-        var schedule = Schedule(ScheduleStatus.Submitted, new DateTime(2022, 11, 1, 0, 0, 0, DateTimeKind.Utc), new DateTime(2023, 1, 1, 1, 0, 1, DateTimeKind.Utc));
+        var schedule = Schedule(ReportStatus.Completed, new DateTime(2022, 11, 1, 0, 0, 0, DateTimeKind.Utc), new DateTime(2023, 1, 1, 1, 0, 1, DateTimeKind.Utc));
         var progress = ReportProgressService.Build(schedule, Entries(0, 0, 1, 1), null, null, null, null, Now);
         Assert.Equal(TimeSpan.FromHours(1) + TimeSpan.FromSeconds(2), progress.TimeToSubmit);
     }
@@ -111,7 +117,7 @@ public class ReportProgressTests
     [Fact]
     public void Unreachable_services_render_as_not_available_instead_of_failing()
     {
-        var progress = ReportProgressService.Build(Schedule(ScheduleStatus.EndOfPeriod), null, null, null, null, null, Now);
+        var progress = ReportProgressService.Build(Schedule(ReportStatus.Pending), null, null, null, null, null, Now);
         Assert.All(progress.Pipeline, r => Assert.Equal(PipelineState.Unavailable, r.State));
         Assert.False(progress.SubmissionAvailable);
         Assert.False(progress.MeasuresAvailable);
@@ -140,17 +146,145 @@ public class ReportProgressTests
     [Fact]
     public void Validation_stays_live_for_a_grace_window_after_submission()
     {
-        FacilityReportRow Row(ScheduleStatus status, DateTime? submitted) => new() { Status = status, SubmittedUtc = submitted };
-        Assert.False(ReportProgressService.ValidationSettled(Row(ScheduleStatus.EndOfPeriod, null), Now));
-        Assert.False(ReportProgressService.ValidationSettled(Row(ScheduleStatus.Submitted, Now.AddMinutes(-1)), Now));
-        Assert.True(ReportProgressService.ValidationSettled(Row(ScheduleStatus.Submitted, Now.AddMinutes(-4)), Now));
+        FacilityReportRow Row(ReportStatus? status, DateTime? submitted, bool filesReady = true) =>
+            FacilityViewService.ToReportRow(Schedule(status, submitted: submitted, filesReady: filesReady), census: null, population: null);
+        Assert.False(ReportProgressService.ValidationSettled(Row(ReportStatus.Pending, null), Now));
+        Assert.False(ReportProgressService.ValidationSettled(Row(ReportStatus.Completed, Now.AddMinutes(-1)), Now));
+        Assert.True(ReportProgressService.ValidationSettled(Row(ReportStatus.Completed, Now.AddMinutes(-4)), Now));
+        // Completed, but its files are not whole yet: still live.
+        Assert.False(ReportProgressService.ValidationSettled(Row(ReportStatus.Completed, Now.AddMinutes(-4), filesReady: false), Now));
+        // A failed or aborted report was never submitted, so there is no grace window to wait out.
+        Assert.True(ReportProgressService.ValidationSettled(Row(ReportStatus.Failure, null), Now));
+        Assert.True(ReportProgressService.ValidationSettled(Row(ReportStatus.Canceled, null), Now));
+        // Nothing is assumed about a report with no report status.
+        Assert.False(ReportProgressService.ValidationSettled(Row(null, null), Now));
         Assert.True(ReportProgressService.ValidationSettled(null, Now));
+    }
+
+    // Nothing more will happen to a failed or aborted report, or to a completed one once its completed date
+    // is stamped. The status turns Completed before that, and the page must keep refreshing until Download
+    // is available. Pending and no status are not final.
+    [Theory]
+    [InlineData(ReportStatus.Completed, true, true)]
+    [InlineData(ReportStatus.CompletedNotSubmitted, true, true)]
+    [InlineData(ReportStatus.Completed, false, false)]
+    [InlineData(ReportStatus.CompletedNotSubmitted, false, false)]
+    [InlineData(ReportStatus.Failure, false, true)]
+    [InlineData(ReportStatus.Canceled, false, true)]
+    [InlineData(ReportStatus.Pending, false, false)]
+    [InlineData(ReportStatus.Pending, true, false)]
+    [InlineData(null, false, false)]
+    [InlineData(null, true, false)]
+    public void A_report_is_final_once_nothing_more_will_happen_to_it(ReportStatus? status, bool hasCompletedDate, bool final)
+    {
+        var schedule = Schedule(status);
+        schedule.CompletedDate = hasCompletedDate ? new DateTimeOffset(Now) : null;
+
+        Assert.Equal(final, ReportProgressService.IsTerminal(status, schedule.CompletedDate));
+        Assert.Equal(final, ReportProgressService.Build(schedule, null, null, null, null, null, Now).Terminal);
+
+        // The row and the live rules give the same answer, and it agrees with the Download link: a completed
+        // report stops refreshing exactly when it can be downloaded.
+        var row = FacilityViewService.ToReportRow(schedule, census: null, population: null);
+        Assert.Equal(final, row.Final);
+        Assert.Equal(final, ReportLiveRules.StopPolling(new ReportDetailModel { Report = row }));
+        if (status is ReportStatus.Completed or ReportStatus.CompletedNotSubmitted)
+            Assert.Equal(final, row.DownloadBlockedReason is null);
+    }
+
+    // A completed report whose files are not whole yet is still being finished.
+    [Theory]
+    [InlineData(ReportStatus.Completed)]
+    [InlineData(ReportStatus.CompletedNotSubmitted)]
+    public void A_completed_report_without_its_completed_date_is_still_being_finished(ReportStatus status)
+    {
+        var progress = ReportProgressService.Build(
+            Schedule(status, filesReady: false), Entries(0, 0, 5, 5), null, null, null, null, Now);
+
+        Assert.False(progress.Terminal);
+        Assert.Equal("Finishing the report", progress.Stage);
+        Assert.Equal("au-badge-active", progress.StageBadge);
+    }
+
+    // An aborted report is final, but its work did not run to the end: its stages are not shown as done.
+    [Fact]
+    public void An_aborted_report_is_final_and_its_unfinished_stages_are_not_done()
+    {
+        var progress = ReportProgressService.Build(
+            Schedule(ReportStatus.Canceled), new ReportEntrySummaryApiModel(), null, Acquisition(0, 0),
+            new NormalizationReportSummaryApiModel(), null, Now);
+
+        Assert.True(progress.Terminal);
+        Assert.Equal("Canceled", progress.Stage);
+        Assert.False(progress.TimeToSubmitRunning);
+        Assert.DoesNotContain(progress.Pipeline, row => row.State == PipelineState.Done);
+    }
+
+    // A failed report ran to the end, so its stages are done.
+    [Fact]
+    public void A_failed_report_is_final_and_its_stages_are_done()
+    {
+        var progress = ReportProgressService.Build(
+            Schedule(ReportStatus.Failure), new ReportEntrySummaryApiModel(), null, Acquisition(0, 0),
+            new NormalizationReportSummaryApiModel(), null, Now);
+
+        Assert.True(progress.Terminal);
+        Assert.Equal("Failed", progress.Stage);
+        Assert.All(progress.Pipeline, row => Assert.Equal(PipelineState.Done, row.State));
+    }
+
+    // The stage and its pill come from the report status. No service is reachable here, so no stage is at work.
+    [Theory]
+    [InlineData(ReportStatus.Completed, true, "Submitted", "au-badge-success")]
+    [InlineData(ReportStatus.CompletedNotSubmitted, true, "Completed, not submitted", "au-badge-muted")]
+    [InlineData(ReportStatus.Failure, true, "Failed", "au-badge-danger")]
+    [InlineData(ReportStatus.Canceled, true, "Canceled", "au-badge-warning")]
+    [InlineData(ReportStatus.Pending, false, "Collecting census", "au-badge-active")]
+    [InlineData(ReportStatus.Pending, true, "Collecting census", "au-badge-active")]
+    [InlineData(null, true, "Not recorded", "au-badge-muted")]
+    public void Stage_and_pill_come_from_the_report_status(ReportStatus? status, bool jobHasRun, string stage, string pill)
+    {
+        var progress = ReportProgressService.Build(Schedule(status, jobHasRun: jobHasRun), null, null, null, null, null, Now);
+
+        Assert.Equal(stage, progress.Stage);
+        Assert.Equal(pill, progress.StageBadge);
+    }
+
+    // An in-progress report that has patients and no stage at work is being finished; a recurring report
+    // still inside its reporting period is collecting census whatever it holds.
+    [Theory]
+    [InlineData(true, "Finishing the report")]
+    [InlineData(false, "Collecting census")]
+    public void A_pending_report_with_patients_and_no_stage_at_work(bool jobHasRun, string stage)
+    {
+        var progress = ReportProgressService.Build(
+            Schedule(ReportStatus.Pending, jobHasRun: jobHasRun),
+            Entries(identified: 0, pending: 0, passed: 5, submitted: 5),
+            null, null, null, null, Now);
+
+        Assert.DoesNotContain(progress.Pipeline, row => row.State == PipelineState.Active);
+        Assert.Equal(stage, progress.Stage);
+        Assert.Equal("au-badge-active", progress.StageBadge);
+    }
+
+    // A stage that is still working names the stage, also for a report with no report status.
+    [Theory]
+    [InlineData(ReportStatus.Pending)]
+    [InlineData(null)]
+    public void A_stage_at_work_names_the_stage(ReportStatus? status)
+    {
+        var progress = ReportProgressService.Build(
+            Schedule(status), Entries(identified: 7, pending: 3, passed: 10, submitted: 0), null,
+            Acquisition(completed: 200, processing: 20), null, null, Now);
+
+        Assert.Equal("Data acquisition", progress.Stage);
+        Assert.Equal("au-badge-active", progress.StageBadge);
     }
 
     [Fact]
     public void Per_measure_evaluated_is_blank_mid_run_when_several_measures_share_the_report()
     {
-        var schedule = Schedule(ScheduleStatus.EndOfPeriod);
+        var schedule = Schedule(ReportStatus.Pending);
         schedule.ReportTypes = [Ip, "OtherMeasure"];
         var entries = Entries(identified: 4, pending: 0, passed: 6, submitted: 0);
         entries.ReportTypeCounts["OtherMeasure"] = 10;
