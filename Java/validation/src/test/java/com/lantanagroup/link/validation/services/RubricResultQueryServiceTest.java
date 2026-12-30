@@ -142,7 +142,7 @@ class RubricResultQueryServiceTest {
         ScoreCardDto score = ScoreCardDto.builder()
                 .interpretation(RubricResultStatus.ACCEPTABLE_WITH_WARNINGS)
                 .byDimension(byDim)
-                .value(new BigDecimal("0.75"))
+                .valueInPercentage(new BigDecimal("0.75"))
                 .build();
 
         RubricResult result = RubricResult.builder()
@@ -192,7 +192,7 @@ class RubricResultQueryServiceTest {
         assertThat(dto.getStatus()).isEqualTo(RubricResultStatus.ACCEPTABLE_WITH_WARNINGS);
         // score_json parsed back into a nested object, not an escaped string
         assertThat(dto.getScore()).isNotNull();
-        assertThat(dto.getScore().getValue()).isEqualByComparingTo("0.75");
+        assertThat(dto.getScore().getValueInPercentage()).isEqualByComparingTo("0.75");
         assertThat(dto.getScore().getByDimension())
                 .containsEntry(PiqiDimension.CONFORMANCE, RubricResultStatus.ACCEPTABLE_WITH_WARNINGS);
         // summary from the flat counts

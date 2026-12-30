@@ -1,5 +1,6 @@
 package com.lantanagroup.link.validation.models;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.lantanagroup.link.validation.enums.PiqiDimension;
 import com.lantanagroup.link.validation.enums.RubricResultStatus;
@@ -23,8 +24,12 @@ public class ScoreCardDto {
     private RubricResultStatus interpretation;
     private Map<PiqiDimension, RubricResultStatus> byDimension;
     private Map<String, RubricResultStatus> byCheck;
-    // numeric scoring only (0-100, 2 decimals), omitted when there is no score
-    private BigDecimal value;
+    // numeric scoring only, the checks that counted; omitted when there is no score
+    private Integer totalWeight;
+    private BigDecimal totalEarnedWeight;
+    // totalEarnedWeight / totalWeight x 100, 2 decimals; results saved before the rename have "value"
+    @JsonAlias("value")
+    private BigDecimal valueInPercentage;
     // numeric scoring only, sorted by points lost
     private List<ScoreBreakdownEntryDto> breakdown;
 }

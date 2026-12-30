@@ -108,7 +108,7 @@ public class ResultEnvelopeAssembler {
                 .status(score.getInterpretation())
                 .scoreJson(writeJson(score))
                 // null unless the policy is numeric and produced a score
-                .scoreValue(score.getValue())
+                .scoreValue(score.getValueInPercentage())
                 .errorCount(summary.getErrorCount())
                 .warningCount(summary.getWarningCount())
                 .informationCount(summary.getInformationCount())
