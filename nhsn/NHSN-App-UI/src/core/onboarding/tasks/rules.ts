@@ -148,6 +148,13 @@ export function isValidFhirServerUrl(value: string): boolean {
   }
 }
 
+const OID_URN = /^urn:oid:[0-2](\.(0|[1-9]\d*))+$/;
+const UUID_URN = /^urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export function isValidIdentifierSystem(value: string): boolean {
+  return isValidFhirServerUrl(value) || OID_URN.test(value) || UUID_URN.test(value);
+}
+
 /** UI-only: the BFF accepts it. */
 export function isInsecureUrl(value: string): boolean {
   return INSECURE_SCHEME.test(value);
