@@ -7,6 +7,8 @@ export const HSLOC_REFERENCE_PAGE_SIZE = MAPPING_TABLE_PAGE_SIZE;
 
 export const HSLOC_PICKER_PAGE_SIZE = 50;
 
+export const HSLOC_SEARCH_DEBOUNCE_MS = 300;
+
 export const HSLOC_MAPPINGS = 'mappings';
 
 export const HSLOC_ROW_FIELD = {

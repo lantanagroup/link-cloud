@@ -30,8 +30,8 @@ export function useSearchPage<T>(
 }
 
 /**
- * A searchable reference list loaded a server page at a time, for a Select's lazy-loaded options:
- * the first page on mount, the next when `loadMore` is called (pass it as the Select's `onScrollEnd`).
+ * A searchable reference list loaded a server page at a time, for a TypeAhead's lazy-loaded options:
+ * the first page on mount, the next when `loadMore` is called (pass it as the TypeAhead's `onScrollEnd`).
  * Callers with the same key and search share one cache entry, so a table of pickers sends one
  * request per page. `items` is every loaded page, in order. While `enabled` is false nothing is sent.
  */

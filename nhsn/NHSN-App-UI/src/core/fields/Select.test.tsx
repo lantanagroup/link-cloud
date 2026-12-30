@@ -10,8 +10,8 @@ const ZONES = [
 ];
 
 describe('Select', () => {
-  it.each([false, true])('marks its box invalid only while it has an error (searchable: %s)', searchable => {
-    const select = (error?: string) => <Select label="Location code" options={ZONES} value="" searchable={searchable} error={error} onChange={vi.fn()} />;
+  it('marks its box invalid only while it has an error', () => {
+    const select = (error?: string) => <Select label="Location code" options={ZONES} value="" error={error} onChange={vi.fn()} />;
     const {rerender} = render(select('Choose a code.'));
     const box = screen.getByRole('combobox');
     expect(box.getAttribute('aria-invalid')).toBe('true');
@@ -37,40 +37,17 @@ describe('Select', () => {
     expect(onChange).toHaveBeenLastCalledWith('America/Denver');
   });
 
-  it('filters as you type when searchable', async () => {
-    const user = userEvent.setup();
-    const onChange = vi.fn();
-    render(<Select label="Location code" options={ZONES} value="" searchable onChange={onChange} />);
-
-    await user.type(screen.getByRole('combobox', {name: 'Location code'}), 'den');
-    const listbox = await screen.findByRole('listbox');
-    expect(within(listbox).queryByText('America/Chicago')).toBeNull();
-    await user.click(within(listbox).getByText('America/Denver'));
-    expect(onChange).toHaveBeenLastCalledWith('America/Denver');
-  });
-
-  it('hands the typed text to onSearch and leaves the options unfiltered', async () => {
-    const user = userEvent.setup();
-    const onSearch = vi.fn();
-    render(<Select label="Location code" options={ZONES} value="" searchable onSearch={onSearch} onChange={vi.fn()} />);
-
-    await user.type(screen.getByRole('combobox', {name: 'Location code'}), 'den');
-    const listbox = await screen.findByRole('listbox');
-    expect(onSearch).toHaveBeenLastCalledWith('den');
-    expect(within(listbox).getByText('America/Chicago')).toBeTruthy();
-  });
-
   it('opens its list in the component root, outside a scroll region that would clip it', async () => {
     const user = userEvent.setup();
     const {container} = render(
       <div className="nhsn-link">
         <section className="nhsn-link__ds-table-scroll">
-          <Select label="HSLOC code" options={ZONES} value="" searchable onChange={vi.fn()} />
+          <Select label="HSLOC code" options={ZONES} value="" onChange={vi.fn()} />
         </section>
       </div>
     );
 
-    await user.type(screen.getByRole('combobox', {name: 'HSLOC code'}), 'a');
+    await user.click(screen.getByRole('combobox', {name: 'HSLOC code'}));
     const listbox = await screen.findByRole('listbox');
     expect(container.querySelector('.nhsn-link')?.contains(listbox)).toBe(true);
     expect(container.querySelector('.nhsn-link__ds-table-scroll')?.contains(listbox)).toBe(false);
