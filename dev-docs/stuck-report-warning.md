@@ -32,9 +32,10 @@ The rule reads the report status and the ad hoc type, not the older schedule sta
 
 - A report whose patients have all finished is not stuck, whatever the outcome. That includes
   `Failure`, a report in which at least one patient failed: nothing more will happen to it, so it
-  is not waiting on anything. Retention does not remove it either until it is cleaned up, so it
-  stays, with its data, without a warning. Whether a failed report should age out is a retention
-  question, not part of this rule.
+  is not waiting on anything, and it gets no warning. Retention normally keeps it, with its data,
+  until it is rerun or cleaned up. That comes from the older schedule status, which the retention
+  dates are stamped from, not from the report status; see
+  [report-retention-dates.md](report-retention-dates.md).
 - A report with no report status is not stuck: nothing says it has not finished. Reports from
   before the report status existed are in that state until they are backfilled
   ([LEGLINK-1224](https://lantana.atlassian.net/browse/LEGLINK-1224)).

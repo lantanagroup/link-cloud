@@ -81,12 +81,15 @@ public static class RunCleanupHelper
             return;
 
         var errors = new List<string>();
+        // True only once the abort flag is set. The report deletes below go by it.
+        var pipelineAborted = false;
 
         if (abortRegistry != null)
         {
             try
             {
                 await abortRegistry.AbortAsync(facilityId, reportId, abortTtl, cancellationToken);
+                pipelineAborted = true;
                 output.WriteLine($"Marked pipeline aborted for '{facilityId}'.");
             }
             catch (Exception ex)
@@ -127,15 +130,19 @@ public static class RunCleanupHelper
         {
             try
             {
+                // Reports still in progress are deleted as well, but only when the pipeline was stopped above.
+                // A report deleted while in progress is stored as Canceled and cannot be restored, and without
+                // the abort the listeners may still be working on it. When the abort did not succeed, the
+                // Report service refuses the delete while a report is in progress and changes nothing; the
+                // refusal is reported with the other errors at the end of this method.
                 if (!string.IsNullOrWhiteSpace(reportId))
                 {
-                    var scheduleResult = await reportClient.SoftDeleteScheduleAsync(reportId, cancellationToken);
+                    var scheduleResult = await reportClient.SoftDeleteScheduleAsync(
+                        reportId, cancellationToken, allowInProgress: pipelineAborted);
                     EnsureApiSuccess(scheduleResult, $"report schedule soft-delete for '{reportId}'", 404);
                 }
-                // The pipeline was stopped above, so reports still in progress are deleted as well. Without
-                // allowInProgress the Report service refuses the delete while one is in progress.
                 var reportsResult = await reportClient.SetReportsDeletedStatusForFacilityAsync(
-                    facilityId, deleted: true, cancellationToken, allowInProgress: true);
+                    facilityId, deleted: true, cancellationToken, allowInProgress: pipelineAborted);
                 EnsureApiSuccess(reportsResult, $"report schedule deactivate for '{facilityId}'", 404);
                 output.WriteLine($"Deactivated report schedules for '{facilityId}'.");
             }

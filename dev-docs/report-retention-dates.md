@@ -23,7 +23,15 @@ that finished without submitting, and the second moves on every later edit.
   clock at all and is never selected; [LEGLINK-1530](https://lantana.atlassian.net/browse/LEGLINK-1530)
   warns when such a report is stuck (see [stuck-report-warning.md](stuck-report-warning.md)). The
   warning covers a report whose report status is `Pending`. A report whose patients all finished
-  and at least one failed (report status `Failure`) has no clock either, and gets no warning.
+  and at least one failed (report status `Failure`) gets no warning. Its clock does not come from
+  that status: both dates are stamped from the older schedule status, as the rules above say. The
+  schedule status becomes `Submitted` or `CompletedNotSubmitted` only once every patient has
+  finished in the older patient statuses, and those are written only when a stage succeeds; a
+  stage that reports a failure writes none of them. So a report with a failed patient stays short
+  of a terminal schedule status, has no clock, and is kept until it is rerun or cleaned up. The
+  stamping itself does not check the report status: if a stage that reported a failure were later
+  completed anyway, for example by a replayed message, the report would age from `CompletedDate`
+  like any other.
 - Restoring a soft-deleted report clears `SoftDeletedDate`. Deleting it again records the new date.
 
 Both columns are `datetimeoffset(7)` and always hold UTC, like `ReportStartDate` and

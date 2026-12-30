@@ -377,8 +377,9 @@ test.describe('patient reporting status', () => {
 
     await page.getByRole('button', { name: 'Failed: view the error details for patient patient-failed' }).click();
 
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText('Patient Reporting Failure');
+    // Found by its accessible name: the dialog is named by its title, which a screen reader announces.
+    const dialog = page.getByRole('dialog', { name: 'Patient Reporting Failure' });
+    await expect(dialog).toBeVisible();
     await expect(dialog.getByTestId('failed-patient')).toHaveCount(1);
     await expect(dialog.getByTestId('failed-patient')).toContainText('patient-failed');
     await expect(dialog.getByTestId('failed-patient-error')).toHaveText(error);

@@ -71,8 +71,11 @@ export const PATIENT_REPORTING_STATUS_CHART_COLORS: Record<string, string> = Obj
   Object.values(PATIENT_REPORTING_STATUS_DISPLAY).map(display => [display.label, display.chartColor])
 );
 
+// Own keys only: a plain lookup would also answer for names every object inherits, such as "constructor".
 function display(status: string | null | undefined): PatientReportingStatusDisplay | undefined {
-  return PATIENT_REPORTING_STATUS_DISPLAY[status as PatientReportingStatus];
+  return status != null && Object.prototype.hasOwnProperty.call(PATIENT_REPORTING_STATUS_DISPLAY, status)
+    ? PATIENT_REPORTING_STATUS_DISPLAY[status as PatientReportingStatus]
+    : undefined;
 }
 
 /**

@@ -67,7 +67,7 @@ public static class SoftDeleteFacility
 
         if (!tenantResponse.IsSuccessStatusCode)
         {
-            var tenantDetail = await ReadDetailAsync(tenantResponse);
+            var tenantDetail = await ReadDetailAsync(tenantResponse, context.RequestAborted);
             logger.LogWarning("Tenant soft-delete failed for facility {FacilityId} with status {StatusCode}", facilityId.SanitizeForLog(), tenantResponse.StatusCode);
             return ProblemDetailsExtension.UserFacingProblem(tenantDetail ?? "Failed to soft-delete tenant.", (int)tenantResponse.StatusCode);
         }
@@ -90,7 +90,7 @@ public static class SoftDeleteFacility
         {
             // The Report service refused: a report is in progress (one may have started since the pre-check) or
             // has no report status. It changed nothing, so only the tenant is rolled back, and its reason is passed on.
-            var refusal = await ReadDetailAsync(reportResponse);
+            var refusal = await ReadDetailAsync(reportResponse, context.RequestAborted);
             logger.LogWarning("Report schedule soft-delete refused for facility {FacilityId} — rolling back step 1", facilityId.SanitizeForLog());
             await RollbackTenantAsync(tenantService, context, facilityId, logger);
             return ProblemDetailsExtension.UserFacingProblem(
@@ -168,11 +168,12 @@ public static class SoftDeleteFacility
         });
     }
 
-    private static async Task<string?> ReadDetailAsync(HttpResponseMessage response)
+    // A read that fails or is cancelled gives no detail; the caller still rolls back and answers.
+    private static async Task<string?> ReadDetailAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
         try
         {
-            var body = await response.Content.ReadAsStringAsync();
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
             var json = JsonSerializer.Deserialize<JsonElement>(body);
             return json.TryGetProperty("detail", out var detail) ? detail.GetString() : null;
         }

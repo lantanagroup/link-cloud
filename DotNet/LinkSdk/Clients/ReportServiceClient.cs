@@ -8,6 +8,7 @@ using LantanaGroup.Link.Shared.Application.Models.Configs;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
+using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
 using Microsoft.Extensions.Options;
 
 namespace LantanaGroup.Link.Sdk.Clients;
@@ -184,7 +185,8 @@ public class ReportServiceClient : LinkApiClientBase, IReportServiceClient
         int pageSize = 10,
         int pageNumber = 1,
         SortOrder? sortOrder = null,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<PatientReportingStatus>? patientReportingStatuses = null) =>
         SendAsync<PagedConfigModel<ReportEntryApiModel>>(() => Request("/entries/search")
             .SetQueryParam("facilityId", facilityId)
             .SetQueryParam("patientId", patientId)
@@ -194,6 +196,10 @@ public class ReportServiceClient : LinkApiClientBase, IReportServiceClient
             .SetQueryParam("sortOrder", sortOrder?.ToString())
             .SetQueryParam("pageSize", pageSize)
             .SetQueryParam("pageNumber", pageNumber)
+            // One parameter per status; none when the filter is not asked for.
+            .SetQueryParam("patientReportingStatuses", patientReportingStatuses is { Count: > 0 }
+                ? patientReportingStatuses.Select(status => status.ToString()).ToArray()
+                : null)
             .GetAsync(cancellationToken: cancellationToken));
 
     public Task<LinkApiResponse<ReportResourceApiModel>> GetResourceByIdAsync(string id, CancellationToken cancellationToken = default) =>

@@ -6,6 +6,7 @@ using LantanaGroup.Link.Automation.Link.Helpers;
 using LantanaGroup.Link.Automation.Link.Models;
 using LantanaGroup.Link.Sdk.ApiClient;
 using LantanaGroup.Link.Sdk.Clients;
+using LantanaGroup.Link.Shared.Application.Interfaces;
 using LantanaGroup.Link.Shared.Application.Models.Integration.DataAcquisition;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
 using LantanaGroup.Link.Shared.Application.Services;
@@ -354,8 +355,10 @@ public class RunCleanupHelperTests
         var facilityId = Guid.NewGuid().ToString();
         var reportId = Guid.NewGuid().ToString();
         var report = new Mock<IReportServiceClient>(MockBehavior.Strict);
-        report.Setup(c => c.SoftDeleteScheduleAsync(reportId, It.IsAny<CancellationToken>(), It.IsAny<bool>()))
-            .ReturnsAsync(new LinkApiResponse { StatusCode = 204 });
+        // Both deletes are pinned to allowInProgress true: the run's own report can be the one in progress.
+        report.Setup(c => c.SoftDeleteScheduleAsync(reportId, It.IsAny<CancellationToken>(), true))
+            .ReturnsAsync(new LinkApiResponse { StatusCode = 204 })
+            .Verifiable();
         report.Setup(c => c.SetReportsDeletedStatusForFacilityAsync(facilityId, true, It.IsAny<CancellationToken>(), true))
             .ReturnsAsync(new LinkApiResponse { StatusCode = 204 })
             .Verifiable();
@@ -379,6 +382,70 @@ public class RunCleanupHelperTests
             deactivateSchedules: true);
 
         report.Verify();
+    }
+
+    // A report deleted while in progress is stored as Canceled and cannot be restored. Without the abort the
+    // pipeline may still be working on it, so the deletes do not ask for reports in progress.
+    [Fact]
+    public async Task AbortAndQuiesce_does_not_delete_reports_in_progress_when_the_abort_fails()
+    {
+        var abort = new Mock<IPipelineAbortRegistry>();
+        abort.Setup(a => a.AbortAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<TimeSpan>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("redis down"));
+
+        var (report, act) = QuiesceWithReportDeletes(abort.Object);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*pipeline abort flag*");
+        VerifyReportDeletes(report, allowInProgress: false);
+    }
+
+    [Fact]
+    public async Task AbortAndQuiesce_does_not_delete_reports_in_progress_without_an_abort_registry()
+    {
+        var (report, act) = QuiesceWithReportDeletes(abortRegistry: null);
+
+        await act.Should().NotThrowAsync();
+        VerifyReportDeletes(report, allowInProgress: false);
+    }
+
+    private const string QuiesceFacilityId = "5f0c7c7e-0b0a-4d3f-9a55-2c1d4e6f7a80";
+    private const string QuiesceReportId = "0d9b2a34-6c1e-4f7a-8b21-9e3f5a7c1d42";
+
+    private static (Mock<IReportServiceClient> Report, Func<Task> Act) QuiesceWithReportDeletes(IPipelineAbortRegistry? abortRegistry)
+    {
+        var report = new Mock<IReportServiceClient>();
+        report.Setup(c => c.SoftDeleteScheduleAsync(It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()))
+            .ReturnsAsync(new LinkApiResponse { StatusCode = 204 });
+        report.Setup(c => c.SetReportsDeletedStatusForFacilityAsync(It.IsAny<string>(), It.IsAny<bool>(), It.IsAny<CancellationToken>(), It.IsAny<bool>()))
+            .ReturnsAsync(new LinkApiResponse { StatusCode = 204 });
+        var da = new Mock<IDataAcquisitionServiceClient>();
+        da.Setup(c => c.CancelAcquisitionLogsByFilterAsync(It.IsAny<object>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LinkApiResponse<DataAcquisitionBulkActionResultApiModel> { StatusCode = 200, Body = new() });
+        var census = new Mock<ICensusServiceClient>();
+        census.Setup(c => c.DisableFacilityJobsAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new LinkApiResponse { StatusCode = 200 });
+
+        Func<Task> act = () => RunCleanupHelper.AbortAndQuiesceFacilityAsync(
+            abortRegistry,
+            da.Object,
+            census.Object,
+            report.Object,
+            new NullOutput(),
+            QuiesceFacilityId,
+            QuiesceReportId,
+            TimeSpan.FromDays(14),
+            CancellationToken.None,
+            deactivateSchedules: true);
+
+        return (report, act);
+    }
+
+    private static void VerifyReportDeletes(Mock<IReportServiceClient> report, bool allowInProgress)
+    {
+        report.Verify(c => c.SoftDeleteScheduleAsync(QuiesceReportId, It.IsAny<CancellationToken>(), allowInProgress), Times.Once);
+        report.Verify(c => c.SoftDeleteScheduleAsync(QuiesceReportId, It.IsAny<CancellationToken>(), !allowInProgress), Times.Never);
+        report.Verify(c => c.SetReportsDeletedStatusForFacilityAsync(QuiesceFacilityId, true, It.IsAny<CancellationToken>(), allowInProgress), Times.Once);
+        report.Verify(c => c.SetReportsDeletedStatusForFacilityAsync(QuiesceFacilityId, true, It.IsAny<CancellationToken>(), !allowInProgress), Times.Never);
     }
 
     [Fact]

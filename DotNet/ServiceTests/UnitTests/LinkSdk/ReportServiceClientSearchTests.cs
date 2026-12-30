@@ -8,6 +8,7 @@ using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
 using Task = System.Threading.Tasks.Task;
+using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
 
 namespace UnitTests.LinkSdk;
 
@@ -24,6 +25,9 @@ public class ReportServiceClientSearchTests
         "{\"records\":[{\"id\":\"" + ScheduleId + "\",\"facilityId\":\"facility-1\",\"status\":\"EndOfPeriod\"," +
         "\"stuckSince\":\"" + StuckSince + "\"}]," +
         "\"metadata\":{\"pageSize\":10,\"pageNumber\":1,\"totalCount\":1,\"totalPages\":1}}";
+
+    private const string EmptyPageJson =
+        "{\"records\":[],\"metadata\":{\"pageSize\":10,\"pageNumber\":1,\"totalCount\":0,\"totalPages\":0}}";
 
     // Callers written before the filter existed must keep sending exactly what they sent.
     [Fact]
@@ -138,6 +142,39 @@ public class ReportServiceClientSearchTests
 
         var query = new Uri(Assert.Single(http.CallLog).Request.Url.ToString()).Query;
         Assert.DoesNotContain("status", query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Report's GET /api/entries/search binds a list, so each status is its own parameter (LEGLINK-1236).
+    [Fact]
+    public async Task SearchEntriesAsync_PatientReportingStatuses_AreSentOnePerStatus()
+    {
+        using var http = new HttpTest();
+        http.RespondWith(() => new StringContent(EmptyPageJson, Encoding.UTF8, "application/json"));
+        using var client = CreateClient();
+
+        await client.SearchEntriesAsync(
+            reportScheduleId: ScheduleId,
+            patientReportingStatuses: [PatientReportingStatus.Failed, PatientReportingStatus.NotSubmitted]);
+
+        var url = new Uri(Assert.Single(http.CallLog).Request.Url.ToString());
+        Assert.Equal("/api/entries/search", url.AbsolutePath);
+        Assert.Contains("patientReportingStatuses=Failed&patientReportingStatuses=NotSubmitted", url.Query, StringComparison.Ordinal);
+    }
+
+    // Callers written before the filter existed, and an empty list, send no filter at all.
+    [Fact]
+    public async Task SearchEntriesAsync_NoPatientReportingStatuses_SendsNoFilter()
+    {
+        using var http = new HttpTest();
+        http.RespondWith(() => new StringContent(EmptyPageJson, Encoding.UTF8, "application/json"));
+        using var client = CreateClient();
+
+        await client.SearchEntriesAsync(reportScheduleId: ScheduleId);
+        await client.SearchEntriesAsync(reportScheduleId: ScheduleId, patientReportingStatuses: []);
+
+        Assert.Equal(2, http.CallLog.Count);
+        Assert.All(http.CallLog, call =>
+            Assert.DoesNotContain("patientReportingStatuses", call.Request.Url.ToString(), StringComparison.Ordinal));
     }
 
     private static ReportServiceClient CreateClient() =>

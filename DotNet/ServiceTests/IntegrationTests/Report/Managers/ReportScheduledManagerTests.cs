@@ -437,6 +437,84 @@ public class ReportScheduledManagerTests
     }
 
     /// <summary>
+    /// A report can be past its end date with its end-of-period job still waiting, after a missed run or a
+    /// retry. When the delete fails that job is put back too, at its own date, so the scheduler runs it at
+    /// once. Left out, the report would wait for an end of period that never comes.
+    /// </summary>
+    [Fact]
+    public async Task UpdateReportsDeletedStatusForFacility_TheDeleteFails_PutsBackAnOverdueJobToo()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        var overdue = CreateReport(facilityId, ScheduleStatus.Scheduled);
+        overdue.ReportEndDate = DateTimeOffset.UtcNow.AddHours(-1);
+        await SeedAsync(context, overdue);
+
+        // A report that starts while the delete is under way makes the delete fail after the job is removed.
+        var lateRunner = CreateReport(facilityId, ScheduleStatus.New);
+        _fixture.QuartzJobHelperMock
+            .Setup(q => q.DeleteJob(overdue.Id.ToString(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                using var otherScope = _scopeFactory.CreateScope();
+                await SeedAsync(otherScope.ServiceProvider.GetRequiredService<ReportDbContext>(), lateRunner);
+            });
+
+        await Assert.ThrowsAsync<FacilityReportsDeleteRefusedException>(() =>
+            sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true));
+
+        _fixture.QuartzJobHelperMock.Verify(q => q.ScheduleJob<LantanaGroup.Link.Report.Jobs.EndOfReportPeriodJob>(
+            It.IsAny<IDictionary<string, object>>(),
+            overdue.ReportEndDate,
+            overdue.Id.ToString(),
+            It.IsAny<string>(),
+            It.IsAny<string?>(),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    /// <summary>
+    /// An overdue job can run between the delete reading the report and removing its job. It is then not
+    /// put back: a second run would repeat what the job sends.
+    /// </summary>
+    [Fact]
+    public async Task UpdateReportsDeletedStatusForFacility_TheDeleteFails_DoesNotPutBackAJobThatHasRun()
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<ReportDbContext>();
+        var sut = scope.ServiceProvider.GetRequiredService<IReportScheduledManager>();
+
+        var facilityId = Guid.NewGuid().ToString();
+        var overdue = CreateReport(facilityId, ScheduleStatus.Scheduled);
+        overdue.ReportEndDate = DateTimeOffset.UtcNow.AddHours(-1);
+        await SeedAsync(context, overdue);
+
+        // The job runs just before it is removed. The report is then in progress, so the delete is refused.
+        _fixture.QuartzJobHelperMock
+            .Setup(q => q.DeleteJob(overdue.Id.ToString(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                using var otherScope = _scopeFactory.CreateScope();
+                await otherScope.ServiceProvider.GetRequiredService<ReportDbContext>().ReportSchedule
+                    .Where(r => r.Id == overdue.Id)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.EndOfReportPeriodJobHasRun, true));
+            });
+
+        await Assert.ThrowsAsync<FacilityReportsDeleteRefusedException>(() =>
+            sut.UpdateReportsDeletedStatusForFacility(facilityId, deleted: true));
+
+        _fixture.QuartzJobHelperMock.Verify(q => q.ScheduleJob<LantanaGroup.Link.Report.Jobs.EndOfReportPeriodJob>(
+            It.IsAny<IDictionary<string, object>>(),
+            It.IsAny<DateTimeOffset>(),
+            overdue.Id.ToString(),
+            It.IsAny<string>(),
+            It.IsAny<string?>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    /// <summary>
     /// The decision is made on the report status and the end-of-period flag alone. The older schedule status
     /// is not read, so it can say anything.
     /// </summary>

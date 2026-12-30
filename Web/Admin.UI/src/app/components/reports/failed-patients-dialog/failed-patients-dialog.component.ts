@@ -36,12 +36,17 @@ export const FAILED_PATIENTS_PAGE_SIZE = 25;
 /** The query parameter that opens a report's patient list already filtered by Reporting Status. */
 export const REPORTING_STATUS_QUERY_PARAM = 'reportingStatus';
 
+/** The id of the dialog's title, which gives the dialog its accessible name. */
+export const FAILED_PATIENTS_DIALOG_TITLE_ID = 'failed-patients-dialog-title';
+
 export function failedPatientsDialogConfig(data: FailedPatientsDialogData): MatDialogConfig<FailedPatientsDialogData> {
   return {
     width: '70vw',
     maxWidth: '900px',
     maxHeight: '85vh',
     panelClass: 'link-dialog-container',
+    // The title is a plain element, so the dialog is named by pointing at it.
+    ariaLabelledBy: FAILED_PATIENTS_DIALOG_TITLE_ID,
     data
   };
 }
@@ -61,6 +66,7 @@ export function failedPatientsDialogConfig(data: FailedPatientsDialogData): MatD
 export class FailedPatientsDialogComponent implements OnInit, OnDestroy {
   faXmark = faXmark;
 
+  readonly titleId = FAILED_PATIENTS_DIALOG_TITLE_ID;
   readonly failedLabel = patientReportingStatusLabel(PatientReportingStatus.Failed);
   readonly failedBadgeClass = patientReportingStatusBadgeClass(PatientReportingStatus.Failed);
   readonly reportQueryParams = { [REPORTING_STATUS_QUERY_PARAM]: PatientReportingStatus.Failed };

@@ -10,6 +10,7 @@ using LantanaGroup.Link.Shared.Application.Models.Responses;
 using Microsoft.Extensions.Options;
 using Moq;
 using Task = System.Threading.Tasks.Task;
+using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
 using StepNames = Automation.UI.Services.ApiHealth.TestSuites.ApiEndPointLibrary.ReportSteps;
 
 namespace UnitTests.AutomationUI;
@@ -110,7 +111,8 @@ public class ReportServiceTestSuiteTests
                 It.IsAny<int>(),
                 It.IsAny<int>(),
                 It.IsAny<SortOrder?>(),
-                It.IsAny<CancellationToken>()))
+                It.IsAny<CancellationToken>(),
+                It.IsAny<IReadOnlyList<PatientReportingStatus>?>()))
             .ReturnsAsync(new LinkApiResponse<PagedConfigModel<ReportEntryApiModel>>
             {
                 StatusCode = 200,

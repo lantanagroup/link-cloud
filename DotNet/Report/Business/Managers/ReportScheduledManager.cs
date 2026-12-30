@@ -656,12 +656,38 @@ namespace LantanaGroup.Link.Report.Domain.Managers
         /// already handling a failure, so it is not cancelled with the request, and a job that cannot be put
         /// back is logged for an operator.
         /// </summary>
+        /// <remarks>
+        /// A job whose end date has passed is put back as well, at that date: Quartz fires a one-time trigger
+        /// whose start has passed straight away. Leaving it out would leave the report waiting for an end of
+        /// period that never comes.
+        /// </remarks>
         private async Task PutBackEndOfPeriodJobsAsync(IReadOnlyCollection<ReportSchedule> reports)
         {
             foreach (var r in reports)
             {
-                if (r.ReportEndDate <= DateTime.UtcNow)
-                    continue;
+                // An overdue job can have run between the delete reading the report and removing the job.
+                // Running it a second time would repeat what it sends, so it is put back only while the report
+                // still waits for it. When that cannot be read, the job is put back: a report left without its
+                // job never reaches the end of its period.
+                try
+                {
+                    var hasRun = await _context.ReportSchedule
+                        .AsNoTracking()
+                        .AnyAsync(schedule => schedule.Id == r.Id && schedule.EndOfReportPeriodJobHasRun, CancellationToken.None);
+                    if (hasRun)
+                    {
+                        _logger.LogInformation(
+                            "The end-of-period job of report schedule {ReportScheduleId} is not put back after a facility delete that did not complete: it has already run.",
+                            r.Id.SanitizeForLog());
+                        continue;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex,
+                        "Could not check whether the end-of-period job of report schedule {ReportScheduleId} has run. It is put back.",
+                        r.Id.SanitizeForLog());
+                }
 
                 try
                 {

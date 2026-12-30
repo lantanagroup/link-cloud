@@ -6,6 +6,7 @@ import { PatientReportingStatus } from '../../../interfaces/report/patient-repor
 import { ErrorHandlingService } from '../../../services/error-handling.service';
 import { ReportService } from '../../../services/gateway/report/report.service';
 import {
+  FAILED_PATIENTS_DIALOG_TITLE_ID,
   FAILED_PATIENTS_PAGE_SIZE,
   FailedPatientsDialogComponent,
   FailedPatientsDialogData,
@@ -153,5 +154,14 @@ describe('FailedPatientsDialogComponent', () => {
 
     expect(config.data).toBe(data);
     expect(config.panelClass).toBe('link-dialog-container');
+  });
+
+  // The title is a plain element, so the dialog has a name only because its config points at the id the
+  // component gives the title. The mocked report-view spec checks the name in a real dialog.
+  it('is named by its title', () => {
+    const config = failedPatientsDialogConfig({ facilityId: 'facility-1', reportId: 'report-1' });
+
+    expect(config.ariaLabelledBy).toBe(FAILED_PATIENTS_DIALOG_TITLE_ID);
+    expect(create().titleId).toBe(FAILED_PATIENTS_DIALOG_TITLE_ID);
   });
 });

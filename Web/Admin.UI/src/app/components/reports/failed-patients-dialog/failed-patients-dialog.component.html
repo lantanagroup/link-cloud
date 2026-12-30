@@ -1,5 +1,5 @@
 <div class="link-dialog-header">
-  <div class="link-dialog-title">{{ title }}</div>
+  <div class="link-dialog-title" [id]="titleId">{{ title }}</div>
   <div class="link-dialog-button">
     <button type="button" class="link-button light" aria-label="Close" (click)="close()">
       <fa-icon [icon]="faXmark"></fa-icon>

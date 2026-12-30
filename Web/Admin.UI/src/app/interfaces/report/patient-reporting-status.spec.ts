@@ -95,5 +95,9 @@ describe('patient reporting status display', () => {
     expect(toPatientReportingStatus('failed')).toBeNull();
     expect(toPatientReportingStatus('Nonsense')).toBeNull();
     expect(toPatientReportingStatus(null)).toBeNull();
+    // Names every object inherits are not statuses.
+    expect(toPatientReportingStatus('constructor')).toBeNull();
+    expect(toPatientReportingStatus('toString')).toBeNull();
+    expect(toPatientReportingStatus('__proto__')).toBeNull();
   });
 });

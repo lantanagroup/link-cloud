@@ -4,6 +4,7 @@ using LantanaGroup.Link.Shared.Application.Models;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using LantanaGroup.Link.Shared.Application.Models.Tenant;
+using PatientReportingStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.PatientReportingStatus;
 
 namespace LantanaGroup.Link.Sdk.Clients;
 
@@ -84,7 +85,8 @@ public interface IReportServiceClient
         int pageSize = 10,
         int pageNumber = 1,
         SortOrder? sortOrder = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<PatientReportingStatus>? patientReportingStatuses = null);
 
     // --- Resources ---
     Task<LinkApiResponse<ReportResourceApiModel>> GetResourceByIdAsync(string id, CancellationToken cancellationToken = default);
