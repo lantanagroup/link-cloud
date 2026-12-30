@@ -55,7 +55,6 @@ export function useHslocRows(form: HslocForm, onRowAdded: (index: number) => voi
     rowError: (index, field) => {
       const key = cellKey(index, field);
       const path = rowField(HSLOC_MAPPINGS, index, field);
-      // A duplicate needs filled values, so it shows while typing rather than waiting for the field to be left.
       if (form.check.errors[path] === TASK_ERROR.duplicateRow) {
         return t(hslocErrorKey(path, TASK_ERROR.duplicateRow) ?? '');
       }
