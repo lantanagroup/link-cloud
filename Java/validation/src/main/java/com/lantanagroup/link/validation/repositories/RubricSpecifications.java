@@ -107,7 +107,7 @@ public final class RubricSpecifications {
     }
 
     // the version is live; status, dimension and owner are each "any of"; the text is found in the version's rubric
-    // (rubricMatches) or in the version's own owner, or title when titles are searched. rubricMatches is only built
+    // (rubricMatches) or in the version's own owner, or its title in the wide text search. rubricMatches is only built
     // when there is text to find.
     private static List<Predicate> versionFilters(Root<RubricVersion> version, RubricSearch search,
                                                   CriteriaBuilder builder, Supplier<Predicate> rubricMatches) {
@@ -131,7 +131,7 @@ public final class RubricSpecifications {
             List<Predicate> found = new ArrayList<>();
             found.add(rubricMatches.get());
             found.add(builder.like(builder.lower(version.get("owner")), pattern, ESCAPE));
-            if (search.titleSearched()) {
+            if (search.wideTextSearch()) {
                 found.add(builder.like(builder.lower(version.get("title")), pattern, ESCAPE));
             }
             predicates.add(builder.or(found.toArray(Predicate[]::new)));
@@ -157,8 +157,8 @@ public final class RubricSpecifications {
         String pattern = containsPattern(search.search());
         List<Predicate> found = new ArrayList<>();
         found.add(builder.like(builder.lower(rubric.get("rubricId")), pattern, ESCAPE));
-        found.add(builder.like(builder.lower(rubric.get("owner")), pattern, ESCAPE));
-        if (search.titleSearched()) {
+        if (search.wideTextSearch()) {
+            found.add(builder.like(builder.lower(rubric.get("owner")), pattern, ESCAPE));
             found.add(builder.like(builder.lower(rubric.get("title")), pattern, ESCAPE));
         }
         return builder.or(found.toArray(Predicate[]::new));

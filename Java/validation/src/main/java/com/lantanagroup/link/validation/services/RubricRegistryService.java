@@ -70,7 +70,6 @@ public class RubricRegistryService {
 
     private static final Logger logger = LoggerFactory.getLogger(RubricRegistryService.class);
 
-    private static final Pattern RUBRIC_ID = Pattern.compile(RubricVersionPayloadDto.ID_PATTERN);
     private static final Pattern SEMVER = Pattern.compile(RubricVersionPayloadDto.SEMVER_PATTERN);
 
     /** The fewest characters the rubric id search takes, once spaces are trimmed. */
@@ -294,22 +293,25 @@ public class RubricRegistryService {
         }
         RubricVersion v = rubricVersionRepository.findByRubricIdAndSemverAndDeletedFalse(rubricId, normalizedSemver)
                 .orElseThrow(() -> new RubricVersionNotFoundException(rubricId, normalizedSemver));
-        // drafts can be retired directly (abandoned without ever publishing), only
-        // re-retiring is blocked so retiredAt/retiredBy and the audit trail stay intact
-        if (v.getStatus() == RubricVersionStatus.RETIRED) {
+        // only a published version is retired: a draft that is not wanted is deleted, and re-retiring is blocked so
+        // retiredAt/retiredBy and the audit trail stay intact
+        if (v.getStatus() == RubricVersionStatus.DRAFT) {
+            throw RubricLifecycleException.draftNotRetirable(rubricId, normalizedSemver);
+        }
+        if (v.getStatus() != RubricVersionStatus.PUBLISHED) {
             throw new RubricLifecycleException(rubricId, normalizedSemver, v.getStatus(), "retire");
         }
         // the pipeline evaluates the newest published version; with none left every ReadyForValidation
         // fails, retries and ends on the error topic, and no ValidationComplete is sent
-        if (pipelineRubric && v.getStatus() == RubricVersionStatus.PUBLISHED
+        if (pipelineRubric
                 && rubricVersionRepository.countByRubricIdAndStatusAndRubricVersionIdNot(
                         rubricId, RubricVersionStatus.PUBLISHED, v.getRubricVersionId()) == 0) {
             throw new RubricInUseException(rubricId, normalizedSemver);
         }
         // guarded update like publish — if it was retired between our read and here we get 0 rows
         OffsetDateTime retiredAt = DateTimeUtils.now();
-        int updated = rubricVersionRepository.retireIfNotRetired(
-                v.getRubricVersionId(), RubricVersionStatus.RETIRED, retiredAt, retiredBy);
+        int updated = rubricVersionRepository.retireIfPublished(
+                v.getRubricVersionId(), RubricVersionStatus.PUBLISHED, RubricVersionStatus.RETIRED, retiredAt, retiredBy);
         if (updated == 0) {
             RubricVersion current = rubricVersionRepository
                     .findByRubricIdAndSemverAndDeletedFalse(rubricId, normalizedSemver)
@@ -497,7 +499,8 @@ public class RubricRegistryService {
      */
     @Transactional(readOnly = true)
     public RubricIdSemverCheckDto checkIdAndSemver(String rubricId, String semver) {
-        boolean idValid = isValidRubricId(rubricId);
+        // the id rules of a save (RubricVersionPayloadDto): length and form, nothing trimmed
+        boolean idValid = RubricDefinitionValidator.isValidId(rubricId);
         boolean idExists = idValid && rubricRepository.existsWithLiveVersionById(rubricId);
         // one query gives both whether the version is taken and the highest version. Only each version's semver and
         // status are read, not its definition
@@ -515,14 +518,6 @@ public class RubricRegistryService {
                 new RubricIdSemverCheckDto.SemverCheck(semver, semverValid, existing.isPresent(),
                         existing.map(RubricVersionKey::status).orElse(null)),
                 suggestSemver(versions));
-    }
-
-    // the id rules of a save (RubricVersionPayloadDto): length and form, nothing trimmed
-    private static boolean isValidRubricId(String rubricId) {
-        return rubricId != null
-                && rubricId.length() >= RubricVersionPayloadDto.ID_MIN_LENGTH
-                && rubricId.length() <= RubricVersionPayloadDto.ID_MAX_LENGTH
-                && RUBRIC_ID.matcher(rubricId).matches();
     }
 
     // the semver rules of a save (RubricVersionPayloadDto and RubricDefinitionValidator): at most 32 characters,

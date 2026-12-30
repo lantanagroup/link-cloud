@@ -21,6 +21,7 @@ import com.lantanagroup.link.validation.services.execution.CheckExecutorRegistry
 import com.lantanagroup.link.validation.services.execution.CheckOutcome;
 import com.lantanagroup.link.validation.services.execution.CheckRun;
 import com.lantanagroup.link.validation.services.execution.EvaluatedFinding;
+import com.lantanagroup.link.validation.services.scoring.NumericScoreAggregator;
 import com.lantanagroup.link.validation.enums.Severity;
 import com.lantanagroup.link.validation.utils.DateTimeUtils;
 import com.lantanagroup.link.shared.utils.LogUtils;
@@ -185,7 +186,7 @@ public class RubricExecutionService {
                     .dimension(run.check().getDimension())
                     .status(run.status())
                     // weight and executionError are only used by numeric scoring
-                    .weight(run.check().getWeight() != null ? run.check().getWeight() : 1)
+                    .weight(run.check().getWeight() != null ? run.check().getWeight() : NumericScoreAggregator.DEFAULT_WEIGHT)
                     .executionError(run.findings().stream()
                             .anyMatch(f -> CHECK_EXECUTION_ERROR.equals(f.raw().getCode())))
                     .build());

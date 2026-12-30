@@ -12,6 +12,12 @@ public class RubricLifecycleException extends RuntimeException {
         super(message);
     }
 
+    /** Only a published version is retired: a draft that is not wanted is deleted. */
+    public static RubricLifecycleException draftNotRetirable(String rubricId, String semver) {
+        return new RubricLifecycleException("Cannot retire " + rubricId + " v" + semver
+                + ": status is DRAFT; only a PUBLISHED version can be retired, delete a draft instead");
+    }
+
     /** The draft's definition was replaced while it was being published, so what was checked is not what would be published. */
     public static RubricLifecycleException changedWhilePublishing(String rubricId, String semver) {
         return new RubricLifecycleException("Cannot publish " + rubricId + " v" + semver

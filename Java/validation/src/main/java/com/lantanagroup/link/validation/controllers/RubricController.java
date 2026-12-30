@@ -286,8 +286,8 @@ public class RubricController {
     @Operation(summary = "Search rubrics (paged). Every filter is optional: status, dimension and owner keep the "
             + "versions matching any of their values (owner: the version's own owner, exactly with case ignored, as "
             + "$rubric-owners lists them), noOwner=true also keeps the versions without an owner, and search keeps "
-            + "the versions whose rubric's id or owner, or whose own owner, contains the text (titles are not "
-            + "searched). All filters apply to the same version; a rubric is returned "
+            + "the versions whose rubric's id, or whose own owner, contains the text (the rubric's owner and titles "
+            + "are not searched). All filters apply to the same version; a rubric is returned "
             + "with only the versions kept. Sortable by rubricId and updatedAt (the newest update among "
             + "the versions kept); default updatedAt,desc. The response also carries statusCounts: the number of "
             + "versions in each status across all rubrics, ignoring every filter")
@@ -825,11 +825,11 @@ public class RubricController {
                 RubricVersionSummaryDto.from(version, registry.getRubric(version.getRubricId()), objectMapper)));
     }
 
-    @Operation(summary = "Mark a version RETIRED. Both DRAFT (abandon without publishing) and PUBLISHED versions can be retired")
+    @Operation(summary = "Mark a PUBLISHED version RETIRED. A DRAFT cannot be retired: delete it instead")
     @ApiResponses({
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200"),
             @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404"),
-            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Version is already retired, or it is the only published version of the rubric the reporting pipeline validates against (vaas.bridge.rubric-id, with vaas.bridge.enabled)")
+            @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Version is a draft or already retired, or it is the only published version of the rubric the reporting pipeline validates against (vaas.bridge.rubric-id, with vaas.bridge.enabled)")
     })
     @PostMapping("/{rubricId}/versions/{semver}/$retire")
     public ResponseEntity<ApiResponse<RubricVersionSummaryDto>> retire(

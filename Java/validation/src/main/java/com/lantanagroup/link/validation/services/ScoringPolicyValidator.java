@@ -37,8 +37,14 @@ public class ScoringPolicyValidator {
     private static final Set<String> ALLOWED_KEYS = Set.of("type", "rollup", "thresholds", "warningCredit");
     private static final Set<String> NUMERIC_ONLY_KEYS = Set.of("thresholds", "warningCredit");
     private static final Set<String> THRESHOLD_KEYS = Set.of("acceptable", "acceptableWithWarnings");
-    private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
-    private static final int MAX_WEIGHT = 100;
+    // the ranges a numeric rubric's values must be in, which the settings tell a client
+    public static final int THRESHOLD_MIN = 0;
+    public static final int THRESHOLD_MAX = 100;
+    public static final BigDecimal WARNING_CREDIT_MIN = BigDecimal.ZERO;
+    public static final BigDecimal WARNING_CREDIT_MAX = BigDecimal.ONE;
+    public static final int WARNING_CREDIT_MAX_DECIMALS = 2;
+    public static final int WEIGHT_MIN = 1;
+    public static final int WEIGHT_MAX = 100;
 
     public void validate(JsonNode scoringPolicy, List<String> errors) {
         if (scoringPolicy == null || scoringPolicy.isNull()) {
@@ -115,10 +121,10 @@ public class ScoringPolicyValidator {
                         errors.add(NUMERIC_FIELD_NOT_ALLOWED + ": checks[" + label + "].weight: allowed only for the "
                                 + "numeric scoring policy types, not " + type.getValue());
                     }
-                } else if (!isWholeNumber(weight) || weight.compareTo(BigDecimal.ONE) < 0
-                        || weight.compareTo(BigDecimal.valueOf(MAX_WEIGHT)) > 0) {
-                    errors.add(NUMERIC_VALUE_INVALID + ": checks[" + label + "].weight: must be a whole number from 1 to "
-                            + MAX_WEIGHT + " (got " + weight.toPlainString() + ")");
+                } else if (!isWholeNumber(weight) || weight.compareTo(BigDecimal.valueOf(WEIGHT_MIN)) < 0
+                        || weight.compareTo(BigDecimal.valueOf(WEIGHT_MAX)) > 0) {
+                    errors.add(NUMERIC_VALUE_INVALID + ": checks[" + label + "].weight: must be a whole number from "
+                            + WEIGHT_MIN + " to " + WEIGHT_MAX + " (got " + weight.toPlainString() + ")");
                 }
             }
             rejectChildWeights(check.getParameters(), "checks[" + label + "]", errors);
@@ -182,11 +188,12 @@ public class ScoringPolicyValidator {
         JsonNode warningCredit = scoringPolicy.get("warningCredit");
         if (warningCredit != null) {
             if (!warningCredit.isNumber()
-                    || warningCredit.decimalValue().signum() < 0
-                    || warningCredit.decimalValue().compareTo(BigDecimal.ONE) > 0
-                    || warningCredit.decimalValue().stripTrailingZeros().scale() > 2) {
-                errors.add(NUMERIC_VALUE_INVALID + ": scoringPolicy.warningCredit: must be a number from 0 to 1 "
-                        + "with at most 2 decimals (got " + warningCredit + ")");
+                    || warningCredit.decimalValue().compareTo(WARNING_CREDIT_MIN) < 0
+                    || warningCredit.decimalValue().compareTo(WARNING_CREDIT_MAX) > 0
+                    || warningCredit.decimalValue().stripTrailingZeros().scale() > WARNING_CREDIT_MAX_DECIMALS) {
+                errors.add(NUMERIC_VALUE_INVALID + ": scoringPolicy.warningCredit: must be a number from "
+                        + WARNING_CREDIT_MIN + " to " + WARNING_CREDIT_MAX + " with at most "
+                        + WARNING_CREDIT_MAX_DECIMALS + " decimals (got " + warningCredit + ")");
             }
         }
     }
@@ -196,9 +203,11 @@ public class ScoringPolicyValidator {
             return null;
         }
         // a whole number: 90 and 90.0 are taken, 90.5 is not
-        if (!node.isNumber() || !isWholeNumber(node.decimalValue()) || node.decimalValue().signum() < 0
-                || node.decimalValue().compareTo(HUNDRED) > 0) {
-            errors.add(NUMERIC_VALUE_INVALID + ": " + path + ": must be a whole number from 0 to 100 (got " + node + ")");
+        if (!node.isNumber() || !isWholeNumber(node.decimalValue())
+                || node.decimalValue().compareTo(BigDecimal.valueOf(THRESHOLD_MIN)) < 0
+                || node.decimalValue().compareTo(BigDecimal.valueOf(THRESHOLD_MAX)) > 0) {
+            errors.add(NUMERIC_VALUE_INVALID + ": " + path + ": must be a whole number from " + THRESHOLD_MIN + " to "
+                    + THRESHOLD_MAX + " (got " + node + ")");
             return null;
         }
         return node.decimalValue();

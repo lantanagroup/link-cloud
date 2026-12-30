@@ -205,11 +205,12 @@ class RubricGetVersionSampleDataTest extends RubricSampleDataTestBase {
         assertThat(rubricVersions(getVersionOk(DEVICE, "1.0.0"))).containsExactly("1.1.0:DRAFT", "1.0.0:DRAFT");
 
         registry.publish(DEVICE, "1.0.0", "publisher");
-        registry.retire(DEVICE, "1.1.0", "retirer");
+        registry.publish(DEVICE, "1.1.0", "publisher");
+        registry.retire(DEVICE, "1.0.0", "retirer");
         em.flush();
         em.clear();
         assertThat(rubricVersions(getVersionOk(DEVICE, "1.0.0")))
-                .containsExactly("1.1.0:RETIRED", "1.0.0:PUBLISHED");
+                .containsExactly("1.1.0:PUBLISHED", "1.0.0:RETIRED");
     }
 
     @Test

@@ -29,9 +29,11 @@ import com.google.re2j.PatternSyntaxException;
 @Service
 public class RubricDefinitionValidator {
 
-    private static final int MAX_CODE_LENGTH = 128;
+    public static final int MAX_CODE_LENGTH = 128;
     public static final int MAX_PROFILES = 20;
     private static final int MAX_SEMVER_LENGTH = RubricVersionPayloadDto.SEMVER_MAX_LENGTH;
+    // the form of an id: a rubric's, a check's, and a combinator's checks'
+    private static final Pattern ID = Pattern.compile(RubricVersionPayloadDto.ID_PATTERN);
     public static final int MAX_COMBINATOR_CHECKS = 20;
     public static final int MAX_COMBINATOR_DEPTH = 5;
     public static final Set<String> COMBINATOR_MATCH_MODES = Set.of("ANY", "ALL");
@@ -94,6 +96,23 @@ public class RubricDefinitionValidator {
 
     public int getMaxChecks() {
         return maxChecks;
+    }
+
+    /**
+     * True when the id meets the rules for a rubric's id, which a check's id and the ids of a combinator's checks
+     * meet too: {@link RubricVersionPayloadDto#ID_MIN_LENGTH} to {@link RubricVersionPayloadDto#ID_MAX_LENGTH}
+     * characters in the form {@link RubricVersionPayloadDto#ID_PATTERN}, nothing trimmed.
+     */
+    public static boolean isValidId(String id) {
+        return id != null
+                && id.length() >= RubricVersionPayloadDto.ID_MIN_LENGTH
+                && id.length() <= RubricVersionPayloadDto.ID_MAX_LENGTH
+                && ID.matcher(id).matches();
+    }
+
+    private static String idRuleBroken(String field) {
+        return field + ": must be " + RubricVersionPayloadDto.ID_MIN_LENGTH + " to " + RubricVersionPayloadDto.ID_MAX_LENGTH
+                + " characters and " + RubricVersionPayloadDto.ID_RULE;
     }
 
     public void validate(RubricVersionPayloadDto payload) {
@@ -170,8 +189,13 @@ public class RubricDefinitionValidator {
             String label = check.getId() != null ? check.getId() : "<no id>";
             if (check.getId() == null || check.getId().isBlank()) {
                 errors.add("checks[" + label + "]: id must not be blank");
-            } else if (!seenIds.add(check.getId())) {
-                errors.add("checks[" + label + "]: duplicate check id");
+            } else {
+                if (!isValidId(check.getId())) {
+                    errors.add(idRuleBroken("checks[" + label + "].id"));
+                }
+                if (!seenIds.add(check.getId())) {
+                    errors.add("checks[" + label + "]: duplicate check id");
+                }
             }
             // ordinal is optional (any number of checks can omit it) but explicit ones must be
             // unique, execution order is by ordinal and duplicates make it nondeterministic
@@ -254,7 +278,7 @@ public class RubricDefinitionValidator {
         }
     }
 
-    private static final int MAX_WHITELIST_REGEX_LENGTH = 512;
+    public static final int MAX_WHITELIST_REGEX_LENGTH = 512;
 
     private void validateParameters(CheckDto check, String label, List<String> errors) {
         validateParameters(check, label, errors, 0);
@@ -400,11 +424,11 @@ public class RubricDefinitionValidator {
                 errors.add("checks[" + childLabel + "].id: must be text (got " + child.get("id") + ")");
             } else if (childId == null || childId.isBlank()) {
                 errors.add("checks[" + childLabel + "]: id is required");
-            } else if (childId.length() > MAX_CODE_LENGTH) {
-                // same bound as a top-level check's own id (CheckDto.id @Size(max=128)); this id
-                // becomes part of the synthetic checkLocalId ValueSetCheckExecutor builds for logging
-                // and finding traceability (parent.id + "." + childId), so keep it consistent
-                errors.add("checks[" + childLabel + "].id: must be at most " + MAX_CODE_LENGTH + " characters (got " + childId.length() + ")");
+            } else if (!isValidId(childId)) {
+                // the same rule as a top-level check's own id; this id becomes part of the synthetic
+                // checkLocalId ValueSetCheckExecutor builds for logging and finding traceability
+                // (parent.id + "." + childId), so keep it consistent
+                errors.add(idRuleBroken("checks[" + childLabel + "].id"));
             }
 
             CheckDto syntheticChild = new CheckDto();

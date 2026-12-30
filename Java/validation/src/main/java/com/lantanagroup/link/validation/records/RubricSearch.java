@@ -18,21 +18,23 @@ import java.util.TreeSet;
  * <p>
  * A version is <em>listed</em> when it matches every part given: its status is one of {@code statuses}, it declares
  * one of {@code dimensions}, its own owner is one of {@code versionOwners} or it has none and {@code noOwner} is
- * set, and {@code search} is found either in its rubric's id or owner (and title, when {@code titleSearched}) or in
- * the version's own owner (and title, when {@code titleSearched}). A rubric is returned when it has a listed version.
+ * set, and {@code search} is found either in its rubric's id or in the version's own owner, or, when
+ * {@code wideTextSearch}, also in the rubric's owner or title or the version's title. A rubric is returned when it has
+ * a listed version.
  *
  * @param statuses      versions in any of these statuses
  * @param dimensions    versions that declare any of these dimensions
- * @param search        text found, whatever its case, in the rubric's id or owner, or in a version's own owner, and
- *                      in the titles too when {@code titleSearched}
+ * @param search        text found, whatever its case, in the rubric's id or in a version's own owner, and in the
+ *                      rubric's owner and the titles too when {@code wideTextSearch}
  * @param owner         only rubrics with exactly this owner (the {@code GET /rubrics} list's filter)
  * @param versionOwners versions whose own owner is one of these, case ignored. Kept cleaned as an owner is saved
  *                      ({@link FreeText#clean}) and in lowercase
  * @param noOwner       also versions with no owner; on its own, only those
- * @param titleSearched whether {@code search} looks in titles too
+ * @param wideTextSearch whether {@code search} also looks in the rubric's owner and in the titles, as the
+ *                       {@code GET /rubrics} list does; {@code $search} does not
  */
 public record RubricSearch(Set<RubricVersionStatus> statuses, Set<PiqiDimension> dimensions, String search,
-                           String owner, Set<String> versionOwners, boolean noOwner, boolean titleSearched) {
+                           String owner, Set<String> versionOwners, boolean noOwner, boolean wideTextSearch) {
 
     public static final RubricSearch ANY = new RubricSearch(Set.of(), Set.of(), null, null);
 
@@ -45,7 +47,7 @@ public record RubricSearch(Set<RubricVersionStatus> statuses, Set<PiqiDimension>
     }
 
     /**
-     * No owner filter on versions, and titles searched: the filters as they were before the version owner filter.
+     * No owner filter on versions, and the wide text search: the filters as they were before the version owner filter.
      */
     public RubricSearch(Set<RubricVersionStatus> statuses, Set<PiqiDimension> dimensions, String search,
                         String owner) {

@@ -22,8 +22,8 @@ import java.util.List;
  * @param dimension keep versions that declare any of these dimensions; empty means any
  * @param owner     keep versions whose own owner is any of these, exactly but case ignored; empty means any
  * @param noOwner   true keeps versions that have no owner too; on its own, only those
- * @param search    text to find in the rubric's id or owner, or in a version's own owner, at most
- *                  {@link #MAX_SEARCH_LENGTH} characters. Titles are not searched
+ * @param search    text to find in the rubric's id or in a version's own owner, at most
+ *                  {@link #MAX_SEARCH_LENGTH} characters. The rubric's owner and titles are not searched
  * @param page      zero-based page index, default 0, at most {@link #MAX_PAGE}
  * @param size      page size, default 20, larger values are capped at 100
  * @param sort      "field,direction" on rubricId or updatedAt; default "updatedAt,desc"
@@ -60,7 +60,7 @@ public record RubricSearchRequest(
         owner = owner == null ? null : Collections.unmodifiableList(new ArrayList<>(owner));
     }
 
-    /** The search this request asks for. It does not search titles. */
+    /** The search this request asks for. It does not search the rubric's owner or titles. */
     public RubricSearch toSearch() {
         return new RubricSearch(status == null ? null : new HashSet<>(status),
                 dimension == null ? null : new HashSet<>(dimension), search, null,

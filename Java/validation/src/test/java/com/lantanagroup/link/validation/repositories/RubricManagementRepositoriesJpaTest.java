@@ -269,9 +269,20 @@ class RubricManagementRepositoriesJpaTest {
         entityManager.clear();
     }
 
-    // a $search (E3) search: titles are not searched
+    // a $search (E3) search: the rubric's owner and titles are not searched
     private static RubricSearch search(Set<RubricVersionStatus> statuses, Set<PiqiDimension> dimensions, String text) {
         return new RubricSearch(statuses, dimensions, text, null, Set.of(), false, false);
+    }
+
+    @Test
+    @DisplayName("GET /rubrics search still looks in the rubric's owner and the titles")
+    void wideTextSearchKeepsRubricOwnerAndTitles() {
+        persistVitalsAndLabs();
+
+        RubricSearch byRubricOwner = new RubricSearch(Set.of(), Set.of(), "Team A", null);
+        assertThat(listedSemvers("vitals-check", byRubricOwner)).containsExactly("1.0.0", "2.0.0");
+        RubricSearch byTitle = new RubricSearch(Set.of(), Set.of(), "Vitals Check v2", null);
+        assertThat(listedSemvers("vitals-check", byTitle)).containsExactly("2.0.0");
     }
 
     // a $search (E3) search on the versions' own owners only
@@ -306,7 +317,7 @@ class RubricManagementRepositoriesJpaTest {
     }
 
     @Test
-    @DisplayName("$search: text in the rubric lists all its kept versions, text only in some versions lists only those")
+    @DisplayName("$search: text in the rubric id lists all its kept versions, text only in some versions' owners lists only those")
     void searchPicksVersions() {
         persistVitalsAndLabs();
 
@@ -314,12 +325,17 @@ class RubricManagementRepositoriesJpaTest {
         assertThat(search(search(Set.of(), Set.of(), "team b"))).containsExactly("vitals-check");
         assertThat(listedSemvers("vitals-check", search(Set.of(), Set.of(), "team b"))).containsExactly("2.0.0");
 
-        // the rubric itself matches: every version is listed
-        assertThat(listedSemvers("vitals-check", search(Set.of(), Set.of(), "Team A"))).containsExactly("1.0.0", "2.0.0");
+        // the rubric's owner (Team A) is not searched: only the version Team A owns is listed
+        assertThat(listedSemvers("vitals-check", search(Set.of(), Set.of(), "Team A"))).containsExactly("1.0.0");
+        assertThat(listedSemvers("vitals-check", search(Set.of(RubricVersionStatus.DRAFT), Set.of(), "Team A")))
+                .isEmpty();
+        // the rubric id matches: every version is listed
         assertThat(listedSemvers("vitals-check", search(Set.of(), Set.of(), "vitals-check"))).containsExactly("1.0.0", "2.0.0");
         // ... but still only the versions the other filters kept
-        assertThat(listedSemvers("vitals-check", search(Set.of(RubricVersionStatus.DRAFT), Set.of(), "Team A")))
+        assertThat(listedSemvers("vitals-check", search(Set.of(RubricVersionStatus.DRAFT), Set.of(), "vitals")))
                 .containsExactly("2.0.0");
+        // titles are not searched
+        assertThat(search(search(Set.of(), Set.of(), "Vitals Check v2"))).isEmpty();
 
         // a match in a version the status removed does not count
         assertThat(search(search(Set.of(RubricVersionStatus.PUBLISHED), Set.of(), "team b"))).isEmpty();
@@ -666,8 +682,8 @@ class RubricManagementRepositoriesJpaTest {
 
         assertThat(versionRepository.publishIfStatus(id, RubricVersionStatus.DRAFT, "checksum-1.1.0",
                 RubricVersionStatus.PUBLISHED, OffsetDateTime.now(), "publisher")).isZero();
-        assertThat(versionRepository.retireIfNotRetired(id, RubricVersionStatus.RETIRED, OffsetDateTime.now(),
-                "retirer")).isZero();
+        assertThat(versionRepository.retireIfPublished(id, RubricVersionStatus.PUBLISHED, RubricVersionStatus.RETIRED,
+                OffsetDateTime.now(), "retirer")).isZero();
         assertThat(versionRepository.replaceDraftIfUnchanged(id, RubricVersionStatus.DRAFT, null, "new", "{}", null,
                 null, null, "t", "o", OffsetDateTime.now(), "saver")).isZero();
 
@@ -801,8 +817,8 @@ class RubricManagementRepositoriesJpaTest {
         assertThat(versionRepository.countByRubricIdAndStatusAndRubricVersionIdNot(
                 "piqi.core", RubricVersionStatus.PUBLISHED, first.getRubricVersionId())).isEqualTo(1);
 
-        versionRepository.retireIfNotRetired(second.getRubricVersionId(), RubricVersionStatus.RETIRED,
-                java.time.OffsetDateTime.now(), "qa");
+        versionRepository.retireIfPublished(second.getRubricVersionId(), RubricVersionStatus.PUBLISHED,
+                RubricVersionStatus.RETIRED, java.time.OffsetDateTime.now(), "qa");
         assertThat(versionRepository.countByRubricIdAndStatusAndRubricVersionIdNot(
                 "piqi.core", RubricVersionStatus.PUBLISHED, first.getRubricVersionId())).isZero();
     }

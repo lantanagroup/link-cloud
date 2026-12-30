@@ -78,7 +78,7 @@ class RubricRegistryServiceTest {
         // atomic guarded transitions win by default (1 row affected)
         when(versionRepository.publishIfStatus(any(), any(), any(), any(), any(), any())).thenReturn(1);
         when(versionRepository.replaceDraftIfUnchanged(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(1);
-        when(versionRepository.retireIfNotRetired(any(), any(), any(), any())).thenReturn(1);
+        when(versionRepository.retireIfPublished(any(), any(), any(), any(), any())).thenReturn(1);
     }
 
     @Test
@@ -403,12 +403,26 @@ class RubricRegistryServiceTest {
         when(versionRepository.findByRubricIdAndSemverAndDeletedFalse("piqi.core", "1.0.0"))
                 .thenReturn(Optional.of(published))
                 .thenReturn(Optional.of(versionOf("piqi.core", "1.0.0", RubricVersionStatus.RETIRED)));
-        when(versionRepository.retireIfNotRetired(any(), any(), any(), any())).thenReturn(0);
+        when(versionRepository.retireIfPublished(any(), any(), any(), any(), any())).thenReturn(0);
 
         assertThatThrownBy(() -> service().retire("piqi.core", "1.0.0", "qa"))
                 .isInstanceOf(RubricLifecycleException.class);
         verify(eventRepository, never()).save(any());
         verify(cacheService, never()).evictVersion(any(), any());
+    }
+
+    @Test
+    @DisplayName("retire runs the guarded update only on a PUBLISHED row")
+    void retire_guardsOnPublished() {
+        RubricVersion published = draftVersion();
+        published.setStatus(RubricVersionStatus.PUBLISHED);
+        stubVersion(published);
+
+        service().retire("piqi.core", "1.0.0", "qa");
+
+        verify(versionRepository).retireIfPublished(any(),
+                org.mockito.ArgumentMatchers.eq(RubricVersionStatus.PUBLISHED),
+                org.mockito.ArgumentMatchers.eq(RubricVersionStatus.RETIRED), any(), org.mockito.ArgumentMatchers.eq("qa"));
     }
 
     @Test
@@ -425,16 +439,17 @@ class RubricRegistryServiceTest {
     }
 
     @Test
-    @DisplayName("retire a DRAFT -> allowed, version goes straight to RETIRED")
-    void retire_draftAllowed() {
+    @DisplayName("retire a DRAFT -> 409 telling to delete it instead, nothing retired, no event, no evict")
+    void retire_draftRefused() {
         stubVersion(draftVersion());
 
-        RubricVersion retired = service().retire("piqi.core", "1.0.0", "qa");
-
-        assertThat(retired.getStatus()).isEqualTo(RubricVersionStatus.RETIRED);
-        assertThat(retired.getRetiredAt()).isNotNull();
-        assertThat(retired.getRetiredBy()).isEqualTo("qa");
-        verify(eventRepository).save(any());
+        assertThatThrownBy(() -> service().retire("piqi.core", "1.0.0", "qa"))
+                .isInstanceOf(RubricLifecycleException.class)
+                .hasMessage("Cannot retire piqi.core v1.0.0: status is DRAFT; only a PUBLISHED version can be retired, "
+                        + "delete a draft instead");
+        verify(versionRepository, never()).retireIfPublished(any(), any(), any(), any(), any());
+        verify(eventRepository, never()).save(any());
+        verify(cacheService, never()).evictVersion(any(), any());
     }
 
     @Test
@@ -528,7 +543,7 @@ class RubricRegistryServiceTest {
                 .isInstanceOf(RubricInUseException.class)
                 .hasMessageContaining("piqi.core v1.0.0");
         verify(rubricRepository).lockById("piqi.core");
-        verify(versionRepository, never()).retireIfNotRetired(any(), any(), any(), any());
+        verify(versionRepository, never()).retireIfPublished(any(), any(), any(), any(), any());
         verify(eventRepository, never()).save(any());
         verify(cacheService, never()).evictVersion(any(), any());
     }
@@ -569,16 +584,17 @@ class RubricRegistryServiceTest {
     }
 
     @Test
-    @DisplayName("retire a draft of the pipeline rubric with nothing published -> allowed, no published version is lost")
-    void retire_pipelineDraftAllowed() {
+    @DisplayName("retire a draft of the pipeline rubric -> 409 as for any draft, before the published count is read")
+    void retire_pipelineDraftRefused() {
         pipelineRubricConfig.setEnabled(true);
         pipelineRubricConfig.setRubricId("piqi.core");
         stubVersion(draftVersion());
 
-        RubricVersion retired = service().retire("piqi.core", "1.0.0", "qa");
-
-        assertThat(retired.getStatus()).isEqualTo(RubricVersionStatus.RETIRED);
+        assertThatThrownBy(() -> service().retire("piqi.core", "1.0.0", "qa"))
+                .isInstanceOf(RubricLifecycleException.class)
+                .hasMessageContaining("status is DRAFT");
         verify(versionRepository, never()).countByRubricIdAndStatusAndRubricVersionIdNot(any(), any(), any());
+        verify(versionRepository, never()).retireIfPublished(any(), any(), any(), any(), any());
     }
 
     private RubricVersion versionOf(String rubricId, String semver, RubricVersionStatus status) {

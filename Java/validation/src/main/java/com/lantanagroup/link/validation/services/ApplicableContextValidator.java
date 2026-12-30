@@ -20,7 +20,7 @@ public class ApplicableContextValidator {
 
     private static final Set<String> ALLOWED_KEYS = Set.of("fhirResources", "workflowTags");
     public static final int MAX_ENTRIES = 50;
-    private static final int MAX_WORKFLOW_TAG_LENGTH = 128;
+    public static final int MAX_WORKFLOW_TAG_LENGTH = 128;
 
     private final Set<String> fhirResourceTypes;
 

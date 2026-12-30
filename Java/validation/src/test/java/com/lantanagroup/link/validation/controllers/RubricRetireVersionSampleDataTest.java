@@ -60,6 +60,12 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
         return envelope.get("data");
     }
 
+    // only a published version is retired, so a draft of the samples is published first
+    private JsonNode publishedThenRetired(String rubricId, String semver, String actor) throws Exception {
+        publish(rubricId, semver);
+        return retired(rubricId, semver, actor);
+    }
+
     private JsonNode problem(MvcResult r, int status) throws Exception {
         assertThat(r.getResponse().getStatus()).as(r.getResponse().getContentAsString()).isEqualTo(status);
         JsonNode p = body(r);
@@ -87,26 +93,39 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
         return SAMPLE_IDS.stream().filter(id -> !id.equals(CONDITION) && !id.equals(ENCOUNTER) && !id.equals(VITALS));
     }
 
-    // ---- retiring a draft -------------------------------------------------------------------------------------
+    // ---- a draft is not retired -------------------------------------------------------------------------------
 
-    @ParameterizedTest(name = "retiring the abandoned draft {0}")
+    @ParameterizedTest(name = "retiring the draft {0} is 409 and changes nothing")
     @MethodSource("draftSampleIds")
-    void everyDraftSampleCanBeRetired(String id) throws Exception {
+    void aDraftSampleIsNotRetired(String id) throws Exception {
         String semver = semverOf(id);
         JsonNode before = getVersionOk(id, semver);
 
-        JsonNode data = retired(id, semver, "pat-retirer");
+        JsonNode p = problem(retireRaw(id, semver, "pat-retirer"), 409);
+
+        assertThat(p.get("detail").asText()).isEqualTo("Cannot retire " + id + " v" + semver
+                + ": status is DRAFT; only a PUBLISHED version can be retired, delete a draft instead");
+        assertThat(getVersionOk(id, semver)).isEqualTo(before);
+        assertThat(eventRepository.findByRubricIdOrderByOccurredAtDesc(id)).extracting(RubricLifecycleEvent::getAction)
+                .doesNotContain(RubricLifecycleAction.RETIRED);
+    }
+
+    @ParameterizedTest(name = "retiring {0} once published keeps its definition and audit")
+    @MethodSource("draftSampleIds")
+    void everyDraftSampleCanBeRetiredOncePublished(String id) throws Exception {
+        String semver = semverOf(id);
+        JsonNode before = getVersionOk(id, semver);
+
+        JsonNode data = publishedThenRetired(id, semver, "pat-retirer");
 
         assertThat(data.get("rubricId").asText()).isEqualTo(id);
         assertThat(data.get("semver").asText()).isEqualTo(semver);
         assertThat(data.get("status").asText()).isEqualTo("RETIRED");
         assertThat(data.get("rubricVersionId").asLong()).isEqualTo(before.get("rubricVersionId").asLong());
-        assertThat(data.get("retiredFrom").asText()).isEqualTo("DRAFT");
+        assertThat(data.get("retiredFrom").asText()).isEqualTo("PUBLISHED");
         assertThat(data.get("retiredBy").asText()).isEqualTo("pat-retirer");
         assertThat(data.get("retiredAt").asText()).endsWith("Z");
-        // it was never published
-        assertThat(data.has("publishedAt")).isFalse();
-        assertThat(data.has("publishedBy")).isFalse();
+        assertThat(data.get("publishedBy").asText()).isEqualTo("publisher");
         // the definition and the audit are not touched by a retire
         assertThat(data.get("checksum").asText()).isEqualTo(before.get("checksum").asText());
         JsonNode definition = before.get("definition");
@@ -158,7 +177,7 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
 
     @Test
     void theResponseHoldsOnlyTheFieldsTheContractListsAndNoNulls() throws Exception {
-        JsonNode data = retired(CURRENCY_ONLY, "1.0.0", "pat");
+        JsonNode data = publishedThenRetired(CURRENCY_ONLY, "1.0.0", "pat");
 
         List<String> allowed = List.of("rubricVersionId", "rubricId", "rubricTitle", "rubricOwner", "semver", "status",
                 "title", "owner", "checksum", "dimensions", "applicableContext", "scoringPolicy", "createdAt",
@@ -177,7 +196,7 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
     @Test
     void rubricTitleAndOwnerAreTheRubricsCurrentOnesAndCanDifferFromTheVersions() throws Exception {
         // the rubric took "Team A" from the last version saved (1.0.0); 2.0.0 is Team B's
-        JsonNode data = retired(CONTRACT_EXAMPLE, "2.0.0", "pat");
+        JsonNode data = publishedThenRetired(CONTRACT_EXAMPLE, "2.0.0", "pat");
 
         assertThat(data.get("rubricOwner").asText()).isEqualTo("Team A");
         assertThat(data.get("owner").asText()).isEqualTo("Team B");
@@ -186,7 +205,7 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
 
     @Test
     void aVersionWithNoTitleOrOwnerLeavesThemOut() throws Exception {
-        JsonNode data = retired(UNTITLED, "1.0.0", "pat");
+        JsonNode data = publishedThenRetired(UNTITLED, "1.0.0", "pat");
 
         assertThat(data.has("title")).isFalse();
         assertThat(data.has("owner")).isFalse();
@@ -212,17 +231,18 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
     void aRetiredVersionIsFoundByTheStatusFilterAndNotUnderTheOldStatus() throws Exception {
         assertThat(allIds("{\"status\":[\"RETIRED\"]}")).doesNotContain(CURRENCY_ONLY);
 
-        retired(CURRENCY_ONLY, "1.0.0", "pat");
+        publishedThenRetired(CURRENCY_ONLY, "1.0.0", "pat");
 
         assertThat(allIds("{\"status\":[\"RETIRED\"]}")).contains(CURRENCY_ONLY);
+        assertThat(allIds("{\"status\":[\"PUBLISHED\"]}")).doesNotContain(CURRENCY_ONLY);
         assertThat(allIds("{\"status\":[\"DRAFT\"]}")).doesNotContain(CURRENCY_ONLY);
         JsonNode version = rubric(searchOk("{\"search\":\"" + CURRENCY_ONLY + "\"}"), CURRENCY_ONLY).get("versions").get(0);
-        assertThat(version.get("retiredFrom").asText()).isEqualTo("DRAFT");
+        assertThat(version.get("retiredFrom").asText()).isEqualTo("PUBLISHED");
     }
 
     @Test
     void retiringOneVersionLeavesTheRubricsOtherVersionsAlone() throws Exception {
-        retired(SEMVER_ORDER, "1.2.0", "pat");
+        publishedThenRetired(SEMVER_ORDER, "1.2.0", "pat");
 
         assertThat(versions(searchOk("{\"search\":\"" + SEMVER_ORDER + "\"}"), SEMVER_ORDER))
                 .containsExactlyInAnyOrder("2.0.0:DRAFT", "1.10.0:DRAFT", "1.9.0:DRAFT", "1.2.0:RETIRED");
@@ -230,11 +250,11 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
 
     @Test
     void aRetireIsRecordedInTheLifecycleLog() throws Exception {
-        JsonNode data = retired(CURRENCY_ONLY, "1.0.0", "pat");
+        JsonNode data = publishedThenRetired(CURRENCY_ONLY, "1.0.0", "pat");
 
         List<RubricLifecycleEvent> events = eventRepository.findByRubricIdOrderByOccurredAtDesc(CURRENCY_ONLY);
-        assertThat(events).extracting(RubricLifecycleEvent::getAction)
-                .containsExactlyInAnyOrder(RubricLifecycleAction.REGISTERED, RubricLifecycleAction.RETIRED);
+        assertThat(events).extracting(RubricLifecycleEvent::getAction).containsExactlyInAnyOrder(
+                RubricLifecycleAction.REGISTERED, RubricLifecycleAction.PUBLISHED, RubricLifecycleAction.RETIRED);
         RubricLifecycleEvent event = events.stream()
                 .filter(e -> e.getAction() == RubricLifecycleAction.RETIRED).findFirst().orElseThrow();
         assertThat(event.getActor()).isEqualTo("pat");
@@ -244,7 +264,7 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
 
     @Test
     void aRetiredVersionCannotBeSavedOverDeletedOrPublished() throws Exception {
-        retired(CURRENCY_ONLY, "1.0.0", "pat");
+        publishedThenRetired(CURRENCY_ONLY, "1.0.0", "pat");
 
         problem(mvc.perform(post(BASE + "/" + CURRENCY_ONLY + "/versions").contentType(MediaType.APPLICATION_JSON)
                 .content(json(synthetic(CURRENCY_ONLY, "1.0.0", "Changed", "cur-owner", "CURRENCY")))).andReturn(), 409);
@@ -258,6 +278,7 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
     @ParameterizedTest(name = "semver {0} is read as 1.9.0")
     @ValueSource(strings = {"1.9.0", "01.9.0", "1.09.0", "01.09.00"})
     void aLeadingZeroSemverIsReadWithoutIt(String semver) throws Exception {
+        publish(SEMVER_ORDER, "1.9.0");
         JsonNode data = retired(SEMVER_ORDER, semver, "pat");
 
         assertThat(data.get("semver").asText()).isEqualTo("1.9.0");
@@ -310,7 +331,7 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
 
     @Test
     void retiringTwiceIs409AndKeepsTheFirstRetire() throws Exception {
-        JsonNode first = retired(CURRENCY_ONLY, "1.0.0", "first");
+        JsonNode first = publishedThenRetired(CURRENCY_ONLY, "1.0.0", "first");
 
         JsonNode p = problem(retireRaw(CURRENCY_ONLY, "1.0.0", "second"), 409);
 
@@ -381,14 +402,16 @@ class RubricRetireVersionSampleDataTest extends RubricSampleDataTestBase {
     }
 
     @Test
-    void aDraftOfThePipelineRubricCanAlwaysBeRetired() throws Exception {
+    void aDraftOfThePipelineRubricIsRefusedAsAnyDraft() throws Exception {
         pipelineConfig.setEnabled(true);
         pipelineConfig.setRubricId(VITALS);
 
-        // 2.1.0 is a draft; the published 2.0.0 stays
-        JsonNode data = retired(VITALS, "2.1.0", "pat");
+        // 2.1.0 is a draft: that is what is wrong, not the pipeline
+        JsonNode p = problem(retireRaw(VITALS, "2.1.0", "pat"), 409);
 
-        assertThat(data.get("retiredFrom").asText()).isEqualTo("DRAFT");
+        assertThat(p.get("detail").asText()).isEqualTo("Cannot retire " + VITALS
+                + " v2.1.0: status is DRAFT; only a PUBLISHED version can be retired, delete a draft instead");
+        assertThat(getVersionOk(VITALS, "2.1.0").get("status").asText()).isEqualTo("DRAFT");
     }
 
     @Test

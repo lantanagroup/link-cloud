@@ -292,20 +292,21 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
     @Test
     void statusCountsFollowAnUpdateAtOnce() throws Exception {
         Map<String, Long> before = statusCounts(searchOk("{}"));
-        com.lantanagroup.link.validation.entities.RubricVersion draft = versionRepository.findAll().stream()
-                .filter(v -> v.getStatus() == com.lantanagroup.link.validation.enums.RubricVersionStatus.DRAFT)
+        com.lantanagroup.link.validation.entities.RubricVersion published = versionRepository.findAll().stream()
+                .filter(v -> v.getStatus() == com.lantanagroup.link.validation.enums.RubricVersionStatus.PUBLISHED)
                 .findFirst().orElseThrow();
 
-        versionRepository.retireIfNotRetired(draft.getRubricVersionId(),
+        versionRepository.retireIfPublished(published.getRubricVersionId(),
+                com.lantanagroup.link.validation.enums.RubricVersionStatus.PUBLISHED,
                 com.lantanagroup.link.validation.enums.RubricVersionStatus.RETIRED,
                 java.time.OffsetDateTime.now(), "tester");
         em.flush();
         em.clear();
 
         Map<String, Long> after = statusCounts(searchOk("{}"));
-        assertThat(after.get("DRAFT")).isEqualTo(before.get("DRAFT") - 1);
+        assertThat(after.get("PUBLISHED")).isEqualTo(before.get("PUBLISHED") - 1);
         assertThat(after.get("RETIRED")).isEqualTo(before.get("RETIRED") + 1);
-        assertThat(after.get("PUBLISHED")).isEqualTo(before.get("PUBLISHED"));
+        assertThat(after.get("DRAFT")).isEqualTo(before.get("DRAFT"));
     }
 
 
@@ -721,9 +722,10 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
     }
 
     @Test
-    void searchTeamA_returnsRubricWithBothVersions() throws Exception {
+    void searchTeamA_returnsOnlyTheVersionTeamAOwns() throws Exception {
+        // Team A is also the rubric's owner, which is not searched: 2.0.0 (Team B's) is not listed
         JsonNode data = searchOk("{\"search\":\"Team A\"}");
-        assertThat(versions(data, CONTRACT_EXAMPLE)).containsExactly("2.0.0:DRAFT", "1.0.0:PUBLISHED");
+        assertThat(versions(data, CONTRACT_EXAMPLE)).containsExactly("1.0.0:PUBLISHED");
     }
 
     @Test
@@ -755,9 +757,16 @@ class RubricSearchSampleDataTest extends RubricSampleDataTestBase {
     }
 
     @Test
-    void searchMatchingTheRubricShowsEveryKeptVersion_realSamples() throws Exception {
-        // "Team C" is the rubric's owner (that of 2.1.0, the last version saved)
+    void searchOnTheRubricsOwnerListsOnlyTheVersionsItOwns_realSamples() throws Exception {
+        // "Team C" is the rubric's owner (that of 2.1.0, the last version saved), which is not searched: only 2.1.0,
+        // whose own owner it is, is listed
         JsonNode data = searchOk("{\"search\":\"Team C\",\"size\":100}");
+        assertThat(versions(data, VITALS)).containsExactly("2.1.0:DRAFT");
+    }
+
+    @Test
+    void searchMatchingTheRubricIdShowsEveryKeptVersion_realSamples() throws Exception {
+        JsonNode data = searchOk("{\"search\":\"vitals-comprehensive\",\"size\":100}");
         assertThat(versions(data, VITALS)).containsExactly("2.1.0:DRAFT", "2.0.0:PUBLISHED", "1.0.0:RETIRED");
     }
 
