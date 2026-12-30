@@ -180,6 +180,12 @@ public static class NhsnAppConstants
         public const string ExportLocalizationNamespace = "onboarding";
         public static readonly IReadOnlyList<string> ExportHeaderKeys = ["id", "lastName", "firstName"];
         public const string PatientListIds = "patientListIds";
+        public const string SftpHost = "sftpHost";
+        public const string SftpPort = "sftpPort";
+        public const string SftpRemoteDirectory = "sftpRemoteDirectory";
+        public const int DefaultSftpPort = 22;
+        public const string RootRemoteDirectory = "/";
+        public const bool DefaultRemoveFilesAfterProcessing = true;
         public const char PatientNameSeparator = ',';
         public const char PatientNameWordSeparator = ' ';
         public const string SnapshotCacheKeyPrefix = "census-snapshot";

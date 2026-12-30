@@ -123,7 +123,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
             try
             {
                 var evaluation = row?.DraftJson is { } draftJson
-                    ? handler.EvaluateDraft(draftJson)
+                    ? OnboardingTaskFacilityFields.EvaluateDraft(handler, draftJson, task == OnboardingTaskKey.Poi ? await _store.GetVendorAsync(facilityId, cancellationToken) : null)
                     : await handler.ReadFromLinkAsync(facilityId, workflow, cancellationToken);
                 values = evaluation.ValuesJson;
             }
@@ -138,7 +138,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         if (task == OnboardingTaskKey.Facility && values is { } stored &&
             await _store.FindFacilityAsync(facilityId, cancellationToken) is { } facility)
         {
-            values = WithFacilityFields(stored, facility);
+            values = OnboardingTaskFacilityFields.WithFacilityFields(stored, facility);
         }
 
         return new OnboardingTaskDetail
@@ -158,7 +158,9 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         var handler = RequireAutoSavedHandler(facilityId, task);
 
         // Invalid -> 422 before the lock is even taken: nothing is saved and Link is not called.
-        var evaluation = handler.Evaluate(values);
+        var evaluation = handler.Evaluate(task == OnboardingTaskKey.Poi
+            ? OnboardingTaskFacilityFields.WithVendor(values, await _store.GetVendorAsync(facilityId, cancellationToken))
+            : values);
         if (evaluation.IsInvalid)
         {
             throw new OnboardingTaskValidationException(task, evaluation.Errors);
@@ -174,7 +176,11 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         // replaced with them.
         if (task == OnboardingTaskKey.Facility)
         {
-            evaluation = handler.Evaluate(WithFacilityFields(values, facility));
+            evaluation = handler.Evaluate(OnboardingTaskFacilityFields.WithFacilityFields(values, facility));
+        }
+        else if (task == OnboardingTaskKey.Poi)
+        {
+            evaluation = handler.Evaluate(OnboardingTaskFacilityFields.WithVendor(values, facility.Vendor));
         }
 
         var workflow = handler.CaptureWorkflowFields(evaluation, ReadWorkflow(row, facilityId, task));
@@ -230,7 +236,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         var (facility, rows) = await LoadForWriteAsync(facilityId, task, cancellationToken);
         var row = _store.RequireStartedRow(facilityId, task, rows, ifMatch);
         var workflow = ReadWorkflow(row, facilityId, task);
-        var evaluation = await SavedValuesAsync(facilityId, row, workflow, cancellationToken);
+        var evaluation = await SavedValuesAsync(facilityId, row, workflow, facility.Vendor, cancellationToken);
 
         var url = (evaluation.Values as ServerTaskValues)?.FhirServerBaseUrl?.Trim();
         if (evaluation.IsInvalid || string.IsNullOrEmpty(url))
@@ -268,7 +274,7 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         var (facility, rows) = await LoadForWriteAsync(facilityId, task, cancellationToken);
         var row = _store.RequireStartedRow(facilityId, task, rows, ifMatch);
         var workflow = ReadWorkflow(row, facilityId, task);
-        var evaluation = await SavedValuesAsync(facilityId, row, workflow, cancellationToken);
+        var evaluation = await SavedValuesAsync(facilityId, row, workflow, facility.Vendor, cancellationToken);
 
         var listIds = !evaluation.IsInvalid && evaluation.Values is PoiTaskValues values
             ? PoiTaskHandler.CompleteListIds(values)
@@ -429,11 +435,12 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         string facilityId,
         OnboardingTask row,
         OnboardingTaskWorkflow workflow,
+        EhrVendor? vendor,
         CancellationToken cancellationToken)
     {
         var handler = RequireAutoSavedHandler(facilityId, row.TaskKey);
         return row.DraftJson is { } draftJson
-            ? handler.EvaluateDraft(draftJson)
+            ? OnboardingTaskFacilityFields.EvaluateDraft(handler, draftJson, vendor)
             : await handler.ReadFromLinkAsync(facilityId, workflow, cancellationToken);
     }
 
@@ -449,32 +456,6 @@ public sealed class OnboardingTaskService : IOnboardingTaskService
         }
 
         return await _resetEffects.MrnSamplesFromCensusAsync(cancellationToken);
-    }
-
-    // The task's values with the facility's vendor and stored name in place of whatever was sent
-    // (any casing).
-    private static JsonElement WithFacilityFields(JsonElement values, NhsnFacility facility)
-    {
-        var node = JsonNode.Parse(values.GetRawText())!.AsObject();
-        foreach (var key in node.Select(property => property.Key)
-                     .Where(key => string.Equals(key, NhsnAppConstants.Facility.Vendor, StringComparison.OrdinalIgnoreCase) ||
-                                   string.Equals(key, NhsnAppConstants.Facility.FacilityName, StringComparison.OrdinalIgnoreCase))
-                     .ToList())
-        {
-            node.Remove(key);
-        }
-
-        if (facility.Vendor is not null)
-        {
-            node[NhsnAppConstants.Facility.Vendor] = facility.Vendor.Value.ToString();
-        }
-
-        if (facility.FacilityName is not null)
-        {
-            node[NhsnAppConstants.Facility.FacilityName] = facility.FacilityName;
-        }
-
-        return JsonSerializer.SerializeToElement(node, OnboardingTaskJson.Options);
     }
 
     private async Task<bool> HasAnyReportAsync(string facilityId, CancellationToken cancellationToken)

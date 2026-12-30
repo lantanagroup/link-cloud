@@ -52,15 +52,15 @@ public sealed class OnboardingTaskStore
             .AsNoTracking()
             .AnyAsync(f => f.FacilityId == facilityId && f.Vendor != null, cancellationToken);
 
-    public Task<EhrVendor?> GetVendorAsync(CancellationToken cancellationToken = default)
-    {
-        var facilityId = _userContext.RequireFacilityId();
-        return _dbContext.Facilities
+    public Task<EhrVendor?> GetVendorAsync(CancellationToken cancellationToken = default) =>
+        GetVendorAsync(_userContext.RequireFacilityId(), cancellationToken);
+
+    public Task<EhrVendor?> GetVendorAsync(string facilityId, CancellationToken cancellationToken = default) =>
+        _dbContext.Facilities
             .AsNoTracking()
             .Where(f => f.FacilityId == facilityId)
             .Select(f => f.Vendor)
             .SingleOrDefaultAsync(cancellationToken);
-    }
 
     public Task<NhsnFacility?> FindFacilityAsync(string facilityId, CancellationToken cancellationToken = default) =>
         _dbContext.Facilities
