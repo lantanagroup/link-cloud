@@ -101,8 +101,8 @@ describe('CheckEditorComponent', () => {
     expect(added).toEqual(['COMPLETENESS']);
   });
 
-  it('takes a weight only for numeric scoring', () => {
-    create();
+  it('takes a weight only for numeric scoring, showing the service\'s default weight', () => {
+    create({ settings: { numericScoringDefaults: { acceptable: 90, acceptableWithWarnings: 70, warningCredit: 0.5, weight: 1 } } });
     const label = () => el().querySelector('label[for="t-weight"]') as HTMLElement;
     expect((el().querySelector('#t-weight') as HTMLInputElement).disabled).toBeTrue();
     expect(label().querySelector('.req')).withContext('not asked for: no required mark').toBeNull();

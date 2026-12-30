@@ -49,7 +49,7 @@
       <label [for]="uid() + '-weight'">{{ text.weight }}@if (numeric()) { <span class="req" aria-hidden="true">*</span>}</label>
       @if (numeric()) {
         <input class="control" type="number" [id]="uid() + '-weight'" min="1" max="100" step="1" inputmode="numeric" aria-required="true"
-               [value]="check().weight ?? defaultWeight" [disabled]="readOnly()" [attr.aria-invalid]="problemsOf('weight').length > 0"
+               [value]="check().weight ?? defaultWeight() ?? ''" [disabled]="readOnly()" [attr.aria-invalid]="problemsOf('weight').length > 0"
                (input)="setWeight($any($event.target).value)">
         <div class="hint">{{ text.weightHint }}</div>
       } @else {
@@ -61,7 +61,8 @@
   </div>
 
   <rb-check-parameters [type]="check().type" [parameters]="check().parameters" [readOnly]="readOnly()" [customEditable]="customEditable()" [issues]="shown()" [problems]="problems()" [idMaxLength]="idMaxLength()"
-                       [maxDepth]="maxDepth()" [maxConditions]="maxConditions()" [maxProfiles]="maxProfiles()" [matchModes]="matchModes()" [ownerId]="check().id"
+                       [maxDepth]="maxDepth()" [maxConditions]="maxConditions()" [maxProfiles]="maxProfiles()" [codeMaxLength]="codeMaxLength()" [regexMaxLength]="regexMaxLength()"
+                       [matchModes]="matchModes()" [ownerId]="check().id"
                        [typeOptions]="conditionTypeOptions()" [uid]="uid()" (parametersChange)="setParameters($event)" />
 
   @if (unplaced().length) {

@@ -1,4 +1,6 @@
-import { IRubricDefinition, IRubricScoringPolicy, IRubricSettings } from '../../../../interfaces/validation/rubric.interface';
+import {
+  IRubricDefinition, IRubricNumericDefaults, IRubricNumericRange, IRubricNumericRanges, IRubricScoringPolicy, IRubricSettings
+} from '../../../../interfaces/validation/rubric.interface';
 import { cleanDefinition, DEFAULT_ROLLUPS, DEFAULT_SCORING_POLICIES, normalizeDefinition, rollupRequired, RubricIssue } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { isNumericScoring, NUMERIC_SCORING_TYPES } from '../../scoring-types';
@@ -8,13 +10,58 @@ import { isNumericScoring, NUMERIC_SCORING_TYPES } from '../../scoring-types';
 // types, so they are sent only with a numeric type (toSaved).
 
 export { isNumericScoring, NUMERIC_SCORING_TYPES } from '../../scoring-types';
-export const NUMERIC_DEFAULTS = { acceptable: 90, acceptableWithWarnings: 70, warningCredit: 0.5, weight: 1 };
+
+/** What a numeric rubric uses where it gives no value, as the service's settings say; null without them. */
+export function numericDefaults(settings: IRubricSettings | null | undefined): IRubricNumericDefaults | null {
+  return settings?.numericScoringDefaults ?? null;
+}
+
+/** The values the numeric fields may take, as the service's settings say; null without them (nothing is checked). */
+export function numericRanges(settings: IRubricSettings | null | undefined): IRubricNumericRanges | null {
+  return settings?.numericRanges ?? null;
+}
+
+/** Whether a value falls outside what a numeric field may take. */
+export function outOfRange(value: unknown, range: IRubricNumericRange): boolean {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < range.min || value > range.max) {
+    return true;
+  }
+  if (range.wholeNumber) {
+    return !Number.isInteger(value);
+  }
+  if (range.maxDecimals == null) {
+    return false;
+  }
+  // compared with a tolerance: 0.29 * 100 is 28.999999999999996
+  const scale = 10 ** range.maxDecimals;
+  return Math.abs(value * scale - Math.round(value * scale)) > 1e-9;
+}
+
+/** The problem with a value outside its range, in words: `name` is the field as the screen calls it. */
+export function rangeProblem(name: string, range: IRubricNumericRange): string {
+  return RUBRIC_V2_TEXT.numeric.outOfRange(name, range.min, range.max, range.wholeNumber ? null : range.maxDecimals ?? null);
+}
 
 /**
- * The service's limits on a numeric policy (ScoringPolicyValidator). With warnings must stay below Acceptable, so
- * Acceptable starts one higher. Not in $settings yet: listed in API gap 17, to come from there once it is.
+ * The definition as the service scores it: where a numeric rubric gives no thresholds, warning credit or check weight,
+ * the service's defaults. Unchanged for other types, or without settings.
  */
-export const NUMERIC_LIMITS = { acceptableMin: 2, withWarningsMin: 1, thresholdMax: 100, creditDecimals: 1 };
+export function withNumericDefaults(definition: IRubricDefinition, settings: IRubricSettings | null | undefined): IRubricDefinition {
+  const defaults = numericDefaults(settings);
+  const policy = definition.scoringPolicy;
+  if (!defaults || !policy || !isNumericScoring(policy.type, settings)) {
+    return definition;
+  }
+  return {
+    ...definition,
+    scoringPolicy: {
+      ...policy,
+      thresholds: policy.thresholds ?? { acceptable: defaults.acceptable, acceptableWithWarnings: defaults.acceptableWithWarnings },
+      warningCredit: policy.warningCredit ?? defaults.warningCredit
+    },
+    checks: definition.checks.map(check => check.weight == null ? { ...check, weight: defaults.weight } : check)
+  };
+}
 
 /** The scoring types to offer: the service's, or when its settings could not be read, the known ones. */
 export function scoringTypes(settings: IRubricSettings | null | undefined): string[] {
@@ -42,11 +89,19 @@ export function hasRollup(type: string, settings: IRubricSettings | null | undef
  */
 export function withScoringType(policy: IRubricScoringPolicy, type: string, settings: IRubricSettings | null | undefined): IRubricScoringPolicy {
   if (isNumericScoring(type, settings)) {
-    return {
-      type,
-      thresholds: policy.thresholds ?? { acceptable: NUMERIC_DEFAULTS.acceptable, acceptableWithWarnings: NUMERIC_DEFAULTS.acceptableWithWarnings },
-      warningCredit: policy.warningCredit ?? NUMERIC_DEFAULTS.warningCredit
-    };
+    // no roll-up: the thresholds and credit set before, or the service's defaults; none without its settings
+    const defaults = numericDefaults(settings);
+    const numeric: IRubricScoringPolicy = { type };
+    const thresholds = policy.thresholds
+      ?? (defaults ? { acceptable: defaults.acceptable, acceptableWithWarnings: defaults.acceptableWithWarnings } : undefined);
+    const warningCredit = policy.warningCredit ?? defaults?.warningCredit;
+    if (thresholds) {
+      numeric.thresholds = thresholds;
+    }
+    if (warningCredit != null) {
+      numeric.warningCredit = warningCredit;
+    }
+    return numeric;
   }
   const kept: Partial<IRubricScoringPolicy> = {};
   if (policy.thresholds) {
@@ -75,25 +130,26 @@ export function numericIssues(policy: IRubricScoringPolicy, settings?: IRubricSe
   const text = RUBRIC_V2_TEXT.numeric;
   const issues: RubricIssue[] = [];
   const add = (path: string, message: string) => issues.push({ path, message, field: path });
-  const { acceptableMin, withWarningsMin, thresholdMax, creditDecimals } = NUMERIC_LIMITS;
-  const whole = (value: unknown, min: number): value is number =>
-    Number.isInteger(value) && (value as number) >= min && (value as number) <= thresholdMax;
+  const ranges = numericRanges(settings);
+  if (!ranges) {
+    // the ranges come only from the service's settings; without them the editor is read-only anyway
+    return issues;
+  }
   const acceptable = policy.thresholds?.acceptable;
   const withWarnings = policy.thresholds?.acceptableWithWarnings;
-  if (!whole(acceptable, acceptableMin)) {
-    add('scoringPolicy.thresholds.acceptable', text.acceptableRange(acceptableMin, thresholdMax));
+  const acceptableBad = outOfRange(acceptable, ranges.acceptable);
+  const withWarningsBad = outOfRange(withWarnings, ranges.acceptableWithWarnings);
+  if (acceptableBad) {
+    add('scoringPolicy.thresholds.acceptable', rangeProblem(text.acceptableName, ranges.acceptable));
   }
-  if (!whole(withWarnings, withWarningsMin)) {
-    add('scoringPolicy.thresholds.acceptableWithWarnings', text.withWarningsRange(withWarningsMin, thresholdMax));
+  if (withWarningsBad) {
+    add('scoringPolicy.thresholds.acceptableWithWarnings', rangeProblem(text.withWarningsName, ranges.acceptableWithWarnings));
   }
-  if (whole(acceptable, acceptableMin) && whole(withWarnings, withWarningsMin) && withWarnings >= acceptable) {
+  if (!acceptableBad && !withWarningsBad && (withWarnings as number) >= (acceptable as number)) {
     add('scoringPolicy.thresholds.acceptableWithWarnings', text.withWarningsLower);
   }
-  const credit = policy.warningCredit;
-  // at most the decimals the service allows (compared with a tolerance: 0.29 * 100 is 28.999999999999996)
-  const scale = 10 ** creditDecimals;
-  if (typeof credit !== 'number' || !(credit >= 0 && credit <= 1) || Math.abs(credit * scale - Math.round(credit * scale)) > 1e-9) {
-    add('scoringPolicy.warningCredit', text.creditRange);
+  if (outOfRange(policy.warningCredit, ranges.warningCredit)) {
+    add('scoringPolicy.warningCredit', rangeProblem(text.creditName, ranges.warningCredit));
   }
   return issues;
 }
@@ -130,9 +186,13 @@ export function toSaved(definition: IRubricDefinition, settings?: IRubricSetting
   if (policy.warningCredit != null) {
     saved.scoringPolicy.warningCredit = policy.warningCredit;
   }
-  // every check carries its weight: one the user never touched is the 1 the form shows, not left out. An emptied box
-  // is NaN, which the weight check refuses before anything is sent.
-  saved.checks = saved.checks.map((check, index) => ({ ...check, weight: definition.checks[index].weight ?? NUMERIC_DEFAULTS.weight }));
+  // every check carries its weight: one the user never touched is the default the form shows, not left out. An emptied
+  // box is NaN, which the weight check refuses before anything is sent. Without settings there is no default to send.
+  const defaultWeight = numericDefaults(settings)?.weight;
+  saved.checks = saved.checks.map((check, index) => {
+    const weight = definition.checks[index].weight ?? defaultWeight;
+    return weight === undefined ? check : { ...check, weight };
+  });
   return saved;
 }
 

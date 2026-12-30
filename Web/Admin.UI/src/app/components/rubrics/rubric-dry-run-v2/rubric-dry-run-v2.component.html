@@ -74,8 +74,12 @@
                     <circle cx="80" cy="80" r="62" fill="none" [attr.class]="'arc st-' + interpretation()" stroke-width="14" stroke-linecap="butt"
                             [attr.stroke-dasharray]="g.dash" transform="rotate(-90 80 80)" />
                   }
-                  <line [attr.x1]="g.acceptable.x1" [attr.y1]="g.acceptable.y1" [attr.x2]="g.acceptable.x2" [attr.y2]="g.acceptable.y2" class="tick ok" />
-                  <line [attr.x1]="g.withWarnings.x1" [attr.y1]="g.withWarnings.y1" [attr.x2]="g.withWarnings.x2" [attr.y2]="g.withWarnings.y2" class="tick warn" />
+                  @if (g.acceptable; as t) {
+                    <line [attr.x1]="t.x1" [attr.y1]="t.y1" [attr.x2]="t.x2" [attr.y2]="t.y2" class="tick ok" />
+                  }
+                  @if (g.withWarnings; as t) {
+                    <line [attr.x1]="t.x1" [attr.y1]="t.y1" [attr.x2]="t.x2" [attr.y2]="t.y2" class="tick warn" />
+                  }
                   <text x="80" y="82" text-anchor="middle" class="g-val">{{ g.value === undefined ? '—' : (g.value | number: '1.2-2') }}</text>
                   <text x="80" y="104" text-anchor="middle" class="g-sub">{{ text.outOf100 }}</text>
                 </svg>

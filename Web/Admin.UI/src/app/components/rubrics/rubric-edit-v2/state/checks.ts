@@ -12,13 +12,11 @@ import {
   RubricIssue
 } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
-import { isNumericScoring } from './scoring';
+import { isNumericScoring, numericRanges, outOfRange, rangeProblem } from './scoring';
 
 // What the V2 Checks card needs on top of the V1 rules in ../../rubric-draft.ts: which choices to offer,
 // how a check starts, and what stops one open check from being saved into the draft.
 
-/** Nesting allowed in a value-set check that combines conditions, when the service's settings are missing. */
-export const DEFAULT_MAX_DEPTH = 5;
 const MAX_DUPLICATE_SUFFIX = 99;
 
 /**
@@ -101,9 +99,10 @@ export function duplicateCheck(check: IRubricCheck, all: IRubricCheck[]): IRubri
   return { ...structuredClone(check), id };
 }
 
-/** What is wrong with a weight, or null. Only asked when the rubric is scored numerically. */
-export function weightProblem(weight: number | undefined): string | null {
-  return weight === undefined || (Number.isInteger(weight) && weight >= 1 && weight <= 100) ? null : RUBRIC_V2_TEXT.checks.weightRange;
+/** What is wrong with a weight, or null. Only asked when the rubric is scored numerically; the range is the service's. */
+export function weightProblem(weight: number | undefined, settings: IRubricSettings | null | undefined): string | null {
+  const range = numericRanges(settings)?.weight;
+  return weight === undefined || !range || !outOfRange(weight, range) ? null : rangeProblem(RUBRIC_V2_TEXT.checks.weightName, range);
 }
 
 /** The problem is that another check already has this id. */
@@ -124,7 +123,7 @@ export function checkProblems(draft: IRubricCheck, index: number, definition: IR
   if (id && checks.some((other, at) => at !== index && other.id.trim() === id)) {
     problems.push({ path: `checks[${id}]`, message: RUBRIC_V2_TEXT.checks.duplicateId(id), field: 'id', checkIndex: index });
   }
-  const weight = isNumericScoring(definition.scoringPolicy.type, settings) ? weightProblem(draft.weight) : null;
+  const weight = isNumericScoring(definition.scoringPolicy.type, settings) ? weightProblem(draft.weight, settings) : null;
   if (weight) {
     problems.push({ path: `checks[${id}].weight`, message: weight, field: 'weight', checkIndex: index });
   }

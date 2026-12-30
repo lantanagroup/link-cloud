@@ -37,17 +37,6 @@ const DEFAULT_REQUIRED_DIMENSION: Partial<Record<RubricCheckType, RubricDimensio
   CURRENCY: 'CURRENCY'
 };
 
-const DEFAULT_LIMITS = {
-  maxChecks: 200,
-  maxProfiles: 20,
-  maxCombinatorChecks: 20,
-  maxApplicableContextEntries: 50
-};
-
-const MAX_SEMVER = 32;
-const MAX_CODE = 128;
-const MAX_REGEX = 512;
-const MAX_WORKFLOW_TAG = 128;
 const RUBRIC_ID_PATTERN = /^[a-z0-9]+([.-][a-z0-9]+)*$/;
 const SEMVER_PATTERN = /^\d+\.\d+\.\d+$/;
 // A part with a leading zero (01.0.0, 1.01.0): the service strips the zeros, so it would save another number.
@@ -389,13 +378,14 @@ function parseVersion(semver: string): [number, number, number] | null {
  * New version popup, so both refuse the same numbers. Leading zeros are refused because the service strips them
  * (01.0.0 is saved as 1.0.0), and the user would get another number than the one typed.
  */
-export function semverProblem(value: string): string | null {
+export function semverProblem(value: string, settings?: IRubricSettings | null): string | null {
   const semver = value.trim();
   const text = RUBRIC_ISSUE_TEXT;
   if (!semver) {
     return text.semverRequired;
   }
-  if (!SEMVER_PATTERN.test(semver) || semver.length > MAX_SEMVER) {
+  const maxLength = settings?.semverMaxLength;
+  if (!SEMVER_PATTERN.test(semver) || (maxLength && semver.length > maxLength)) {
     return text.semverPattern;
   }
   if (SEMVER_LEADING_ZERO.test(semver)) {
@@ -488,7 +478,6 @@ export function issuesForCheck(issues: RubricIssue[], checkIndex: number): Rubri
 export const RUBRIC_ISSUE_TEXT = RUBRIC_V2_TEXT.fieldIssues;
 
 const DEFAULT_MATCH_MODES = ['ANY', 'ALL'];
-const DEFAULT_MAX_DEPTH = 5;
 
 /** What is wrong with an id that does not fit the pattern, as specifically as can be said. */
 function idProblem(id: string): string {
@@ -572,7 +561,8 @@ export interface IssueOptions {
 
 export function findIssues(definition: IRubricDefinition, settings?: IRubricSettings | null, options: IssueOptions = {}): RubricIssue[] {
   const issues: RubricIssue[] = [];
-  const limits = { ...DEFAULT_LIMITS, ...(settings ?? {}) };
+  // every limit is the service's, from its settings; one it does not give is left for the service to judge on save
+  const limits: IssueLimits = settings ?? {};
   const text = RUBRIC_ISSUE_TEXT;
 
   const idText = idIssue(definition.id.trim(), settings, text.idRequired);
@@ -580,7 +570,7 @@ export function findIssues(definition: IRubricDefinition, settings?: IRubricSett
     issues.push(issue('id', idText, 'id'));
   }
 
-  const semverIssue = semverProblem(definition.semver);
+  const semverIssue = semverProblem(definition.semver, settings);
   if (semverIssue) {
     issues.push(issue('semver', semverIssue, 'semver'));
   }
@@ -610,12 +600,13 @@ export function findIssues(definition: IRubricDefinition, settings?: IRubricSett
     value => settings?.fhirResourceTypes?.length && !settings.fhirResourceTypes.includes(value) ? text.notAResource(value) : null);
   findListIssues(issues, 'applicableContext.workflowTags', definition.applicableContext?.workflowTags,
     limits.maxApplicableContextEntries, text.tooManyTags,
-    value => value.length > MAX_WORKFLOW_TAG ? text.tagTooLong(value, MAX_WORKFLOW_TAG) : null);
+    value => limits.workflowTagMaxLength && value.length > limits.workflowTagMaxLength
+      ? text.tagTooLong(value, limits.workflowTagMaxLength) : null);
 
   if (definition.checks.length === 0) {
     issues.push(issue('checks', text.checksRequired, 'checks'));
   } else {
-    if (definition.checks.length > limits.maxChecks) {
+    if (limits.maxChecks && definition.checks.length > limits.maxChecks) {
       issues.push(issue('checks', text.tooManyChecks(limits.maxChecks), 'checks'));
     }
     if (definition.checks.every(check => check.enabled === false)) {
@@ -641,10 +632,10 @@ export function findIssues(definition: IRubricDefinition, settings?: IRubricSett
 }
 
 function findListIssues(
-  issues: RubricIssue[], path: string, values: string[] | undefined, max: number, tooMany: (max: number) => string,
+  issues: RubricIssue[], path: string, values: string[] | undefined, max: number | undefined, tooMany: (max: number) => string,
   each: (value: string) => string | null | undefined | false | 0 | ''): void {
   const list = trimmedList(values);
-  if (list.length > max) {
+  if (max && list.length > max) {
     issues.push(issue(path, tooMany(max), path));
   }
   const seen = new Set<string>();
@@ -660,7 +651,7 @@ function findListIssues(
   }
 }
 
-type IssueLimits = typeof DEFAULT_LIMITS & { maxCombinatorDepth?: number };
+type IssueLimits = Partial<IRubricSettings>;
 
 function findCheckIssues(
   issues: RubricIssue[], check: IRubricCheck, index: number, definition: IRubricDefinition,
@@ -706,8 +697,8 @@ function findParameterIssues(
     return typeof value === 'string' ? value.trim() : '';
   };
   const code = () => {
-    if (text('code').length > MAX_CODE) {
-      add(field('code'), issueText.codeTooLong(MAX_CODE));
+    if (limits.codeMaxLength && text('code').length > limits.codeMaxLength) {
+      add(field('code'), issueText.codeTooLong(limits.codeMaxLength));
     }
   };
 
@@ -746,13 +737,13 @@ function findParameterIssues(
 
     case 'combined': {
       const children = parameters.checks ?? [];
-      const maxDepth = limits.maxCombinatorDepth || DEFAULT_MAX_DEPTH;
+      const maxDepth = limits.maxCombinatorDepth;
       if (children.length === 0) {
         add(field('checks'), issueText.conditionsRequired);
-      } else if (children.length > limits.maxCombinatorChecks) {
+      } else if (limits.maxCombinatorChecks && children.length > limits.maxCombinatorChecks) {
         add(field('checks'), issueText.tooManyConditions(limits.maxCombinatorChecks));
       }
-      if (depth > maxDepth) {
+      if (maxDepth && depth > maxDepth) {
         add(field('checks'), issueText.tooDeep(maxDepth));
       }
       const modes = settings?.matchModes?.length ? settings.matchModes : DEFAULT_MATCH_MODES;
@@ -779,7 +770,7 @@ function findParameterIssues(
 
     case 'conformance': {
       const profiles = trimmedList(parameters.profiles);
-      if (profiles.length > limits.maxProfiles) {
+      if (limits.maxProfiles && profiles.length > limits.maxProfiles) {
         add(field('profiles'), issueText.tooManyProfiles(limits.maxProfiles));
       }
       if (new Set(profiles).size !== profiles.length) {
@@ -792,8 +783,8 @@ function findParameterIssues(
 
     case 'terminology': {
       const pattern = text('valueSetWhitelistRegex');
-      if (pattern.length > MAX_REGEX) {
-        add(field('valueSetWhitelistRegex'), issueText.patternTooLong(MAX_REGEX));
+      if (limits.regexMaxLength && pattern.length > limits.regexMaxLength) {
+        add(field('valueSetWhitelistRegex'), issueText.patternTooLong(limits.regexMaxLength));
       } else if (pattern) {
         try {
           new RegExp(pattern);
@@ -808,9 +799,8 @@ function findParameterIssues(
       // the service runs a plug-in by its id only (a class name is never loaded), so the id is what it needs
       if (!text('customCheckId')) {
         add(field('customCheckId'), issueText.pluginRequired);
-      } else if (text('customCheckId').length > MAX_CODE) {
-        add(field('customCheckId'), issueText.pluginTooLong(MAX_CODE));
       }
+      // the plug-in id's length limit is not in the service's settings yet (API gap 17): the service judges it on save
       const bound = (name: 'min' | 'max') => {
         const value = parameters[name];
         if (value === undefined || value === null || (value as unknown) === '') {

@@ -91,6 +91,17 @@ const SETTINGS: IRubricSettings = {
   ],
   titleMaxLength: 600,
   ownerMaxLength: 128,
+  semverMaxLength: 32,
+  codeMaxLength: 128,
+  regexMaxLength: 512,
+  workflowTagMaxLength: 128,
+  numericScoringDefaults: { acceptable: 90, acceptableWithWarnings: 70, warningCredit: 0.5, weight: 1 },
+  numericRanges: {
+    acceptable: { min: 2, max: 100, wholeNumber: true },
+    acceptableWithWarnings: { min: 1, max: 100, wholeNumber: true },
+    warningCredit: { min: 0, max: 1, wholeNumber: false, maxDecimals: 1 },
+    weight: { min: 1, max: 100, wholeNumber: true }
+  },
   severities: DEFAULT_SEVERITIES,
   scoringPolicies: DEFAULT_SCORING_POLICIES,
   rollups: DEFAULT_ROLLUPS,

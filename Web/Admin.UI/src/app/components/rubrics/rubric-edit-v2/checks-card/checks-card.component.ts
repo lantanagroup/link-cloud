@@ -22,7 +22,6 @@ import { CheckRowComponent, OpenCheck } from './check-row.component';
 /** A saved check, by identity, or a new one by a key of its own (`new-1`). */
 type CheckKey = IRubricCheck | string;
 
-const DEFAULT_MAX_CHECKS = 200;
 const NO_ISSUES: RubricIssue[] = [];
 
 /**
@@ -129,8 +128,12 @@ export class ChecksCardComponent {
   private readonly emptiesList = computed(() => !this.matching() && this.allSelected());
   /** What Delete removes: the selected checks, and the new ones not saved yet when it empties the list. */
   protected readonly deleteCount = computed(() => this.selectedCount() + (this.emptiesList() ? this.newRows().length : 0));
-  protected readonly maxChecks = computed(() => this.settings()?.maxChecks || DEFAULT_MAX_CHECKS);
-  protected readonly atLimit = computed(() => this.checks().length + this.newRows().length >= this.maxChecks());
+  /** "You've reached the limit of N checks" once the list is at the service's limit; null below it or without settings. */
+  protected readonly limitText = computed(() => {
+    const max = this.settings()?.maxChecks;
+    return max && this.checks().length + this.newRows().length >= max ? this.text.limitReached(max) : null;
+  });
+  protected readonly atLimit = computed(() => this.limitText() !== null);
   /** "Turned on: 2 errors, 3 warnings", from the saved checks. */
   protected readonly turnedOn = computed(() => {
     const totals = { errors: 0, warnings: 0, infos: 0 };

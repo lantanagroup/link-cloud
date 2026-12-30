@@ -343,6 +343,12 @@ describe('rubric draft', () => {
       expect(semverProblem('1.0.007')).toBe('Remove the leading zeros: 1.0.7');
       expect(semverProblem('00.0.0')).withContext('cleaned, it is still 0.0.0').toBe('Remove the leading zeros: 0.0.0');
     });
+
+    it('takes the length limit from the settings', () => {
+      const long = `1.0.${'1'.repeat(30)}`;
+      expect(semverProblem(long, { semverMaxLength: 32 } as IRubricSettings)).toBe('Use three numbers with dots, like 1.0.0');
+      expect(semverProblem(long)).withContext('without settings the service judges the length').toBeNull();
+    });
   });
 
   describe('findIssues', () => {
@@ -393,8 +399,12 @@ describe('rubric draft', () => {
         .toEqual(['|applicableContext.fhirResources']);
       expect(fields(definition({ applicableContext: { fhirResources: ['Patient', 'Patient'] } }), settings))
         .toEqual(['|applicableContext.fhirResources']);
-      expect(fields(definition({ applicableContext: { workflowTags: ['t'.repeat(129)] } })))
+      const tagLimit = { workflowTagMaxLength: 128 } as IRubricSettings;
+      expect(fields(definition({ applicableContext: { workflowTags: ['t'.repeat(129)] } }), tagLimit))
         .toEqual(['|applicableContext.workflowTags']);
+      expect(fields(definition({ applicableContext: { workflowTags: ['t'.repeat(128)] } }), tagLimit)).toEqual([]);
+      expect(fields(definition({ applicableContext: { workflowTags: ['t'.repeat(129)] } })))
+        .withContext('the length limit comes only from the settings').toEqual([]);
       // without the service's list there is nothing to check a resource type against
       expect(fields(definition({ applicableContext: { fhirResources: ['NotAThing'] } }))).toEqual([]);
     });
@@ -419,8 +429,13 @@ describe('rubric draft', () => {
 
     it('checks the settings of each kind of check', () => {
       expect(fields(definition({ checks: [check({ parameters: { expression: ' ' } })] }))).toEqual(['0|parameters.expression']);
-      expect(fields(definition({ checks: [check({ parameters: { expression: 'x', code: 'c'.repeat(129) } })] })))
+      const lengths = { codeMaxLength: 128, regexMaxLength: 512 } as IRubricSettings;
+      expect(fields(definition({ checks: [check({ parameters: { expression: 'x', code: 'c'.repeat(129) } })] }), lengths))
         .toEqual(['0|parameters.code']);
+      expect(fields(definition({ checks: [check({ parameters: { expression: 'x', code: 'c'.repeat(129) } })] })))
+        .withContext('the length limit comes only from the settings').toEqual([]);
+      expect(fields(definition({ checks: [check({ type: 'TERMINOLOGY', dimension: 'TERMINOLOGY', parameters: { valueSetWhitelistRegex: 'a'.repeat(513) } })] }), lengths))
+        .toEqual(['0|parameters.valueSetWhitelistRegex']);
       expect(fields(definition({ checks: [check({ type: 'VALUESET', dimension: 'TERMINOLOGY', parameters: {} })] })))
         .toEqual(['0|parameters.path', '0|parameters.valueSet']);
       expect(fields(definition({ checks: [check({ type: 'VALUESET', dimension: 'TERMINOLOGY', parameters: { path: 'p', valueSet: 'not a url', system: 'also not' } })] })))

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '
 import { MAT_DIALOG_DATA, MatDialog, MatDialogConfig, MatDialogRef } from '@angular/material/dialog';
 import { firstValueFrom, Observable } from 'rxjs';
 
+import { IRubricSettings } from '../../../../interfaces/validation/rubric.interface';
 import { RubricApiError } from '../../../../services/gateway/validation/rubric.service';
 import { semverProblem } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
@@ -16,6 +17,8 @@ export interface NewVersionData {
   fromSemver: string;
   /** Offered in the box: the next free version. */
   suggestedSemver: string;
+  /** The service's settings, for the version number's length limit. */
+  settings?: IRubricSettings | null;
 }
 
 /**
@@ -78,7 +81,7 @@ export class NewVersionDialogComponent {
   protected check(): Promise<boolean> {
     const semver = this.semver().trim();
     // the editor's own rules first (empty, format, leading zeros): the service would strip leading zeros
-    const problem = semverProblem(semver);
+    const problem = semverProblem(semver, this.data.settings);
     if (problem) {
       this.error.set(problem);
       return Promise.resolve(false);
@@ -137,7 +140,7 @@ export class NewVersionDialogComponent {
       if (!source.definition) {
         throw new Error(this.text.noDefinition(this.data.fromSemver));
       }
-      const copy = toSaved({ ...toDraft(source.definition), semver });
+      const copy = toSaved({ ...toDraft(source.definition, this.data.settings), semver }, this.data.settings);
       await firstValueFrom(this.api.saveDraft(copy, null, true));
       this.ref.close(semver);
     } catch (error) {

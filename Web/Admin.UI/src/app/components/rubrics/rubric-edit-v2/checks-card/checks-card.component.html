@@ -75,7 +75,7 @@
 
   @if (!readOnly()) {
     <button type="button" class="add" [disabled]="atLimit()" (click)="addCheck()">
-      <span class="plus" aria-hidden="true">+</span> {{ atLimit() ? text.limitReached(maxChecks()) : text.addCheck }}
+      <span class="plus" aria-hidden="true">+</span> {{ limitText() ?? text.addCheck }}
     </button>
   }
 </section>

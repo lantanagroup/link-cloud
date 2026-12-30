@@ -17,8 +17,6 @@ import { NumericScoringComponent } from '../numeric-scoring/numeric-scoring.comp
 import { hasRollup, isNumericScoring, rollups, scoringTypes, withScoringType } from '../state/scoring';
 
 /** The service's limits, used when its settings could not be read. */
-const MAX_TAG = 128;
-const DEFAULT_MAX_ENTRIES = 50;
 
 type ContextList = 'fhirResources' | 'workflowTags';
 
@@ -48,11 +46,12 @@ export class OverviewCardComponent {
   readonly idsLeft = output<void>();
 
   protected readonly text = RUBRIC_V2_TEXT.overview;
-  /** The service's limits on the title and owner; the service refuses longer ones. */
   /** The service's limits, from its settings; without them the box takes any length and the service judges it on save. */
   protected readonly titleMax = computed(() => this.settings()?.titleMaxLength ?? null);
   protected readonly ownerMax = computed(() => this.settings()?.ownerMaxLength ?? null);
-  protected readonly maxTag = MAX_TAG;
+  private readonly maxTag = computed(() => this.settings()?.workflowTagMaxLength ?? null);
+  /** One over the limit, so a too-long tag can be typed and the reason shown, rather than cut off without a word. */
+  protected readonly tagBoxMax = computed(() => { const max = this.maxTag(); return max === null ? null : max + 1; });
   /** Why the typed tag was not added; cleared as soon as the user types again. */
   protected readonly tagError = signal<string | null>(null);
 
@@ -60,7 +59,7 @@ export class OverviewCardComponent {
     const fromService = this.settings()?.dimensions;
     return fromService?.length ? fromService : DEFAULT_DIMENSIONS;
   });
-  private readonly maxEntries = computed(() => this.settings()?.maxApplicableContextEntries ?? DEFAULT_MAX_ENTRIES);
+  private readonly maxEntries = computed(() => this.settings()?.maxApplicableContextEntries ?? null);
 
   protected readonly dimensions = computed(() => {
     const used = new Set(this.definition().dimensions);
@@ -136,9 +135,11 @@ export class OverviewCardComponent {
     if (!tag) {
       return;
     }
+    // the limits are the service's; without its settings the editor is read-only, so nothing is added here
+    const maxTag = this.maxTag(), maxEntries = this.maxEntries();
     const error = this.tags().includes(tag) ? this.text.tagDuplicate(tag)
-      : tag.length > MAX_TAG ? this.text.tagTooLong(MAX_TAG)
-      : this.tags().length >= this.maxEntries() ? this.text.tooMany(this.maxEntries())
+      : maxTag && tag.length > maxTag ? this.text.tagTooLong(maxTag)
+      : maxEntries && this.tags().length >= maxEntries ? this.text.tooMany(maxEntries)
       : null;
     this.tagError.set(error);
     if (!error) {

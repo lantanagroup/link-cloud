@@ -17,7 +17,7 @@
     <div class="grid">
       <div class="field">
         <label [for]="uid() + '-code'">{{ text.code }} <span class="opt">{{ text.optional }}</span></label>
-        <input appFullTextTitle class="control" type="text" [id]="uid() + '-code'" [placeholder]="text.placeholders.code" maxlength="128" [value]="params().code ?? ''"
+        <input appFullTextTitle class="control" type="text" [id]="uid() + '-code'" [placeholder]="text.placeholders.code" [attr.maxlength]="codeMaxLength()" [value]="params().code ?? ''"
                [disabled]="readOnly()" [attr.aria-invalid]="issuesOf('code').length > 0" (input)="set('code', $any($event.target).value)">
         <div class="hint">{{ text.codeHint }}</div>
         @for (issue of issuesOf('code'); track issue.message) { <p class="err">{{ issue.message }}</p> }
@@ -46,10 +46,10 @@
     </div>
     <div class="field">
       <label [for]="uid() + '-whitelist'">{{ text.whitelist }} <span class="opt">{{ text.optional }}</span></label>
-      <input appFullTextTitle class="control" type="text" [id]="uid() + '-whitelist'" [placeholder]="text.placeholders.whitelist" maxlength="512"
+      <input appFullTextTitle class="control" type="text" [id]="uid() + '-whitelist'" [placeholder]="text.placeholders.whitelist" [attr.maxlength]="regexMaxLength()"
              [value]="params().valueSetWhitelistRegex ?? ''" [disabled]="readOnly()"
              (input)="set('valueSetWhitelistRegex', $any($event.target).value)">
-      <div class="hint">{{ text.whitelistHint }}</div>
+      <div class="hint">{{ text.whitelistHint(regexMaxLength()) }}</div>
       @for (issue of issuesOf('valueSetWhitelistRegex'); track issue.message) { <p class="err">{{ issue.message }}</p> }
     </div>
   }
@@ -59,7 +59,7 @@
     <div class="grid">
       <div class="field">
         <label [for]="uid() + '-plugin'">{{ text.plugin }} <span class="req" aria-hidden="true">*</span></label>
-        <input appFullTextTitle class="control" type="text" [id]="uid() + '-plugin'" [placeholder]="text.placeholders.plugin" maxlength="128"
+        <input appFullTextTitle class="control" type="text" [id]="uid() + '-plugin'" [placeholder]="text.placeholders.plugin"
                [value]="params().customCheckId ?? ''" [disabled]="customLocked()" [attr.aria-invalid]="issuesOf('customCheckId').length > 0"
                (input)="set('customCheckId', $any($event.target).value)">
         <div class="hint">{{ text.pluginHint }}</div>
@@ -98,7 +98,7 @@
     <div class="grid">
       <div class="field">
         <label [for]="uid() + '-ccode'">{{ text.code }} <span class="opt">{{ text.optional }}</span></label>
-        <input appFullTextTitle class="control" type="text" [id]="uid() + '-ccode'" maxlength="128" [value]="params().code ?? ''" [disabled]="customLocked()"
+        <input appFullTextTitle class="control" type="text" [id]="uid() + '-ccode'" [attr.maxlength]="codeMaxLength()" [value]="params().code ?? ''" [disabled]="customLocked()"
                [attr.aria-invalid]="issuesOf('code').length > 0" (input)="set('code', $any($event.target).value)">
         <div class="hint">{{ text.codeHint }}</div>
         @for (issue of issuesOf('code'); track issue.message) { <p class="err">{{ issue.message }}</p> }
@@ -146,7 +146,7 @@
         </div>
         <div class="field">
           <label [for]="uid() + '-refcode'">{{ text.referenceCode }} <span class="opt">{{ text.optional }}</span></label>
-          <input appFullTextTitle class="control" type="text" [id]="uid() + '-refcode'" maxlength="128" [value]="params().code ?? ''" [disabled]="readOnly()"
+          <input appFullTextTitle class="control" type="text" [id]="uid() + '-refcode'" [attr.maxlength]="codeMaxLength()" [value]="params().code ?? ''" [disabled]="readOnly()"
                  (input)="set('code', $any($event.target).value)">
           @for (issue of issuesOf('code'); track issue.message) { <p class="err">{{ issue.message }}</p> }
         </div>
@@ -182,7 +182,7 @@
                 </div>
               </div>
               <rb-check-parameters [type]="condition.type" [parameters]="condition.parameters" [readOnly]="readOnly()" [customEditable]="customEditable()" [issues]="issues()" [problems]="problems()" [idMaxLength]="idMaxLength()"
-                                   [fieldPrefix]="childPrefix(k)" [depth]="depth() + 1" [maxDepth]="maxDepth()" [maxConditions]="maxConditions()"
+                                   [fieldPrefix]="childPrefix(k)" [depth]="depth() + 1" [maxDepth]="maxDepth()" [maxConditions]="maxConditions()" [codeMaxLength]="codeMaxLength()" [regexMaxLength]="regexMaxLength()"
                                    [maxProfiles]="maxProfiles()" [matchModes]="matchModes()" [ownerId]="(ownerId() || 'rule') + '.' + (condition.id || 'id')"
                                    [typeOptions]="typeOptions()" [uid]="uid() + '-c' + k"
                                    (parametersChange)="updateCondition(k, { parameters: $event })" />
@@ -190,7 +190,7 @@
           } @empty {
             <p class="note">{{ text.noConditions }}</p>
           }
-          @if (!readOnly() && conditions().length < maxConditions()) {
+          @if (!readOnly() && canAddCondition()) {
             <button type="button" class="btn" (click)="addCondition()">{{ text.addCondition }}</button>
           }
         </div>

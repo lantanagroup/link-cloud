@@ -38,9 +38,12 @@ export class CheckParametersComponent {
   /** Where this level's fields sit in the check: '' at the top, `parameters.checks[0].` for a condition. */
   readonly fieldPrefix = input('');
   readonly depth = input(1);
-  readonly maxDepth = input(5);
-  readonly maxConditions = input(20);
-  readonly maxProfiles = input(20);
+  /** The service's limits, from its settings; null when they could not be read (the editor is read-only then). */
+  readonly maxDepth = input<number | null>(null);
+  readonly maxConditions = input<number | null>(null);
+  readonly maxProfiles = input<number | null>(null);
+  readonly codeMaxLength = input<number | null>(null);
+  readonly regexMaxLength = input<number | null>(null);
   /** The id findings of a condition are reported under: `parent.condition`. */
   readonly ownerId = input('');
   /** The types a condition may have, with the service's names and descriptions. */
@@ -79,7 +82,8 @@ export class CheckParametersComponent {
    * shows it on too.
    */
   protected readonly validateCodings = computed(() => this.params().validateCodings !== false);
-  protected readonly canNest = computed(() => this.depth() < this.maxDepth());
+  protected readonly canNest = computed(() => this.maxDepth() === null || this.depth() < this.maxDepth()!);
+  protected readonly canAddCondition = computed(() => this.maxConditions() === null || this.conditions().length < this.maxConditions()!);
   protected readonly customLocked = computed(() => this.readOnly() || !this.customEditable());
 
   protected issuesOf(name: string): RubricIssue[] {

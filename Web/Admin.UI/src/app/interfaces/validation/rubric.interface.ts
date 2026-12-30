@@ -312,7 +312,39 @@ export interface IRubricSettings {
   idMaxLength?: number;
   titleMaxLength?: number;
   ownerMaxLength?: number;
+  /** The limits on a version number, a check's code (and plug-in id), a terminology pattern and a workflow tag. */
+  semverMaxLength?: number;
+  codeMaxLength?: number;
+  regexMaxLength?: number;
+  workflowTagMaxLength?: number;
+  /** What a numeric rubric uses when it gives no thresholds, warning credit or check weight. */
+  numericScoringDefaults?: IRubricNumericDefaults;
+  /** The values a numeric rubric's thresholds, warning credit and check weights may take. */
+  numericRanges?: IRubricNumericRanges;
   rubricListColumns?: IRubricListColumnSetting[];
+}
+
+export interface IRubricNumericDefaults {
+  acceptable: number;
+  acceptableWithWarnings: number;
+  warningCredit: number;
+  weight: number;
+}
+
+/** The values one numeric field may take; `maxDecimals` is left out for a whole number. */
+export interface IRubricNumericRange {
+  min: number;
+  max: number;
+  wholeNumber: boolean;
+  maxDecimals?: number;
+}
+
+export interface IRubricNumericRanges {
+  acceptable: IRubricNumericRange;
+  /** Must also be below acceptable. */
+  acceptableWithWarnings: IRubricNumericRange;
+  warningCredit: IRubricNumericRange;
+  weight: IRubricNumericRange;
 }
 
 export type RubricDefinitionFormat = 'json' | 'yaml';

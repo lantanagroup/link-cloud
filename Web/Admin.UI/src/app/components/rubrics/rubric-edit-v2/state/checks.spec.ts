@@ -61,15 +61,18 @@ describe('check helpers', () => {
     expect(fields).toEqual(['id', 'parameters.expression']);
   });
 
-  it('checks the weight only for numeric scoring', () => {
-    expect(weightProblem(undefined)).toBeNull();
-    expect(weightProblem(50)).toBeNull();
-    expect(weightProblem(0)).not.toBeNull();
-    expect(weightProblem(2.5)).not.toBeNull();
+  it('checks the weight only for numeric scoring, against the range in the settings', () => {
+    const ranged = { numericRanges: { weight: { min: 1, max: 100, wholeNumber: true } } } as never;
+    expect(weightProblem(undefined, ranged)).toBeNull();
+    expect(weightProblem(50, ranged)).toBeNull();
+    expect(weightProblem(0, ranged)).toBe('Weight must be a whole number from 1 to 100');
+    expect(weightProblem(2.5, ranged)).not.toBeNull();
+    // the range comes only from the settings: without them the service judges the weight
+    expect(weightProblem(0, null)).toBeNull();
     const heavy = { ...expression('third'), weight: 500 };
-    expect(checkProblems(heavy, 2, definition, null)).toEqual([]);
+    expect(checkProblems(heavy, 2, definition, ranged)).toEqual([]);
     const numeric = { ...definition, scoringPolicy: { type: 'piqi-check-score' } };
-    expect(checkProblems(heavy, 2, numeric, null).map(problem => problem.field)).toEqual(['weight']);
+    expect(checkProblems(heavy, 2, numeric, ranged).map(problem => problem.field)).toEqual(['weight']);
   });
 
   it('tells an edited copy from its saved check', () => {

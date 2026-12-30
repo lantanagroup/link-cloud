@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { IRubricScoringPolicy } from '../../../../interfaces/validation/rubric.interface';
+import { IRubricScoringPolicy, IRubricSettings } from '../../../../interfaces/validation/rubric.interface';
 import { SCORING_TYPES } from '../../scoring-types';
 import { NumericScoringComponent } from './numeric-scoring.component';
 
@@ -10,9 +10,20 @@ describe('NumericScoringComponent', () => {
   const el = () => fixture.nativeElement as HTMLElement;
   const credit = () => el().querySelector('#ns-credit') as HTMLInputElement;
 
-  function create(policy: IRubricScoringPolicy, problems: string[] = []): void {
+  const settings = {
+    numericScoringDefaults: { acceptable: 90, acceptableWithWarnings: 70, warningCredit: 0.5, weight: 1 },
+    numericRanges: {
+      acceptable: { min: 2, max: 100, wholeNumber: true },
+      acceptableWithWarnings: { min: 1, max: 100, wholeNumber: true },
+      warningCredit: { min: 0, max: 1, wholeNumber: false, maxDecimals: 1 },
+      weight: { min: 1, max: 100, wholeNumber: true }
+    }
+  } as IRubricSettings;
+
+  function create(policy: IRubricScoringPolicy, problems: string[] = [], given: IRubricSettings | null = settings): void {
     fixture = TestBed.createComponent(NumericScoringComponent);
     fixture.componentRef.setInput('policy', policy);
+    fixture.componentRef.setInput('settings', given);
     fixture.componentRef.setInput('problems', problems);
     emitted = [];
     fixture.componentInstance.policyChange.subscribe(value => emitted.push(value));
@@ -28,6 +39,24 @@ describe('NumericScoringComponent', () => {
     expect((el().querySelector('#ns-acceptable') as HTMLInputElement).value).toBe('85');
     expect((el().querySelector('#ns-acceptableWithWarnings') as HTMLInputElement).value).toBe('60');
     expect(credit().value).toBe('0.5');
+  });
+
+  it('takes each field\'s range and step from the settings', () => {
+    create(policy);
+    const acceptable = el().querySelector('#ns-acceptable') as HTMLInputElement;
+    const withWarnings = el().querySelector('#ns-acceptableWithWarnings') as HTMLInputElement;
+    expect([acceptable.min, acceptable.max, acceptable.step]).toEqual(['2', '100', '1']);
+    expect([withWarnings.min, withWarnings.max]).toEqual(['1', '100']);
+    expect([credit().min, credit().max, credit().step]).toEqual(['0', '1', '0.1']);
+  });
+
+  it('shows the service\'s defaults where the policy gives none, and no limits without settings', () => {
+    create({ type: SCORING_TYPES.checkScore });
+    expect((el().querySelector('#ns-acceptable') as HTMLInputElement).value).toBe('90');
+    expect(credit().value).toBe('0.5');
+    create(policy, [], null);
+    expect(credit().hasAttribute('min')).toBeFalse();
+    expect((el().querySelector('#ns-acceptable') as HTMLInputElement).hasAttribute('min')).toBeFalse();
   });
 
   it('marks the warning credit as required', () => {

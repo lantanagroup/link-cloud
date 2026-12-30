@@ -14,8 +14,8 @@ import { severityLabel } from '../../rubric-display';
 import { checkKind, customChecksSupported, issuesFor, requiredDimension, RubricIssue } from '../../rubric-draft';
 import { RUBRIC_V2_TEXT } from '../../rubric-v2-shared/rubric-v2-text.constants';
 import { checkTypeOption, dimensionName, dimensionOption } from '../../rubric-v2-shared/settings-labels';
-import { checkTypes, DEFAULT_MAX_DEPTH, matchModes, severities, withCheckType } from '../state/checks';
-import { NUMERIC_DEFAULTS } from '../state/scoring';
+import { checkTypes, matchModes, severities, withCheckType } from '../state/checks';
+import { numericDefaults } from '../state/scoring';
 import { CheckParametersComponent, shownByParameters } from './check-parameters.component';
 
 /**
@@ -60,7 +60,7 @@ export class CheckEditorComponent {
 
   protected readonly text = RUBRIC_V2_TEXT.checks;
   /** The weight shown, and sent on save, when the check has none yet. */
-  protected readonly defaultWeight = NUMERIC_DEFAULTS.weight;
+  protected readonly defaultWeight = computed(() => numericDefaults(this.settings())?.weight ?? null);
   protected readonly types = computed(() => checkTypes(this.settings()));
   protected readonly severities = computed(() => severities(this.settings()));
   protected readonly pinned = computed(() => requiredDimension(this.check().type, this.settings()));
@@ -83,11 +83,14 @@ export class CheckEditorComponent {
   }
 
   protected readonly enabled = computed(() => this.check().enabled !== false);
-  protected readonly maxDepth = computed(() => this.settings()?.maxCombinatorDepth || DEFAULT_MAX_DEPTH);
+  /** The service's limits, from its settings; none when they could not be read (the editor is read-only then). */
+  protected readonly maxDepth = computed(() => this.settings()?.maxCombinatorDepth ?? null);
   /** The service's id limit, for the check and its conditions; none when its settings could not be read. */
   protected readonly idMaxLength = computed(() => this.settings()?.idMaxLength ?? null);
-  protected readonly maxConditions = computed(() => this.settings()?.maxCombinatorChecks || 20);
-  protected readonly maxProfiles = computed(() => this.settings()?.maxProfiles || 20);
+  protected readonly maxConditions = computed(() => this.settings()?.maxCombinatorChecks ?? null);
+  protected readonly maxProfiles = computed(() => this.settings()?.maxProfiles ?? null);
+  protected readonly codeMaxLength = computed(() => this.settings()?.codeMaxLength ?? null);
+  protected readonly regexMaxLength = computed(() => this.settings()?.regexMaxLength ?? null);
   protected readonly matchModes = computed(() => matchModes(this.settings()));
   protected readonly customEditable = computed(() => customChecksSupported(this.settings()));
   /** The problems shown, once tried; "the rubric does not include" is shown with its own Add button instead. */

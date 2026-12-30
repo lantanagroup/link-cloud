@@ -248,7 +248,7 @@
               <div class="rubric-editor-list">
                 <label for="rubricWorkflowTagField">Workflow tags</label>
                 <div class="rubric-editor-list-add">
-                  <input id="rubricWorkflowTagField" type="text" [(ngModel)]="newWorkflowTag" maxlength="128"
+                  <input id="rubricWorkflowTagField" type="text" [(ngModel)]="newWorkflowTag" [attr.maxlength]="settings?.workflowTagMaxLength ?? null"
                     (keydown.enter)="addWorkflowTag(); $event.preventDefault()" autocomplete="off"
                     aria-describedby="rubricWorkflowTagsError">
                   <button type="button" class="rubric-button" (click)="addWorkflowTag()">Add</button>

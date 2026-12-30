@@ -89,7 +89,7 @@
       <div>
         <div class="tags">
           @if (!readOnly()) {
-            <input #tagBox class="tag-input" type="text" [placeholder]="text.addTag" aria-labelledby="tags-label" [attr.maxlength]="maxTag + 1"
+            <input #tagBox class="tag-input" type="text" [placeholder]="text.addTag" aria-labelledby="tags-label" [attr.maxlength]="tagBoxMax()"
                    [attr.aria-invalid]="!!tagError()" (keydown.enter)="$event.preventDefault(); addTag(tagBox)" (input)="tagError.set(null)">
           }
           @for (tag of tags(); track tag) {
@@ -124,6 +124,6 @@
   </div>
 
   @if (numeric()) {
-    <rb-numeric-scoring [policy]="policy()" [problems]="numericProblems()" [disabled]="readOnly()" (policyChange)="setPolicy($event)" />
+    <rb-numeric-scoring [policy]="policy()" [problems]="numericProblems()" [disabled]="readOnly()" [settings]="settings()" (policyChange)="setPolicy($event)" />
   }
 </section>

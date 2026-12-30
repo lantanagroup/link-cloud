@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
-import { IRubricDefinition, IRubricFinding, IRubricRunResult, IRubricVersionDetail } from '../../../interfaces/validation/rubric.interface';
+import { IRubricDefinition, IRubricFinding, IRubricRunResult, IRubricSettings, IRubricVersionDetail } from '../../../interfaces/validation/rubric.interface';
 import { RubricService } from '../../../services/gateway/validation/rubric.service';
 import { By } from '@angular/platform-browser';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
@@ -18,6 +18,11 @@ const definition = (type: string, extra: object = {}): IRubricDefinition => ({
     { id: 'off', type: 'FHIRPATH', dimension: 'TERMINOLOGY', enabled: false }
   ]
 });
+
+/** The service's numeric defaults, as its settings give them. */
+const NUMERIC_SETTINGS = {
+  numericScoringDefaults: { acceptable: 90, acceptableWithWarnings: 70, warningCredit: 0.5, weight: 1 }
+} as IRubricSettings;
 
 const result: IRubricRunResult = {
   rubricId: 'r', rubricVersion: '1.0.0', status: 'UNACCEPTABLE',
@@ -40,6 +45,8 @@ describe('dry run v2 scoring', () => {
     const info = [{ checkId: 'gender', severity: 'INFORMATION' } as IRubricFinding];
     expect(checkStatus('gender', info)).toBe('ACCEPTABLE_WITH_INFORMATION');
     expect(creditOf('ACCEPTABLE_WITH_INFORMATION', 0.5)).toBe(1);
+    expect(creditOf('ACCEPTABLE_WITH_WARNINGS', 0.5)).toBe(0.5);
+    expect(creditOf('ACCEPTABLE_WITH_WARNINGS')).withContext('no credit known: no settings to give the default').toBeNull();
     expect(checkOutcome({ ran: true, status: 'ACCEPTABLE_WITH_INFORMATION' } as CheckRow)).toBe('success');
   });
 
@@ -75,9 +82,10 @@ describe('dry run v2 scoring', () => {
 describe('RubricDryRunV2Component', () => {
   let fixture: ComponentFixture<RubricDryRunV2Component>;
   const version = { rubricId: 'r', semver: '1.0.0', status: 'DRAFT', definition: definition('piqi-check-score') } as IRubricVersionDetail;
-  const rubrics = jasmine.createSpyObj<RubricService>('RubricService', ['getVersion', 'dryRun']);
+  const rubrics = jasmine.createSpyObj<RubricService>('RubricService', ['getVersion', 'dryRun', 'getSettings']);
 
   beforeEach(() => {
+    rubrics.getSettings.and.returnValue(of(NUMERIC_SETTINGS));
     rubrics.getVersion.and.returnValue(of(version));
     rubrics.dryRun.and.returnValue(of({ ...result, score: { interpretation: 'UNACCEPTABLE', value: 65 } }));
     TestBed.configureTestingModule({
@@ -130,7 +138,8 @@ describe('RubricDryRunV2Component', () => {
 
 describe('RubricDryRunV2Component testing checks of the editor', () => {
   it('tests only the checks it was given, with the draft policy, and closes', () => {
-    const rubrics = jasmine.createSpyObj<RubricService>('RubricService', ['getVersion', 'dryRun', 'testChecks']);
+    const rubrics = jasmine.createSpyObj<RubricService>('RubricService', ['getVersion', 'dryRun', 'testChecks', 'getSettings']);
+    rubrics.getSettings.and.returnValue(of(NUMERIC_SETTINGS));
     rubrics.testChecks.and.returnValue(of({ ...result, score: { interpretation: 'UNACCEPTABLE', value: 0 } }));
     const draft = definition('piqi-check-score');
     const close = jasmine.createSpy('close');

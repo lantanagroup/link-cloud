@@ -25,7 +25,7 @@ import { IssuesCardComponent } from './issues-card/issues-card.component';
 import { openLeaveDialog } from './leave-dialog/leave-dialog.component';
 import { LifecycleDialogData, openLifecycleDialog } from './lifecycle-dialog/lifecycle-dialog.component';
 import type { LeaveConfirmable } from './leave.guard';
-import { openNewVersion } from './new-version-dialog/new-version-dialog.component';
+import { NewVersionData, openNewVersion } from './new-version-dialog/new-version-dialog.component';
 import { OverviewCardComponent } from './overview-card/overview-card.component';
 import { openRubricExists } from './rubric-exists-dialog/rubric-exists-dialog.component';
 import { openSaveConflict } from './save-conflict-dialog/save-conflict-dialog.component';
@@ -451,8 +451,8 @@ export class RubricEditPageComponent implements LeaveConfirmable {
   }
 
   /** Opens the popup; once it has created the draft, goes to it. Answers whether a draft was created. */
-  private async createVersion(data: { rubricId: string; name: string; fromSemver: string; suggestedSemver: string }): Promise<boolean> {
-    const created = await firstValueFrom(openNewVersion(this.dialog, data));
+  private async createVersion(data: Omit<NewVersionData, 'settings'>): Promise<boolean> {
+    const created = await firstValueFrom(openNewVersion(this.dialog, { ...data, settings: this.store.settings() }));
     if (!created) {
       return false;
     }

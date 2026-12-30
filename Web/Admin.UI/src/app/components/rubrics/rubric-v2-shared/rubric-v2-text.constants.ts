@@ -224,7 +224,6 @@ export const RUBRIC_V2_TEXT = {
 
     // Custom checks
     pluginRequired: 'Plug-in id is required',
-    pluginTooLong: (max: number) => `Plug-in id must be ${max} characters or fewer`,
     notANumber: 'Must be a number',
     rangeReversed: "Maximum can't be less than minimum",
 
@@ -612,10 +611,14 @@ export const RUBRIC_V2_TEXT = {
     unacceptable: 'Unacceptable',
     inconclusive: 'Inconclusive',
     notCounted: 'not counted',
-    acceptableRange: (min: number, max: number) => `Acceptable must be a whole number from ${min} to ${max}`,
-    withWarningsRange: (min: number, max: number) => `With warnings must be a whole number from ${min} to ${max}`,
-    withWarningsLower: 'With warnings must be lower than Acceptable',
-    creditRange: 'Warning credit must be from 0 to 1, with at most one decimal'
+    acceptableName: 'Acceptable',
+    withWarningsName: 'With warnings',
+    creditName: 'Warning credit',
+    /** A numeric field outside the range the service's settings give; `decimals` is null for a whole number. */
+    outOfRange: (name: string, min: number, max: number, decimals: number | null) => decimals === null
+      ? `${name} must be a whole number from ${min} to ${max}`
+      : `${name} must be from ${min} to ${max}, with at most ${decimals} decimal${decimals === 1 ? '' : 's'}`,
+    withWarningsLower: 'With warnings must be lower than Acceptable'
   },
   rail: {
     progress: 'Progress',
@@ -792,7 +795,7 @@ export const RUBRIC_V2_TEXT = {
     weight: 'Weight',
     weightHint: '1 to 100',
     weightOffHint: 'Set "Scored by" to Numeric to use weight.',
-    weightRange: 'Weight must be a whole number from 1 to 100',
+    weightName: 'Weight',
     saveCheck: 'Save check',
     noChanges: 'No changes to save',
     cancel: 'Cancel',
@@ -818,7 +821,8 @@ export const RUBRIC_V2_TEXT = {
     optional: '(optional)',
     profiles: 'Required profiles',
     profilesPlaceholder: 'One profile URL to a line',
-    profilesHint: (max: number) => `One URL to a line. Leave empty to use each resource's declared or base profile. Up to ${max}, full URLs, optional |version.`,
+    profilesHint: (max: number | null) => 'One URL to a line. Leave empty to use each resource\'s declared or base profile. '
+      + `${max === null ? 'Full URLs' : `Up to ${max}, full URLs`}, optional |version.`,
     expression: 'Check (FHIRPath)',
     expressionHint: 'Must be true. A false or empty result creates a finding.',
     failureMessage: 'Failure message',
@@ -827,7 +831,8 @@ export const RUBRIC_V2_TEXT = {
     codeHint: 'Stable machine-readable code, usually the check id.',
     validateCodings: 'Validate each coding individually',
     whitelist: 'Only check value sets matching',
-    whitelistHint: 'A regular expression, up to 512 characters.',
+    /** The length limit is the service's; null when its settings could not be read. */
+    whitelistHint: (max: number | null) => max === null ? 'A regular expression.' : `A regular expression, up to ${max} characters.`,
     direct: 'Code must be in a value set',
     combine: 'Combine conditions',
     path: 'Field to check (FHIRPath)',
@@ -838,7 +843,9 @@ export const RUBRIC_V2_TEXT = {
     matchAll: 'All must pass',
     referenceCode: 'Reference code',
     messageIfFails: 'Message if it fails',
-    conditions: (n: number, max: number, depth: number, maxDepth: number) => `Conditions (${n} of ${max}, nesting level ${depth} of ${maxDepth})`,
+    /** The limits are null when the service's settings could not be read. */
+    conditions: (n: number, max: number | null, depth: number, maxDepth: number | null) =>
+      `Conditions (${max === null ? n : `${n} of ${max}`}, nesting level ${maxDepth === null ? depth : `${depth} of ${maxDepth}`})`,
     condition: (n: number) => `Condition ${n}`,
     reportedAs: (id: string) => `findings reported as ${id}`,
     conditionId: 'Condition id',

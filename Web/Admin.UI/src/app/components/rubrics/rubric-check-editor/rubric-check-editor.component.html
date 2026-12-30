@@ -122,7 +122,7 @@
           <div class="check-editor-field">
             <label for="checkCode">Code</label>
             <input id="checkCode" type="text" [(ngModel)]="draft.parameters!.code" (ngModelChange)="onChanged()"
-              maxlength="128" autocomplete="off" [attr.aria-invalid]="errors('parameters.code').length > 0"
+              [attr.maxlength]="settings?.codeMaxLength ?? null" autocomplete="off" [attr.aria-invalid]="errors('parameters.code').length > 0"
               aria-describedby="checkCodeHelp checkCodeError">
             <span id="checkCodeHelp" class="check-editor-help">A code for the finding. Optional.</span>
             <span id="checkCodeError" class="check-editor-error">
@@ -182,7 +182,7 @@
           <div class="check-editor-field">
             <label for="checkCode">Code</label>
             <input id="checkCode" type="text" [(ngModel)]="draft.parameters!.code" (ngModelChange)="onChanged()"
-              maxlength="128" autocomplete="off" aria-describedby="checkCodeError">
+              [attr.maxlength]="settings?.codeMaxLength ?? null" autocomplete="off" aria-describedby="checkCodeError">
             <span id="checkCodeError" class="check-editor-error">
               @for (error of errors('parameters.code'); track $index) { {{ error.message }} }
             </span>

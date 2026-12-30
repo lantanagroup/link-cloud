@@ -1,6 +1,6 @@
 import { DecimalPipe, DOCUMENT } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal, TemplateRef, viewChild } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatTooltip } from '@angular/material/tooltip';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -18,7 +18,7 @@ import {
 import { RubricApiError, RubricService } from '../../../services/gateway/validation/rubric.service';
 import { dimensionLabel, isCheckEnabled, orderedChecks, resultLabel, rollupLabel } from '../rubric-display';
 import { readSample } from '../rubric-dry-run/rubric-dry-run.component';
-import { isNumericScoring, NUMERIC_DEFAULTS } from '../rubric-edit-v2/state/scoring';
+import { isNumericScoring, withNumericDefaults } from '../rubric-edit-v2/state/scoring';
 import { SCORING_TYPES, scoresByDimension } from '../scoring-types';
 import { loadFonts } from '../rubric-list-v2/rubric-list-v2.component';
 import { StatusBadgeComponent } from '../rubric-v2-shared/status-badge/status-badge.component';
@@ -89,7 +89,9 @@ export function checkRows(result: IRubricRunResult, definition?: IRubricDefiniti
     id: check.id,
     type: check.type,
     dimension: check.dimension,
-    weight: check.weight ?? 1,
+    // the definition carries the service's default weight (withNumericDefaults); without its settings the service's
+    // own breakdown gives the weight (withService)
+    weight: check.weight ?? 0,
     ran: isCheckEnabled(check),
     findings: findings.filter(finding => finding.checkId === check.id).length,
     status: isCheckEnabled(check) ? checkStatus(check.id, findings, result.score?.byCheck) : 'INCONCLUSIVE' as RubricResultStatus,
@@ -102,9 +104,12 @@ export function checkRows(result: IRubricRunResult, definition?: IRubricDefiniti
 
 const round = (value: number): number => Math.round(value * 100) / 100;
 
-/** The credit a status earns under numeric scoring; null when it is not counted. */
+/**
+ * The credit a status earns under numeric scoring; null when it is not counted, or for "with warnings" when the
+ * credit is unknown (the service's settings, which give the default, could not be read).
+ */
 export function creditOf(status: RubricResultStatus, warningCredit?: number | null): number | null {
-  return status === 'ACCEPTABLE' || status === 'ACCEPTABLE_WITH_INFORMATION' ? 1 : status === 'ACCEPTABLE_WITH_WARNINGS' ? warningCredit ?? NUMERIC_DEFAULTS.warningCredit
+  return status === 'ACCEPTABLE' || status === 'ACCEPTABLE_WITH_INFORMATION' ? 1 : status === 'ACCEPTABLE_WITH_WARNINGS' ? warningCredit ?? null
     : status === 'UNACCEPTABLE' ? 0 : null;
 }
 
@@ -200,8 +205,15 @@ export class RubricDryRunV2Component {
   protected readonly tab = signal<CheckOutcome | 'all'>('all');
   protected readonly page = signal({ index: 0, size: 20 });
 
-  /** The saved version's definition, or under a check test the draft holding the checks to test. */
-  protected readonly definition = computed(() => this.test?.definition ?? this.version()?.definition);
+  /** The service's settings (RubricService caches them): the numeric defaults a definition may leave out. */
+  private readonly settings = toSignal(this.rubrics.getSettings().pipe(catchError(() => of(null))), { initialValue: null });
+  /** The saved version's definition, or under a check test the draft holding the checks to test: what is sent. */
+  private readonly given = computed(() => this.test?.definition ?? this.version()?.definition);
+  /** The definition as the service scores it: its numeric defaults where it leaves them out. What is shown. */
+  protected readonly definition = computed(() => {
+    const definition = this.given();
+    return definition ? withNumericDefaults(definition, this.settings()) : definition;
+  });
   /** The rubric's name on screen: its id. The title is a description now, up to 600 characters over several lines. */
   protected readonly title = computed(() => this.rubricId());
   protected readonly policy = computed(() => this.definition()?.scoringPolicy);
@@ -229,7 +241,11 @@ export class RubricDryRunV2Component {
   });
   protected readonly gauge = computed(() => {
     const thresholds = this.policy()?.thresholds;
-    const tick = (percent: number) => {
+    const tick = (percent: number | undefined) => {
+      if (percent === undefined) {
+        // no threshold to mark: the definition gives none, and the service's settings could not be read
+        return null;
+      }
       const angle = percent / 100 * 2 * Math.PI - Math.PI / 2;
       return { x1: 80 + 51 * Math.cos(angle), y1: 80 + 51 * Math.sin(angle), x2: 80 + 73 * Math.cos(angle), y2: 80 + 73 * Math.sin(angle) };
     };
@@ -237,8 +253,8 @@ export class RubricDryRunV2Component {
     return {
       value,
       dash: `${(2 * Math.PI * 62 * (value ?? 0) / 100).toFixed(2)} ${(2 * Math.PI * 62).toFixed(2)}`,
-      acceptable: tick(thresholds?.acceptable ?? NUMERIC_DEFAULTS.acceptable),
-      withWarnings: tick(thresholds?.acceptableWithWarnings ?? NUMERIC_DEFAULTS.acceptableWithWarnings)
+      acceptable: tick(thresholds?.acceptable),
+      withWarnings: tick(thresholds?.acceptableWithWarnings)
     };
   });
 
@@ -329,7 +345,8 @@ export class RubricDryRunV2Component {
   }
 
   protected runDryRun(): void {
-    const version = this.version(), definition = this.definition();
+    // the definition as written, not the one shown: the service fills in its own defaults
+    const version = this.version(), definition = this.given();
     if (this.running() || !definition) {
       return;
     }

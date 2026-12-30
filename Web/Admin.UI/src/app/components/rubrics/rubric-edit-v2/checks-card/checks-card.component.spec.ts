@@ -166,6 +166,21 @@ describe('ChecksCardComponent', () => {
     expect(last().checks[3].parameters?.expression).toBe('Patient.active');
   });
 
+  it('stops adding and duplicating at the service\'s check limit, and has none without its settings', () => {
+    create();
+    const add = () => el().querySelector('button.add') as HTMLButtonElement;
+    expect(add().disabled).withContext('no settings: no limit of its own').toBeFalse();
+    fixture.componentRef.setInput('settings', { maxChecks: 3 });
+    fixture.detectChanges();
+    expect(add().disabled).toBeTrue();
+    expect(add().textContent).toContain('Limit of 3 checks reached');
+    expect((rows()[0].querySelector('[aria-label="Duplicate first"]') as HTMLButtonElement).disabled).toBeTrue();
+    fixture.componentRef.setInput('settings', { maxChecks: 4 });
+    fixture.detectChanges();
+    expect(add().disabled).toBeFalse();
+    expect(add().textContent).toContain('+ Add a check');
+  });
+
   it('duplicates a check after itself', () => {
     create();
     (rows()[0].querySelector('[aria-label="Duplicate first"]') as HTMLButtonElement).click();
