@@ -1,28 +1,28 @@
-using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
+using LantanaGroup.Link.Shared.Application.Extensions;
 
 namespace Link.UI.Services;
 
 /// <summary>
 /// One status-to-pill map. None of these classes are blue.
-/// In-progress runs use the charcoal active pill. New and Scheduled stay gray.
+/// In-progress runs and reports use the charcoal active pill. A report still waiting for its reporting
+/// period to end stays gray.
 /// </summary>
 public static class StatusPills
 {
-    public static string ForSchedule(ScheduleStatus status) => ForScheduleName(status.ToString());
-
-    public static string ForScheduleName(string? status)
+    /// <summary>
+    /// The pill for a report, from its report status. Pending covers two reports, told apart by
+    /// EndOfReportPeriodJobHasRun: one in progress is active, one waiting for its period to end is gray.
+    /// A report whose submission was skipped finished without being sent, so it is not green.
+    /// </summary>
+    public static string ForReport(ReportStatus? status, bool endOfReportPeriodJobHasRun) => status switch
     {
-        var name = Compact(status);
-        if (name == "submitted")
-            return "au-badge-success";
-        if (name == "endofperiod")
-            return "au-badge-warning";
-        if (name is "failed" or "error")
-            return "au-badge-danger";
-        if (name is "running" or "processing" or "queued")
-            return "au-badge-active";
-        return "au-badge-muted";
-    }
+        ReportStatus.Completed => "au-badge-success",
+        ReportStatus.Failure => "au-badge-danger",
+        ReportStatus.Canceled => "au-badge-warning",
+        ReportStatus.Pending when ReportStatusRules.IsInProgress(status, endOfReportPeriodJobHasRun) => "au-badge-active",
+        _ => "au-badge-muted"
+    };
 
     public static string ForRun(string? status)
     {

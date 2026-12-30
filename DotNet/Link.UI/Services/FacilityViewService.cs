@@ -244,11 +244,11 @@ public sealed class FacilityViewService
                 return Fail(AutomationMarkRules.OwnershipUnreachable);
             if (read.Absent && await IsFacilityDeletedAsync(id, cancellationToken))
                 return Fail(FacilityViewRules.FacilityDeletedRerunBlocked);
-            if (!FacilityViewRules.CanResubmit(schedule.Status, schedule.IsDeleted == true, read.IsTest))
+            if (!FacilityViewRules.CanResubmit(schedule.ReportStatus, schedule.IsDeleted == true, read.IsTest))
             {
                 return Fail(read.IsTest
                     ? AutomationMarkRules.AdHocReportBlocked
-                    : "Only a submitted or completed report can be rerun.");
+                    : "Only a finished report can be rerun.");
             }
 
             var response = await _facilities.RegenerateReportAsync(id, new RegenerateReportRequest
@@ -265,7 +265,7 @@ public sealed class FacilityViewService
     public Task<FacilityViewAction> AbortAsync(string? facilityId, string? reportId, CancellationToken cancellationToken) =>
         ChangeReportAsync(facilityId, reportId, includeDeleted: false, cancellationToken, async (_, report, schedule) =>
         {
-            if (!FacilityViewRules.CanAbort(schedule.Status, schedule.IsDeleted == true))
+            if (!FacilityViewRules.CanAbort(schedule.ReportStatus, schedule.EndOfReportPeriodJobHasRun, schedule.IsDeleted == true))
                 return Fail("Only an in-progress report can be aborted.");
             if (_admin is null)
                 return Fail(AdminNotConfigured);
@@ -279,7 +279,7 @@ public sealed class FacilityViewService
     public Task<FacilityViewAction> CleanUpAsync(string? facilityId, string? reportId, CancellationToken cancellationToken) =>
         ChangeReportAsync(facilityId, reportId, includeDeleted: false, cancellationToken, async (_, report, schedule) =>
         {
-            if (!FacilityViewRules.CanCleanUp(schedule.Status, schedule.IsDeleted == true))
+            if (!FacilityViewRules.CanCleanUp(schedule.ReportStatus, schedule.EndOfReportPeriodJobHasRun, schedule.IsDeleted == true))
                 return Fail("This report cannot be cleaned up.");
             if (_admin is null)
                 return Fail(AdminNotConfigured);
@@ -295,8 +295,8 @@ public sealed class FacilityViewService
         {
             if (schedule.IsDeleted != true)
                 return Fail("That report is not deleted.");
-            if (!FacilityViewRules.CanRestore(schedule.Status, deleted: true))
-                return Fail(FacilityViewRules.RestoreBlockedReason);
+            if (FacilityViewRules.RestoreBlockedReason(schedule.ReportStatus, schedule.EndOfReportPeriodJobHasRun) is { } blocked)
+                return Fail(blocked);
             if (_admin is null)
                 return Fail(AdminNotConfigured);
 
@@ -372,7 +372,7 @@ public sealed class FacilityViewService
             Frequency = FacilityViewRules.ParseFrequency(page.Query.Frequency),
             ReportStartDate = FacilityViewRules.PeriodStart(FacilityViewRules.ParseDate(page.Query.PeriodFrom)),
             ReportEndDate = FacilityViewRules.PeriodEnd(FacilityViewRules.ParseDate(page.Query.PeriodTo)),
-            Statuses = FacilityViewRules.ParseStatuses(page.Query.Status),
+            ReportStatuses = FacilityViewRules.ParseStatuses(page.Query.Status),
             IncludeDeleted = page.Query.ShowDeleted,
             SortBy = FacilityViewRules.AllowedSort(page.Query.SortBy, FacilityViewRules.ReportSorts),
             SortOrder = FacilityViewRules.ParseSortDirection(page.Query.SortDir),
@@ -654,15 +654,20 @@ public sealed class FacilityViewService
             Submitted = string.IsNullOrEmpty(FacilityViewRules.When(schedule.SubmitReportDateTime))
                 ? null
                 : FacilityViewRules.When(schedule.SubmitReportDateTime),
-            Status = schedule.Status,
-            StatusLabel = FacilityViewRules.StatusLabel(schedule.Status),
+            Status = schedule.ReportStatus,
+            EndOfReportPeriodJobHasRun = schedule.EndOfReportPeriodJobHasRun,
+            StatusLabel = FacilityViewRules.StatusLabel(schedule.ReportStatus),
+            Final = ReportProgressService.IsTerminal(schedule.ReportStatus, schedule.CompletedDate),
             Deleted = deleted,
             CensusCount = census,
             InitialPopulationCount = population,
-            CanResubmit = FacilityViewRules.CanResubmit(schedule.Status, deleted),
-            CanAbort = FacilityViewRules.CanAbort(schedule.Status, deleted),
-            CanCleanUp = FacilityViewRules.CanCleanUp(schedule.Status, deleted),
-            CanRestore = FacilityViewRules.CanRestore(schedule.Status, deleted),
+            CanResubmit = FacilityViewRules.CanResubmit(schedule.ReportStatus, deleted),
+            CanAbort = FacilityViewRules.CanAbort(schedule.ReportStatus, schedule.EndOfReportPeriodJobHasRun, deleted),
+            CanCleanUp = FacilityViewRules.CanCleanUp(schedule.ReportStatus, schedule.EndOfReportPeriodJobHasRun, deleted),
+            CanRestore = FacilityViewRules.CanRestore(schedule.ReportStatus, schedule.EndOfReportPeriodJobHasRun, deleted),
+            RestoreBlockedReason = deleted
+                ? FacilityViewRules.RestoreBlockedReason(schedule.ReportStatus, schedule.EndOfReportPeriodJobHasRun)
+                : null,
             DownloadBlockedReason = ReportsRules.ReportDownloadBlockedReason(schedule),
             StuckSince = schedule.StuckSince is DateTimeOffset stuck
                 ? FacilityViewRules.When(stuck.UtcDateTime)

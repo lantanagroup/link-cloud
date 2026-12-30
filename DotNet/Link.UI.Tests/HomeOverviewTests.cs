@@ -1,6 +1,7 @@
 using Automation.UI.Models.ApiHealth;
 using FluentAssertions;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using Link.UI.Controllers;
 using Link.UI.Models;
 using Link.UI.Services;
@@ -73,8 +74,8 @@ public class HomeOverviewTests
         {
             Id = Guid.NewGuid(),
             FacilityId = "facility-" + i,
-            Status = ScheduleStatus.Submitted,
-            StatusLabel = "Submitted",
+            Status = ReportStatus.Completed, EndOfReportPeriodJobHasRun = true,
+            StatusLabel = "Completed",
             Created = "1/2/26 03:04"
         });
 
@@ -357,9 +358,9 @@ public class HomeOverviewTests
 
         var overview = File.ReadAllText(RepoFile("DotNet/Link.UI/Views/Home/_Overview.cshtml"));
         overview.Should().Contain("asp-controller=\"Tenants\"");
-        overview.Should().Contain("asp-route-status=\"New,Scheduled,EndOfPeriod\"");
-        overview.Should().Contain("asp-route-status=\"Submitted\"");
-        overview.Should().Contain("asp-route-status=\"CompletedNotSubmitted\"");
+        overview.Should().Contain("asp-route-status=\"@HomeOverviewRules.InFlightStatus\"");
+        overview.Should().Contain("asp-route-status=\"@HomeOverviewRules.SubmittedStatus\"");
+        overview.Should().Contain("asp-route-status=\"@HomeOverviewRules.CompletedStatus\"");
         overview.Should().Contain("asp-route-created=\"@day.Day\"");
         overview.Should().Contain("asp-controller=\"Reports\"");
         overview.Should().Contain("asp-controller=\"System\" asp-action=\"Health\"");
@@ -460,8 +461,8 @@ public class HomeOverviewTests
         {
             Id = Guid.NewGuid(),
             FacilityId = "facility-" + i,
-            Status = ScheduleStatus.New,
-            StatusLabel = "New",
+            Status = ReportStatus.Pending,
+            StatusLabel = "Pending",
             Created = "2026-10-01T00:00:00Z"
         });
         var reports = HomeOverviewRules.Reports(true, null, 9000, rows);
@@ -663,6 +664,65 @@ public class HomeOverviewTests
         HomeOverviewRules.BarPercent(0, 9000).Should().Be(0);
         fresh.InFlightText.Should().Be("1");
         HomeOverviewRules.Activity(false, 80, now, true, 1, true, 2, []).InFlightText.Should().Be("—");
+    }
+
+    // A failed report (report status Failure) is kept until someone reruns it or cleans it up, so the home
+    // page counts them, links to them, and lists them under what needs attention.
+    [Fact]
+    public void Failed_reports_are_counted_linked_and_listed_as_needing_attention()
+    {
+        var now = new DateTimeOffset(2026, 10, 7, 12, 0, 0, TimeSpan.Zero);
+        IReadOnlyList<HomeIssue> IssuesFor(ActivityCard activity) => HomeOverviewRules.Issues(
+            true, true, false,
+            activity,
+            HomeOverviewRules.Health(true, null, [("account", "Healthy")], true, null, null, null, null, null),
+            HomeOverviewRules.Logs(true, null, 0, null, true, null),
+            HomeOverviewRules.Pulse(true, null, []),
+            now);
+
+        var two = HomeOverviewRules.Activity(true, 0, null, true, 0, true, 0, [], failedReachable: true, failed: 2);
+        two.Failed.Should().Be(2);
+        two.FailedText.Should().Be("2");
+        IssuesFor(two).Should().ContainSingle(issue =>
+            issue.Title == "2 reports failed" && issue.Detail == "Rerun or clean up." && issue.Href == HomeOverviewRules.FailedHref);
+
+        var one = HomeOverviewRules.Activity(true, 0, null, true, 0, true, 0, [], failedReachable: true, failed: 1);
+        IssuesFor(one).Should().ContainSingle(issue => issue.Title == "1 report failed");
+
+        var none = HomeOverviewRules.Activity(true, 0, null, true, 0, true, 0, [], failedReachable: true, failed: 0);
+        none.FailedText.Should().Be("0");
+        IssuesFor(none).Should().NotContain(issue => issue.Href == HomeOverviewRules.FailedHref);
+
+        // Not read: a dash, never a zero, and no line claiming a count.
+        var unread = HomeOverviewRules.Activity(true, 0, null, true, 0, true, 0, [], failedReachable: false, failed: 5);
+        unread.Failed.Should().Be(0);
+        unread.FailedText.Should().Be("—");
+        IssuesFor(unread).Should().NotContain(issue => issue.Href == HomeOverviewRules.FailedHref);
+
+        HomeOverviewRules.FailedStatus.Should().Be("Failure");
+        HomeOverviewRules.FailedHref.Should().Be("/Reports?status=Failure");
+        FacilityViewRules.ParseStatuses([HomeOverviewRules.FailedStatus]).Should().Equal(ReportStatus.Failure);
+
+        var overview = File.ReadAllText(RepoFile("DotNet/Link.UI/Views/Home/_Overview.cshtml"));
+        overview.Should().Contain("asp-route-status=\"@HomeOverviewRules.FailedStatus\"");
+        overview.Should().Contain("@activity.FailedText");
+        overview.Should().Contain("activity.FailedReachable && activity.Failed > 0 ? \"au-kpi-bad\"");
+        overview.Should().Contain("<div class=\"au-kpi-label\">Failed reports</div>");
+        // Seven tiles share the row on a wide screen, so none wraps on its own.
+        overview.Should().NotContain("col-6 col-md-4 col-xl-2");
+        overview.Split("<div class=\"col-6 col-md-4 col-xl\">").Length.Should().Be(8);
+    }
+
+    // The links behind the report tiles name report statuses the Reports list filters by.
+    [Fact]
+    public void Report_tile_links_name_report_statuses()
+    {
+        FacilityViewRules.ParseStatuses([HomeOverviewRules.InFlightStatus]).Should().Equal(ReportStatus.Pending);
+        FacilityViewRules.ParseStatuses([HomeOverviewRules.SubmittedStatus]).Should().Equal(ReportStatus.Completed);
+        FacilityViewRules.ParseStatuses([HomeOverviewRules.CompletedStatus]).Should().Equal(ReportStatus.CompletedNotSubmitted);
+        HomeOverviewRules.InFlightHref.Should().Be("/Reports?status=Pending");
+        HomeOverviewRules.SubmittedHref.Should().Be("/Reports?status=Completed");
+        HomeOverviewRules.CompletedHref.Should().Be("/Reports?status=CompletedNotSubmitted");
     }
 
     private static string RepoFile(string relative)

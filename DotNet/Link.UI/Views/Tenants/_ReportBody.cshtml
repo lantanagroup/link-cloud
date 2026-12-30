@@ -41,7 +41,7 @@
                             <a asp-action="View" asp-route-id="@facilityId" asp-route-returnUrl="@ReturnUrlRules.Here(Context.Request)">@(string.IsNullOrWhiteSpace(Model.FacilityName) ? facilityId : Model.FacilityName)</a>
                         }
                     </dd>
-                    <dt class="col-sm-4">Status</dt><dd class="col-sm-8"><span class="badge @StatusPills.ForSchedule(report.Status)" id="report-status">@report.StatusLabel</span></dd>
+                    <dt class="col-sm-4">Status</dt><dd class="col-sm-8"><span class="badge @StatusPills.ForReport(report.Status, report.EndOfReportPeriodJobHasRun)" id="report-status">@report.StatusLabel</span></dd>
                     <dt class="col-sm-4">Cadence</dt><dd class="col-sm-8">@report.Frequency</dd>
                     <dt class="col-sm-4">Measures</dt><dd class="col-sm-8">@(string.IsNullOrWhiteSpace(report.Measures) ? "\u2014" : report.Measures)</dd>
                     <dt class="col-sm-4">Reporting period</dt><dd class="col-sm-8">@report.PeriodStart to @report.PeriodEnd</dd>

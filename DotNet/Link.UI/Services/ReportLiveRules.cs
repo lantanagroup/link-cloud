@@ -25,7 +25,7 @@ public static class ReportLiveRules
         IsTransient(page)
         || (page.Report is not null
             && page.Progress is null
-            && !ReportProgressService.IsTerminal(page.Report.Status));
+            && !page.Report.Final);
 
     /// <summary>True when the partial should carry data-au-final.</summary>
     public static bool StopPolling(ReportDetailModel page)
@@ -36,7 +36,7 @@ public static class ReportLiveRules
             return true;
         if (page.Progress?.Terminal == true)
             return true;
-        return ReportProgressService.IsTerminal(page.Report.Status);
+        return page.Report.Final;
     }
 
     public static async Task<ReportDetailModel> LoadWithRetryAsync(

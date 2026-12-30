@@ -3,6 +3,7 @@ using FluentAssertions;
 using LantanaGroup.Link.Sdk.ApiClient;
 using LantanaGroup.Link.Sdk.Clients;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Tenant;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
@@ -243,7 +244,7 @@ public class AutomationReportGuardTests
                 {
                     Id = ReportId,
                     FacilityId = FacilityId,
-                    Status = ScheduleStatus.Submitted
+                    ReportStatus = ReportStatus.Completed
                 }
             })
         });
@@ -285,7 +286,7 @@ public class AutomationReportGuardTests
                         {
                             Id = ReportId,
                             FacilityId = FacilityId,
-                            Status = ScheduleStatus.Submitted
+                            ReportStatus = ReportStatus.Completed
                         }
                     ],
                     new PaginationMetadata(10, 1, 1))

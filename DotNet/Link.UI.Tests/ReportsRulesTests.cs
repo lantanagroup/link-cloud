@@ -4,24 +4,50 @@ using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using Link.UI.Models;
 using Link.UI.Services;
 using Xunit;
+using LifecycleStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 
 namespace Link.UI.Tests;
 
 public class ReportsRulesTests
 {
+    private const string NotCompleted = "Unavailable: this report has not completed.";
+    private const string Failed = "Unavailable: this report failed, so it has no files to download.";
+
+    // Decided from the report status and the completed date. The status turns Completed before the report's
+    // files are whole, so the completed date is needed too. A Failure report never gets its files.
     [Theory]
-    [InlineData(ScheduleStatus.Submitted, null)]
-    [InlineData(ScheduleStatus.CompletedNotSubmitted, null)]
-    [InlineData(ScheduleStatus.EndOfPeriod, "Unavailable: this report has not completed.")]
-    public void Report_download_requires_completion(ScheduleStatus status, string? reason)
+    [InlineData(LifecycleStatus.Completed, true, null)]
+    [InlineData(LifecycleStatus.CompletedNotSubmitted, true, null)]
+    [InlineData(LifecycleStatus.Completed, false, NotCompleted)]
+    [InlineData(LifecycleStatus.CompletedNotSubmitted, false, NotCompleted)]
+    [InlineData(LifecycleStatus.Pending, false, NotCompleted)]
+    [InlineData(LifecycleStatus.Canceled, false, NotCompleted)]
+    [InlineData(LifecycleStatus.Failure, false, Failed)]
+    [InlineData(LifecycleStatus.Failure, true, Failed)]
+    [InlineData(null, false, NotCompleted)]
+    [InlineData(null, true, NotCompleted)]
+    public void Report_download_requires_a_completed_report(LifecycleStatus? status, bool hasCompletedDate, string? reason)
     {
-        ReportsRules.ReportDownloadBlockedReason(new ReportScheduleApiModel { Status = status }).Should().Be(reason);
+        // The older schedule status says the report was submitted in every case, and is not read.
+        var schedule = new ReportScheduleApiModel
+        {
+            Status = ScheduleStatus.Submitted,
+            ReportStatus = status,
+            CompletedDate = hasCompletedDate ? DateTimeOffset.UtcNow : null
+        };
+
+        ReportsRules.ReportDownloadBlockedReason(schedule).Should().Be(reason);
     }
 
     [Fact]
     public void A_deleted_report_cannot_be_downloaded()
     {
-        var schedule = new ReportScheduleApiModel { Status = ScheduleStatus.Submitted, IsDeleted = true };
+        var schedule = new ReportScheduleApiModel
+        {
+            ReportStatus = LifecycleStatus.Completed,
+            CompletedDate = DateTimeOffset.UtcNow,
+            IsDeleted = true
+        };
         ReportsRules.ReportDownloadBlockedReason(schedule).Should().Be("Unavailable: this report has been deleted.");
     }
 

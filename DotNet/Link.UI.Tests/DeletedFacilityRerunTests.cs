@@ -3,6 +3,7 @@ using FluentAssertions;
 using LantanaGroup.Link.Sdk.ApiClient;
 using LantanaGroup.Link.Sdk.Clients;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Tenant;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
@@ -71,7 +72,7 @@ public class DeletedFacilityRerunTests
         var page = await IndexAsync(controller);
 
         // Neither report is deleted: the one under the deleted facility was restored on its own.
-        page.Reports.Should().OnlyContain(report => !report.Deleted && report.Status == ScheduleStatus.Submitted);
+        page.Reports.Should().OnlyContain(report => !report.Deleted && report.Status == ReportStatus.Completed);
         page.Reports.Single(report => report.FacilityId == DeletedFacility).CanResubmit.Should().BeFalse();
         page.Reports.Single(report => report.FacilityId == LiveFacility).CanResubmit.Should().BeTrue();
 
@@ -263,12 +264,12 @@ public class DeletedFacilityRerunTests
     private static Task<LinkApiResponse<List<FacilityFlag>>> Flags(params FacilityFlag[] flags) =>
         Task.FromResult(new LinkApiResponse<List<FacilityFlag>> { StatusCode = StatusCodes.Status200OK, Body = flags.ToList() });
 
-    // Submitted and not deleted, so only the facility can close the rerun.
+    // Completed and not deleted, so only the facility can close the rerun.
     private static ReportScheduleApiModel Schedule(string facilityId) => new()
     {
         Id = ReportId,
         FacilityId = facilityId,
-        Status = ScheduleStatus.Submitted,
+        ReportStatus = ReportStatus.Completed,
         IsDeleted = false
     };
 

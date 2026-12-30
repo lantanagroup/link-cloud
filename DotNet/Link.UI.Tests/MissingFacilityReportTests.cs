@@ -3,6 +3,7 @@ using FluentAssertions;
 using LantanaGroup.Link.Sdk.ApiClient;
 using LantanaGroup.Link.Sdk.Clients;
 using LantanaGroup.Link.Shared.Application.Enums;
+using LantanaGroup.Link.Shared.Application.Enums.Reporting;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Models.Responses;
 using Link.UI.Models;
@@ -32,7 +33,7 @@ public class MissingFacilityReportTests
         page.Report.Should().NotBeNull();
         page.Report!.Id.Should().Be(ReportId);
         page.Report.FacilityId.Should().Be(FacilityId);
-        page.Report.Status.Should().Be(ScheduleStatus.Submitted);
+        page.Report.Status.Should().Be(ReportStatus.Completed);
         page.Report.CensusCount.Should().Be(4);
         page.Report.InitialPopulationCount.Should().Be(7);
         page.PatientCount.GetValueOrDefault().Should().Be(0);
@@ -103,7 +104,7 @@ public class MissingFacilityReportTests
                     {
                         Id = ReportId,
                         FacilityId = scheduleFacilityId,
-                        Status = ScheduleStatus.Submitted
+                        ReportStatus = ReportStatus.Completed
                     }
                     : null
             }),
@@ -146,7 +147,7 @@ public class MissingFacilityReportTests
                     {
                         Id = ReportId,
                         FacilityId = scheduleFacilityId,
-                        Status = ScheduleStatus.Submitted
+                        ReportStatus = ReportStatus.Completed
                     }
                     : null
             }),

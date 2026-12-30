@@ -4,6 +4,7 @@ using LantanaGroup.Link.Shared.Application.Extensions;
 using LantanaGroup.Link.Shared.Application.Models.Integration.Report;
 using LantanaGroup.Link.Shared.Application.Services.Security;
 using Link.UI.Models;
+using LifecycleReportStatus = LantanaGroup.Link.Shared.Application.Enums.Reporting.ReportStatus;
 
 namespace Link.UI.Services;
 
@@ -29,11 +30,18 @@ public static class ReportsRules
     public static string? ClinicalDataDownloadBlockedReason(ReportRetentionStatus retentionStatus) =>
         retentionStatus.ClinicalDataUnavailableDetail() is { } detail ? $"Unavailable: {detail}" : null;
 
+    /// <summary>
+    /// Why the finished report cannot be downloaded, or null when it can. Decided from the report status:
+    /// a Failure report never gets its files, and a Completed one has them only once its completed date is
+    /// stamped (see <see cref="ReportStatusRules.CanDownload"/>).
+    /// </summary>
     public static string? ReportDownloadBlockedReason(ReportScheduleApiModel schedule)
     {
         if (ClinicalDataDownloadBlockedReason(schedule.RetentionStatus) is { } retentionReason)
             return retentionReason;
-        if (!ReportProgressService.IsTerminal(schedule.Status))
+        if (schedule.ReportStatus == LifecycleReportStatus.Failure)
+            return "Unavailable: this report failed, so it has no files to download.";
+        if (!ReportStatusRules.CanDownload(schedule.ReportStatus, schedule.CompletedDate))
             return "Unavailable: this report has not completed.";
         return schedule.IsDeleted == true ? "Unavailable: this report has been deleted." : null;
     }

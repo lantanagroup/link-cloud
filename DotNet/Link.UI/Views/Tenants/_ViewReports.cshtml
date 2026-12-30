@@ -67,7 +67,7 @@
                 <div class="mt-1">
                     <span class="form-label d-block">Status</span>
                     <div class="d-flex flex-wrap gap-3">
-                        @foreach (var status in Enum.GetValues<ScheduleStatus>())
+                        @foreach (var status in FacilityViewRules.StatusOptions)
                         {
                             var selected = statuses.Contains(status);
                             <label class="form-check-label">
@@ -129,7 +129,7 @@
                             <td>@report.Frequency</td>
                             <td class="text-end text-nowrap">@(report.CensusCount?.ToString() ?? "—") / @(report.InitialPopulationCount?.ToString() ?? "—")</td>
                             <td>
-                                <span class="badge @StatusPills.ForSchedule(report.Status)">@report.StatusLabel</span>
+                                <span class="badge @StatusPills.ForReport(report.Status, report.EndOfReportPeriodJobHasRun)">@report.StatusLabel</span>
                                 @if (!string.IsNullOrWhiteSpace(report.Submitted))
                                 {
                                     <div class="small text-muted text-nowrap" data-lu-time-compact>@report.Submitted</div>
@@ -152,7 +152,7 @@
                                     <form method="post" data-au-save asp-action="AbortReport" asp-route-id="@Model.FacilityId">
                                         <partial name="_ViewReturnFields" model="Model.Query" />
                                         <input type="hidden" name="targetId" value="@report.Id" />
-                                        <button type="submit" class="btn btn-sm btn-warning lu-icon-btn" title="Abort" aria-label="Abort" data-hold="@Hold.Of("Stop this report", "Stop this in-progress report. Queued acquisition and normalization work for this report will be dropped. Other reports and census jobs for the facility are not affected.", new[] { Hold.Pair("Report", report.Id), Hold.Pair("Facility", Model.FacilityId) }, Array.Empty<string[]>(), new[] { FacilityViewRules.RestoreNote(report.Status) }, "", "Hold to stop")"><i class="bi bi-stop-fill" aria-hidden="true"></i><span class="ms-1">Abort</span></button>
+                                        <button type="submit" class="btn btn-sm btn-warning lu-icon-btn" title="Abort" aria-label="Abort" data-hold="@Hold.Of("Stop this report", "Stop this in-progress report. Queued acquisition and normalization work for this report will be dropped. Other reports and census jobs for the facility are not affected.", new[] { Hold.Pair("Report", report.Id), Hold.Pair("Facility", Model.FacilityId) }, Array.Empty<string[]>(), new[] { FacilityViewRules.AbortRestoreNote }, "", "Hold to stop")"><i class="bi bi-stop-fill" aria-hidden="true"></i><span class="ms-1">Abort</span></button>
                                     </form>
                                 }
                                 @if (report.CanCleanUp)
@@ -160,7 +160,7 @@
                                     <form method="post" data-au-save asp-action="CleanUpReport" asp-route-id="@Model.FacilityId">
                                         <partial name="_ViewReturnFields" model="Model.Query" />
                                         <input type="hidden" name="targetId" value="@report.Id" />
-                                        <button type="submit" class="btn btn-sm btn-danger lu-icon-btn" title="Delete" aria-label="Delete report @report.Id" data-hold="@Hold.Of("Delete this report", "Remove this report and its associated acquisition logs.", new[] { Hold.Pair("Report", report.Id), Hold.Pair("Facility", Model.FacilityId) }, Array.Empty<string[]>(), new[] { FacilityViewRules.RestoreNote(report.Status), "Acquisition logs for this report are removed with it." }, "", "Hold to delete")"><i class="bi bi-trash" aria-hidden="true"></i><span class="ms-1">Delete</span></button>
+                                        <button type="submit" class="btn btn-sm btn-danger lu-icon-btn" title="Delete" aria-label="Delete report @report.Id" data-hold="@Hold.Of("Delete this report", "Remove this report and its associated acquisition logs.", new[] { Hold.Pair("Report", report.Id), Hold.Pair("Facility", Model.FacilityId) }, Array.Empty<string[]>(), new[] { FacilityViewRules.CleanUpRestoreNote, "Acquisition logs for this report are removed with it." }, "", "Hold to delete")"><i class="bi bi-trash" aria-hidden="true"></i><span class="ms-1">Delete</span></button>
                                     </form>
                                 }
                                 @if (report.Deleted && report.CanRestore)
@@ -174,7 +174,7 @@
                                 else if (report.Deleted)
                                 {
                                     @* A disabled button leaves the tab order, so the wrapper takes focus and carries the reason. *@
-                                    <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" title="@FacilityViewRules.RestoreBlockedReason" aria-label="Restore unavailable. @FacilityViewRules.RestoreBlockedReason" data-restore-blocked><button type="button" class="btn btn-sm btn-success lu-icon-btn" disabled aria-hidden="true" tabindex="-1"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span class="ms-1">Restore</span></button></span>
+                                    <span class="d-inline-block" tabindex="0" data-bs-toggle="tooltip" title="@report.RestoreBlockedReason" aria-label="Restore unavailable. @report.RestoreBlockedReason" data-restore-blocked><button type="button" class="btn btn-sm btn-success lu-icon-btn" disabled aria-hidden="true" tabindex="-1"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i><span class="ms-1">Restore</span></button></span>
                                 }
                                 </div>
                             </td>

@@ -134,7 +134,7 @@ public class AutomationRunDepthTests
         var recent = Read("DotNet/Link.UI/Views/Automation/_RecentRuns.cshtml");
         recent.Should().Contain("StatusPills.ForRun");
         recent.Should().NotContain("run-status-badge");
-        Read("DotNet/Link.UI/Views/Reports/Index.cshtml").Should().Contain("StatusPills.ForSchedule");
+        Read("DotNet/Link.UI/Views/Reports/Index.cshtml").Should().Contain("StatusPills.ForReport");
 
         var depth = Read("DotNet/Link.UI/Controllers/AutomationController.RunDepth.cs");
         depth.Should().NotContain("acquisition-logs");
