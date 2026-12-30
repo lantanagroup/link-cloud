@@ -674,7 +674,10 @@
         "label": "Configurar la lista de pacientes de interés",
         "lead": "Indique a NHSNLink qué listas de pacientes del EHR contienen a sus pacientes y luego revise el censo que obtiene de ellas.",
         "done": "Seis ID de listas FHIR, una frecuencia de adquisición del censo, todas las listas encontradas y los resultados del censo confirmados como válidos.",
-        "who": "Quien haya creado las listas de pacientes en su EHR."
+        "who": "Quien haya creado las listas de pacientes en su EHR.",
+        "leadCerner": "Indique a NHSNLink dónde están sus archivos de extracción del censo y luego revise los pacientes que lee de ellos.",
+        "doneCerner": "Los datos de SFTP, una frecuencia de adquisición del censo, todos los archivos del censo leídos y los resultados del censo reconocidos.",
+        "whoCerner": "Quien configure la extracción del censo en su EHR."
       },
       "identity": {
         "label": "Confirmar la identidad de su centro",
@@ -1101,9 +1104,26 @@
         "discharge-gt-48": "Alta - Con retrospectiva del ingreso de más de 48 horas"
       }
     },
+    "sftp": {
+      "title": "Archivos del censo (SFTP)",
+      "description": "Indique a NHSNLink dónde están sus archivos de extracción del censo de Cerner. NHSNLink los lee según el calendario que defina abajo.",
+      "host": "URL del host SFTP",
+      "hostPlaceholder": "p. ej. sftp.example-hospital.test",
+      "port": "Puerto SFTP",
+      "directory": "Directorio remoto",
+      "directoryPlaceholder": "p. ej. /census",
+      "directoryHint": "Ruta de la carpeta en el servidor SFTP. Use / para el nivel superior.",
+      "removeFiles": "Eliminar los archivos después de procesarlos",
+      "removeFilesHint": "NHSNLink elimina cada archivo de la carpeta una vez que lo ha leído. Desactive esta opción para conservar los archivos.",
+      "instructionsTitle": "¿Aún no configuró la extracción del censo?",
+      "instructionsBody": "Si no se ha compartido con NHSNLink un punto de conexión SFTP o una extracción de archivos, descargue estas instrucciones para su equipo técnico.",
+      "instructionsAction": "Descargar instrucciones en PDF",
+      "instructionsFailed": "NHSNLink no pudo descargar las instrucciones. Inténtelo de nuevo."
+    },
     "frequency": {
       "title": "Frecuencia de adquisición del censo",
       "hint": "Con qué frecuencia NHSNLink lee sus listas. Entre {{minMinutes}} minutos y {{maxHours}} horas.",
+      "hintCerner": "Con qué frecuencia NHSNLink lee sus archivos del censo. Entre {{minMinutes}} minutos y {{maxHours}} horas.",
       "current": "Actualmente cada {{value}}.",
       "hours": "Horas",
       "minutes": "Minutos"
@@ -1191,7 +1211,15 @@
       "idRequired": "Ingrese el ID de lista FHIR.",
       "idInvalid": "Use solo letras, números, guiones y puntos.",
       "idTooLong": "Un ID de lista FHIR puede tener como máximo 64 caracteres.",
-      "idDuplicate": "Este ID de lista ya se usa para otra lista."
+      "idDuplicate": "Este ID de lista ya se usa para otra lista.",
+      "hostRequired": "Ingrese el host SFTP.",
+      "hostInvalid": "Use una dirección de servidor como sftp.example-hospital.test, sin sftp://, sin puerto y sin ruta.",
+      "hostTooLong": "El host es demasiado largo.",
+      "portRequired": "Ingrese el puerto.",
+      "portInvalid": "Ingrese el puerto como un número entero.",
+      "portRange": "Ingrese un puerto del 1 al 65535. SFTP suele usar el 22.",
+      "directoryInvalid": "Comience la ruta con /, por ejemplo /census. Use / solo para el nivel superior.",
+      "directoryTooLong": "La ruta es demasiado larga."
     }
   },
   "poiExport": {

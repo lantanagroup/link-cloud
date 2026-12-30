@@ -12,9 +12,12 @@ export const MAX_RETRIES_RANGE = {min: 0, max: 10} as const;
 export const LAG_DAYS_MAX = 59;
 export const CENSUS_FREQUENCY_MINUTES_RANGE = {min: 5, max: 24 * 60} as const;
 export const FACILITY_NAME_MAX_LENGTH = 100;
+export const SFTP_PORT_RANGE = {min: 1, max: 65535} as const;
+export const MAX_SFTP_HOST_LENGTH = 253;
 
 const SECURE_SYSTEM_URL = /^https:\/\/\S+$/i;
 const FHIR_ID = /^[A-Za-z0-9.-]{1,64}$/;
+const SFTP_HOST = /^(?![^:]*:\d+$)[A-Za-z0-9]([A-Za-z0-9.\-:]*[A-Za-z0-9])?$/;
 const PULL_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CENSUS_FREQUENCY = /^PT(\d{1,4})H(\d{1,4})M$/;
 const UNSAFE_DISPLAY_TEXT = /[<>\p{Cc}\p{Cf}]/u;
@@ -34,6 +37,14 @@ export function isSecureSystemUrl(value: string): boolean {
 
 export function isFhirId(value: string): boolean {
   return FHIR_ID.test(value);
+}
+
+export function isSftpHost(value: string): boolean {
+  return value.length <= MAX_SFTP_HOST_LENGTH && SFTP_HOST.test(value);
+}
+
+export function isSftpRemoteDirectory(value: string): boolean {
+  return value.startsWith('/');
 }
 
 export function isSafeDisplayText(value: string): boolean {
