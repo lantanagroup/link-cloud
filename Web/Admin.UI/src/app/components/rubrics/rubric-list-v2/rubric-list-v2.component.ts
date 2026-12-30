@@ -228,6 +228,11 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   shownColumns: string[] = [];
   /** The column choice read from storage, kept until the settings arrive to check it against. */
   private savedColumns: string[] | null = null;
+  /**
+   * Remembered filters, sort and page, held back until the settings load: without them their columns are hidden, so
+   * the list would be filtered by something the user cannot see or clear. A key the user overrides meanwhile is dropped.
+   */
+  private held: Partial<Pick<ListState, 'statuses' | 'dimensions' | 'owners' | 'sort' | 'page'>> | null = null;
   newRubricOpen = false;
   /** Null is the default order: most recently updated first. */
   sort: { key: SortKey; dir: 'asc' | 'desc' } | null = null;
@@ -260,8 +265,8 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     const saved = readListState(sessionStorage, this.pageSizes);
     if (saved) {
       Object.assign(this, {
-        search: saved.search, statusFilter: saved.statuses, dimensionFilter: saved.dimensions, ownerFilter: saved.owners,
-        sort: saved.sort, page: saved.page, pageSize: saved.pageSize, expanded: saved.expanded, savedColumns: saved.columns
+        search: saved.search, pageSize: saved.pageSize, expanded: saved.expanded, savedColumns: saved.columns,
+        held: { statuses: saved.statuses, dimensions: saved.dimensions, owners: saved.owners, sort: saved.sort, page: saved.page }
       });
     }
     this.readSettings();
@@ -302,9 +307,27 @@ export class RubricListV2Component implements OnInit, OnDestroy {
       if (fixed.length) {
         this.fixedLabels = fixed.map(column => column.label);
       }
-      this.dropUnsupported();
+      const applied = settings ? this.applyHeld() : false;
+      if (this.dropUnsupported() || applied) {
+        this.load();
+      }
       this.changeDetector.markForCheck();
     });
+  }
+
+  /** Puts the held filters, sort and page back once the settings are in; true when there was something to put back. */
+  private applyHeld(): boolean {
+    const held = this.held;
+    this.held = null;
+    if (!held) {
+      return false;
+    }
+    if (held.statuses) this.statusFilter = held.statuses;
+    if (held.dimensions) this.dimensionFilter = held.dimensions;
+    if (held.owners) this.ownerFilter = held.owners;
+    if ('sort' in held) this.sort = held.sort ?? null;
+    if (held.page) this.page = held.page;
+    return true;
   }
 
   ngOnDestroy(): void {
@@ -351,9 +374,11 @@ export class RubricListV2Component implements OnInit, OnDestroy {
 
   /** Saves what the list shows for the browser tab. Before the settings arrive, the saved column choice is kept as it was. */
   remember(): void {
+    const held = this.held ?? {};
     saveListState(sessionStorage, {
-      search: this.search, statuses: this.statusFilter, dimensions: this.dimensionFilter, owners: this.ownerFilter,
-      sort: this.sort, page: this.page, pageSize: this.pageSize,
+      search: this.search, statuses: held.statuses ?? this.statusFilter, dimensions: held.dimensions ?? this.dimensionFilter,
+      owners: held.owners ?? this.ownerFilter, sort: 'sort' in held ? held.sort ?? null : this.sort, page: held.page ?? this.page,
+      pageSize: this.pageSize,
       columns: this.settings ? this.shownColumns : this.savedColumns, expanded: this.expanded
     });
   }
@@ -382,9 +407,9 @@ export class RubricListV2Component implements OnInit, OnDestroy {
    * Once the settings are in, a remembered sort or filter the service no longer offers is dropped, so the search
    * is not refused for it (a sort by rubricTitle from before titles stopped being sortable, say).
    */
-  private dropUnsupported(): void {
+  private dropUnsupported(): boolean {
     if (!this.settings?.rubricListColumns?.length) {
-      return;
+      return false;
     }
     let changed = false;
     if (this.sort && !this.columnAllows(this.sort.key, 'isSortable')) {
@@ -404,8 +429,9 @@ export class RubricListV2Component implements OnInit, OnDestroy {
       changed = true;
     }
     if (changed) {
-      this.reload();
+      this.page = 1;
     }
+    return changed;
   }
 
   dimensionLabel(dimension: RubricDimension): string {
@@ -476,6 +502,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   }
 
   clearAll(): void {
+    this.held = null;
     this.search = '';
     this.statusFilter = [];
     this.dimensionFilter = [];
@@ -492,6 +519,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   sortBy(key: SortKey): void {
     const s = this.sort;
     this.sort = !s || s.key !== key ? { key, dir: 'asc' } : s.dir === 'asc' ? { key, dir: 'desc' } : null;
+    delete this.held?.sort;
     this.reload();
   }
 
@@ -503,6 +531,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
     const target = Math.min(Math.max(page, 1), this.pages);
     if (target !== this.page) {
       this.page = target;
+      delete this.held?.page;
       this.load();
     }
   }
@@ -510,6 +539,7 @@ export class RubricListV2Component implements OnInit, OnDestroy {
   /** Back to the first page, and asks again. */
   reload(): void {
     this.page = 1;
+    delete this.held?.page;
     this.load();
   }
 

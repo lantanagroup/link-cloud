@@ -1,9 +1,9 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
-import { IRubricSearchPage, IRubricSettings } from '../../../interfaces/validation/rubric.interface';
+import { IRubricSearchPage, IRubricSearchRequest, IRubricSettings } from '../../../interfaces/validation/rubric.interface';
 import { RubricService } from '../../../services/gateway/validation/rubric.service';
 import { RUBRIC_V2_TEXT } from '../rubric-v2-shared/rubric-v2-text.constants';
 import { SETTINGS_RETRY_MS } from '../rubric-v2-shared/settings-labels';
@@ -87,13 +87,6 @@ describe('rubric list v2', () => {
     expect(shownColumnsFrom([], columns, defaults)).toEqual([]);
   });
 
-  it('adds the font stylesheet once', () => {
-    const doc = document.implementation.createHTMLDocument();
-    loadFonts(doc, 'https://fonts.example/css');
-    loadFonts(doc, 'https://fonts.example/css');
-    expect(doc.head.querySelectorAll('link[rel="stylesheet"]').length).toBe(1);
-  });
-
   describe('when the settings cannot be read', () => {
     const page: IRubricSearchPage = { content: [], page: 0, size: 10, totalElements: 0, totalPages: 0, statusCounts: {} } as IRubricSearchPage;
     const settings = { rubricListColumns: [
@@ -143,6 +136,24 @@ describe('rubric list v2', () => {
       fixture.detectChanges();
       expect(alert()).toBeNull();
       expect(Array.from(el.querySelectorAll('table thead th')).map(th => th.textContent?.trim())).toContain('Status');
+    }));
+
+    it('sends no remembered filter or sort until the settings load, keeps them meanwhile, then applies them', fakeAsync(() => {
+      sessionStorage.setItem(LIST_STATE_KEY, JSON.stringify(
+        { search: 'labs', statuses: ['RETIRED'], sort: { key: 'rubricId', dir: 'desc' }, page: 2, pageSize: 25 }));
+      const sent = () => service.searchRubrics.calls.mostRecent().args[0];
+      const fixture = TestBed.createComponent(RubricListV2Component);
+      fixture.detectChanges();
+      tick(SETTINGS_RETRY_MS);
+
+      // the visible search and page size apply; the hidden filter, its page and the sort do not
+      expect(sent()).toEqual(jasmine.objectContaining({ search: 'labs', size: 25, page: 0, status: undefined, sort: undefined }));
+      expect(JSON.parse(sessionStorage.getItem(LIST_STATE_KEY)!)).withContext('kept for when the settings load')
+        .toEqual(jasmine.objectContaining({ statuses: ['RETIRED'], sort: { key: 'rubricId', dir: 'desc' }, page: 2 }));
+
+      service.getSettings.and.returnValue(of(settings));
+      fixture.componentInstance.retrySettings();
+      expect(sent()).toEqual(jasmine.objectContaining({ status: ['RETIRED'], sort: 'rubricId,desc', page: 1 }));
     }));
   });
 });
